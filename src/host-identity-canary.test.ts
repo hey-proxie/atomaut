@@ -13,6 +13,10 @@ import { tmpDir } from "./lib/tmp-fixture.ts";
 import { parseHostConfig } from "./host/host-config.ts";
 import { HostConfigRefusal } from "./host/host-config.ts";
 import { countsAsProof, identityProofFile, identityProofs, recordIdentityProof, widenIdentity, type IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
+import type { MalformedRefusalInput } from "./host-identity-canary.types.ts";
+
+/** The repository's own host declaration, read as JSON when a test asks for it. */
+const readHostFile = () => JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
 
 const CANARY = "a11ign/agent-org";
 const REVIEWER_BOT = "a11ign-ai-reviewer[bot]";
@@ -24,7 +28,7 @@ const AT = "2026-10-12T09:00:00Z";
  * @param root the scratch directory the host's bin directory is placed in
  */
 const hostWithReviewerApp = (root: string) => parseHostConfig(JSON.stringify({
-  ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+  ...readHostFile(),
   binDir: join(root, "bin"),
   github: { identity: { reviewer: { mode: "github-apps", appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" } } },
 }), "scratch host.json");
@@ -83,7 +87,7 @@ test("#1247 POSITIVE: with a reading that counts for that role, the identity wid
 test("#1247 POSITIVE: the reading counts for the role it was written for, and no other role widens on it", () => {
   const root = tmpDir("identity-canary-1247-other-");
   const host = parseHostConfig(JSON.stringify({
-    ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+    ...readHostFile(),
     binDir: join(root, "bin"),
     github: { identity: {
       reviewer: { mode: "github-apps", appId: "id-reviewer", keyPath: "/scratch/reviewer.pem", slug: "a11ign-ai-reviewer" },
@@ -100,7 +104,7 @@ test("#1247 POSITIVE: the reading counts for the role it was written for, and no
 
 test("#1247 POSITIVE: a user-accounts role is not a new identity and widens with no proof", () => {
   const root = tmpDir("identity-canary-1247-user-");
-  const host = parseHostConfig(JSON.stringify({ ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")),
+  const host = parseHostConfig(JSON.stringify({ ...readHostFile(),
     binDir: join(root, "bin") }), "scratch host.json");
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file: join(root, "none.json") }), { widen: true });
 });
@@ -139,7 +143,7 @@ test("#1247 RECORD: a proof file whose role value or reading entry is malformed 
   for (const garbled of ['{"reviewer":{}}', '{"reviewer":"APPROVED"}', '{"reviewer":[null]}', partial, "[]", "null"]) assertMalformedRefused(garbled, { host, file });
 });
 
-function assertMalformedRefused(garbled: string, { host, file }: { host: ReturnType<typeof parseHostConfig>; file: string }) {
+function assertMalformedRefused(garbled: string, { host, file }: MalformedRefusalInput) {
   writeFileSync(file, garbled);
   assert.throws(() => widenIdentity("reviewer", { host, canary: CANARY, file }), HostConfigRefusal, `widening refuses ${garbled}`);
   assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), HostConfigRefusal, `the writer refuses ${garbled}`);

@@ -4,13 +4,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
+import type { DraftOptions, Pr } from "./work-gate-review-blocked-draft.types.ts";
 
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-10T16:00:00Z" }];
 const RED = [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE", startedAt: "2026-10-10T16:00:00Z" }];
 const OLD = "0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0";
 const HEAD = "4ead4ead4ead4ead4ead4ead4ead4ead4ead4ead";
-
-type Pr = Record<string, unknown>;
 
 /**
  * A green, unheld draft. `refusedAt` is the head the draft was refused at, or null for no refusal, and `session` labels it to its holder.
@@ -21,7 +20,7 @@ type Pr = Record<string, unknown>;
  * @param given.session the session the draft is labelled to, or null for none
  * @param given.over fields to replace on the draft
  */
-const draft = (number: number, { refusedAt = HEAD, session = null, over = {} }: { refusedAt?: string | null; session?: string | null; over?: Pr } = {}): Pr => ({
+const draft = (number: number, { refusedAt = HEAD, session = null, over = {} }: DraftOptions = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: true, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" },
   reviewDecision: refusedAt === null ? "REVIEW_REQUIRED" : "CHANGES_REQUESTED",

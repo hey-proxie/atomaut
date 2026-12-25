@@ -1,9 +1,10 @@
-import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type DecisionDeps, type Question } from "./decisions/decision-provider.ts";
+import { decide, decisionLogPathFrom, decisionSwitchesPath, readSwitches, recordOutcome, type Question } from "./decisions/decision-provider.ts";
 import { printDiagnostic, processState } from "./routes/triage-provider.ts";
 import { readFileSync } from "node:fs";
 import { DUPLICATE_SIMILARITY, namesDifferentRepos, similarity, wordsOf } from "./board/board-truth-audit.ts";
 import { rows } from "./plugins/rows.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { Candidate, CandidateOptions, CandidateVerdict, ChoiceAnswer, DistinctFromFlags, DuplicateCheck, DuplicateInput, RefusalTextInput, RowRef, Verdict } from "./duplicate-row.types.ts";
 import { extractRegionSection, regionPathsFromBody } from "./specs/region-paths.ts";
 
 export const DISTINCT_FROM_FLAG = "--distinct-from=";
@@ -20,25 +21,6 @@ const QUESTIONS: Readonly<Record<"sameChange" | "sameDefect" | "supersedes", Que
   sameDefect: { type: "choice", instructions: "State holds `incoming`, a row about to be filed, and `existing`, an open row, each with a title and the files its Region names. Do they describe the same defect, however differently worded?", criteria: YES_NO, fallback: "no" },
   supersedes: { type: "choice", instructions: "State holds `incoming`, a row about to be filed, and `existing`, an open row, each with a title and the files its Region names. Does one of them contain the other's work, so that finishing the larger one finishes both?", criteria: YES_NO, fallback: "no" },
 });
-
-type RowRef = { number: number; title: string };
-export type Verdict = { sameChange: boolean; sameDefect: boolean; supersedes: boolean };
-export type DuplicateCheck = { refusal: string | null; warnings: string[] };
-type CandidateVerdict = { candidate: RowRef & { overlap: number }; verdict: Verdict };
-export type DuplicateInput = {
-  argv: string[];
-  title: string;
-  /** The body being filed: its Region is half of every pair's state. */
-  body: string;
-  repo: string;
-  /** The caller's own `gh`, handed on to the code host's reads; absent, the code host runs `gh` itself. */
-  run?: RowsRun;
-  host: DecisionDeps["host"];
-  /** Where the project's `decisions.json` and the decision log are; absent means no switches file and no log. */
-  projectDir?: string;
-  ledgerPath?: string;
-  deps?: Omit<DecisionDeps, "host" | "id" | "logPath" | "switchesPath">;
-};
 
 const numberOf = (text: string): number | null => (/^#?(\d+)$/.test(text.trim()) ? Number(text.trim().replace(/^#/, "")) : null);
 
@@ -57,18 +39,18 @@ export function appendDistinctFrom(body: string, argv: string[]): string {
  * Every `--distinct-from=<n>` value given, as row numbers; a value that is not one is in `bad`.
  * @param argv the command's arguments
  */
-export function distinctFromOf(argv: string[]): { numbers: number[]; bad: string[] } {
-  const values = argv.filter((arg) => arg.startsWith(DISTINCT_FROM_FLAG)).map((arg) => arg.slice(DISTINCT_FROM_FLAG.length));
+export function distinctFromOf(argv: string[]): DistinctFromFlags {
+  const values = argv.filter((argument) => argument.startsWith(DISTINCT_FROM_FLAG)).map((argument) => argument.slice(DISTINCT_FROM_FLAG.length));
   return { numbers: values.flatMap((v) => numberOf(v) ?? []), bad: values.filter((v) => numberOf(v) === null) };
 }
 
 const regionOf = (body: string): string[] => regionPathsFromBody(extractRegionSection(body) ?? "").slice(0, MAX_REGION_PATHS);
 
-const yes = (answer: { value: string | number } | undefined): boolean => answer?.value === "yes";
-const pairId = (title: string, number: number): string => `${title.trim().toLowerCase().replace(/\s+/g, " ")} -> #${number}`;
+const isYes = (answer: ChoiceAnswer | undefined): boolean => answer?.value === "yes";
+const pairId = (title: string, number: number): string => `${title.trim().toLowerCase().replaceAll(/\s+/g, " ")} -> #${number}`;
 
-const refusalText = ({ title, found, verdict, repo }: { title: string; found: RowRef; verdict: Verdict; repo: string; }): string => {
-  const what = verdict.sameChange && verdict.sameDefect ? "the same change and the same defect" : verdict.sameChange ? "the same change" : "the same defect";
+const refusalText = ({ title, found, verdict, repo }: RefusalTextInput): string => {
+  const what = verdict.sameChange && verdict.sameDefect ? "the same change and the same defect" : (verdict.sameChange ? "the same change" : "the same defect");
   return `row-file: REFUSING to file -- the decision provider reads this row as ${what} as the open row #${found.number} ("${found.title}") in ${repo}. `
     + `If #${found.number} is the row you meant, work it there. If this is a different row, say so on the filing: pass \`${DISTINCT_FROM_FLAG}${found.number}\`, `
     + `which is recorded on the new row as \`Distinct-from: #${found.number}\` ("${title.trim()}"). Nothing was filed (#4634).`;
@@ -89,7 +71,7 @@ export async function duplicateRowCheck(input: DuplicateInput): Promise<Duplicat
   const { numbers, bad } = distinctFromOf(input.argv);
   if (bad.length > 0) return { refusal: `row-file: REFUSING to file -- \`${DISTINCT_FROM_FLAG}${bad[0]}\` is not a row number. Nothing was filed (#4634).`, warnings: [] };
   if (numbers.length > 0) recordFollowed(input, numbers);
-  if (!askedAtAll(input)) return { refusal: null, warnings: [] };
+  if (!wasAskedAtAll(input)) return { refusal: null, warnings: [] };
   const open = openRows(input.repo, input.run);
   if (open === null) return { refusal: null, warnings: [] };
   const verdicts = await Promise.all(candidatesFor(input.title, open, { skip: numbers }).map(async (candidate) => ({ candidate, verdict: await askPair(input, candidate) })));
@@ -121,7 +103,7 @@ function recordFollowed(input: DuplicateInput, numbers: readonly number[]): void
  * @param input.projectDir the project directory, where the switches file is
  * @param input.deps the injected dependencies, when a test gives them
  */
-function askedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
+function wasAskedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
   if (host.triage?.provider !== "jev") return false;
   const switches = deps?.switches ?? (projectDir === undefined ? {} : readSwitches(decisionSwitchesPath(projectDir), { diagnostic: deps?.diagnostic ?? printDiagnostic, state: deps?.state ?? processState, read: deps?.read ?? readFileSync }));
   return switches[USE] === true;
@@ -132,17 +114,17 @@ function askedAtAll({ host, projectDir, deps }: DuplicateInput): boolean {
  * @param input the filing being checked
  * @param candidate the open row being asked about, with its title overlap
  */
-async function askPair(input: DuplicateInput, candidate: RowRef & { overlap: number }): Promise<Verdict> {
+async function askPair(input: DuplicateInput, candidate: Candidate): Promise<Verdict> {
   const { title, host, projectDir, ledgerPath, deps } = input;
   const decision = await decide(USE, { state: pairStateOf(input, candidate), questions: QUESTIONS, deps: {
     ...deps, host, id: pairId(title, candidate.number),
     ...(projectDir === undefined ? {} : { switchesPath: decisionSwitchesPath(projectDir) }),
     ...(ledgerPath === undefined ? {} : { logPath: decisionLogPathFrom(ledgerPath) }),
   } });
-  return { sameChange: yes(decision.answers.sameChange), sameDefect: yes(decision.answers.sameDefect), supersedes: yes(decision.answers.supersedes) };
+  return { sameChange: isYes(decision.answers.sameChange), sameDefect: isYes(decision.answers.sameDefect), supersedes: isYes(decision.answers.supersedes) };
 }
 
-function pairStateOf(input: DuplicateInput, candidate: RowRef & { overlap: number }) {
+function pairStateOf(input: DuplicateInput, candidate: Candidate) {
   return {
     incoming: { title: input.title, region: regionOf(input.body) },
     existing: { title: candidate.title, region: regionOf(bodyOf(candidate.number, input.repo, input.run)) },
@@ -153,12 +135,12 @@ function pairStateOf(input: DuplicateInput, candidate: RowRef & { overlap: numbe
 /**
  * The body of an open row, or empty when it cannot be read: a body that cannot be read gives an empty Region, not a reason to stop asking about the titles.
  * @param number the open row's number
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param run the caller's own `gh`, when it gave one
  */
-function bodyOf(number: number, repo: string, run: RowsRun | undefined): string {
+function bodyOf(number: number, repository: string, run: RowsRun | undefined): string {
   try {
-    return rows().rowBodyIn({ repo, number, run });
+    return rows().rowBodyIn({ repo: repository, number, run });
   } catch {
     return "";
   }
@@ -166,12 +148,12 @@ function bodyOf(number: number, repo: string, run: RowsRun | undefined): string 
 
 /**
  * The open rows of the repository, or null when the board cannot be read: an unreadable board asks nobody, and the exact-title rule still runs and says so itself when it cannot read either.
- * @param repo the repository whose open rows are listed
+ * @param repository the repository whose open rows are listed
  * @param run the caller's own `gh`, when it gave one
  */
-function openRows(repo: string, run: RowsRun | undefined): RowRef[] | null {
+function openRows(repository: string, run: RowsRun | undefined): RowRef[] | null {
   try {
-    return (rows().openRestListingOf({ repo, kind: "issues", run }) as RowRef[]).filter((r) => Number.isInteger(r.number) && typeof r.title === "string");
+    return (rows().openRestListingOf({ repo: repository, kind: "issues", run }) as RowRef[]).filter((r) => Number.isSafeInteger(r.number) && typeof r.title === "string");
   } catch {
     return null;
   }
@@ -184,12 +166,12 @@ function openRows(repo: string, run: RowsRun | undefined): RowRef[] | null {
  * @param given the options
  * @param given.skip the row numbers never to ask about
  */
-export function candidatesFor(title: string, open: readonly RowRef[], { skip = [] }: { skip?: readonly number[] } = {}): (RowRef & { overlap: number })[] {
+export function candidatesFor(title: string, open: readonly RowRef[], { skip = [] }: CandidateOptions = {}): Candidate[] {
   const wanted = wordsOf(title);
   return open
     .filter((row) => !skip.includes(row.number) && !namesDifferentRepos({ number: 0, title }, { number: row.number, title: row.title }))
     .map((row) => ({ ...row, overlap: similarity(wanted, wordsOf(row.title)) }))
     .filter((row) => wanted.size > 0 && row.overlap >= CANDIDATE_OVERLAP)
-    .sort((a, b) => b.overlap - a.overlap || a.number - b.number)
+    .toSorted((a, b) => b.overlap - a.overlap || a.number - b.number)
     .slice(0, MAX_CANDIDATES);
 }

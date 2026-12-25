@@ -17,7 +17,7 @@ export const hostKernelSource = (): string => ["../host-kernel.ts", "./reboot-re
 export const NOW = Date.parse("2026-10-08T12:00:00Z");
 export const HOUR = 3_600_000;
 export const BOOT = ["vmlinuz", "vmlinuz.old", "vmlinuz-7.0.0-34-generic", "vmlinuz-7.0.0-38-generic", "config-7.0.0-38-generic", "initrd.img-7.0.0-38-generic"];
-export function scratchDir(): string {
+export function scratchDirectory(): string {
   const dir = mkdtempSync(join(tmpdir(), "host-kernel-"));
   after(() => rmSync(dir, { recursive: true, force: true }));
   return dir;

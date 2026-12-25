@@ -18,12 +18,14 @@ import { safetyCheckDenialEvents } from "./failures/safety-check-denial-incident
 import { inertOptionEvents } from "./failures/inert-option-incident.ts";
 import { mergedRowOpenEvents } from "./failures/merged-row-open-incident.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
-import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, parseUntieredMemory, UNTIERED_MEMORY_FILE, type UntieredRow } from "./untiered-ready-rows.ts";
+import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, parseUntieredMemory, UNTIERED_MEMORY_FILE } from "./untiered-ready-rows.ts";
+import type { UntieredRow } from "./untiered-ready-rows.types.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 import { READINGS_FILE, buildReport, ledgerEntries, readAll, readReadings, retroClasses, sharedFailureEvents } from "./org-retro/journal-stats-and-verdicts.ts";
 import { attempt } from "./lib/attempt.ts";
 import { MS_PER_SECOND, RETRO_CAUSE, RETRO_TALLY, attemptDora, freshRetroReads, readText, type ClassBudget, type ReadClass, type RetroReads, utcDate } from "./org-retro/retro-window-and-journal-patterns.ts";
 import { renderReport, retroReadsLine } from "./org-retro/retro-report-text.ts";
+import type { ClassPending, DailyRetrospectiveSeams, DoraReadSeams, DoraReadWhere, EpisodeRecording, KeptClasses, LogLineWriter, PendingReads, ReadRetroClassesOptions, RetroClass, RetroDay, RetroReading, RetroReport, RetroReportInputs, RetroWhere, RetrospectiveOffer, RetrospectiveTickSeams, TickBudget, ThrownError, UntieredSweepSeams, ClassPendingRead } from "./org-retro.types.ts";
 export { compareReadings, renderReport, retroReadsLine } from "./org-retro/retro-report-text.ts";
 import { keepReadings, resumableDora } from "./org-retro/dora-reading-cache.ts";
 export { cachedDora, DORA_CACHE_FILE, DORA_TICK_BUDGET_MS, resumableDora } from "./org-retro/dora-reading-cache.ts";
@@ -55,9 +57,6 @@ export const RETRO_TICK_BUDGET_MS = 60 * 1000;
 /** The day's classes already read, kept between ticks (`RETRO_CLASSES_FILE`), keyed by UTC date like the DORA cache. */
 export const RETRO_CLASSES_FILE = "retro-read-classes.json";
 
-/** What a budgeted tick left: the class it stopped before, the classes read so far (of this day), and the seconds this tick spent. */
-export type ClassPending = { stopped: string; read: number; of: number; elapsedMs: number; /** Set when the class stopped INSIDE itself: the items it read of all it reached. */ files?: { read: number; of: number; }; };
-
 /**
  * THE GATE'S WHOLE CONTACT WITH THIS FILE: the retrospective's order if today's is still owed, and the untiered-ready sweep's if it is. NEVER THROWS: a broken
  * report must not stop the orders behind it, and it says so on stderr rather than offering a half-built one. The ledger is read
@@ -74,14 +73,11 @@ export type ClassPending = { stopped: string; read: number; of: number; elapsedM
  * @param seams.record files today's reading
  * @param seams.readUntiered reads the untiered ready rows, `null` when unreadable
  */
-export function retrospectiveTick({ now = Date.now(), stateDir = stateEntryPath(""), log = (line) => process.stderr.write(line),
+export function retrospectiveTick({ now = Date.now(), stateDir: stateDirectory = stateEntryPath(""), log = (line) => process.stderr.write(line),
   read = (where) => readWhenDoraIsRead(where),
-  readLedger = (dir) => readText(`${dir}/wake-ledger`), record = recordReading,
-  readUntiered = () => untieredReadyRows({ trackers: homeProjectDeclaration().tracker.map((tracker) => ghReadyReader(tracker)) }) }: {
-        now?: number; stateDir?: string; log?: (line: string) => void; read?: (where: Parameters<typeof retroClasses>[0]) => Parameters<typeof buildReport>[0] | { doraPending: Extract<ReturnType<typeof resumableDora>, { complete: false; }>; } | { classPending: ClassPending; }; readLedger?: (stateDir: string) => string | null;
-        record?: typeof recordReading; readUntiered?: () => ReturnType<typeof untieredReadyRows> | null;
-    } = {}): (ReturnType<typeof retrospectiveOrder> | ReturnType<typeof untieredSweepOrder>)[] {
-  return [...dailyRetrospective({ now, stateDir, log, read, readLedger, record }), ...untieredSweepTick({ stateDir, log, readUntiered })];
+  readLedger = (directory) => readText(`${directory}/wake-ledger`), record = recordReading,
+  readUntiered = () => untieredReadyRows({ trackers: homeProjectDeclaration().tracker.map((tracker) => ghReadyReader(tracker)) }) }: RetrospectiveTickSeams = {}): (ReturnType<typeof retrospectiveOrder> | ReturnType<typeof untieredSweepOrder>)[] {
+  return [...dailyRetrospective({ now, stateDir: stateDirectory, log, read, readLedger, record }), ...untieredSweepTick({ stateDir: stateDirectory, log, readUntiered })];
 }
 /**
  * THE ORDER THE GATE HANDS `product-manager` for the untiered-ready sweep (a11ign/agent-org#636): the count of `ready` rows with no tier decision was above zero on two
@@ -121,17 +117,17 @@ function untieredSweepPrompt(rows: UntieredRow[]): string {
  * @param given.log writes a line to stderr
  * @param given.readUntiered reads the untiered ready rows, `null` when unreadable
  */
-function untieredSweepTick({ stateDir, log, readUntiered }: { stateDir: string; log: (line: string) => void; readUntiered: () => ReturnType<typeof untieredReadyRows> | null; }): ReturnType<typeof untieredSweepOrder>[] {
+function untieredSweepTick({ stateDir: stateDirectory, log, readUntiered }: UntieredSweepSeams): ReturnType<typeof untieredSweepOrder>[] {
   try {
-    return untieredSweepOffers({ stateDir, readUntiered });
-  } catch (err: any) {
-    log(`org-retro: could not read the untiered ready rows (${String(err?.message ?? err).split("\n")[0]}) -- no ready-rows-untiered order this tick.\n`);
+    return untieredSweepOffers({ stateDir: stateDirectory, readUntiered });
+  } catch (error: any) {
+    log(`org-retro: could not read the untiered ready rows (${String(error?.message ?? error).split("\n", 1)[0]}) -- no ready-rows-untiered order this tick.\n`);
     return [];
   }
 }
 
-function untieredSweepOffers({ stateDir, readUntiered }: { stateDir: string; readUntiered: () => ReturnType<typeof untieredReadyRows> | null; }): ReturnType<typeof untieredSweepOrder>[] {
-  const path = join(stateDir, UNTIERED_MEMORY_FILE);
+function untieredSweepOffers({ stateDir: stateDirectory, readUntiered }: Pick<UntieredSweepSeams, "stateDir" | "readUntiered">): ReturnType<typeof untieredSweepOrder>[] {
+  const path = join(stateDirectory, UNTIERED_MEMORY_FILE);
   const previous = parseUntieredMemory(attemptDora(() => JSON.parse(readFileSync(path, "utf8"))));
   const { rows, memory } = untieredOffer(attemptDora(readUntiered), previous);
   keepReadings(path, memory);
@@ -149,7 +145,7 @@ function untieredSweepOffers({ stateDir, readUntiered }: { stateDir: string; rea
  * @param seams.dora `dora` and `readRest` are the seams a test supplies.
  * @param seams.readRest `dora` and `readRest` are the seams a test supplies.
  */
-export function readWhenDoraIsRead(where: { now: number; stateDir: string; memory?: RetroReads; }, { dora = {}, readRest = (where) => readRetroClasses(where) }: { dora?: Partial<Parameters<typeof resumableDora>[0]>; readRest?: (where: Parameters<typeof retroClasses>[0]) => ReturnType<typeof readRetroClasses>; } = {}) {
+export function readWhenDoraIsRead(where: DoraReadWhere, { dora = {}, readRest = (where) => readRetroClasses(where) }: DoraReadSeams = {}) {
   const progress = resumableDora({ stateDir: where.stateDir, now: where.now, ...dora });
   return progress.complete ? readRest({ ...where, readDoraReport: () => progress.report }) : { doraPending: progress };
 }
@@ -165,24 +161,17 @@ export function readWhenDoraIsRead(where: { now: number; stateDir: string; memor
  * @param options.budgetMs the wall, in ms, this tick may spend before it starts no further class
  * @param options.clock the time, in epoch ms
  */
-export function readRetroClasses(where: Parameters<typeof retroClasses>[0], { budgetMs = RETRO_TICK_BUDGET_MS, clock = Date.now }: { budgetMs?: number; clock?: () => number; } = {}): Parameters<typeof buildReport>[0] | { classPending: ClassPending; } {
+export function readRetroClasses(where: RetroWhere, { budgetMs = RETRO_TICK_BUDGET_MS, clock = Date.now }: ReadRetroClassesOptions = {}): RetroReportInputs | ClassPendingRead {
   const day = dayOf(where, { budgetMs, clock });
   const tick = new ClassTick(day);
   for (const cls of day.classes) {
     const pending = tick.readNext(cls);
     if (pending) return { classPending: pending };
   }
-  return Object.assign({}, ...day.classes.map((cls) => day.kept.classes[cls.name])) as Parameters<typeof buildReport>[0];
+  return Object.assign({}, ...day.classes.map((cls) => day.kept.classes[cls.name])) as RetroReportInputs;
 }
 
-type RetroClass = ReturnType<typeof retroClasses>[number];
-
-type DayClasses = {
-  path: string; date: string; kept: { classes: Record<string, any>; used: string[]; }; memory: RetroReads; stateDir: string;
-  classes: ReturnType<typeof retroClasses>; budgetMs: number; clock: () => number;
-};
-
-function dayOf(where: Parameters<typeof retroClasses>[0], { budgetMs, clock }: { budgetMs: number; clock: () => number; }): DayClasses {
+function dayOf(where: RetroWhere, { budgetMs, clock }: TickBudget): RetroDay {
   const memory = where.memory ?? freshRetroReads();
   const path = join(where.stateDir, RETRO_CLASSES_FILE);
   const date = utcDate(where.now);
@@ -193,11 +182,11 @@ function dayOf(where: Parameters<typeof retroClasses>[0], { budgetMs, clock }: {
 }
 
 class ClassTick {
-  private readonly day: DayClasses;
+  private readonly day: RetroDay;
   private readonly began: number;
   private readThisTick = 0;
 
-  constructor(day: DayClasses) {
+  constructor(day: RetroDay) {
     this.day = day;
     this.began = day.clock();
   }
@@ -253,10 +242,10 @@ class ClassTick {
  * @param path the day's classes file
  * @param date the UTC date the classes must be for
  */
-function keptClasses(path: string, date: string): { classes: Record<string, any>; used: string[]; } {
+function keptClasses(path: string, date: string): KeptClasses {
   const kept = attemptDora(() => JSON.parse(readFileSync(path, "utf8")));
-  const usable = kept?.date === date && kept.classes !== null && typeof kept.classes === "object" && Array.isArray(kept.used);
-  return usable ? { classes: kept.classes, used: kept.used } : { classes: {}, used: [] };
+  const isUsable = kept?.date === date && kept.classes !== null && typeof kept.classes === "object" && Array.isArray(kept.used);
+  return isUsable ? { classes: kept.classes, used: kept.used } : { classes: {}, used: [] };
 }
 
 /**
@@ -270,11 +259,11 @@ function keptClasses(path: string, date: string): { classes: Record<string, any>
  * @param given.numbers the report's numbers, by name
  * @param given.mergedRepositories the repositories the merged count covers
  */
-export function recordReading({ stateDir, date, numbers, mergedRepositories }: { stateDir: string; date: string; numbers: Record<string, number | null>; mergedRepositories?: string[]; }): "recorded" | "already recorded" | "not recorded" {
-  const path = join(stateDir, READINGS_FILE);
+export function recordReading({ stateDir: stateDirectory, date, numbers, mergedRepositories }: RetroReading): "recorded" | "already recorded" | "not recorded" {
+  const path = join(stateDirectory, READINGS_FILE);
   const existing = readReadings(path);
   if (existing.status === "unreadable") return "not recorded";
-  if (existing.entries.some((e) => e.date === date)) return "already recorded";
+  if (existing.entries.some((entry) => entry.date === date)) return "already recorded";
   const lead = existing.text === "" || existing.text.endsWith("\n") ? "" : "\n";
   appendFileSync(path, `${lead}${JSON.stringify({ date, numbers, mergedRepositories })}\n`);
   return "recorded";
@@ -310,12 +299,6 @@ export function retrospectiveKey(date: string): string {
   return `ceo/${RETRO_CAUSE}/${date}`;
 }
 
-/** The seams the daily pass is given: the gate's time, state directory, logger, reads and the reading's writer. */
-type DailyRetrospectiveSeams = { now: number; stateDir: string; log: (line: string) => void; read: (where: Parameters<typeof retroClasses>[0]) => Parameters<typeof buildReport>[0] | PendingReads; readLedger: (stateDir: string) => string | null; record: typeof recordReading; };
-
-/** A read the budget or the DORA cache has not finished: what is still owed, and no report yet. */
-type PendingReads = { doraPending: Extract<ReturnType<typeof resumableDora>, { complete: false; }>; } | { classPending: ClassPending; };
-
 /**
  * The daily retrospective's half of `retrospectiveTick`. It keeps the memory after the build, so a tick that fails keeps the memory it started with. `recordFailures` never throws and skips an event already logged, so an episode seen on two dates is one line.
  * @param seams the gate's seams for the daily pass
@@ -330,28 +313,28 @@ function dailyRetrospective(seams: DailyRetrospectiveSeams): ReturnType<typeof r
   const { log } = seams;
   try {
     return dailyRetrospectiveOrders(seams);
-  } catch (err: any) {
-    log(`org-retro: could not build today's retrospective (${String(err?.message ?? err).split("\n")[0]}) -- no org-retrospective order this tick.\n`);
+  } catch (error: any) {
+    log(`org-retro: could not build today's retrospective (${String(error?.message ?? error).split("\n", 1)[0]}) -- no org-retrospective order this tick.\n`);
     return [];
   }
 }
 
 function dailyRetrospectiveOrders(seams: DailyRetrospectiveSeams): ReturnType<typeof retrospectiveOrder>[] {
-  const { now, stateDir, log, read, readLedger } = seams;
-  const date = retrospectiveDue(now, readLedger(stateDir));
+  const { now, stateDir: stateDirectory, log, read, readLedger } = seams;
+  const date = retrospectiveDue(now, readLedger(stateDirectory));
   if (date === null) return [];
-  const memory = readRetroReads(stateDir);
+  const memory = readRetroReads(stateDirectory);
   resetRetroTally();
-  const inputs = read({ now, stateDir, memory });
+  const inputs = read({ now, stateDir: stateDirectory, memory });
   if (isPending(inputs)) return logPendingRead(inputs, log);
   return [offerRetrospective({ seams, date, memory, inputs })];
 }
 
-function isPending(inputs: Parameters<typeof buildReport>[0] | PendingReads): inputs is PendingReads {
+function isPending(inputs: RetroReportInputs | PendingReads): inputs is PendingReads {
   return "doraPending" in inputs || "classPending" in inputs;
 }
 
-function logPendingRead(pending: PendingReads, log: (line: string) => void): ReturnType<typeof retrospectiveOrder>[] {
+function logPendingRead(pending: PendingReads, log: LogLineWriter): ReturnType<typeof retrospectiveOrder>[] {
   log(pendingLine(pending));
   return [];
 }
@@ -362,32 +345,32 @@ function pendingLine(pending: PendingReads): string {
   return `org-retro: the DORA read has ${done} of ${of} repositories (${readThisTick} read this tick, ${Math.round(elapsedMs / MS_PER_SECOND)} s); no org-retrospective order until every declared repository is read.\n`;
 }
 
-function offerRetrospective({ seams, date, memory, inputs }: { seams: DailyRetrospectiveSeams; date: string; memory: RetroReads; inputs: Parameters<typeof buildReport>[0]; }): ReturnType<typeof retrospectiveOrder> {
-  const { now, stateDir, log, record } = seams;
+function offerRetrospective({ seams, date, memory, inputs }: RetrospectiveOffer): ReturnType<typeof retrospectiveOrder> {
+  const { now, stateDir: stateDirectory, log, record } = seams;
   log(`${retroReadsLine(memory)}\n`);
-  const report = buildReport(inputs, now);
-  keepRetroReads(stateDir, memory);
+  const report: RetroReport = buildReport(inputs, now);
+  keepRetroReads(stateDirectory, memory);
   const text = renderReport(report);
-  recordEpisodes({ stateDir, now, log, inputs, report });
-  keepReading(record, { stateDir, date, numbers: report.numbers, mergedRepositories: report.mergedRepositories?.map((r) => r.repo) }, log);
+  recordEpisodes({ stateDir: stateDirectory, now, log, inputs, report });
+  keepReading(record, { stateDir: stateDirectory, date, numbers: report.numbers, mergedRepositories: report.mergedRepositories?.map((r) => r.repo) }, log);
   return retrospectiveOrder(date, text);
 }
 
 /** Writes what THIS tick has used so far, and nothing else: a repository or file no longer read is dropped, so the state entry is bounded by the window. Only the daily pass calls it (through `keep`).
- * @param stateDir the state directory the reads file is kept in
+ * @param stateDirectory the state directory the reads file is kept in
  * @param memory the reads this tick has made
  */
-export function keepRetroReads(stateDir: string, memory: RetroReads) {
+export function keepRetroReads(stateDirectory: string, memory: RetroReads) {
   const usedOnly = <T>(entries: Record<string, T>): Record<string, T> => Object.fromEntries(Object.entries(entries).filter(([key]) => memory.used.has(key)));
-  keepReadings(join(stateDir, RETRO_READS_FILE), { marks: usedOnly(memory.marks), contents: usedOnly(memory.contents) });
+  keepReadings(join(stateDirectory, RETRO_READS_FILE), { marks: usedOnly(memory.marks), contents: usedOnly(memory.contents) });
 }
 
-function recordEpisodes({ stateDir, now, log, inputs, report }: { stateDir: string; now: number; log: (line: string) => void; inputs: Parameters<typeof buildReport>[0]; report: ReturnType<typeof buildReport>; }) {
-  recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: incidentEvents(inputs.idleClaims ?? []), now, report: (line) => log(`${line}\n`) });
-  recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: mergedRowOpenEvents(inputs.mergedRowOpen ?? []), now, report: (line) => log(`${line}\n`) });
-  recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: inertOptionEvents(inputs.inertOptions?.incidents ?? []), now, report: (line) => log(`${line}\n`) });
-  recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: safetyCheckDenialEvents(inputs.safetyDenials?.incidents ?? []), now, report: (line) => log(`${line}\n`) });
-  recordFailures({ logPath: join(stateDir, FAILURE_LEDGER_FILE), events: sharedFailureEvents(report.sharedFailures), now, report: (line) => log(`${line}\n`) });
+function recordEpisodes({ stateDir: stateDirectory, now, log, inputs, report }: EpisodeRecording) {
+  recordFailures({ logPath: join(stateDirectory, FAILURE_LEDGER_FILE), events: incidentEvents(inputs.idleClaims ?? []), now, report: (line) => log(`${line}\n`) });
+  recordFailures({ logPath: join(stateDirectory, FAILURE_LEDGER_FILE), events: mergedRowOpenEvents(inputs.mergedRowOpen ?? []), now, report: (line) => log(`${line}\n`) });
+  recordFailures({ logPath: join(stateDirectory, FAILURE_LEDGER_FILE), events: inertOptionEvents(inputs.inertOptions?.incidents ?? []), now, report: (line) => log(`${line}\n`) });
+  recordFailures({ logPath: join(stateDirectory, FAILURE_LEDGER_FILE), events: safetyCheckDenialEvents(inputs.safetyDenials?.incidents ?? []), now, report: (line) => log(`${line}\n`) });
+  recordFailures({ logPath: join(stateDirectory, FAILURE_LEDGER_FILE), events: sharedFailureEvents(report.sharedFailures), now, report: (line) => log(`${line}\n`) });
 }
 
 function classPendingLine(classPending: ClassPending): string {
@@ -398,13 +381,13 @@ function classPendingLine(classPending: ClassPending): string {
 /**
  * The memory the state entry holds, or an empty one that says it is `unreadable` (a missing file is unreadable too: the first tick reads in full). The
  * returned memory writes itself as it is read (`keep`), so the daily pass's reads are kept whether or not the tick finishes.
- * @param stateDir the state directory the memory is kept in
+ * @param stateDirectory the state directory the memory is kept in
  */
-export function readRetroReads(stateDir: string): RetroReads {
-  const kept = attemptDora(() => JSON.parse(readFileSync(join(stateDir, RETRO_READS_FILE), "utf8")));
-  const usable = kept !== null && typeof kept === "object" && kept.marks !== null && typeof kept.marks === "object" && kept.contents !== null && typeof kept.contents === "object";
-  const memory = usable ? freshRetroReads({ kept }) : freshRetroReads({ unreadable: true });
-  memory.keep = () => keepRetroReads(stateDir, memory);
+export function readRetroReads(stateDirectory: string): RetroReads {
+  const kept = attemptDora(() => JSON.parse(readFileSync(join(stateDirectory, RETRO_READS_FILE), "utf8")));
+  const isUsable = kept !== null && typeof kept === "object" && kept.marks !== null && typeof kept.marks === "object" && kept.contents !== null && typeof kept.contents === "object";
+  const memory = freshRetroReads(isUsable ? { kept } : { unreadable: true });
+  memory.keep = () => keepRetroReads(stateDirectory, memory);
   return memory;
 }
 
@@ -436,25 +419,26 @@ export function retrospectiveDue(now: number, ledger: string | null): string | n
  * @param reading the reading to keep: the date, its numbers and the merged repositories
  * @param log writes a line to stderr
  */
-function keepReading(record: typeof recordReading, reading: Parameters<typeof recordReading>[0], log: (line: string) => void) {
+function keepReading(record: typeof recordReading, reading: RetroReading, log: LogLineWriter) {
   const recorded = attempt(() => {
     if (record(reading) === "not recorded") log(`org-retro: ${READINGS_FILE} could not be read, so today's reading was not recorded.\n`);
   });
   if (recorded.ok) return;
-  const thrown = recorded.error as { message?: unknown } | null | undefined;
-  log(`org-retro: today's reading was not recorded (${String(thrown?.message ?? thrown).split("\n")[0]}).\n`);
+  const thrown = recorded.error as ThrownError | null | undefined;
+  log(`org-retro: today's reading was not recorded (${String(thrown?.message ?? thrown).split("\n", 1)[0]}).\n`);
 }
 
 function main() {
   refuseUnknownFlags(["--now"], { entry: import.meta.url, command: "node packages/agent-org/src/org-retro.ts" });
-  const stateDir = stateEntryPath("");
+  const stateDirectory = stateEntryPath("");
   const nowFlag = flagValue(process.argv, "now");
   const now = nowFlag === undefined ? Date.now() : Date.parse(nowFlag);
   if (!Number.isFinite(now)) {
     process.stderr.write(`org-retro: --now=${nowFlag} is not a date this can read.\n`);
     process.exit(2);
   }
-  process.stdout.write(renderReport(buildReport(readAll({ now, stateDir }), now)));
+  const report = buildReport(readAll({ now, stateDir: stateDirectory }), now);
+  process.stdout.write(renderReport(report));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

@@ -6,18 +6,19 @@ import { waitingOn } from "./holds/waiting-condition.ts";
 import { parseWaits, namedDoneWhens } from "./holds/wait-condition.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL } from "./project/project-vocabulary.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { AgeCandidatesOptions, RowListing, StockRow, TimelineEvent, TrackerReader, UnwaitedRow, UnwaitedStock, UnwaitedStockReadOptions } from "./unwaited-stock-rows.types.ts";
 import { rows } from "./plugins/rows.ts";
 
 /** The `parked` state label; `project-vocabulary.ts` declares `backlog` and `work-gate.ts` (not a leaf) the other. */
 const PARKED_LABEL = "parked";
-const STOCK_LABELS = [BACKLOG_LABEL, PARKED_LABEL];
+const STOCK_LABELS = new Set([BACKLOG_LABEL, PARKED_LABEL]);
 
 /**
  * LABELS THAT ARE THEIR OWN WAIT (#4323). `needs:chairman` is a wait that moves the row (`chairman-blocked` wakes `ceo` about it every UTC day); `meta` declares a
  * standing row (the daily board report's issue) that has no condition to wait for and must stay `backlog` for the state-label audit. The exemption is the label a
  * row carries, never a number list, so a new standing row needs no code change. Before it, the count had a floor of 2 and a genuinely forgotten third row hid.
  */
-const STANDING_WAIT_LABELS = [NEEDS_CHAIRMAN_LABEL, "meta"];
+const STANDING_WAIT_LABELS = new Set([NEEDS_CHAIRMAN_LABEL, "meta"]);
 
 /** How long a stock label may stand before a row with no wait is called unwaited (`ceo`, #4055 item 5). */
 export const UNWAITED_AFTER_MS = 24 * 60 * 60 * 1000;
@@ -27,25 +28,13 @@ export const ROW_LIST_LIMIT = 500;
 const READ_TIMEOUT_MS = 90 * 1000;
 const MAX_BUFFER = 64 * 1024 * 1024;
 
-/** an open issue as `gh issue list --json number,title,body,labels,blockedBy` returns it */
-export type StockRow = { number: number, title?: string, body?: string, labels?: ({ name?: string } | string)[], blockedBy?: { nodes?: { number?: number, state?: string }[] } | null };
-/** one raw timeline entry; only `labeled` ones are read */
-export type TimelineEvent = { event?: string, created_at?: string, label?: { name?: string } | null };
-/** THE SEAM: each member THROWS for a refused read */
-export type TrackerReader = { listRows: () => StockRow[], timeline: (number: number) => TimelineEvent[] };
-/**
- * `since` is when the stock label was applied; `unreadableWait` is whether a `Waiting-for:` line outside the grammar is what the row is parked on
- */
-export type UnwaitedRow = { number: number, title: string, state: string, since: number, unreadableWait: boolean };
-export type UnwaitedStock = { status: "read", count: number, rows: UnwaitedRow[] } | { status: "unknown", reads: string[] };
-
 const labelNames = (row: StockRow) => (row.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name)));
 
 /** @param row @returns {boolean} the row carries a `Waiting-for:` line outside the grammar; only asked of a row that `waits` found no wait for */
 const hasUnreadableWait = (row: StockRow): boolean => parseWaits(row.body).some((wait) => wait.state === "unreadable");
 
-/** @param err @returns {string} the first line, so a refusal is named and a stack is not printed */
-const firstLine = (err: unknown): string => String((err as any)?.message ?? err).split("\n")[0];
+/** @param error @returns {string} the first line, so a refusal is named and a stack is not printed */
+const firstLine = (error: unknown): string => String((error as any)?.message ?? error).split("\n", 1)[0];
 
 /**
  * Every unwaited stock row at the time read, or `unknown` naming each read that was refused. The cheap waits are asked first, so a timeline is read only for a
@@ -55,23 +44,23 @@ const firstLine = (err: unknown): string => String((err as any)?.message ?? err)
  * @param options.reader the tracker's rows and their timelines
  * @param options.now the time of the reading, in milliseconds
  */
-export function unwaitedStockRows({ reader, now }: { reader: TrackerReader; now: number; }): UnwaitedStock {
+export function unwaitedStockRows({ reader, now }: UnwaitedStockReadOptions): UnwaitedStock {
   const listing = listRowsOf(reader);
   if ("unknown" in listing) return listing.unknown;
   const listed = listing.rows;
   if (listed.length >= ROW_LIST_LIMIT) return { status: "unknown", reads: [`the open-row list (${listed.length} rows reached the ${ROW_LIST_LIMIT} limit, so it may be cut short)`] };
-  const stock = listed.filter((row) => labelNames(row).some((label) => STOCK_LABELS.includes(label)));
+  const stock = listed.filter((row) => labelNames(row).some((label) => STOCK_LABELS.has(label)));
   const unreadEdges = stock.filter((row) => row.blockedBy === undefined || row.blockedBy === null).map((row) => `the blocked-by edges of #${row.number}`);
   if (unreadEdges.length > 0) return { status: "unknown", reads: unreadEdges };
-  const candidates = stock.filter((row) => !waits(row, now));
+  const candidates = stock.filter((row) => !isWaiting(row, now));
   return ageCandidates({ candidates, reader, now });
 }
 
-function listRowsOf(reader: TrackerReader): { rows: StockRow[] } | { unknown: UnwaitedStock } {
+function listRowsOf(reader: TrackerReader): RowListing {
   try {
     return { rows: reader.listRows() };
-  } catch (err) {
-    return { unknown: { status: "unknown", reads: [`the open-row list (${firstLine(err)})`] } };
+  } catch (error) {
+    return { unknown: { status: "unknown", reads: [`the open-row list (${firstLine(error)})`] } };
   }
 }
 
@@ -83,8 +72,8 @@ function listRowsOf(reader: TrackerReader): { rows: StockRow[] } | { unknown: Un
  * @param now the time of the reading, in milliseconds
  * @returns true when the row has a wait that moves it or is a standing row
  */
-function waits(row: StockRow, now: number): boolean {
-  return labelNames(row).some((label) => STANDING_WAIT_LABELS.includes(label))
+function isWaiting(row: StockRow, now: number): boolean {
+  return labelNames(row).some((label) => STANDING_WAIT_LABELS.has(label))
     || waitingOn({ ...row, blockedBy: row.blockedBy ?? undefined }, new Date(now).toISOString().slice(0, 10), now) !== null
     || parseWaits(row.body).some((wait) => wait.state !== "unreadable")
     || namedDoneWhens(String(row.body ?? "")).length > 0;
@@ -97,13 +86,13 @@ function waits(row: StockRow, now: number): boolean {
  * @param given.reader the tracker to read timelines from
  * @param given.now the time of the reading, in milliseconds
  */
-function ageCandidates({ candidates, reader, now }: { candidates: StockRow[]; reader: TrackerReader; now: number; }): UnwaitedStock {
+function ageCandidates({ candidates, reader, now }: AgeCandidatesOptions): UnwaitedStock {
   const rows: UnwaitedRow[] = [];
   const refused: string[] = [];
   for (const row of candidates) {
     const aged = ageOf(row, reader);
     if (typeof aged === "string") refused.push(aged);
-    else if (now - aged > UNWAITED_AFTER_MS) rows.push({ number: row.number, title: String(row.title ?? ""), state: labelNames(row).find((label) => STOCK_LABELS.includes(label)) ?? "", since: aged, unreadableWait: hasUnreadableWait(row) });
+    else if (now - aged > UNWAITED_AFTER_MS) rows.push({ number: row.number, title: String(row.title ?? ""), state: labelNames(row).find((label) => STOCK_LABELS.has(label)) ?? "", since: aged, unreadableWait: hasUnreadableWait(row) });
   }
   if (refused.length > 0) return { status: "unknown", reads: refused };
   rows.sort((a, b) => a.since - b.since);
@@ -119,8 +108,8 @@ function ageOf(row: StockRow, reader: TrackerReader): number | string {
   try {
     const at = stockLabelledAt(row, reader.timeline(row.number));
     return at === null ? `the timeline of #${row.number} (no \`labeled\` event for its stock label)` : at;
-  } catch (err) {
-    return `the timeline of #${row.number} (${firstLine(err)})`;
+  } catch (error) {
+    return `the timeline of #${row.number} (${firstLine(error)})`;
   }
 }
 
@@ -133,10 +122,10 @@ function ageOf(row: StockRow, reader: TrackerReader): number | string {
  * @returns the label's time in milliseconds, or `null`
  */
 function stockLabelledAt(row: StockRow, events: TimelineEvent[]): number | null {
-  const carried = labelNames(row).filter((label) => STOCK_LABELS.includes(label));
+  const carried = new Set(labelNames(row).filter((label) => STOCK_LABELS.has(label)));
   const times = events
-    .filter((e) => e.event === "labeled" && carried.includes(String(e.label?.name)))
-    .map((e) => Date.parse(String(e.created_at)))
+    .filter((event) => event.event === "labeled" && carried.has(String(event.label?.name)))
+    .map((event) => Date.parse(String(event.created_at)))
     .filter(Number.isFinite);
   return times.length === 0 ? null : Math.max(...times);
 }
@@ -159,17 +148,17 @@ export function unwaitedLines(stock: UnwaitedStock | null | undefined): string[]
 const ghRead = (): RowsRun => rows().runnerWith({ timeoutMs: READ_TIMEOUT_MS, maxBuffer: MAX_BUFFER, echo: false });
 
 /**
- * THE REAL READER, for `repo` (the tracker): one issue list carrying the edges, and per candidate row the timeline projected to the three fields read, so a
+ * THE REAL READER, for `repository` (the tracker): one issue list carrying the edges, and per candidate row the timeline projected to the three fields read, so a
  * comment's body never crosses the pipe. A failure throws; `unwaitedStockRows` names it.
- * @param repo `owner/name` @returns {TrackerReader}
+ * @param repository `owner/name` @returns {TrackerReader}
  */
-export function ghTrackerReader(repo: string): TrackerReader {
+export function ghTrackerReader(repository: string): TrackerReader {
   return {
     listRows: () => {
-      const listed = rows().issueListingOf({ repo, state: "open", limit: ROW_LIST_LIMIT, fields: ["number", "title", "body", "labels", "blockedBy"], what: "open issues", run: ghRead() });
+      const listed = rows().issueListingOf({ repo: repository, state: "open", limit: ROW_LIST_LIMIT, fields: ["number", "title", "body", "labels", "blockedBy"], what: "open issues", run: ghRead() });
       if ("unreadable" in listed) throw new Error(listed.unreadable);
       return listed.rows as StockRow[];
     },
-    timeline: (number) => rows().stockTimelineEventsOf({ repo, number, run: ghRead() }),
+    timeline: (number) => rows().stockTimelineEventsOf({ repo: repository, number, run: ghRead() }),
   };
 }

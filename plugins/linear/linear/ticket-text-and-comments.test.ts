@@ -5,8 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { byText } from "../../../src/trace/triage-allocation.ts";
 import { linearSource } from "../linear.ts";
 import { linear, finishable, moved, commented, withoutId, claimed, claimComment, linearComment, commentPage } from "./linear-fixture.ts";
+import type { TicketMissingError } from "./ticket-text-and-comments.types.ts";
 
 test("A11-173: comment() posts the body through commentCreate on the ticket's id, in whatever state the ticket is in, and moves nothing", async () => {
   const { fetch, requests } = linear([{ data: { issues: { nodes: [{ id: "uuid-1" }] } } }, commented]);
@@ -26,11 +28,23 @@ test("A11-360: a ticket is found by its key whether or not Linear has archived i
   assert.match(JSON.parse(String(batch.requests[0].init.body)).query, /k0: issues\(first: 1, includeArchived: true, filter: /, "the batch read asks for them too");
 });
 
+/**
+ * Resolves to the error a promise rejects with, or to what it resolves to when it does not reject.
+ * @param promise the promise to settle
+ */
+const errorOrValue = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    return await promise;
+  } catch (error) {
+    return error;
+  }
+};
+
 test("A11-360: a lookup that matches nothing names the filter it asked with, and does not say the ticket does not exist", async () => {
   const none = linear([{ data: { issues: { nodes: [] } } }]);
-  const err = await linearSource({ key: "k", fetch: none.fetch }).comment!("a11-9", "c").catch((e: Error) => e);
-  assert.equal((err as Error).message, "Linear matched no ticket for a11-9 (filter: team key A11, number 9, archived tickets included)");
-  assert.doesNotMatch((err as Error).message, /has no ticket/);
+  const error = await errorOrValue(linearSource({ key: "k", fetch: none.fetch }).comment!("a11-9", "c"));
+  assert.equal((error as Error).message, "Linear matched no ticket for a11-9 (filter: team key A11, number 9, archived tickets included)");
+  assert.doesNotMatch((error as Error).message, /has no ticket/);
 });
 
 test("A11-91: updateTicketText() writes only the title and description it is given, to the ticket's id", async () => {
@@ -51,7 +65,7 @@ test("A11-92: Linear's own pull request words are the keywords a source hands th
 
 test("A11-178: the closing words are Linear's twenty magic words, close, fix, resolve, complete and implement, each in its -s, -d or -ed, and -ing forms", () => {
   const words = linearSource({ key: "k", fetch: linear([]).fetch }).keywords?.closingWords;
-  assert.deepEqual([...(words ?? [])].sort(), [
+  assert.deepEqual([...(words ?? [])].toSorted(byText), [
     "close", "closed", "closes", "closing", "complete", "completed", "completes", "completing", "fix", "fixed", "fixes", "fixing",
     "implement", "implemented", "implementing", "implements", "resolve", "resolved", "resolves", "resolving",
   ]);
@@ -81,7 +95,8 @@ test("A11-168: claim() writes again when the latest claim names someone else, ev
 
 test("A11-168: claim() is refused when Linear has no ticket by that key, or answers success false", async () => {
   await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).claim!("NBF-1", "c.1"), /Linear matched no ticket for NBF-1 \(filter: team key NBF, number 1, archived tickets included\)/);
-  await assert.rejects(linearSource({ key: "k", fetch: linear([claimed("uuid-1"), { data: { commentCreate: { success: false } } }]).fetch }).claim!("NBF-1", "c.1"), /Linear did not post a comment on NBF-1/);
+  const noComment = linear([claimed("uuid-1"), { data: { commentCreate: { success: false } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch: noComment.fetch }).claim!("NBF-1", "c.1"), /Linear did not post a comment on NBF-1/);
 });
 
 test("A11-168: claims() answers the claimant of each key's latest claim in one aliased request, and leaves out a key with no claim, a missing ticket and a comment that names no claimant", async () => {
@@ -121,38 +136,40 @@ test("readComments() stops after ten pages and answers incomplete, and is refuse
 
 test("readComments() names an integration with no name as such, and says so when the ticket goes while its later pages are read", async () => {
   const { fetch } = linear([{ data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([linearComment("Synced.", "2026-10-21T09:00:00.000Z", { botActor: { name: null } })], null) }] } } }]);
-  assert.equal((await linearSource({ key: "k", fetch }).readComments!("ABC-7")).comments[0].author, "an unnamed integration");
+  const read = await linearSource({ key: "k", fetch }).readComments!("ABC-7");
+  assert.equal(read.comments[0].author, "an unnamed integration");
   const gone = linear([{ data: { issues: { nodes: [{ id: "uuid-7", comments: commentPage([], "c1") }] } } }, { data: { issue: null } }]);
   await assert.rejects(linearSource({ key: "k", fetch: gone.fetch }).readComments!("ABC-7"), /ABC-7 was gone from Linear while its comments were read/);
 });
 
 /** Whether `error` carries the marker of a ticket the tracker does not have (HEY-272). */
-const marked = (error: unknown): boolean => (error as { ticketMissing?: unknown }).ticketMissing === true;
+const isMarked = (error: unknown): boolean => (error as TicketMissingError).ticketMissing === true;
 
 const found = { data: { issues: { nodes: [{ id: "uuid-1" }] } } };
 const refusedWith = (message: string) => ({ errors: [{ message }] });
 
 test("HEY-272: a comment refused with Entity not found carries the missing-ticket marker, and another GraphQL error does not", async () => {
-  const refusalOf = async (message: string): Promise<boolean> => {
-    let thrown: unknown;
-    await linearSource({ key: "k", fetch: linear([found, refusedWith(message)]).fetch }).comment!("NBF-1", "c").catch((err: unknown) => { thrown = err; });
-    assert.ok(thrown instanceof Error, message);
-    return marked(thrown);
+  const isMarkedRefusal = async (message: string): Promise<boolean> => {
+    const refused = linear([found, refusedWith(message)]);
+    const thrown = await errorOrValue(linearSource({ key: "k", fetch: refused.fetch }).comment!("NBF-1", "c"));
+    assert.ok(Error.isError(thrown), message);
+    return isMarked(thrown);
   };
-  assert.equal(await refusalOf("Entity not found: Issue - Could not find referenced Issue."), true);
-  assert.equal(await refusalOf("Entity not found"), true);
-  assert.equal(await refusalOf("Argument Validation Error"), false);
+  assert.equal(await isMarkedRefusal("Entity not found: Issue - Could not find referenced Issue."), true);
+  assert.equal(await isMarkedRefusal("Entity not found"), true);
+  assert.equal(await isMarkedRefusal("Argument Validation Error"), false);
 });
 
 test("HEY-272: a lookup that matches nothing carries the marker on a comment and on a completion", async () => {
   const none = { data: { issues: { nodes: [] } } };
   const source = () => linearSource({ key: "k", fetch: linear([none]).fetch });
-  await assert.rejects(source().comment!("NBF-1", "c"), marked);
-  await assert.rejects(source().complete!("NBF-1", "c"), marked);
+  await assert.rejects(source().comment!("NBF-1", "c"), isMarked);
+  await assert.rejects(source().complete!("NBF-1", "c"), isMarked);
 });
 
+const completing = (message: string) => linearSource({ key: "k", fetch: linear([finishable("started", "In Progress"), refusedWith(message)]).fetch }).complete!("NBF-1", "c");
+
 test("HEY-272: a state change refused for want of the issue is marked, and one refused for want of the state is not", async () => {
-  const completing = (message: string) => linearSource({ key: "k", fetch: linear([finishable("started", "In Progress"), refusedWith(message)]).fetch }).complete!("NBF-1", "c");
-  await assert.rejects(completing("Entity not found: Issue"), marked);
-  await assert.rejects(completing("Entity not found: WorkflowState"), (err: unknown) => !marked(err));
+  await assert.rejects(completing("Entity not found: Issue"), isMarked);
+  await assert.rejects(completing("Entity not found: WorkflowState"), (error: unknown) => !isMarked(error));
 });

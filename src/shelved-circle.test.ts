@@ -11,6 +11,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { CircleOrder, Pr, Rows } from "./shelved-circle.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "shelved-circle-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -37,28 +39,26 @@ const TRACKER = "a11ign/a11ign";
 const LAB = "a11ign/lab";
 const REGION = ["lab:tests/a.test.ts"];
 
-type Pr = import("./org-health/board-truth-and-access-readings.types.ts").CirclePr;
-type Rows = import("./org-health/board-truth-and-access-readings.types.ts").CircleRow[];
 const lab39 = (more: Partial<Pr> = {}): Pr => ({ number: 39, repo: LAB, labels: ["hold:ceo"], body: "Closes: none -- first slice\n\nWaiting-for: closed #4372\n", ...more });
 
-const circlesOf = (prs: Pr[], rows: Rows = [], shelved = shelvedBy(4372, prs)) =>
+const circlesOf = (prs: Pr[], rows: Rows = [], shelved = shelvedBy(prs)) =>
   shelvedCircles({ shelved, prs, rows, trackerRepo: TRACKER });
 /**
  * B4's own refusal for row `number` against `prs`, exactly as the gate would shelve it: the PR's `closes` and `held` as `comparablePrFiles` reads them.
  * The shelving line comes from the real `fileOverlapReason`, so a change to B4's wording turns this file red rather than silently emptying it.
- * @param number the row to shelve
  * @param prs the pull requests that touch the region
  * @param blockedBy the rows each row waits on, by number; empty when none
  */
-function shelvedBy(number: number, prs: Pr[], blockedBy: Record<number, number[]> = {}): Map<number, string> {
+function shelvedBy(prs: Pr[], blockedBy: Record<number, number[]> = {}): Map<number, string> {
   const others = prs.map((pr) => ({ number: pr.number, repo: pr.repo as string, repoKey: "lab", files: ["tests/a.test.ts"], changedFiles: 1,
     closes: declaredClosedRows(pr.body, { prRepo: pr.repo as string, trackerRepo: TRACKER }), held: (pr.labels as string[]).some((label) => label.startsWith("hold:")) }));
-  const { reason } = fileOverlapReason(REGION, others, { rowNumber: number, blockersOf: (row) => blockedBy[row] ?? [] });
-  return reason === null ? new Map() : new Map([[number, reason]]);
+  const { reason } = fileOverlapReason(REGION, others, { rowNumber: 4372, blockersOf: (row) => blockedBy[row] ?? [] });
+  return reason === null ? new Map() : new Map([[4372, reason]]);
 }
 
-let nonEmpty = 0;
-const counted = <T>(list: T[]): T[] => { if (list.length > 0) nonEmpty += 1; return list; };
+const nonEmptyFindings: number[] = [];
+const counted = <T>(list: T[]): T[] => { if (list.length > 0) nonEmptyFindings.push(list.length); return list; };
+const countedCircles = (prs: Pr[]): number => counted(circlesOf(prs)).length;
 
 test("the 2026-10-09 shape: #4372 shelved against lab#39, held, `Waiting-for: closed #4372`, `Closes: none` -> a finding naming both", () => {
   const found = counted(circlesOf([lab39()]));
@@ -74,17 +74,17 @@ test("the 2026-10-09 shape: #4372 shelved against lab#39, held, `Waiting-for: cl
 
 test("the same row shelved against an UNHELD, green PR is a real collision and not a circle", () => {
   const unheld = lab39({ labels: [] });
-  assert.ok(shelvedBy(4372, [unheld]).has(4372), "B4 still shelves it: the collision is real");
+  assert.ok(shelvedBy([unheld]).has(4372), "B4 still shelves it: the collision is real");
   assert.deepEqual(circlesOf([unheld]), []);
-  assert.equal(counted(circlesOf([lab39()])).length, 1);
+  assert.equal(countedCircles([lab39()]), 1);
 });
 
 test("a PR that declares `Closes: a11ign/a11ign#4372` is the row's own PR: B4 does not shelve the row, so there is no finding", () => {
   const own = lab39({ body: "Closes: a11ign/a11ign#4305, a11ign/a11ign#4372\n\nWaiting-for: closed #4372\n" });
-  assert.equal(shelvedBy(4372, [own]).size, 0, "B4 exempts the row's own PR");
+  assert.equal(shelvedBy([own]).size, 0, "B4 exempts the row's own PR");
   assert.deepEqual(circlesOf([own]), []);
   assert.deepEqual(circlesOf([own], [], new Map([[4372, `overlaps #39 in ${LAB}, which already touches: x`]])), [], "and even a stale shelving line is not named");
-  assert.equal(counted(circlesOf([lab39()])).length, 1);
+  assert.equal(countedCircles([lab39()]), 1);
 });
 
 test("the bare `Closes: #4305, #4372` in a layer repository's PR keeps the exemption off, and the finding says to qualify the number", () => {
@@ -96,7 +96,7 @@ test("the bare `Closes: #4305, #4372` in a layer repository's PR keeps the exemp
 
 test("the other routes back: a closed row's `blockedBy` edge and its `Waits-on-done-when` (a PR that is parked, not held, which B4's held-PR exemption does not cover)", () => {
   const quiet = lab39({ labels: ["parked"], body: "Closes: a11ign/a11ign#4305\n" });
-  const shelved = shelvedBy(4372, [quiet], { 4305: [4372] });
+  const shelved = shelvedBy([quiet], { 4305: [4372] });
   assert.ok(shelved.has(4372), "B4 shelves it: only a HELD PR is exempt");
   assert.deepEqual(circlesOf([quiet], [], shelved), [], "no route leads back, so a parked PR on the file with no wait on the row is not named");
   const edge = counted(circlesOf([quiet], [{ number: 4305, body: "", blockedBy: { nodes: [{ number: 4372 }] } }], shelved));
@@ -106,7 +106,7 @@ test("the other routes back: a closed row's `blockedBy` edge and its `Waits-on-d
 });
 
 test("parked and red PRs count as unable to merge; a shelving against another PR is not this PR's", () => {
-  assert.equal(counted(circlesOf([lab39({ labels: ["parked"] })])).length, 1);
+  assert.equal(countedCircles([lab39({ labels: ["parked"] })]), 1);
   const red = lab39({ labels: [], statusCheckRollup: [{ __typename: "CheckRun", name: "ts", status: "COMPLETED", conclusion: "FAILURE", completedAt: "2026-10-09T01:00:00Z" }] });
   assert.equal(counted(circlesOf([red])).length, 1);
   assert.deepEqual(circlesOf([lab39()], [], new Map([[4372, `overlaps #390 in ${LAB}, which already touches: x`]])), [], "#390 is not #39");
@@ -119,7 +119,7 @@ test("the reading: a refused read is unknown, an empty list is clear, a circle i
   const readings = orgHealthReadings({ now: Date.parse("2026-10-09T07:00:00Z"), lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null, shelvedCircle: circles });
   assert.ok(readings.some((r) => r.signal === SIGNALS.SHELVED_CIRCLE && r.status === "tripped"));
   const orders = orgHealthOrders(readings).filter((o) => o.subject === SIGNALS.SHELVED_CIRCLE);
-  assert.deepEqual(orders.map((o) => o.session).sort(), ["ceo", "product-manager"]);
+  assert.deepEqual(orders.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
   assert.match(orders[0].discriminator, /@4372:#39 in a11ign\/lab$/);
   assert.match(orders[0].prompt, /QUALIFIED/);
 });
@@ -134,16 +134,16 @@ function gateTick(pr: Pr) {
   rmSync(GH_LOG, { force: true });
   const prFile = { number: pr.number, repo: LAB, repoKey: "lab", files: ["tests/a.test.ts"], changedFiles: 1,
     closes: declaredClosedRows(pr.body, { prRepo: LAB, trackerRepo: TRACKER }), held: (pr.labels as string[]).some((label) => label.startsWith("hold:")) };
-  const decideArgs = { prs: [], required: [], readyRows: [ROW_4372], prFiles: [prFile], rowBranches: [], openRows: [ROW_4372], primaryDrift: null, claimRefusals: [] };
-  const orders = orgHealthNow({ prsRead: [], keyedPrsRead: [pr], readyRead: [ROW_4372], openRowsRead: [ROW_4372], decideArgs, decided: [] } as never,
-    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined } as never) as { subject: string; session: string; prompt: string }[];
+  const decideArguments = { prs: [], required: [], readyRows: [ROW_4372], prFiles: [prFile], rowBranches: [], openRows: [ROW_4372], primaryDrift: null, claimRefusals: [] };
+  const orders = orgHealthNow({ prsRead: [], keyedPrsRead: [pr], readyRead: [ROW_4372], openRowsRead: [ROW_4372], decideArgs: decideArguments, decided: [] } as never,
+    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined } as never) as CircleOrder[];
   const calls = existsSync(GH_LOG) ? readFileSync(GH_LOG, "utf8").split("\n").filter(Boolean) : [];
   return { orders: orders.filter((o) => o.subject === SIGNALS.SHELVED_CIRCLE), calls };
 }
 
 test("the gate's tick against the 2026-10-09 shape (row #4372 shelved against lab#39, `Closes: none`) orders product-manager and ceo, and the unheld PR orders nobody", () => {
   const orders = counted(gateTick(lab39()).orders);
-  assert.deepEqual(orders.map((o) => o.session).sort(), ["ceo", "product-manager"]);
+  assert.deepEqual(orders.map((o) => o.session).toSorted(compareCodeUnits), ["ceo", "product-manager"]);
   assert.match(orders[0].prompt, /row #4372 is shelved by B4 against #39 in a11ign\/lab/);
   assert.deepEqual(gateTick(lab39({ labels: [] })).orders, [], "CONTROL: the same PR unheld is a real collision");
   assert.deepEqual(gateTick(lab39({ body: "Closes: a11ign/a11ign#4372\n\nWaiting-for: closed #4372\n" })).orders, [], "CONTROL: its own PR is not shelved at all");
@@ -154,5 +154,5 @@ test("the gate's tick makes no `gh` call of its own for the circle", () => {
 });
 
 test("positive control: at least six cases above produced a non-empty list", () => {
-  assert.ok(nonEmpty >= 6, `only ${nonEmpty} cases found a circle`);
+  assert.ok(nonEmptyFindings.length >= 6, `only ${nonEmptyFindings.length} cases found a circle`);
 });

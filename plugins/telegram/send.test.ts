@@ -5,6 +5,7 @@ import { test } from "node:test";
 import { runProviderConformance } from "../../src/messaging/providers/provider-contract.ts";
 import { createSecret, redactingFetch } from "../../src/messaging/providers/secret.ts";
 import { MAX_PARTS, REQUEST_TIMEOUT_MS, TELEGRAM_MAX_MESSAGE, TelegramSendError, createTelegramProvider as create, splitText } from "./send.ts";
+import type { AsyncAction, DeadlineCall, HarnessOptions, SendFetchInit, SendReply, ThrownBy } from "./send.types.ts";
 
 /**
  * The provider, with the core's `redactingFetch` that a plugin is given in `deps.messaging`.
@@ -16,6 +17,12 @@ const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
 const CHAT_ID = 4242;
 const RETRY_AFTER_SECONDS = 7;
 const MS = 1000;
+
+/** A 429 answer whose body says to wait `seconds` before the next try. */
+const tooMany = (seconds: number) => ({ status: 429, body: { ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: seconds } } });
+
+/** A reply that is not Telegram's JSON: a 502 whose body fails to parse. */
+const notJsonFetch = ((async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("<html>"); }, headers: { get: () => null } })));
 
 const NOT_MODIFIED_BODY = { ok: false, error_code: 400, description: "Bad Request: message is not modified: specified new message content and reply markup are exactly the same" };
 
@@ -30,7 +37,7 @@ test("done-when 1: the provider passes runProviderConformance, and the checks it
   for (const check of ["send-returns-message-ref", "message-refs-are-distinct", "silent-is-honoured", "max-text-is-enforced", "max-text-is-accepted-at-the-limit", "reply-to-is-accepted", "actions-are-accepted", "edit-changes-a-sent-message", "edit-refuses-empty-and-overlong-text", "pin-is-accepted"]) {
     assert.ok(passed.includes(check), `${check} did not run: ${JSON.stringify({ passed, skipped })}`);
   }
-  assert.deepEqual(skipped.map((entry) => entry.check).sort(), ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "poll-returns-updates-and-honours-abort", "spoken-form-is-enforced"]);
+  assert.deepEqual(skipped.map((entry) => entry.check).toSorted((a, b) => Number(a > b) - Number(a < b)), ["duplex-declares-interrupt", "identity-shape", "interrupt-stops-a-send", "poll-returns-updates-and-honours-abort", "spoken-form-is-enforced"]);
   assert.equal(provider.capabilities.buttons, true, "and the provider says so");
   assert.deepEqual([provider.capabilities.edit, provider.capabilities.pin], [true, true], "and it says it edits and pins, which is what asked those four checks");
 });
@@ -164,7 +171,6 @@ test("done-when 4: a 429 with retry_after 7 waits 7 seconds on the injected cloc
 });
 
 test("a 429 that is still a 429 after the one retry fails and does not loop; a retry_after beyond a tick is not waited for", async () => {
-  const tooMany = (seconds: number) => ({ status: 429, body: { ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: seconds } } });
   const twice = harness({ script: [tooMany(1), tooMany(1)] });
   const error = await rejection(() => twice.provider.send({ text: "hello" }));
   assert.equal(error.status, 429);
@@ -203,8 +209,7 @@ async function assertNotRetried(status: number): Promise<void> {
 }
 
 test("a reply that is not Telegram's JSON is a failure with its status, not a crash", async () => {
-  const fetchImpl = ((async () => ({ ok: false, status: 502, json: async () => { throw new SyntaxError("<html>"); }, headers: { get: () => null } })));
-  const provider = createTelegramProvider({ token: createSecret(TOKEN), chatId: CHAT_ID, fetch: fetchImpl, sleep: async () => {}, log: () => {} });
+  const provider = createTelegramProvider({ token: createSecret(TOKEN), chatId: CHAT_ID, fetch: notJsonFetch, sleep: async () => {}, log: () => {} });
   const error = await rejection(() => provider.send({ text: "hello" }));
   assert.match(error.message, /502/);
 });
@@ -389,18 +394,17 @@ test("edit and pin go to the chat the message is in: the ask chat unless the ann
 });
 
 /** @typedef {{ url: string, body: Record<string, any> }} Request */
-/** @typedef {{ status?: number, body?: Record<string, any>, headers?: Record<string, string> } | Error | "hang"} Reply `"hang"` never answers, and rejects only when the request's own signal aborts, as a real fetch does */
 /**
  * The fake Telegram's replies and the provider's token, both optional. Each request's clock is one controller, which the test aborts when it wants that request's time to be up.
  * @param options the test's replies and token
  * @param options.script the replies the fake Telegram gives, in order, before it answers with success
  * @param options.token the bot token the provider is built with
  */
-function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; } = {}) {
+function harness({ script, token = TOKEN }: HarnessOptions = {}) {
   const telegram = fakeTelegram(script);
   const sleeps: number[] = [];
   const logged: string[] = [];
-  const deadlines: { ms: number; controller: AbortController; }[] = [];
+  const deadlines: DeadlineCall[] = [];
   const provider = createTelegramProvider({
     token: createSecret(token), chatId: CHAT_ID, fetch: telegram.fetch,
     sleep: async (ms) => { sleeps.push(ms); }, log: (line) => { logged.push(line); },
@@ -413,7 +417,7 @@ function harness({ script, token = TOKEN }: { script?: Reply[]; token?: string; 
  * @param action the action expected to reject
  * @returns what it rejected with, failing if it did not
  */
-async function rejection(action: () => Promise<unknown>): Promise<any> {
+async function rejection(action: AsyncAction): Promise<any> {
   const thrown = await thrownBy(action);
   return thrown === null ? assert.fail("expected a rejection and there was none") : thrown.error;
 }
@@ -422,7 +426,7 @@ async function rejection(action: () => Promise<unknown>): Promise<any> {
  * What `action` threw, wrapped so that a thrown null is still a throw, or null when it threw nothing.
  * @param action the action run
  */
-async function thrownBy(action: () => Promise<unknown>): Promise<{ error: unknown } | null> {
+async function thrownBy(action: AsyncAction): Promise<ThrownBy> {
   try {
     await action();
     return null;
@@ -435,13 +439,13 @@ async function thrownBy(action: () => Promise<unknown>): Promise<{ error: unknow
  * A fetch that answers from a script, then with success. `requests` is what was sent; each success carries a fresh message id.
  * @param script the replies to give, in order, before success
  */
-function fakeTelegram(script: Reply[] = []) {
+function fakeTelegram(script: SendReply[] = []) {
   const requests: Request[] = [];
   let nextMessageId = 100;
-  const fetchImpl = ((async (url: string, init: { body: string; signal: AbortSignal; }) => {
+  const fetchImpl = ((async (url: string, init: SendFetchInit) => {
     requests.push({ url, body: JSON.parse(init.body) });
     const reply = script.shift();
-    if (reply instanceof Error) throw reply;
+    if (Error.isError(reply)) throw reply;
     if (reply === "hang") return new Promise((_, reject) => { init.signal.addEventListener("abort", () => reject(init.signal.reason)); });
     const status = reply?.status ?? 200;
     const body = reply?.body ?? { ok: true, result: { message_id: nextMessageId += 1 } };

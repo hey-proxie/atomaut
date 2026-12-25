@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 
 import { missingUnitPrograms } from "./host-units.ts";
 import { programCandidates } from "./host-units/shipped-unit-texts-and-declarations.ts";
+import type { PathCheck } from "./host-check-home-specifier.types.ts";
 
 const HOME = "/home/tester";
 const WORK = "/work/tree";
@@ -18,11 +19,11 @@ const FLEET_WATCH = `${HOME}/repos/control/src/fleet-watch.ts`;
 const UNIT = "a11ign-fleet-watch.service";
 const UNIT_TEXT = `[Service]\nWorkingDirectory=${WORK}\nExecStart=%h/.local/bin/node %h/repos/control/src/fleet-watch.ts --post\n`;
 
-const findingsWith = (exists: (path: unknown) => boolean) => missingUnitPrograms({
+const findingsWith = (isPresent: PathCheck) => missingUnitPrograms({
   installedDir: "/installed",
   readDir: (() => [UNIT]) as never,
   read: (() => UNIT_TEXT) as never,
-  exists,
+  exists: isPresent,
   home: HOME,
   units: { prefix: "a11ign-", boardReportWorkflow: "", own: [] },
 });

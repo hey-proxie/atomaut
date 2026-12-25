@@ -9,13 +9,14 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:f
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { Agent, Asked, ClaimStallsResult, DeclaredProject, IssueRow, IssueRowInput, NextId, OrdersOptions, TrackersOptions } from "./work-gate-closed-claim-keyed-pane.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "closed-claim-keyed-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url)), PROJECT, { recursive: true });
 const DECLARATION = join(PROJECT, ".agent-org", "project.json");
-const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as { tracker: { key: string; repo: string; board: { owner: string; number: number } }[] };
+const declared = JSON.parse(readFileSync(DECLARATION, "utf8")) as DeclaredProject;
 declared.tracker.push({ key: "agent-org", repo: "a11ign/agent-org", board: { owner: "a11ign", number: 2 } });
 writeFileSync(DECLARATION, JSON.stringify(declared));
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -35,10 +36,6 @@ const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");
 
 afterEach(() => forgetActivation());
 
-type Agent = { label: string; status: string };
-type Order = { session: string; subject: string; causeKey: string; release?: { row: number; tracker?: string; session: string; why: string; interrupt?: boolean;
-  branch: string | null; worktree: string | null } };
-
 const AGENT_ORG = "a11ign/agent-org";
 const KEYED = "worker-agent-org-730";
 const BARE = "worker-4877";
@@ -47,12 +44,7 @@ const BRANCH = "agent/a-closed-row-ends-agent-org-730";
 const record = (session: string) => ({ body: claimRecordComment({ session, branch: BRANCH, worktree: "../wt-agent-org-730" }),
   created_at: "2026-10-10T19:30:00Z", user: { login: "a11ign-ai-workers" } });
 
-/** One row of a tracker's world: `state` decides whether it comes back as a closed claim, and its labels and comments carry `session`. `repo` is the tracker it is of (absent: the home one). */
-type IssueRow = { number: number; state: "OPEN" | "CLOSED"; session: string; repo?: string; };
-const issueRow = ({ number, state, session, repo }: { number: number; state: IssueRow["state"]; session: string; repo?: string }): IssueRow => ({ number, state, session, repo });
-
-/** What the closed-claim read asked of the code host: the tracker it was aimed at (`undefined`: the home one) and the row numbers. */
-type Asked = { aim: string | undefined; numbers: number[] };
+const issueRow = ({ number, state, session, repo }: IssueRowInput): IssueRow => ({ number, state, session, repo });
 
 /**
  * The orders the gate hands the stall pass for one tick's closed claims, decided as `main` decides them.
@@ -63,10 +55,10 @@ type Asked = { aim: string | undefined; numbers: number[] };
  * @param given.refuse the trackers whose read is refused
  * @param given.unasked whether the code host must not be asked
  */
-function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...options }: { log?: (line: string) => void; refuse?: (string | undefined)[]; unasked?: boolean } = {}) {
+function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...options }: OrdersOptions = {}) {
   const { run, asked } = trackers(rows, options);
   const read = closedClaimsWhenWorkerListed(agents, run, log);
-  const stalls = withClosedClaims({ claimStalls: [] } as never, read) as unknown as { claimStalls: Order[] };
+  const stalls = withClosedClaims({ claimStalls: [] } as never, read) as unknown as ClaimStallsResult;
   return { orders: stalls.claimStalls, read, asked };
 }
 
@@ -78,7 +70,7 @@ function ordersOf(agents: Agent[], rows: IssueRow[], { log = () => {}, ...option
  * @param options.refuse the trackers whose read is refused
  * @param options.unasked whether the code host must not be asked
  */
-function trackers(rows: IssueRow[], { refuse = [], unasked = false }: { refuse?: (string | undefined)[]; unasked?: boolean } = {}) {
+function trackers(rows: IssueRow[], { refuse = [], unasked = false }: TrackersOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   for (const row of rows) seedTrackerRow(world, () => world.nextCommentId++, row);
@@ -91,11 +83,14 @@ function trackers(rows: IssueRow[], { refuse = [], unasked = false }: { refuse?:
     return read(request);
   };
   substituteCodeHost(host);
-  const run = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
-  return { asked, run };
+  return { asked, run: noRun };
 }
 
-function seedTrackerRow(world: Parameters<typeof fakeRow>[0], nextId: () => number, { number, state, session, repo }: IssueRow) {
+const noRun = (): string => { throw new Error("the fake code host acts on its own state: no run is made"); };
+
+const idle = (label: string) => [{ label, status: "idle" }];
+
+function seedTrackerRow(world: Parameters<typeof fakeRow>[0], nextId: NextId, { number, state, session, repo }: IssueRow) {
   const { body, created_at: createdAt, user } = record(session);
   const row = fakeRow(world, number, { state, closedAt: state === "CLOSED" ? "2026-10-10T19:49:39Z" : null, labels: ["in-progress", "started", `session:${session}`], comments: [{ id: nextId(), body, createdAt, author: user.login }] });
   if (repo === undefined) world.rows.set(number, row);
@@ -148,7 +143,7 @@ test("agent-org#757 (1) both spellings of ONE number are two rows: each is asked
 test("agent-org#757 (1) one tracker's refused read is said, and does NOT hold the other tracker's closed row", () => {
   const log: string[] = [];
   const rows = [issueRow({ number: 4877, state: "CLOSED", session: BARE })];
-  const { orders, read } = ordersOf([{ label: BARE, status: "idle" }, { label: KEYED, status: "idle" }], rows, { refuse: [AGENT_ORG], log: (line) => log.push(line) });
+  const { orders, read } = ordersOf([{ label: BARE, status: "idle" }, { label: KEYED, status: "idle" }], rows, { refuse: [AGENT_ORG], log: (line) => { log.push(line); } });
   assert.deepEqual(orders.map((o) => o.release?.row), [4877]);
   assert.notEqual(read?.rows, null, "partly read is not 'unread'");
   assert.equal(log.filter((line) => /tracker `agent-org` were NOT read/.test(line)).length, 1, "said once, naming the tracker");
@@ -159,7 +154,7 @@ test("agent-org#757 (1) one tracker's refused read is said, and does NOT hold th
 
 test("agent-org#757 (3) a keyed label naming a tracker the project does NOT declare yields no read, and SAYS so", () => {
   const log: string[] = [];
-  const { asked, read, orders } = ordersOf([{ label: "worker-capture-2407", status: "working" }], [], { unasked: true, log: (line) => log.push(line) });
+  const { asked, read, orders } = ordersOf([{ label: "worker-capture-2407", status: "working" }], [], { unasked: true, log: (line) => { log.push(line); } });
   assert.deepEqual(asked, [], "no read: nothing says whose row it holds");
   assert.equal(read, null, "not asked");
   assert.deepEqual(orders, []);
@@ -188,7 +183,6 @@ test("agent-org#757 a keyed pane's closed row is DEBRIS ten minutes after the cl
   const closedAt = "2026-10-10T19:49:39Z";
   const row = (session: string) => ({ number: 730, closedAt, labels: ["in-progress", "started", `session:${session}`], repo: AGENT_ORG });
   const nowMs = Date.parse("2026-10-10T20:01:00Z");
-  const idle = (label: string) => [{ label, status: "idle" }];
   assert.deepEqual(closedClaimDebris([row(KEYED)], idle(KEYED), nowMs).strip.map((r) => r.number), [730], "idle keyed pane, past the worker grace: stripped");
   assert.deepEqual(closedClaimDebris([row(BARE)], idle(BARE), nowMs).strip.map((r) => r.number), [730], "the bare-number pane, as it already was");
   assert.deepEqual(closedClaimDebris([row(KEYED)], [{ label: KEYED, status: "working" }], nowMs).kept.map((r) => r.number), [730], "CONTROL: a working keyed pane may be mid-turn on it");

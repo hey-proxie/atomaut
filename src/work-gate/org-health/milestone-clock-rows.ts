@@ -11,7 +11,7 @@ import { notBeforeDate } from "../../holds/waiting-condition.ts";
 import { SESSION_PREFIX, LANE_PREFIX } from "../../project/project-vocabulary.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";
-import { toolRepoIn } from "../../project/project-config.ts";
+import { toolRepositoryIn } from "../../project/project-config.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
 
 /**
@@ -99,7 +99,7 @@ function orgEntryReason(entry: string, declaration: { code: { key: string; repo:
   if (dora?.adopterFacing === false && dora.releasablePaths.some((releasable) => regionCovers(releasable, path))) {
     return `\`${entry}\` lies under a releasable path of ${repo}, which is declared \`adopterFacing: false\` in the project declaration`;
   }
-  if (repo === toolRepoIn(declaration.code)) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
+  if (repo === toolRepositoryIn(declaration.code)) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
   return `\`${entry}\` lies under no releasable path of an adopter-facing repository`;
 }
 

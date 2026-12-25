@@ -18,7 +18,9 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { checkCacheDirectory } from "../src/lib/check-stamp.ts";
-import type { TestSelection } from "./rstest/select-tests.ts";
+import { compareCodeUnits } from "../src/lib/code-unit-order.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
+import type { ReportEntry, ReportFile, ReportSummary, ReuseRecord, ReusePlan, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";
 
 /** The version of the record's shape: a record of another version is not read. */
 export const RECORD_FORMAT = 1;
@@ -28,58 +30,33 @@ const UNREADABLE = "unreadable";
 /** The permission bits a test can tell apart: a file that is executable is not the same file as one that is not. */
 const EXECUTABLE_BITS = 0o111;
 
-/** What the last finished run knew: the content of every file of the tree, and the test files known to pass against it. */
-export interface ReuseRecord { format: number; node: string; hashes: Record<string, string>; passed: string[] }
-
-/** What one run decided about reuse before it ran anything. */
-export interface ReusePlan {
-  /** The tests the selection holds that are skipped. */
-  reused: string[];
-  /** The tests the selection holds that run. */
-  run: string[];
-  /** Why nothing is reused, or null when reuse was possible. */
-  reason: string | null;
-  /** The content hash of every file as this run saw it, before any test ran. */
-  hashes: Record<string, string>;
-  /** The tests that passed against the last record and that nothing since reaches: what the next record keeps. */
-  untouched: string[];
-  node: string;
-  /** False when the run leaves no record (CI is set). */
-  writes: boolean;
-}
-
-/** Runs rstest on `files` (every test of the suite when there are none), asking it for its report at `summaryPath` when there is one. Answers its exit status, or null when it was killed. */
-export type RstestRunner = (files: readonly string[], summaryPath: string | null) => number | null;
-
-type Work = { kind: "nothing" } | { kind: "suite" } | { kind: "files"; files: string[] };
-
 /**
- * Run the tests of `args` (its `selection`) that are not reused (all of the suite when it fell back and nothing is reused) through its `run`, in the checkout at its `root`. A run that finished leaves the record the
+ * Run the tests of `arguments_` (its `selection`) that are not reused (all of the suite when it fell back and nothing is reused) through its `run`, in the checkout at its `root`. A run that finished leaves the record the
  * next run reuses from; one that was killed, or left no report, leaves the old record as it was. Answers the exit status.
  */
-export function runWithReuse(args: { root: string; selection: TestSelection; reuse: ReusePlan | undefined; run: RstestRunner }): number {
-  const { root, reuse } = args;
-  const work = workOf(args.selection, reuse);
+export function runWithReuse(arguments_: ReuseRunInput): number {
+  const { root, reuse } = arguments_;
+  const work = workOf(arguments_.selection, reuse);
   if (work.kind === "nothing") return skipRun(root, reuse);
   const summaryPath = reuse?.writes === true ? reserveSummaryPath(root) : null;
-  const status = args.run(work.kind === "suite" ? [] : work.files, summaryPath);
-  if (reuse !== undefined && summaryPath !== null) saveRun({ root, reuse, exitStatus: status, summaryPath });
+  const status = arguments_.run(work.kind === "suite" ? [] : work.files, summaryPath);
+  if (reuse !== undefined && summaryPath !== null) didSaveRun({ root, reuse, exitStatus: status, summaryPath });
   return status ?? 1;
 }
 
 /** What `selection` leaves to run once `reuse` has skipped what it may. */
-function workOf(selection: TestSelection, reuse: ReusePlan | undefined): Work {
+function workOf(selection: TestSelection, reuse: ReusePlan | undefined): RunWork {
   if (reuse === undefined) return selection.kind === "selected" ? filesOrNothing(namedBy(selection)) : { kind: "suite" };
   if (selection.kind === "fallback" && reuse.reused.length === 0) return { kind: "suite" };
   return filesOrNothing(reuse.run);
 }
 
-const filesOrNothing = (files: string[]): Work => (files.length === 0 ? { kind: "nothing" } : { kind: "files", files });
+const filesOrNothing = (files: string[]): RunWork => (files.length === 0 ? { kind: "nothing" } : { kind: "files", files });
 
 /** A run of the checkout at `root` with nothing to run finished all the same: the record of `reuse` moves to the tree as it is now, and the output says why no test ran. */
 function skipRun(root: string, reuse: ReusePlan | undefined): number {
   if (reuse === undefined) return 0;
-  if (reuse.writes) tryToSave(root, reuse, []);
+  if (reuse.writes) didWriteRecord(root, reuse, []);
   if (reuse.reused.length > 0) console.log(`nothing to run: all ${reuse.reused.length} selected tests passed in the last run, and nothing they depend on changed since`);
   return 0;
 }
@@ -99,25 +76,25 @@ export const reuseDirectory = checkCacheDirectory;
 export const recordPathOf = (root: string): string => join(reuseDirectory(root), "last-run.json");
 
 /**
- * Keep what the run in the `root` of `args` learned, in place of the record. Only a run that finished and left a report that can be read writes one: its `exitStatus` is null when rstest was killed. The new
+ * Keep what the run in the `root` of `arguments_` learned, in place of the record. Only a run that finished and left a report that can be read writes one: its `exitStatus` is null when rstest was killed. The new
  * record holds the tree as the run's `reuse` saw it before any test ran, the tests nothing since the last record reaches (except those that ran again), and the files that passed. A failed test is not
  * a pass, so it runs next time. A run that failed with no failed file (a guard of the runner, such as a temporary-directory leak or a write to the live host, fails the run and not a file) adds no pass, and
  * neither does one in which a file the run read changed while it ran. Returns whether the record was written. The report at its `summaryPath` is removed.
  */
-export function saveRun(args: { root: string; reuse: ReusePlan; exitStatus: number | null; summaryPath: string }): boolean {
-  const report = args.exitStatus === null ? null : readReport(textOf(args.summaryPath));
-  rmSync(args.summaryPath, { force: true });
-  if (report === null || treeChangedDuring(args.root, args.reuse)) return false;
-  return tryToSave(args.root, args.reuse, args.exitStatus === 0 || report.failed > 0 ? report.passed : []);
+export function didSaveRun(arguments_: SaveRunInput): boolean {
+  const report = arguments_.exitStatus === null ? null : readReport(textOf(arguments_.summaryPath));
+  rmSync(arguments_.summaryPath, { force: true });
+  if (report === null || didTreeChangeDuring(arguments_.root, arguments_.reuse)) return false;
+  return didWriteRecord(arguments_.root, arguments_.reuse, arguments_.exitStatus === 0 || report.failed > 0 ? report.passed : []);
 }
 
 /** Whether a file the run in `root` hashed before it ran (the `hashes` of `reuse`) has other content now. */
-function treeChangedDuring(root: string, reuse: ReusePlan): boolean {
+function didTreeChangeDuring(root: string, reuse: ReusePlan): boolean {
   return changedBetween(reuse.hashes, hashFiles(root, Object.keys(reuse.hashes))).length > 0;
 }
 
 /** Write the record for `reuse` with `passed` among its passes, in the checkout at `root`; false when the disk refuses, which does not fail a run. */
-function tryToSave(root: string, reuse: ReusePlan, passed: readonly string[]): boolean {
+function didWriteRecord(root: string, reuse: ReusePlan, passed: readonly string[]): boolean {
   try {
     writeRecord(root, recordAfter(reuse, passed));
     return true;
@@ -130,7 +107,7 @@ function tryToSave(root: string, reuse: ReusePlan, passed: readonly string[]): b
 function recordAfter(reuse: ReusePlan, passed: readonly string[]): ReuseRecord {
   const ran = new Set(reuse.run);
   const kept = reuse.untouched.filter((file) => !ran.has(file));
-  return { format: RECORD_FORMAT, node: reuse.node, hashes: reuse.hashes, passed: [...new Set([...kept, ...passed])].sort() };
+  return { format: RECORD_FORMAT, node: reuse.node, hashes: reuse.hashes, passed: [...new Set([...kept, ...passed])].toSorted(compareCodeUnits) };
 }
 
 /** Write `record` into the checkout at `root` whole or not at all: to a temporary file in the same directory, then a rename. */
@@ -151,9 +128,9 @@ const textOf = (path: string): string => {
 };
 
 /** What a run's report in `text` says: the test files that passed or had nothing to run (skipped or todo), and how many had any other status. Null when it cannot be read. */
-export function readReport(text: string): { passed: string[]; failed: number } | null {
+export function readReport(text: string): ReportSummary | null {
   try {
-    return summarise((JSON.parse(text) as { files?: unknown }).files);
+    return summarise((JSON.parse(text) as ReportFile).files);
   } catch {
     return null;
   }
@@ -161,9 +138,9 @@ export function readReport(text: string): { passed: string[]; failed: number } |
 
 const NOTHING_FAILED = new Set(["pass", "skip", "todo"]);
 
-const summarise = (files: unknown): { passed: string[]; failed: number } | null => {
+const summarise = (files: unknown): ReportSummary | null => {
   if (!Array.isArray(files)) return null;
-  const entries = files.filter((file): file is { testPath: string; status?: unknown } => typeof file?.testPath === "string");
+  const entries = files.filter((file): file is ReportEntry => typeof file?.testPath === "string");
   const passed = entries.filter((file) => NOTHING_FAILED.has(String(file.status))).map((file) => file.testPath);
   return { passed, failed: entries.length - passed.length };
 };
@@ -171,7 +148,8 @@ const summarise = (files: unknown): { passed: string[]; failed: number } | null 
 /** The record in the checkout at `root`, or null when there is none, it cannot be read, or it is of another format. */
 export function readRecord(root: string): ReuseRecord | null {
   try {
-    return validRecord(JSON.parse(readFileSync(recordPathOf(root), "utf8")));
+    const text = readFileSync(recordPathOf(root), "utf8");
+    return validRecord(JSON.parse(text));
   } catch {
     return null;
   }
@@ -179,8 +157,8 @@ export function readRecord(root: string): ReuseRecord | null {
 
 function validRecord(value: unknown): ReuseRecord | null {
   const record = value as Partial<ReuseRecord> | null;
-  const valid = typeof record === "object" && record !== null && record.format === RECORD_FORMAT && typeof record.node === "string";
-  return valid && isStringMap(record.hashes) && isStringList(record.passed) ? (record as ReuseRecord) : null;
+  const isValid = typeof record === "object" && record !== null && record.format === RECORD_FORMAT && typeof record.node === "string";
+  return isValid && isStringMap(record.hashes) && isStringList(record.passed) ? (record as ReuseRecord) : null;
 }
 
 const isStringMap = (value: unknown): boolean => typeof value === "object" && value !== null && !Array.isArray(value) && Object.values(value).every((entry) => typeof entry === "string");
@@ -200,12 +178,12 @@ function hashOf(file: string): string {
 }
 
 /** The test files the `selection` names, when it did not fall back. */
-export const namedBy = (selection: Extract<TestSelection, { kind: "selected" }>): string[] => selection.tests.map((test) => test.file);
+export const namedBy = (selection: SelectedTests): string[] => selection.tests.map((test) => test.file);
 
 /** Every path whose content differs between `before` and `after`, plus every path added or deleted. A path that is unreadable now is always changed. Sorted. */
 export function changedBetween(before: Readonly<Record<string, string>>, after: Readonly<Record<string, string>>): string[] {
   const paths = new Set([...Object.keys(before), ...Object.keys(after)]);
-  return [...paths].filter((path) => before[path] !== after[path] || after[path] === UNREADABLE).sort();
+  return [...paths].filter((path) => before[path] !== after[path] || after[path] === UNREADABLE).toSorted(compareCodeUnits);
 }
 
 /** The line that says what was reused, after the `tests: N of M: <rule>` line, for the plan `reuse`. */

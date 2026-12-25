@@ -4,23 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 import { format } from "node:util";
-
-/** A stage that is a child process, which runs while the stages after it in the list do. */
-export interface ChildStage { kind: "child"; name: string; command: string; args: readonly string[]; cwd: string; env?: NodeJS.ProcessEnv }
-
-/**
- * A stage that runs in this process and blocks it until it ends. `run` is handed the file descriptor its child processes write their output to, and answers an exit status. What it prints through
- * `console` while it runs goes to the same file.
- */
-export interface InlineStage { kind: "inline"; name: string; run: (out: number) => number }
-
-export type Stage = ChildStage | InlineStage;
-
-/** How one stage ended: its exit status and how many milliseconds it took. */
-export interface StageResult { name: string; status: number; ms: number }
-
-/** How a whole run ended: each stage's result in the order the stages were given, and the run's wall time in milliseconds. */
-export interface StagedRun { stages: StageResult[]; wallMs: number }
+import type { ChildStage, InlineStage, LineWriter, RestoreConsole, RunRecord, Stage, StageResult, StagedRun, StatusHandler, Work } from "./check-stages.types.ts";
+export type { Stage } from "./check-stages.types.ts";
 
 /**
  * The names of the stages of `run` that failed, in the order the stages were given.
@@ -75,7 +60,7 @@ async function runIn(scratch: string, stages: readonly Stage[]): Promise<StagedR
   const inline = stages.filter(isInline).map((stage) => runInline(stage, outputOf(stage)));
   const finished = [...inline, ...(await Promise.all(children))];
   const results = stages.map((stage) => finished.find((result) => result.name === stage.name) ?? { name: stage.name, status: 1, ms: 0 });
-  results.forEach((result, at) => printStage(result, outputOf(stages[at])));
+  for (const [at, result] of results.entries()) printStage(result, outputOf(stages[at]));
   return { stages: results, wallMs: performance.now() - started };
 }
 
@@ -101,13 +86,14 @@ function startChild(stage: ChildStage, output: string, scratch: string): Promise
  * @param child the child process
  * @param done what to call with the status
  */
-function settleChild(child: ChildProcess, done: (status: number) => void): void {
-  let settled = false;
+function settleChild(child: ChildProcess, done: StatusHandler): void {
+  let isSettled = false;
   const settle = (status: number): void => {
-    if (!settled) done(status);
-    settled = true;
+    if (!isSettled) done(status);
+    isSettled = true;
   };
   child.on("error", () => settle(1));
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- the close event passes null when the child was killed by a signal, and a default parameter would leave that null in place
   child.on("close", (code) => settle(code ?? 1));
 }
 
@@ -117,6 +103,7 @@ function settleChild(child: ChildProcess, done: (status: number) => void): void 
  * @returns the milliseconds, or null when it wrote none
  */
 function timeOf(file: string): number | null {
+  // eslint-disable-next-line unicorn/prefer-number-coercion -- an empty file must read as no time at all, and Number("") is 0 where parseFloat gives NaN and so null
   const ms = Number.parseFloat(readFileSync(file, "utf8"));
   return Number.isFinite(ms) ? ms : null;
 }
@@ -146,8 +133,8 @@ function runInline(stage: InlineStage, output: string): StageResult {
 function inlineStatus(stage: InlineStage, out: number): number {
   try {
     return withConsoleTo(out, () => stage.run(out));
-  } catch (cause) {
-    writeSync(out, `${(cause as Error).stack ?? String(cause)}\n`);
+  } catch (error) {
+    writeSync(out, `${(error as Error).stack ?? String(error)}\n`);
     return 1;
   }
 }
@@ -158,7 +145,7 @@ function inlineStatus(stage: InlineStage, out: number): number {
  * @param run what to run
  * @returns what `run` answers
  */
-function withConsoleTo<T>(out: number, run: () => T): T {
+function withConsoleTo<T>(out: number, run: Work<T>): T {
   const restore = redirectConsole(out);
   try {
     return run();
@@ -172,9 +159,9 @@ function withConsoleTo<T>(out: number, run: () => T): T {
  * @param out the file descriptor to write to
  * @returns the function that puts `console` back
  */
-function redirectConsole(out: number): () => void {
+function redirectConsole(out: number): RestoreConsole {
   const kept = { log: console.log, info: console.info, warn: console.warn, error: console.error };
-  const toFile = (...args: unknown[]): void => void writeSync(out, `${format(...args)}\n`);
+  const toFile = (...arguments_: unknown[]): void => void writeSync(out, `${format(...arguments_)}\n`);
   Object.assign(console, { log: toFile, info: toFile, warn: toFile, error: toFile });
   return () => void Object.assign(console, kept);
 }
@@ -206,20 +193,17 @@ export function describeRun(run: StagedRun): string {
 /** The file in the suite-slot directory that gets one line for each `check:changed` run. */
 export const CHECK_LOG = "check-changed.log";
 
-/** What one run leaves in {@link CHECK_LOG}: when it started, the label that names its ticket, how its stages ended, the test files it ran, and whether the selection fell back to the whole suite. */
-export interface RunRecord { at: number; label: string; run: StagedRun; testFiles: number; mode: "fallback" | "selected" }
-
 const RECORDED_STAGES = ["lint", "typecheck", "tests"] as const;
 
 /**
- * Append the line for `record` to {@link CHECK_LOG} in `dir`: its time, label, wall milliseconds, the milliseconds of lint, typecheck and tests, the test files that ran, `fallback` or `selected`, and
- * `passed` or `failed`, separated by tabs. A `dir` that does not exist is a machine with no suite slots, and nothing is written. A line that cannot be written is said on `write`, and the run goes on.
- * @param dir the suite-slot directory
+ * Append the line for `record` to {@link CHECK_LOG} in `directory`: its time, label, wall milliseconds, the milliseconds of lint, typecheck and tests, the test files that ran, `fallback` or `selected`, and
+ * `passed` or `failed`, separated by tabs. A `directory` that does not exist is a machine with no suite slots, and nothing is written. A line that cannot be written is said on `write`, and the run goes on.
+ * @param directory the suite-slot directory
  * @param record the run
  * @param write where to say a line could not be written
  */
-export function recordRun(dir: string, record: RunRecord, write: (text: string) => void = (text) => process.stderr.write(text)): void {
-  if (existsSync(dir)) appendLine(join(dir, CHECK_LOG), recordLine(record), write);
+export function recordRun(directory: string, record: RunRecord, write: LineWriter = (text) => process.stderr.write(text)): void {
+  if (existsSync(directory)) appendLine(join(directory, CHECK_LOG), recordLine(record), write);
 }
 
 /**
@@ -239,10 +223,10 @@ function recordLine(record: RunRecord): string {
  * @param line the line to add
  * @param write where to say it could not be added
  */
-function appendLine(file: string, line: string, write: (text: string) => void): void {
+function appendLine(file: string, line: string, write: LineWriter): void {
   try {
     appendFileSync(file, line);
-  } catch (cause) {
-    write(`check:changed: could not record this run in ${file}: ${(cause as Error).message}\n`);
+  } catch (error) {
+    write(`check:changed: could not record this run in ${file}: ${(error as Error).message}\n`);
   }
 }

@@ -23,47 +23,57 @@ import { fileURLToPath } from "node:url";
 import { capturingStderr, defaultRun, holdReadMemo, releaseReadMemo, inRepo, readMemoReading, readOnlyGh, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { ImportedRun, SharedState, StdoutAnswer } from "./work-gate-read-memo.types.ts";
 
-let dir: string;
-let log: string;
+const scratch = { dir: "", log: "" };
 const saved = { PATH: process.env.PATH, GH_STUB_LOG: process.env.GH_STUB_LOG };
 
 /** What the runner was asked, as `<repository>|<argv>` (the repository is the ambient one's when none is aimed), and what it refuses: its first call, or every call whose first word is `refusing`. */
-let asked: string[];
-let refusing: { first: boolean; head: string | null };
+const shared: SharedState = { asked: [], refusing: { first: false, head: null } };
 
-const isRefused = (args: string[]): boolean => (refusing.first && asked.length <= 1) || args[0] === refusing.head;
+const isRefused = (arguments_: string[]): boolean => (shared.refusing.first && shared.asked.length <= 1) || arguments_[0] === shared.refusing.head;
 
 /** The code host the gate's executor asks for its `gh`: its runner answers `answer-<n>` (its own call count), as the stub script does for the process cases, and refuses what `refusing` names. */
 function hostWithCountingRunner() {
   const host = createFakeCodeHost();
-  const answer = (args: string[], repo: string | undefined): string => {
-    asked.push(`${repo ?? ""}|${args.join(" ")}`);
-    if (isRefused(args)) throw new Error("refused");
-    return `answer-${asked.length}\n`;
-  };
-  host.rows!.gateRun = () => (args, repo) => answer(args, repo);
+  host.rows!.gateRun = countingRun;
   host.rows!.runTogether = ({ calls: sent }) => sent.map(({ args, repo }) => {
-    try { return { stdout: answer(args, repo) }; } catch { return { failed: true as const, stdout: "", stderr: "refused", status: 1 }; }
+    try { return { stdout: countingAnswer(args, repo) }; } catch { return { failed: true as const, stdout: "", stderr: "refused", status: 1 }; }
   });
   return host;
 }
 
+/** The run the gate's executor is handed: the counting answer, for any repository. */
+function countingRun() {
+  return countingAnswer;
+}
+
+/**
+ * The answer of the counting runner: the call is noted, and a refused one throws.
+ * @param commandArguments the arguments of the `gh` call
+ * @param repository the repository the call is aimed at, or empty for the ambient one
+ */
+function countingAnswer(commandArguments: string[], repository = ""): string {
+  shared.asked.push(`${repository}|${commandArguments.join(" ")}`);
+  if (isRefused(commandArguments)) throw new Error("refused");
+  return `answer-${shared.asked.length}\n`;
+}
+
 beforeEach(() => {
-  asked = [];
-  refusing = { first: false, head: null };
+  shared.asked = [];
+  shared.refusing = { first: false, head: null };
   substituteCodeHost(hostWithCountingRunner());
-  dir = mkdtempSync(join(tmpdir(), "read-memo-"));
-  log = join(dir, "calls.log");
-  writeFileSync(log, "");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh
+  scratch.dir = mkdtempSync(join(tmpdir(), "read-memo-"));
+  scratch.log = join(scratch.dir, "calls.log");
+  writeFileSync(scratch.log, "");
+  writeFileSync(join(scratch.dir, "gh"), `#!/bin/sh
 echo "$GH_REPO|$*" >> "$GH_STUB_LOG"
 n=$(wc -l < "$GH_STUB_LOG" | tr -d ' ')
 echo "answer-$n"
 `);
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${saved.PATH}`;
-  process.env.GH_STUB_LOG = log;
+  chmodSync(join(scratch.dir, "gh"), 0o755);
+  process.env.PATH = `${scratch.dir}:${saved.PATH}`;
+  process.env.GH_STUB_LOG = scratch.log;
   delete process.env.GH_REPO;
 });
 
@@ -72,12 +82,12 @@ afterEach(() => {
   forgetActivation();
   process.env.PATH = saved.PATH;
   if (saved.GH_STUB_LOG === undefined) delete process.env.GH_STUB_LOG; else process.env.GH_STUB_LOG = saved.GH_STUB_LOG;
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(scratch.dir, { recursive: true, force: true });
 });
 
-const calls = () => asked;
+const calls = () => shared.asked;
 /** The calls the stub `gh` of a started process logged. */
-const processCalls = () => readFileSync(log, "utf8").split("\n").filter((line) => line !== "");
+const processCalls = () => readFileSync(scratch.log, "utf8").split("\n").filter((line) => line !== "");
 const LIST = ["pr", "list", "--state", "merged", "--limit", "100"];
 
 test("the same read argv twice makes one underlying call, and the second answer is the first", () => {
@@ -136,7 +146,7 @@ test("a write between two identical reads makes two calls (positive control: wit
 test("a write that is refused still forgets: it may have landed before it failed", () => {
   holdReadMemo();
   defaultRun(LIST);
-  refusing.head = "issue";
+  shared.refusing.head = "issue";
   assert.throws(() => defaultRun(["issue", "edit", "7", "--add-label", "x"]));
   defaultRun(LIST);
   assert.equal(calls().length, 3);
@@ -144,7 +154,7 @@ test("a write that is refused still forgets: it may have landed before it failed
 
 test("a refusal is never kept: the read that failed is asked again", () => {
   holdReadMemo();
-  refusing.first = true;
+  shared.refusing.first = true;
   assert.throws(() => defaultRun(LIST));
   assert.equal(defaultRun(LIST), "answer-2\n");
   assert.equal(defaultRun(LIST), "answer-2\n");
@@ -166,7 +176,7 @@ test("runBatch answers a read the memo holds without sending it, and a read aske
   assert.equal(calls().length, 2, "one for the held read's first ask, one for `open`, none for its repeat");
   assert.deepEqual(answers[0], { stdout: held });
   assert.deepEqual(answers[1], answers[2]);
-  assert.equal(defaultRun(open), (answers[1] as { stdout: string }).stdout, "a batch's answer is held for `defaultRun` too");
+  assert.equal(defaultRun(open), (answers[1] as StdoutAnswer).stdout, "a batch's answer is held for `defaultRun` too");
   assert.equal(calls().length, 2);
 });
 
@@ -185,7 +195,7 @@ test("a batch that holds a write forgets, and keeps none of its reads", () => {
  * Importing `reads.ts` is what holds the memo in that process.
  * @param entry the script path the process is made to believe it was started as
  */
-function importedAs(entry: string): { asked: number; said: string } {
+function importedAs(entry: string): ImportedRun {
   const code = `const [entry, readsPath, exitPath] = process.argv.slice(1);
     process.argv[1] = entry;
     await import("file://" + readsPath);
@@ -238,6 +248,6 @@ test("readOnlyGh: the reads the gate makes are reads, and everything it cannot s
     ["something", "new"],
     [],
   ];
-  for (const args of reads) assert.equal(readOnlyGh(args), true, `read: gh ${args.join(" ")}`);
-  for (const args of writes) assert.equal(readOnlyGh(args), false, `write: gh ${args.join(" ")}`);
+  for (const arguments_ of reads) assert.equal(readOnlyGh(arguments_), true, `read: gh ${arguments_.join(" ")}`);
+  for (const arguments_ of writes) assert.equal(readOnlyGh(arguments_), false, `write: gh ${arguments_.join(" ")}`);
 });

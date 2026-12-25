@@ -6,7 +6,8 @@ import { REVIEW_BLOCKED_SWITCH_ENV, staleRefusalOf, withStaleRefusals, type Stal
 import { reviewBlocked } from "./work-gate/causes/pr-reviews.ts";
 import { perPullRequestOrders } from "./work-gate/pr-orders.ts";
 import { reviewBlockedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
-import type { Decision, ItemRef } from "./ticket-port/port.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { CausedOrder, FakePortOptions, Pr, RecordedDecision, RefusedOptions, SessionOrder, WrittenDecision } from "./work-gate-review-blocked-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/agent-org";
@@ -16,8 +17,6 @@ const OLD = "0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0ld0";
 const HEAD = "4ead4ead4ead4ead4ead4ead4ead4ead4ead4ead";
 const NEWER = "2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e2e";
 
-type Pr = Record<string, unknown>;
-
 /**
  * A green, ready, unheld pull request GitHub holds with `CHANGES_REQUESTED`, refused at `refusedAt`; `session` labels it to an owner.
  * @param number the pull request's number
@@ -26,7 +25,7 @@ type Pr = Record<string, unknown>;
  * @param given.session the session that owns it, or null for none
  * @param given.over the fields that override the defaults
  */
-const refused = (number: number, refusedAt: string | null, { session = null, over = {} }: { session?: string | null; over?: Pr } = {}): Pr => ({
+const refused = (number: number, refusedAt: string | null, { session = null, over = {} }: RefusedOptions = {}): Pr => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-10T16:59:00Z", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN",
   headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [], author: { login: "worker-1" }, reviewDecision: "CHANGES_REQUESTED",
   labels: session === null ? [] : [{ name: `session:${session}` }],
@@ -39,17 +38,17 @@ const refused = (number: number, refusedAt: string | null, { session = null, ove
  * @param prs the pull requests the tick reads
  * @param given the fake port and the environment the tick reads
  * @param given.port the fake port the stamps are written through
- * @param given.env the environment the switch is read from
+ * @param given.environment the environment the switch is read from
  */
-function tick(prs: Pr[], { port = fakePort(), env = {} }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined> } = {}) {
+function tick(prs: Pr[], { port = fakePort(), environment = {} }: { port?: ReturnType<typeof fakePort>; environment?: Record<string, string | undefined> } = {}) {
   const said: string[] = [];
-  const stamped = withStaleRefusals(prs, null, { portFor: port.portFor, env, log: (line) => said.push(line), now: NOW, scope: HOME });
+  const stamped = withStaleRefusals(prs, null, { portFor: port.portFor, env: environment, log: (line) => { said.push(line); }, now: NOW, scope: HOME });
   return { stamped, orders: reviewBlockedOrders(reviewBlocked(stamped, null)), said, ...port };
 }
 
 /** `refuse` makes every record throw; the fake keeps what was posted and which repositories were asked. */
-function fakePort({ refuse = false }: { refuse?: boolean } = {}) {
-  const comments: { ref: ItemRef; decision: Decision; }[] = [];
+function fakePort({ refuse = false }: FakePortOptions = {}) {
+  const comments: WrittenDecision[] = [];
   const scopesAsked: string[] = [];
   const portFor = (scope: string): StaleRefusalPort => {
     scopesAsked.push(scope);
@@ -65,7 +64,7 @@ function fakePort({ refuse = false }: { refuse?: boolean } = {}) {
 }
 
 
-function assertRecordedOnPullRequest(decision: { role: string; kind: string; text: string }): void {
+function assertRecordedOnPullRequest(decision: RecordedDecision): void {
   assert.equal(decision.role, "work-gate");
   assert.equal(decision.kind, "pr-review-blocked");
   assert.match(decision.text, new RegExp(`posted at \`${OLD.slice(0, 8)}\`, and the head is now \`${HEAD.slice(0, 8)}\``));
@@ -98,16 +97,16 @@ test("an unowned pull request still produces the manager's order", () => {
   assert.equal(orders[0].cause, "pr-review-blocked");
   assert.equal(orders[0].causeKey, "product-manager/pr-review-blocked/7004:REFUSED.7005:REFUSED");
   const mixed = tick([refused(7006, HEAD, { session: "worker-7006" }), refused(7007, HEAD)]).orders;
-  assert.deepEqual(mixed.map((o) => o.session).sort(), ["product-manager", "worker-7006"]);
+  assert.deepEqual(mixed.map((o) => o.session).toSorted(compareCodeUnits), ["product-manager", "worker-7006"]);
 });
 
 test("negative control: with the switch off, the older-head refusal produces today's order", () => {
   const prs = [refused(7008, OLD, { session: "worker-7008" }), refused(7009, OLD)];
-  const off = tick(prs, { env: { [REVIEW_BLOCKED_SWITCH_ENV]: "off" } });
+  const off = tick(prs, { environment: { [REVIEW_BLOCKED_SWITCH_ENV]: "off" } });
   assert.deepEqual([off.comments.length, off.scopesAsked.length, off.said.length], [0, 0, 0], "no write, no port asked, nothing said");
   assert.equal(off.stamped, prs, "the list comes back as it was");
   assert.deepEqual(off.orders, reviewBlockedOrders(reviewBlocked(prs, null)), "and the orders are the ones the bare readers have always made");
-  assert.deepEqual(off.orders.map((o) => o.session).sort(), ["product-manager", "worker-7008"]);
+  assert.deepEqual(off.orders.map((o) => o.session).toSorted(compareCodeUnits), ["product-manager", "worker-7008"]);
   assert.match(off.orders.find((o) => o.session === "worker-7008")?.prompt ?? "", /The refusal was posted at `0ld0ld0l` and the head is now `4ead4ead`: you pushed after it, and the refusal STILL STANDS/);
 });
 
@@ -157,8 +156,8 @@ test("the reviewer is still asked: the older-head refusal's pull request earns `
   const pr = refused(7020, OLD, { session: "worker-7020", over: { patchIds: { [OLD]: "aaaaaaaaaaaa", [HEAD]: "bbbbbbbbbbbb" } } });
   const { orders } = tick([pr]);
   assert.deepEqual(orders, []);
-  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: NOW }).filter((o: { cause: string }) => o.cause === "draft-awaiting-verdict");
-  assert.deepEqual(asked.map((o: { session: string }) => o.session), ["reviewer-7020"], "one reviewer order, to the pull request's own seat, at the head the refusal did not see");
+  const asked = perPullRequestOrders([pr] as never, null, { baseTip: null, now: NOW }).filter((o: CausedOrder) => o.cause === "draft-awaiting-verdict");
+  assert.deepEqual(asked.map((o: SessionOrder) => o.session), ["reviewer-7020"], "one reviewer order, to the pull request's own seat, at the head the refusal did not see");
 });
 
 function assertWriterStaysBehindPort(source: string, head: string): void {
@@ -167,7 +166,7 @@ function assertWriterStaysBehindPort(source: string, head: string): void {
   assert.ok(start > 0 && end > start, `${head} is found`);
   const body = source.slice(start, end);
   for (const forbidden of [/execFileSync/, /\bspawn/, /"gh"/, /issue comment/, /pr review/]) {
-    assert.doesNotMatch(body.replace(/defaultRun \}\)\)?/g, ""), forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
+    assert.doesNotMatch(body.replaceAll(/defaultRun \}\)\)?/g, ""), forbidden, `${head} must not reach the code host except through the port (${forbidden})`);
   }
 }
 

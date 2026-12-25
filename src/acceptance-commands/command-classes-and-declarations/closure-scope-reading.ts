@@ -2,31 +2,24 @@
  * How the closure walk reads one module: its parse, the code that can run for the names reached, the names it reaches through its imports, and the memo that keeps each answer while the tree does not change.
  */
 import { type TypescriptResolution, tryResolveTypescript } from "../../lib/resolve-typescript.ts";
+import type { TypescriptCache } from "./closure-scope-reading.types.ts";
 import { readFileSync } from "node:fs";
 import { blankComments } from "../../lib/blank-comments.ts";
 import { localImports, importedNamesFor } from "../../lib/local-import-closure.ts";
 import { toolImports } from "../../lib/installed-tool-imports.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { ClosureEdge, ClosureMemo, ClosureMemoOptions, EntryCode, MatchCache, NodeWithBody, ParsedSourceRequest, PatternQuery, ReachableScopeRequest, ScopeAnswer, ScopeReading, ScopeVisit, SourceText, StatementFacts, UnkeptBlankRequest, UnkeptScan } from "./closure-scope-reading.types.ts";
 
 /**
  * `typescript` is loaded only when a closure is actually scanned. A static import would break the entries that run before `pnpm install`, where a package specifier fails. When no parser is available the fallback over-charges, which is the safe direction for a guard whose other failure would run a test reading `runs/`. `acorn` is not used, because it resolves here only as another package's transitive dependency.
  */
-let typescriptResolution: TypescriptResolution | undefined = undefined;
-
-export type StatementFacts = { identifiers: string[], isGuard: boolean, functionName: string | null, isFunction: boolean };
+const typescriptCache: TypescriptCache = {};
 
 /**
  * What `referencedNames` needs of each top-level statement, read off the tree once per parse, since `reachableScope` asks again at every step of its fixpoint. It is keyed on the parsed source, so a changed file can never read an old answer. Import and export declarations are not counted here: they bind or list a name and run nothing.
  */
 const statementFacts: WeakMap<import("typescript").SourceFile, StatementFacts[]> = new WeakMap();
 
-/**
- * `visited` is every file each entry's walk read, so an entry's answer can only change if one of those did, which is what lets a caller reuse it. `parser` is the answer to use instead of resolving `typescript` from this process's cwd, for a caller that knows it has none.
- */
-export type ClosureMemo = { sources: Map<string, { text: string, codeOnly: string }>, parsed: Map<string, import("typescript").SourceFile>, scopes: Map<string, { scope: string, codeScope: string, referenced: Set<string> | null, matches: Map<number, RegExpExecArray | null> }>, edges: Map<string, { target: string, names: Set<string> }[]>, visited: Map<string, Set<string>>,
-  parser?: TypescriptResolution };
-
-/** An entry's text with its comments blanked, and the file it is: the name says which grammar (`.tsx`, say) the parser reads it by. */
-export type EntryCode = Readonly<{ codeOnly: string; fileName: string; }>;
 
 /**
  * Blanks the content of the entry's strings, using the parser the memo holds. With no parser it is left whole, so a call in a string reads as a use, the safe direction.
@@ -40,7 +33,7 @@ export function withoutStringContent({ codeOnly, fileName }: EntryCode, memo: Cl
   return ts === null ? codeOnly : blankStringContent(ts, parsedSource({ memo, ts, file: fileName, codeOnly }), codeOnly);
 }
 
-export function sourceOf(memo: ClosureMemo, file: string): { text: string; codeOnly: string; } {
+export function sourceOf(memo: ClosureMemo, file: string): SourceText {
   const held = memo.sources.get(file);
   if (held !== undefined) return held;
   const text = readFileSync(file, "utf8");
@@ -51,8 +44,8 @@ export function sourceOf(memo: ClosureMemo, file: string): { text: string; codeO
 
 export function loadResolution(memo: ClosureMemo): TypescriptResolution {
   if (memo.parser !== undefined) return memo.parser;
-  typescriptResolution ??= tryResolveTypescript();
-  return typescriptResolution;
+  typescriptCache.resolution ??= tryResolveTypescript();
+  return typescriptCache.resolution;
 }
 
 /**
@@ -64,8 +57,8 @@ export function loadResolution(memo: ClosureMemo): TypescriptResolution {
  * @param visit.names the names reached in the file
  * @param visit.isEntry whether the file is the entry
  */
-export function scopeFor(memo: ClosureMemo, { file, codeOnly, names, isEntry }: { file: string; codeOnly: string; names: Set<string>; isEntry: boolean; }) {
-  const key = `${isEntry ? "entry" : "module"}\0${file}\0${[...names].sort().join(",")}`;
+export function scopeFor(memo: ClosureMemo, { file, codeOnly, names, isEntry }: ScopeVisit): ScopeAnswer {
+  const key = `${isEntry ? "entry" : "module"}\0${file}\0${[...names].toSorted(compareCodeUnits).join(",")}`;
   let held = memo.scopes.get(key);
   if (held === undefined) {
     held = { ...(isEntry ? entryScope(codeOnly, file, memo) : reachableScope({ codeOnly, fileName: file, imported: names, memo })), matches: new Map() };
@@ -80,7 +73,7 @@ export function scopeFor(memo: ClosureMemo, { file, codeOnly, names, isEntry }: 
  * @param fileName the entry's file name
  * @param memo the memo the parse is kept in
  */
-function entryScope(codeOnly: string, fileName: string, memo: ClosureMemo): { scope: string; codeScope: string; referenced: Set<string> | null; } {
+function entryScope(codeOnly: string, fileName: string, memo: ClosureMemo): ScopeReading {
   const { typescript: ts } = loadResolution(memo);
   if (ts === null) return { scope: codeOnly, codeScope: codeOnly, referenced: null };
   const source = parsedSource({ memo, ts, file: fileName, codeOnly });
@@ -95,7 +88,7 @@ function entryScope(codeOnly: string, fileName: string, memo: ClosureMemo): { sc
  * @param given.file the file's name
  * @param given.codeOnly the file's text with comments blanked
  */
-function parsedSource({ memo, ts, file, codeOnly }: { memo: ClosureMemo; ts: typeof import("typescript"); file: string; codeOnly: string; }) {
+function parsedSource({ memo, ts, file, codeOnly }: ParsedSourceRequest) {
   let source = memo.parsed.get(file);
   if (source === undefined) {
     source = ts.createSourceFile(file, codeOnly, ts.ScriptTarget.Latest, false);
@@ -183,7 +176,7 @@ function blankSpans(text: string, spans: [number, number][]): string {
   let out = "";
   let from = 0;
   for (const [start, end] of spans) {
-    out += text.slice(from, start) + text.slice(start, end).replace(/[^\n]/g, " ");
+    out += text.slice(from, start) + text.slice(start, end).replaceAll(/[^\n]/g, " ");
     from = end;
   }
   return out + text.slice(from);
@@ -197,7 +190,7 @@ function blankSpans(text: string, spans: [number, number][]): string {
  * @param given.imported the names the importing file's reachable code uses from this module
  * @param given.memo the parse is kept here, so a file reached from many entries is parsed once
  */
-function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo() }: { codeOnly: string; fileName: string; imported: Set<string>; memo?: ClosureMemo; }): { scope: string; codeScope: string; referenced: Set<string> | null; } {
+function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo() }: ReachableScopeRequest): ScopeReading {
   const { typescript: ts } = loadResolution(memo);
   if (ts === null) return { scope: codeOnly, codeScope: codeOnly, referenced: null };
   const source = parsedSource({ memo, ts, file: fileName, codeOnly });
@@ -215,7 +208,7 @@ function reachableScope({ codeOnly, fileName, imported, memo = createClosureMemo
  * @param options the memo's options
  * @param options.parser the parser to use instead of resolving `typescript`, if the caller already knows it
  */
-export function createClosureMemo({ parser }: { parser?: TypescriptResolution; } = {}): ClosureMemo {
+export function createClosureMemo({ parser }: ClosureMemoOptions = {}): ClosureMemo {
   return { sources: new Map(), parsed: new Map(), scopes: new Map(), edges: new Map(), visited: new Map(), ...(parser === undefined ? {} : { parser }) };
 }
 
@@ -227,11 +220,9 @@ export function createClosureMemo({ parser }: { parser?: TypescriptResolution; }
  * @param given.codeOnly the file's text, comments already stripped
  * @param given.kept the names reached, whose declarations are kept
  */
-function blankUnkept({ ts, source, codeOnly, kept }: { ts: typeof import("typescript"); source: import("typescript").SourceFile; codeOnly: string; kept: Set<string>; }): string {
+function blankUnkept({ ts, source, codeOnly, kept }: UnkeptBlankRequest): string {
   return blankSpans(codeOnly, unkeptBodySpans(ts, source, kept));
 }
-
-type UnkeptScan = { ts: typeof import("typescript"); source: import("typescript").SourceFile; kept: Set<string>; bodies: [number, number][]; };
 
 function unkeptBodySpans(ts: typeof import("typescript"), source: import("typescript").SourceFile, kept: Set<string>): [number, number][] {
   const state: UnkeptScan = { ts, source, kept, bodies: [] };
@@ -240,7 +231,7 @@ function unkeptBodySpans(ts: typeof import("typescript"), source: import("typesc
 }
 
 function visitUnkept(state: UnkeptScan, node: import("typescript").Node): void {
-  const body = (node as { body?: import("typescript").Node }).body;
+  const body = (node as NodeWithBody).body;
   if (body && isDeclarationWithBody(state.ts, node)) {
     if (!isReachedDeclaration(state.ts, node, state.kept)) state.bodies.push([node.getStart(state.source), node.getEnd()]);
     return;
@@ -274,7 +265,7 @@ function isFunctionOrArrow(ts: typeof import("typescript"), node: import("typesc
  * @param query.pattern the pattern
  * @param query.text the text to match
  */
-export function matchOf({ matches }: { matches: Map<number, RegExpExecArray | null>; }, { index, pattern, text }: { index: number; pattern: RegExp; text: string; }) {
+export function matchOf({ matches }: MatchCache, { index, pattern, text }: PatternQuery) {
   if (!matches.has(index)) matches.set(index, pattern.exec(text));
   return matches.get(index);
 }
@@ -285,7 +276,7 @@ export function matchOf({ matches }: { matches: Map<number, RegExpExecArray | nu
  * @param referenced the identifiers the file's reachable code uses, or null with no parser
  * @param memo the memo the imports are kept in
  */
-export function closureEdges(file: string, referenced: Set<string> | null, memo: ClosureMemo = createClosureMemo()): { target: string; names: Set<string>; }[] {
+export function closureEdges(file: string, referenced: Set<string> | null, memo: ClosureMemo = createClosureMemo()): ClosureEdge[] {
   let bound = memo.edges.get(file);
   if (bound === undefined) {
     bound = [

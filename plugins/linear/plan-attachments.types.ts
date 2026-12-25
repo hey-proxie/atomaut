@@ -1,6 +1,6 @@
 import type { NonSharedBuffer } from "node:buffer";
-import type { Attachments } from "./ticket-fields.ts";
-import type { Stateful } from "./ticket-states.ts";
+import type { Attachments } from "./ticket-fields.types.ts";
+import type { Stateful } from "./ticket-states.types.ts";
 
 /** What attaching a plan reads of its ticket: its id, its state's type, its team's states, and the files already attached. */
 export type Planning = Stateful & Attachments;

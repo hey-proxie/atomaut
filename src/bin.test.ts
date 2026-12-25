@@ -32,22 +32,22 @@ type Site = ReturnType<typeof installation>;
 const ticketHost = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { app: "/nowhere/app" }, tickets });
 const UNPARSABLE = "{";
 
-/** What `args` does on `site` as a refusal: exit 2 by hand, and 0 under launchd, with the program's `reason` on stderr both times and why it is 0 the second. */
-function assertRefusal(site: Site, args: string[], reason: RegExp): void {
-  const byHand = agentOrg(site, args);
+/** What `commandArguments` does on `site` as a refusal: exit 2 by hand, and 0 under launchd, with the program's `reason` on stderr both times and why it is 0 the second. */
+function assertRefusal(site: Site, commandArguments: string[], reason: RegExp): void {
+  const byHand = agentOrg(site, commandArguments);
   assert.equal(byHand.status, 2, byHand.stderr);
   assert.match(byHand.stderr, reason);
   assert.doesNotMatch(byHand.stderr, WHY_ZERO);
-  const underLaunchd = agentOrg(site, args, UNDER_LAUNCHD);
+  const underLaunchd = agentOrg(site, commandArguments, UNDER_LAUNCHD);
   assert.equal(underLaunchd.status, 0, underLaunchd.stderr);
   assert.match(underLaunchd.stderr, reason, "the refusal's own line is still on the log");
   assert.match(underLaunchd.stderr, WHY_ZERO);
 }
 
-/** `agent-org` with `args` on `site` (its `home` and its host file at `hostPath`), by hand or with `extra` in its environment. */
-function agentOrg({ home, hostPath }: Site, args: string[], extra: Record<string, string> = {}) {
-  const env = { ...process.env, HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_REFUSED_EXIT: "", ...extra };
-  const { status, stderr } = spawnSync(process.execPath, [BIN, ...args], { env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+/** `agent-org` with `commandArguments` on `site` (its `home` and its host file at `hostPath`), by hand or with `extra` in its environment. */
+function agentOrg({ home, hostPath }: Site, commandArguments: string[], extra: Record<string, string> = {}) {
+  const environment = { ...process.env, HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_REFUSED_EXIT: "", ...extra };
+  const { status, stderr } = spawnSync(process.execPath, [BIN, ...commandArguments], { env: environment, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stderr };
 }
 
@@ -90,9 +90,10 @@ test("the variable never reaches the program: a command a worker runs under the 
   }
 });
 
+const account = (): string => "/gh/workers";
+
 test("HEY-267: state:path is handed the host file and no gh account", () => {
   const given = { PATH: "/usr/bin" };
-  const account = () => "/gh/workers";
   assert.deepEqual(programEnv("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
   assert.deepEqual(programEnv("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });

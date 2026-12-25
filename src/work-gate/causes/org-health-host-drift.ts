@@ -34,7 +34,7 @@ export const HOST_DRIFT_SESSION = "orchestrator";
  * the 2026-09-28 stale primary was an interactive session's uncommitted edits, which no hook refuses.
  * @param drift the primary checkout's state against origin/main, or null when it cannot be asked
  */
-export function primaryStaleOrders(drift: import("../../update-primary.ts").PrimaryDrift | null | undefined): {
+export function primaryStaleOrders(drift: import("../../update-primary.types.ts").PrimaryDrift | null | undefined): {
     session: string; cause: string; subject: string; discriminator: string;
     prompt: string; causeKey: string;
 }[] {
@@ -43,7 +43,7 @@ export function primaryStaleOrders(drift: import("../../update-primary.ts").Prim
   return [primaryStaleOrder(drift)];
 }
 
-type PrimaryDrift = import("../../update-primary.ts").PrimaryDrift;
+type PrimaryDrift = import("../../update-primary.types.ts").PrimaryDrift;
 
 function primaryStaleOrder(drift: PrimaryDrift): ReturnType<typeof primaryStaleOrders>[number] {
   const dirty = [...drift.dirty].sort();
@@ -85,7 +85,7 @@ function dirtyPathsStatus(dirty: string[]): string {
  * @param orders the tick's orders, each getting the notice at the head of its prompt except primary-stale
  * @param drift the primary checkout's state against origin/main, from which the notice gets its sha and count
  */
-export function withStalePrimaryNotice<T extends { cause?: string; prompt: string }>(orders: T[], drift: import("../../update-primary.ts").PrimaryDrift | null | undefined): T[] {
+export function withStalePrimaryNotice<T extends { cause?: string; prompt: string }>(orders: T[], drift: import("../../update-primary.types.ts").PrimaryDrift | null | undefined): T[] {
   if (!drift || drift.behind === 0) return orders;
   const notice = `[THIS GATE IS RUNNING FROM A STALE PRIMARY: ${drift.sha.slice(0, 9)}, ${drift.behind} commit(s) behind origin/main ${drift.originSha.slice(0, 9)}. `
     + "What this order asks may already be superseded on main; check before acting.]\n";

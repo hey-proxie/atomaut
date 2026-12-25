@@ -4,12 +4,12 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { activatePlugins, realPluginDeps } from "../src/plugins/active.ts";
+import { activatePlugins, realPluginDeps as realPluginDependencies } from "../src/plugins/active.ts";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
 import { defaultSchema } from "../src/plugins/schema.ts";
-import { barMain, compareMain, main, parseArgs } from "../src/readings/run-eval.ts";
+import { barMain, compareMain, main, parseArgs as parseArguments } from "../src/readings/run-eval.ts";
 import type { RunEvalDependencies } from "../src/readings/run-eval.types.ts";
 import { hostLessons } from "../src/run-eval/worker.ts";
 import type { Revision } from "../src/run-eval/store.types.ts";
@@ -19,10 +19,12 @@ import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 import { reviewerProgram } from "../src/run-eval/local-review.ts";
 import { outcomesPath } from "../src/ticket-mode/outcomes/outcome-record.ts";
 import { readChoice } from "../src/ticket-mode/read-routes.ts";
-import { hostFilePath, readTicketSettings, type TicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { sandboxGitEnv } from "../src/lib/git-env.ts";
+import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import type { TicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
+import type { ExecFileException } from "node:child_process";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
 
 const HOUR = 3_600_000;
 const BIG_BUFFER = 256 * 1024 * 1024;
@@ -30,7 +32,7 @@ const runAsync = promisify(execFile);
 
 const argv = process.argv.slice(2);
 
-const git: RunEvalDependencies["git"] = (args, cwd) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"] });
+const git: RunEvalDependencies["git"] = (arguments_, cwd) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: BIG_BUFFER, stdio: ["ignore", "pipe", "pipe"] });
 const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false });
 
 /**
@@ -38,7 +40,7 @@ const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false
  * @param checkout the checkout to ask
  * @param sha the commit to look for
  */
-const holds = (checkout: string, sha: string): boolean => {
+const hasCommit = (checkout: string, sha: string): boolean => {
   try {
     git(["cat-file", "-e", `${sha}^{commit}`], checkout);
     return true;
@@ -53,7 +55,7 @@ async function runEval(): Promise<number> {
   if (settings === null) return 2;
   const { model, effort } = readChoice(join(settings.stateDir, "tickets", "choice.json"));
   const store = { resultsDir: join(settings.stateDir, "evals"), revision: revision(), tokenCap: settings.evalTokenCap };
-  return main(argv, await realDeps(settings), { defaults: { model, effort }, store, schema: defaultSchema() });
+  return main(argv, await realDependencies(settings), { defaults: { model, effort }, store, schema: defaultSchema() });
 }
 
 /** Null once the refusal has been said. */
@@ -61,7 +63,7 @@ function runSettingsOrRefuse(): TicketSettings | null {
   try {
     return runSettings();
   } catch (error) {
-    process.stderr.write(`REFUSED: ${String((error as Error).message).split("\n")[0]}\n`);
+    process.stderr.write(`REFUSED: ${String((error as Error).message).split("\n", 1)[0]}\n`);
     return null;
   }
 }
@@ -77,7 +79,7 @@ function revision(): Revision {
  * A run past its hour is no answer, not a failure: it throws, and the tests' score is unknown.
  * @param settings the host file's settings
  */
-async function realDeps(settings: TicketSettings): Promise<RunEvalDependencies> {
+async function realDependencies(settings: TicketSettings): Promise<RunEvalDependencies> {
   const tracker = await activeTracker(settings);
   return {
     readTicket: ticketReader(tracker), readMergedDiff, sourceOf: sourceFinder(settings), git,
@@ -91,38 +93,40 @@ async function realDeps(settings: TicketSettings): Promise<RunEvalDependencies> 
 }
 
 async function activeTracker(settings: TicketSettings) {
-  return (await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), blocks: ["tracker"] })).tracker();
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick }), blocks: ["tracker"] });
+  return active.tracker();
 }
 
 type ActiveTracker = Awaited<ReturnType<typeof activeTracker>>;
 
 function ticketReader(tracker: ActiveTracker): RunEvalDependencies["readTicket"] {
-  return async (key, dir) => {
+  return async (key, directory) => {
     const ticket = await tracker.read(key);
     if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
     const parent = ticket.parent === null ? null : await tracker.read(ticket.parent);
-    const parentDir = join(dir, "parent");
-    if (parent !== null) mkdirSync(parentDir, { recursive: true });
-    return { ticket, attachments: await tracker.download(ticket, dir), parent: parent === null ? null : { ticket: parent, attachments: await tracker.download(parent, parentDir) } };
+    const parentDirectory = join(directory, "parent");
+    if (parent !== null) mkdirSync(parentDirectory, { recursive: true });
+    return { ticket, attachments: await tracker.download(ticket, directory), parent: parent === null ? null : { ticket: parent, attachments: await tracker.download(parent, parentDirectory) } };
   };
 }
 
-const readMergedDiff: RunEvalDependencies["readMergedDiff"] = (repo, number) => {
-  const pull = rows().pullForReviewEvalOf({ repo, number, run: gh() });
-  return rows().compareDiffOf({ repo, base: pull.baseRefOid, head: pull.headRefOid, run: gh() });
+const readMergedDiff: RunEvalDependencies["readMergedDiff"] = (repository, number) => {
+  const pull = rows().pullForReviewEvalOf({ repo: repository, number, run: gh() });
+  return rows().compareDiffOf({ repo: repository, base: pull.baseRefOid, head: pull.headRefOid, run: gh() });
 };
 
 function sourceFinder(settings: TicketSettings): RunEvalDependencies["sourceOf"] {
-  return (repo, sha) => {
-    const checkout = settings.clones[repo.replace(/^[^/]+\//, "")];
-    return checkout !== undefined && existsSync(checkout) && holds(checkout, sha) ? checkout : `https://github.com/${repo}.git`;
+  return (repository, sha) => {
+    const checkout = settings.clones[repository.replace(/^[^/]+\//, "")];
+    return checkout !== undefined && existsSync(checkout) && hasCommit(checkout, sha) ? checkout : `https://github.com/${repository}.git`;
   };
 }
 
 const runClaude: RunEvalDependencies["work"] = async ({ cwd, args, env }) => {
   const running = runAsync("claude", [...args], { cwd, env, timeout: 2 * HOUR, maxBuffer: BIG_BUFFER });
   running.child.stdin?.end();
-  return (await running).stdout;
+  const { stdout } = await running;
+  return stdout;
 };
 
 const runTests: RunEvalDependencies["test"] = async ({ cwd, command, env }) => {
@@ -130,7 +134,7 @@ const runTests: RunEvalDependencies["test"] = async ({ cwd, command, env }) => {
     await runAsync("sh", ["-c", command], { cwd, env, timeout: HOUR, maxBuffer: BIG_BUFFER });
     return true;
   } catch (error) {
-    if ((error as { killed?: boolean }).killed === true) throw new Error("the tests ran past an hour");
+    if ((error as ExecFileException).killed === true) throw new Error("the tests ran past an hour");
     return false;
   }
 };
@@ -157,7 +161,7 @@ function runSettings(): TicketSettings {
 
 /** The switch `--key` names when it is one the eval may set; null when there is none, or when it is malformed or refused, which `main` then refuses by name. */
 function wellFormedKey(): KeySetting | null {
-  const parsed = parseArgs(argv);
+  const parsed = parseArguments(argv);
   const text = typeof parsed === "string" ? undefined : parsed.options.get("key");
   return text === undefined ? null : keyOrNull(text);
 }
@@ -176,8 +180,8 @@ function keyOrNull(text: string): KeySetting | null {
  */
 function readOnly(command: string): number {
   const { stateDir } = readTicketSettings();
-  const resultsDir = join(stateDir, "evals");
-  return command === "compare" ? compareMain(argv.slice(1), { resultsDir }) : barMain(argv.slice(1), { resultsDir, outcomesFile: outcomesPath(stateDir) });
+  const resultsDirectory = join(stateDir, "evals");
+  return command === "compare" ? compareMain(argv.slice(1), { resultsDir: resultsDirectory }) : barMain(argv.slice(1), { resultsDir: resultsDirectory, outcomesFile: outcomesPath(stateDir) });
 }
 
 process.exitCode = argv[0] === "compare" || argv[0] === "bar" ? readOnly(argv[0]) : await runEval();

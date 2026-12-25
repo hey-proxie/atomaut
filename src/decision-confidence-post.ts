@@ -7,8 +7,8 @@ import type { MessagingOff, MessagingOn } from "./messaging/config.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS, type ConfidenceReading } from "./decisions/provider-confidence.ts";
-import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
 import { rows } from "./plugins/rows.ts";
+import type { Delivery, ErrnoLike, MessengerDeliveryInput, PostInput, PostResult, PostThroughMessengerInput, PostToTrackerInput } from "./decision-confidence-post.types.ts";
 
 /** The epic the reading is posted on while no messaging is configured. */
 export const TRACKER_EPIC = 4627;
@@ -31,15 +31,6 @@ const EMPTY_READING = "no provider decisions in the window";
 const NOTHING_ASKED = "Told, not asked: nothing here needs an answer.";
 const GH_TIMEOUT_MS = 60_000;
 
-export type Destination = "channel" | "chairman-chat" | "tracker-comment";
-export type MessengerConfig = NonNullable<Parameters<typeof createMessenger>[0]["config"]>;
-export type Delivery =
-  | { via: "messenger"; provider: Parameters<typeof createMessenger>[0]["provider"]; ledger: ReturnType<typeof createLedger>; config?: MessengerConfig }
-  | { via: "tracker"; repo: string; run: RowsRun };
-export type PostInput = { reading: ConfidenceReading; providerDeclared: boolean; delivery: Delivery; now: number };
-export type PostResult =
-  | { posted: true; destination: Destination; ref: string; key: string; text: string }
-  | { posted: false; why: "no-provider" | "already-posted" | "not-sent"; detail?: string };
 
 const utcDay = (at: number): string => new Date(at).toISOString().slice(0, DAY_LENGTH);
 const minute = (at: number): string => `${new Date(at).toISOString().slice(0, MINUTE_LENGTH)}Z`;
@@ -55,8 +46,8 @@ const EXIT = { POSTED_OR_NOTHING_TO_DO: 0, NOT_SENT: 1, CANNOT_POST: 2 };
  */
 async function main(): Promise<void> {
   refuseUnknownFlags(["--log="], { entry: import.meta.url, command: "node src/decision-confidence-post.ts" });
+  if (!await isProviderDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
   const now = Date.now();
-  if (!await providerIsDeclared()) process.exit(EXIT.POSTED_OR_NOTHING_TO_DO);
   const reading = confidenceReading(readLog(await logPath()), { now, windowMs: DEFAULT_WINDOW_MS });
   const result = await postConfidenceReading({ reading, providerDeclared: true, delivery: await deliveryFromHost(now), now });
   if (result.posted) process.stdout.write(`posted: ${result.destination} ${result.ref}\n`);
@@ -70,8 +61,14 @@ async function main(): Promise<void> {
  */
 export async function deliveryFromHost(now: number, checkout?: string): Promise<Delivery> {
   const { TICKET_HOST_NO_TRACKER_TO_POST, TICKET_ONLY_CHECKOUT } = await import("./messaging/config.ts");
-  const hostCheckout = checkout ?? (await import("./project/project-config.ts")).HOME_CHECKOUT;
+  const hostCheckout = checkout ?? (await homeCheckout());
   return hostCheckout === TICKET_ONLY_CHECKOUT ? cannotPost(TICKET_HOST_NO_TRACKER_TO_POST) : projectDelivery(now, hostCheckout);
+}
+
+/** The host's project checkout, read only when no checkout was given. */
+async function homeCheckout(): Promise<string> {
+  const { HOME_CHECKOUT } = await import("./project/project-config.ts");
+  return HOME_CHECKOUT;
 }
 
 /**
@@ -84,7 +81,7 @@ async function projectDelivery(now: number, checkout: string): Promise<Delivery>
   const { trackerRepo } = await import("./messaging/ledger/state.ts");
   const config = readConfigOrRefuse(messagingConfig, checkout);
   if (!config.enabled) {
-    return { via: "tracker", repo: trackerRepo(checkout), run: (args) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(args) };
+    return { via: "tracker", repo: trackerRepo(checkout), run: (commandArguments) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(commandArguments) };
   }
   return messengerDelivery({ config, now });
 }
@@ -110,7 +107,7 @@ function cannotPost(message: string): never {
  * @param options.config the messaging declaration, already read and enabled
  * @param options.now the time of the post
  */
-async function messengerDelivery({ config, now }: { config: MessagingOn; now: number }): Promise<Delivery> {
+async function messengerDelivery({ config, now }: MessengerDeliveryInput): Promise<Delivery> {
   const secret = await import("./messaging/providers/secret.ts");
   const { defaultLedgerPath } = await import("./messaging/ledger/state.ts");
   const plugin = await import("./messaging/providers/plugin.ts");
@@ -138,9 +135,10 @@ async function logPath(): Promise<string> {
 /**
  * No provider declared means no message, comment, ledger line or output. A declaration that cannot be read is refused, not taken for no provider.
  */
-async function providerIsDeclared(): Promise<boolean> {
+async function isProviderDeclared(): Promise<boolean> {
   try {
-    return (await import("./host/host-config.ts")).homeHostConfig().triage?.provider === "jev";
+    const { homeHostConfig } = await import("./host/host-config.ts");
+    return homeHostConfig().triage?.provider === "jev";
   } catch (error) {
     return cannotPost(`the host declaration could not be read (${(error as Error)?.name ?? "unknown error"}), so whether a provider is declared is not known and nothing was posted.`);
   }
@@ -154,8 +152,8 @@ function readLog(path: string): string[] {
   try {
     return readFileSync(path, "utf8").split("\n");
   } catch (error) {
-    if ((error as { code?: string })?.code === "ENOENT") return [];
-    return cannotPost(`the decision log could not be read (${(error as { code?: string })?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
+    if ((error as ErrnoLike)?.code === "ENOENT") return [];
+    return cannotPost(`the decision log could not be read (${(error as ErrnoLike)?.code ?? "unknown error"}). That is a failed read, NOT a provider asked nothing.`);
   }
 }
 
@@ -222,7 +220,7 @@ export function questionsOverTheLine(reading: ConfidenceReading, line = LOW_CONF
  * @param options.text the message
  * @param options.now the time of the post
  */
-async function postThroughMessenger({ delivery, key, text, now }: { delivery: Extract<Delivery, { via: "messenger" }>; key: string; text: string; now: number }): Promise<PostResult> {
+async function postThroughMessenger({ delivery, key, text, now }: PostThroughMessengerInput): Promise<PostResult> {
   const { provider, ledger, config = CONFIDENCE_CONFIG } = delivery;
   const messenger = createMessenger({ provider, ledger, now: () => now, config });
   const decisions = await messenger.tick([{ key, kind: POST_KIND, severity: "info", firstSeenAt: now, text }]);
@@ -230,8 +228,8 @@ async function postThroughMessenger({ delivery, key, text, now }: { delivery: Ex
   if (action === "duplicate") return { posted: false, why: "already-posted" };
   const line = sentLine(ledger, key);
   if (action !== "sent" || line === undefined) return { posted: false, why: "not-sent", detail: action };
-  const toChannel = line.audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= 2;
-  return { posted: true, destination: toChannel ? "channel" : "chairman-chat", ref: String(line.providerMessageId), key, text };
+  const isToChannel = line.audience === AUDIENCE.announcement && (provider.capabilities.destinations ?? 1) >= 2;
+  return { posted: true, destination: isToChannel ? "channel" : "chairman-chat", ref: String(line.providerMessageId), key, text };
 }
 
 /**
@@ -240,7 +238,7 @@ async function postThroughMessenger({ delivery, key, text, now }: { delivery: Ex
  * @param key the key of the day's post
  */
 function sentLine(ledger: ReturnType<typeof createLedger>, key: string): Record<string, any> | undefined {
-  return ledger.read().filter((line) => line.key === key && line.status === "sent").at(-1);
+  return ledger.read().findLast((line) => line.key === key && line.status === "sent");
 }
 
 /**
@@ -250,7 +248,7 @@ function sentLine(ledger: ReturnType<typeof createLedger>, key: string): Record<
  * @param options.text the message
  * @param options.day the UTC day of the post
  */
-function postToTracker({ delivery, text, day }: { delivery: Extract<Delivery, { via: "tracker" }>; text: string; day: string }): PostResult {
+function postToTracker({ delivery, text, day }: PostToTrackerInput): PostResult {
   const { repo, run } = delivery;
   const marker = markerFor(day);
   const posted = rows().postMarkedIssueComment({ repo, issue: TRACKER_EPIC, marker, day, text, run });

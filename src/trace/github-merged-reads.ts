@@ -2,7 +2,7 @@
  * What a run reads of GitHub for the merged rows and pull requests, the open rows, the moves and the subjects the wakes name, within the call budget.
  */
 import { MOVES, type Move, type TrackerClass } from "./aggregate.ts";
-import { type ProjectDeclaration, toolRepoIn } from "../project/project-config.ts";
+import { type ProjectDeclaration, toolRepositoryIn } from "../project/project-config.ts";
 import { type PullRequest, rowsClosedBy } from "../readings/wakes-per-row.ts";
 import { type TraceEvent, subjectOf, subjectsOf as subjectsOfKey } from "./store.ts";
 import { declaredRegionFiles } from "../specs/region-paths.ts";
@@ -97,7 +97,7 @@ function trackerClassOf(body: string | null | undefined, declaration: ProjectDec
   if (typeof body !== "string") return "unclassified";
   const { tracker, unreadable } = rowTracker(declaredRegionFiles(body), declaration, declaration.tracker);
   if (unreadable) return "unclassified";
-  return tracker.repo === toolRepoIn(declaration.tracker) ? "org" : "product";
+  return tracker.repo === toolRepositoryIn(declaration.tracker) ? "org" : "product";
 }
 
 /**

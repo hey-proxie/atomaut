@@ -7,7 +7,7 @@ import { Unreadable, mustGit, type HostReads } from "./git-reads.ts";
 /**
  * THE ONE PREDICATE for whether the holder holds work that exists nowhere else, for the gate's readings AND `performRelease`'s fresh re-read (which
  * would otherwise be blind in the same place, and so could not catch what the gate missed): {@link workAtRisk} on the claim record's tree, and, when
- * the merged pull request is in ANOTHER tracked repository, {@link workAtRiskInPrRepo} too.
+ * the merged pull request is in ANOTHER tracked repository, {@link workAtRiskInPrRepository} too.
  * @param io the git, filesystem and label reads
  * @param given the claim's worktree, branch and repository, and the merged pull request when it is in another tracked repository
  * @param given.worktree the claim's worktree, or null
@@ -24,7 +24,7 @@ export function holderWorkAtRisk(io: HostReads, { merged, ...home }: {
     }): ReturnType<typeof workAtRisk> {
   const here = workAtRisk(io, home);
   if (merged === undefined) return here;
-  const there = workAtRiskInPrRepo(io, merged);
+  const there = workAtRiskInPrRepository(io, merged);
   return combined([here, there], there.trees);
 }
 
@@ -104,7 +104,7 @@ function combined(readings: ReturnType<typeof workAtRisk>[], trees: string[] = [
  * @param given.head the pull request's head branch, if known
  * @param given.claimant the claim the pull request is read against
  */
-export function workAtRiskInPrRepo(io: HostReads, { repoKey, head, claimant }: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; }): ReturnType<typeof workAtRisk> {
+export function workAtRiskInPrRepository(io: HostReads, { repoKey, head, claimant }: { repoKey: string; head?: string; claimant: import("../../pulls/pr-ownership.ts").Claim; }): ReturnType<typeof workAtRisk> {
   const found = (io.cloneOf ?? cloneOfKey)(repoKey);
   if ("refusal" in found) return { state: "unknown", dirty: 0, unpushed: 0, why: `no clone of \`${repoKey}\` to read (${found.refusal})`, trees: [] };
   const listed = io.git(found.clone, ["worktree", "list", "--porcelain"]);

@@ -1,4 +1,4 @@
-import type { BlockingRecord } from "../../blocking-impact.ts";
+import type { BlockingRecord } from "../../index.types.ts";
 import type { LaunchFacts, OrderClock } from "../fyi-delivery-and-limits.ts";
 import type { ClaimedRow, SpawnClaimer } from "../pull-request-spawn-orders.ts";
 import type { CommandRunner } from "../index.types.ts";

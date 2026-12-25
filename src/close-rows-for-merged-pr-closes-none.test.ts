@@ -16,7 +16,9 @@ import { closeOnePr } from "./close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { planLeftoverVerifyRow, verifyMarker, type BuildRow, type VerifyEffects, type VerifyPlan } from "./verify-row.ts";
+import { planLeftoverVerifyRow, verifyMarker } from "./verify-row.ts";
+import type { BuildRow, VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
+import type { LogSink, MergedPrFixture, RestoreLog, RowState, SilencedRun } from "./close-rows-for-merged-pr-closes-none.types.ts";
 
 const REPO = "a11ign/agent-org";
 const MERGED = "2026-10-10T19:30:00Z";
@@ -34,7 +36,6 @@ const ROW_560_BODY = "## What it is\n\n**The hand-fix ledger counts every Depend
   + "## Done-when\n\n1. The Acceptance passes and the pull request is merged.\n2. `a11ign#4623` is told on its row that the fix is in force, with the merge commit.\n\n## Tier\n\nSonnet.\n";
 const ROW_560 = { number: 560, title: "The hand-fix ledger counts Dependabot pull requests as hand fixes", body: ROW_560_BODY, labels: ["in-progress", "lane:any", "out-of-release", "priority"] as string[] };
 
-type RowState = { number: number; state: "OPEN" | "CLOSED"; title: string; body: string; labels: string[] };
 const row = (over: Partial<RowState> = {}): RowState => ({ ...ROW_560, state: "OPEN", ...over });
 
 afterEach(() => forgetActivation());
@@ -52,7 +53,7 @@ const closedIn = (world: ReturnType<typeof fakeWorld>): number[] => world.calls.
  * @param given the options for this world
  * @param given.unreadable the rows whose declared read is refused
  */
-function fakeWorld(pr: { body: string; headRefName: string; resolved?: number[] }, rows: RowState[], { unreadable = [] as number[] } = {}) {
+function fakeWorld(pr: MergedPrFixture, rows: RowState[], { unreadable = [] as number[] } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
@@ -80,7 +81,12 @@ function store() {
   const calls: string[] = [];
   const effects: VerifyEffects = {
     findExisting: (build) => filed.get(build.number) ?? null,
-    create: (plan) => { const n = 9000 + plans.length + 1; plans.push(plan); filed.set(Number(/#(\d+)/.exec(plan.body.match(/Verifies: #(\d+)/)?.[0] ?? "")?.[1] ?? plan.blockedBy), n); calls.push(`create ${plan.title}`); return n; },
+    create: (plan) => {
+      const filedNumber = 9000 + plans.length + 1; plans.push(plan);
+      const verifiedText = plan.body.match(/Verifies: #(\d+)/)?.[0] ?? "";
+      const verified = /#(\d+)/.exec(verifiedText)?.[1] ?? plan.blockedBy;
+      filed.set(Number(verified), filedNumber); calls.push(`create ${plan.title}`); return filedNumber;
+    },
     blockBy: (child, on) => { calls.push(`blockBy ${child} ${on}`); },
     addSubIssue: (child, parent) => { calls.push(`sub ${child} ${parent}`); },
     board: (child) => { calls.push(`board ${child}`); return null; },
@@ -96,7 +102,7 @@ function store() {
  * @param fields.effects the verify effects the sweep files through
  * @param fields.opts the options `fakeWorld` takes, such as the unreadable rows
  */
-const sweepPr = ({ pr, rows, effects, opts = {} }: { pr: Parameters<typeof fakeWorld>[0]; rows: RowState[]; effects: VerifyEffects; opts?: Parameters<typeof fakeWorld>[2]; }) => sweepIn(fakeWorld(pr, rows, opts), effects);
+const sweepPr = ({ pr, rows, effects, opts: options = {} }: { pr: Parameters<typeof fakeWorld>[0]; rows: RowState[]; effects: VerifyEffects; opts?: Parameters<typeof fakeWorld>[2]; }) => sweepIn(fakeWorld(pr, rows, options), effects);
 
 /**
  * One sweep of PR 716 over `world`, with the strip and the settle as fixtures; what it printed comes back with the result, and the rows THIS sweep asked the world to close.
@@ -119,7 +125,7 @@ function sweepIn(world: ReturnType<typeof fakeWorld>, effects: VerifyEffects) {
  * Sends console.log to `sink` until the returned function is called.
  * @param sink what each logged line is handed to
  */
-function redirectLog(sink: (...parts: unknown[]) => void): () => void {
+function redirectLog(sink: LogSink): RestoreLog {
   const log = console.log;
   console.log = sink;
   return () => { console.log = log; };
@@ -129,7 +135,7 @@ function redirectLog(sink: (...parts: unknown[]) => void): () => void {
  * Runs `run` with console.log discarded, and returns what it returns.
  * @param run the work whose log lines are discarded
  */
-function silencedLog<T>(run: () => T): T {
+function silencedLog<T>(run: SilencedRun<T>): T {
   const restoreLog = redirectLog(() => {});
   try {
     return run();
@@ -155,7 +161,7 @@ test("1. POSITIVE (the sweep): the #716 body closes row 560 and files ONE verify
   assert.equal(plans[0].notBefore, null, "no item names a time, so there is no Not-before");
   assert.doesNotMatch(plans[0].body, /Not-before/);
   assert.deepEqual(calls, ["create Verify The hand-fix ledger counts Dependabot pull requests as hand fixes", "sub 9001 500", "board 9001"], "no blocked-by edge, under its epic, boarded");
-  assert.ok(said.some((line) => /^SWEEP: #716 GitHub resolved NO closing reference, but its `Closes: none` reason names #560/.test(line)), "the sweep says why it closed a row GitHub did not");
+  assert.ok(said.some((line) => line.startsWith("SWEEP: #716 GitHub resolved NO closing reference, but its `Closes: none` reason names #560")), "the sweep says why it closed a row GitHub did not");
   assert.ok(said.some((line) => /^SWEEP: VERIFY-ROW: #560 verify row #9001 FILED \(no Not-before\)/.test(line)), "and names the verify row it filed");
 });
 
@@ -232,7 +238,7 @@ test("8. POSITIVE (the dispatch path): `planClosesNone` plans the close, `applyC
   const basis: ClosureBasis = "closes-none";
   const { applied, lost, plans } = silencedLog(() => {
     const applied = applyClosurePlan(plan.plan, { prNumber: "716", sha: "6d2e9c1", repo: REPO, basis }, {
-      closeOne: (n, ctx) => { sentences.push(closingComment(n, ctx)); return true; }, strip: () => {}, settle: () => ({ settled: true, refused: [] }) });
+      closeOne: (n, context) => { sentences.push(closingComment(n, context)); return true; }, strip: () => {}, settle: () => ({ settled: true, refused: [] }) });
     const { effects, plans } = store();
     const build: BuildRow = { number: 560, title: ROW_560.title, body: ROW_560_BODY, labels: ROW_560.labels, milestone: "Out of release", parent: 500 };
     const lost = fileVerifyRowsFor([560], { prNumber: "716", mergedAt: MERGED, leftover: plan.leftover }, { read: () => build, effects, say: () => {} });
@@ -275,7 +281,7 @@ test("10. `closesNoneOwnRow`: the line, the reason and the branch together, neve
 test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUEST as `pull-request`, asked only once the row read found none; neither an issue nor a pull request stays unreadable", () => {
   const pr = { prMergedAt: MERGED, prBody: "Closes: none -- the bump in #560 is not a row\n", headRefName: BRANCH, prRepo: REPO, rowsRepo: REPO };
   const asked: number[] = [];
-  const asksOf = (n: number): number => asked.push(n);
+  const asksOf = (n: number): number => { asked.push(n); return asked.length; };
   const isPull = (n: number) => asksOf(n) > 0;
   const isNotPull = (n: number) => asksOf(n) < 0;
   const found = planClosesNone(pr, () => ({ number: 560, state: "OPEN", labels: ["in-progress"], reopenedAt: null }), isPull);
@@ -295,14 +301,14 @@ test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUES
  * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for ends the run, so a read the path should not make shows as a refusal.
  * @param typename the `__typename` that `issueOrPullRequest` answers with
  */
-const FAKE_GH = (typename: string) => `#!/usr/bin/env node
+const FAKE_GH = (typename: string) => String.raw`#!/usr/bin/env node
 const { appendFileSync } = require("node:fs");
 const args = process.argv.slice(2);
 const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
-appendFileSync(process.env.FAKE_GH_LOG, args.join(" ") + "\\n");
+appendFileSync(process.env.FAKE_GH_LOG, args.join(" ") + "\n");
 const answer = (body) => { console.log(JSON.stringify(body)); process.exit(0); };
 if (query.includes("rateLimit")) answer({});
-if (query.includes("pullRequest(number:")) answer({ merged: true, baseRefName: "main", mergedAt: "${MERGED}", headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
+if (query.includes("pullRequest(number:")) answer({ merged: true, baseRefName: "main", mergedAt: "${MERGED}", headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
 if (query.includes("issueOrPullRequest(number:")) answer({ __typename: "${typename}" });
 console.error(query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : "fake gh: unexpected call " + args.join(" "));
 process.exit(1);
@@ -313,26 +319,26 @@ process.exit(1);
  * @param typename the `__typename` the fake `gh` answers with
  */
 function dispatchRun(typename: string) {
-  const dir = mkdtempSync(join(tmpdir(), "closes-none-gh-"));
+  const directory = mkdtempSync(join(tmpdir(), "closes-none-gh-"));
   try {
-    return runDispatchIn(dir, typename);
+    return runDispatchIn(directory, typename);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 /**
- * Writes the fake `gh` of `typename` into `dir`, runs the real dispatch script (`main()`) with it first on the PATH, and answers its exit, its stdout, and the calls it made.
- * @param dir the directory the fake `gh` is written into
+ * Writes the fake `gh` of `typename` into `directory`, runs the real dispatch script (`main()`) with it first on the PATH, and answers its exit, its stdout, and the calls it made.
+ * @param directory the directory the fake `gh` is written into
  * @param typename the `__typename` the fake `gh` answers with
  */
-function runDispatchIn(dir: string, typename: string) {
-  writeFileSync(join(dir, "gh"), FAKE_GH(typename));
-  chmodSync(join(dir, "gh"), 0o755);
-  const log = join(dir, "calls.log");
+function runDispatchIn(directory: string, typename: string) {
+  writeFileSync(join(directory, "gh"), FAKE_GH(typename));
+  chmodSync(join(directory, "gh"), 0o755);
+  const log = join(directory, "calls.log");
   writeFileSync(log, "");
   const script = fileURLToPath(new URL("./close-rows-for-merged-pr.ts", import.meta.url));
-  const ran = spawnSync(process.execPath, [script, "5751"], { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, FAKE_GH_LOG: log, GITHUB_REPOSITORY: "a11ign/a11ign" } });
+  const ran = spawnSync(process.execPath, [script, "5751"], { encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, FAKE_GH_LOG: log, GITHUB_REPOSITORY: "a11ign/a11ign" } });
   return { status: ran.status, out: ran.stdout, calls: readFileSync(log, "utf8").split("\n").filter(Boolean) };
 }
 

@@ -13,7 +13,8 @@ import { statedRepository } from "../row-file/issue-body-and-region-checks.ts";
 import { REPO } from "../project/project-identity.ts";
 import { referencesInReason } from "../failures/merged-row-open-incident.ts";
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { claimedBranchReport, type ClaimedBranchReport, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
+import { claimedBranchReport, type ClaimedRow, type ClaimedRows } from "../closes-mismatch-check.ts";
+import type { ClaimedBranchReport } from "../closes-mismatch-check.types.ts";
 
 /** agent-org#923: one row the body closes, as its Region reads: the repositories its entries are read in, in no order. */
 type RegionRow = { reference: import("../acceptance-commands/command-classes-and-declarations.ts").ClosesReference; name: string; repositories: string[]; };

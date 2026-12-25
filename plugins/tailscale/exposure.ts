@@ -3,11 +3,13 @@
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
 import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.ts";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
 import {
   cachedTailnetName, noName, notRunning, parseServeStatus, parseStatus, pathState, portState, refused, removeArgv, serveArgv, serveStatusArgv,
-  statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal, type ServeStatus, type TailscaleResult, type TailscaleRun,
+  statusArgv, TAILNET_PORT_DEFAULTS, TAILSCALE_MISSING, TAILSCALE_MS, tailnetHosts, tailnetOrigins, tailnetTerminal,
 } from "./tailnet.ts";
+import type { TailscaleResult } from "./tailnet.types.ts";
+import type { Cli, Names, PortReader, ReadsInput, SelfName, ServeConfigRead, StateOf } from "./exposure.types.ts";
 
 const SERVE_PORTS_SHAPE = "must be { \"ui\": <port>, \"terminal\": <port> }, each optional, each a port from 1 to 65535";
 const BLOCK = "tickets.providers.exposure";
@@ -16,18 +18,18 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
 
 /**
  * The person whose `tailscale` the serve steps need as the operator.
- * @param env the environment the plugin is given
+ * @param environment the environment the plugin is given
  */
-const userOf = (env: PluginDeps["env"]): string => env.USER ?? env.LOGNAME ?? "<user>";
+const userOf = (environment: PluginDependencies["env"]): string => environment.USER ?? environment.LOGNAME ?? "<user>";
 
 /**
- * The Tailscale exposure: `settings` are the block's, and `deps` give it `exec` and the environment. REFUSES a `tailnetPorts` of the wrong shape, by name. Every `tailscale` call is made through `deps.exec`, so the contract suite and core's tests run it against a stand-in. A name read is kept, so one start asks `tailscale status` once however many of the operations below need it.
+ * The Tailscale exposure: `settings` are the block's, and `dependencies` give it `exec` and the environment. REFUSES a `tailnetPorts` of the wrong shape, by name. Every `tailscale` call is made through `deps.exec`, so the contract suite and core's tests run it against a stand-in. A name read is kept, so one start asks `tailscale status` once however many of the operations below need it.
  * @param settings the exposure block's settings
- * @param deps the plugin's `exec` and environment
+ * @param dependencies the plugin's `exec` and environment
  */
-export function createExposure(settings: PluginSettings, deps: Pick<PluginDeps, "exec" | "env">): Exposure {
+export function createExposure(settings: PluginSettings, dependencies: Pick<PluginDependencies, "exec" | "env">): Exposure {
   const ports = tailnetPortsOf(settings.tailnetPorts);
-  const cli: Cli = { user: userOf(deps.env), run: (args) => deps.exec("tailscale", args, { timeoutMs: TAILSCALE_MS }) };
+  const cli: Cli = { user: userOf(dependencies.env), run: (commandArguments) => dependencies.exec("tailscale", commandArguments, { timeoutMs: TAILSCALE_MS }) };
   const names = nameReader(cli);
   const stateOf = stateReader(cli, names);
   return {
@@ -36,18 +38,6 @@ export function createExposure(settings: PluginSettings, deps: Pick<PluginDeps, 
     ...readsBy({ cli, names, stateOf, ports }),
   };
 }
-
-/** How `tailscale` is run, and whose it is. */
-type Cli = Readonly<{ run: TailscaleRun; user: string }>;
-
-/** This machine's tailnet name, or why it cannot be had. */
-type SelfName = { name: string } | { why: string };
-
-/** `ask` runs `tailscale status` again; `kept` answers from the name an earlier ask found. */
-type Names = Readonly<{ ask: () => SelfName; kept: () => SelfName }>;
-
-/** What a port, or one path of it, carries. */
-type StateOf = (port: number, local: number, path: string | undefined) => PortState;
 
 function nameReader(cli: Cli): Names {
   let known: string | null = null;
@@ -79,7 +69,7 @@ function stateReader(cli: Cli, names: Names): StateOf {
   };
 }
 
-function serveConfig({ run, user }: Cli): { config: ServeStatus } | { why: string } {
+function serveConfig({ run, user }: Cli): ServeConfigRead {
   const result = run(serveStatusArgv());
   const config = result.status === 0 ? parseServeStatus(result.stdout) : null;
   return config === null ? { why: refused(result, serveStatusArgv(), user) } : { config };
@@ -104,8 +94,8 @@ function changesBy(cli: Cli, stateOf: StateOf): Pick<Exposure, "serve" | "unserv
 
 function serverBy({ run, user }: Cli): Exposure["serve"] {
   return (port: number, local: number, options: ServeOptions = {}): ServeResult => {
-    const args = serveArgv(port, local, options);
-    return resultOf(run(args), args, user);
+    const commandArguments = serveArgv(port, local, options);
+    return resultOf(run(commandArguments), commandArguments, user);
   };
 }
 
@@ -113,12 +103,12 @@ function unserverBy({ run, user }: Cli, stateOf: StateOf): Exposure["unserve"] {
   return (port: number, options: ServeOptions = {}): ServeResult => {
     const why = notTheCallersBecause(port, options, stateOf);
     if (why !== null) return { status: 1, stdout: "", stderr: why, refusal: why };
-    const args = removeArgv(port, options);
-    return resultOf(run(args), args, user);
+    const commandArguments = removeArgv(port, options);
+    return resultOf(run(commandArguments), commandArguments, user);
   };
 }
 
-function readsBy({ cli, names, stateOf, ports }: Readonly<{ cli: Cli; names: Names; stateOf: StateOf; ports: ServedPorts }>): Pick<Exposure, "portState" | "ports" | "readiness" | "claim" | "served"> {
+function readsBy({ cli, names, stateOf, ports }: ReadsInput): Pick<Exposure, "portState" | "ports" | "readiness" | "claim" | "served"> {
   return {
     portState: (port, local, options) => stateOf(port, local, options?.path),
     ports: () => ports,
@@ -130,7 +120,7 @@ function readsBy({ cli, names, stateOf, ports }: Readonly<{ cli: Cli; names: Nam
 
 const whyUnnamed = (self: SelfName): string | null => ("why" in self ? self.why : null);
 
-function claimRefusal(port: number, service: string, read: () => PortState): string | null {
+function claimRefusal(port: number, service: string, read: PortReader): string | null {
   const state = stateOrReason(read);
   return typeof state === "string" ? state : takenBecause(port, service, state);
 }
@@ -149,7 +139,7 @@ function servedKeys(read: ReturnType<typeof serveConfig>): string[] {
  * @param options.local the caller's own loopback port
  * @param stateOf what a port carries, read for the caller's check
  */
-function notTheCallersBecause(port: number, { path, local }: ServeOptions, stateOf: (port: number, local: number, path: string | undefined) => PortState): string | null {
+function notTheCallersBecause(port: number, { path, local }: ServeOptions, stateOf: StateOf): string | null {
   const where = `port ${port}${path ?? ""} was not removed`;
   if (local === undefined) return `${where}: unserve names no loopback port, so the entry cannot be proven the caller's`;
   const state = stateOrReason(() => stateOf(port, local, path));
@@ -162,11 +152,11 @@ function notTheCallersBecause(port: number, { path, local }: ServeOptions, state
  * What `read` says the port carries, or, when it throws, why it could not say.
  * @param read the reader of the port's state
  */
-function stateOrReason(read: () => PortState): PortState | string {
+function stateOrReason(read: PortReader): PortState | string {
   try {
     return read();
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    return Error.isError(error) ? error.message : String(error);
   }
 }
 
@@ -186,11 +176,11 @@ function takenBecause(port: number, service: string, state: PortState): string |
 /**
  * The result of a call, with the sentence a person can act on when it failed.
  * @param run the result of the `tailscale` call
- * @param args the arguments the call was made with
+ * @param commandArguments the arguments the call was made with
  * @param user the person whose `tailscale` it is
  */
-function resultOf(run: TailscaleResult, args: string[], user: string): ServeResult {
-  return run.status === 0 ? run : { ...run, refusal: refused(run, args, user) };
+function resultOf(run: TailscaleResult, commandArguments: string[], user: string): ServeResult {
+  return run.status === 0 ? run : { ...run, refusal: refused(run, commandArguments, user) };
 }
 
 /**
@@ -199,8 +189,8 @@ function resultOf(run: TailscaleResult, args: string[], user: string): ServeResu
  * @param value the `tailnetPorts` setting as it was read
  */
 export function tailnetPortsOf(value: unknown): ServedPorts {
-  const at = `${BLOCK}.tailnetPorts`;
   if (value === undefined) return Object.freeze({ ...TAILNET_PORT_DEFAULTS });
+  const at = `${BLOCK}.tailnetPorts`;
   if (!isObject(value) || Object.keys(value).some((key) => key !== "ui" && key !== "terminal")) throw new Error(`${at} ${SERVE_PORTS_SHAPE}`);
   const ports = { ui: servePort(value.ui, `${at}.ui`, TAILNET_PORT_DEFAULTS.ui), terminal: servePort(value.terminal, `${at}.terminal`, TAILNET_PORT_DEFAULTS.terminal) };
   if (ports.ui === ports.terminal) throw new Error(`${at} ui and terminal must be different ports, and both are ${ports.ui}`);
@@ -215,6 +205,6 @@ export function tailnetPortsOf(value: unknown): ServedPorts {
  */
 function servePort(value: unknown, field: string, fallback: number): number {
   if (value === undefined) return fallback;
-  if (!Number.isInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new Error(`${field} must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
+  if (!Number.isSafeInteger(value) || (value as number) < 1 || (value as number) > 65535) throw new Error(`${field} must be a port from 1 to 65535, not ${JSON.stringify(value)}`);
   return value as number;
 }

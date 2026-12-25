@@ -1,7 +1,7 @@
 /**
  * Nothing here touches a real instance, key or port: the board, the stand-in instance and the key are all throwaway.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { chromium, type Browser, type Page } from "playwright-core";
 import { captureHost, HERDR_STUB } from "../src/ticket-mode/ui-server/capture.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import type { Answer, Board, Holds, PaneReader, Running, StartedBoard } from "./board-restart-check.types.ts";
 
 const CHECKOUT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BOARD_KEY = "0123456789abcdef".repeat(3);
@@ -38,17 +39,14 @@ const shown = (page: Page) => page.evaluate(() => {
 
 const checks: string[] = [];
 
-async function main(dir: string): Promise<void> {
+async function main(directory: string): Promise<void> {
   const [port, uiPort] = [await freePort(), await freePort()];
   const instance = instanceAnswering(() => "w1:p1");
   await listen(instance, port);
-  const { ui, hostPath } = await startBoard(dir, port, uiPort);
+  const { ui, hostPath } = await startBoard(directory, port, uiPort);
   const browser = await chromium.launch({ headless: true });
   await checkThenShutDown({ browser, ui, instance }, { hostPath, port, uiPort });
 }
-
-type Running = Readonly<{ browser: Browser; ui: ChildProcess; instance: Server }>;
-type Board = Readonly<{ hostPath: string; port: number; uiPort: number }>;
 
 async function checkThenShutDown(running: Running, board: Board): Promise<void> {
   try {
@@ -83,7 +81,7 @@ async function pairedSession(hostPath: string, uiPort: number): Promise<RegExpEx
   const { code } = await pairingCode(readTicketSettings({ [HOST_FILE_ENV]: hostPath }, undefined, dirname(hostPath)));
   const paired = await fetch(`http://127.0.0.1:${uiPort}/pair`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code }) });
   const session = /^(ticket_session)=([^;]+)/.exec(paired.headers.getSetCookie()[0] ?? "");
-  if (!paired.ok || session === null) throw new Error(`the throwaway board did not pair (${paired.status})`);
+  if (session === null || !paired.ok) throw new Error(`the throwaway board did not pair (${paired.status})`);
   return session;
 }
 
@@ -115,55 +113,91 @@ async function checkAfterRestart(page: Page): Promise<void> {
 async function focusAndAwaitNewPane(page: Page): Promise<void> {
   await page.bringToFront();
   await page.evaluate(() => globalThis.dispatchEvent(new Event("focus")));
-  await page.waitForFunction(() => {
-    const talk = [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Talk to it");
-    return document.querySelector("[role=alert]") === null && /pane=w2/.test(decodeURIComponent(talk?.href ?? ""));
-  }, undefined, { timeout: POLL_WAIT_MS }).catch(() => undefined);
+  await waitForNewPane(page);
+}
+
+/**
+ * Waits until the page shows no red and the Talk to it link points at the new pane; the check after this says what it shows if it never does.
+ * @param page the run's tab
+ */
+async function waitForNewPane(page: Page): Promise<void> {
+  try {
+    await page.waitForFunction(() => {
+      const talk = [...document.querySelectorAll("a")].find((link) => link.textContent.trim() === "Talk to it");
+      return document.querySelector("[role=alert]") === null && /pane=w2/.test(decodeURIComponent(talk?.href ?? ""));
+    }, undefined, { timeout: POLL_WAIT_MS });
+  } catch {
+    return;
+  }
 }
 
 async function shutDown({ browser, ui, instance }: Running): Promise<void> {
   await browser.close();
   ui.kill("SIGTERM");
-  await close(instance).catch(() => undefined);
+  await closeIfOpen(instance);
 }
 
-function expectThat<T>(label: string, got: T, holds: (value: T) => boolean): void {
-  const ok = holds(got);
-  checks.push(`${ok ? "PASS" : "FAIL"}: ${label}${ok ? "" : ` (got ${JSON.stringify(got)})`}`);
-  if (!ok) throw new Error(`${label}: got ${JSON.stringify(got)}`);
+/** Closes `instance`, which may already be closed by the check. */
+async function closeIfOpen(instance: Server): Promise<void> {
+  try {
+    await close(instance);
+  } catch {
+    return;
+  }
+}
+
+function expectThat<T>(label: string, got: T, isMet: Holds<T>): void {
+  const isOk = isMet(got);
+  checks.push(`${isOk ? "PASS" : "FAIL"}: ${label}${isOk ? "" : ` (got ${JSON.stringify(got)})`}`);
+  if (!isOk) throw new Error(`${label}: got ${JSON.stringify(got)}`);
 }
 
 /**
- * The throwaway host file, board key and herdr stub in `dir`, and the board page started from them.
+ * The throwaway host file, board key and herdr stub in `directory`, and the board page started from them.
  *
- * @param dir the throwaway folder the files are written in
+ * @param directory the throwaway folder the files are written in
  * @param port the port of the stand-in instance the board page proxies to
  * @param uiPort the port the board page listens on
  */
-async function startBoard(dir: string, port: number, uiPort: number): Promise<Readonly<{ ui: ChildProcess; hostPath: string }>> {
-  const hostPath = writeThrowawayFiles(dir, port, uiPort);
-  const env = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(dir, "xdg"), PATH: `${join(dir, "stub")}${delimiter}${process.env.PATH ?? ""}` };
-  const ui = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:ui", "--no-open"], { env, stdio: "ignore" });
+async function startBoard(directory: string, port: number, uiPort: number): Promise<StartedBoard> {
+  const hostPath = writeThrowawayFiles(directory, port, uiPort);
+  const environment = { ...process.env, [HOST_FILE_ENV]: hostPath, XDG_CONFIG_HOME: join(directory, "xdg"), PATH: `${join(directory, "stub")}${delimiter}${process.env.PATH ?? ""}` };
+  const ui = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:ui", "--no-open"], { env: environment, stdio: "ignore" });
   await waitForBoard(uiPort);
   return { ui, hostPath };
 }
 
-function writeThrowawayFiles(dir: string, port: number, uiPort: number): string {
-  const stateDir = join(dir, "state");
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  mkdirSync(join(dir, "stub"), { recursive: true });
-  const hostPath = join(dir, "host.json");
-  writeFileSync(hostPath, JSON.stringify(captureHost({ checkout: CHECKOUT, stateDir, binDir: join(dir, "bin"), port, uiPort, keyPath: join(dir, "linear-key") })), { mode: 0o600 });
-  writeFileSync(join(dir, "linear-key"), "placeholder\n", { mode: 0o600 });
-  writeFileSync(join(stateDir, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
-  writeFileSync(join(dir, "stub", "herdr"), HERDR_STUB);
-  chmodSync(join(dir, "stub", "herdr"), 0o755);
+function writeThrowawayFiles(directory: string, port: number, uiPort: number): string {
+  const stateDirectory = join(directory, "state");
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  mkdirSync(join(directory, "stub"), { recursive: true });
+  const hostPath = join(directory, "host.json");
+  const host = captureHost({ checkout: CHECKOUT, stateDirectory, binDir: join(directory, "bin"), port, uiPort, keyPath: join(directory, "linear-key") });
+  writeFileSync(hostPath, JSON.stringify(host), { mode: 0o600 });
+  writeFileSync(join(directory, "linear-key"), "placeholder\n", { mode: 0o600 });
+  writeFileSync(join(stateDirectory, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });
+  writeHerdrStub(directory);
   return hostPath;
+}
+
+function writeHerdrStub(directory: string): void {
+  writeFileSync(join(directory, "stub", "herdr"), HERDR_STUB);
+  chmodSync(join(directory, "stub", "herdr"), 0o755);
 }
 
 async function waitForBoard(uiPort: number): Promise<void> {
   const until = Date.now() + BOARD_WAIT_MS;
-  while (Date.now() < until && !(await fetch(`http://127.0.0.1:${uiPort}/`).then(() => true, () => false))) await sleep(100);
+  while (Date.now() < until && !(await isBoardUp(uiPort))) await sleep(100);
+}
+
+/** Whether the board page answers at `uiPort` yet. */
+async function isBoardUp(uiPort: number): Promise<boolean> {
+  try {
+    await fetch(`http://127.0.0.1:${uiPort}/`);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -171,7 +205,7 @@ async function waitForBoard(uiPort: number): Promise<void> {
  *
  * @param pane the pane the run is on, read again at each answer
  */
-function instanceAnswering(pane: () => string): Server {
+function instanceAnswering(pane: PaneReader): Server {
   const answers = instanceAnswers(pane);
   return createServer((request, response) => {
     const answer = answers[request.url ?? ""];
@@ -180,8 +214,8 @@ function instanceAnswering(pane: () => string): Server {
   });
 }
 
-function instanceAnswers(pane: () => string): Record<string, () => unknown> {
-  const entry = () => ({ ticket: { key: "T-1", title: "a run", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", startedAt: 3, workspace: pane().split(":")[0], pane: pane() });
+function instanceAnswers(pane: PaneReader): Record<string, Answer> {
+  const entry = () => ({ ticket: { key: "T-1", title: "a run", url: "" }, repos: [], model: "opus", effort: "high", queuedAt: 1, phase: "running", startedAt: 3, workspace: pane().split(":", 1)[0], pane: pane() });
   return {
     "/api/config": () => ({ models: ["opus"], efforts: ["high"], max: 3, terminal: TERMINAL, choice: { model: "opus", effort: "high" } }),
     "/api/queue": () => ({ entries: [entry()], max: 3, paused: true, pulls: {} }),
@@ -200,13 +234,13 @@ function freePort(): Promise<number> {
   });
 }
 
-const dir = mkdtempSync(join(tmpdir(), "atomaut-restart-check-"));
+const directory = mkdtempSync(join(tmpdir(), "atomaut-restart-check-"));
 try {
-  await main(dir);
+  await main(directory);
   process.stdout.write(`${checks.join("\n")}\n`);
-} catch (err) {
-  process.stderr.write(`${checks.join("\n")}\nFAIL: ${err instanceof Error ? err.message : String(err)}\n`);
+} catch (error) {
+  process.stderr.write(`${checks.join("\n")}\nFAIL: ${Error.isError(error) ? error.message : String(error)}\n`);
   process.exitCode = 1;
 } finally {
-  rmSync(dir, { recursive: true, force: true });
+  rmSync(directory, { recursive: true, force: true });
 }

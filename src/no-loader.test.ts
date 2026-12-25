@@ -13,14 +13,15 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { NodeProgram, NodeUnit, PackageManifest } from "./no-loader.types.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const HOST_NODE = "%h/.local/bin/node";
 const NODE_UNITS = ["compile-cache-prune", "confidence-post", "crash-recover", "event-receiver", "event-tunnel", "event-tunnel", "kernel-reboot", "otel-receiver", "shadow-window", "tmp-prune", "trace-ingest", "trace-publish", "trace-publish-serve", "work-tick", "worktree-prune"];
 const NODE_FLOOR_THAT_STRIPS = 24;
 
-type Manifest = { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; engines?: { node?: string }; scripts?: Record<string, string> };
-const manifest: Manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+const manifest: PackageManifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
 
 /**
  * The command lines of a template, comments dropped: a comment may explain the loader this row removed.
@@ -38,7 +39,7 @@ const NAMES_TSX = /(--import[= ]|--loader[= ]|\bexec\s+|\bnpx\s+|^|\s)tsx\b/;
  * @param line one command line of a unit template
  * @returns null where the line does not run node
  */
-function nodeProgramOf(line: string): { binary: string; program: string | undefined; preload: string | undefined } | null {
+function nodeProgramOf(line: string): NodeProgram | null {
   const words = line.replace(/^Exec\w+=-?/, "").split(/\s+/);
   const at = words.findIndex((word) => /(^|\/)node$/.test(word));
   if (at === -1) return null;
@@ -65,14 +66,14 @@ test("no package script runs a loader", () => {
 test("no shipped unit names a loader, and each that runs node names the host's own on a `.ts`", () => {
   const found = [...templates()].flatMap(([name, text]) => commandLines(text).flatMap((line) => {
     const run = nodeProgramOf(line);
-    return run === null ? [] : [{ name, line, ...run }];
+    return run === null ? [] : { name, line, ...run };
   }));
-  assert.deepEqual(found.map((f) => f.name).sort(), NODE_UNITS, "CONTROL: the repointed units are the ones that run node (worktree-prune since #1067)");
+  assert.deepEqual(found.map((f) => f.name).toSorted(compareCodeUnits), NODE_UNITS, "CONTROL: the repointed units are the ones that run node (worktree-prune since #1067)");
   assert.deepEqual([...templates()].flatMap(([name, text]) => commandLines(text).filter((line) => NAMES_TSX.test(line)).map(() => name)), []);
   for (const unit of found) assertRunsTypeScriptOnHostNode(unit);
 });
 
-function assertRunsTypeScriptOnHostNode(unit: { name: string; line: string; binary: string; program: string | undefined; preload: string | undefined }): void {
+function assertRunsTypeScriptOnHostNode(unit: NodeUnit): void {
   assert.equal(unit.binary, HOST_NODE, `${unit.name}: ${unit.line}`);
   assert.match(unit.program ?? "", /\.ts$/, `${unit.name}: ${unit.line}`);
   if (unit.preload !== undefined) assert.match(unit.preload, /\.ts$/, `${unit.name}'s --import= preload`);

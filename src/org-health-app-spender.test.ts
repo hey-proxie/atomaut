@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import { ledgerAccountOf, spenderPhraseFor, topSpender } from "./gh-ledger/top-spender.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import type { CountedCallOptions } from "./org-health-app-spender.types.ts";
 
 const SCRATCH = tmpDirForFile("org-health-app-spender-");
 const PROJECT = join(SCRATCH, "project");
@@ -40,22 +41,22 @@ const minutesAgo = (n: number) => new Date(Date.now() - n * 60_000).toISOString(
 /**
  * One ledger line as `plugins/github/wrapper/gh` writes it (nine fields). An App's calls are ledgered under `app:<role>`, not under its `<slug>[bot]` login.
  * @param account the account the call is ledgered under
- * @param options the call's time, command and caller
- * @param options.ago minutes before now the call was made
+ * @param options the call's command and caller; the call is made five minutes before now
  * @param options.command the `gh` command the call ran
  * @param options.caller the process that made the call
  */
-const line = (account: string, { ago = 5, command = "issue list", caller = TICK } = {}) => [minutesAgo(ago), account, "graphql", "", "0", command, "-", caller, "-"].join("\t");
-const ledgerOf = (dir: string, lines: string[]) => { mkdirSync(dir, { recursive: true }); writeFileSync(join(dir, "gh-calls.tsv"), `${lines.join("\n")}\n`); };
+const line = (account: string, { command = "issue list", caller = TICK } = {}) => [minutesAgo(5), account, "graphql", "", "0", command, "-", caller, "-"].join("\t");
+const ledgerOf = (directory: string, lines: string[]) => { mkdirSync(directory, { recursive: true }); writeFileSync(join(directory, "gh-calls.tsv"), `${lines.join("\n")}\n`); };
 const poolOf = (account: string) => [{ account, resource: "graphql", remaining: 920, limit: 5000, resetAt: "2026-10-11T00:00:00Z" }];
-const spenderDetail = (account: string) => poolLowReading({ pools: poolOf(account) }).detail.split(". Spender: ")[1];
+const spenderDetail = (account: string) => poolLowReading({ pools: poolOf(account) }).detail.split(". Spender: ", 2)[1];
 
 test("#4916: a [bot] pool is read from the app:<role> lines, which the pool's own login never matched", () => {
   const lines = [line("app:scheduler"), line("app:scheduler"), line("app:scheduler", { command: "pr list", caller: "/usr/bin/node /x/src/work-gate.ts" })];
   ledgerOf(WORKERS_DIR, lines);
   const now = Date.now();
-  assert.equal(topSpender(parseLedger(lines.join("\n")), { account: SCHEDULER_BOT, now }), null, "CONTROL: filtered by the login, as it was, the ledger reads as nobody's");
-  assert.equal(topSpender(parseLedger(lines.join("\n")), { account: "app:scheduler", now })?.total, 3, "CONTROL: the lines ARE there, under the role's name");
+  const text = lines.join("\n");
+  assert.equal(topSpender(parseLedger(text), { account: SCHEDULER_BOT, now }), null, "CONTROL: filtered by the login, as it was, the ledger reads as nobody's");
+  assert.equal(topSpender(parseLedger(text), { account: "app:scheduler", now })?.total, 3, "CONTROL: the lines ARE there, under the role's name");
   assert.match(spenderDetail(SCHEDULER_BOT), /^a11ign-scheduler\[bot\]'s last hour \(3 floor points, read from app:scheduler ledger lines; the pool's own used points are 4080 and the ledger accounts for 0% of them, under 90%, so 4077 points were spent by calls this ledger does not hold\): top caller work-tick\.ts \[issue list\], 2 points \(67%\)$/);
 });
 
@@ -94,10 +95,11 @@ test("#4916: lines split across the workers' and leads' ledgers are summed, each
   assert.equal(reviewerGhDirectory({ ...HOST_CONFIG, home: "/home/agent" }), REVIEWER_GH_CONFIG_DIR, "the reviewer's directory is wake.ts's constant, derived from home because wake.ts imports org-health.ts");
 });
 
+const refused = () => { throw new Error("no host.json"); };
+
 test("#4916: an ordinary account is read as it always was, and an unreadable host declaration is said for an App only", () => {
   ledgerOf(WORKERS_DIR, [line("a11ign-ai-workers"), line("a11ign-ai-workers")]);
   assert.match(spenderOfAccount({ account: "a11ign-ai-workers", host: HOST_CONFIG, ownDir: WORKERS_DIR }) ?? "", /^a11ign-ai-workers's last hour \(2 floor points\): top caller work-tick\.ts \[issue list\], 2 points \(100%\)/);
-  const refused = () => { throw new Error("no host.json"); };
   assert.match(ledgerSpender(SCHEDULER_BOT, refused) ?? "", /host declaration that names its role could not be read \(no host\.json\), so its spender is UNREADABLE/);
   assert.match(ledgerSpender("a11ign-ai-workers", refused) ?? "", /^a11ign-ai-workers's last hour \(2 floor points\)/, "CONTROL: an account needs no declaration");
 });
@@ -105,63 +107,62 @@ test("#4916: an ordinary account is read as it always was, and an unreadable hos
 /**
  * One ledger line with the pool's counter after it (twelve fields); `used` left out is a call whose response the wrapper did not ask the counter of.
  * The counter is read because a line without it counts only the floor of the points a call spent.
- * @param account the account the call is ledgered under
  * @param options the call's time, command, caller and the counter after it
  * @param options.ago minutes before now the call was made
  * @param options.command the `gh` command the call ran
  * @param options.caller the process that made the call
  * @param options.used the pool's used points after the call, when the wrapper asked for them
  */
-const counted = (account: string, { ago, command = "api graphql", caller = "/usr/bin/node /x/src/work-gate.ts", used }: { ago: number; command?: string; caller?: string; used?: number }) =>
-  [minutesAgo(ago), account, "graphql", "", "0", command, "-", caller, "-", "-", used === undefined ? "-" : String(used), used === undefined ? "-" : "1791925000"].join("\t");
+const counted = ({ ago, command = "api graphql", caller = "/usr/bin/node /x/src/work-gate.ts", used }: CountedCallOptions) =>
+  [minutesAgo(ago), "app:scheduler", "graphql", "", "0", command, "-", caller, "-", "-", used === undefined ? "-" : String(used), used === undefined ? "-" : "1791925000"].join("\t");
 
 test("agent-org#1395: a pool that spent 4,900 points is accounted for by a sentence of 4,900, and the floor-only ledger of the same calls is not", () => {
   const lines = [
-    counted("app:scheduler", { ago: 30, used: 1 }),
-    counted("app:scheduler", { ago: 25, used: 1801 }),
-    counted("app:scheduler", { ago: 20, command: "pr list", caller: TICK }),
-    counted("app:scheduler", { ago: 15, used: 3500 }),
-    counted("app:scheduler", { ago: 10, used: 4800 }),
-    counted("app:scheduler", { ago: 5, used: 4900 }),
+    counted({ ago: 30, used: 1 }),
+    counted({ ago: 25, used: 1801 }),
+    counted({ ago: 20, command: "pr list", caller: TICK }),
+    counted({ ago: 15, used: 3500 }),
+    counted({ ago: 10, used: 4800 }),
+    counted({ ago: 5, used: 4900 }),
   ];
   ledgerOf(WORKERS_DIR, lines);
   ledgerOf(LEADS_DIR, []);
   const POOL = { account: SCHEDULER_BOT, resource: "graphql", remaining: 100, limit: 5000, resetAt: "2026-10-13T21:00:00Z" };
   const USED = POOL.limit - POOL.remaining;
-  const detail = poolLowReading({ pools: [POOL] }).detail.split(". Spender: ")[1];
+  const detail = poolLowReading({ pools: [POOL] }).detail.split(". Spender: ", 2)[1];
   const said = Number(/\((\d+) points by the pool's own counter/.exec(detail)?.[1]);
   assert.ok(Math.abs(said - USED) <= USED * 0.1, `the sentence names ${said} of the pool's ${USED} used points, within 10%: ${detail}`);
   assert.match(detail, /\(4900 points by the pool's own counter: 3200 read off it, 1699 shared between calls it was not read for, 1 floor, read from app:scheduler ledger lines; the pool's own used points are 4900 and the ledger accounts for 100% of them\): top caller work-gate\.ts \[api graphql\], 4051 points \(83%\)$/);
   ledgerOf(WORKERS_DIR, lines.map((ledgerLine) => ledgerLine.split("\t").slice(0, 9).join("\t")));
-  const before = poolLowReading({ pools: [POOL] }).detail.split(". Spender: ")[1];
+  const before = poolLowReading({ pools: [POOL] }).detail.split(". Spender: ", 2)[1];
   assert.match(before, /\(6 floor points, read from app:scheduler ledger lines; the pool's own used points are 4900 and the ledger accounts for 0% of them, under 90%/, "CONTROL: without the counter the sentence is the floor, and says so: 6 of 4900");
   assert.ok(Math.abs(6 - USED) > USED * 0.1, "CONTROL: and that is not within 10%, which is what the row was opened for");
 });
 
 test("agent-org#1395: a movement no ledgered call accounts for is said, and is not handed to a call", () => {
   ledgerOf(WORKERS_DIR, [
-    counted("app:scheduler", { ago: 20, used: 100 }),
+    counted({ ago: 20, used: 100 }),
     [minutesAgo(10), "app:scheduler", "graphql", "3", "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", "110", "1791925000"].join("\t"),
   ]);
   ledgerOf(LEADS_DIR, []);
-  const detail = poolLowReading({ pools: [{ account: SCHEDULER_BOT, resource: "graphql", remaining: 100, limit: 5000, resetAt: "2026-10-13T21:00:00Z" }] }).detail.split(". Spender: ")[1];
+  const detail = poolLowReading({ pools: [{ account: SCHEDULER_BOT, resource: "graphql", remaining: 100, limit: 5000, resetAt: "2026-10-13T21:00:00Z" }] }).detail.split(". Spender: ", 2)[1];
   assert.match(detail, /\(4 points by the pool's own counter: 3 read off it, 0 shared between calls it was not read for, 1 floor, and 7 more that no ledgered call accounts for, read from app:scheduler ledger lines; the pool's own used points are 4900 and the ledger accounts for 0% of them, under 90%, so 4896 points were spent by calls this ledger does not hold\): top caller work-gate\.ts \[api graphql\], 4 points \(100%\)$/);
 });
 
 test("agent-org#1420: a pool of 4,900 used points is stated beside a ledger accounting for 4,900, and for 3,000 it says 61% and that it is under 90%", () => {
   const POOL = { account: SCHEDULER_BOT, resource: "graphql", remaining: 100, limit: 5000, resetAt: "2026-10-13T21:00:00Z" };
-  const spender = (lines: string[], pool = POOL) => {
+  const spender = (lines: string[]) => {
     ledgerOf(WORKERS_DIR, lines);
     ledgerOf(LEADS_DIR, []);
-    return poolLowReading({ pools: [pool] }).detail.split(". Spender: ")[1];
+    return poolLowReading({ pools: [POOL] }).detail.split(". Spender: ", 2)[1];
   };
-  const whole = spender([counted("app:scheduler", { ago: 20, used: 1 }), counted("app:scheduler", { ago: 10, used: 4900 })]);
+  const whole = spender([counted({ ago: 20, used: 1 }), counted({ ago: 10, used: 4900 })]);
   assert.match(whole, /\(4900 points by the pool's own counter: .*; the pool's own used points are 4900 and the ledger accounts for 100% of them\)/);
   assert.doesNotMatch(whole, /under 90%/, "CONTROL: a ledger that accounts for all of it is not said to be short");
-  const part = spender([counted("app:scheduler", { ago: 20, used: 1 }), counted("app:scheduler", { ago: 10, used: 3000 })]);
+  const part = spender([counted({ ago: 20, used: 1 }), counted({ ago: 10, used: 3000 })]);
   assert.match(part, /\(3000 points by the pool's own counter: .*; the pool's own used points are 4900 and the ledger accounts for 61% of them, under 90%, so 1900 points were spent by calls this ledger does not hold\)/);
-  const floor = spender([1, 2, 3].map((n) => counted("app:scheduler", { ago: 5 * n })).map((ledgerLine) => ledgerLine.split("\t").slice(0, 9).join("\t")));
+  const floor = spender([1, 2, 3].map((n) => counted({ ago: 5 * n })).map((ledgerLine) => ledgerLine.split("\t").slice(0, 9).join("\t")));
   assert.match(floor, /\(3 floor points, read from app:scheduler ledger lines; the pool's own used points are 4900 and the ledger accounts for 0% of them, under 90%/);
-  ledgerOf(WORKERS_DIR, [counted("app:scheduler", { ago: 5, used: 1 })]);
+  ledgerOf(WORKERS_DIR, [counted({ ago: 5, used: 1 })]);
   assert.doesNotMatch(spenderPhraseFor({ ledgers: [join(WORKERS_DIR, "gh-calls.tsv")], login: SCHEDULER_BOT, appRoles: ["scheduler"], used: 0 }) ?? "", /used points/);
 });

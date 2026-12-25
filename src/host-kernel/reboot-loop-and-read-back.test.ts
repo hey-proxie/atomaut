@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 
-import { drainedReboot, kernelFindings, readBack, readBackOwed, rebootReport, stillOlderFinding } from "../host-kernel.ts";
+import { drainedReboot, kernelFindings, readBack, isReadBackOwed, rebootReport, stillOlderFinding } from "../host-kernel.ts";
 import { BOOT, HOUR, NOW, ORG, TICKETS, cleanHost, host, sudoCalls } from "./fake-host.test.support.ts";
 
 describe("it cannot loop: a second reboot inside 24 hours is refused and the finding is raised", () => {
@@ -55,10 +55,10 @@ describe("the read-back after boot", () => {
   const record = { at: NOW - HOUR, from: "7.0.0-34-generic", to: "7.0.0-38-generic", row: 4046 };
 
   test("it is owed when the host booted after the record and none was posted; not before, not twice, not with no record", () => {
-    assert.equal(readBackOwed(record, NOW - 30 * 60_000), true);
-    assert.equal(readBackOwed(record, NOW - 2 * HOUR), false, "this boot predates the record");
-    assert.equal(readBackOwed({ ...record, readBackAt: NOW }, NOW - 30 * 60_000), false);
-    assert.equal(readBackOwed(null, NOW), false);
+    assert.equal(isReadBackOwed(record, NOW - 30 * 60_000), true);
+    assert.equal(isReadBackOwed(record, NOW - 2 * HOUR), false, "this boot predates the record");
+    assert.equal(isReadBackOwed({ ...record, readBackAt: NOW }, NOW - 30 * 60_000), false);
+    assert.equal(isReadBackOwed(null, NOW), false);
   });
 
   test("host:check raises an owed read-back as a finding naming the command", () => {

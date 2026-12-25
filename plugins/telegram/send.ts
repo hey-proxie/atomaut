@@ -2,7 +2,7 @@
  * The token is in the URL (`/bot<token>/`), so every `fetch` goes through `redactingFetch`, and every line this module logs or throws is scrubbed again by the secret's own value.
  */
 import type { Secret } from "../../src/messaging/providers/secret.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
+import type { Attempted, ChannelFlag, ChatFor, ChatIds, ChatSettingsWithToken, Destinations, EditOutcome, EditRequest, FailedAttempt, FetchResponse, KeyboardButton, MessageRouting, PartProgress, PartsSend, PayloadParts, PinOutcome, PinRequest, PostInput, ProviderParts, Responded, RetryFlag, SendInput, SendOutcome, SendRequest, Taken, TelegramProviderOptions, TelegramSendErrorOptions, Wire } from "./send.types.ts";
 
 /**
  * The two destinations of a message, as the messaging contract names them (`AUDIENCE` in `src/messaging/providers/provider-contract.ts`). They are written out here because
@@ -50,19 +50,13 @@ export class TelegramSendError extends Error {
    * @param options.status the HTTP status Telegram answered with
    * @param options.retryAfter the seconds Telegram asked the sender to wait
    */
-  constructor(message: string, { status, retryAfter }: { status?: number; retryAfter?: number; } = {}) {
+  constructor(message: string, { status, retryAfter }: TelegramSendErrorOptions = {}) {
     super(message);
     this.name = "TelegramSendError";
     this.status = status;
     this.retryAfter = retryAfter;
   }
 }
-
-/** What the HTTP calls of one provider share: the token, the fetch, the endpoint, the deadline, the pause between retries and the log. */
-type Wire = {
-  token: Secret; guardedFetch: typeof fetch; apiBase: string;
-  deadline: (ms: number) => AbortSignal; sleep: (ms: number) => Promise<void>; note: (line: string) => void;
-};
 
 /**
  * The Telegram provider, sending only (`poll.ts` adds listening). Every string that reaches `log` is either a number-only line or a `TelegramSendError` message, scrubbed where it is built (`request`, `answerOf`).
@@ -82,38 +76,34 @@ type Wire = {
  * @param given.deadline the request's clock, injected like `sleep`
  * @param given.redactingFetch the wrapper that scrubs the token from what the fetch does
  */
-export function createTelegramProvider({ token, chatId, announcementsChatId, fetch: fetchImpl = globalThis.fetch, sleep = defaultSleep, log = defaultLog, apiBase = TELEGRAM_API, deadline = AbortSignal.timeout, redactingFetch }: {
-        token: Secret; chatId: number | string; announcementsChatId?: number | string; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>;
-        log?: (line: string) => void; apiBase?: string; deadline?: (ms: number) => AbortSignal; redactingFetch: RedactingFetch;
-    }) {
+export function createTelegramProvider({ token, chatId, announcementsChatId, fetch: fetchImpl = globalThis.fetch, sleep = defaultSleep, log = defaultLog, apiBase = TELEGRAM_API, deadline = AbortSignal.timeout, redactingFetch }: TelegramProviderOptions) {
   checkSettings({ token, chatId, announcementsChatId });
   const { chatFor, destinations } = destinationsOf({ chatId, announcementsChatId });
   const wire: Wire = { token, guardedFetch: redactingFetch(fetchImpl, token), apiBase, deadline, sleep, note: log };
   return providerFrom({ wire, chatId, chatFor, destinations });
 }
 
-function checkSettings({ token, chatId, announcementsChatId }: { token: Secret; chatId: number | string; announcementsChatId?: number | string; }): void {
+function checkSettings({ token, chatId, announcementsChatId }: ChatSettingsWithToken): void {
   if (typeof token?.reveal !== "function") throw new TypeError("createTelegramProvider: token must be a Secret (createSecret / readSecretFile)");
-  if (chatId === undefined || chatId === null || chatId === "") throw new TypeError("createTelegramProvider: chatId is required");
+  if (([undefined, null, ""] as unknown[]).includes(chatId)) throw new TypeError("createTelegramProvider: chatId is required");
   if (announcementsChatId === null || announcementsChatId === "") throw new TypeError("createTelegramProvider: announcementsChatId, when given, must be a chat id");
 }
 
-type ChatFor = Record<string, number | string>;
-
-function destinationsOf({ chatId, announcementsChatId }: { chatId: number | string; announcementsChatId?: number | string; }): { chatFor: ChatFor; destinations: number; } {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null announcements chat must still fall back to the chairman's chat, which a default parameter would not do
+function destinationsOf({ chatId, announcementsChatId }: ChatIds): Destinations {
   const chatFor: ChatFor = { [AUDIENCE.ask]: chatId, [AUDIENCE.announcement]: announcementsChatId ?? chatId };
   return { chatFor, destinations: new Set(Object.values(chatFor).map(String)).size };
 }
 
-function providerFrom({ wire, chatId, chatFor, destinations }: { wire: Wire; chatId: number | string; chatFor: ChatFor; destinations: number; }) {
+function providerFrom({ wire, chatId, chatFor, destinations }: ProviderParts) {
   const hasChannel = destinations === AUDIENCES.length;
   return {
     id: "telegram",
     capabilities: capabilitiesOf(destinations),
     clearKeyboard: (messageRef: string) => clearKeyboardIn(wire, chatId, messageRef),
-    edit: (given: { messageRef: string; text: string; audience?: string; }) => editIn(wire, chatFor, given),
-    pin: (given: { messageRef: string; audience?: string; }) => pinIn(wire, chatFor, given),
-    send: (message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string; }) => sendMessage({ wire, chatFor, hasChannel, message }),
+    edit: (given: EditRequest) => editIn(wire, chatFor, given),
+    pin: (given: PinRequest) => pinIn(wire, chatFor, given),
+    send: (message: SendRequest) => sendMessage({ wire, chatFor, hasChannel, message }),
   };
 }
 
@@ -125,37 +115,38 @@ function capabilitiesOf(destinations: number) {
 }
 
 async function clearKeyboardIn(wire: Wire, chatId: number | string, messageRef: string): Promise<void> {
-  const messageId = messageIdOf(messageRef);
   try {
+    const messageId = messageIdOf(messageRef);
     await callOnce(wire, "editMessageReplyMarkup", { chat_id: chatId, message_id: messageId, reply_markup: { inline_keyboard: [] } });
   } catch (error) {
     if (!isNotModified(error)) throw error;
   }
 }
 
-async function editIn(wire: Wire, chatFor: ChatFor, { messageRef, text, audience }: { messageRef: string; text: string; audience?: string; }): Promise<{ messageRef: string; unchanged: boolean; }> {
+async function editIn(wire: Wire, chatFor: ChatFor, { messageRef, text, audience }: EditRequest): Promise<EditOutcome> {
+  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- an unknown audience and a bad message reference must be refused before the text is checked, so the order of the refusals is kept
   const chat = chatFor[knownAudience(audience)];
-  const messageId = messageIdOf(messageRef);
   if (typeof text !== "string" || text === "") throw new RangeError("telegram: text is empty");
   if (text.length > TELEGRAM_MAX_MESSAGE) throw new RangeError(`telegram: an edit is one message and ${text.length} characters exceeds ${TELEGRAM_MAX_MESSAGE}`);
+  const messageId = messageIdOf(messageRef);
   return editText(wire, { chat_id: chat, message_id: messageId, text }, messageRef);
 }
 
-async function pinIn(wire: Wire, chatFor: ChatFor, { messageRef, audience }: { messageRef: string; audience?: string; }): Promise<{ messageRef: string; }> {
+async function pinIn(wire: Wire, chatFor: ChatFor, { messageRef, audience }: PinRequest): Promise<PinOutcome> {
   const chat = chatFor[knownAudience(audience)];
   await callOnce(wire, "pinChatMessage", { chat_id: chat, message_id: messageIdOf(messageRef), disable_notification: true });
   return { messageRef };
 }
 
-async function sendMessage({ wire, chatFor, hasChannel, message }: { wire: Wire; chatFor: ChatFor; hasChannel: boolean; message: { text: string; silent?: boolean; actions?: unknown[]; replyTo?: string; audience?: string; }; }): Promise<{ messageRef: string; silent: boolean; messageRefs: string[]; audience: string; }> {
+async function sendMessage({ wire, chatFor, hasChannel, message }: SendInput): Promise<SendOutcome> {
   const parts = partsOf(message?.text);
   const audience = audienceOf(message, { hasChannel });
-  const silent = message.silent === true;
-  const messageRefs = await sendParts({ wire, parts, chat: chatFor[audience], silent, replyTo: message.replyTo, keyboard: keyboardOf(message.actions) });
-  return { messageRef: messageRefs[0], silent, messageRefs, audience };
+  const isSilent = message.silent === true;
+  const messageRefs = await sendParts({ wire, parts, chat: chatFor[audience], silent: isSilent, replyTo: message.replyTo, keyboard: keyboardOf(message.actions) });
+  return { messageRef: messageRefs[0], silent: isSilent, messageRefs, audience };
 }
 
-async function sendParts({ wire, parts, chat, silent, replyTo, keyboard }: { wire: Wire; parts: string[]; chat: number | string; silent: boolean; replyTo?: string; keyboard: { text: string; callback_data: string; }[][] | undefined; }): Promise<string[]> {
+async function sendParts({ wire, parts, chat, silent, replyTo, keyboard }: PartsSend): Promise<string[]> {
   const messageRefs: string[] = [];
   for (const [index, part] of parts.entries()) {
     if (index > 0) await wire.sleep(PART_SPACING_MS);
@@ -174,7 +165,7 @@ async function sendParts({ wire, parts, chat, silent, replyTo, keyboard }: { wir
  * @param payload the edit Telegram is asked for
  * @param messageRef the id of the message edited, as it was sent
  */
-async function editText(wire: Wire, payload: Record<string, unknown>, messageRef: string): Promise<{ messageRef: string; unchanged: boolean; }> {
+async function editText(wire: Wire, payload: Record<string, unknown>, messageRef: string): Promise<EditOutcome> {
   try {
     await callOnce(wire, "editMessageText", payload);
     return { messageRef, unchanged: false };
@@ -221,7 +212,7 @@ async function callOnce(wire: Wire, method: string, payload: Record<string, unkn
  * @param options the retry that was spent, or not
  * @param options.retried whether the one retry was spent
  */
-function refused({ note }: Wire, error: TelegramSendError, { retried }: { retried: boolean; }) {
+function refused({ note }: Wire, error: TelegramSendError, { retried }: RetryFlag) {
   const status = error.status ?? 0;
   const kind = status >= CLIENT_ERROR_FLOOR && status < SERVER_ERROR_FLOOR ? "refused by Telegram" : "failed";
   note(`telegram: ${kind}, ${retried ? "still failing after the one retry" : "not retried"}: ${error.message}`);
@@ -239,9 +230,6 @@ async function attempt(wire: Wire, method: string, payload: Record<string, unkno
   return "response" in sent ? answerOf(sent.response, wire.token, method) : sent;
 }
 
-/** What one attempt came to: Telegram's `result`, or the failure. */
-type Attempted = { ok: true; result: Record<string, any>; } | { ok: false; error: TelegramSendError; };
-
 /**
  * The HTTP request of one attempt at `method` with `payload`, sent by `guardedFetch` to `apiBase` with the `token` and a `deadline`: the response, or the failure of a request that got none.
  * A request with no answer is a send failure like any other, so it is logged (`refused`) and annotated (`partial`).
@@ -253,16 +241,16 @@ type Attempted = { ok: true; result: Record<string, any>; } | { ok: false; error
  * @param method the Bot API method
  * @param payload what is posted
  */
-async function request({ token, guardedFetch, apiBase, deadline }: Wire, method: string, payload: Record<string, unknown>): Promise<{ response: Awaited<ReturnType<Wire["guardedFetch"]>> } | Extract<Attempted, { ok: false }>> {
+async function request({ token, guardedFetch, apiBase, deadline }: Wire, method: string, payload: Record<string, unknown>): Promise<Responded | FailedAttempt> {
   try {
     return { response: await postMethod({ wire: { token, guardedFetch, apiBase, deadline }, method, payload }) };
   } catch (error) {
-    const reason = error instanceof Error ? error.message : String(error);
+    const reason = Error.isError(error) ? error.message : String(error);
     return { ok: false, error: new TelegramSendError(token.scrub(`telegram ${method} failed: no response: ${reason}`)) };
   }
 }
 
-async function postMethod({ wire, method, payload }: { wire: Pick<Wire, "token" | "guardedFetch" | "apiBase" | "deadline">; method: string; payload: Record<string, unknown>; }): Promise<Awaited<ReturnType<Wire["guardedFetch"]>>> {
+async function postMethod({ wire, method, payload }: PostInput): Promise<FetchResponse> {
   const url = `${wire.apiBase}/bot${wire.token.reveal()}/${method}`;
   const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload), signal: wire.deadline(REQUEST_TIMEOUT_MS) };
   return wire.guardedFetch(url, init);
@@ -274,7 +262,7 @@ async function postMethod({ wire, method, payload }: { wire: Pick<Wire, "token" 
  * @param token the bot's token, to scrub from a failure
  * @param method the Bot API method
  */
-async function answerOf(response: Awaited<ReturnType<Wire["guardedFetch"]>>, token: Secret, method: string): Promise<Attempted> {
+async function answerOf(response: FetchResponse, token: Secret, method: string): Promise<Attempted> {
   const body = await readBody(response);
   if (response.ok && body.ok === true) return { ok: true, result: body.result ?? {} };
   const status = Number(body.error_code ?? response.status);
@@ -319,6 +307,7 @@ async function sendPart(wire: Wire, payload: Record<string, unknown>): Promise<s
  * Returns the audience, `ask` when absent; an unknown one is refused
  * @param audience the audience the caller named, if any
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null audience must still mean ask, which a default parameter would not give
 function knownAudience(audience: string | undefined): string {
   const named = audience ?? AUDIENCE.ask;
   if (!AUDIENCES.includes(named)) throw new RangeError(`telegram: audience ${JSON.stringify(named)} is not one of ${AUDIENCES.join(", ")}`);
@@ -331,7 +320,7 @@ function knownAudience(audience: string | undefined): string {
  */
 function messageIdOf(messageRef: string): number {
   const messageId = /^\d+$/.test(messageRef) ? Number(messageRef) : NaN;
-  if (!Number.isSafeInteger(messageId) || messageId === 0) throw new TypeError(`telegram: ${JSON.stringify(messageRef)} is not a message id`);
+  if (messageId === 0 || !Number.isSafeInteger(messageId)) throw new TypeError(`telegram: ${JSON.stringify(messageRef)} is not a message id`);
   return messageId;
 }
 
@@ -345,7 +334,7 @@ function messageIdOf(messageRef: string): number {
  * @param options what the provider has
  * @param options.hasChannel whether the announcements channel is set up
  */
-function audienceOf(message: { audience?: string; actions?: unknown[]; replyTo?: string; }, { hasChannel }: { hasChannel: boolean; }): string {
+function audienceOf(message: MessageRouting, { hasChannel }: ChannelFlag): string {
   const audience = knownAudience(message.audience);
   if (audience !== AUDIENCE.announcement) return audience;
   if ((message.actions?.length ?? 0) > 0) throw new RangeError("telegram: an announcement is one-way and carries no actions (a message that needs an answer is an ask)");
@@ -396,7 +385,7 @@ function takeInto(parts: string[], text: string, limit: number): string {
  * @param text the text to cut
  * @param limit the most characters a part may have
  */
-function takeOne(text: string, limit: number): { part: string; rest: string; } {
+function takeOne(text: string, limit: number): Taken {
   if (text.length <= limit) return { part: text, rest: "" };
   const lineEnd = text.lastIndexOf(NEWLINE, limit);
   if (lineEnd > 0) return { part: text.slice(0, lineEnd), rest: text.slice(lineEnd + NEWLINE.length) };
@@ -420,10 +409,11 @@ function whole(text: string, end: number): number {
  * The provider draws what it is handed and decides nothing about which presses mean what: the closed vocabulary is `inbound.ts`'s, where a press is received.
  * @param actions the buttons the message asks for
  */
-function keyboardOf(actions: unknown): { text: string; callback_data: string; }[][] | undefined {
-  const noActions = actions === undefined || (Array.isArray(actions) && actions.length === 0);
-  if (noActions) return undefined;
+function keyboardOf(actions: unknown): KeyboardButton[][] | undefined {
+  const isNoActions = actions === undefined || (Array.isArray(actions) && actions.length === 0);
+  if (isNoActions) return undefined;
   if (!Array.isArray(actions) || actions.length > MAX_BUTTONS) throw new RangeError(`telegram: actions must be a list of at most ${MAX_BUTTONS}`);
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null action must still be refused as having no label, which a default parameter would not do
   return actions.map((action) => {
     const { label, data } = action ?? {};
     if (typeof label !== "string" || label === "" || label.length > MAX_BUTTON_LABEL) throw new RangeError(`telegram: an action needs a label of 1-${MAX_BUTTON_LABEL} characters`);
@@ -442,7 +432,7 @@ function keyboardOf(actions: unknown): { text: string; callback_data: string; }[
  * @param given.replyTo the message this one replies to, when it does
  * @param given.keyboard the buttons under the message, when it has any
  */
-function payloadFor({ chatId, text, silent, replyTo, keyboard }: { chatId: number | string; text: string; silent: boolean; replyTo?: string; keyboard?: { text: string; callback_data: string; }[][]; }): Record<string, unknown> {
+function payloadFor({ chatId, text, silent, replyTo, keyboard }: PayloadParts): Record<string, unknown> {
   const payload = { chat_id: chatId, text };
   if (silent) Object.assign(payload, { disable_notification: true });
   if (keyboard !== undefined) Object.assign(payload, { reply_markup: { inline_keyboard: keyboard } });
@@ -460,7 +450,7 @@ function payloadFor({ chatId, text, silent, replyTo, keyboard }: { chatId: numbe
  * @param progress.index the part that failed, counted from 0
  * @param progress.total how many parts the message has
  */
-function partial(error: unknown, { index, total }: { index: number; total: number; }): unknown {
+function partial(error: unknown, { index, total }: PartProgress): unknown {
   if (index === 0 || !(error instanceof TelegramSendError)) return error;
   const wrapped = new TelegramSendError(`${error.message} (part ${index + 1} of ${total}; the ${index} before it WERE delivered)`, { status: error.status, retryAfter: error.retryAfter });
   return wrapped;

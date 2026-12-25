@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareWalkScope } from "./lib/walk-scope.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { withoutTestSupport } from "./lib/test-support-files.ts";
 
 export const WALK_SCOPE = ["src"];
@@ -43,21 +43,21 @@ const WALK_FLOOR = 100;
 const OWN_SRC = process.env.GITHUB_WORKSPACE ? join(process.env.GITHUB_WORKSPACE, "src") : SRC;
 
 /** Every file HEAD commits under `src` (relative to it). `git ls-tree` run in `src` lists only that subtree, with paths relative to it. */
-const trackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnv() })
+const trackedFiles = (): string[] => execFileSync("git", ["ls-tree", "-r", "-z", "--name-only", "HEAD"], { cwd: OWN_SRC, encoding: "utf8", env: sandboxGitEnvironment() })
   .split("\0").filter(Boolean);
 
 /** Every tracked file under `src`, excluding the test files, the fixtures, and the test support files no product file reaches. */
 const sourceFiles = (): string[] => {
-  const files = trackedFiles().filter((rel) => !rel.endsWith(".test.ts") && !rel.endsWith(".test.mjs") && !rel.startsWith(`${FIXTURES}/`));
-  return withoutTestSupport(files.map((rel) => join(SRC, rel))).map((path) => relative(SRC, path));
+  const files = trackedFiles().filter((relativePath) => !relativePath.endsWith(".test.ts") && !relativePath.endsWith(".test.mjs") && !relativePath.startsWith(`${FIXTURES}/`));
+  return withoutTestSupport(files.map((relativePath) => join(SRC, relativePath))).map((path) => relative(SRC, path));
 };
 
 /** The lines of `text` that name the project, as `line: text`. */
 const namingLines = (text: string): string[] => text.split("\n")
-  .flatMap((line, index) => (NAME.test(line) ? [`${index + 1}: ${line.trim()}`] : []));
+  .flatMap((line, index) => (NAME.test(line) ? `${index + 1}: ${line.trim()}` : []));
 
 test("#1591 no non-test, non-fixture source names the project it serves", () => {
-  const hits = sourceFiles().flatMap((rel) => namingLines(readFileSync(join(SRC, rel), "utf8")).map((hit) => `${rel}:${hit}`));
+  const hits = sourceFiles().flatMap((relativePath) => namingLines(readFileSync(join(SRC, relativePath), "utf8")).map((hit) => `${relativePath}:${hit}`));
   assert.deepEqual(hits, []);
 });
 
@@ -68,17 +68,17 @@ test("#1591 no non-test, non-fixture source names the project it serves", () => 
 const isComment = (line: string): boolean => /^\s*(\/\/|\/\*|\*|#)/.test(line);
 
 /** The lines of `text` that name `a11ign/a11ign` outside a comment, as `line: text` (#1607: the repository is read from the declaration). */
-const codeRepoLines = (text: string): string[] => text.split("\n")
-  .flatMap((line, index) => (REPO_NAME.test(line) && !isComment(line) ? [`${index + 1}: ${line.trim()}`] : []));
+const codeRepositoryLines = (text: string): string[] => text.split("\n")
+  .flatMap((line, index) => (REPO_NAME.test(line) && !isComment(line) ? `${index + 1}: ${line.trim()}` : []));
 
 test("#1607 no non-comment line of non-test, non-fixture source names a11ign/a11ign", () => {
-  const hits = sourceFiles().flatMap((rel) => codeRepoLines(readFileSync(join(SRC, rel), "utf8")).map((hit) => `${rel}:${hit}`));
+  const hits = sourceFiles().flatMap((relativePath) => codeRepositoryLines(readFileSync(join(SRC, relativePath), "utf8")).map((hit) => `${relativePath}:${hit}`));
   assert.deepEqual(hits, []);
 });
 
 test("#1607 POSITIVE CONTROL: a code line naming a11ign/a11ign is refused, and a comment line naming it is not", () => {
   const fixture = "const HOME = \"a11ign/a11ign#4679\";\n// the row a11ign/a11ign#4679 says so";
-  assert.deepEqual(codeRepoLines(fixture), ["1: const HOME = \"a11ign/a11ign#4679\";"]);
+  assert.deepEqual(codeRepositoryLines(fixture), ["1: const HOME = \"a11ign/a11ign#4679\";"]);
 });
 
 test("#1591 CONTROL: the walk reaches the source tree, not an empty path", () => {
@@ -91,8 +91,8 @@ test("#1591 POSITIVE CONTROL: a fixture string that names the project is refused
 });
 
 test("#1591 EXEMPTION CONTROL: the fixtures the exemption names do hold the name", () => {
-  const holding = trackedFiles().filter((rel) => rel.startsWith(`${FIXTURES}/`))
-    .filter((rel) => NAME.test(readFileSync(join(SRC, rel), "utf8")));
+  const holding = trackedFiles().filter((relativePath) => relativePath.startsWith(`${FIXTURES}/`))
+    .filter((relativePath) => NAME.test(readFileSync(join(SRC, relativePath), "utf8")));
   assert.ok(holding.length > 0, `no file under ${FIXTURES} names the project, so the exemption is standing in for nothing`);
 });
 

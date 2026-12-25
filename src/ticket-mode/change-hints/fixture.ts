@@ -4,7 +4,7 @@
 /** A board with one ended run and its open pull request, the webhook source over a queue file, and what a test reads of it (HEY-287). */
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { QueueLine } from "../../event-receiver.ts";
+import type { QueueLine } from "../../event-receiver.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";

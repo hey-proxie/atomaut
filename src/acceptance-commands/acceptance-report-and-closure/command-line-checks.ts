@@ -1,9 +1,12 @@
 /**
  * The verdict a command line gets before it runs: whether it is this job's to run, whether the test files a `tsx --test` line names exist, and which closure requirements it cannot meet.
  */
-import { stripLeadingCd, commandExists, FULL_CAPABILITIES, type JobCapabilities, type Classification, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
-import { leadingCdTarget, tsxTestFileArgs, type CommandTable, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite } from "../suite-and-checkout-commands.ts";
+import { stripLeadingCd, isExecutableOnPath, FULL_CAPABILITIES, type JobCapabilities, type Classification, MUTATE_PATTERN, FLEET_LAB_PATTERNS, CORPUS_PATTERNS, tokenRefusal, firstRealToken, unmetClosureRequirements, isFile, UNVERIFIABLE_BUILTINS, SHELL_BLOCK_KEYWORDS } from "../command-classes-and-declarations.ts";
+import { leadingCdTarget, tsxTestFileArgs, unmetCommandRequirements, commandTable, testFilesRunBy, operationalScriptEntries, runsTheWholeSuite } from "../suite-and-checkout-commands.ts";
 import { globSync, existsSync } from "node:fs";
+import type { UnmetClosureRequirement } from "../command-classes-and-declarations.types.ts";
+import type { CommandTable } from "../suite-and-checkout-commands/script-entries-and-command-table.types.ts";
+import type { ClassifyOptions, ExecutableCheck, FileArgumentCheck } from "./command-line-checks.types.ts";
 import { resolve } from "node:path";
 
 /**
@@ -13,7 +16,7 @@ import { resolve } from "node:path";
  * Arguments are looked up relative to the `cd` target, since a file that exists only relative to this process is not the file the command runs.
  * @param command the command line as the PR body wrote it
  */
-export function testFileArgumentsResolve(command: string): { ok: true; } | { ok: false; missing: string[]; } | { ok: false; unparseable: string; } {
+export function testFileArgumentsResolve(command: string): FileArgumentCheck {
   if (!/\btsx\s+--test\b/.test(command)) return { ok: true };
   const construct = unparseableConstruct(stripLeadingCd(command));
   if (construct) return { ok: false, unparseable: construct };
@@ -23,11 +26,11 @@ export function testFileArgumentsResolve(command: string): { ok: true; } | { ok:
 }
 
 function isMissingFileArgument(pattern: string, base: string): boolean {
-  if (/[*?[{]/.test(pattern)) return globMatchesNothing(pattern, base);
+  if (/[*?[{]/.test(pattern)) return doesGlobMatchNothing(pattern, base);
   return !existsSync(resolve(base, pattern));
 }
 
-function globMatchesNothing(pattern: string, base: string): boolean {
+function doesGlobMatchNothing(pattern: string, base: string): boolean {
   try {
     return globSync(pattern, { cwd: base }).length === 0;
   } catch {
@@ -68,16 +71,13 @@ function unparseableConstruct(command: string): string | null {
  * @param options.commands the tool's command table, for an `atomaut <command>` script body
  */
 export function classifyCommand(command: string,
-  { commandExists: exists = commandExists, capabilities = FULL_CAPABILITIES, section, commands }: {
-      commandExists?: (token: string) => boolean; capabilities?: JobCapabilities;
-      section?: "ACCEPTANCE" | "REFUTATION"; commands?: CommandTable | null;
-  } = {}): Classification {
+  { commandExists: isExecutable = isExecutableOnPath, capabilities = FULL_CAPABILITIES, section, commands }: ClassifyOptions = {}): Classification {
   return mutateRefusal(command, section)
     ?? fleetOrCorpusRefusal(command)
     ?? tokenRefusal(command, capabilities, section)
     ?? unmetClosureRefusal(command, capabilities, commands)
     ?? unmetRequirementRefusal(command, capabilities)
-    ?? firstWordClassification(command, exists);
+    ?? firstWordClassification(command, isExecutable);
 }
 
 const MUTATE_REFUTATION_REASON = "inverts the Refutation: verdict -- mutate's exit 0 means the guard BITES, but Refutation: "
@@ -115,10 +115,10 @@ function unmetRequirementRefusal(command: string, capabilities: JobCapabilities)
       + firstUnmet.files.join(", ") };
 }
 
-function firstWordClassification(command: string, exists: (token: string) => boolean): Classification {
+function firstWordClassification(command: string, isExecutable: ExecutableCheck): Classification {
   const token = firstRealToken(command);
   if (!token) return { verdict: "prose", reason: "is not a command (the line is empty)" };
-  return proseFirstToken(token, exists) ?? { verdict: "runnable" };
+  return proseFirstToken(token, isExecutable) ?? { verdict: "runnable" };
 }
 
 /**
@@ -129,27 +129,27 @@ function firstWordClassification(command: string, exists: (token: string) => boo
  * @param capabilities the job's capabilities the closure's file requirements are judged against
  * @param commands the tool's command table, for an `atomaut <command>` script body
  */
-export function unmetCommandClosureRequirements(command: string, capabilities: JobCapabilities, commands: CommandTable | null = commandTable()): { requirement: string; message: string; }[] {
-  const out: { requirement: string; message: string; }[] = [];
-  for (const fileArg of [...testFilesRunBy(command), ...operationalScriptEntries(command, commands)]) {
-    out.push(...namedFileRequirements(fileArg, capabilities));
+export function unmetCommandClosureRequirements(command: string, capabilities: JobCapabilities, commands: CommandTable | null = commandTable()): UnmetClosureRequirement[] {
+  const out: UnmetClosureRequirement[] = [];
+  for (const fileArgument of [...testFilesRunBy(command), ...operationalScriptEntries(command, commands)]) {
+    out.push(...namedFileRequirements(fileArgument, capabilities));
     if (out.length > 0 && runsTheWholeSuite(command)) break;
   }
   return out;
 }
 
-function namedFileRequirements(fileArg: string, capabilities: JobCapabilities): ReturnType<typeof unmetClosureRequirements> {
-  return !/[*?[{]/.test(fileArg) && isFile(fileArg) ? unmetClosureRequirements(fileArg, capabilities) : [];
+function namedFileRequirements(fileArgument: string, capabilities: JobCapabilities): ReturnType<typeof unmetClosureRequirements> {
+  return !/[*?[{]/.test(fileArgument) && isFile(fileArgument) ? unmetClosureRequirements(fileArgument, capabilities) : [];
 }
 
 /**
  * Why a line's first token cannot be a check, or null when it can. It is split out of `classifyCommand`, which had reached the complexity ceiling.
  * @param token the line's first token
- * @param exists whether a token is an executable
+ * @param isExecutable whether a token is an executable
  */
-function proseFirstToken(token: string, exists: (token: string) => boolean): Classification | null {
-  const bareToken = token.replace(/^['"]|['"]$/g, "");
-  return unverifiableBuiltinProse(bareToken) ?? shellBlockKeywordProse(bareToken) ?? unknownExecutableProse(token, exists);
+function proseFirstToken(token: string, isExecutable: ExecutableCheck): Classification | null {
+  const bareToken = token.replaceAll(/^['"]|['"]$/g, "");
+  return unverifiableBuiltinProse(bareToken) ?? shellBlockKeywordProse(bareToken) ?? unknownExecutableProse(token, isExecutable);
 }
 
 function unverifiableBuiltinProse(bareToken: string): Classification | null {
@@ -167,7 +167,7 @@ function shellBlockKeywordProse(bareToken: string): Classification | null {
       + "spanning lines is not joined. Put it in a script, or in one `bash -c '...'` line" };
 }
 
-function unknownExecutableProse(token: string, exists: (token: string) => boolean): Classification | null {
-  if (exists(token)) return null;
+function unknownExecutableProse(token: string, isExecutable: ExecutableCheck): Classification | null {
+  if (isExecutable(token)) return null;
   return { verdict: "prose", reason: `is not a command (no executable "${token}")` };
 }

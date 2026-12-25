@@ -15,8 +15,7 @@ import assert from "node:assert/strict";
 import { perPullRequestOrders, checklessPrOrders, CHECKLESS_QUIET_MINUTES } from "./work-gate/pr-orders.ts";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { testEach } from "./lib/test-each.ts";
-
-type Order = { session: string, fallback?: string, fallbackPrompt?: string, cause: string, causeKey: string, prompt: string };
+import type { KeyedRepositoryCheck, PullRequestOrder } from "./work-gate-checkless-pr.types.ts";
 
 const NOW = Date.parse("2026-10-03T12:00:00Z");
 const MINUTE = 60_000;
@@ -28,8 +27,9 @@ const prOf = (over: Record<string, unknown> = {}) => ({
   number: 58, headRefOid: "0123abcd00000000", isDraft: true, statusCheckRollup: [], updatedAt: quietFor(CHECKLESS_QUIET_MINUTES + 1),
   headRefName: "agent/some-slug-3076", labels: [{ name: "session:worker-3076" }], closingIssuesReferences: [], comments: [], reviews: [], ...over,
 });
-const ordersOf = (pr: unknown): Order[] => perPullRequestOrders([pr as object], null, { baseTip: null, now: NOW }) as Order[];
-const checkless = (pr: unknown): Order[] => ordersOf(pr).filter((o) => o.causeKey.includes("/checkless/"));
+const ordersOf = (pr: unknown): PullRequestOrder[] => perPullRequestOrders([pr as object], null, { baseTip: null, now: NOW }) as PullRequestOrder[];
+const checkless = (pr: unknown): PullRequestOrder[] => ordersOf(pr).filter((o) => o.causeKey.includes("/checkless/"));
+const checklessKeyOf = (head: string) => checkless(prOf({ headRefOid: head }))[0].causeKey;
 
 test("an open PR with an EMPTY rollup, quiet past the threshold, yields an order naming it, its head and its remedy", () => {
   const [order, ...rest] = ordersOf(prOf());
@@ -48,13 +48,15 @@ test("A11-370: the cause it gives for a retarget names a workflow filtered to on
   const { prompt } = ordersOf(prOf())[0];
   const stated = [/a workflow filtered to one base gives a pull request opened on another branch no run/, /an `edited` event that may not start CI/];
   const retired = [/gets no `pull_request` run for `main`/, /edited` event that does not start CI/];
-  stated.forEach((phrase) => assert.match(prompt, phrase));
-  retired.forEach((phrase) => assert.doesNotMatch(prompt, phrase, "ci.yml has no base filter now (A11-370), so a pull request on another branch does get a run"));
+  for (const phrase of stated) assert.match(prompt, phrase);
+  for (const phrase of retired) assert.doesNotMatch(prompt, phrase, "ci.yml has no base filter now (A11-370), so a pull request on another branch does get a run");
 });
 
 test("control: the SAME PR inside the threshold yields none -- CI may simply not have started", () => {
-  assert.deepEqual(ordersOf(prOf({ updatedAt: quietFor(CHECKLESS_QUIET_MINUTES - 1) })), []);
-  assert.equal(checkless(prOf({ updatedAt: quietFor(CHECKLESS_QUIET_MINUTES) })).length, 1, "the boundary itself is old enough");
+  const inside = prOf({ updatedAt: quietFor(CHECKLESS_QUIET_MINUTES - 1) });
+  assert.deepEqual(ordersOf(inside), []);
+  const boundary = prOf({ updatedAt: quietFor(CHECKLESS_QUIET_MINUTES) });
+  assert.equal(checkless(boundary).length, 1, "the boundary itself is old enough");
 });
 
 test("control: a PR with ONE RUNNING check yields none -- 'not knowable yet' is unchanged", () => {
@@ -79,7 +81,7 @@ test("a CONFLICTING PR is left to `pr-merge-conflict`, whose rebase is also what
   assert.equal(checkless(prOf({ mergeable: "MERGEABLE", mergeStateStatus: "CLEAN" })).length, 1, "the control: clean is not skipped");
 });
 
-const KEYED_REPO_CHECKS: { name: string; check: (order: Order) => void }[] = [
+const KEYED_REPO_CHECKS: KeyedRepositoryCheck[] = [
   { name: "is ordered", check: (order) => assert.ok(order, "a keyed PR must yield an order") },
   {
     name: "is keyed by its repository",
@@ -115,15 +117,14 @@ test("an unlabelled PR is ordered to `ceo`, the last rung, and says nobody could
 });
 
 test("the order is ONE PER HEAD: a new head is a new key, the same head the same key", () => {
-  const key = (head: string) => checkless(prOf({ headRefOid: head }))[0].causeKey;
-  assert.equal(key("0123abcd00000000"), key("0123abcd99999999"));
-  assert.notEqual(key("0123abcd00000000"), key("fedc4321"));
+  assert.equal(checklessKeyOf("0123abcd00000000"), checklessKeyOf("0123abcd99999999"));
+  assert.notEqual(checklessKeyOf("0123abcd00000000"), checklessKeyOf("fedc4321"));
 });
 
 test("`decide` carries it: the gate itself emits the order, at its own clock", () => {
-  const decided = decide({ prs: [prOf()], readyRows: [], nowMs: NOW }) as Order[];
+  const decided = decide({ prs: [prOf()], readyRows: [], nowMs: NOW }) as PullRequestOrder[];
   assert.equal(decided.filter((o) => o.causeKey.includes("/checkless/")).length, 1);
-  const early = decide({ prs: [prOf({ updatedAt: quietFor(5) })], readyRows: [], nowMs: NOW }) as Order[];
+  const early = decide({ prs: [prOf({ updatedAt: quietFor(5) })], readyRows: [], nowMs: NOW }) as PullRequestOrder[];
   assert.equal(early.filter((o) => o.causeKey.includes("/checkless/")).length, 0);
 });
 

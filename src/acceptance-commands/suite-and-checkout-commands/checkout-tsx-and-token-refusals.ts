@@ -2,8 +2,9 @@
  * The Acceptance refusals for a `cd` into a checkout, for a `tsx` loader, and for a command that needs a credential the job does not have.
  */
 import { HostConfigRefusal, homeHostConfig } from "../../host/host-config.ts";
-import { handRunDeclaration, needsToken } from "../command-classes-and-declarations.ts";
+import { handRunDeclaration, doesNeedToken } from "../command-classes-and-declarations.ts";
 import { extractAcceptanceSection, stripTrailingCommentary } from "./pr-body-section-reading.ts";
+import type { CheckoutDependencies } from "./checkout-tsx-and-token-refusals.types.ts";
 
 /**
  * `cd <dir>` at a command's own position: the start of the line, after `&&` `||` `;` `|` `(`, or opening a
@@ -27,7 +28,7 @@ const CD_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"])
  * @param deps.builtInCheckout #852's: the caller passes `builtInCheckoutOf` (`built-in-checkout.ts`), since this file cannot read
  *   the row's tracker without a cycle; `null` is "cannot tell"
  */
-export function primaryCheckoutCdReason(body: string, tool: string, { primaryCheckout = primaryCheckoutOfHost(), builtInCheckout = null }: { primaryCheckout?: string | null; builtInCheckout?: string | null; } = {}): string | null {
+export function primaryCheckoutCdReason(body: string, tool: string, { primaryCheckout = primaryCheckoutOfHost(), builtInCheckout = null }: CheckoutDependencies = {}): string | null {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands" || handRunDeclaration(body) !== null) return null;
   const hits = commandsIntoCheckout(section.commands, primaryCheckout);
@@ -68,9 +69,9 @@ function primaryCheckoutOfHost(): string | null {
   try {
     const host = homeHostConfig();
     return host.projects.find((project) => project.id === host.primary)?.checkout ?? null;
-  } catch (cause) {
-    if (cause instanceof HostConfigRefusal) return null;
-    throw cause;
+  } catch (error) {
+    if (error instanceof HostConfigRefusal) return null;
+    throw error;
   }
 }
 
@@ -111,7 +112,7 @@ const TSX_AT_COMMAND_POSITION = /(?:^|&&|\|\||[;|(]|\b(?:ba|z)?sh\s+-\w*c\s+['"]
 export function tsxAcceptanceReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands" || handRunDeclaration(body) !== null) return null;
-  const hits = section.commands.filter(loadsTypeScriptThroughTsx);
+  const hits = section.commands.filter(doesLoadTypeScriptThroughTsx);
   if (hits.length === 0) return null;
   return `${tool}: REFUSING -- the Acceptance loads TypeScript through \`tsx\`: ${hits.map((command) => `\`${command}\``).join(", ")}. `
     + "`tsx` is not a dependency of this tool (#4389), so the line dies on `ERR_MODULE_NOT_FOUND: Cannot find package 'tsx'` "
@@ -126,7 +127,7 @@ export function tsxAcceptanceReason(body: string, tool: string): string | null {
  *
  * @param command the command line to test
  */
-export function loadsTypeScriptThroughTsx(command: string): boolean {
+export function doesLoadTypeScriptThroughTsx(command: string): boolean {
   return TSX_FLAG_OR_EXEC.test(command) || TSX_AT_COMMAND_POSITION.test(command);
 }
 
@@ -151,7 +152,7 @@ export function loadsTypeScriptThroughTsx(command: string): boolean {
 export function handRunAcceptanceReason(body: string, tool: string): string | null {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands" || handRunDeclaration(body) !== null) return null;
-  const hits = section.commands.filter((command) => needsToken(stripTrailingCommentary(command)));
+  const hits = section.commands.filter((command) => doesNeedToken(stripTrailingCommentary(command)));
   if (hits.length === 0) return null;
   return handRunRefusal(tool, hits);
 }

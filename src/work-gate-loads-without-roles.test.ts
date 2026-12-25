@@ -20,6 +20,7 @@ import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { copyToolAndProject, importClosure, toolFile } from "./packaging/copied-tool-fixture.ts";
+import type { LoadOptions } from "./work-gate-loads-without-roles.types.ts";
 
 /**
  * Imports the gate from a fresh copy of the tool, with the roles directory written only when `roster` is given.
@@ -27,10 +28,11 @@ import { copyToolAndProject, importClosure, toolFile } from "./packaging/copied-
  * @param given the options object
  * @param given.roster the sessions roster to write into the roles directory, when there is one
  */
-function loadGate({ roster }: { roster?: object }) {
+function loadGate({ roster }: LoadOptions) {
   const entry = toolFile("src/work-gate.ts");
   const closure = importCheckedGateClosure(entry);
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "agent-org-roles-")));
+  const scratch = mkdtempSync(join(tmpdir(), "agent-org-roles-"));
+  const root = realpathSync(scratch);
   try {
     const copy = copyToolAndProject(entry, closure, root);
     return runCopiedGate(copy, root, roster);
@@ -43,8 +45,10 @@ function runCopiedGate(copy: ReturnType<typeof copyToolAndProject>, root: string
   assert.ok(existsSync(join(root, ".agent-org/project.json")) && !existsSync(join(root, ".agent-org/roles")),
     "the premise: a declaration, and no roles directory yet");
   if (roster !== undefined) writeRoster(root, roster);
+  const entryUrl = pathToFileURL(copy.entry).href;
+  const decideUrl = pathToFileURL(join(dirname(copy.entry), "work-gate", "tick", "tick-decisions-and-flags.ts")).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `Promise.all([import(${JSON.stringify(pathToFileURL(copy.entry).href)}), import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "work-gate", "tick", "tick-decisions-and-flags.ts")).href)})]).then(([, m]) => { if (typeof m.decide !== 'function') throw new Error('decide missing'); })`],
+    `Promise.all([import(${JSON.stringify(entryUrl)}), import(${JSON.stringify(decideUrl)})]).then(([, m]) => { if (typeof m.decide !== 'function') throw new Error('decide missing'); })`],
     { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
   return { status: run.status, stderr: run.stderr };
 }

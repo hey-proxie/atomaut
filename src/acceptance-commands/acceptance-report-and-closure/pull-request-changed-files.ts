@@ -4,19 +4,13 @@
 import { execFileSync } from "node:child_process";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { changedFiles } from "../../lib/changed-files.ts";
-import { type DiffReading } from "./mutation-measured-and-first-flow-records.ts";
+import type { DiffReading } from "./mutation-measured-and-first-flow-records.types.ts";
+import type { PullRequestGit } from "./pull-request-changed-files.types.ts";
+/** Re-exported for the held packaging tests, which still import the type from this module (see held.txt). */
+export type { PullRequestGit } from "./pull-request-changed-files.types.ts";
 
 const MERGE_PARENTS = 2;
 
-/** What the reading asks of the checkout. A question git cannot answer THROWS. `pull-request-changed-files-memory.test.support.ts` answers the same from memory. */
-export interface PullRequestGit {
-  /** How many parents of `HEAD` the checkout holds. */
-  parentCount(): number;
-  /** Fetch one more level of history from `origin`. */
-  deepen(): void;
-  /** The paths `HEAD^1..HEAD` changes that git's `--diff-filter` letters `filter` name. */
-  changed(filter: string): string[];
-}
 
 /**
  * The files THIS pull request adds or changes, read from the merge commit `actions/checkout` builds for a
@@ -31,7 +25,7 @@ export function changedFilesOfThisPullRequest(cwd: string = process.cwd(), git: 
   try {
     return mergeCommitDiff(git);
   } catch (error) {
-    return { ok: false, why: `git said: ${(error as Error).message.split("\n")[0]}` };
+    return { ok: false, why: `git said: ${(error as Error).message.split("\n", 1)[0]}` };
   }
 }
 
@@ -40,8 +34,8 @@ export function changedFilesOfThisPullRequest(cwd: string = process.cwd(), git: 
  * @param cwd the checkout the merge commit is read from
  */
 export function pullRequestGitIn(cwd: string): PullRequestGit {
-  const git = (...args: string[]) =>
-    execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+  const git = (...gitArguments: string[]) =>
+    execFileSync("git", gitArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() });
   return {
     parentCount: () => git("rev-list", "--parents", "-n", "1", "HEAD").trim().split(/\s+/).length - 1,
     deepen: () => void git("fetch", "--deepen=1", "origin"),

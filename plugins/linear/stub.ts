@@ -6,13 +6,9 @@
  * an error answer, so a test cannot pass on a call that went unanswered. A new team holds the states a new Linear team does and no label, which is what onboarding meets.
  */
 
-/** A team as the workspace holds it. */
-export type StubTeam = { id: string; key: string; states: { name: string; type: string }[]; labels: { name: string; isGroup: boolean }[] };
+import type { Answerer, StubOptions, StubRequest, StubState, StubTeam, Ticket, TicketMatch } from "./stub.types.ts";
 
-/** A request the workspace was sent. */
-export type StubRequest = Readonly<{ query: string; variables: Readonly<Record<string, any>> }>;
-
-const NEW_TEAM_STATES: readonly Readonly<{ name: string; type: string }>[] = [
+const NEW_TEAM_STATES: readonly StubState[] = [
   { name: "Backlog", type: "backlog" }, { name: "Todo", type: "unstarted" }, { name: "In Progress", type: "started" },
   { name: "Done", type: "completed" }, { name: "Canceled", type: "canceled" }, { name: "Duplicate", type: "duplicate" },
 ];
@@ -20,11 +16,8 @@ const NEW_TEAM_STATES: readonly Readonly<{ name: string; type: string }>[] = [
 /** A team with `key` as Linear makes one. */
 export const newTeam = (key: string): StubTeam => ({ id: `team-${key}`, key, states: NEW_TEAM_STATES.map((state) => ({ ...state })), labels: [] });
 
-type Ticket = { identifier: string; team: string; title: string; description: string };
-type Answerer = (variables: Readonly<Record<string, any>>) => unknown;
-
 /** A workspace of `teams`, its `fetch`, and what it was sent. `refuse` is a mutation's name the workspace answers an error for. */
-export function stubLinear({ teams = [newTeam("NEW")], refuse }: Readonly<{ teams?: StubTeam[]; refuse?: string }> = {}) {
+export function stubLinear({ teams = [newTeam("NEW")], refuse }: StubOptions = {}) {
   const tickets: Ticket[] = [];
   const requests: StubRequest[] = [];
   const answers = { ...teamReadsOf(teams), ...ticketReadsOf(teams, tickets), ...writesOf(teams, tickets) };
@@ -60,7 +53,7 @@ function teamReadsOf(teams: readonly StubTeam[]): Readonly<Record<string, Answer
 
 /** What the workspace answers each read of a ticket in `tickets` with: by its title in one of `teams`, and by its key. The title's query is matched first, since it holds the other's part. */
 function ticketReadsOf(teams: readonly StubTeam[], tickets: readonly Ticket[]): Readonly<Record<string, Answerer>> {
-  const found = (match: (ticket: Ticket) => boolean) => tickets.filter(match);
+  const found = (isMatch: TicketMatch) => tickets.filter(isMatch);
   return {
     "title: { eq: $title }": ({ id, title }) => ({ issues: { nodes: found((ticket) => ticket.team === teamById(teams, id).key && ticket.title === title).map(({ identifier }) => ({ identifier })) } }),
     "issues(first: 1": ({ team, number }) => ({ issues: { nodes: found((ticket) => ticket.identifier === `${team}-${number}`).map(({ identifier }) => ({ id: `uuid-${identifier}` })) } }),

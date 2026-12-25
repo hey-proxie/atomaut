@@ -1,11 +1,13 @@
 import type { Handled } from "../../src/messaging/inbound.ts";
+import type { LinePrinter } from "./index.types.ts";
+import type { AnswererOptions, Answerer, Batch, BackOffOptions, CallerOptions, Caller, CallMethodInput, Clock, Cursor, DeleteTarget, HandlerParts, Hearing, Heard, LoopState, LostPoll, PartsOptions, PerformerOptions, Performer, PollingProviderOptions, PollRequest, Polling, ReplyOptions, RunListenerOptions, SayIt, Step, UpdateIdCarrier } from "./poll.types.ts";
 import type { ListenOptions } from "../../src/messaging/providers/provider-contract.ts";
 import type { Secret } from "../../src/messaging/providers/secret.ts";
-import type { RedactingFetch } from "../../src/plugins/manifest.ts";
 import { createTelegramProvider, TELEGRAM_API } from "./send.ts";
 import { TelegramApiError } from "./telegram-api-error.ts";
+export {TelegramApiError} from "./telegram-api-error.ts";
 
-export { TelegramApiError };
+
 
 /** How long Telegram holds one `getUpdates` open when nothing arrives. */
 export const LONG_POLL_SECONDS = 50;
@@ -56,10 +58,7 @@ export class PollConflictError extends TelegramApiError {
  * @param options.listenSeconds how long Telegram holds each long poll open
  * @param options.redactingFetch the fetch that scrubs the token from what it sends
  */
-export function createTelegramPollingProvider(options: {
-        token: Secret; chatId: number | string; announcementsChatId?: number | string; fetch?: typeof fetch; sleep?: (ms: number) => Promise<void>;
-        log?: (line: string) => void; apiBase?: string; listenSeconds?: number; redactingFetch: RedactingFetch;
-    }) {
+export function createTelegramPollingProvider(options: PollingProviderOptions) {
   const { token, fetch: fetchImpl = globalThis.fetch, apiBase = TELEGRAM_API, listenSeconds = LONG_POLL_SECONDS, redactingFetch } = options;
   const sender = createTelegramProvider(options);
   const call = callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch });
@@ -67,18 +66,19 @@ export function createTelegramPollingProvider(options: {
 }
 
 function pollingProviderFrom({ sender, call, listenSeconds }: { sender: ReturnType<typeof createTelegramProvider>; call: ReturnType<typeof callerFor>; listenSeconds: number; }) {
-  return {
+  const provider = {
     ...sender,
     capabilities: Object.freeze({ ...sender.capabilities, conversation: true }),
-    listen(listening: ListenOptions): Promise<void> { return runListener({ ...listening, provider: this }); },
+    listen(listening: ListenOptions): Promise<void> { return runListener({ ...listening, provider }); },
     poll: (cursor: number | undefined, signal?: AbortSignal) => pollUnlessAborted(call, { cursor, signal }, listenSeconds),
     answerCallbackQuery: (callbackQueryId: string) => answerButton(call, callbackQueryId),
     leaveChat: (chatId: number) => leaveGroup(call, chatId),
-    deleteMessage: (target: { chatId: number; messageId: number | null; }) => deleteMessageIn(call, target),
+    deleteMessage: (target: DeleteTarget) => deleteMessageIn(call, target),
   };
+  return provider;
 }
 
-async function pollUnlessAborted(call: ReturnType<typeof callerFor>, given: Parameters<typeof longPoll>[1], listenSeconds: number): Promise<{ updates: any[]; cursor: number | undefined; }> {
+async function pollUnlessAborted(call: ReturnType<typeof callerFor>, given: Parameters<typeof longPoll>[1], listenSeconds: number): Promise<Batch> {
   if (given.signal?.aborted) return { updates: [], cursor: given.cursor };
   return longPoll(call, given, listenSeconds);
 }
@@ -91,7 +91,7 @@ async function leaveGroup(call: ReturnType<typeof callerFor>, chatId: number): P
   await call("leaveChat", { chat_id: chatId });
 }
 
-async function deleteMessageIn(call: ReturnType<typeof callerFor>, { chatId, messageId }: { chatId: number; messageId: number | null; }): Promise<void> {
+async function deleteMessageIn(call: ReturnType<typeof callerFor>, { chatId, messageId }: DeleteTarget): Promise<void> {
   if (messageId === null) throw new TypeError("deleteMessage: the update named no message id to delete");
   await call("deleteMessage", { chat_id: chatId, message_id: messageId });
 }
@@ -106,7 +106,7 @@ async function deleteMessageIn(call: ReturnType<typeof callerFor>, { chatId, mes
  * @param given.signal aborts the poll, which then returns with nothing
  * @param listenSeconds how long Telegram holds the poll open
  */
-async function longPoll(call: ReturnType<typeof callerFor>, { cursor, signal }: { cursor: number | undefined; signal?: AbortSignal }, listenSeconds: number): Promise<{ updates: any[]; cursor: number | undefined; }> {
+async function longPoll(call: ReturnType<typeof callerFor>, { cursor, signal }: PollRequest, listenSeconds: number): Promise<Batch> {
   const payload = { timeout: listenSeconds, allowed_updates: ALLOWED_UPDATES, ...(cursor === undefined ? {} : { offset: cursor }) };
   try {
     const updates = await call("getUpdates", payload, { signal, timeoutMs: listenSeconds * MS_PER_SECOND + REQUEST_SLACK_MS });
@@ -126,13 +126,13 @@ async function longPoll(call: ReturnType<typeof callerFor>, { cursor, signal }: 
  * @param given.apiBase the Bot API's base address
  * @param given.redactingFetch the fetch that scrubs the token from what it sends
  */
-function callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch }: { token: Secret; fetch: typeof fetch; apiBase: string; redactingFetch: RedactingFetch; }): (method: string, payload: Record<string, unknown>, options?: { signal?: AbortSignal; timeoutMs?: number; }) => Promise<any> {
+function callerFor({ token, fetch: fetchImpl, apiBase, redactingFetch }: CallerOptions): Caller {
   const guarded = redactingFetch(fetchImpl, token);
   return (method, payload, options) => callMethod({ guarded, token, apiBase, method, payload, options });
 }
 
-async function callMethod({ guarded, token, apiBase, method, payload, options }: { guarded: typeof fetch; token: Secret; apiBase: string; method: string; payload: Record<string, unknown>; options?: { signal?: AbortSignal; timeoutMs?: number; }; }): Promise<any> {
-  const { signal, timeoutMs = REQUEST_SLACK_MS } = options ?? {};
+async function callMethod({ guarded, token, apiBase, method, payload, options = {} }: CallMethodInput): Promise<any> {
+  const { signal, timeoutMs = REQUEST_SLACK_MS } = options;
   const limit = AbortSignal.timeout(timeoutMs);
   const response = await guarded(`${apiBase}/bot${token.reveal()}/${method}`, {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
@@ -180,7 +180,7 @@ function conflictMessage(status: number, description: string): string {
  * @param cursor the offset the poll asked from
  */
 export function nextCursor(updates: unknown[], cursor: number | undefined): number | undefined {
-  const ids = updates.map((update) => (update as { update_id?: unknown } | null | undefined)?.update_id).filter(Number.isSafeInteger) as number[];
+  const ids = updates.map((update) => (update as UpdateIdCarrier | null | undefined)?.update_id).filter(Number.isSafeInteger) as number[];
   return ids.length === 0 ? cursor : Math.max(cursor ?? 0, ...ids.map((id) => id + 1));
 }
 
@@ -201,16 +201,16 @@ export type PollingProvider = ReturnType<typeof createTelegramPollingProvider>;
  * @param given.log where log lines go
  * @param given.now the clock the time without a good poll is measured on
  */
-export async function runListener({ provider, inbound, offsets, chairman, onForward = () => {}, sleep, signal, log = () => {}, now = Date.now }: ListenOptions & { provider: PollingProvider; now?: () => number; }): Promise<void> {
+export async function runListener({ provider, inbound, offsets, chairman, onForward = () => {}, sleep, signal, log = () => {}, now = Date.now }: RunListenerOptions): Promise<void> {
   const polling: Polling = { provider, offsets, parts: partsFor({ provider, inbound, chairman, onForward, log }), signal };
   await listenLoop({ polling, cursor: offsets.read(), log, sleep, hearing: hearingOn(now, log) });
 }
 
-function partsFor({ provider, inbound, chairman, onForward, log }: { provider: PollingProvider; inbound: Polling["parts"]["inbound"]; chairman: { userId: number; chatId: number; }; onForward: (accepted: Readonly<Record<string, any>>) => Promise<void> | void; log: (line: string) => void; }): Polling["parts"] {
+function partsFor({ provider, inbound, chairman, onForward, log }: PartsOptions): HandlerParts {
   return { inbound, answer: answererFor({ provider, chairman, log }), perform: performerFor({ provider, chairman, onForward, log }) };
 }
 
-async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: Polling; cursor: Cursor; log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing; }): Promise<void> {
+async function listenLoop({ polling, cursor, log, sleep, hearing }: LoopState): Promise<void> {
   let current = cursor;
   let waited: number | null = null;
   while (polling.signal?.aborted !== true) {
@@ -223,35 +223,37 @@ async function listenLoop({ polling, cursor, log, sleep, hearing }: { polling: P
   }
 }
 
-/** A poll that got no answer, apart from a failure to handle the batch of one that did. */
-type LostPoll = Error & { isLostPoll: true };
-
 const lostPoll = (cause: unknown): LostPoll => Object.assign(new Error("the poll got no answer", { cause }), { isLostPoll: true as const });
 
 const isLostPoll = (error: unknown): error is LostPoll => (error as Partial<LostPoll> | null)?.isLostPoll === true;
 
+
 /** One poll from `cursor` through `polling`, which `hearing` is told of when it answers, and its batch handled. A conflict is thrown as it is. */
 async function heardPoll(polling: Polling, cursor: Cursor, hearing: Hearing): Promise<Cursor> {
-  const batch = await polling.provider.poll(cursor, polling.signal).catch((error: unknown) => { throw error instanceof PollConflictError ? error : lostPoll(error); });
+  const batch = await pollOrLost(polling, cursor);
   hearing.good();
   return handleAndKeep(polling, cursor, batch);
 }
 
-/** The offset a poll asks from. */
-type Cursor = ReturnType<ListenOptions["offsets"]["read"]>;
-
-/** What one poll answers. */
-type Batch = Awaited<ReturnType<PollingProvider["poll"]>>;
-
-/** What the loop is told of each poll. */
-type Hearing = { good: () => void; failed: (reason: string) => void };
+/**
+ * One poll through `polling`: its failure is a lost poll, except a conflict, which is thrown as it is.
+ * @param polling the listener's state, with the provider it polls
+ * @param cursor the offset to ask from
+ */
+async function pollOrLost(polling: Polling, cursor: Cursor): Promise<Batch> {
+  try {
+    return await polling.provider.poll(cursor, polling.signal);
+  } catch (error) {
+    throw error instanceof PollConflictError ? error : lostPoll(error);
+  }
+}
 
 /**
  * Keeps when the last good poll was, from now, and says with `log` once when there has been none for {@link DEAF_AFTER_MS}, and once when polls work again.
  * @param now the clock
  * @param log where log lines go
  */
-function hearingOn(now: () => number, log: (line: string) => void): Hearing {
+function hearingOn(now: Clock, log: LinePrinter): Hearing {
   let heard: Heard = { goodAt: now(), isSaid: false };
   return {
     good: () => { heard = heardAgain(heard, now(), log); },
@@ -259,17 +261,14 @@ function hearingOn(now: () => number, log: (line: string) => void): Hearing {
   };
 }
 
-/** When the last good poll was, and whether it has been said that there is none. */
-type Heard = Readonly<{ goodAt: number; isSaid: boolean }>;
-
 /** What `heard` becomes with a good poll at `at`, after saying with `log` that polls work again when their loss was said. */
-function heardAgain(heard: Heard, at: number, log: (line: string) => void): Heard {
+function heardAgain(heard: Heard, at: number, log: LinePrinter): Heard {
   if (heard.isSaid) log(`polls work again, after ${minutesIn(at - heard.goodAt)} minutes without a good one level=info`);
   return { goodAt: at, isSaid: false };
 }
 
 /** What `heard` becomes with a failed poll at `at`, after having `sayIt` say, once, that there was no good one for {@link DEAF_AFTER_MS}. */
-function stillDeaf(heard: Heard, at: number, sayIt: () => void): Heard {
+function stillDeaf(heard: Heard, at: number, sayIt: SayIt): Heard {
   if (heard.isSaid || at - heard.goodAt < DEAF_AFTER_MS) return heard;
   sayIt();
   return { ...heard, isSaid: true };
@@ -279,9 +278,6 @@ const minutesIn = (ms: number): number => Math.floor(ms / MS_PER_MINUTE);
 
 /** What is said after `ms` without a good poll, the last one failing with `reason`. */
 const deafLine = (ms: number, reason: string): string => `no good poll for ${minutesIn(ms)} minutes, so messages are not heard: ${reason} level=error`;
-
-/** What each turn of the listener's loop works with. */
-type Polling = { provider: PollingProvider; offsets: ListenOptions["offsets"]; parts: Parameters<typeof handleBatch>[1]; signal: ListenOptions["signal"] };
 
 /**
  * The `batch` polled from `cursor`, handled by `parts` and its offset kept in `offsets`: returns the cursor to ask from next.
@@ -309,7 +305,7 @@ async function handleAndKeep({ offsets, parts }: Polling, cursor: Cursor, batch:
  * @param given.sleep the wait seam
  * @param given.hearing told of a lost poll, to say when none has succeeded for long; a batch that could not be handled is not one, and stays an error
  */
-async function backOff(error: unknown, previousMs: number | null, { log, sleep, hearing }: { log: (line: string) => void; sleep: ListenOptions["sleep"]; hearing: Hearing }): Promise<number> {
+async function backOff(error: unknown, previousMs: number | null, { log, sleep, hearing }: BackOffOptions): Promise<number> {
   if (error instanceof PollConflictError) throw error;
   const waited = nextBackoff(previousMs);
   const isLost = isLostPoll(error);
@@ -321,7 +317,7 @@ async function backOff(error: unknown, previousMs: number | null, { log, sleep, 
 }
 
 /** The words of `error`, on one line. */
-const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).replaceAll(/\s*\n\s*/g, " ");
+const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).replaceAll(/\s*\n\s*/g, " ");
 
 /**
  * The next wait after a failure: 1, 2, 4 ... seconds up to the ceiling. PURE.
@@ -337,14 +333,10 @@ export function nextBackoff(previousMs: number | null): number {
  * @param updates the updates of one batch
  * @param given the core's handler, the button answerer and the performer
  * @param given.inbound the core's inbound handler
- * @param given.inbound.handle turns one update into what the core says to do
  * @param given.answer answers a button press
  * @param given.perform does what the core said to do
  */
-async function handleBatch(updates: any[], { inbound, answer, perform }: {
-        inbound: { handle: (update: unknown) => Handled; }; answer: (update: any) => Promise<void>;
-        perform: (action: Handled) => Promise<void>;
-    }) {
+async function handleBatch(updates: any[], { inbound, answer, perform }: HandlerParts) {
   for (const update of updates) {
     await answer(update);
     await perform(inbound.handle(update));
@@ -358,37 +350,32 @@ async function handleBatch(updates: any[], { inbound, answer, perform }: {
  * @param given the provider, the chairman, the forwarding hook and the log
  * @param given.provider the provider the actions are done through
  * @param given.chairman the chairman's user and chat
- * @param given.chairman.userId the chairman's user id
- * @param given.chairman.chatId the chairman's chat
  * @param given.onForward called with each forwarded message
  * @param given.log where log lines go
  */
-function performerFor({ provider, chairman, onForward, log }: {
-        provider: PollingProvider; chairman: { userId: number; chatId: number; }; onForward: (accepted: Readonly<Record<string, any>>) => Promise<void> | void;
-        log: (line: string) => void;
-    }): (action: Handled) => Promise<void> {
+function performerFor({ provider, chairman, onForward, log }: PerformerOptions): Performer {
   return async (action) => {
     const leaving = chatToLeave(action, chairman.chatId);
-    if (leaving !== null) await bestEffort(`leaveChat ${leaving}`, () => provider.leaveChat(leaving), log);
+    if (leaving !== null) await didStepSucceed(`leaveChat ${leaving}`, () => provider.leaveChat(leaving), log);
     if (action.action === "reply") await replyTo({ provider, log, action });
-    if (action.action === "forward") await bestEffort("forward", () => onForward(action.accepted), log);
+    else if (action.action === "forward") await didStepSucceed("forward", () => onForward(action.accepted), log);
   };
 }
 
-async function bestEffort(what: string, step: () => Promise<unknown> | unknown, log: (line: string) => void): Promise<boolean> {
+async function didStepSucceed(what: string, step: Step, log: LinePrinter): Promise<boolean> {
   try {
     await step();
     return true;
   } catch (error) {
-    log(`${what} failed: ${error instanceof Error ? error.message : String(error)}`);
+    log(`${what} failed: ${Error.isError(error) ? error.message : String(error)}`);
     return false;
   }
 }
 
-async function replyTo({ provider, log, action }: { provider: PollingProvider; log: (line: string) => void; action: Extract<Handled, { action: "reply" }>; }): Promise<void> {
+async function replyTo({ provider, log, action }: ReplyOptions): Promise<void> {
   const { deleteMessage: doomed, text } = action;
-  if (doomed !== null) await bestEffort("deleteMessage", () => provider.deleteMessage(doomed), log);
-  await bestEffort("reply", () => provider.send({ text }), log);
+  if (doomed !== null) await didStepSucceed("deleteMessage", () => provider.deleteMessage(doomed), log);
+  await didStepSucceed("reply", () => provider.send({ text }), log);
 }
 
 /**
@@ -407,15 +394,12 @@ function chatToLeave(action: Handled, chairmanChatId: number): number | null {
  * The answer goes first and carries no text, so a stranger learns nothing, and what the handler does next can fail without leaving a button stuck.
  * @param given the provider, the chairman and the log
  * @param given.provider the provider that answers the press
- * @param given.chairman the chairman's user and chat
- * @param given.chairman.userId the chairman's user id
- * @param given.chairman.chatId the chairman's chat
  * @param given.log where log lines go
  */
-function answererFor({ provider, log }: { provider: PollingProvider; chairman: { userId: number; chatId: number; }; log: (line: string) => void; }): (update: any) => Promise<void> {
+function answererFor({ provider, log }: AnswererOptions): Answerer {
   return async (update) => {
     const id = update?.callback_query?.id;
     if (typeof id !== "string") return;
-    await provider.answerCallbackQuery(id).catch((error: Error) => log(`answerCallbackQuery failed: ${error.message}`));
+    await didStepSucceed("answerCallbackQuery", () => provider.answerCallbackQuery(id), log);
   };
 }

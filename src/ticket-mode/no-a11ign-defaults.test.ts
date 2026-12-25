@@ -98,14 +98,14 @@ function rowPathOf(declaration: Record<string, unknown>): Record<string, unknown
   writeFileSync(host, readFileSync(host, "utf8").replaceAll("@@PROJECT@@", dir));
   const module = (path: string): string => JSON.stringify(new URL(path, import.meta.url).href);
   const script = `
-    const { homeProjectDeclaration, toolRepoIn } = await import(${module("../project/project-config.ts")});
+    const { homeProjectDeclaration, toolRepositoryIn } = await import(${module("../project/project-config.ts")});
     const { rowTracker } = await import(${module("../row-tracker.ts")});
     const { productRegionsOf } = await import(${module("../work-gate/causes/rows-offer.ts")});
     const { ROW_SCOPE, default: rowCalls } = await import(${module("../decision-run/classes/row-call-count-signal.ts")});
     const { refOf } = await import(${module("../decision-run/classes/ready-queue-empty.ts")});
     const declaration = homeProjectDeclaration();
     console.log(JSON.stringify({
-      declared: [toolRepoIn(declaration.tracker), toolRepoIn(declaration.code)],
+      declared: [toolRepositoryIn(declaration.tracker), toolRepositoryIn(declaration.code)],
       rowScope: ROW_SCOPE,
       orgRowTracker: rowTracker(["atomaut:src/x.ts"], declaration, declaration.tracker).tracker.key,
       productPaths: productRegionsOf(declaration),

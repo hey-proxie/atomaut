@@ -15,7 +15,8 @@ import { orgHealthOrders } from "./org-health/fleet-build-readings.ts";
 import { overdueReading } from "./org-health/overdue-readings.ts";
 import type { OverdueCandidate } from "./org-health/overdue-readings.types.ts";
 import { OVERDUE_LAST_WRITTEN_FILE, OVERDUE_LIST_SWITCH_ENV, settleOverdueLists } from "./work-gate/tick.ts";
-import type { Decision, ItemRef, TicketPort } from "./ticket-port/port.ts";
+import type { TicketPort } from "./ticket-port/port.ts";
+import type { FakePortOptions, PostedDecision } from "./work-gate-org-health-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";
@@ -46,8 +47,8 @@ const STUCK_LINKS: Reading[] = [
   { signal: SIGNALS.REFUSED_ROW, status: "tripped", detail: "#4002 has been refused for 160 min", discriminator: `${SIGNALS.REFUSED_ROW}@4002`, firstTrippedAt: NOW - 160 * MIN },
 ];
 
-function withScenario(body: (scene: ReturnType<typeof scenario>) => void, env: Record<string, string | undefined> = {}) {
-  const scene = scenario(env);
+function withScenario(body: (scene: ReturnType<typeof scenario>) => void, environment: Record<string, string | undefined> = {}) {
+  const scene = scenario(environment);
   try {
     body(scene);
   } finally { scene.done(); }
@@ -55,18 +56,18 @@ function withScenario(body: (scene: ReturnType<typeof scenario>) => void, env: R
 
 /**
  * A fresh state directory per scenario; the one thing that survives between its ticks is the last key written, as in the gate.
- * @param env the environment the settle reads its switch from, empty by default
+ * @param environment the environment the settle reads its switch from, empty by default
  */
-function scenario(env: Record<string, string | undefined> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "overdue-list-"));
+function scenario(environment: Record<string, string | undefined> = {}) {
+  const directory = mkdtempSync(join(tmpdir(), "overdue-list-"));
   const said: string[] = [];
   return {
-    dir, said,
+    dir: directory, said,
     tick(orders: any[], { port = fakePort(), at = NOW }: { port?: ReturnType<typeof fakePort>; at?: number } = {}) {
-      const delivered = settleOverdueLists(orders, { portFor: port.portFor, dir, env, log: (line) => said.push(line), now: at, scope: HOME });
+      const delivered = settleOverdueLists(orders, { portFor: port.portFor, dir: directory, env: environment, log: (line) => { said.push(line); }, now: at, scope: HOME });
       return { delivered, ...port };
     },
-    done: () => rmSync(dir, { recursive: true, force: true }),
+    done: () => rmSync(directory, { recursive: true, force: true }),
   };
 }
 
@@ -78,8 +79,8 @@ function assertStuckLinkDeliveredUntouched(scene: ReturnType<typeof scenario>, r
   assert.equal(writes.length, 0, "and no row is written for it");
 }
 
-function fakePort({ failWrites = false }: { failWrites?: boolean } = {}) {
-  const writes: { ref: ItemRef; decision: Decision; }[] = [];
+function fakePort({ failWrites = false }: FakePortOptions = {}) {
+  const writes: PostedDecision[] = [];
   const scopesAsked: string[] = [];
   const portFor = (scope: string): TicketPort => {
     scopesAsked.push(scope);

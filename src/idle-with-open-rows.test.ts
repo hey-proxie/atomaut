@@ -11,7 +11,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import type { TickOrder } from "./tick-order.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "idle-with-open-rows-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -20,7 +21,7 @@ after(() => rmSync(SCRATCH, { recursive: true, force: true }));
  */
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnv() });
+execFileSync("git", ["init", "-q", PROJECT], { env: sandboxGitEnvironment() });
 const HOST_FILE = join(SCRATCH, "host.json");
 writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
@@ -55,11 +56,12 @@ const findings = (openRows: unknown[], extra: Record<string, unknown> = {}) => {
   return result.findings.map((f) => `${f.number}:${f.reason}`);
 };
 
-let nonEmpty = 0;
-const counted = (list: string[]) => { if (list.length > 0) nonEmpty += 1; return list; };
+const tally = { nonEmpty: 0 };
+const counted = (list: string[]) => { if (list.length > 0) tally.nonEmpty += 1; return list; };
 
 test("all engineers idle with only backlog rows: one BACKLOG finding per row", () => {
-  assert.deepEqual(counted(findings([row(1, ["backlog"]), row(2, ["backlog"]), row(3, ["parked"])])), ["1:BACKLOG", "2:BACKLOG", "3:PARKED"]);
+  const rows = [row(1, ["backlog"]), row(2, ["backlog"]), row(3, ["parked"])];
+  assert.deepEqual(counted(findings(rows)), ["1:BACKLOG", "2:BACKLOG", "3:PARKED"]);
 });
 
 test("idle with 8 date-held ready rows: NO finding, dateHeld 8, and the signal is clear (the rows are waiting correctly)", () => {
@@ -69,7 +71,7 @@ test("idle with 8 date-held ready rows: NO finding, dateHeld 8, and the signal i
   assert.equal(idleWithOpenRowsSignal({ idle: result }).status, "clear");
   const lapsed = held.map((r) => ({ ...r, body: "Not-before: 2026-10-01" }));
   assert.equal(counted(findings(lapsed)).length, 8);
-  assert.deepEqual(findings(lapsed).map((f) => f.split(":")[1]), Array.from({ length: 8 }, () => "READY_UNOFFERED"));
+  assert.deepEqual(findings(lapsed).map((f) => f.split(":", 2)[1]), Array.from({ length: 8 }, () => "READY_UNOFFERED"));
 });
 
 test("a ready row blocked by a named OPEN row says BLOCKED_BY, and a CLOSED blocker is no reason (READY_UNOFFERED)", () => {
@@ -90,15 +92,17 @@ test("a ready row nothing explains is READY_UNOFFERED, named, and trips as the o
 
 test("one engineer holding a row is null, and so is a claim naming NO session (absence is not proof); a lead's claim does not count", () => {
   const stock = [row(1, ["backlog"]), row(2, ["ready"])];
-  assert.equal(read([...stock, row(3, ["in-progress", "session:worker-3905"])]), null);
+  const holding = row(3, ["in-progress", "session:worker-3905"]);
+  const orchestrator = row(6, ["in-progress", "session:orchestrator"]);
+  assert.equal(read([...stock, holding]), null);
   assert.equal(read([...stock, row(4, ["session:worker-3943"])]), null);
   assert.equal(read([...stock, row(5, ["in-progress"])]), null, "an unnamed holder is not an idle org");
-  assert.equal(idleWithOpenRowsSignal({ idle: read([...stock, row(3, ["in-progress", "session:worker-3905"])]) }).status, "clear");
-  assert.deepEqual(counted(findings([...stock, row(6, ["in-progress", "session:orchestrator"])])), ["1:BACKLOG", "2:READY_UNOFFERED"]);
+  assert.equal(idleWithOpenRowsSignal({ idle: read([...stock, holding]) }).status, "clear");
+  assert.deepEqual(counted(findings([...stock, orchestrator])), ["1:BACKLOG", "2:READY_UNOFFERED"]);
 });
 
 test("an answer: row, a Waiting-for: row, a lane, no state, two states, epic and the blocked label each say their own reason", () => {
-  assert.deepEqual(counted(findings([
+  const rows = [
     row(10, ["ready", "answer:ceo"]),
     row(11, ["ready"], { body: "Waiting-for: closed #3920" }),
     row(12, ["ready", "lane:ceo"]),
@@ -107,14 +111,16 @@ test("an answer: row, a Waiting-for: row, a lane, no state, two states, epic and
     row(15, ["epic"]),
     row(16, ["blocked"]),
     row(17, ["ready", "lane:any"]),
-  ])), ["10:ANSWER_OWED ceo", "11:WAITING_FOR closed #3920", "12:LANE ceo", "13:NO_STATE_LABEL", "14:TWO_STATE_LABELS backlog+parked", "15:EPIC", "16:BLOCKED_LABEL",
+  ];
+  assert.deepEqual(counted(findings(rows)), ["10:ANSWER_OWED ceo", "11:WAITING_FOR closed #3920", "12:LANE ceo", "13:NO_STATE_LABEL", "14:TWO_STATE_LABELS backlog+parked", "15:EPIC", "16:BLOCKED_LABEL",
     "17:READY_UNOFFERED"]);
 });
 
 test("the gate's own shelving is named: a B4 overlap says which, any other shelving says SHELVED, and neither is READY_UNOFFERED", () => {
   const shelved = new Map([[20, "overlaps #3920, which already touches: src/a.mjs. B4: no two open"], [21, "overlaps the Region of #3905, a row already claimed"],
     [22, "has no `## Open-check` section -- `row-claim` refuses it"]]);
-  assert.deepEqual(counted(findings([row(20, ["ready"]), row(21, ["ready"]), row(22, ["ready"]), row(23, ["ready"])], { shelved })),
+  const rows = [row(20, ["ready"]), row(21, ["ready"]), row(22, ["ready"]), row(23, ["ready"])];
+  assert.deepEqual(counted(findings(rows, { shelved })),
     ["20:B4 overlaps #3920", "21:B4 overlaps #3905", "22:SHELVED has no `## Open-check` section", "23:READY_UNOFFERED"]);
 });
 
@@ -125,30 +131,33 @@ test("a refused read is UNREAD and never an idle org: the signal says unknown an
   const roster = idleWithOpenRowsReading({ now: NOW, engineers: null, openRows: [row(1, ["backlog"])] as never });
   assert.equal(roster?.kind, "unread");
   assert.equal(idleWithOpenRowsSignal({ idle: roster }).status, "unknown");
-  assert.equal(counted(findings([row(1, ["backlog"])])).length, 1);
+  const onlyBacklog = [row(1, ["backlog"])];
+  assert.equal(counted(findings(onlyBacklog)).length, 1);
 });
 
 test("an idle org with nothing open is finished, not stalled, and the signal is OMITTED when the caller does not ask", () => {
   assert.equal(idleWithOpenRowsSignal({ idle: read([]) }).status, "clear");
   const facts = { now: NOW, lastMergedAt: NOW, work: null, redPrs: [], refusals: {}, drift: null, primarySince: null };
   assert.equal(orgHealthReadings(facts as never).some((r) => r.signal === SIGNALS.IDLE_WITH_OPEN_ROWS), false);
-  assert.equal(orgHealthReadings({ ...facts, idle: read([row(1, ["backlog"])]) } as never).find((r) => r.signal === SIGNALS.IDLE_WITH_OPEN_ROWS)?.status, "tripped");
+  const idle = read([row(1, ["backlog"])]);
+  assert.equal(orgHealthReadings({ ...facts, idle } as never).find((r) => r.signal === SIGNALS.IDLE_WITH_OPEN_ROWS)?.status, "tripped");
 });
 
 test("the line groups by reason with counts first, and a standing set is ONE order however many backlog rows are filed", () => {
-  const line = idleLine(findings([row(1, ["backlog"])]).map((f) => ({ number: Number(f.split(":")[0]), reason: f.split(":")[1], kind: f.split(":")[1] })), 8);
+  const line = idleLine(findings([row(1, ["backlog"])]).map((f) => ({ number: Number(f.split(":", 1)[0]), reason: f.split(":", 2)[1], kind: f.split(":", 2)[1] })), 8);
   assert.equal(line, "1 unoffered (8 date-held, not counted): 1 BACKLOG | BACKLOG #1");
   const oneRow = idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"])]) });
   const threeRows = idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"]), row(2, ["backlog"]), row(3, ["backlog"])]) });
   assert.equal(oneRow.discriminator, threeRows.discriminator);
-  assert.notEqual(oneRow.discriminator, idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"]), row(4, ["parked"])]) }).discriminator, "a new KIND of reason is a new order");
+  const twoKinds = idleWithOpenRowsSignal({ idle: read([row(1, ["backlog"]), row(4, ["parked"])]) });
+  assert.notEqual(oneRow.discriminator, twoKinds.discriminator, "a new KIND of reason is a new order");
 });
 
-const decideArgs = (readyRows: unknown[], openRows: unknown[]) => ({ prs: [], required: [], readyRows, prFiles: new Map(), rowBranches: [], openRows, primaryDrift: null, claimRefusals: [] });
+const decideArguments = (readyRows: unknown[], openRows: unknown[]) => ({ prs: [], required: [], readyRows, prFiles: new Map(), rowBranches: [], openRows, primaryDrift: null, claimRefusals: [] });
 function tick(openRowsRead: unknown[] | null, { readyRows = [] as unknown[], prsRead = [] as unknown[] | null } = {}) {
   rmSync(GH_LOG, { force: true });
-  const orders = orgHealthNow({ prsRead, readyRead: readyRows, openRowsRead, decideArgs: decideArgs(readyRows, openRowsRead ?? []), decided: [] } as never,
-    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined } as never) as { subject: string; session: string; prompt: string }[];
+  const orders = orgHealthNow({ prsRead, readyRead: readyRows, openRowsRead, decideArgs: decideArguments(readyRows, openRowsRead ?? []), decided: [] } as never,
+    { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined } as never) as TickOrder[];
   const calls = existsSync(GH_LOG) ? readFileSync(GH_LOG, "utf8").split("\n").filter(Boolean) : [];
   return { orders: orders.filter((o) => o.subject === SIGNALS.IDLE_WITH_OPEN_ROWS), calls };
 }
@@ -189,6 +198,6 @@ test("engineerSeats reads the roster's engineer entries and the spawned worker-<
 });
 
 test("positive control: more than one case above produced a non-empty finding list", () => {
-  assert.ok(nonEmpty >= 2, `only ${nonEmpty} case(s) produced findings, so an empty population could satisfy this file`);
+  assert.ok(tally.nonEmpty >= 2, `only ${tally.nonEmpty} case(s) produced findings, so an empty population could satisfy this file`);
   assert.ok(Object.values(IDLE_REASONS).includes("READY_UNOFFERED"));
 });

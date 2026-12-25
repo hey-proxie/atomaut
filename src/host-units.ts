@@ -5,7 +5,7 @@
 /**
  * It re-exports `reviewerDoorPath`, which the gate posts through and the host installs, so both read one definition.
  */
-import { reviewerDoorPath } from "./reviewer/reviewer-door-path.ts";
+export {reviewerDoorPath} from "./reviewer/reviewer-door-path.ts";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { main } from "./host-units/host-check-run.ts";
@@ -22,4 +22,4 @@ export { driftReport, hostUnitsNotChecked, projectUnitsLine } from "./host-units
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await main(import.meta.url);
 
-export { reviewerDoorPath };
+

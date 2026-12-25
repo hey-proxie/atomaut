@@ -3,6 +3,7 @@
  */
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 import { isDeclarationLine, isSectionHeaderLine, type Section } from "../command-classes-and-declarations.ts";
+import type { BlockScan, CommandBlock, ContinuationRequest, HeaderMatch, JoinedCommand, LineEndTest, SectionHeaderPatterns, ShellScan } from "./pr-body-section-reading.types.ts";
 
 export function extractAcceptanceSection(body: string | null | undefined): Section {
   return extractSection(ACCEPTANCE_FIELD, body);
@@ -36,6 +37,7 @@ export function extractAcceptanceSection(body: string | null | undefined): Secti
  * @param fieldName the field's name, e.g. `Acceptance`
  * @param body the PR body to read, or `null` when there is none
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- null is a value callers pass, and a default parameter would leave it as null rather than reading it as ""
 export function extractSection(fieldName: string, body: string | null | undefined): Section {
   const text = body ?? "";
   const lines = text.split(/\r\n|\r|\n/);
@@ -78,7 +80,7 @@ function noneSection(inline: string): Section | null {
  * @param fieldName the field's name, e.g. `Acceptance`
  * @param line one line of the PR body
  */
-function matchSectionHeader(fieldName: string, line: string): { matched: false; } | { matched: true; inline: string | null; } {
+function matchSectionHeader(fieldName: string, line: string): HeaderMatch {
   const { heading, plain } = sectionHeaderPatterns(fieldName);
   const headingMatch = heading.exec(line);
   if (headingMatch) {
@@ -119,10 +121,10 @@ function matchSectionHeader(fieldName: string, line: string): { matched: false; 
  *
  * @param fieldName the field's name, e.g. `Acceptance`
  */
-function sectionHeaderPatterns(fieldName: string): { heading: RegExp; plain: RegExp; } {
+function sectionHeaderPatterns(fieldName: string): SectionHeaderPatterns {
   return {
-    heading: new RegExp(`^\\s*#{1,6}\\s+${fieldName}(:)?\\s*(.*)$`),
-    plain: new RegExp(`^\\s*(?:\\*\\*|__)?${fieldName}:(?:\\*\\*|__)?\\s*(.*)$`),
+    heading: new RegExp(String.raw`^\s*#{1,6}\s+${fieldName}(:)?\s*(.*)$`),
+    plain: new RegExp(String.raw`^\s*(?:\*\*|__)?${fieldName}:(?:\*\*|__)?\s*(.*)$`),
   };
 }
 
@@ -222,10 +224,6 @@ function commandLinesAfter(lines: string[], headerIndex: number): string[] {
   return commands;
 }
 
-type CommandBlock = { lines: string[]; commands: string[]; };
-
-type BlockScan = { next: number; inFence: boolean; inHtmlComment: boolean; };
-
 function readBlockLine(block: CommandBlock, scan: BlockScan): BlockScan {
   const trimmed = block.lines[scan.next].trim();
   const following = { ...scan, next: scan.next + 1 };
@@ -288,11 +286,11 @@ function blockEndAfter(lines: string[], startIndex: number): number {
  *
  * @param lines the section's lines
  * @param startIndex the index the search starts after
- * @param ends the test that marks the end line
+ * @param isEnd the test that marks the end line
  */
-function lineEndAfter(lines: string[], startIndex: number, ends: (trimmed: string) => boolean): number {
+function lineEndAfter(lines: string[], startIndex: number, isEnd: LineEndTest): number {
   for (let i = startIndex + 1; i < lines.length; i++) {
-    if (ends(lines[i].trim())) return i;
+    if (isEnd(lines[i].trim())) return i;
   }
   return lines.length;
 }
@@ -340,7 +338,7 @@ function fenceEndAfter(lines: string[], startIndex: number): number {
  * @param options.firstLine the command's first line, trimmed
  * @param options.limit exclusive index past which no line may be consumed
  */
-function joinContinuations(options: { lines: string[]; startIndex: number; firstLine: string; limit: number; }): { command: string; consumed: number; } {
+function joinContinuations(options: ContinuationRequest): JoinedCommand {
   const { lines, startIndex, firstLine, limit } = options;
   let command = firstLine;
   let consumed = 0;
@@ -404,8 +402,6 @@ export function endsInsideQuote(text: string): boolean {
   return scan.quote !== null;
 }
 
-type ShellScan = { quote: string | null; atWordStart: boolean; next: number; };
-
 /**
  * Reads one character of a shell line. An unquoted `#` at the start of a word starts a comment, so nothing after it can open a
  * quote and the scan ends there.
@@ -422,7 +418,7 @@ function readShellChar(text: string, scan: ShellScan): ShellScan {
 }
 
 function readQuotedChar(char: string, scan: ShellScan): ShellScan {
-  if (scan.quote === '"' && char === "\\") return { ...scan, next: scan.next + 2 };
+  if (char === "\\" && scan.quote === '"') return { ...scan, next: scan.next + 2 };
   return { ...scan, quote: char === scan.quote ? null : scan.quote, next: scan.next + 1 };
 }
 

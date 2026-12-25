@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runExposureConformance } from "../../src/plugins/conformance/exposure.ts";
 import { loadActive } from "../../src/plugins/active.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
 import type { ProbeRequest } from "../../src/plugins/manifest.ts";
@@ -21,7 +21,7 @@ test("the local exposure passes the exposure contract suite as a loopback-only e
 });
 
 test("it answers no name, no hosts, no origins, no ports and no terminal address, and refuses to serve or unserve, saying why", async () => {
-  const exposure = create({}, fakePluginDeps());
+  const exposure = create({}, fakePluginDependencies());
   assert.equal(await exposure.machineName(), null);
   assert.deepEqual([exposure.hosts({ name: "x", port: 1 }), exposure.origins({ name: "x", port: 1 }), exposure.terminal({ name: "x", port: 1 }), exposure.ports(), exposure.served()], [[], [], null, null, []]);
   for (const result of [exposure.serve(9443, 4748), exposure.unserve(9443), exposure.serve(443, 8787, { path: "/webhook", funnel: true })]) {
@@ -50,9 +50,18 @@ test("a host that names no exposure, or switches it off, runs this plugin: an ex
  * @param host the host file's settings that resolve the exposure
  */
 async function assertRunsLocal(host: Parameters<typeof resolveProviders>[0]): Promise<void> {
-  const active = await loadActive(resolveProviders(host), defaultCatalog(), { deps: fakePluginDeps(), blocks: ["exposure"] });
+  const active = await loadActive(resolveProviders(host), defaultCatalog(), { deps: fakePluginDependencies(), blocks: ["exposure"] });
   assert.equal(active.exposure().ports(), null, JSON.stringify(host));
   assert.equal(await active.exposure().machineName(), null);
+}
+
+/**
+ * The detail of the terminal row localChecks gives for a terminal address, with the instance and the page answering.
+ * @param terminal the terminal address as the settings give it
+ */
+async function terminalDetail(terminal: unknown): Promise<string> {
+  const rows = await localChecks({ terminal }, probing([4747, 4748]).deps);
+  return rows[1].detail;
 }
 
 /**
@@ -61,7 +70,7 @@ async function assertRunsLocal(host: Parameters<typeof resolveProviders>[0]): Pr
  */
 function probing(answering: readonly number[]) {
   const asked: ProbeRequest[] = [];
-  return { asked, deps: fakePluginDeps({ probe: async (request) => { asked.push(request); return answering.includes(request.port) ? 200 : null; } }) };
+  return { asked, deps: fakePluginDependencies({ probe: async (request) => { asked.push(request); return answering.includes(request.port) ? 200 : null; } }) };
 }
 
 test("the instance and the page answer on 127.0.0.1, by the ports the block names or the defaults", async () => {
@@ -71,7 +80,8 @@ test("the instance and the page answer on 127.0.0.1, by the ports the block name
   assert.equal(rows[0].detail, "instance answers on 127.0.0.1:4747, ui answers on 127.0.0.1:4748");
   assert.deepEqual(defaults.asked.map(({ host, port, tls }) => [host, port, tls]), [["127.0.0.1", 4747, false], ["127.0.0.1", 4748, false]]);
   const named = probing([4800, 4801]);
-  assert.equal((await localChecks({ port: 4800, uiPort: 4801 }, named.deps))[0].ok, true);
+  const [namedPorts] = await localChecks({ port: 4800, uiPort: 4801 }, named.deps);
+  assert.equal(namedPorts.ok, true);
 });
 
 test("a port that does not answer is the failure, naming it and the service to start", async () => {
@@ -92,21 +102,22 @@ test("A11-500: a silent service is repaired by core's start of it, held as a res
   assert.deepEqual([instance.repair?.says, (instance.repair as Runnable).runs], ["run `atomaut start instance`", "restart"], "starting the instance restarts what live runs use");
   assert.deepEqual(await (ui.repair as Runnable).run(), { ok: true, line: "`atomaut start ui` ran" });
   assert.deepEqual(repairs.record.ran, [["start", "ui"]]);
-  assert.equal((await localChecks({}, probing([4747]).deps))[0].repair, undefined);
-  assert.equal((await localChecks({}, { ...probing([4747, 4748]).deps, repairs }))[0].repair, undefined, "a passing row carries none");
+  const [probed] = await localChecks({}, probing([4747]).deps);
+  assert.equal(probed.repair, undefined);
+  const [passing] = await localChecks({}, { ...probing([4747, 4748]).deps, repairs });
+  assert.equal(passing.repair, undefined, "a passing row carries none");
 });
 
 test("the terminal address is this machine's loopback, unset, or another machine's, and each is said", async () => {
-  const row = async (terminal: unknown) => (await localChecks({ terminal }, probing([4747, 4748]).deps))[1];
-  assert.equal((await row("http://127.0.0.1:7318/?ws={workspace}&pane={pane}")).detail, "the terminal address is on this machine's loopback, port 7318");
-  assert.equal((await row(undefined)).detail, "no terminal address is set, so the board links no run to a terminal");
-  assert.equal((await row("https://other.example/?ws={workspace}")).detail, "the terminal address is https://other.example/?ws={workspace}, served by another machine");
+  assert.equal(await terminalDetail("http://127.0.0.1:7318/?ws={workspace}&pane={pane}"), "the terminal address is on this machine's loopback, port 7318");
+  assert.equal(await terminalDetail(undefined), "no terminal address is set, so the board links no run to a terminal");
+  assert.equal(await terminalDetail("https://other.example/?ws={workspace}"), "the terminal address is https://other.example/?ws={workspace}, served by another machine");
 });
 
 test("the plugin never calls a program: not tailscale, not any other", async () => {
   const ran: string[] = [];
-  const deps = fakePluginDeps({ exec: (file) => { ran.push(file); throw new Error("the local plugin ran a program"); }, probe: async () => 200 });
-  create({}, deps);
-  await doctorChecks({}, deps);
+  const dependencies = fakePluginDependencies({ exec: (file) => { ran.push(file); throw new Error("the local plugin ran a program"); }, probe: async () => 200 });
+  create({}, dependencies);
+  await doctorChecks({}, dependencies);
   assert.deepEqual(ran, [], "no program was run");
 });

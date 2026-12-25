@@ -90,9 +90,10 @@ test("ON, the reading reads its facts", () => {
   assert.equal(on[0].status, "tripped");
 });
 
+const signals = (readings: Reading[]) => readings.map((r) => r.signal);
+
 test("orgHealthReadings adds nothing when approvedRequired is not passed or is off", () => {
   const base = { now: NOW, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const signals = (readings: Reading[]) => readings.map((r) => r.signal);
   const without = signals(orgHealthReadings(base));
   const off = signals(orgHealthReadings({ ...base, approvedRequired: { enabled: false, prs: [pr()] } }));
   assert.deepEqual(off, without);

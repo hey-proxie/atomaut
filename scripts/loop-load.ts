@@ -4,11 +4,12 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { signalGroup, stopGroup } from "../src/lib/stop-child.ts";
-import type { HealthView, RequestHealthView } from "../src/ticket-mode/health-route.ts";
+import type { RequestHealthView } from "../src/ticket-mode/health-route.ts";
 import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.ts";
 import { HOLD_MS } from "../src/ticket-mode/instance-health/health-figures.ts";
 import { BOARD_KEY, boardHoldIn, CHECKOUT, GH_SECONDS, HERDR_SECONDS, SWEEP_MS, throwaway } from "./loop-load-stand-ins.ts";
-export { HOLD_LOG, type GhHold } from "./loop-load-stand-ins.ts";
+import type { AnsweredRead, Condition, Health, PortPair, PortPicker, ReadAnswer, ReadTimes, Result, RoundLimits, RoundsRead, RouteTimes, SignalHandler, SpawnedInstance, Starter, StartFailureFacts, StartOptions, StartWait, Stopper, StopperInput, Throwaway, Unfollow } from "./loop-load.types.ts";
+export { HOLD_LOG } from "./loop-load-stand-ins.ts";
 
 const ROUNDS = 20;
 const ROUND_GAP_MS = 250;
@@ -68,27 +69,8 @@ const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(
 
 const round = (ms: number): number => Math.round(ms);
 
-type RouteTimes = Readonly<{ route: string; p50Ms: number; p99Ms: number; maxMs: number; statuses: readonly number[] }>;
-/** What the instance's `/api/health` answers: the request thread's view, or the one thread's of an instance from before it. */
-export type Health = RequestHealthView | HealthView;
-type Result = Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number; ghCalls: number; pass: boolean }>;
-
 /**
- * A throwaway instance of this checkout, answering on `port` to `key`: its environment (whose `ATOMAUT_HOST` names its host file), the stand-in `gh`'s log, the log of the calls
- * that have returned (a gated `gh` only; empty file or none while every call is held), how to open the gate (a no-op for a `gh` that sleeps) and how to stop it.
- */
-export type Throwaway = Readonly<{ port: number; key: string; dir: string; env: NodeJS.ProcessEnv; ghLog: string; herdrLog: string; ghDoneLog: string; releaseGh: () => void;
-  /** Begins the held call of the board thread (`holdsBoardThread` only): it ends when `releaseGh()` opens the gate, or after a few seconds. */
-  holdBoardThread: () => void;
-  /**
-   * Stops the instance and resolves once it, and every process of its process group, has EXITED, so nothing it writes lands after the caller's cleanup (a test's private TMPDIR check): SIGTERM,
-   * SIGKILL after STOP_GRACE_MS, then SIGKILL to what is left of the group (A11-449), which is said on stderr when it is still there. A plugin's checks run in groups of their own
-   * (`check-child.ts`), which the instance kills as it exits.
-   */
-  stop: () => Promise<void> }>;
-
-/**
- * Starts this checkout's `ticket:serve` from a throwaway host in `dir`, and resolves once it answers. Throws when it exits first (by code or by signal) or does not answer within 60 s, saying which, with the last of its stdout and stderr. `gated` makes every `gh` call
+ * Starts this checkout's `ticket:serve` from a throwaway host in `directory`, and resolves once it answers. Throws when it exits first (by code or by signal) or does not answer within 60 s, saying which, with the last of its stdout and stderr. `gated` makes every `gh` call
  * wait until `releaseGh()`, so the sweeps' calls stay held for as long as the caller likes and no clock is involved; stopping the instance opens the gate too. `holdsBoardThread` loads the preload
  * that can hold the board thread with a synchronous call on demand (`holdBoardThread()`, `loop-load-hold.ts`): the board thread makes no such call of its own any more, so a test of what the request thread does while it is held makes it.
  */
@@ -97,27 +79,24 @@ const STOP_GRACE_MS = 10_000;
 /** The signals that end a caller by default, and that reached the instance too while it shared the caller's group and terminal. */
 const CALLER_ENDING_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
 
-/** How many rounds `readRounds` makes, and for how long it starts them: ROUNDS and READS_FOR_MS unless a test asks for fewer. */
-export type RoundLimits = Readonly<{ rounds: number; forMs: number }>;
-
 /**
  * How many synchronous spawns the request thread made after it listened: 0 for an instance with one thread, which counts none. PURE.
  * @param health the instance's health answer, or null when it gave none
  */
 const syncCallsOf = (health: Health | null): number => (health !== null && "requestThreadSyncCalls" in health ? health.requestThreadSyncCalls : 0);
 
-async function measureAndPrint(dir: string): Promise<void> {
-  const result = await measure(dir);
+async function measureAndPrint(directory: string): Promise<void> {
+  const result = await measure(directory);
   process.stdout.write(process.argv.includes("--json") ? `${JSON.stringify(result, null, 2)}\n` : report(result));
   process.exitCode = result.pass ? 0 : 1;
 }
 
 /**
  * Starts the throwaway instance, waits for a sweep's first `gh` call, and reads every route while the sweeps run.
- * @param dir the throwaway folder
+ * @param directory the throwaway folder
  */
-async function measure(dir: string): Promise<Result> {
-  const { port, ghLog, stop } = await startThrowawayInstance(dir);
+async function measure(directory: string): Promise<Result> {
+  const { port, ghLog, stop } = await startThrowawayInstance(directory);
   try {
     return await readUnderSweeps(port, ghLog);
   } finally {
@@ -129,7 +108,7 @@ async function readUnderSweeps(port: number, ghLog: string): Promise<Result> {
   await waitFor("a sweep's first gh call", () => existsSync(ghLog));
   const { routes, health, rounds } = await readRounds(port);
   const ghCalls = readFileSync(ghLog, "utf8").split("\n").filter(Boolean).length;
-  return { routes, health, rounds, ghCalls, pass: passes(routes, health, rounds) };
+  return { routes, health, rounds, ghCalls, pass: isPassing(routes, health, rounds) };
 }
 
 /**
@@ -139,7 +118,7 @@ async function readUnderSweeps(port: number, ghLog: string): Promise<Result> {
  * @param health the instance's last health answer, or null
  * @param rounds how many rounds were made
  */
-export function passes(routes: readonly RouteTimes[], health: Health | null, rounds: number): boolean {
+export function isPassing(routes: readonly RouteTimes[], health: Health | null, rounds: number): boolean {
   const bounded = routes.filter((route) => !BOARD_THREAD_ROUTES.includes(route.route));
   return rounds === ROUNDS && bounded.every((route) => route.p99Ms < READ_LIMIT_MS) && syncCallsOf(health) === 0 && syncHoldsOf(health) === 0;
 }
@@ -161,7 +140,7 @@ export function syncHoldsOf(health: Health | null): number | null {
  * @param options.rounds the most rounds to make
  * @param options.forMs no round starts after this many ms
  */
-export async function readRounds(port: number, { rounds, forMs }: RoundLimits = { rounds: ROUNDS, forMs: READS_FOR_MS }): Promise<Readonly<{ routes: readonly RouteTimes[]; health: Health | null; rounds: number }>> {
+export async function readRounds(port: number, { rounds = ROUNDS, forMs = READS_FOR_MS }: Partial<RoundLimits> = {}): Promise<RoundsRead> {
   const times: ReadTimes = new Map(ROUTES.map((route) => [route, { ms: [], statuses: [] }]));
   let health: Health | null = null;
   const until = Date.now() + forMs;
@@ -181,7 +160,6 @@ function routeTimesOf(times: ReadTimes): RouteTimes[] {
   });
 }
 
-type ReadTimes = Map<string, { ms: number[]; statuses: number[] }>;
 type TimedRead = Awaited<ReturnType<typeof timedRead>>;
 
 /** Reads every route at once into `times`, and answers the health `port` gave, or `lastHealth` when this round got none. */
@@ -206,7 +184,7 @@ function recordRead(times: ReadTimes, route: string, read: TimedRead): void {
  * @param percent the percentile, from 0 to 100
  */
 export function percentile(values: readonly number[], percent: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted.length === 0 ? 0 : sorted[Math.min(sorted.length - 1, Math.ceil((percent / 100) * sorted.length) - 1)];
 }
 
@@ -215,50 +193,48 @@ export function percentile(values: readonly number[], percent: number): number {
  * @param port the instance's port
  * @param path the route to read, after the host and port
  */
-export async function timedRead(port: number, path: string): Promise<Readonly<{ ms: number; status: number; body: string; error?: string }>> {
+export async function timedRead(port: number, path: string): Promise<ReadAnswer> {
   const started = performance.now();
   try {
     return await answeredRead(`http://127.0.0.1:${port}${path}`, started);
-  } catch (err) {
-    return { ms: performance.now() - started, status: 0, body: "", error: describeReadError(err) };
+  } catch (error) {
+    return { ms: performance.now() - started, status: 0, body: "", error: describeReadError(error) };
   }
 }
 
-/** What a failed read was, for `err`: the error's name, and its `code` where fetch nests it in `cause` (`ECONNREFUSED`, or `TimeoutError` for the read's limit). PURE. */
-export function describeReadError(err: unknown): string {
-  const name = err instanceof Error ? err.name : "Error";
-  const cause: unknown = err instanceof Error ? err.cause : undefined;
+/** What a failed read was, for `error`: the error's name, and its `code` where fetch nests it in `cause` (`ECONNREFUSED`, or `TimeoutError` for the read's limit). PURE. */
+export function describeReadError(error: unknown): string {
+  const name = Error.isError(error) ? error.name : "Error";
+  const cause: unknown = Error.isError(error) ? error.cause : undefined;
   const code = typeof cause === "object" && cause !== null && "code" in cause ? String(cause.code) : "";
   return code === "" ? name : `${name} ${code}`;
 }
 
-async function answeredRead(url: string, started: number): Promise<Readonly<{ ms: number; status: number; body: string }>> {
+async function answeredRead(url: string, started: number): Promise<AnsweredRead> {
   const response = await fetch(url, { headers: { "x-ticket-token": BOARD_KEY }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
   const body = await response.text();
   return { ms: performance.now() - started, status: response.status, body };
 }
 
-export async function waitFor(what: string, holds: () => boolean | Promise<boolean>): Promise<void> {
+export async function waitFor(what: string, isMet: Condition): Promise<void> {
   const until = Date.now() + START_WAIT_MS;
   while (Date.now() < until) {
-    if (await holds()) return;
+    if (await isMet()) return;
     await sleep(100);
   }
   throw new Error(`${what} did not happen within ${START_WAIT_MS / 1000} s`);
 }
 
-type StartOptions = Readonly<{ gated?: boolean; holdsBoardThread?: boolean }>;
-
 /**
  * Starts the instance, on other ports when one it was given was taken between `freePort` letting it go and the instance listening on it. It leads a
  * group of its own, so `stop` waits for everything it starts, not for `bin.ts` alone.
- * @param dir the throwaway folder
+ * @param directory the throwaway folder
  * @param options the start's options
  * @param options.gated whether every `gh` call waits until `releaseGh()`
  * @param options.holdsBoardThread whether the instance loads the preload that holds the board thread
  */
-export function startThrowawayInstance(dir: string, options: StartOptions = {}): Promise<Throwaway> {
-  return onOtherPortsWhenTaken(async () => startOnPorts(dir, await freePorts(), options));
+export function startThrowawayInstance(directory: string, options: StartOptions = {}): Promise<Throwaway> {
+  return onOtherPortsWhenTaken(async () => startOnPorts(directory, await freePorts(), options));
 }
 
 /**
@@ -266,26 +242,26 @@ export function startThrowawayInstance(dir: string, options: StartOptions = {}):
  * @param start starts an instance on ports it picks itself
  * @param tries how many starts are left, this one with them
  */
-export async function onOtherPortsWhenTaken<Started>(start: () => Promise<Started>, tries: number = START_TRIES): Promise<Started> {
+export async function onOtherPortsWhenTaken<Started>(start: Starter<Started>, tries: number = START_TRIES): Promise<Started> {
   try {
     return await start();
-  } catch (cause) {
-    if (tries <= 1 || !String(cause).includes("EADDRINUSE")) throw cause;
+  } catch (error) {
+    if (tries <= 1 || !String(error).includes("EADDRINUSE")) throw error;
     return onOtherPortsWhenTaken(start, tries - 1);
   }
 }
 
-async function startOnPorts(dir: string, { port, uiPort }: { port: number; uiPort: number }, { gated = false, holdsBoardThread = false }: StartOptions): Promise<Throwaway> {
-  const gate = join(dir, "gh.gate");
-  const ghDoneLog = join(dir, "gh.done.log");
+async function startOnPorts(directory: string, { port, uiPort }: PortPair, { gated = false, holdsBoardThread = false }: StartOptions): Promise<Throwaway> {
+  const gate = join(directory, "gh.gate");
+  const ghDoneLog = join(directory, "gh.done.log");
   forgetLastStart([gate, ghDoneLog]);
-  const { env, ghLog, herdrLog } = throwaway({ dir, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(dir) : null });
+  const { env, ghLog, herdrLog } = throwaway({ dir: directory, port, uiPort, hold: gated ? { kind: "gate", gate, doneLog: ghDoneLog } : { kind: "sleep" }, boardHold: holdsBoardThread ? boardHoldIn(directory) : null });
   const releaseGh = () => { if (gated || holdsBoardThread) writeFileSync(gate, ""); };
-  const holdBoardThread = () => { writeFileSync(join(dir, "board-thread.start"), ""); };
+  const holdBoardThread = () => { writeFileSync(join(directory, "board-thread.start"), ""); };
   const { instance, output, unfollow } = spawnInstance(env);
   const stop = stopperOf({ instance, releaseGh, unfollow });
   await awaitAnswerOrExit({ port, uiPort, instance, output, stop });
-  return { port, key: BOARD_KEY, dir, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
+  return { port, key: BOARD_KEY, dir: directory, env, ghLog, herdrLog, ghDoneLog, releaseGh, holdBoardThread, stop };
 }
 
 /**
@@ -296,14 +272,14 @@ function forgetLastStart(files: readonly string[]): void {
   for (const file of files) rmSync(file, { force: true });
 }
 
-async function freePorts(): Promise<{ port: number; uiPort: number }> {
+async function freePorts(): Promise<PortPair> {
   const port = await freePort();
   const uiPort = await portApartFrom(port);
   return { port, uiPort };
 }
 
-function spawnInstance(env: NodeJS.ProcessEnv): { instance: ChildProcess; output: OutputTail; unfollow: () => void } {
-  const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env, stdio: ["ignore", "pipe", "pipe"], detached: true });
+function spawnInstance(environment: NodeJS.ProcessEnv): SpawnedInstance {
+  const instance: ChildProcess = spawn(process.execPath, [join(CHECKOUT, "src", "bin.ts"), "ticket:serve"], { env: environment, stdio: ["ignore", "pipe", "pipe"], detached: true });
   const unfollow = followCaller(instance);
   const output = new OutputTail();
   instance.stdout?.on("data", (chunk: Buffer) => { output.append("stdout", chunk.toString()); });
@@ -311,15 +287,13 @@ function spawnInstance(env: NodeJS.ProcessEnv): { instance: ChildProcess; output
   return { instance, output, unfollow };
 }
 
-function stopperOf({ instance, releaseGh, unfollow }: { instance: ChildProcess; releaseGh: () => void; unfollow: () => void }): () => Promise<void> {
+function stopperOf({ instance, releaseGh, unfollow }: StopperInput): Stopper {
   return async (): Promise<void> => {
     releaseGh();
     unfollow();
     if (!(await stopGroup(instance, STOP_GRACE_MS))) process.stderr.write(`loop-load: a process of the instance's group ${instance.pid} is still there after it was killed\n`);
   };
 }
-
-export type StartWait = Readonly<{ port: number; uiPort: number; instance: ChildProcess; output: OutputTail; stop: () => Promise<void> }>;
 
 /** Waits for the instance of `start` to answer on its `port`, or to end first by code or by signal; on either failure calls its `stop` and throws what `startFailure` says, with the `output` it kept. */
 export async function awaitAnswerOrExit(start: StartWait): Promise<void> {
@@ -331,16 +305,42 @@ export async function awaitAnswerOrExit(start: StartWait): Promise<void> {
 
 /** What went wrong with the start of `port`'s `instance`, said with its `uiPort` and `output`: null when it answered and still runs. */
 async function startFailureOf({ port, uiPort, instance, output }: Omit<StartWait, "stop">): Promise<string | null> {
-  let lastRead = "no read was made";
-  const answeredOrEnded = async (): Promise<boolean> => {
+  const reads: string[] = [];
+  const hasTimedOut = await isWaitOver(port, instance, reads);
+  const exit = exitOf(instance);
+  if (exit === null && !hasTimedOut) return null;
+  return startFailure({ waitedMs: START_WAIT_MS, lastRead: reads.at(-1) ?? "no read was made", exit, port, uiPort, output: output.text() });
+}
+
+/**
+ * Waits for the instance at `port` to answer or end, and says whether the wait ran out.
+ * @param port the instance's own port
+ * @param instance the instance's child process
+ * @param reads the report of each read of `/api/queue`, which this adds to
+ * @returns true when the wait ran out before it answered or ended
+ */
+async function isWaitOver(port: number, instance: ChildProcess, reads: string[]): Promise<boolean> {
+  try {
+    await waitFor("the instance answering", answeredOrEnded(port, instance, reads));
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+/**
+ * The condition that the instance at `port` answers `/api/queue` with 200 or ends, reporting each read into `reads`.
+ * @param port the instance's own port
+ * @param instance the instance's child process
+ * @param reads the report of each read, which this adds to
+ * @returns the condition, which is checked again until it holds
+ */
+function answeredOrEnded(port: number, instance: ChildProcess, reads: string[]): Condition {
+  return async () => {
     const read = await timedRead(port, "/api/queue");
-    lastRead = read.status === 0 ? (read.error ?? "no answer") : String(read.status);
+    reads.push(read.status === 0 ? (read.error ?? "no answer") : String(read.status));
     return read.status === 200 || exitOf(instance) !== null;
   };
-  const timedOut = await waitFor("the instance answering", answeredOrEnded).then(() => false, () => true);
-  const exit = exitOf(instance);
-  if (exit === null && !timedOut) return null;
-  return startFailure({ waitedMs: START_WAIT_MS, lastRead, exit, port, uiPort, output: output.text() });
 }
 
 /** How the `child` ended, by code or by signal: null while it runs. PURE. */
@@ -348,8 +348,6 @@ export function exitOf(child: Pick<ChildProcess, "exitCode" | "signalCode">): st
   if (child.exitCode !== null) return `exited ${child.exitCode}`;
   return child.signalCode === null ? null : `was killed by ${child.signalCode}`;
 }
-
-export type StartFailureFacts = Readonly<{ waitedMs: number; lastRead: string; exit: string | null; port: number; uiPort: number; output: string }>;
 
 /** The message of an instance that did not start: when it ended, `exit` and its `output`; else what its `lastRead` of `/api/queue` saw after `waitedMs`, its `port` and `uiPort`, and its `output`. PURE. */
 export function startFailure({ waitedMs, lastRead, exit, port, uiPort, output }: StartFailureFacts): string {
@@ -362,7 +360,7 @@ export class OutputTail {
   private kept = "";
 
   append(stream: "stdout" | "stderr", chunk: string): void {
-    this.kept = (this.kept + chunk.replace(/^(?=.)/gm, `[${stream}] `)).slice(-OUTPUT_TAIL_BYTES);
+    this.kept = (this.kept + chunk.replaceAll(/^(?=.)/gm, () => `[${stream}] `)).slice(-OUTPUT_TAIL_BYTES);
   }
 
   text(): string {
@@ -371,7 +369,7 @@ export class OutputTail {
 }
 
 /** A port from `pick` that is not `taken`: a port just let go may be given out again, and the instance refuses a host file whose two ports are one. */
-export async function portApartFrom(taken: number, pick: () => Promise<number> = freePort): Promise<number> {
+export async function portApartFrom(taken: number, pick: PortPicker = freePort): Promise<number> {
   const port = await pick();
   return port === taken ? portApartFrom(taken, pick) : port;
 }
@@ -393,13 +391,13 @@ function freePort(): Promise<number> {
  * A signal nothing else handles is sent to the caller again, so the caller ends as it would have without this handler.
  * @param instance the instance's child process
  */
-function followCaller(instance: ChildProcess): () => void {
+function followCaller(instance: ChildProcess): Unfollow {
   const pgid = instance.pid;
   if (pgid === undefined) return () => undefined;
   return followGroupOf(pgid);
 }
 
-function followGroupOf(pgid: number): () => void {
+function followGroupOf(pgid: number): Unfollow {
   const onExit = (): void => { signalGroup(pgid, "SIGTERM"); };
   const handlers = CALLER_ENDING_SIGNALS.map((signal) => [signal, groupEnderOf(pgid, signal, () => unfollow())] as const);
   const unfollow = (): void => {
@@ -411,7 +409,7 @@ function followGroupOf(pgid: number): () => void {
   return unfollow;
 }
 
-function groupEnderOf(pgid: number, signal: NodeJS.Signals, unfollow: () => void): () => void {
+function groupEnderOf(pgid: number, signal: NodeJS.Signals, unfollow: Unfollow): SignalHandler {
   return (): void => {
     unfollow();
     signalGroup(pgid, signal);
@@ -429,25 +427,42 @@ function groupEnderOf(pgid: number, signal: NodeJS.Signals, unfollow: () => void
  * @param result.pass whether the run passed
  */
 export function report({ routes, health, rounds, ghCalls, pass }: Result): string {
-  const lines = [`${rounds} of ${ROUNDS} rounds of every read in ${READS_FOR_MS / 1000} s, with a ${GH_SECONDS} s gh, a ${HERDR_SECONDS * 1000} ms herdr and the sweeps every ${SWEEP_MS} ms (${ghCalls} gh calls):`, "",
-    "route                     p50 ms   p99 ms   max ms   status"];
-  lines.push(...routeLines(routes));
-  lines.push("", ...loopLines(health));
-  lines.push("", "the five sites that held the board loop the longest:");
-  for (const site of health?.blocking.slice(0, 5) ?? []) lines.push(`  ${site.site} (${site.program}): ${site.count} calls, ${site.totalMs} ms in all, the longest ${site.maxMs} ms`);
-  lines.push("", pass ? `PASS: every read the request thread answers has a p99 under ${READ_LIMIT_MS} ms, it spawned nothing synchronously, and the board thread held its loop ${HOLD_MS} ms or more 0 times`
-    : `FAIL: a read's p99 is ${READ_LIMIT_MS} ms or more, the request thread spawned synchronously, the board thread held its loop (syncHolds.lastHour is not 0), or the rounds did not all fit in ${READS_FOR_MS / 1000} s`);
+  const sites = (health?.blocking.slice(0, 5) ?? []).map((site) => `  ${site.site} (${site.program}): ${site.count} calls, ${site.totalMs} ms in all, the longest ${site.maxMs} ms`);
+  const lines = [
+    `${rounds} of ${ROUNDS} rounds of every read in ${READS_FOR_MS / 1000} s, with a ${GH_SECONDS} s gh, a ${HERDR_SECONDS * 1000} ms herdr and the sweeps every ${SWEEP_MS} ms (${ghCalls} gh calls):`, "",
+    "route                     p50 ms   p99 ms   max ms   status",
+    ...routeLines(routes),
+    "", ...loopLines(health),
+    "", "the five sites that held the board loop the longest:", ...sites,
+    "", verdictLine({ pass }),
+  ];
   return `${lines.join("\n")}\n`;
+}
+
+/**
+ * The last line of a report: whether the run passed, and what it measured.
+ * @param result the run's result, whose `pass` says whether it passed
+ */
+function verdictLine(result: Pick<Result, "pass">): string {
+  return result.pass ? `PASS: every read the request thread answers has a p99 under ${READ_LIMIT_MS} ms, it spawned nothing synchronously, and the board thread held its loop ${HOLD_MS} ms or more 0 times`
+      : `FAIL: a read's p99 is ${READ_LIMIT_MS} ms or more, the request thread spawned synchronously, the board thread held its loop (syncHolds.lastHour is not 0), or the rounds did not all fit in ${READS_FOR_MS / 1000} s`;
 }
 
 function routeLines(routes: readonly RouteTimes[]): string[] {
   const lines: string[] = [];
   for (const { route, p50Ms, p99Ms, maxMs, statuses } of routes) {
-    const mark = BOARD_THREAD_ROUTES.includes(route) ? "   board thread, not bounded" : p99Ms >= READ_LIMIT_MS ? "   OVER" : "";
+    const mark = BOARD_THREAD_ROUTES.includes(route) ? "   board thread, not bounded" : (p99Ms >= READ_LIMIT_MS ? "   OVER" : "");
     lines.push(`${route.padEnd(25)} ${String(p50Ms).padStart(6)}   ${String(p99Ms).padStart(6)}   ${String(maxMs).padStart(6)}   ${statuses.join(",")}${mark}`);
   }
   return lines;
 }
+
+/**
+ * One line of a loop's reading: its p50, p99 and max, and the window it was read over. PURE.
+ * @param name what the loop is called in the line
+ * @param loop the loop's reading
+ */
+const loopLine = (name: string, loop: LoopReading): string => `${name}: p50 ${loop.p50Ms} ms, p99 ${loop.p99Ms} ms, max ${loop.maxMs} ms over ${Math.round(loop.windowMs / 1000)} s`;
 
 /**
  * The loop lines of a health answer: the request thread's and the board thread's, or the one thread's. PURE.
@@ -455,22 +470,21 @@ function routeLines(routes: readonly RouteTimes[]): string[] {
  */
 function loopLines(health: Health | null): string[] {
   if (health === null) return ["the instance answered no /api/health"];
-  const line = (name: string, loop: LoopReading) => `${name}: p50 ${loop.p50Ms} ms, p99 ${loop.p99Ms} ms, max ${loop.maxMs} ms over ${Math.round(loop.windowMs / 1000)} s`;
-  if (!("requests" in health.loop)) return [line("the instance's loop", health.loop.board)];
+  if (!("requests" in health.loop)) return [loopLine("the instance's loop", health.loop.board)];
   const split = health as RequestHealthView;
-  return [line("the request thread's loop", split.loop.requests), line("the board thread's loop", split.loop.board),
+  return [loopLine("the request thread's loop", split.loop.requests), loopLine("the board thread's loop", split.loop.board),
     `the board snapshot was ${split.boardSnapshotAgeMs} ms old; the request thread made ${split.requestThreadSyncCalls} synchronous spawns after it listened`,
     `the board thread held its loop ${syncHoldsOf(health) ?? "an unread number of"} times for ${HOLD_MS} ms or more (syncHolds.lastHour)`];
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const dir = mkdtempSync(join(tmpdir(), "agent-org-loop-load-"));
+  const directory = mkdtempSync(join(tmpdir(), "agent-org-loop-load-"));
   try {
-    await measureAndPrint(dir);
-  } catch (err) {
-    process.stderr.write(`loop-load: ${err instanceof Error ? err.message : String(err)}\n`);
+    await measureAndPrint(directory);
+  } catch (error) {
+    process.stderr.write(`loop-load: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 2;
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }

@@ -251,12 +251,12 @@ test("the readings carry the signal only when the fact is given, and the order n
 
 test("the tick reads the record itself when the caller gives none: a standing refusal is offered, a record that cannot be read is said on stderr", () => {
   const said: string[] = [];
-  const offered = orgHealthTick(QUIET as never, { log: (line) => said.push(line), readAutoOff: () => refusing(16) as never });
+  const offered = orgHealthTick(QUIET as never, { log: (line) => { said.push(line); }, readAutoOff: () => refusing(16) as never });
   assert.deepEqual(offered.map((o) => o.subject), [SIGNAL]);
   assert.deepEqual(said, [], "a tripped signal's report is its order, and a line written every tick would be offered as a fault of its own");
 
   const unread: string[] = [];
-  const none = orgHealthTick(QUIET as never, { log: (line) => unread.push(line), readAutoOff: () => ({ unreadable: "the mirror is gone" }) });
+  const none = orgHealthTick(QUIET as never, { log: (line) => { unread.push(line); }, readAutoOff: () => ({ unreadable: "the mirror is gone" }) });
   assert.deepEqual(none, []);
   assert.match(unread.join(""), /org-health: fleet-auto-off-refusing UNKNOWN -- the mirror is gone; it is not read as clear\./);
 });

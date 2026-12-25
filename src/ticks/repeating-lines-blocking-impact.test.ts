@@ -3,7 +3,8 @@
 /** The below-threshold readout is not a fault, so the shipped allowlist covers it; the episode form (`(episode open)`, at BLOCKING_MIN_ROWS rows for BLOCKING_MIN_MINUTES, recorded in the failure ledger) is an incident and is not allowed. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdingLines, type Episode, type Holding } from "../blocking-impact.ts";
+import { holdingLines } from "../blocking-impact.ts";
+import type { Episode, Holding } from "../index.types.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
 
 const TICKS = 40;

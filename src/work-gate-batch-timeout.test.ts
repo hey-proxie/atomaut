@@ -16,16 +16,18 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { BATCH_OUTER_GRACE_MS, GH_READ_TIMEOUT_MS, readWithFirstWaveTogether, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
+import type { GitRunner } from "./update-primary.types.ts";
+import type { RefusedCall, StubBody } from "./work-gate-batch-timeout.types.ts";
 
 const CALL_MS = 500;
 const STALL_SECONDS = 30;
 
-function assertHungWorkerIsKilled(dir: string) {
-  const hang = join(dir, "hang.cjs");
+function assertHungWorkerIsKilled(directory: string) {
+  const hang = join(directory, "hang.cjs");
   writeFileSync(hang, `setTimeout(() => {}, ${STALL_SECONDS * 1000});\n`);
-  withStub("echo fine", (env) => {
+  withStub("echo fine", (environment) => {
     const began = Date.now();
-    assert.throws(() => runBatch([{ args: ["x"], repo: undefined }], { ...env, NODE_OPTIONS: `--require=${hang}` }, CALL_MS), { code: "ETIMEDOUT" });
+    assert.throws(() => runBatch([{ args: ["x"], repo: undefined }], { ...environment, NODE_OPTIONS: `--require=${hang}` }, CALL_MS), { code: "ETIMEDOUT" });
     const waited = Date.now() - began;
     assert.ok(waited < CALL_MS + BATCH_OUTER_GRACE_MS + 3000, `waited ${waited} ms`);
   });
@@ -36,26 +38,26 @@ function assertHungWorkerIsKilled(dir: string) {
  * @param script the shell lines the stub `gh` runs
  * @param body the code that runs while the stub is on PATH, given the environment that puts it there
  */
-function withStub<T>(script: string, body: (env: NodeJS.ProcessEnv) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "batch-timeout-"));
+function withStub<T>(script: string, body: StubBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "batch-timeout-"));
   try {
-    writeStubGh(dir, script);
-    return body({ ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "" });
+    writeStubGh(directory, script);
+    return body({ ...process.env, PATH: `${directory}:${process.env.PATH}`, GH_REPO: "" });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeStubGh(dir: string, script: string) {
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\n${script}\n`);
-  chmodSync(join(dir, "gh"), 0o755);
+function writeStubGh(directory: string, script: string) {
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\n${script}\n`);
+  chmodSync(join(directory, "gh"), 0o755);
 }
 const STALLS_FIRST = `if [ "$1" = stall ]; then exec sleep ${STALL_SECONDS}; fi\necho "$1"`;
 
 test("CONTROL: a batch whose first call never answers ends at about the bound, and the second call's answer is intact", () => {
-  withStub(STALLS_FIRST, (env) => {
+  withStub(STALLS_FIRST, (environment) => {
     const began = Date.now();
-    const answers = runBatch([{ args: ["stall"], repo: undefined }, { args: ["fine"], repo: undefined }], env, CALL_MS);
+    const answers = runBatch([{ args: ["stall"], repo: undefined }, { args: ["fine"], repo: undefined }], environment, CALL_MS);
     const waited = Date.now() - began;
     assert.ok(waited < STALL_SECONDS * 1000 / 3, `waited ${waited} ms for a call bounded at ${CALL_MS} ms, stalling ${STALL_SECONDS} s`);
     assert.deepEqual(answers[1], { stdout: "fine\n" });
@@ -63,8 +65,8 @@ test("CONTROL: a batch whose first call never answers ends at about the bound, a
 });
 
 test("a cut call answers as a refused one: failed, no exit status, ETIMEDOUT as `ghWithin` throws it", () => {
-  withStub(`if [ "$1" = stall ]; then echo "slow" >&2; exec sleep ${STALL_SECONDS}; fi`, (env) => {
-    const [cut] = runBatch([{ args: ["stall"], repo: undefined }, { args: ["fine"], repo: undefined }], env, CALL_MS);
+  withStub(`if [ "$1" = stall ]; then echo "slow" >&2; exec sleep ${STALL_SECONDS}; fi`, (environment) => {
+    const [cut] = runBatch([{ args: ["stall"], repo: undefined }, { args: ["fine"], repo: undefined }], environment, CALL_MS);
     assert.ok("failed" in cut);
     assert.equal(cut.status, null);
     assert.equal(cut.code, "ETIMEDOUT");
@@ -72,17 +74,22 @@ test("a cut call answers as a refused one: failed, no exit status, ETIMEDOUT as 
   });
 });
 
+/**
+ * Runs each word as a call, and says what each answered, or how it was refused.
+ * @param run the runner the calls are made through
+ */
+const readWords = (run: GitRunner) => {
+  const outcome = [];
+  for (const word of ["stall", "fine"]) {
+    try { outcome.push(run([word])); } catch (error) { outcome.push(`refused:${(error as RefusedCall).code}`); }
+  }
+  return outcome;
+};
+
 test("through readWithFirstWaveTogether the cut call is a thrown refusal and its neighbour still reads", () => {
-  withStub(STALLS_FIRST, (env) => {
-    const read = (run: (args: string[]) => string) => {
-      const outcome = [];
-      for (const word of ["stall", "fine"]) {
-        try { outcome.push(run([word])); } catch (error) { outcome.push(`refused:${(error as { code?: string }).code}`); }
-      }
-      return outcome;
-    };
-    const seen = readWithFirstWaveTogether(read, { run: () => assert.fail("a call the batch answered must not run on its own"),
-      batch: (calls) => runBatch(calls, env, CALL_MS), log: () => undefined });
+  withStub(STALLS_FIRST, (environment) => {
+    const seen = readWithFirstWaveTogether(readWords, { run: () => assert.fail("a call the batch answered must not run on its own"),
+      batch: (calls) => runBatch(calls, environment, CALL_MS), log: () => undefined });
     assert.deepEqual(seen, ["refused:ETIMEDOUT", "fine\n"]);
   });
 });
@@ -93,11 +100,11 @@ test("the batch's default bound is the one a single `gh` gets, and the worker's 
 });
 
 test("a worker that does not finish is killed at the outer bound, and `runBatch` throws rather than waiting on it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "batch-hang-"));
+  const directory = mkdtempSync(join(tmpdir(), "batch-hang-"));
   try {
-    assertHungWorkerIsKilled(dir);
+    assertHungWorkerIsKilled(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 

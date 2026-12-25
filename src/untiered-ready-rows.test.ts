@@ -25,23 +25,25 @@ const BARE = Object.freeze({
   labels: ["ready", "lane:any"].map((name) => ({ name })), comments: [{ body: "claimed" }],
 });
 const withLabel = (name: string, row: any = BARE) => ({ ...row, labels: [...row.labels, { name }] });
-const withBody = (extra: string, row: any = BARE) => ({ ...row, body: `${row.body}\n${extra}\n` });
-const withComment = (body: string, row: any = BARE) => ({ ...row, comments: [...row.comments, { body }] });
+const withBody = (extra: string) => ({ ...BARE, body: `${BARE.body}\n${extra}\n` });
+const withComment = (body: string) => ({ ...BARE, comments: [...BARE.comments, { body }] });
 
 /**
  * A tracker reader over `rows`; `rows` that is an Error is a refused read.
  * @param rows the rows it lists, or an Error that its listing throws
  * @param key the name the tracker's rows are listed under, empty for the project's own tracker
- * @param repo the repository the rows are read from
+ * @param repository the repository the rows are read from
  */
-const tracker = (rows: any, key = "", repo = "a11ign/a11ign") => ({
-  key, repo,
+const tracker = (rows: any, key = "", repository = "a11ign/a11ign") => ({
+  key, repo: repository,
   listRows: () => {
-    if (rows instanceof Error) throw rows;
+    if (Error.isError(rows)) throw rows;
     return rows;
   },
 });
 const reading = (rows: any[]) => untieredReadyRows({ trackers: [tracker(rows)] });
+const numbersRead = (...rows: any[]) => numbersOf(reading(rows));
+const readingOfCount = (count: number) => reading(Array.from({ length: count }, (_, i) => ({ ...BARE, number: i + 1 })));
 const numbersOf = (ready: any) => (ready.status === "read" ? ready.rows.map((r: any) => r.number) : ready);
 const apartOf = (ready: any) => (ready.status === "read" ? ready.apart.map((r: any) => r.number) : ready);
 
@@ -56,30 +58,30 @@ test("positive control: a ready row with neither the label nor the line is count
 });
 
 test("negative control: the same row with `tier:haiku` is not counted", () => {
-  assert.deepEqual(numbersOf(reading([withLabel("tier:haiku")])), []);
+  assert.deepEqual(numbersRead(withLabel("tier:haiku")), []);
 });
 
 test("negative control: the same row with a `Tier: sonnet -- <reason>` line in its body, or in a comment, is not counted", () => {
   const line = "Tier: sonnet -- touches the claim path, which Haiku is refused";
-  assert.deepEqual(numbersOf(reading([withBody(line)])), [], "in the body");
-  assert.deepEqual(numbersOf(reading([withComment(line)])), [], "in a comment");
-  assert.deepEqual(numbersOf(reading([withComment(`${line}\r\nMore.\r\n`)])), [], "in a comment GitHub stored with CRLF line ends");
-  assert.deepEqual(numbersOf(reading([withComment("Looks fine.\n\n  tier: Sonnet -- needs a read of five files")])), [], "indented, and in another case");
+  assert.deepEqual(numbersRead(withBody(line)), [], "in the body");
+  assert.deepEqual(numbersRead(withComment(line)), [], "in a comment");
+  assert.deepEqual(numbersRead(withComment(`${line}\r\nMore.\r\n`)), [], "in a comment GitHub stored with CRLF line ends");
+  assert.deepEqual(numbersRead(withComment("Looks fine.\n\n  tier: Sonnet -- needs a read of five files")), [], "indented, and in another case");
 });
 
 test("a `Tier: sonnet --` with an EMPTY reason is counted, in the body and in a comment", () => {
   for (const empty of ["Tier: sonnet --", "Tier: sonnet --   ", "Tier: sonnet -- \r"]) {
-    assert.deepEqual(numbersOf(reading([withBody(empty)])), [466], `${JSON.stringify(empty)} in the body is a decision nobody made`);
-    assert.deepEqual(numbersOf(reading([withComment(empty)])), [466], `${JSON.stringify(empty)} in a comment is a decision nobody made`);
+    assert.deepEqual(numbersRead(withBody(empty)), [466], `${JSON.stringify(empty)} in the body is a decision nobody made`);
+    assert.deepEqual(numbersRead(withComment(empty)), [466], `${JSON.stringify(empty)} in a comment is a decision nobody made`);
   }
 });
 
 test("a tier line that is not a line OPENING the form is not a decision: quoted in a fence, mid-sentence, or without the separator", () => {
-  assert.deepEqual(numbersOf(reading([withBody("```\nTier: sonnet -- a reason\n```")])), [466], "inside a code fence");
-  assert.deepEqual(numbersOf(reading([withBody("Say `Tier: sonnet -- reason` on the row.")])), [466], "inline, mid-line");
-  assert.deepEqual(numbersOf(reading([withBody("Tier: sonnet because it is hard")])), [466], "no `--` separator");
-  assert.deepEqual(numbersOf(reading([withBody("Tier: opus -- hard")])), [466], "another tier is not this decision");
-  assert.deepEqual(numbersOf(reading([withBody("```\nx\n```\nTier: sonnet -- after the fence closed")])), [], "a line AFTER a closed fence is a line");
+  assert.deepEqual(numbersRead(withBody("```\nTier: sonnet -- a reason\n```")), [466], "inside a code fence");
+  assert.deepEqual(numbersRead(withBody("Say `Tier: sonnet -- reason` on the row.")), [466], "inline, mid-line");
+  assert.deepEqual(numbersRead(withBody("Tier: sonnet because it is hard")), [466], "no `--` separator");
+  assert.deepEqual(numbersRead(withBody("Tier: opus -- hard")), [466], "another tier is not this decision");
+  assert.deepEqual(numbersRead(withBody("```\nx\n```\nTier: sonnet -- after the fence closed")), [], "a line AFTER a closed fence is a line");
 });
 
 test("`hasTierDecision` agrees with the count on each of the forms, so one reader names the decision", () => {
@@ -90,7 +92,7 @@ test("`hasTierDecision` agrees with the count on each of the forms, so one reade
 
 test("a row that is not `ready` is not counted", () => {
   const notReady = { ...BARE, labels: [{ name: "backlog" }] };
-  assert.deepEqual(numbersOf(reading([notReady])), []);
+  assert.deepEqual(numbersRead(notReady), []);
 });
 
 test("lane:ceo, lane:orchestrator, needs:chairman and hold:* rows are listed apart and not counted; a decided excluded row is neither", () => {
@@ -185,28 +187,30 @@ test("the retrospective prints the line, and a refused or unmade read prints `un
   const base: any = { merged: [], openPrs: [], journal: null, ledger: null, turns: null, handFixes: null };
   const counted = buildReport({ ...base, untiered: reading([BARE, { ...BARE, number: 467 }]) }, NOW);
   assert.match(renderReport(counted), /Ready rows with no tier decision[^\n]*: 2: first 2: #466, #467/);
-  const refused = buildReport({ ...base, untiered: untieredReadyRows({ trackers: [tracker(new Error("boom"))] }) }, NOW);
+  const refusedTracker = tracker(new Error("boom"));
+  const refused = buildReport({ ...base, untiered: untieredReadyRows({ trackers: [refusedTracker] }) }, NOW);
   assert.match(renderReport(refused), /Ready rows with no tier decision[^\n]*: unknown \(could not read the ready rows of a11ign\/a11ign \(boom\)\)/);
   const unread = buildReport(base, NOW);
   assert.match(renderReport(unread), /Ready rows with no tier decision[^\n]*: unknown \(the trackers were not read\)/);
 });
 
-const stateDir = () => tmpDir("untiered-sweep-");
+const stateDirectory = () => tmpDir("untiered-sweep-");
+const keptCount = (directory: string) => JSON.parse(readFileSync(join(directory, UNTIERED_MEMORY_FILE), "utf8")).count;
 /**
  * One gate tick over `rows` (an Error is a refused tracker, `null` a reader that answered nothing); a ledger that cannot be read holds the daily retrospective off, so only the sweep answers.
- * @param dir the state directory the sweep's memory file is kept in
+ * @param directory the state directory the sweep's memory file is kept in
  * @param rows the ready rows the tick reads, an Error for a refused tracker, or `null` for a reader that answered nothing
  */
-const sweepTick = (dir: string, rows: any[] | Error | null) => retrospectiveTick({
-  now: NOW, stateDir: dir, log: () => {}, readLedger: () => null, read: () => { throw new Error("the retrospective is not due"); },
-  readUntiered: () => (rows === null ? null : rows instanceof Error ? untieredReadyRows({ trackers: [tracker(rows)] }) : reading(rows)),
+const sweepTick = (directory: string, rows: any[] | Error | null) => retrospectiveTick({
+  now: NOW, stateDir: directory, log: () => {}, readLedger: () => null, read: () => { throw new Error("the retrospective is not due"); },
+  readUntiered: () => (rows === null ? null : (Error.isError(rows) ? untieredReadyRows({ trackers: [tracker(rows)] }) : reading(rows))),
 }).filter((order) => order.cause === "ready-rows-untiered");
 const ROWS = [{ ...BARE, number: 466 }, { ...BARE, number: 7, title: "Another mechanical row" }];
 
 test("positive control: two ticks above zero offer ONE order to product-manager, naming the rows and carrying the answer", () => {
-  const dir = stateDir();
-  assert.deepEqual(sweepTick(dir, ROWS), [], "the first tick above zero offers nothing");
-  const offered = sweepTick(dir, ROWS);
+  const directory = stateDirectory();
+  assert.deepEqual(sweepTick(directory, ROWS), [], "the first tick above zero offers nothing");
+  const offered = sweepTick(directory, ROWS);
   assert.equal(offered.length, 1);
   const [order] = offered;
   assert.equal(order.session, "product-manager");
@@ -215,53 +219,53 @@ test("positive control: two ticks above zero offer ONE order to product-manager,
   assert.match(order.prompt, /#7 Another mechanical row\n {2}#466 A mechanical row/);
   assert.match(order.prompt, /`tier:haiku`/);
   assert.match(order.prompt, /`Tier: sonnet -- <reason>`/);
-  assert.equal(JSON.parse(readFileSync(join(dir, UNTIERED_MEMORY_FILE), "utf8")).count, 2, "the count is kept in the state dir");
+  assert.equal(keptCount(directory), 2, "the count is kept in the state directory");
 });
 
 test("negative controls: count 0 offers nothing, and a count above zero on ONE tick offers nothing", () => {
-  const dir = stateDir();
-  assert.deepEqual(sweepTick(dir, []), []);
-  assert.deepEqual(sweepTick(dir, []), [], "zero on two ticks is still nothing");
-  const once = stateDir();
+  const directory = stateDirectory();
+  assert.deepEqual(sweepTick(directory, []), []);
+  assert.deepEqual(sweepTick(directory, []), [], "zero on two ticks is still nothing");
+  const once = stateDirectory();
   assert.deepEqual(sweepTick(once, ROWS), [], "above zero on one tick");
   assert.deepEqual(sweepTick(once, []), [], "and the run is over when the next tick reads zero");
   assert.deepEqual(sweepTick(once, ROWS), [], "a new run starts at one tick again");
 });
 
 test("negative control: `unknown` offers nothing, and an unread tick between two above zero breaks the run", () => {
-  const dir = stateDir();
-  assert.deepEqual(sweepTick(dir, ROWS), []);
-  assert.deepEqual(sweepTick(dir, new Error("HTTP 502")), [], "a refused tracker read is unknown, never 0 and never above zero");
-  assert.equal(JSON.parse(readFileSync(join(dir, UNTIERED_MEMORY_FILE), "utf8")).count, null, "remembered as no count");
-  assert.deepEqual(sweepTick(dir, ROWS), [], "the run was broken by the tick nobody read");
-  assert.equal(sweepTick(dir, ROWS).length, 1, "control: the next consecutive read offers");
-  assert.deepEqual(sweepTick(stateDir(), null), [], "a reader that gave nothing offers nothing");
+  const directory = stateDirectory();
+  assert.deepEqual(sweepTick(directory, ROWS), []);
+  assert.deepEqual(sweepTick(directory, new Error("HTTP 502")), [], "a refused tracker read is unknown, never 0 and never above zero");
+  assert.equal(keptCount(directory), null, "remembered as no count");
+  assert.deepEqual(sweepTick(directory, ROWS), [], "the run was broken by the tick nobody read");
+  assert.equal(sweepTick(directory, ROWS).length, 1, "control: the next consecutive read offers");
+  assert.deepEqual(sweepTick(stateDirectory(), null), [], "a reader that gave nothing offers nothing");
 });
 
 test("the same rows on the third tick are the same causeKey; a changed stock is a new one", () => {
-  const dir = stateDir();
-  sweepTick(dir, ROWS);
-  const second = sweepTick(dir, ROWS)[0];
-  const third = sweepTick(dir, [...ROWS].reverse())[0];
+  const directory = stateDirectory();
+  sweepTick(directory, ROWS);
+  const second = sweepTick(directory, ROWS)[0];
+  const third = sweepTick(directory, [...ROWS].toReversed())[0];
   assert.equal(third.causeKey, second.causeKey, "the same stock in another order is one question");
-  const changed = sweepTick(dir, [...ROWS, { ...BARE, number: 500 }])[0];
+  const changed = sweepTick(directory, [...ROWS, { ...BARE, number: 500 }])[0];
   assert.notEqual(changed.causeKey, second.causeKey);
   assert.equal(untieredSweepKey([{ number: 10, name: "#10", title: "" }, { number: 9, name: "agent-org#9", title: "" }, { number: 2, name: "#2", title: "" }]), "#2,#10,agent-org#9", "numeric, the project's own tracker first");
 });
 
 test("a row tiered between the ticks is not named, and a stock that empties offers nothing", () => {
-  const dir = stateDir();
-  sweepTick(dir, ROWS);
-  const [order] = sweepTick(dir, [ROWS[0], withLabel("tier:haiku", ROWS[1])]);
+  const directory = stateDirectory();
+  sweepTick(directory, ROWS);
+  const [order] = sweepTick(directory, [ROWS[0], withLabel("tier:haiku", ROWS[1])]);
   assert.equal(order.causeKey, "product-manager/ready-rows-untiered/#466");
-  assert.deepEqual(sweepTick(dir, [withLabel("tier:haiku", ROWS[0])]), []);
+  assert.deepEqual(sweepTick(directory, [withLabel("tier:haiku", ROWS[0])]), []);
 });
 
 test("the sweep is read on a tick where the retrospective is not due, and a damaged memory file is no count rather than an error", () => {
-  const dir = stateDir();
-  writeFileSync(join(dir, UNTIERED_MEMORY_FILE), "{ not json");
-  assert.deepEqual(sweepTick(dir, ROWS), [], "a corrupt file is no previous tick");
-  assert.equal(sweepTick(dir, ROWS).length, 1);
+  const directory = stateDirectory();
+  writeFileSync(join(directory, UNTIERED_MEMORY_FILE), "{ not json");
+  assert.deepEqual(sweepTick(directory, ROWS), [], "a corrupt file is no previous tick");
+  assert.equal(sweepTick(directory, ROWS).length, 1);
   assert.deepEqual(parseUntieredMemory({ count: -1 }), { count: null });
   assert.deepEqual(parseUntieredMemory({ count: "3" }), { count: null });
   assert.deepEqual(parseUntieredMemory(null), { count: null });
@@ -269,10 +273,9 @@ test("the sweep is read on a tick where the retrospective is not due, and a dama
 });
 
 test("`untieredOffer` is pure over the two readings, and `ready-rows-untiered` is a declared JUDGMENT cause that starts no work", () => {
-  const read = (count: number) => reading(Array.from({ length: count }, (_, i) => ({ ...BARE, number: i + 1 })));
-  assert.equal(untieredOffer(read(2), { count: 1 }).rows?.length, 2);
-  assert.equal(untieredOffer(read(2), null).rows, null);
-  assert.equal(untieredOffer(read(0), { count: 3 }).rows, null);
+  assert.equal(untieredOffer(readingOfCount(2), { count: 1 }).rows?.length, 2);
+  assert.equal(untieredOffer(readingOfCount(2), null).rows, null);
+  assert.equal(untieredOffer(readingOfCount(0), { count: 3 }).rows, null);
   assert.deepEqual(untieredOffer(untieredReadyRows({ trackers: [] }), { count: 3 }), { rows: null, memory: { count: null } });
   assert.ok(PROFILES["ready-rows-untiered"], "an undeclared cause is refused at the wake: `profileFor` finds no profile");
   assert.ok(JUDGMENT_CAUSES.includes("ready-rows-untiered"));

@@ -2,9 +2,12 @@
 // no-token: none -- pure functions over strings, and a stand-in for `tailscale` that answers from a list; no tailscale runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILSCALE_MISSING, tailnetHosts, tailnetOrigins, tailnetTerminal, type TailscaleResult } from "./tailnet.ts";
+import { cachedTailnetName, parseServeStatus, parseStatus, pathState, portState, readTailnetName, refused, removeArgv, serveArgv, serveStatusArgv, statusArgv, TAILSCALE_MISSING, tailnetHosts, tailnetOrigins, tailnetTerminal } from "./tailnet.ts";
+import type { TailscaleResult } from "./tailnet.types.ts";
 
-const status = (over: Record<string, unknown> = {}) => JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7", "fd7a::7"] }, ...over });
+const status = () => JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7", "fd7a::7"] } });
+
+const answer = (result: TailscaleResult) => readTailnetName(() => result);
 
 const AGENTS_HOST = JSON.stringify({
   TCP: { 443: { HTTPS: true }, 8443: { HTTPS: true } },
@@ -26,7 +29,6 @@ test("the status is read from Self: its DNS name without the trailing dot and lo
 });
 
 test("the name is read through `tailscale status --json`, and none is given when the call fails", () => {
-  const answer = (result: TailscaleResult) => readTailnetName(() => result);
   assert.equal(answer({ status: 0, stdout: status(), stderr: "" }), "agents.tail1234.ts.net");
   assert.equal(answer({ status: 1, stdout: status(), stderr: "failed" }), null);
   assert.equal(answer({ status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" }), null);
@@ -38,7 +40,7 @@ test("serve and remove are built for one port each, and no builder names funnel 
   assert.deepEqual(statusArgv(), ["status", "--json"]);
   assert.deepEqual(serveStatusArgv(), ["serve", "status", "--json"]);
   for (const argv of [serveArgv(9443, 4748), removeArgv(9443), statusArgv(), serveStatusArgv()]) {
-    assert.ok(!argv.some((word) => /funnel/i.test(word)), `${argv.join(" ")} names funnel`);
+    assert.ok(argv.every((word) => !/funnel/i.test(word)), `${argv.join(" ")} names funnel`);
     assert.ok(!argv.includes("reset"), `${argv.join(" ")} resets the whole serve config`);
   }
 });
@@ -98,12 +100,12 @@ test("the terminal address on the tailnet is the one a board link opens, with th
 });
 
 test("a refused serve call names the operator fix, and any other failure is its own first line with the command", () => {
-  const args = serveArgv(9443, 4748);
+  const arguments_ = serveArgv(9443, 4748);
   const denied: TailscaleResult = { status: 1, stdout: "", stderr: "Access denied: serve config denied\nmore detail" };
-  assert.equal(refused(denied, args, "alice"),
+  assert.equal(refused(denied, arguments_, "alice"),
     "`tailscale serve --bg --https=9443 http://127.0.0.1:4748` was refused for alice, who is not the operator of this machine's Tailscale: run `sudo tailscale set --operator=alice`, then start the service again");
   assert.equal(refused({ status: 1, stdout: "", stderr: "tailscaled is not running\nsecond line" }, statusArgv(), "alice"), "`tailscale status --json` failed: tailscaled is not running");
-  assert.equal(refused({ status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" }, args, "alice"), TAILSCALE_MISSING);
+  assert.equal(refused({ status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" }, arguments_, "alice"), TAILSCALE_MISSING);
 });
 
 test("the name is read once it is read, and asked again no sooner than ten seconds after a failure", async () => {
@@ -129,7 +131,7 @@ test("a path under a port, and a funnel, are built for that one path and nothing
   assert.deepEqual(removeArgv(443, { path: "/webhook", funnel: true }), ["funnel", "--yes", "--https=443", "--set-path=/webhook", "off"]);
   assert.deepEqual(serveArgv(8443, 8788, { path: "/pages" }), ["serve", "--bg", "--https=8443", "--set-path=/pages", "http://127.0.0.1:8788"]);
   assert.deepEqual(removeArgv(8443, { path: "/pages" }), ["serve", "--https=8443", "--set-path=/pages", "off"]);
-  for (const argv of [serveArgv(9443, 4748), removeArgv(9443)]) assert.ok(!argv.some((word) => /funnel|set-path/.test(word)), `${argv.join(" ")} names a path or funnel`);
+  for (const argv of [serveArgv(9443, 4748), removeArgv(9443)]) assert.ok(argv.every((word) => !/funnel|set-path/.test(word)), `${argv.join(" ")} names a path or funnel`);
 });
 
 test("one path of a tailnet port is free, the receiver's own (a trailing slash on the target is the same target), or another handler, and Funnel is the port's", () => {

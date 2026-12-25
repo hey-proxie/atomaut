@@ -93,9 +93,10 @@ test("the three readings are on when the flag is on and each reads its own facts
   assert.ok(on.every((r) => r.status === "tripped"));
 });
 
+const signals = (readings: Reading[]) => readings.map((r) => r.signal);
+
 test("orgHealthReadings adds nothing when approvedDirty is not passed or is off", () => {
   const base = { now: NOW, lastMergedAt: null, work: null, redPrs: null, refusals: null, drift: null, primarySince: null };
-  const signals = (readings: Reading[]) => readings.map((r) => r.signal);
   const without = signals(orgHealthReadings(base));
   const off = signals(orgHealthReadings({ ...base, approvedDirty: { enabled: false, prs: [pr()], holds: null, reruns: null } }));
   assert.deepEqual(off, without);

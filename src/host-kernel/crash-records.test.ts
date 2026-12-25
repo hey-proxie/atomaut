@@ -5,9 +5,9 @@ import { describe, test } from "node:test";
 
 import { HANG_CONF_PATH, PSTORE_ROOT, crashRecordsFindings, hangConfFindings, kdumpFindings, kernelFindings, newestPstoreRecords, stillOlderFinding, type HostReads } from "../host-kernel.ts";
 import { hostDriftOrders } from "../work-gate.ts";
-import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDir } from "./fake-host.test.support.ts";
+import { BOOT, HOUR, KDUMP, NOW, RECORD, cleanHost, refusal, scratchDirectory } from "./fake-host.test.support.ts";
 
-const scratch = scratchDir();
+const scratch = scratchDirectory();
 
 describe("kdump and the crash records, found and cleared", () => {
   test("kdump not loaded raises KDUMP NOT LOADED with the root commands; loaded raises none (the twin); an unreadable flag is NOT READ", () => {

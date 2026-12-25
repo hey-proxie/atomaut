@@ -1,30 +1,12 @@
 /** It only reads: nothing is written, and the instance is not restarted. */
 import { boardKeyPath, readBoardKey } from "../src/ticket-mode/remote-access/board-key.ts";
-import type { BlockingSite } from "../src/ticket-mode/instance-health/blocking-ledger.ts";
-import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.ts";
 import { readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
+import type { Health, Sample, Summary, TimedAnswer } from "./loop-watch.types.ts";
 
 /** The after-merge target: the p99 the board shows stays under this, in ms. */
 export const SHOWN_LIMIT_MS = 100;
 const TIMED = ["/api/config", "/api/tickets", "/api/queue"];
 const READ_TIMEOUT_MS = 90_000;
-
-/** What `/api/health` answers, from this release's instance (`board` only) or a later one's (`requests` beside it). */
-type Health = Readonly<{ loop: Readonly<{ requests?: LoopReading; board?: LoopReading }>; blocking?: readonly BlockingSite[] }>;
-
-/** One look at the instance: each timed read's ms (null when it got no answer), and its health, or null when it gave none. */
-export type Sample = Readonly<{ at: number; reads: Readonly<Record<string, number | null>>; health: Health | null }>;
-
-export type Summary = Readonly<{
-  samples: number;
-  /** The worst p99 the board's line showed, in ms, or null when no health was read. */
-  worstShownP99Ms: number | null;
-  worstRead: Readonly<{ route: string; ms: number }> | null;
-  /** Reads that got no answer. */
-  unanswered: number;
-  blocking: readonly BlockingSite[];
-  pass: boolean;
-}>;
 
 async function watch(argv: readonly string[]): Promise<void> {
   const minutes = numberFlag(argv, "--minutes", 60);
@@ -47,8 +29,9 @@ export const shownReading = (health: Health): LoopReading | undefined => health.
 export function summarise(samples: readonly Sample[]): Summary {
   const shown = shownP99s(samples);
   const reads = samples.flatMap((sample) => Object.entries(sample.reads));
-  const answered = reads.flatMap(([route, ms]) => (ms === null ? [] : [{ route, ms: Math.round(ms) }]));
-  const worstRead = answered.reduce<Summary["worstRead"]>((worst, read) => (worst === null || read.ms > worst.ms ? read : worst), null);
+  const answered = reads.filter((read): read is [string, number] => read[1] !== null).map(([route, ms]) => ({ route, ms: Math.round(ms) }));
+  const worstMs = Math.max(-Infinity, ...answered.map((read) => read.ms));
+  const worstRead = answered.find((read) => read.ms === worstMs) ?? null;
   const worstShownP99Ms = shown.length === 0 ? null : Math.max(...shown);
   const last = samples.findLast((sample) => sample.health !== null)?.health;
   return { samples: samples.length, worstShownP99Ms, worstRead, unanswered: reads.length - answered.length, blocking: (last?.blocking ?? []).slice(0, 5),
@@ -104,16 +87,27 @@ async function samplesOver(minutes: number, everyMs: number): Promise<Sample[]> 
   const until = Date.now() + minutes * 60_000;
   while (Date.now() < until) {
     samples.push(await look(settings.port, key));
-    await sleep(Math.max(0, Math.min(everyMs, until - Date.now())));
+    await sleep(clampedWait(everyMs, until));
   }
   return samples;
 }
+
+/**
+ * How long to wait before the next look: `everyMs`, or less when `until` comes sooner, and never less than none.
+ * @param everyMs the interval between looks
+ * @param until the time, in milliseconds since the epoch, the looks end at
+ * @returns the milliseconds to wait
+ */
+const clampedWait = (everyMs: number, until: number): number => Math.max(0, Math.min(everyMs, until - Date.now()));
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => { setTimeout(done, ms); });
 
 async function look(port: number, key: string): Promise<Sample> {
   const read = (path: string) => readOrNull(`http://127.0.0.1:${port}${path}`, key);
-  const timed = await Promise.all(TIMED.map(async (route) => [route, (await read(route))?.ms ?? null] as const));
+  const timed = await Promise.all(TIMED.map(async (route) => {
+    const answer = await read(route);
+    return [route, answer?.ms ?? null] as const;
+  }));
   const health = await read("/api/health");
   return { at: Date.now(), reads: Object.fromEntries(timed), health: health?.ok === true ? (JSON.parse(health.body) as Health) : null };
 }
@@ -127,7 +121,7 @@ async function readOrNull(url: string, key: string): Promise<Awaited<ReturnType<
   }
 }
 
-async function answeredRead(url: string, key: string, started: number): Promise<Readonly<{ ms: number; ok: boolean; body: string }>> {
+async function answeredRead(url: string, key: string, started: number): Promise<TimedAnswer> {
   const response = await fetch(url, { headers: { "x-ticket-token": key }, signal: AbortSignal.timeout(READ_TIMEOUT_MS) });
   const body = await response.text();
   return { ms: performance.now() - started, ok: response.ok, body };
@@ -136,8 +130,8 @@ async function answeredRead(url: string, key: string, started: number): Promise<
 if (import.meta.url === `file://${process.argv[1]}`) {
   try {
     await watch(process.argv.slice(2));
-  } catch (err) {
-    process.stderr.write(`loop-watch: ${err instanceof Error ? err.message : String(err)}\n`);
+  } catch (error) {
+    process.stderr.write(`loop-watch: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 2;
   }
 }

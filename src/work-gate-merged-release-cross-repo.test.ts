@@ -7,8 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claimRecordComment } from "./row-claim.ts";
 import { performRelease } from "./wake/ci-class-and-spares.ts";
-import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepo, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
+import { claimFactsFrom, readClaim, holderWorkAtRisk, workAtRiskInPrRepository, cloneOfKey } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { claimStalledOrders } from "./claims/claim-stall.ts";
+import type { DeclineInput, ExecCall, ExecOptions, ReadingOptions, Tree, World } from "./work-gate-merged-release-cross-repo.types.ts";
 
 const CLAIMED_AT = Date.parse("2026-10-04T10:37:40Z");
 const MERGED_AT = "2026-10-04T11:19:39Z";
@@ -25,15 +26,6 @@ const comment = { body: claimRecordComment({ session: "worker-3390", branch: CLA
 /** The merged pull request as `gh pr list --state merged` reports it, tagged with the key the gate gives every pull request of another tracked repository. */
 const PR_134 = { number: 134, headRefName: PR_HEAD, mergedAt: MERGED_AT, repoKey: "agent-org", repo: "a11ign/agent-org" };
 
-type Tree = { path: string; branch: string | null; dirty?: number; unpushed?: number };
-interface World {
-  /** The clone's worktrees, as `git worktree list` reports them. */
-  trees?: Tree[];
-  /** `git worktree list` in the clone fails with this status. */
-  listFails?: number;
-  /** The clone's declaration: `false` is a key `host.json` does not declare. */
-  declared?: boolean;
-}
 
 /** The porcelain listing of `trees`, in git's own format: one block per worktree, a blank line between. */
 const porcelain = (trees: Tree[]) => trees.map((t) => [`worktree ${t.path}`, "HEAD 0123456789abcdef0123456789abcdef01234567",
@@ -44,10 +36,10 @@ const HOLDER_TREE: Tree = { path: PR_TREE, branch: PR_HEAD };
 const BYSTANDERS: Tree[] = [{ path: CLONE, branch: null }, { path: "/home/agent/repos/agent-org-wt-3399", branch: "agent/other-row-3399", dirty: 4, unpushed: 2 }];
 
 const NO_AGENTS = null;
-const readingOf = (world: World = {}, input: { open?: object[]; elsewhereOpen?: object[]; merged?: import("./claim-stall/stall-causes-and-claim-readings.ts").MergedPr[] } = {}) => {
-  const fakeHost = host(world);
-  const facts = claimFactsFrom({ row: 3390, session: "worker-3390", waiting: null, blockedBy: [], comments: [comment], openPrs: input.open ?? [],
-    mergedPrs: [], elsewhere: { open: input.elsewhereOpen ?? [], merged: input.merged ?? [PR_134] }, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, fakeHost.io);
+const readingOf = (options: ReadingOptions = {}) => {
+  const fakeHost = host(options);
+  const facts = claimFactsFrom({ row: 3390, session: "worker-3390", waiting: null, blockedBy: [], comments: [comment], openPrs: options.open ?? [],
+    mergedPrs: [], elsewhere: { open: options.elsewhereOpen ?? [], merged: options.merged ?? [PR_134] }, repo: REPO, trackerRepo: "a11ign/a11ign", sessionRows: 1 }, fakeHost.io);
   assert.ok(!("skip" in facts), "the fixture's claim record reads");
   const reading = readClaim(facts, { now: NOW, restartAt: null, agents: NO_AGENTS, nudge: null, goneSince: null, idleSince: null });
   return { facts, reading, fakeHost };
@@ -58,16 +50,16 @@ function host(world: World = {}) {
   const trees = world.trees ?? [...BYSTANDERS, HOLDER_TREE];
   const known = new Map<string, Tree>([[HOME_TREE, { path: HOME_TREE, branch: CLAIMED_BRANCH }], ...trees.map((t): [string, Tree] => [t.path, t])]);
   const calls: string[] = [];
-  const git = (dir: string, args: string[]) => {
-    calls.push(`${dir}: ${args.join(" ")}`);
-    if (args[0] === "worktree") return world.listFails === undefined ? { status: 0, out: porcelain(trees) } : { status: world.listFails, out: "" };
-    if (args[0] === "rev-parse") return { status: 1, out: "" };
-    if (args[0] === "log") return { status: 0, out: "" };
-    const tree = known.get(dir);
-    if (tree === undefined) throw new Error(`unexpected git in ${dir}: ${args.join(" ")}`);
-    if (args[0] === "status") return { status: 0, out: Array.from({ length: tree.dirty ?? 0 }, (_, i) => ` M file-${i}.mjs\n`).join("") };
-    if (args[0] === "rev-list") return { status: 0, out: `${tree.unpushed ?? 0}\n` };
-    throw new Error(`unexpected git ${args.join(" ")}`);
+  const git = (directory: string, arguments_: string[]) => {
+    calls.push(`${directory}: ${arguments_.join(" ")}`);
+    if (arguments_[0] === "worktree") return world.listFails === undefined ? { status: 0, out: porcelain(trees) } : { status: world.listFails, out: "" };
+    if (arguments_[0] === "rev-parse") return { status: 1, out: "" };
+    if (arguments_[0] === "log") return { status: 0, out: "" };
+    const tree = known.get(directory);
+    if (tree === undefined) throw new Error(`unexpected git in ${directory}: ${arguments_.join(" ")}`);
+    if (arguments_[0] === "status") return { status: 0, out: Array.from({ length: tree.dirty ?? 0 }, (_, i) => ` M file-${i}.mjs\n`).join("") };
+    if (arguments_[0] === "rev-list") return { status: 0, out: `${tree.unpushed ?? 0}\n` };
+    throw new Error(`unexpected git ${arguments_.join(" ")}`);
   };
   const cloneOf = (key: string) => (world.declared === false ? { refusal: `host.json declares no absolute \`clones.${key}\` path` } : { clone: CLONE });
   return { calls, io: { git, exists: (p: string) => known.has(p), mtime: () => null, cloneOf } };
@@ -82,30 +74,30 @@ function host(world: World = {}) {
 function releaseHost(world: World, { spare = true } = {}) {
   const fakeHost = host(world);
   const trace: string[] = [];
-  const execs: { args: string[]; cwd: string }[] = [];
-  const run = (args: string[]) => {
-    if (args.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: "worker-3390", workspace_id: "w0", agent_status: "idle" }] } });
-    trace.push(args.includes("close") ? "close" : args.join(" "));
+  const execs: ExecCall[] = [];
+  const run = (arguments_: string[]) => {
+    if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [{ label: "worker-3390", workspace_id: "w0", agent_status: "idle" }] } });
+    trace.push(arguments_.includes("close") ? "close" : arguments_.join(" "));
     return "";
   };
-  const exec = (_cmd: string, rawArgs: string[], opts: { cwd: string }) => {
-    const args = rawArgs;
-    if (/row-claim\.ts$/.test(args[0] ?? "") && args[1] === "decline") return declineOutcome({ trace, execs, args, cwd: opts.cwd });
+  const exec = (_command: string, rawArguments: string[], options: ExecOptions) => {
+    const arguments_ = rawArguments;
+    if (/row-claim\.ts$/.test(arguments_[0] ?? "") && arguments_[1] === "decline") return declineOutcome({ trace, execs, arguments_, cwd: options.cwd });
     return { status: 0, output: "" };
   };
-  const gh = (args: string[]) => {
-    if (args[1] === "comment") { trace.push("comment"); return ""; }
-    return args[1] === "view" ? JSON.stringify({ labels: [{ name: "in-progress" }, { name: "session:worker-3390" }] }) : "";
+  const gh = (arguments_: string[]) => {
+    if (arguments_[1] === "comment") { trace.push("comment"); return ""; }
+    return arguments_[1] === "view" ? JSON.stringify({ labels: [{ name: "in-progress" }, { name: "session:worker-3390" }] }) : "";
   };
-  const deps = { run, exec, io: fakeHost.io, now: NOW, agents: [{ label: "worker-3390", status: "idle" }], isSpare: () => spare,
+  const dependencies = { run, exec, io: fakeHost.io, now: NOW, agents: [{ label: "worker-3390", status: "idle" }], isSpare: () => spare,
     host: { worktreesDir: "/home/agent/repos", primary: REPO, exists: () => true }, env: {}, warn: () => {}, gh,
     cycle: () => {}, dropInstance: () => ({ spawnedAt: 1, rows: [3390] }), remember: () => {} } as unknown as Parameters<typeof performRelease>[1];
-  return { deps, trace, decline: () => execs[0], fakeHost };
+  return { dependencies, trace, decline: () => execs[0], fakeHost };
 }
 
-function declineOutcome({ trace, execs, args, cwd }: { trace: string[]; execs: { args: string[]; cwd: string }[]; args: string[]; cwd: string }) {
+function declineOutcome({ trace, execs, arguments_, cwd }: DeclineInput) {
   trace.push("decline");
-  execs.push({ args, cwd });
+  execs.push({ arguments_, cwd });
   return { status: 0, output: "DECLINED -- #3390 is unclaimed again and labelled `answer:product-manager` (NOT returned to `ready`)\n" };
 }
 
@@ -128,10 +120,10 @@ test("#3453 (1) the #3390 fixture: a clean, fully pushed worktree on #134's head
   assert.deepEqual([release.why, release.mergedPr, release.mergedPrRepoKey, release.answer], ["merged", 134, "agent-org", "product-manager"]);
 
   const scene = releaseHost({});
-  const got = performRelease(release, scene.deps);
+  const got = performRelease(release, scene.dependencies);
   assert.equal(got.released, true, JSON.stringify(got));
   assert.deepEqual(scene.trace, ["close", "decline", "comment"], "the workspace is closed first, then the decline, then the comment");
-  assert.ok(scene.decline()!.args.includes("--answer=product-manager"), "and the decline carries the answer");
+  assert.ok(scene.decline()!.arguments_.includes("--answer=product-manager"), "and the decline carries the answer");
 });
 
 test("#3453 (1) the trees READ are the holder's alone: another row's dirty worktree in the same clone does not hold the release, and the clone's own checkout is not read", () => {
@@ -146,7 +138,7 @@ test("#3453 (1) the holder's other branches in the clone are read by the SAME te
   const trees = [...BYSTANDERS, HOLDER_TREE, { path: "/home/agent/repos/agent-org-wt-3390b", branch: "agent/a-second-change-3390", dirty: 1 },
     { path: "/home/agent/repos/agent-org-wt-3390c", branch: CLAIMED_BRANCH, unpushed: 1 }];
   const { fakeHost } = readingOf({ trees });
-  const work = workAtRiskInPrRepo(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
+  const work = workAtRiskInPrRepository(fakeHost.io, { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } });
   assert.deepEqual([work.state, work.dirty, work.unpushed, work.trees!.length], ["at-risk", 1, 1, 3]);
 });
 
@@ -167,8 +159,8 @@ test("#3453 (3) ONE commit on no remote in that worktree reads `holding`", () =>
 
 test("#3453 (4) an OPEN pull request of the holder's in ANY tracked repository is `pr-owned`, never `release`", () => {
   const second = { number: 135, headRefName: "agent/a-second-change-3390", repoKey: "agent-org", repo: "a11ign/agent-org" };
-  assert.equal(readingOf({}, { elsewhereOpen: [second] }).reading.kind, "pr-owned", "a second pull request in the other repository");
-  assert.equal(readingOf({}, { open: [{ number: 3500, headRefName: "agent/a-follow-up-3390" }] }).reading.kind, "pr-owned", "and one in the home repository");
+  assert.equal(readingOf({ elsewhereOpen: [second] }).reading.kind, "pr-owned", "a second pull request in the other repository");
+  assert.equal(readingOf({ open: [{ number: 3500, headRefName: "agent/a-follow-up-3390" }] }).reading.kind, "pr-owned", "and one in the home repository");
 });
 
 test("#3453 (5) FAILS CLOSED: a `git worktree list` that fails, and a key with no clone in host.json, read `holding` with the reason, and nothing releases", () => {
@@ -186,7 +178,7 @@ test("#3453 (5) FAILS CLOSED: a `git worktree list` that fails, and a key with n
 test("#3453 (5) a clone that LISTED and holds no tree of the holder's is `none`; a tree that cannot be read is `unknown`, never `none`", () => {
   assert.equal(readingOf({ trees: BYSTANDERS }).reading.kind, "release", "listed, nothing of the holder's there: an answer, not a failure");
   const fakeHost = host({});
-  const unreadable = { ...fakeHost.io, git: (dir: string, args: string[]) => (args[0] === "status" && dir === PR_TREE ? { status: 128, out: "" } : fakeHost.io.git(dir, args)) };
+  const unreadable = { ...fakeHost.io, git: (directory: string, arguments_: string[]) => (directory === PR_TREE && arguments_[0] === "status" ? { status: 128, out: "" } : fakeHost.io.git(directory, arguments_)) };
   const work = holderWorkAtRisk(unreadable, { worktree: HOME_TREE, branch: CLAIMED_BRANCH, repo: REPO,
     merged: { repoKey: "agent-org", head: PR_HEAD, claimant: { row: 3390, branch: CLAIMED_BRANCH, session: "worker-3390" } } });
   assert.equal(work.state, "unknown");
@@ -199,7 +191,7 @@ test("#3453 (5) `host.json`'s clones: a declared key answers, an undeclared one 
   const declared = cloneOfKey("agent-org", { path: "/h.json", read: (() => file({ "agent-org": CLONE })) as never });
   const absent = cloneOfKey("agent-org", { path: "/h.json", read: (() => file({})) as never });
   const unreadable = cloneOfKey("agent-org", { path: "/h.json", read: (() => { throw new Error("ENOENT"); }) as never });
-  assert.ok("clone" in declared ? declared.clone === CLONE : false, JSON.stringify(declared));
+  assert.ok("clone" in declared && declared.clone === CLONE, JSON.stringify(declared));
   assert.match("refusal" in absent ? absent.refusal : "", /declares no absolute `clones\.agent-org` path/);
   assert.match("refusal" in unreadable ? unreadable.refusal : "", /\/h\.json cannot be read as the host declaration/);
 });
@@ -208,13 +200,13 @@ test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the
   const release = releaseOf()!;
   assert.equal(release.mergedPrHead, PR_HEAD, "the order carries the head, so the performer can find the same trees");
   const scene = releaseHost({ trees: [...BYSTANDERS, { ...HOLDER_TREE, dirty: 1 }] });
-  const got = performRelease(release, scene.deps);
+  const got = performRelease(release, scene.dependencies);
   assert.equal(got.released, false);
   assert.match(got.why, /the holder now holds work \(at-risk: 1 dirty, 0 unpushed\)/);
   assert.deepEqual(scene.trace, [], "no workspace closed, no decline, no comment");
 
   const unread = releaseHost({ listFails: 128 });
-  const refused = performRelease(release, unread.deps);
+  const refused = performRelease(release, unread.dependencies);
   assert.equal(refused.released, false);
   assert.match(refused.why, /unknown/);
   assert.deepEqual(unread.trace, []);
@@ -222,18 +214,18 @@ test("#3453 (6) `performRelease` re-reads the PULL REQUEST'S repository too: the
 
 test("#3453 (7) a STANDING SEAT is `kept`: its release declines and comments, and its process is NOT closed", () => {
   const scene = releaseHost({}, { spare: false });
-  const got = performRelease(releaseOf()!, scene.deps);
+  const got = performRelease(releaseOf()!, scene.dependencies);
   assert.equal(got.released, true, JSON.stringify(got));
   assert.deepEqual(scene.trace, ["decline", "comment"], "no `close`: only a spare's workspace is ended");
-  assert.equal(scene.decline()!.args.includes("--predecessor-gone"), false, "and it does not attest the process gone");
+  assert.equal(scene.decline()!.arguments_.includes("--predecessor-gone"), false, "and it does not attest the process gone");
 });
 
 test("#3453 (8) a merge dated BEFORE the claim, and a pull request that is not the holder's, release nothing", () => {
-  const before = readingOf({}, { merged: [{ ...PR_134, mergedAt: "2026-10-04T09:00:00Z" }] });
+  const before = readingOf({ merged: [{ ...PR_134, mergedAt: "2026-10-04T09:00:00Z" }] });
   assert.equal(before.facts.mergedPr, null);
   assert.notEqual(before.reading.kind, "release");
-  const other = readingOf({}, { merged: [{ ...PR_134, headRefName: "agent/chairman-answered-3391" }] });
+  const other = readingOf({ merged: [{ ...PR_134, headRefName: "agent/chairman-answered-3391" }] });
   assert.equal(other.facts.mergedPr, null);
   assert.notEqual(other.reading.kind, "release");
-  assert.equal(readingOf({}, { merged: [PR_134] }).reading.kind, "release", "CONTROL: the same fixture with #134 as it was IS released");
+  assert.equal(readingOf({ merged: [PR_134] }).reading.kind, "release", "CONTROL: the same fixture with #134 as it was IS released");
 });

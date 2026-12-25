@@ -14,10 +14,8 @@ import { scopesOf } from "./work-gate/vocabulary.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { Answer, Call, Lane, RefusalOf, RowsReaders } from "./work-gate-one-wave.types.ts";
 
-type Lane = ReturnType<typeof readOtherScopes>[number];
-type Call = { args: string[], repo: string | undefined };
-type Answer = { stdout: string } | { failed: true, stdout: string, stderr: string, status: number | null };
 
 /** The other declared code repositories, taken from the declaration, so a third one is covered the day it is declared. */
 const OTHER_CODE = scopesOf([homeProjectDeclaration()]).filter((scope) => scope.key !== "" && scope.code !== null);
@@ -29,7 +27,7 @@ const isRepositoryCall = ({ args, repo }: Call) => args[0] === REPOSITORY_CALL &
 /** The code host the gate asks: its lists of a tracker's rows are made to go through the `run` they are handed, as the stand-in call `fake-rows <read> <label>`, and answer from its (empty) world. */
 function hostReadingThroughRun() {
   const host = createFakeCodeHost();
-  const rows = host.rows as unknown as Record<string, (request: { label?: string; run: (args: string[]) => string }) => unknown>;
+  const rows = host.rows as unknown as RowsReaders;
   for (const read of ["readRowsByLabel", "openRowsOf"]) {
     const ownRead = rows[read];
     rows[read] = (request) => {
@@ -48,7 +46,7 @@ afterEach(() => forgetActivation());
  * @param seen the list each call is noted in
  */
 function sequentialRun(seen: Call[]) {
-  return (args: string[], repo?: string) => { seen.push({ args, repo }); return answerOf({ args, repo }); };
+  return (commandArguments: string[], repository?: string) => { seen.push({ args: commandArguments, repo: repository }); return answerOf({ args: commandArguments, repo: repository }); };
 }
 
 /**
@@ -57,8 +55,8 @@ function sequentialRun(seen: Call[]) {
  * @param call.args the arguments it was given
  * @param call.repo the repository it names, if any
  */
-function answerOf({ args, repo }: Call): string {
-  if (args[0] === REPOSITORY_CALL) return JSON.stringify([{ number: (repo ?? "primary").length, isDraft: false, headRefOid: "abc", statusCheckRollup: [],
+function answerOf({ args, repo: repository = "primary" }: Call): string {
+  if (args[0] === REPOSITORY_CALL) return JSON.stringify([{ number: repository.length, isDraft: false, headRefOid: "abc", statusCheckRollup: [],
     author: { login: "x" }, comments: [], labels: [], files: [], changedFiles: 0, body: "", reviewDecision: "" }]);
   return "[]";
 }
@@ -66,12 +64,12 @@ function answerOf({ args, repo }: Call): string {
 /**
  * A batch that answers as answerOf does, refuses the calls the refuse predicate names, and notes every call it was handed, one entry per batch.
  * @param batches the list each batch is noted in
- * @param refuse which calls are refused
+ * @param isRefused which calls are refused
  */
-function fakeBatch(batches: Call[][], refuse: (call: Call) => boolean = () => false) {
+function fakeBatch(batches: Call[][], isRefused: RefusalOf = () => false) {
   return (calls: Call[]): Answer[] => {
     batches.push(calls);
-    return calls.map((call) => (refuse(call) ? { failed: true as const, stdout: "", stderr: "refused", status: 1 } : { stdout: answerOf(call) }));
+    return calls.map((call) => (isRefused(call) ? { failed: true as const, stdout: "", stderr: "refused", status: 1 } : { stdout: answerOf(call) }));
   };
 }
 
@@ -108,7 +106,7 @@ test("what the readers return is what they returned asked one after the other", 
 test("a refused repository is that lane's null beside the answers of the others and of the tracker (#1286)", () => {
   const [refused] = OTHER_CODE;
   const { otherScopes, ...tracker } = readLanesAfterOutageCheck(sequentialRun([]),
-    fakeBatch([], (call) => call.repo !== undefined && call.args[0] === REPOSITORY_CALL && call.repo.endsWith(refused.code!.repo.split("/")[1])));
+    fakeBatch([], (call) => call.repo !== undefined && call.args[0] === REPOSITORY_CALL && call.repo.endsWith(refused.code!.repo.split("/", 2)[1])));
   const refusedLane = (otherScopes as Lane[]).find(({ scope }) => scope.key === refused.key)!;
   assert.equal(refusedLane.read.prs, null, "the refused lane says so");
   assert.ok((otherScopes as Lane[]).filter(({ scope }) => scope.key !== refused.key && scope.code !== null).every(({ read }) => Array.isArray(read.prs)), "the others are read");

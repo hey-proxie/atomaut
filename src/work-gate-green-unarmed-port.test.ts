@@ -9,8 +9,9 @@ import assert from "node:assert/strict";
 import { GREEN_UNARMED_SWITCH_ENV, readArmingOf, settleUnarmedPrs } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { greenUnarmedOrders } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { readArming, readUnarmed } from "./work-gate/reads.ts";
-import { type ArmingPort } from "./work-gate/vocabulary.ts";
-import type { ChangeRef, Decision, ItemRef } from "./ticket-port/port.ts";
+import type { ChangeRef } from "./ticket-port/port.ts";
+import type { ArmingPort } from "./work-gate/vocabulary.ts";
+import type { FakePort, FakePortOptions, PostedDecision, SettledNumbers, TickOptions } from "./work-gate-green-unarmed-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 
 const HOME = "a11ign/a11ign";
@@ -18,7 +19,7 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 
 const unarmedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: null });
 const armedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: { enabledAt: "2026-10-10T11:00:00Z" }, mergeQueueEntry: null });
-const queuedNode = (number: number) => ({ number, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: { state: "AWAITING_CHECKS" } });
+const queuedNode = () => ({ number: 7003, isDraft: false, merged: false, autoMergeRequest: null, mergeQueueEntry: { state: "AWAITING_CHECKS" } });
 
 /**
  * One tick: the API's answer read, the unarmed ones settled through the fake port, and the orders `decide` would make from what is left.
@@ -26,13 +27,13 @@ const queuedNode = (number: number) => ({ number, isDraft: false, merged: false,
  * @param candidates the numbers of the pull requests the gate is asked about
  * @param options the fake port and the environment the tick runs with
  * @param options.port the fake port the arms and records go through
- * @param options.env the environment the tick reads its switch from
+ * @param options.environment the environment the tick reads its switch from
  */
-function tick(nodes: object[], candidates: number[], { port = fakePort(), env = {} }: { port?: ReturnType<typeof fakePort>; env?: Record<string, string | undefined> } = {}) {
+function tick(nodes: object[], candidates: number[], { port = fakePort(), environment = {} }: TickOptions = {}) {
   const said: string[] = [];
   const reading = readArming(candidates, () => JSON.stringify(nodes));
   assert.ok(reading !== null, "the stubbed read answers");
-  const settled = settleUnarmedPrs(reading.unarmed, { armed: reading.armed.length, of: candidates.length, portFor: port.portFor, env, log: (line) => said.push(line), now: NOW, scope: HOME });
+  const settled = settleUnarmedPrs(reading.unarmed, { armed: reading.armed.length, of: candidates.length, portFor: port.portFor, env: environment, log: (line) => { said.push(line); }, now: NOW, scope: HOME });
   return { reading, settled, orders: greenUnarmedOrders(settled, { key: "", repo: HOME }), said, ...port };
 }
 
@@ -43,15 +44,15 @@ function tick(nodes: object[], candidates: number[], { port = fakePort(), env = 
  * @param options.notArmed the numbers of the pull requests whose arm reads back "not armed"
  * @param options.failComment whether recording a decision on a pull request fails
  */
-function fakePort({ refuse = {}, notArmed = [], failComment = false }: { refuse?: Record<number, string>; notArmed?: number[]; failComment?: boolean } = {}) {
+function fakePort({ refuse = {}, notArmed = [], failComment = false }: FakePortOptions = {}): FakePort {
   const arms: ChangeRef[] = [];
-  const comments: { ref: ItemRef; decision: Decision; }[] = [];
+  const comments: PostedDecision[] = [];
   const scopesAsked: string[] = [];
   const portFor = (scope: string): ArmingPort => {
     scopesAsked.push(scope);
     return {
       armMerge(ref) {
-        const number = Number(ref.id.split("#")[1]);
+        const number = Number(ref.id.split("#", 2)[1]);
         arms.push(ref);
         if (refuse[number] !== undefined) throw new Error(refuse[number]);
         return !notArmed.includes(number);
@@ -67,7 +68,7 @@ function fakePort({ refuse = {}, notArmed = [], failComment = false }: { refuse?
 }
 
 test("one unarmed candidate among armed ones is armed by the gate and no order is produced", () => {
-  const { orders, settled, arms, comments, said, reading } = tick([armedNode(7001), unarmedNode(7002), queuedNode(7003)], [7001, 7002, 7003]);
+  const { orders, settled, arms, comments, said, reading } = tick([armedNode(7001), unarmedNode(7002), queuedNode()], [7001, 7002, 7003]);
   assert.deepEqual(reading, { unarmed: [7002], armed: [7001, 7003] }, "a queued pull request is armed, as `armedFromApi` says");
   assert.deepEqual(orders, [], "no order");
   assert.deepEqual(settled, [], "and nothing is left of it");
@@ -117,7 +118,7 @@ test("the arming call goes through the code-host port, a fake port records it, a
 
 test("negative control: with the switch off, one unarmed candidate produces today's order", () => {
   const nodes = [armedNode(7001), unarmedNode(7002)];
-  const off = tick(nodes, [7001, 7002], { env: { [GREEN_UNARMED_SWITCH_ENV]: "off" } });
+  const off = tick(nodes, [7001, 7002], { environment: { [GREEN_UNARMED_SWITCH_ENV]: "off" } });
   assert.deepEqual([off.arms.length, off.comments.length, off.scopesAsked.length], [0, 0, 0], "no arm, no record and no port asked");
   assert.deepEqual(off.settled, [7002], "the list comes back as it was");
   assert.equal(off.orders.length, 1);
@@ -126,7 +127,7 @@ test("negative control: with the switch off, one unarmed candidate produces toda
   const on = tick(nodes, [7001, 7002]);
   assert.equal(on.arms.length, 1);
   assert.deepEqual(on.orders, []);
-  assert.equal(tick(nodes, [7001, 7002], { env: { [GREEN_UNARMED_SWITCH_ENV]: "on" } }).arms.length, 1);
+  assert.equal(tick(nodes, [7001, 7002], { environment: { [GREEN_UNARMED_SWITCH_ENV]: "on" } }).arms.length, 1);
 });
 
 test("exactly one candidate in the queue, and it is unarmed: the gate arms it (the credential is asked, and the outage answers for itself)", () => {
@@ -143,9 +144,9 @@ test("exactly one candidate in the queue, and it is unarmed: the gate arms it (t
 test("every doubt is a wake: an arm that throws, an arm that reads back not armed and a record that fails", () => {
   const nodes = [armedNode(7001), unarmedNode(7002), unarmedNode(7003), unarmedNode(7004)];
   const { orders, arms, comments, said, settled } = tick(nodes, [7001, 7002, 7003, 7004], { port: fakePort({ refuse: { 7002: "HTTP 502" }, notArmed: [7003] }) });
-  assert.deepEqual(arms.map((a) => Number(a.id.split("#")[1])), [7002, 7003, 7004], "each was tried");
+  assert.deepEqual(arms.map((a) => Number(a.id.split("#", 2)[1])), [7002, 7003, 7004], "each was tried");
   assert.deepEqual(comments.map((c) => c.ref.id), [7004], "and only the one that is armed is recorded: nothing is said on a pull request that was not");
-  assert.deepEqual((settled as { numbers: number[] }).numbers, [7002, 7003]);
+  assert.deepEqual((settled as SettledNumbers).numbers, [7002, 7003]);
   assert.equal(orders.length, 1);
   assert.match(orders[0].prompt, /NOTHING HAS ARMED THEM: #7002, #7003\./);
   assert.match(orders[0].prompt, /2 of 4 candidate\(s\) are unarmed and 1 are armed\. At least one candidate IS armed/, "the count is said even here: the manager is told it is not the outage");
@@ -168,7 +169,7 @@ test("a candidate the read did not cover is not evidence that the credential wor
 });
 
 test("the read: `readUnarmed` answers what it answered, a refused read is null and nothing is armed on it", () => {
-  const nodes = [unarmedNode(7001), armedNode(7002), queuedNode(7003)];
+  const nodes = [unarmedNode(7001), armedNode(7002), queuedNode()];
   assert.deepEqual(readUnarmed([7001, 7002, 7003], () => JSON.stringify(nodes)), [7001]);
   assert.deepEqual(readArming([], () => { throw new Error("must not be asked"); }), { unarmed: [], armed: [] });
   assert.equal(readArming([7001], () => { throw new Error("GraphQL: API rate limit already exceeded"); }), null);
@@ -196,8 +197,8 @@ const green = (number: number) => ({ number, isDraft: false, labels: [], statusC
  * A candidate missing from `nodes` is past the query's window or in another base.
  * @param nodes the pull requests the candidates query answers with
  */
-const ghStub = (nodes: object[]) => (args: string[]) =>
-  args.some((arg) => arg.includes("timelineItems")) ? JSON.stringify({ mergeQueueEntry: null, timelineItems: { nodes: [] } }) : JSON.stringify(nodes);
+const ghStub = (nodes: object[]) => (arguments_: string[]) =>
+  JSON.stringify(arguments_.some((argument) => argument.includes("timelineItems")) ? { mergeQueueEntry: null, timelineItems: { nodes: [] } } : nodes);
 
 test("the tick: the candidates, the read, the ejection split and the settle are one chain, and the count is the read's, not the list's", () => {
   const prs = [green(7001), green(7002), green(7003)];

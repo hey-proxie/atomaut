@@ -15,8 +15,9 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
 import { givenTo, returnedBy } from "./given-values.ts";
-import { type Importing, type Module, PathPlaces, type Place } from "./path-places.ts";
-import type { SourceText } from "./import-graph.ts";
+import { PathPlaces } from "./path-places.ts";
+import type { Importing, Module, Place, SourceAt, SourceText } from "./index.types.ts";
+import type { Finding, HostSource, ImportedName, ParsedSource, Trail } from "./repository-listings.types.ts";
 
 const LISTERS: ReadonlySet<string> = new Set(["readdirSync", "readdir", "opendirSync", "globSync"]);
 /** The expressions that are the repository wherever they stand: this file's own place, the process's directory and the two helpers that answer a checkout. */
@@ -32,23 +33,9 @@ const EITHER_SIDE: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.BarBarTok
 const TEMPORARY_MAKER = /^tmp/;
 const MAX_BINDINGS = 12;
 
-type ImportedName = ts.ImportSpecifier | ts.ImportClause | ts.NamespaceImport;
-type Finding = "repository" | "unknown";
-
-/** Where a trace stands. */
-interface Trail {
-  /** Whether this expression is where the path starts, not a segment under it. */
-  startsPath: boolean;
-  bindings: number;
-  /** The properties asked of the value being followed, outermost first: `paths.cli` asks `cli`. */
-  properties: readonly string[];
-  /** The local functions being followed into, whose parameters are the arguments the call already followed. */
-  calls: readonly ts.Node[];
-}
-
 /** The repository directories the test file `source` lists: none, some, or the whole tree when a listed path cannot be read. `sourceAt` reads the files it imports from. */
 export function listedPlaces(source: SourceText, sourceAt: SourceAt): Place[] | "tree" {
-  if (![...LISTERS].some((lister) => source.text.includes(lister))) return [];
+  if ([...LISTERS].every((lister) => !source.text.includes(lister))) return [];
   const module = moduleOf(source);
   const importing = importingFrom(sourceAt);
   const listings = listingCalls(module.file).map((call) => placesListed(call, module, importing));
@@ -65,32 +52,29 @@ function importingFrom(sourceAt: SourceAt): Importing {
 
 /** What the listing `call` of `module` reads of the repository, following `importing`; null when that cannot be said. */
 function placesListed(call: ts.CallExpression, module: Module, importing: Importing): Place[] | null {
-  const reading = (path: ts.Expression, of: Module): boolean => mayBeRepository(path, of, importing);
+  const canBeRepository = (path: ts.Expression, of: Module): boolean => isOrMayBeRepository(path, of, importing);
   const [path] = call.arguments;
-  if (!reading(path, module)) return [];
-  const listed = calleeName(call) === "globSync" ? null : new PathPlaces(importing, reading).placesOf(path, module);
-  return listed !== null && descends(call) ? listed.map((place) => ({ ...place, open: true })) : listed;
+  if (!canBeRepository(path, module)) return [];
+  const listed = calleeName(call) === "globSync" ? null : new PathPlaces(importing, canBeRepository).placesOf(path, module);
+  return listed !== null && isDescending(call) ? listed.map((place) => ({ ...place, open: true })) : listed;
 }
 
-/** The source of a repo-relative path, when the selection holds it. */
-export type SourceAt = (path: string) => SourceText | undefined;
-
 /** Whether the listed `path` of `module` is, or may be, the repository's, following `importing`. */
-function mayBeRepository(path: ts.Expression, module: Module, importing: Importing): boolean {
+function isOrMayBeRepository(path: ts.Expression, module: Module, importing: Importing): boolean {
   const tracer = new PathTracer(module, importing);
   tracer.follow(path, { startsPath: true, bindings: 0, properties: [], calls: [] });
-  return tracer.found.has("repository") || (tracer.found.has("unknown") && namesRepository(module.file, module.file.text));
+  return tracer.found.has("repository") || (tracer.found.has("unknown") && hasRepositoryName(module.file, module.file.text));
 }
 
 /** Whether the options of a listing `call` ask for more than the direct children: anything but a literal that does not say `recursive`. */
-function descends(call: ts.CallExpression): boolean {
+function isDescending(call: ts.CallExpression): boolean {
   const options = call.arguments[1];
   if (options === undefined || ts.isStringLiteralLike(options)) return false;
-  return !ts.isObjectLiteralExpression(options) || options.properties.some(asksRecursive);
+  return !ts.isObjectLiteralExpression(options) || options.properties.some(hasRecursiveAsk);
 }
 
 /** A `property` that asks to descend, or that may: a spread. */
-function asksRecursive(property: ts.ObjectLiteralElementLike): boolean {
+function hasRecursiveAsk(property: ts.ObjectLiteralElementLike): boolean {
   if (ts.isSpreadAssignment(property)) return true;
   if (property.name.getText() !== "recursive") return false;
   return !ts.isPropertyAssignment(property) || property.initializer.kind !== ts.SyntaxKind.FalseKeyword;
@@ -107,7 +91,7 @@ function moduleOf(source: SourceText): Module {
  * A one-file program of `raw`: names resolve within the file, and no library or import is read. TypeScript decides by the file name's extension whether `<x>` opens an element or asserts a type,
  * so the name it is given follows `path`'s (HEY-128).
  */
-function parse({ path, raw }: SourceText): { file: ts.SourceFile; checker: ts.TypeChecker } {
+function parse({ path, raw }: SourceText): ParsedSource {
   const name = isJsxFile(path) ? "/listing.tsx" : "/listing.ts";
   const file = ts.createSourceFile(name, raw, ts.ScriptTarget.Latest, true);
   const checker = ts.createProgram({ rootNames: [name], options: { noLib: true, noResolve: true }, host: hostOf({ name, text: raw, file }) }).getTypeChecker();
@@ -115,7 +99,7 @@ function parse({ path, raw }: SourceText): { file: ts.SourceFile; checker: ts.Ty
 }
 
 /** A compiler host that holds the one `file`, read from `text` under `name`, and nothing else. */
-function hostOf({ name, text, file }: { name: string; text: string; file: ts.SourceFile }): ts.CompilerHost {
+function hostOf({ name, text, file }: HostSource): ts.CompilerHost {
   return {
     getSourceFile: (asked) => (asked === name ? file : undefined),
     getDefaultLibFileName: () => "lib.d.ts",
@@ -141,12 +125,12 @@ function calleeName(call: ts.CallExpression): string | undefined {
 }
 
 /** Whether the file (`file` parsed, `text` as blanked) names the repository anywhere. */
-function namesRepository(file: ts.SourceFile, text: string): boolean {
-  const bindsRootName = (node: ts.Node): boolean => {
+function hasRepositoryName(file: ts.SourceFile, text: string): boolean {
+  const isBindingRootName = (node: ts.Node): boolean => {
     const bound = ts.isImportSpecifier(node) || ts.isBindingElement(node);
-    return (bound && ROOT_NAME.test(node.name.getText())) || childrenOf(node).some(bindsRootName);
+    return (bound && ROOT_NAME.test(node.name.getText())) || childrenOf(node).some(isBindingRootName);
   };
-  return NAMES_ROOTED_EXPRESSION.test(text) || bindsRootName(file);
+  return NAMES_ROOTED_EXPRESSION.test(text) || isBindingRootName(file);
 }
 
 function childrenOf(node: ts.Node): ts.Node[] {
@@ -185,7 +169,7 @@ class PathTracer {
 
   /** A path that starts (`trail`) with relative `text` starts at the process's directory, which is the repository. */
   private startsAtText(text: string, trail: Trail): void {
-    if (trail.startsPath && text !== "" && !text.startsWith("/")) this.found.add("repository");
+    if (text !== "" && trail.startsPath && !text.startsWith("/")) this.found.add("repository");
   }
 
   /** The `node` that holds a value (a property of one, an object literal) is followed to it with its `trail`; anything else through all its parts. */
@@ -220,25 +204,25 @@ class PathTracer {
 
   /** In `node`, `a + b` starts where `a` does and `a ?? b` may answer either side; `trail` is how the trace came to it. */
   private followOperator(node: ts.BinaryExpression, trail: Trail): void {
-    const joins = node.operatorToken.kind === ts.SyntaxKind.PlusToken;
-    if (!joins && !EITHER_SIDE.has(node.operatorToken.kind)) return;
+    const isJoins = node.operatorToken.kind === ts.SyntaxKind.PlusToken;
+    if (!isJoins && !EITHER_SIDE.has(node.operatorToken.kind)) return;
     this.follow(node.left, trail);
-    this.follow(node.right, joins ? segment(trail) : trail);
+    this.follow(node.right, isJoins ? segment(trail) : trail);
   }
 
   /** The template `node` starts with its own text, or with its first interpolation when it has none before it; `trail` is how the trace came to it. */
   private followTemplate(node: ts.TemplateExpression, trail: Trail): void {
     const head = node.head.text;
     this.startsAtText(head, trail);
-    node.templateSpans.forEach((span, at) => this.follow(span.expression, head === "" && at === 0 ? trail : segment(trail)));
+    for (const [at, span] of node.templateSpans.entries()) this.follow(span.expression, head === "" && at === 0 ? trail : segment(trail));
   }
 
   private followCall(call: ts.CallExpression, trail: Trail): void {
     if (trail.startsPath && isLocalImportCall(call)) this.found.add("repository");
     const mapping = mappedBy(call);
     if (mapping !== undefined) return this.followAll(returnedBy(mapping), trail);
-    const keeps = KEEPS_START.has(calleeName(call) ?? "");
-    call.arguments.forEach((argument, at) => this.follow(argument, keeps && at === 0 ? { ...trail, properties: [] } : segment(trail)));
+    const isKeeps = KEEPS_START.has(calleeName(call) ?? "");
+    for (const [at, argument] of call.arguments.entries()) this.follow(argument, isKeeps && at === 0 ? { ...trail, properties: [] } : segment(trail));
     if (ts.isPropertyAccessExpression(call.expression)) this.follow(call.expression.expression, { ...trail, properties: [] });
     if (ts.isIdentifier(call.expression)) this.followNamedCall(call.expression, trail);
   }
@@ -246,8 +230,8 @@ class PathTracer {
   /** A `callee` of this file is followed into what it returns; what another file's function answers is unknown to the `trail`, temporary makers aside. */
   private followNamedCall(callee: ts.Identifier, trail: Trail): void {
     const symbol = this.checker.getSymbolAtLocation(callee);
-    const importedCall = isLocalImportedName(symbol?.declarations?.[0]) && !TEMPORARY_MAKER.test(callee.text);
-    if (trail.startsPath && importedCall && !this.followImportedCall(symbol?.declarations?.[0], trail)) this.found.add("unknown");
+    const isImportedCall = isLocalImportedName(symbol?.declarations?.[0]) && !TEMPORARY_MAKER.test(callee.text);
+    if (isImportedCall && trail.startsPath && !this.followImportedCall(symbol?.declarations?.[0], trail)) this.found.add("unknown");
     const local = localFunctionOf(symbol?.valueDeclaration);
     if (local === undefined || trail.calls.includes(local)) return;
     this.followAll(returnedBy(local), { ...trail, bindings: trail.bindings + 1, calls: [...trail.calls, local] });
@@ -257,9 +241,9 @@ class PathTracer {
   private followImportedCall(declaration: ts.Declaration | undefined, trail: Trail): boolean {
     if (declaration === undefined || !ts.isImportSpecifier(declaration)) return false;
     const from = this.moduleImporting(declaration);
-    const fn = from === undefined ? undefined : functionNamed(from.file, (declaration.propertyName ?? declaration.name).text);
-    if (from === undefined || fn === undefined) return false;
-    if (!trail.calls.includes(fn)) new PathTracer(from, this.importing, this.found).followAll(returnedBy(fn), { ...trail, bindings: trail.bindings + 1, calls: [...trail.calls, fn] });
+    const function_ = from === undefined ? undefined : functionNamed(from.file, (declaration.propertyName ?? declaration.name).text);
+    if (from === undefined || function_ === undefined) return false;
+    if (!trail.calls.includes(function_)) new PathTracer(from, this.importing, this.found).followAll(returnedBy(function_), { ...trail, bindings: trail.bindings + 1, calls: [...trail.calls, function_] });
     return true;
   }
 
@@ -287,11 +271,11 @@ class PathTracer {
    * followed too. When the file does not show every hand the parameter can be filled from, the path that starts at it is unknown as well.
    */
   private followParameter(declaration: ts.ParameterDeclaration, trail: Trail): void {
-    const fn = declaration.parent;
-    if (trail.calls.includes(fn)) return;
+    const function_ = declaration.parent;
+    if (trail.calls.includes(function_)) return;
     const { values, complete } = givenTo(this.checker, declaration);
     if (!complete && trail.startsPath) this.found.add("unknown");
-    this.followAll(values, { ...trail, calls: [...trail.calls, fn] });
+    this.followAll(values, { ...trail, calls: [...trail.calls, function_] });
   }
 
   /** `const { root } = scratch()`: the `element` asks `root` of what `scratch()` answers, along its `trail`. */
@@ -305,7 +289,7 @@ class PathTracer {
   private followVariable(declaration: ts.VariableDeclaration, trail: Trail): void {
     const loop = declaration.parent.parent;
     const value = ts.isForOfStatement(loop) ? loop.expression : declaration.initializer;
-    if (value === undefined || mayHaveChanged(declaration, value)) this.found.add("unknown");
+    if (value === undefined || canHaveChanged(declaration, value)) this.found.add("unknown");
     if (value !== undefined && !ts.isArrowFunction(value)) this.followBound(value, trail);
   }
 
@@ -339,7 +323,7 @@ const MAPS: ReadonlySet<string> = new Set(["map", "flatMap"]);
 const isFunctionExpressed = (node: ts.Node): node is ts.ArrowFunction | ts.FunctionExpression => ts.isArrowFunction(node) || ts.isFunctionExpression(node);
 
 /** A `let` may be reassigned, and an array declared empty (`value`) is filled later: neither is settled by its `declaration`. */
-function mayHaveChanged(declaration: ts.VariableDeclaration, value: ts.Expression): boolean {
+function canHaveChanged(declaration: ts.VariableDeclaration, value: ts.Expression): boolean {
   const isConstant = (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) !== 0;
   return !isConstant || (ts.isArrayLiteralExpression(value) && value.elements.length === 0);
 }

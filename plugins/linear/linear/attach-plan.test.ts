@@ -10,10 +10,28 @@ import { join } from "node:path";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import { linear, planning, signed, done, notDone } from "./linear-fixture.ts";
+import type { ErrorWithStatus } from "./attach-plan.types.ts";
+
+/**
+ * One upload Linear lists for a ticket: its id, its address and its title.
+ * @param id the upload's id, which is also in its address
+ * @param title the upload's title
+ */
+const upload = (id: string, title: string) => ({ id, url: `https://uploads.linear.app/org/${id}`, title });
+/**
+ * Resolves to the error a promise rejects with, or to what it resolves to when it does not reject.
+ * @param promise the promise to settle
+ */
+const errorOrValue = async (promise: Promise<unknown>): Promise<unknown> => {
+  try {
+    return await promise;
+  } catch (error) {
+    return error;
+  }
+};
 
 test("detachPlan() deletes the uploads titled as asked, leaves every other attachment, and repeats without error", async () => {
   const links = { url: "https://github.com/a11ign/x/pull/3", title: "a pull request" };
-  const upload = (id: string, title: string) => ({ id, url: `https://uploads.linear.app/org/${id}`, title });
   const listing = () => ({ data: { issues: { nodes: [{ attachments: { nodes: [upload("a1", "NBF-1-0001-plan-fit.md"), upload("a2", "notes.md"), { id: "a3", ...links }, upload("a4", "NBF-1-adr-0001-zoom.md")] } }] } } });
   const { fetch, requests } = linear([listing(), { data: { attachmentDelete: { success: true } } }, { data: { attachmentDelete: { success: true } } }, { data: { issues: { nodes: [{ attachments: { nodes: [upload("a2", "notes.md"), { id: "a3", ...links }] } }] } } }]);
   const source = linearSource({ key: "k", fetch });
@@ -26,9 +44,9 @@ test("detachPlan() deletes the uploads titled as asked, leaves every other attac
 });
 
 const planFiles = () => {
-  const dir = tmpDir("linear-plan-");
-  const plan = join(dir, "NBF-1-0001-plan-fit-to-view.md");
-  const adr = join(dir, "NBF-1-adr-0001-zoom-anchor.md");
+  const directory = tmpDir("linear-plan-");
+  const plan = join(directory, "NBF-1-0001-plan-fit-to-view.md");
+  const adr = join(directory, "NBF-1-adr-0001-zoom-anchor.md");
   writeFileSync(plan, "# Fit to view\n");
   writeFileSync(adr, "# Zoom anchor\n");
   return [plan, adr];
@@ -42,10 +60,7 @@ test("attachPlan() uploads each file to the address Linear signs, without the ke
   await linearSource({ key: "lin_api_secret", fetch }).attachPlan!("NBF-1", files, "Planned");
   const puts = requests.filter((r) => r.init.method === "PUT");
   assert.deepEqual(puts.map((r) => r.url), ["https://storage.example/upload-1?sig=1", "https://storage.example/upload-2?sig=1"]);
-  for (const headers of puts.map((put) => put.init.headers as Record<string, string>)) {
-    assert.equal(headers.Authorization, undefined, "the key never goes to the storage address");
-    assert.equal(headers["x-goog-content-length-range"], "1,100", "the headers Linear signed are sent as they are");
-  }
+  for (const put of puts) assertSignedHeaders(put.init);
   const bodies = requests.filter((r) => r.url === LINEAR_API).map((r) => JSON.parse(String(r.init.body)));
   assert.deepEqual(bodies.filter((b) => /attachmentCreate/.test(b.query)).map((b) => [b.variables.issueId, b.variables.title, b.variables.url]), [
     ["uuid-1", "NBF-1-0001-plan-fit-to-view.md", "https://uploads.linear.app/org/asset-1"],
@@ -53,6 +68,16 @@ test("attachPlan() uploads each file to the address Linear signs, without the ke
   ]);
   assert.deepEqual(bodies.filter((b) => /issueUpdate/.test(b.query)).map((b) => b.variables), [{ id: "uuid-1", stateId: "s-planned" }]);
 });
+
+/**
+ * Checks the headers an upload to storage was sent with: the key is not among them, and the ones Linear signed are sent as they are.
+ * @param init the request the upload was sent as
+ */
+function assertSignedHeaders(init: RequestInit): void {
+  const headers = init.headers as Record<string, string>;
+  assert.equal(headers.Authorization, undefined, "the key never goes to the storage address");
+  assert.equal(headers["x-goog-content-length-range"], "1,100", "the headers Linear signed are sent as they are");
+}
 
 test("attachPlan() attaches nothing twice, so a cut-off attempt can be repeated", async () => {
   const files = planFiles();
@@ -86,12 +111,12 @@ test("attachPlan() says so when the storage refuses an upload, and attaches noth
 test("attachPlan() rejects with the status Linear answered with, as data on the error, and the message as it was (A11-216)", async () => {
   const [plan] = planFiles();
   const unavailable = (async () => new Response("<html>upstream</html>", { status: 503 })) as unknown as typeof globalThis.fetch;
-  const answered = await linearSource({ key: "k", fetch: unavailable }).attachPlan!("NBF-1", [plan], "Planned").catch((err: unknown) => err);
-  assert.equal((answered as { status?: unknown }).status, 503);
+  const answered = await errorOrValue(linearSource({ key: "k", fetch: unavailable }).attachPlan!("NBF-1", [plan], "Planned"));
+  assert.equal((answered as ErrorWithStatus).status, 503);
   assert.equal((answered as Error).message, "Linear answered 503: no JSON");
   const { fetch } = linear([planning("backlog"), signed(1)], { "https://storage.example/upload-1?sig=1": { status: 403 } });
-  const refused = await linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], "Planned").catch((err: unknown) => err);
-  assert.equal((refused as { status?: unknown }).status, 403);
+  const refused = await errorOrValue(linearSource({ key: "k", fetch }).attachPlan!("NBF-1", [plan], "Planned"));
+  assert.equal((refused as ErrorWithStatus).status, 403);
   assert.equal((refused as Error).message, "the upload of NBF-1-0001-plan-fit-to-view.md was refused (403)");
 });
 

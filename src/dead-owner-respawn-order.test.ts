@@ -3,9 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import type { Order, Pr } from "./dead-owner-respawn-order.types.ts";
 
-type Order = { session: string; cause: string; subject?: string; causeKey: string; prompt: string; };
-type Pr = Record<string, unknown>;
 
 const NOW = Date.parse("2026-10-13T09:00:00Z");
 const HEAD = "ab698778cafe0000";
@@ -52,7 +51,7 @@ test("DEAD OWNER, REFUSED: flag on, the refusal goes to a FRESH worker and no ma
   assert.deepEqual(onlySubject(on, 1030).filter((o) => o.session === "product-manager"), [], "no manager order for the pull request");
   assert.match(fresh.prompt, /FRESH worker/, "the prompt says the worker is new");
   assert.match(fresh.prompt, /agent\/dead-owner-refusal-1030/, "the prompt names the branch the fresh worker takes up");
-  assert.match(fresh.prompt, new RegExp(REFUSAL_WORDS.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), "the reviewer's findings are carried whole");
+  assert.match(fresh.prompt, new RegExp(RegExp.escape(REFUSAL_WORDS)), "the reviewer's findings are carried whole");
 
   const off = decidedWithoutOwnerRouting(prs);
   const [today, ...more] = refusals(off, 1030);

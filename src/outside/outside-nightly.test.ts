@@ -19,7 +19,7 @@ import type { CommentRead } from "../plugins/contracts/code-host-rows.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { sweepTrunk } from "../trunk/trunk-sweep.ts";
-import type { VerifyEffects } from "../verify-row.ts";
+import type { VerifyEffects } from "../verify-row.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const made: string[] = [];

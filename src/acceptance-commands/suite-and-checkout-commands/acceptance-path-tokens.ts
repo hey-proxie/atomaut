@@ -2,6 +2,7 @@
  * Pulls the repo-relative file paths out of an Acceptance command line, keeping only those whose first segment is a real top-level directory.
  */
 import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";
 
 /**
  * A whole TOKEN that is shaped like a repo-relative path -- glob metacharacters INCLUDED, deliberately.
@@ -56,8 +57,8 @@ const FILE_EXTENSION = /\.[A-Za-z0-9]{1,10}$/;
  *   so the rule can be checked without reading the repository it runs in
  * @returns deduplicated, in the order the command names them
  */
-export function acceptancePathTokens(command: string, { trackedDirs = trackedTopLevelDirs() }: { trackedDirs?: string[]; } = {}): string[] {
-  const tracked = new Set(trackedDirs);
+export function acceptancePathTokens(command: string, { trackedDirs: trackedDirectories = trackedTopLevelDirs() }: PathTokenOptions = {}): string[] {
+  const tracked = new Set(trackedDirectories);
   return commandPathTokens(command)
     .filter((token) => tracked.has(token.slice(0, token.indexOf("/"))));
 }
@@ -96,8 +97,6 @@ function acceptancePathToken(rawToken: string): string | null {
   const unquoted = rawToken.replace(/^['"`]+/, "").replace(/['"`]+$/, "");
   const assigned = unquoted.includes("=") ? unquoted.slice(unquoted.lastIndexOf("=") + 1) : unquoted;
   const token = assigned.replace(/^['"`]+/, "").replace(/^\.\//, "");
-  if (token.startsWith("-") || !ACCEPTANCE_PATH_TOKEN.test(token)) return null;
-  if (GLOB_METACHARACTERS.test(token)) return null;
-  if (!FILE_EXTENSION.test(token)) return null;
-  return token;
+  if (token.startsWith("-") || GLOB_METACHARACTERS.test(token)) return null;
+  return ACCEPTANCE_PATH_TOKEN.test(token) && FILE_EXTENSION.test(token) ? token : null;
 }

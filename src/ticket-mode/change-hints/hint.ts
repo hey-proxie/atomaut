@@ -2,7 +2,7 @@
 /**
  * What a change hint is, what gives hints, and which hint a stored delivery is (HEY-287). PURE.
  */
-import type { QueueLine } from "../../event-receiver.ts";
+import type { QueueLine } from "../../event-receiver.types.ts";
 import type { SourceName } from "./event-source.ts";
 
 /**

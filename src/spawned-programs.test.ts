@@ -18,8 +18,8 @@ const inherited = process.env.NODE_OPTIONS;
 
 before(() => {
   const preload = join(scratch, "report-argv.mjs");
-  writeFileSync(preload, `const started = process.argv.slice(1).join(" ");
-process.stdout.write(JSON.stringify({ asked: true, findings: [{ unit: started, problem: "p", detail: "d" }], lines: [started], report: null }) + "\\n");
+  writeFileSync(preload, String.raw`const started = process.argv.slice(1).join(" ");
+process.stdout.write(JSON.stringify({ asked: true, findings: [{ unit: started, problem: "p", detail: "d" }], lines: [started], report: null }) + "\n");
 process.exit(0);
 `);
   process.env.NODE_OPTIONS = `--import ${pathToFileURL(preload).href}`;

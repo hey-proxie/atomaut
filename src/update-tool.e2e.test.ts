@@ -13,18 +13,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { updateTool } from "./update-tool.ts";
 import { liveToolVersion } from "./lib/tool-version.ts";
-import { withGitSandbox, type GitSandbox } from "./lib/git-sandbox.ts";
+import { withGitSandbox } from "./lib/git-sandbox.ts";
+import type { CloneScratch } from "./update-tool.types.ts";
 import { realWorld } from "./install/update/release-world-real.ts";
 
 /**
- * git in the directory `dir`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
- * @param dir the checkout the commands run in
+ * git in the directory `directory`, every `GIT_*` variable stripped. Real git is used, not a fake, because a fake answers any argv and would pass a flag git rejects (exit 129).
+ * @param directory the checkout the commands run in
  */
-const gitAt = (dir: string) => realWorld().gitIn(dir);
+const gitAt = (directory: string) => realWorld().gitIn(directory);
 
 test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged, is found by a clone that had no tags -- real git", () => {
   withGitSandbox((sandbox) => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "update-tool-3443-clone-")));
+    const made = mkdtempSync(join(tmpdir(), "update-tool-3443-clone-"));
+    const scratch = realpathSync(made);
     try {
       assertTaglessCloneFindsRelease({ sandbox, scratch });
     } finally {
@@ -33,20 +35,20 @@ test("#3443 (7): a release commit that is NOT an ancestor of the branch, tagged,
   });
 });
 
-function assertTaglessCloneFindsRelease({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
+function assertTaglessCloneFindsRelease({ sandbox, scratch }: CloneScratch): void {
   cloneBeforeReleases({ sandbox, scratch });
   const found = releasesOnTheClone({ sandbox, scratch });
   assertNewestReleaseFound(found);
   assertRollbackPinsPrevious(found);
 }
 
-function cloneBeforeReleases({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }): void {
+function cloneBeforeReleases({ sandbox, scratch }: CloneScratch): void {
   sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
   sandbox.commit("merge one", ["--allow-empty"]);
   for (const clone of [join(scratch, "tool"), join(scratch, "project")]) realWorld().clone(sandbox.dir, clone);
 }
 
-function releasesOnTheClone({ sandbox, scratch }: { sandbox: GitSandbox; scratch: string }) {
+function releasesOnTheClone({ sandbox, scratch }: CloneScratch) {
   const [tool, project] = [join(scratch, "tool"), join(scratch, "project")];
   const git = gitAt(tool);
   const projectHead = gitAt(project)(["rev-parse", "HEAD"]);
@@ -56,7 +58,7 @@ function releasesOnTheClone({ sandbox, scratch }: { sandbox: GitSandbox; scratch
   return { tool, project, git, projectHead, nine, ten };
 }
 
-function releaseOf(sandbox: GitSandbox, version: string): string {
+function releaseOf(sandbox: CloneScratch["sandbox"], version: string): string {
   sandbox.run(["checkout", "-q", "--detach", "main"]);
   sandbox.commit(`release ${version}`, ["--allow-empty"]);
   sandbox.run(["tag", version]);

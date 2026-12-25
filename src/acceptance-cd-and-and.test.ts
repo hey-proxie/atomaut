@@ -17,9 +17,9 @@ import { testFileArgumentsResolve } from "./acceptance-commands/acceptance-repor
  * The path is absolute: CI runs the suite from the project root, where a cwd-relative `src/...` is no file.
  */
 const THIS_FILE = fileURLToPath(import.meta.url);
-const dir = mkdtempSync(join(tmpdir(), "cd-and-and-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-writeFileSync(join(dir, "a.test.ts"), "");
+const directory = mkdtempSync(join(tmpdir(), "cd-and-and-"));
+after(() => rmSync(directory, { recursive: true, force: true }));
+writeFileSync(join(directory, "a.test.ts"), "");
 
 test("CONTROL: a bare `tsx --test` line with no cd is unchanged", () => {
   assert.deepEqual(testFileArgumentsResolve(`tsx --test ${THIS_FILE}`), { ok: true });
@@ -28,24 +28,24 @@ test("CONTROL: a bare `tsx --test` line with no cd is unchanged", () => {
 });
 
 test("a leading `cd <dir> &&` is not unparseable, and the file resolves against <dir>", () => {
-  assert.deepEqual(testFileArgumentsResolve(`cd ${dir} && ATOMAUT_HOST=x node --import tsx --test a.test.ts`), { ok: true });
+  assert.deepEqual(testFileArgumentsResolve(`cd ${directory} && ATOMAUT_HOST=x node --import tsx --test a.test.ts`), { ok: true });
 });
 
 test("a glob after the cd resolves against <dir> too", () => {
-  assert.deepEqual(testFileArgumentsResolve(`cd ${dir} && tsx --test "*.test.ts"`), { ok: true });
-  assert.deepEqual(testFileArgumentsResolve(`cd ${dir} && tsx --test "*.nothing.ts"`), { ok: false, missing: ["*.nothing.ts"] });
+  assert.deepEqual(testFileArgumentsResolve(`cd ${directory} && tsx --test "*.test.ts"`), { ok: true });
+  assert.deepEqual(testFileArgumentsResolve(`cd ${directory} && tsx --test "*.nothing.ts"`), { ok: false, missing: ["*.nothing.ts"] });
 });
 
 test("a file missing from <dir> is reported missing, even if it exists relative to this process", () => {
   assert.deepEqual(
-    testFileArgumentsResolve(`cd ${dir} && tsx --test ${THIS_FILE.slice(1)}`),
+    testFileArgumentsResolve(`cd ${directory} && tsx --test ${THIS_FILE.slice(1)}`),
     { ok: false, missing: [THIS_FILE.slice(1)] },
   );
 });
 
 test("a SECOND `&&` after the cd is still refused", () => {
   assert.deepEqual(
-    testFileArgumentsResolve(`cd ${dir} && a && node --import tsx --test a.test.ts`),
+    testFileArgumentsResolve(`cd ${directory} && a && node --import tsx --test a.test.ts`),
     { ok: false, unparseable: "an `&&`" },
   );
 });

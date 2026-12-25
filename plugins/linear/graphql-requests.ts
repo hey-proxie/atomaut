@@ -2,10 +2,10 @@
  * The requests the board makes to Linear: a query, a create made once, a ticket read by its key, the batched reads, and the move of a ticket's state.
  */
 import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
-import type { Create } from "./tracker-writes.ts";
 import { answered, post } from "./call-send.ts";
 import type { Client, Operation } from "./index.types.ts";
 import type { BatchRead, CreateAttempt, GraphQLAnswer, IssuesNodes, IssueMove, IssueStateChange, IssueUpdateAnswer, Nodes } from "./graphql-requests.types.ts";
+import type { Create } from "./tracker-writes.types.ts";
 
 /** A tracker key, split into its team and number. */
 export const TICKET_KEY = /^([A-Za-z][A-Za-z0-9]*)-(\d+)$/;

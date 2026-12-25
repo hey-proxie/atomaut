@@ -2,7 +2,7 @@
 /**
  * Every read and every act is a dependency, so no test reboots anything: `run` is the one way a process is started, and the privileged command is a constant that `runPrivileged` compares by value before it spawns. The sudoers grant is `/usr/bin/systemctl reboot` and nothing else, and this file must not ask for more. The run has no root, so the chairman applies the hang settings with `HANG_APPLY`. Nothing here writes under `/etc`, so no check can put `softlockup_panic=1` back.
  */
-import { execFileSync, type ExecFileSyncOptionsWithStringEncoding } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -15,25 +15,31 @@ import { stateEntryPath } from "./host/host-config.ts";
 import { hostSettings } from "./install/instance-queue.ts";
 import { readBootId, rebootHoldStore } from "./install/update/reboot-hold.ts";
 import { LIVE_TICKET_READS, ticketHolds } from "./install/ticket-drain.ts";
-import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained,
-} from "./install/update/reboot-drain.ts";
-import type { DrainDependencies, RebootHost, StillStopped } from "./install/update/reboot-drain.types.ts";
 import { readBack } from "./install/update/reboot-read-back.ts";
-import { kernelReading, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
-import { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
-import { followStreak, rebootExitCode, type RebootOutcome, type Streak, type StreakSeams } from "./host-kernel/deferral-streak.ts";
+import { kernelReading } from "./host-kernel/kernel-release-reading.ts";
+import type { KernelReading } from "./host-kernel/kernel-release-reading.ts";
+import { recordStore } from "./host-kernel/reboot-record.ts";
+import type { RebootRecord } from "./host-kernel/reboot-record.ts";
+import { followStreak, rebootExitCode } from "./host-kernel/deferral-streak.ts";
+import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { rows } from "./plugins/rows.ts";
-import { asRoot, codeOf, describe, hangConfFindings, HANG_CONF, pathOf, realHostReads, standing, type Finding, type HostReads } from "./host/hang-settings.ts";
+import { asRoot, codeOf, describe, HANG_CONF, pathOf, realHostReads, standing, hangConfFindings as hangConfigFindings } from "./host/hang-settings.ts";
+import type { Finding, HostReads } from "./host/hang-settings.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
-
-export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, type Finding, type HostReads } from "./host/hang-settings.ts";
+import { failureOf, holdStarts, liveRebootHost, notPutBack, putBack, putBackWords, startTickTimer, stopTickTimer, untilBoot, waitUntilDrained } from "./install/update/reboot-drain.ts";
+import type { BootTimeRead, Clock, CommandRunner, CommandSpawner, HostFactsRead, KernelFindingsOptions, KernelNotesOptions, LastRecordRead, PendingReboot, PstoreWalk, RebootDependencies, RebootLine, RebootResult, RecordStoreSource, TextRead, TraceWriter, UnreadCrashRecord, WalkDeeperArguments } from "./host-kernel.types.ts";
+export { hangConfFindings, HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads } from "./host/hang-settings.ts";
+export type { Finding, HostReads } from "./host/hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "./install/update/reboot-drain.ts";
 export type { RebootHost } from "./install/update/reboot-drain.types.ts";
 export { readBack } from "./install/update/reboot-read-back.ts";
 export type { ReadBackDependencies as ReadBackDeps } from "./install/update/reboot-read-back.types.ts";
-export { kernelReading, parseRelease, type KernelReading } from "./host-kernel/kernel-release-reading.ts";
-export { recordStore, type RebootRecord, type RecordStore } from "./host-kernel/reboot-record.ts";
+export { kernelReading, parseRelease } from "./host-kernel/kernel-release-reading.ts";
+export type { KernelReading } from "./host-kernel/kernel-release-reading.ts";
+export { recordStore } from "./host-kernel/reboot-record.ts";
+export type { RebootRecord, RecordStore } from "./host-kernel/reboot-record.ts";
+
 
 /** THE ONE PRIVILEGED COMMAND the host grants. A new element here is a new sudoers line, which is `ceo`'s and the chairman's to give. */
 export const REBOOT_ARGV = Object.freeze(["sudo", "systemctl", "reboot"]);
@@ -51,17 +57,17 @@ const realBootEntries = () => readdirSync("/boot");
  * WHAT `host:check` RAISES, as FINDINGS (which wake a session; a note does not): the loop guard, a reboot nobody has read back, and the crash preparedness
  * (the hang settings, kdump, the crash records). The read-back is owed to the row that asked, and a finding is how the org learns that it is, since nothing else runs after a boot.
  * `crashSettings: false` leaves the preparedness out, for a host that is not an agent host (no user systemd): a laptop has no such file and is not drifted.
- * @param deps the seams and options, all optional
- * @param deps.uname reads the running release
- * @param deps.bootEntries lists the names in `/boot`
- * @param deps.store the record of the last reboot
- * @param deps.now the clock, in ms
- * @param deps.bootedAt when this boot happened, in ms
- * @param deps.reads the host reads the checks make
- * @param deps.crashSettings whether the crash preparedness is checked
+ * @param dependencies the seams and options, all optional
+ * @param dependencies.uname reads the running release
+ * @param dependencies.bootEntries lists the names in `/boot`
+ * @param dependencies.store the record of the last reboot
+ * @param dependencies.now the clock, in ms
+ * @param dependencies.bootedAt when this boot happened, in ms
+ * @param dependencies.reads the host reads the checks make
+ * @param dependencies.crashSettings whether the crash preparedness is checked
  */
-export function kernelFindings({ uname = realUname, bootEntries = realBootEntries, store = recordStore, now = Date.now, bootedAt = realBootedAt, reads = realHostReads, crashSettings = true }: { uname?: () => string; bootEntries?: () => string[]; store?: () => RecordStore; now?: () => number; bootedAt?: () => number; reads?: HostReads; crashSettings?: boolean; } = {}): Finding[] {
-  const preparedness = crashSettings ? [...hangConfFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
+export function kernelFindings({ uname = realUname, bootEntries = realBootEntries, store = recordStore, now = Date.now, bootedAt = realBootedAt, reads = realHostReads, crashSettings = true }: KernelFindingsOptions = {}): Finding[] {
+  const preparedness = crashSettings ? [...hangConfigFindings(reads), ...kdumpFindings(reads), ...crashRecordsFindings(reads)] : [];
   const last = lastRecordOf(store);
   if ("unread" in last) {
     return [{ unit: "kernel", problem: "NOT READ", detail: `the record of the last reboot could not be read (${last.unread}), so the 24 h loop guard is blind.` }, ...preparedness];
@@ -70,11 +76,11 @@ export function kernelFindings({ uname = realUname, bootEntries = realBootEntrie
   return [...readBackFindings(last.record, bootedAt), ...(older === null ? [] : [older]), ...preparedness];
 }
 
-function lastRecordOf(store: () => RecordStore): { record: RebootRecord | null } | { unread: string } {
+function lastRecordOf(store: RecordStoreSource): LastRecordRead {
   try {
     return { record: store().read() };
-  } catch (cause) {
-    return { unread: describe(cause) };
+  } catch (error) {
+    return { unread: describe(error) };
   }
 }
 
@@ -87,12 +93,12 @@ export function crashRecordsFindings(reads: HostReads): Finding[] {
   const refused = firstUnreadCrashRecord(reads);
   if (refused === null) return [];
   const { at, cause } = refused;
-  if (codeOf(cause) === "ENOENT" && at === PSTORE_ROOT) return [];
+  if (at === PSTORE_ROOT && codeOf(cause) === "ENOENT") return [];
   if (codeOf(cause) !== "EACCES" && codeOf(cause) !== "EPERM") return [standing("crash records", "NOT READ", `the crash records under ${PSTORE_ROOT} could not be checked (${describe(cause)}).`)];
   return [asRoot(standing("crash records", "CRASH RECORDS NOT READABLE", `${at} is refused to this user, so the next crash needs root to diagnose. As root: \`${PSTORE_APPLY}\`.`), PSTORE_APPLY)];
 }
 
-function firstUnreadCrashRecord(reads: HostReads): { at: string; cause: unknown } | null {
+function firstUnreadCrashRecord(reads: HostReads): UnreadCrashRecord | null {
   let at = PSTORE_ROOT;
   try {
     for (const record of newestPstoreRecords(reads)) {
@@ -100,8 +106,8 @@ function firstUnreadCrashRecord(reads: HostReads): { at: string; cause: unknown 
       reads.readFile(record);
     }
     return null;
-  } catch (cause) {
-    return { at: pathOf(cause) ?? at, cause };
+  } catch (error) {
+    return { at: pathOf(error) ?? at, cause: error };
   }
 }
 
@@ -113,11 +119,11 @@ function firstUnreadCrashRecord(reads: HostReads): { at: string; cause: unknown 
  * @param root the archive folder to search
  */
 export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTORE_ROOT): string[] {
-  const walk = (dir: string, depth: number): string[] => {
-    const names = newestFirst(listDir(dir));
-    if (depth === 0) return names.map((name) => join(dir, name));
+  const walk: PstoreWalk = (directory: string, depth: number): string[] => {
+    const names = newestFirst(listDir(directory));
+    if (depth === 0) return names.map((name) => join(directory, name));
     for (const name of names) {
-      const found = walkDeeper({ dir, name, depth, walk });
+      const found = walkDeeper({ directory, name, depth, walk });
       if (found !== null) return found;
     }
     return [];
@@ -126,16 +132,16 @@ export function newestPstoreRecords({ listDir }: HostReads, root: string = PSTOR
 }
 
 function newestFirst(names: string[]): string[] {
-  return [...names].sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  return [...names].toSorted((a, b) => b.localeCompare(a, undefined, { numeric: true }));
 }
 
-function walkDeeper({ dir, name, depth, walk }: { dir: string; name: string; depth: number; walk: (dir: string, depth: number) => string[]; }): string[] | null {
+function walkDeeper({ directory, name, depth, walk }: WalkDeeperArguments): string[] | null {
   try {
-    const found = walk(join(dir, name), depth - 1);
+    const found = walk(join(directory, name), depth - 1);
     return found.length > 0 ? found : null;
-  } catch (cause) {
-    if (codeOf(cause) === "ENOTDIR") return null;
-    throw cause;
+  } catch (error) {
+    if (codeOf(error) === "ENOTDIR") return null;
+    throw error;
   }
 }
 
@@ -155,11 +161,11 @@ export function kdumpFindings({ readFile }: HostReads): Finding[] {
     `${KDUMP_LOADED_PATH} reads ${loaded}: the next crash leaves the pstore excerpt and no full dump. As root: \`${KDUMP_APPLY}\`; then \`cat ${KDUMP_LOADED_PATH}\` reads 1.`), KDUMP_APPLY)];
 }
 
-function kdumpLoadedText(readFile: HostReads["readFile"]): { text: string } | { unread: string } {
+function kdumpLoadedText(readFile: HostReads["readFile"]): TextRead {
   try {
     return { text: readFile(KDUMP_LOADED_PATH).trim() };
-  } catch (cause) {
-    return { unread: describe(cause) };
+  } catch (error) {
+    return { unread: describe(error) };
   }
 }
 
@@ -184,55 +190,53 @@ export function stillOlderFinding(record: RebootRecord | null, reading: KernelRe
  * @param record the record of the last reboot, or null
  * @param bootedAt when this boot happened, in ms
  */
-function readBackFindings(record: RebootRecord | null, bootedAt: () => number): Finding[] {
+function readBackFindings(record: RebootRecord | null, bootedAt: Clock): Finding[] {
   if (record === null || record.readBackAt !== undefined) return [];
   const booted = bootTimeOf(bootedAt);
   if ("unread" in booted) {
     return [{ unit: "kernel", problem: "NOT READ", detail: `the boot time could not be read (${booted.unread}), so whether the reboot recorded at ${new Date(record.at).toISOString()} has been read back is not known.` }];
   }
-  if (!readBackOwed(record, booted.at)) return [];
+  if (!isReadBackOwed(record, booted.at)) return [];
   return [{ unit: "kernel", problem: "REBOOT NOT READ BACK",
     detail: `the host rebooted at ${new Date(record.at).toISOString()} (${record.from} to ${record.to}) and nothing has posted the reading yet: \`node src/host-kernel.ts --read-back\`.` }];
 }
 
-function bootTimeOf(bootedAt: () => number): { at: number } | { unread: string } {
+function bootTimeOf(bootedAt: Clock): BootTimeRead {
   try {
     return { at: bootedAt() };
-  } catch (cause) {
-    return { unread: describe(cause) };
+  } catch (error) {
+    return { unread: describe(error) };
   }
 }
 
 /** @returns when this boot happened, in ms */
-function realBootedAt(): number { return Date.now() - Number(readFileSync("/proc/uptime", "utf8").split(" ")[0]) * 1000; }
+function realBootedAt(): number { return Date.now() - Number(readFileSync("/proc/uptime", "utf8").split(" ", 1)[0]) * 1000; }
 
-export type RebootDeps = DrainDependencies & { uname: () => string, bootEntries: () => string[], store: RecordStore, host: () => RebootHost, row?: number };
-export type RebootResult = StillStopped & { outcome: RebootOutcome, reading?: KernelReading, finding?: Finding, held?: string[], error?: string };
 
 /**
  * IS THE READ-BACK OWED: a record exists, none has been posted, and the host booted after it was written (`bootedAt` from /proc/uptime).
  * @param record the record of the last reboot, or null
  * @param bootedAt when this boot happened, in ms
  */
-export function readBackOwed(record: RebootRecord | null, bootedAt: number): boolean {
+export function isReadBackOwed(record: RebootRecord | null, bootedAt: number): boolean {
   return record !== null && record.readBackAt === undefined && bootedAt >= record.at;
 }
 
 async function main() {
   refuseUnknownFlags(["--reboot", "--read-back", "--hang-conf", "--row", "--self"], { entry: import.meta.url, command: "node src/host-kernel.ts" });
   const flags = process.argv.slice(2);
-  if (flags.includes("--hang-conf")) return printHangConf(flags);
+  if (flags.includes("--hang-conf")) return printHangConfig(flags);
   if (flags.includes("--read-back")) return readBackMain();
   if (!flags.includes("--reboot")) return printKernelNotes();
   return rebootMain(flags);
 }
 
-function printHangConf(flags: string[]) {
-  if (flags.some((f) => f !== "--hang-conf")) return refuseHangConf();
+function printHangConfig(flags: string[]) {
+  if (flags.some((f) => f !== "--hang-conf")) return refuseHangConfig();
   process.stdout.write(HANG_CONF);
 }
 
-function refuseHangConf() {
+function refuseHangConfig() {
   process.stderr.write("node src/host-kernel.ts: --hang-conf only prints the file text; run it alone.\n");
   process.exitCode = 1;
 }
@@ -259,16 +263,16 @@ const liveDeferrals = (): StreakSeams => ({ path: stateEntryPath("kernel-reboot-
 
 /**
  * The drained reboot with what `--reboot` says and exits with. A throw is said too: the board quotes the last journal entry, and a stack's tail says nothing.
- * @param deps the seams the reboot runs through
+ * @param dependencies the seams the reboot runs through
  * @param deferrals where the run of deferrals is kept
  * @param trace takes a throw's stack and causes, before the line, so the line stays the last entry
  */
-export async function rebootAndReport(deps: RebootDeps, deferrals: StreakSeams, trace: (text: string) => void = (text) => process.stderr.write(text)): Promise<{ line: string; exitCode: 0 | 1 }> {
+export async function rebootAndReport(dependencies: RebootDependencies, deferrals: StreakSeams, trace: TraceWriter = (text) => process.stderr.write(text)): Promise<RebootLine> {
   try {
-    return await reportOfTry(deps, deferrals);
-  } catch (cause) {
-    trace(`${inspect(cause)}\n`);
-    return { line: oneLine(`kernel: reboot FAILED: ${describe(cause)}`), exitCode: 1 };
+    return await reportOfTry(dependencies, deferrals);
+  } catch (error) {
+    trace(`${inspect(error)}\n`);
+    return { line: oneLine(`kernel: reboot FAILED: ${describe(error)}`), exitCode: 1 };
   }
 }
 
@@ -285,25 +289,25 @@ function valueOf(flags: string[], name: string): string | undefined {
  * @param argv the command and its arguments
  * @param spawn what starts the program
  */
-export function realRun(argv: string[], spawn: (file: string, args: string[], options: ExecFileSyncOptionsWithStringEncoding) => string = execFileSync): string {
-  const [command, ...args] = argv;
-  assertServiceManagerAllowed(command, args);
-  return spawn(command, args, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
+export function realRun(argv: string[], spawn: CommandSpawner = execFileSync): string {
+  const [command, ...arguments_] = argv;
+  assertServiceManagerAllowed(command, arguments_);
+  return spawn(command, arguments_, { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "pipe"] });
 }
 
 /**
  * One try at the reboot, counted in the run of deferrals, as its line and exit status.
- * @param deps the seams the reboot runs through
+ * @param dependencies the seams the reboot runs through
  * @param deferrals where the run of deferrals is kept
  */
-async function reportOfTry(deps: RebootDeps, deferrals: StreakSeams): Promise<{ line: string; exitCode: 0 | 1 }> {
-  const result = await drainedReboot(deps);
+async function reportOfTry(dependencies: RebootDependencies, deferrals: StreakSeams): Promise<RebootLine> {
+  const result = await drainedReboot(dependencies);
   const streak = followStreak(result.outcome, deferrals);
   return { line: rebootReport(result, streak), exitCode: rebootExitCode(result.outcome, streak) };
 }
 
 /** Each line of `text` is a journal entry of its own, and the board quotes only the last: an error's line breaks must not split a report. */
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+const oneLine = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
 
 /**
  * @param result the outcome of the reboot
@@ -348,51 +352,60 @@ function deferredReport(result: RebootResult, { overdueSince, unrecorded, fault 
  * THE DRAINED REBOOT, in the order #3846 ran by hand: stop what starts work (the tick timer on an org-mode host, the board's starts on one that serves tickets), wait until nothing is mid-turn, `sudo systemctl reboot`.
  * Both are put back on every road that does not end in a reboot. It is never forced: a seat or a run still busy at {@link DRAIN_BOUND_MS} defers.
  * The record is written BEFORE the reboot (the process does not outlive it) and put back if the command fails.
- * @param deps the seams the reboot runs through
+ * @param dependencies the seams the reboot runs through
  */
-export async function drainedReboot(deps: RebootDeps): Promise<RebootResult> {
-  const reading = kernelReading(deps.uname, deps.bootEntries);
+export async function drainedReboot(dependencies: RebootDependencies): Promise<RebootResult> {
+  const reading = kernelReading(dependencies.uname, dependencies.bootEntries);
   if (reading.state === "not-read") return { outcome: "not-read", reading };
   if (reading.state === "current") return { outcome: "not-needed", reading };
-  const last = lastReboot(deps);
+  const last = lastReboot(dependencies);
   if ("unread" in last) return { outcome: "not-read", reading, error: `the record of the last reboot: ${last.unread}` };
-  const finding = stillOlderFinding(last.record, reading, deps.now());
+  const finding = stillOlderFinding(last.record, reading, dependencies.now());
   if (finding !== null) return { outcome: "refused-loop", reading, finding };
-  const facts = hostFacts(deps);
+  const facts = hostFacts(dependencies);
   if ("unread" in facts) return { outcome: "not-read", reading, error: `the host's unit prefix and mode: ${facts.unread}` };
-  return stopAndDrain(deps, { host: facts.host, reading, previous: last.record });
+  return stopAndDrain(dependencies, { host: facts.host, reading, previous: last.record });
 }
 
-function hostFacts({ host }: RebootDeps): { host: RebootHost; } | { unread: string; } {
-  try { return { host: host() }; } catch (cause) { return { unread: describe(cause) }; }
+function hostFacts({ host }: RebootDependencies): HostFactsRead {
+  try { return { host: host() }; } catch (error) { return { unread: describe(error) }; }
 }
-
-type PendingReboot = Readonly<{ host: RebootHost; reading: KernelReading; previous: RebootRecord | null }>;
 
 /**
  * Stop what starts work, then drain.
- * @param deps the seams the reboot runs through
+ * @param dependencies the seams the reboot runs through
  * @param pending the host, the kernel reading and the record to restore
  */
-async function stopAndDrain(deps: RebootDeps, pending: PendingReboot): Promise<RebootResult> {
+async function stopAndDrain(dependencies: RebootDependencies, pending: PendingReboot): Promise<RebootResult> {
   const { host, reading } = pending;
-  const unstopped = stopTickTimer(deps, host);
+  const unstopped = stopTickTimer(dependencies, host);
   if (unstopped !== undefined) return { outcome: "timer-not-stopped", reading, host, error: unstopped };
-  const unheld = holdStarts(deps, host);
-  if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld, timerRestartError: startTickTimer(deps, host) };
-  return drainThenReboot(deps, pending);
+  const unheld = holdStarts(dependencies, host);
+  if (unheld !== undefined) return { outcome: "starts-not-held", reading, host, error: unheld, timerRestartError: startTickTimer(dependencies, host) };
+  return drainThenReboot(dependencies, pending);
 }
 
 /**
  * Puts back what was stopped or held unless the host is rebooting, a throw included.
- * @param deps the seams the reboot runs through
+ * @param dependencies the seams the reboot runs through
  * @param pending the host, the kernel reading and the record to restore
  */
-async function drainThenReboot(deps: RebootDeps, pending: PendingReboot): Promise<RebootResult> {
-  const result = await rebootWhenDrained(deps, pending).catch((cause) => {
-    throw withWarnings(cause, notPutBack({ host: pending.host, ...putBack(deps, pending.host) }));
-  });
-  return result.outcome === "rebooted" ? result : { ...result, ...putBack(deps, pending.host) };
+async function drainThenReboot(dependencies: RebootDependencies, pending: PendingReboot): Promise<RebootResult> {
+  const result = await rebootOrWarn(dependencies, pending);
+  return result.outcome === "rebooted" ? result : { ...result, ...putBack(dependencies, pending.host) };
+}
+
+/**
+ * The drained reboot, or the error that says what could not be put back when it throws.
+ * @param dependencies the seams the reboot runs through
+ * @param pending the host, the kernel reading and the record to restore
+ */
+async function rebootOrWarn(dependencies: RebootDependencies, pending: PendingReboot): Promise<RebootResult> {
+  try {
+    return await rebootWhenDrained(dependencies, pending);
+  } catch (error) {
+    throw withWarnings(error, notPutBack({ host: pending.host, ...putBack(dependencies, pending.host) }));
+  }
 }
 
 /** `cause` as it is, or, when something could not be put back, an error that says so too, in `warnings`. */
@@ -400,13 +413,13 @@ function withWarnings(cause: unknown, warnings: string): unknown {
   return warnings === "" ? cause : new Error(`${describe(cause)}.${warnings}`, { cause });
 }
 
-async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: PendingReboot): Promise<RebootResult> {
-  const held = await waitUntilDrained(deps, host);
+async function rebootWhenDrained(dependencies: RebootDependencies, { host, reading, previous }: PendingReboot): Promise<RebootResult> {
+  const held = await waitUntilDrained(dependencies, host);
   if (held.length > 0) return { outcome: "deferred", reading, host, held };
-  deps.store.write({ at: deps.now(), from: String(reading.running), to: String(reading.installed), ...(deps.row === undefined ? {} : { row: deps.row }) });
-  const failed = failureOf(() => runPrivileged([...REBOOT_ARGV], deps.run));
+  dependencies.store.write({ at: dependencies.now(), from: String(reading.running), to: String(reading.installed), ...(dependencies.row === undefined ? {} : { row: dependencies.row }) });
+  const failed = failureOf(() => runPrivileged([...REBOOT_ARGV], dependencies.run));
   if (failed === undefined) return { outcome: "rebooted", reading, host };
-  deps.store.write(previous);
+  dependencies.store.write(previous);
   return { outcome: "reboot-failed", reading, host, error: failed };
 }
 
@@ -415,7 +428,7 @@ async function rebootWhenDrained(deps: RebootDeps, { host, reading, previous }: 
  * @param argv the command to run, which must be the granted one
  * @param run the runner that starts it
  */
-export function runPrivileged(argv: string[], run: (argv: string[]) => string) {
+export function runPrivileged(argv: string[], run: CommandRunner) {
   if (argv.length !== REBOOT_ARGV.length || argv.some((word, i) => word !== REBOOT_ARGV[i])) {
     throw new Error(`refusing to run \`${argv.join(" ")}\` with privilege: the only granted command is \`${REBOOT_ARGV.join(" ")}\``);
   }
@@ -423,20 +436,20 @@ export function runPrivileged(argv: string[], run: (argv: string[]) => string) {
 }
 
 /**
- * @param deps the seams the reboot runs through
- * @param deps.store the record store
+ * @param dependencies the seams the reboot runs through
+ * @param dependencies.store the record store
  */
-function lastReboot({ store }: RebootDeps): { record: RebootRecord | null; } | { unread: string; } {
-  try { return { record: store.read() }; } catch (cause) { return { unread: describe(cause) }; }
+function lastReboot({ store }: RebootDependencies): LastRecordRead {
+  try { return { record: store.read() }; } catch (error) { return { unread: describe(error) }; }
 }
 
 /**
  * THE NOTE `host:check` prints (none when equal or when the running kernel is newer). A refused read is reported, not omitted.
- * @param deps the seams, all optional
- * @param deps.uname reads the running release
- * @param deps.bootEntries lists the names in `/boot`
+ * @param dependencies the seams, all optional
+ * @param dependencies.uname reads the running release
+ * @param dependencies.bootEntries lists the names in `/boot`
  */
-export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }: { uname?: () => string; bootEntries?: () => string[]; } = {}): Finding[] {
+export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }: KernelNotesOptions = {}): Finding[] {
   const reading = kernelReading(uname, bootEntries);
   if (reading.state === "current") return [];
   if (reading.state === "not-read") return [{ unit: "kernel", problem: "NOT READ", detail: `${reading.why}. Whether a newer kernel is installed is unknown, not "no".` }];
@@ -449,7 +462,7 @@ export function kernelNotes({ uname = realUname, bootEntries = realBootEntries }
 async function readBackMain() {
   const store = recordStore();
   const record = store.read();
-  if (record === null || !readBackOwed(record, realBootedAt())) { process.stdout.write("kernel: no read-back is owed.\n"); return; }
+  if (record === null || !isReadBackOwed(record, realBootedAt())) { process.stdout.write("kernel: no read-back is owed.\n"); return; }
   const lines = await readBack({ run: realRun, host: liveRebootHost, uname: realUname, agents: () => readAgents(), seats: () => persistentRoles(),
     proc: (name) => readFileSync(`/proc/sys/kernel/${name}`, "utf8"), tracePages: realTracePages });
   const body = `Kernel reboot read back (${record.from} -> ${record.to}), a reading at a moment:\n${lines.join("\n")}\n`;
@@ -469,10 +482,12 @@ function postToRow(row: number, body: string) {
 
 /** The trace pages as the exposure serves them: the first web address it publishes, fetched. */
 async function realTracePages(): Promise<string> {
-  const [host] = (await hostExposure()).served();
+  const exposure = await hostExposure();
+  const [host] = exposure.served();
   if (host === undefined) throw new Error("the exposure publishes no web address");
   const response = await fetch(`https://${host}/`, { signal: AbortSignal.timeout(15_000) });
-  return `https://${host}/ answered ${response.status}, ${(await response.text()).length} characters`;
+  const text = await response.text();
+  return `https://${host}/ answered ${response.status}, ${text.length} characters`;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) await main();

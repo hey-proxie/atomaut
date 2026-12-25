@@ -7,6 +7,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { agentArgs, PROFILES, profileFor, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PATH, AUTOCOMPACT_WINDOW_TOKENS }
   from "./worker-profile.ts";
+import type { AgentProfile } from "./worker-profile.types.ts";
+import type { SourceFileText } from "./worker-profile-headless.types.ts";
 
 const CLAUDE = { kind: "claude", model: "sonnet", effort: "high" };
 /** The caps a headless launch takes from its caller: `agentArgs` has no default for them. */
@@ -19,7 +21,7 @@ const PANE_FORM_BEFORE = ["--model", "sonnet", "--effort", "high", "--dangerousl
   "--settings", WORKER_SETTINGS_PATH];
 
 const headless = () => agentArgs(CLAUDE, { headless: CAPS });
-const valueAfter = (args: string[], flag: string) => args[args.indexOf(flag) + 1];
+const valueAfter = (commandArguments: string[], flag: string) => commandArguments[commandArguments.indexOf(flag) + 1];
 
 test("flag OFF: the launch arguments are byte-identical to today's, with or without an empty launch", () => {
   assert.deepEqual(agentArgs(CLAUDE), PANE_FORM_BEFORE);
@@ -35,16 +37,16 @@ test("flag OFF: the codex arguments are untouched as well", () => {
 });
 
 test("flag ON: the arguments carry the caps and the output format", () => {
-  const args = headless();
-  assert.equal(args[0], "-p");
-  assert.equal(valueAfter(args, "--input-format"), "stream-json");
-  assert.equal(valueAfter(args, "--output-format"), "stream-json");
-  assert.ok(args.includes("--verbose"), "the CLI refuses stream-json output under -p without --verbose");
-  assert.equal(valueAfter(args, "--max-turns"), "40");
-  assert.equal(valueAfter(args, "--max-budget-usd"), "2.5");
-  assert.equal(valueAfter(args, "--permission-prompts"), "none");
-  assert.equal(valueAfter(args, "--model"), "sonnet");
-  assert.equal(valueAfter(args, "--effort"), "high");
+  const commandArguments = headless();
+  assert.equal(commandArguments[0], "-p");
+  assert.equal(valueAfter(commandArguments, "--input-format"), "stream-json");
+  assert.equal(valueAfter(commandArguments, "--output-format"), "stream-json");
+  assert.ok(commandArguments.includes("--verbose"), "the CLI refuses stream-json output under -p without --verbose");
+  assert.equal(valueAfter(commandArguments, "--max-turns"), "40");
+  assert.equal(valueAfter(commandArguments, "--max-budget-usd"), "2.5");
+  assert.equal(valueAfter(commandArguments, "--permission-prompts"), "none");
+  assert.equal(valueAfter(commandArguments, "--model"), "sonnet");
+  assert.equal(valueAfter(commandArguments, "--effort"), "high");
   assert.equal(valueAfter(agentArgs(CLAUDE, { headless: { maxTurns: 7, maxBudgetUsd: 0.5 } }), "--max-turns"), "7");
   for (const flag of ["-p", "--max-turns", "--max-budget-usd", "--output-format", "--permission-prompts"]) {
     assert.ok(!PANE_FORM_BEFORE.includes(flag), `${flag} is a headless-only flag`);
@@ -64,14 +66,14 @@ test("flag ON keeps the token levers that are not pane-shaped (#2750)", () => {
 });
 
 test("flag ON refuses what it cannot launch: codex, a missing cap, a cap that is not a positive number", () => {
-  const refuses = (profile: { kind: string; model: string; effort: string }, headlessCaps: object) => assert.throws(() => agentArgs(profile, { headless: headlessCaps as never }));
+  const refuses = (profile: AgentProfile, headlessCaps: object) => assert.throws(() => agentArgs(profile, { headless: headlessCaps as never }));
   refuses({ kind: "codex", model: "gpt-5.6-luna", effort: "medium" }, CAPS);
   refuses(CLAUDE, { maxTurns: 40 });
   refuses(CLAUDE, { maxBudgetUsd: 2.5 });
   refuses(CLAUDE, { maxTurns: 0, maxBudgetUsd: 2.5 });
   refuses(CLAUDE, { maxTurns: 40, maxBudgetUsd: -1 });
   refuses(CLAUDE, { maxTurns: 4.5, maxBudgetUsd: 2.5 });
-  refuses(CLAUDE, { maxTurns: Number.NaN, maxBudgetUsd: 2.5 });
+  refuses(CLAUDE, { maxTurns: NaN, maxBudgetUsd: 2.5 });
   assert.doesNotThrow(() => headless());
 });
 
@@ -95,13 +97,13 @@ function assertFlagOffFor(cause: string) {
 const SELF = new Set(["worker-profile.ts", "trace/headless-pilot.ts"]);
 const TURNS_IT_ON = /agentArgs\([^)]*headless\s*:/;
 
-function callersTurningItOn(files: { name: string; text: string }[]) {
+function callersTurningItOn(files: SourceFileText[]) {
   return files.filter(({ name, text }) => !SELF.has(name) && TURNS_IT_ON.test(text)).map(({ name }) => name);
 }
 
 test("the flag is OFF by default: no module in src/ calls agentArgs with headless", () => {
-  const dir = fileURLToPath(new URL(".", import.meta.url));
-  const files = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((n) => /\.(mjs|ts)$/.test(n) && !n.includes(".test."))
+  const directory = fileURLToPath(new URL(".", import.meta.url));
+  const files = readdirSync(directory, { recursive: true, encoding: "utf8" }).filter((n) => /\.(mjs|ts)$/.test(n) && !n.includes(".test."))
     .map((name) => ({ name, text: readFileSync(new URL(name, import.meta.url), "utf8") }));
   assert.ok(files.length > 50, "positive control: the scan read the src/ modules");
   assert.deepEqual(callersTurningItOn(files), []);

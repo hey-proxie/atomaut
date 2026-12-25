@@ -1,9 +1,10 @@
 /**
  * The fields the board reads of a ticket and the Ticket it builds of them: the read of one ticket, the batched reads of its state, project summary and text, and the update of its text.
  */
-import type { Assignee, ChangedTicket, ScopePage, Ticket, TicketLabel, TicketText } from "../../src/plugins/contracts/tracker.ts";
+import type { ChangedTicket, ScopePage, Ticket, TicketLabel, TicketText } from "../../src/plugins/contracts/tracker.ts";
 import type { Client } from "./index.types.ts";
 import { eachIssue, issue, noSuchTicket, query } from "./graphql-requests.ts";
+import type { Attachments, ChangedPage, Connection, IssueId, IssueNode, IssueUpdated, ProjectSummaryFields, StateTypeFields, TextFields, TextUpdate, Upload } from "./ticket-fields.types.ts";
 
 export const UPLOAD_ORIGIN = "https://uploads.linear.app/";
 
@@ -22,26 +23,11 @@ const LABELS = "labels(first: 50) { nodes { name parent { name } } }";
 export const ISSUE_FIELDS = `identifier title description updatedAt url branchName priority state { name position type } team { key } project { name summary: description } assignee { id name } parent { identifier } ${OPEN_CHILDREN} ${ATTACHMENTS} ${LABELS}`;
 
 /**
- * Children and labels are absent from an answer to a query that did not ask for them, and such a ticket is read as having none.
- */
-export type IssueNode = {
-  identifier: string; title: string; description: string | null; updatedAt: string; createdAt?: string; url: string; branchName: string; priority: number;
-  state: { name: string; position: number; type: string }; team: { key: string }; project: { name: string; summary: string | null } | null; assignee: Assignee | null; parent: { identifier: string } | null;
-  children?: { nodes: { identifier: string }[] };
-  labels?: { nodes: { name: string; parent: { name: string } | null }[] };
-} & Attachments;
-
-export type Attachments = { attachments?: { nodes: { url: string; title: string }[] } };
-
-/**
  * The attachments that are uploads, as Linear lists them beside a ticket's description; a link to elsewhere, such as a pull request, is left out.
  * Anchored at the upload origin, because every download carries the key: a link that only mentions an upload goes somewhere else. PURE.
  * @param node the ticket's attachments, as Linear lists them
  */
-export const uploadsIn = (node: Attachments): { url: string; title: string }[] => (node.attachments?.nodes ?? []).filter(({ url }) => url.startsWith(UPLOAD_ORIGIN));
-
-/** One page of a list of tickets, as Linear answers it. */
-export type Connection = { nodes: IssueNode[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
+export const uploadsIn = (node: Attachments): Upload[] => (node.attachments?.nodes ?? []).filter(({ url }) => url.startsWith(UPLOAD_ORIGIN));
 
 /** A page of tickets as the board reads it: the tickets, and the cursor of the next page or null.
  * @param issues the page of tickets, as Linear answers it
@@ -63,10 +49,10 @@ export function toTicket(node: IssueNode): Ticket {
   });
 }
 
-export async function updateTicketTextOf(client: Client, identifier: string, text: Readonly<{ title?: string; description?: string }>): Promise<void> {
-  const found = await issue<{ id: string }>(client, identifier, "id");
+export async function updateTicketTextOf(client: Client, identifier: string, text: Readonly<TextUpdate>): Promise<void> {
+  const found = await issue<IssueId>(client, identifier, "id");
   if (found === null) throw noSuchTicket(identifier);
-  const { issueUpdate }: { issueUpdate: { success: boolean } } = await query(client,
+  const { issueUpdate }: IssueUpdated = await query(client,
     "mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }", { id: found.id, input: text });
   if (!issueUpdate.success) throw new Error(`Linear did not update the text of ${identifier}`);
 }
@@ -82,7 +68,7 @@ const CHANGED_PAGE = 250;
  */
 export async function changedSinceOf(client: Client, since: string, after: string | null): Promise<ChangedTicket[]> {
   const text = `query($since: DateTimeOrDuration!, $after: String) { issues(first: ${CHANGED_PAGE}, after: $after, includeArchived: true, filter: { updatedAt: { gte: $since } }) { nodes { identifier updatedAt } pageInfo { hasNextPage endCursor } } }`;
-  const { issues }: { issues: { nodes: { identifier: string; updatedAt: string }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } } } = await query(client, text, { since, after });
+  const { issues }: ChangedPage = await query(client, text, { since, after });
   const changed = issues.nodes.map(({ identifier, updatedAt }) => ({ key: identifier, updatedAt }));
   return issues.pageInfo.hasNextPage ? [...changed, ...(await changedSinceOf(client, since, issues.pageInfo.endCursor))] : changed;
 }
@@ -92,7 +78,7 @@ export async function changedSinceOf(client: Client, since: string, after: strin
  * @param keys the keys of the tickets to read
  */
 export async function textsOf(client: Client, keys: readonly string[]): Promise<ReadonlyMap<string, TicketText>> {
-  const found = await eachIssue<{ description: string | null; updatedAt: string; priority: number }>(client, keys, "description updatedAt priority");
+  const found = await eachIssue<TextFields>(client, keys, "description updatedAt priority");
   return new Map([...found].map(([key, node]): [string, TicketText] => [key, { description: node.description ?? "", updatedAt: node.updatedAt, priority: node.priority }]));
 }
 
@@ -102,11 +88,11 @@ export async function readTicket(client: Client, identifier: string): Promise<Ti
 }
 
 export async function stateTypesOf(client: Client, keys: readonly string[]): Promise<Map<string, string>> {
-  const found = await eachIssue<{ state: { type: string } }>(client, keys, "state { type }");
+  const found = await eachIssue<StateTypeFields>(client, keys, "state { type }");
   return new Map([...found].map(([key, node]) => [key, node.state.type]));
 }
 
 export async function projectSummariesOf(client: Client, keys: readonly string[]): Promise<Map<string, string | null>> {
-  const found = await eachIssue<{ project: { summary: string | null } | null }>(client, keys, "project { summary: description }");
+  const found = await eachIssue<ProjectSummaryFields>(client, keys, "project { summary: description }");
   return new Map([...found].flatMap(([key, node]) => (node.project === null ? [] : [[key, node.project.summary] as const])));
 }

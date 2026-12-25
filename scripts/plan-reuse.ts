@@ -4,23 +4,11 @@
  *
  * @module
  */
-import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
-import { selectTests, type TestSelection } from "./rstest/select-tests.ts";
-import { changedBetween, namedBy, type ReusePlan, type ReuseRecord } from "./test-reuse.ts";
-
-/** What a selection reads of the checkout (`readTree` in `check-plan.ts`). */
-export interface ReuseTree { testFiles: readonly string[]; sources: readonly SourceText[]; importers: ImporterMap }
-
-/** What `planReuse` needs: the selection and the tree it was made over, the last record, the tree's hashes now, and the run's switches. */
-export interface ReuseInputs {
-  selection: TestSelection;
-  tree: ReuseTree;
-  record: ReuseRecord | null;
-  hashes: Record<string, string>;
-  fresh: boolean;
-  env: NodeJS.ProcessEnv;
-  node: string;
-}
+import { selectTests } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
+import { changedBetween, namedBy } from "./test-reuse.ts";
+import type { ReusePlan } from "./test-reuse.types.ts";
+import type { ReuseInputs, ReuseTree, UntouchedSince } from "./plan-reuse.types.ts";
 
 /**
  * Which of the tests the `selection` of `inputs` holds this run may skip. Its `record` is what the last finished run left, its `hashes` the content of the tree now, and its `tree` the one the
@@ -36,7 +24,7 @@ export function planReuse(inputs: ReuseInputs): ReusePlan {
 }
 
 /** The tests of the record of `inputs` that nothing changed since reaches, or why the record cannot be read. */
-function untouchedSince(inputs: ReuseInputs): { untouched: string[]; reason: string | null } {
+function untouchedSince(inputs: ReuseInputs): UntouchedSince {
   const { record, tree, hashes } = inputs;
   const refused = refusal(inputs);
   if (refused !== null || record === null) return { untouched: [], reason: refused };
@@ -56,7 +44,7 @@ function refusal(inputs: ReuseInputs): string | null {
   return inputs.record.node === inputs.node ? null : `the last run used Node ${inputs.record.node}, this one ${inputs.node}`;
 }
 
-const isCi = (env: NodeJS.ProcessEnv): boolean => env.CI !== undefined && env.CI !== "" && env.CI !== "false";
+const isCi = (environment: NodeJS.ProcessEnv): boolean => ![undefined, "", "false"].includes(environment.CI);
 
 /** The files `selection` holds to run: the ones it names, or every test of `tree`'s suite when it fell back. */
 const candidatesOf = (selection: TestSelection, tree: ReuseTree): string[] => (selection.kind === "selected" ? namedBy(selection) : [...tree.testFiles]);

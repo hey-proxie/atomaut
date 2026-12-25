@@ -10,45 +10,38 @@
  * The entry guard compares real paths: a bare `file://` comparison misreads a path with a space in it and a symlinked checkout, and reports the module as imported when it was run.
  */
 import { execFileSync } from "node:child_process";
-import { settleClosedStatus, type Refusal } from "./settle-closed-status.ts";
+import { settleClosedStatus } from "./settle-closed-status.ts";
 import { moveProjectStatus } from "./row-claim.ts";
 import { scopedStatus } from "./board/board-snapshot.ts";
 import { realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
-import { labelsToStrip, stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
+import { stripClaimLabelsVia } from "./claims/claim-label-strip.ts";
 import { REPO } from "./project/project-identity.ts";
 import { rows } from "./plugins/rows.ts";
 import { readRowsSince } from "./ticket-port/rows-since.ts";
 import { ANSWER_PREFIX } from "./holds/waiting-condition.ts";
-import { verifyMarker, type BuildRow, type VerifyEffects } from "./verify-row.ts";
+import { verifyMarker } from "./verify-row.ts";
+import type { BuildRow, VerifyEffects } from "./verify-row.types.ts";
 import type { MergedPullClosing } from "./plugins/contracts/code-host-rows-closing.ts";
 import { gh } from "./close-rows-for-merged-pr/code-host-call.ts";
 import { prName } from "./close-rows-for-merged-pr/row-names.ts";
 import { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
-import { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
-import { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./close-rows-for-merged-pr/verify-row-filing.ts";
-import { closurePlan, closesNoneOwnRow, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch, type ClosureBasis, type ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
-import { declarationLine, liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
-import { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
-
-export { EXIT, closeRowsExit, labelsToStrip, logRateLimit, rateLimitHeaders, rateLimitLine, fileVerifyRowsFor, verifyOutcomeLine, liveReadBuildRow, closurePlan, planForMergedPr, declaredRowsFromBody, planClosesNone, closesNoneOwnRow, rowNumberFromBranch, reportOrphanedRow, liveOrphanEffects, orphanedRowReport, closingComment, owedNote };
-export type { ClosureBasis, ClosesNonePlan };
-
-type ClosurePlanRows = { close: { number: number; labels: string[]; }[]; already: { number: number; labels: string[]; }[]; skip?: { number: number; labels: string[]; }[]; owed?: { number: number; session: string; }[]; unreadable?: number[]; };
-type ClosureContext = { prNumber: string; sha: string; repo: string; basis?: ClosureBasis; };
-type ClosureStep = { owed: { number: number; session: string; }[]; ctx: ClosureContext; effects: ClosureEffects; unsettled: Refusal[]; };
-type ClosureResult = { failed: number[]; unsettled: Refusal[]; skipped: number[]; owed: { number: number; session: string; }[]; };
-type PlannedPr = { plan: ReturnType<typeof closurePlan> & { unreadable?: number[]; }; basis: ClosureBasis; declared: number[]; unreadable: number[]; leftover: { number: number; reason: string; } | undefined; };
-type PlanInput = { issues: { number: number; state: string; labels?: string[]; reopenedAt?: string | null; }[]; prMergedAt: string | null; prBody: string; headRefName: string | null; repo: string; number: string; };
-
-/** The merged PR's facts a `Closes: none` reading is made on: when it merged, its body and branch, its repository and its number. */
-type ClosesNoneFacts = { prMergedAt: string | null; prBody: string | null | undefined; headRefName: string | null | undefined; repo: string; number: string; };
-
-/** What a `Closes: none` that names the PR's own row leaves to close: the plan, its leftover row, and the rows it could not read. */
-type ClosesNoneReading = { plan: Extract<ClosesNonePlan, { kind: "plan"; }>["plan"]; leftover: { number: number; reason: string; }; unreadable: number[]; };
-
-export type ClosureEffects = { closeOne: typeof closeOneRow, strip: typeof stripClaimLabels, settle: (rowNumber: number) => import("./settle-closed-status.ts").SettleOutcome };
+export { labelsToStrip } from "./claims/claim-label-strip.ts";
+export { EXIT, closeRowsExit } from "./close-rows-for-merged-pr/close-rows-exit.ts";
+import { logRateLimit } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
+export { logRateLimit, rateLimitHeaders, rateLimitLine } from "./close-rows-for-merged-pr/rate-limit-reading.ts";
+import { fileVerifyRowsFor, liveReadBuildRow } from "./close-rows-for-merged-pr/verify-row-filing.ts";
+export { fileVerifyRowsFor, liveReadBuildRow, verifyOutcomeLine } from "./close-rows-for-merged-pr/verify-row-filing.ts";
+import { planClosesNone, planForMergedPr } from "./close-rows-for-merged-pr/closure-plan.ts";
+export { closesNoneOwnRow, closurePlan, declaredRowsFromBody, planClosesNone, planForMergedPr, rowNumberFromBranch } from "./close-rows-for-merged-pr/closure-plan.ts";
+import { declarationLine, liveOrphanEffects, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
+export { liveOrphanEffects, orphanedRowReport, reportOrphanedRow } from "./close-rows-for-merged-pr/orphan-row-report.ts";
+import { closingComment } from "./close-rows-for-merged-pr/closing-comment.ts";
+export { closingComment, owedNote } from "./close-rows-for-merged-pr/closing-comment.ts";
+export type { ClosureBasis, ClosesNonePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
+import type { ClosureContext, ClosureEffects, ClosureExitInput, ClosureResult, ClosureStep, ClosesNoneFacts, ClosesNoneReading, ClosurePlanRows, CloseAndSayInput, CloseOneOptions, CloseOpenRowsInput, BodyPlanFacts, DeclaredRowReading, ExecFailure, PlanInput, PlannedPr, RepositoryAndNumber, StripClaimLabelsOptions, UndeclaredPrFacts, VerifyRowsTail } from "./close-rows-for-merged-pr.types.ts";
+import type { LabelledRow, OwedAnswer } from "./index.types.ts";
 
 /** The effects `applyClosurePlan` performs, each of which reaches GitHub when live. */
 const CLOSURE_EFFECTS = (["closeOne", "strip", "settle"] as const);
@@ -68,7 +61,7 @@ export const LIVE_SETTLE_DEPS = Object.freeze({ moveStatus: moveProjectStatus, c
  */
 function main() {
   refuseUnknownJobFlags();
-  const { repo, number } = repoAndNumberOrExit();
+  const { repo, number } = repositoryAndNumberOrExit();
   logRateLimit("before sweep (dispatch)");
   const { issues, sha, prMergedAt, headRefName, prBody } = readClosingReferences(repo, number);
   const prRef = repo === REPO ? number : `${repo}#${number}`;
@@ -85,15 +78,15 @@ function refuseUnknownJobFlags(): void {
   });
 }
 
-function repoAndNumberOrExit(): { repo: string; number: string; } {
-  const repo = process.env.GITHUB_REPOSITORY;
+function repositoryAndNumberOrExit(): RepositoryAndNumber {
+  const repository = process.env.GITHUB_REPOSITORY;
   const number = process.argv.slice(2).find((a) => /^\d+$/.test(a));
-  if (!repo || !number) {
+  if (!repository || !number) {
     console.error("CANNOT ASK: need GITHUB_REPOSITORY and a PR number.\n"
       + "  node packages/agent-org/src/close-rows-for-merged-pr.ts <pr-number>");
     process.exit(EXIT.CANNOT_ASK);
   }
-  return { repo, number };
+  return { repo: repository, number };
 }
 
 function planOfPr({ issues, prMergedAt, prBody, headRefName, repo, number }: PlanInput): PlannedPr {
@@ -103,13 +96,13 @@ function planOfPr({ issues, prMergedAt, prBody, headRefName, repo, number }: Pla
   return { plan: own.plan, basis: "closes-none", declared: [own.leftover.number], unreadable: own.unreadable, leftover: own.leftover };
 }
 
-function exitNothingDeclared({ number, prRef, sha, headRefName, prBody }: { number: string; prRef: string; sha: string; headRefName: string | null; prBody: string; }): void {
+function exitNothingDeclared({ number, prRef, sha, headRefName, prBody }: UndeclaredPrFacts): void {
   console.log(`CLOSE-ROWS: #${number} declared NO closing references. Nothing to close.`);
   reportOrphanedRow({ branch: headRefName, prNumber: prRef, sha, declaration: declarationLine(prBody) }, liveOrphanEffects(REPO));
   exitAfterSweep(EXIT.DONE);
 }
 
-function closeAndExit({ planned, prRef, sha, prMergedAt }: { planned: PlannedPr; prRef: string; sha: string; prMergedAt: string | null; }): void {
+function closeAndExit({ planned, prRef, sha, prMergedAt }: ClosureExitInput): void {
   const { plan, basis, leftover } = planned;
   const result = applyClosurePlan(plan, { prNumber: prRef, sha, repo: REPO, basis }, liveClosureEffects());
   const { code, lines } = closeRowsExit(result, "CLOSE-ROWS");
@@ -129,7 +122,7 @@ function closeAndExit({ planned, prRef, sha, prMergedAt }: { planned: PlannedPr;
  * @param tail.code the exit the closure outcome earned
  * @returns the exit the run takes
  */
-function verifyRowsExit(tail: { closed: number[]; prRef: string; mergedAt: string | null; leftover: { number: number; reason: string; } | undefined; code: number; }): number {
+function verifyRowsExit(tail: VerifyRowsTail): number {
   const lost = tail.mergedAt === null ? [] : fileVerifyRowsFor(tail.closed, { prNumber: tail.prRef, mergedAt: tail.mergedAt, ...(tail.leftover ? { leftover: tail.leftover } : {}) },
     { read: (n) => liveReadBuildRow(n, REPO), effects: liveVerifyEffects(REPO), say: (line) => console.log(`CLOSE-ROWS: ${line}`) });
   if (lost.length > 0) console.error(`CLOSE-ROWS: no verify row for ${lost.length} closed build row(s): ${lost.map((n) => `#${n}`).join(" ")} -- the job is idempotent, so a re-run files it.`);
@@ -145,12 +138,11 @@ function verifyRowsExit(tail: { closed: number[]; prRef: string; mergedAt: strin
  * @returns the plan to carry on with, or `undefined` when the run keeps the plan it has
  */
 function readClosesNonePlan(pr: ClosesNoneFacts): ClosesNoneReading | undefined {
-  const own = planClosesNone({ prMergedAt: pr.prMergedAt, prBody: pr.prBody, headRefName: pr.headRefName, prRepo: pr.repo, rowsRepo: REPO }, (n) => liveLookupDeclaredRow(n, REPO), (n) => liveIsPullRequest(n, REPO));
+  const own = planClosesNone({ prMergedAt: pr.prMergedAt, prBody: pr.prBody, headRefName: pr.headRefName, prRepo: pr.repo, rowsRepo: REPO }, (n) => liveLookupDeclaredRow(n, REPO), (n) => isLivePullRequest(n, REPO));
   if (own.kind === "pull-request") {
     console.log(pullRequestNotRowLine("CLOSE-ROWS", own.number));
     exitAfterSweep(EXIT.DONE);
-  }
-  if (own.kind === "unclaimed") {
+  } else if (own.kind === "unclaimed") {
     console.log(`CLOSE-ROWS: #${pr.number}'s \`Closes: none\` names #${own.number}, which is open and not claimed -- nobody holds it, so it is left (agent-org#750).`);
     return undefined;
   }
@@ -173,22 +165,22 @@ function exitAfterSweep(code: number): never {
  * The merged-into-`main` check is made here as well as in the workflow's `if:`, because a manual dispatch takes any pull request number, and a row whose work did not land must not close.
  * The one lookup carries each row's labels and last reopen, so stripping the claim needs no second round trip and reads the row at the instant of the close decision.
  * Only the issues GitHub itself resolved as closing references are returned, never a number named in prose.
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param number the pull request's number
  */
-function readClosingReferences(repo: string, number: string) {
+function readClosingReferences(repository: string, number: string) {
   try {
-    return closingReferencesOf(repo, number, rows().mergedPullClosingOf({ repo, number, run: gh }));
-  } catch (cause) {
+    return closingReferencesOf(repository, number, rows().mergedPullClosingOf({ repo: repository, number, run: gh }));
+  } catch (error) {
     console.error(`CANNOT ASK: resolving #${number}'s closing references failed -- `
-      + `${cause instanceof Error ? cause.message : cause}`);
+      + `${Error.isError(error) ? error.message : error}`);
     exitAfterSweep(EXIT.CANNOT_ASK);
   }
 }
 
-function closingReferencesOf(repo: string, number: string, pr: MergedPullClosing) {
+function closingReferencesOf(repository: string, number: string, pr: MergedPullClosing) {
   refuseUnlandedPr(number, pr);
-  const issues = pr.closing.filter((i) => (i.repo ?? repo) === REPO).map(({ number: row, state, labels, reopenedAt }) => ({ number: row, state, labels, reopenedAt }));
+  const issues = pr.closing.filter((i) => (i.repo ?? repository) === REPO).map(({ number: row, state, labels, reopenedAt }) => ({ number: row, state, labels, reopenedAt }));
   return {
     issues,
     sha: pr.mergeSha ?? "unknown",
@@ -204,10 +196,12 @@ function refuseUnlandedPr(number: string, pr: MergedPullClosing): void {
       + "may not have landed.");
     exitAfterSweep(EXIT.CANNOT_ASK);
   }
-  if (pr.baseRefName !== "main") {
-    console.error(`CANNOT ASK: #${number} merged into \`${pr.baseRefName}\`, not \`main\` -- refusing.`);
-    exitAfterSweep(EXIT.CANNOT_ASK);
+  if (pr.baseRefName === "main") {
+    return;
   }
+
+  console.error(`CANNOT ASK: #${number} merged into \`${pr.baseRefName}\`, not \`main\` -- refusing.`);
+  exitAfterSweep(EXIT.CANNOT_ASK);
 }
 
 /**
@@ -220,7 +214,7 @@ function refuseUnlandedPr(number: string, pr: MergedPullClosing): void {
  * @param given.declared the rows the body declares
  * @param given.unreadable the declared rows that could not be read
  */
-function announceBodyPlan(number: string, { basis, declared, unreadable }: { basis: ClosureBasis; declared: number[]; unreadable: number[]; }) {
+function announceBodyPlan(number: string, { basis, declared, unreadable }: BodyPlanFacts) {
   if (basis === "closes-none") {
     announceClosesNone(number, declared, unreadable);
     return;
@@ -242,22 +236,22 @@ function announceClosesNone(number: string, declared: number[], unreadable: numb
  * `ReopenedEvent` -- so a row reopened after the merge is still `skip`, whatever produced the plan. `null` for
  * a number that is no issue here (a PR number, a typo) or a read that failed: "could not read" is never "closed".
  * @param rowNumber the declared row's number
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @returns the row's number, state, labels and last reopen, or `null`
  */
-export function liveLookupDeclaredRow(rowNumber: number, repo: string): { number: number; state: string; labels: string[]; reopenedAt: string | null; } | null {
+export function liveLookupDeclaredRow(rowNumber: number, repository: string): DeclaredRowReading | null {
   try {
-    return rows().declaredRowOf({ repo, number: rowNumber, run: gh });
-  } catch (cause) {
-    console.log(`CLOSE-ROWS: could not read declared #${rowNumber} -- ${cause instanceof Error ? cause.message : cause}`);
+    return rows().declaredRowOf({ repo: repository, number: rowNumber, run: gh });
+  } catch (error) {
+    console.log(`CLOSE-ROWS: could not read declared #${rowNumber} -- ${Error.isError(error) ? error.message : error}`);
     return null;
   }
 }
 
-/** A11-539: whether `number` of `repo` is a pull request. A refused read, and a number that is neither an issue nor a pull request, are both "not known to be one": the caller then reads it as unreadable, as before. */
-export function liveIsPullRequest(number: number, repo: string): boolean {
+/** A11-539: whether `number` of `repository` is a pull request. A refused read, and a number that is neither an issue nor a pull request, are both "not known to be one": the caller then reads it as unreadable, as before. */
+export function isLivePullRequest(number: number, repository: string): boolean {
   try {
-    return rows().isPullRequestNumber({ repo, number, run: gh });
+    return rows().isPullRequestNumber({ repo: repository, number, run: gh });
   } catch {
     return false;
   }
@@ -298,19 +292,19 @@ export function pullRequestNotRowLine(prefix: "CLOSE-ROWS" | "SWEEP", number: nu
  * @param given.skip the rows reopened after this merge, left alone: a session's reasoning on them stands
  * @param given.owed the rows that leave the open population still owing an answer
  * @param given.unreadable the declared rows that could not be read, named and never closed
- * @param ctx the pull request's reference, merge sha, repository and basis
- * @param ctx.prNumber the pull request as its repository names it
- * @param ctx.sha the merge's commit sha
- * @param ctx.repo the repository the rows are in
- * @param ctx.basis whose word the closure is made on
+ * @param context the pull request's reference, merge sha, repository and basis
+ * @param context.prNumber the pull request as its repository names it
+ * @param context.sha the merge's commit sha
+ * @param context.repo the repository the rows are in
+ * @param context.basis whose word the closure is made on
  * @param effects the close, strip and settle effects, each required
  * @returns rows that could not be closed, the refusal for each closed row whose Status did not move, the rows left alone, and the owed answers
  */
-export function applyClosurePlan({ close, already, skip = [], owed = [], unreadable = [] }: ClosurePlanRows, ctx: ClosureContext, effects: ClosureEffects): ClosureResult {
+export function applyClosurePlan({ close, already, skip = [], owed = [], unreadable = [] }: ClosurePlanRows, context: ClosureContext, effects: ClosureEffects): ClosureResult {
   assertEffectsGiven(effects);
-  const step: ClosureStep = { owed, ctx, effects, unsettled: [] };
+  const step: ClosureStep = { owed, ctx: context, effects, unsettled: [] };
   for (const row of already) finishAlready(row, step);
-  const skipped = skippedRows(skip, ctx.prNumber);
+  const skipped = skippedRows(skip, context.prNumber);
   const failed = closeOpenRows({ close, unreadable, step });
   return { failed, unsettled: step.unsettled, skipped, owed: owed.filter((o) => !failed.includes(o.number)) };
 }
@@ -323,27 +317,27 @@ function assertEffectsGiven(effects: ClosureEffects): void {
   }
 }
 
-function finishAlready({ number: rowNumber, labels }: { number: number; labels: string[]; }, step: ClosureStep): void {
+function finishAlready({ number: rowNumber, labels }: LabelledRow, step: ClosureStep): void {
   console.log(`CLOSE-ROWS: #${rowNumber} ALREADY CLOSED -- left alone.`);
   finishRow(rowNumber, labels, step);
 }
 
-function skippedRows(skip: { number: number; labels: string[]; }[], prNumber: string): number[] {
+function skippedRows(skip: LabelledRow[], prNumber: string): number[] {
   return skip.map(({ number: rowNumber }) => {
     console.log(`CLOSE-ROWS: #${rowNumber} SKIPPED -- reopened after PR ${prName(prNumber)} merged; left alone (#1877).`);
     return rowNumber;
   });
 }
 
-function closeOpenRows({ close, unreadable, step }: { close: { number: number; labels: string[]; }[]; unreadable: number[]; step: ClosureStep; }): number[] {
+function closeOpenRows({ close, unreadable, step }: CloseOpenRowsInput): number[] {
   const failed: number[] = [...unreadable];
   for (const { number: rowNumber, labels } of close) {
-    if (!closeAndFinish(rowNumber, labels, step)) failed.push(rowNumber);
+    if (!didCloseAndFinish(rowNumber, labels, step)) failed.push(rowNumber);
   }
   return failed;
 }
 
-function closeAndFinish(rowNumber: number, labels: string[], step: ClosureStep): boolean {
+function didCloseAndFinish(rowNumber: number, labels: string[], step: ClosureStep): boolean {
   const owedBy = step.owed.filter((o) => o.number === rowNumber).map((o) => o.session);
   const closed = step.effects.closeOne(rowNumber, { ...step.ctx, owedBy });
   if (!closed) return false;
@@ -357,21 +351,22 @@ function finishRow(rowNumber: number, labels: string[], step: ClosureStep): void
   step.unsettled.push(...step.effects.settle(rowNumber).refused);
 }
 
-function reportOwed(rowNumber: number, owed: { number: number; session: string; }[]): void {
-  for (const { session } of owed.filter((o) => o.number === rowNumber)) {
+function reportOwed(rowNumber: number, owed: OwedAnswer[]): void {
+  const owedHere = owed.filter((o) => o.number === rowNumber);
+  for (const { session } of owedHere) {
     console.log(`CLOSE-ROWS: #${rowNumber} IS CLOSED STILL OWING AN ANSWER from ${session} -- \`${ANSWER_PREFIX}${session}\` `
       + "KEPT, and the gate keeps waking that session (#2202).");
   }
 }
 
 /**
- * THE LIVE EFFECTS, NAMED IN ONE PLACE (#1400). `main()` passes these; a test passes its own. `closeOneRow` is
+ * THE LIVE EFFECTS, NAMED IN ONE PLACE (#1400). `main()` passes these; a test passes its own. `didCloseOneRow` is
  * `gh issue close`, `stripClaimLabels` is `gh issue edit`, and `settle` moves a Project 2 Status.
  * @returns
  */
 export function liveClosureEffects(): ClosureEffects {
   return {
-    closeOne: closeOneRow, strip: stripClaimLabels,
+    closeOne: didCloseOneRow, strip: stripClaimLabels,
     settle: (n: number) => settleClosedStatus(n, LIVE_SETTLE_DEPS),
   };
 }
@@ -390,19 +385,19 @@ export function liveClosureEffects(): ClosureEffects {
  * @param given.basis whose word the closure is made on
  * @returns whether the row closed
  */
-function closeOneRow(rowNumber: number, { prNumber, sha, repo, owedBy = [], basis = "github" }: { prNumber: string; sha: string; repo: string; owedBy?: string[]; basis?: ClosureBasis; }): boolean {
+function didCloseOneRow(rowNumber: number, { prNumber, sha, repo, owedBy = [], basis = "github" }: CloseOneOptions): boolean {
   const sentence = closingComment(rowNumber, { prNumber, sha, owedBy, basis });
   try {
-    return closeAndSay({ rowNumber, prNumber, sha, repo, sentence, basis });
-  } catch (cause) {
-    console.log(`CLOSE-ROWS: #${rowNumber} COULD NOT CLOSE -- ${cause instanceof Error ? cause.message : cause}`);
+    return didCloseAndSay({ rowNumber, prNumber, sha, repo, sentence, basis });
+  } catch (error) {
+    console.log(`CLOSE-ROWS: #${rowNumber} COULD NOT CLOSE -- ${Error.isError(error) ? error.message : error}`);
     return false;
   }
 }
 
-function closeAndSay({ rowNumber, prNumber, sha, repo, sentence, basis }: { rowNumber: number; prNumber: string; sha: string; repo: string; sentence: string; basis: ClosureBasis; }): boolean {
+function didCloseAndSay({ rowNumber, prNumber, sha, repo, sentence, basis }: CloseAndSayInput): boolean {
   rows().closeCompletedRow({ repo, row: rowNumber, comment: sentence, run: gh });
-  console.log(`CLOSE-ROWS: #${rowNumber} CLOSED${basis === "body" ? " FROM THE BODY'S DECLARATION" : basis === "closes-none" ? " FROM A `Closes: none` THAT NAMES IT" : ""} (PR ${prName(prNumber)}, merge ${sha}).`);
+  console.log(`CLOSE-ROWS: #${rowNumber} CLOSED${basis === "body" ? " FROM THE BODY'S DECLARATION" : (basis === "closes-none" ? " FROM A `Closes: none` THAT NAMES IT" : "")} (PR ${prName(prNumber)}, merge ${sha}).`);
   return true;
 }
 
@@ -422,7 +417,7 @@ function closeAndSay({ rowNumber, prNumber, sha, repo, sentence, basis }: { rowN
  *   must stay distinguishable in the log, the same reason close-rows-sweep.ts's own header gives for
  *   never reusing `CLOSE-ROWS:` itself: which path did the work is a fact about the pipeline's health.
  */
-export function stripClaimLabels(rowNumber: number, labels: string[], options: { repo: string; logPrefix?: string; }) {
+export function stripClaimLabels(rowNumber: number, labels: string[], options: StripClaimLabelsOptions) {
   const { repo, logPrefix = "CLOSE-ROWS" } = options;
   stripClaimLabelsVia(rowNumber, labels, { repo, gh, say: (line) => console.log(line), logPrefix });
 }
@@ -437,39 +432,39 @@ const VERIFY_ROW_WINDOW = 200;
  * The live effects of the verify row, named in one place for the reason `liveClosureEffects` gives. Each is the platform's own act
  * (`gh issue create`, `--add-blocked-by`, the sub-issues API); boarding is `row-file --board=`, which refuses a row with no Region, and that refusal is returned, not hidden.
  * The verify row is found among the newest rows, not by a GitHub search, because a search spent the installation's allowance; a read that fails throws, so nothing is filed on it.
- * @param repo the repository the rows are in
+ * @param repository the repository the rows are in
  * @returns the effects the verify row performs
  */
-export function liveVerifyEffects(repo: string): VerifyEffects {
+export function liveVerifyEffects(repository: string): VerifyEffects {
   return {
-    findExisting: (build) => existingVerifyRow(repo, build),
-    create: (plan) => rows().fileRowInMilestone({ repo, title: plan.title, body: plan.body, labels: plan.labels, milestone: plan.milestone, run: gh }),
-    blockBy: (child, build) => addBlockedByEdge(repo, child, build),
-    addSubIssue: (child, parent) => addSubIssueOf(repo, child, parent),
+    findExisting: (build) => existingVerifyRow(repository, build),
+    create: (plan) => rows().fileRowInMilestone({ repo: repository, title: plan.title, body: plan.body, labels: plan.labels, milestone: plan.milestone, run: gh }),
+    blockBy: (child, build) => addBlockedByEdge(repository, child, build),
+    addSubIssue: (child, parent) => addSubIssueOf(repository, child, parent),
     board: (child) => boardOrSay(child),
   };
 }
 
-function existingVerifyRow(repo: string, build: BuildRow): number | null {
-  const found = readRowsSince({ run: gh, ask: { kind: "issues", states: ["OPEN", "CLOSED"], orderBy: "CREATED_AT", repo, select: "number body", newest: VERIFY_ROW_WINDOW } });
+function existingVerifyRow(repository: string, build: BuildRow): number | null {
+  const found = readRowsSince({ run: gh, ask: { kind: "issues", states: ["OPEN", "CLOSED"], orderBy: "CREATED_AT", repo: repository, select: "number body", newest: VERIFY_ROW_WINDOW } });
   return found.find((row) => String(row.body ?? "").includes(verifyMarker(build.number)))?.number ?? null;
 }
 
-function addBlockedByEdge(repo: string, child: number, build: number): void {
-  rows().addBlockedByEdge({ repo, row: child, blocker: build, run: gh });
+function addBlockedByEdge(repository: string, child: number, build: number): void {
+  rows().addBlockedByEdge({ repo: repository, row: child, blocker: build, run: gh });
 }
 
-function addSubIssueOf(repo: string, child: number, parent: number): void {
-  rows().addSubIssueTo({ repo, parent, child, run: gh });
+function addSubIssueOf(repository: string, child: number, parent: number): void {
+  rows().addSubIssueTo({ repo: repository, parent, child, run: gh });
 }
 
 function boardOrSay(child: number): string | null {
   try {
     execFileSync(process.execPath, [fileURLToPath(new URL("./row-file.ts", import.meta.url)), `--board=${child}`], { encoding: "utf8", stdio: "pipe" });
     return null;
-  } catch (cause) {
-    const said = (cause as { stderr?: string; stdout?: string; message: string; });
-    return (said.stderr || said.stdout || said.message).trim().split("\n")[0];
+  } catch (error) {
+    const said = (error as ExecFailure);
+    return (said.stderr || said.stdout || said.message).trim().split("\n", 1)[0];
   }
 }
 

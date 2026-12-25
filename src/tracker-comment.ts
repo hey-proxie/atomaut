@@ -10,13 +10,14 @@ import { leakRefusalReason } from "./lib/leak-patterns.ts";
 import { REPO } from "./project/project-identity.ts";
 import type { CommentBodyRead } from "./plugins/contracts/code-host-rows-classes.ts";
 import type { RowsRun } from "./plugins/contracts/code-host-rows.ts";
+import type { CommentEdit, CommentEditOutcome, CommentReadOptions, EditProposal } from "./tracker-comment.types.ts";
 import { rows } from "./plugins/rows.ts";
 
 /**
  * The code host's own runner, with the buffer a long comment needs. It is what the code host's operations below are run on.
- * @param args the arguments of one gh call
+ * @param arguments_ the arguments of one gh call
  */
-const defaultRun: RowsRun = (args) => rows().runnerWith({ maxBuffer: 32 * 1024 * 1024 })(args);
+const defaultRun: RowsRun = (arguments_) => rows().runnerWith({ maxBuffer: 32 * 1024 * 1024 })(arguments_);
 
 /**
  * A body's identity, for compare-and-swap. Short because it is read by people in a refusal message.
@@ -31,7 +32,7 @@ function main() {
   const argv = process.argv.slice(2);
   const [mode, idText] = argv;
   const id = Number(idText);
-  if (!mode || !Number.isInteger(id) || id <= 0) return refuse(usage());
+  if (!mode || !Number.isSafeInteger(id) || id <= 0) return refuse(usage());
   if (mode === "read") return printRead(id);
   if (mode === "edit") return runEdit(id, argv);
   return refuse(usage());
@@ -77,15 +78,15 @@ function usage() {
  * @param deps the options
  * @param deps.run the runner the code host's reads go through
  */
-export function readComment(id: number, { run = defaultRun }: { run?: RowsRun; } = {}): string {
+export function readComment(id: number, { run = defaultRun }: CommentReadOptions = {}): string {
   return bodyOfCommentRead(fetchCommentRead(id, run), id);
 }
 
 function fetchCommentRead(id: number, run: RowsRun): CommentBodyRead {
   try {
     return rows().commentBodyOf({ repo: REPO, id, run });
-  } catch (cause) {
-    throw unreadableCommentError(id, cause);
+  } catch (error) {
+    throw unreadableCommentError(id, error);
   }
 }
 
@@ -123,7 +124,7 @@ export function bodyOfCommentRead(read: CommentBodyRead, id: number): string {
  * @param given.expect the digest the caller read, or undefined
  * @param given.run the runner the code host's calls go through
  */
-export function editComment(id: number, { next, expect, run = defaultRun }: { next: string; expect: string | undefined; run?: RowsRun; }): { written: true; from: string; to: string; } | { written: false; reason: string; } {
+export function editComment(id: number, { next, expect, run = defaultRun }: CommentEdit): CommentEditOutcome {
   const current = readComment(id, { run });
   const refusal = editRefusal({ current, expect, next });
   if (refusal) return { written: false, reason: refusal };
@@ -139,7 +140,7 @@ export function editComment(id: number, { next, expect, run = defaultRun }: { ne
  * @param given.expect the digest the caller read, or undefined
  * @param given.next the body proposed to replace it
  */
-export function editRefusal({ current, expect, next }: { current: string; expect: string | undefined; next: string; }): string | null {
+export function editRefusal({ current, expect, next }: EditProposal): string | null {
   const leak = leakRefusalReason(next);
   if (leak) return `tracker-comment: ${leak}`;
   if (expect === undefined) return missingDigestRefusal();

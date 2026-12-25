@@ -15,7 +15,8 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 
 const SETUP = tmpDirForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
-const host = JSON.parse(readFileSync(fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url)), "utf8"));
+const HOST_FIXTURE = fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url));
+const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { absentRegionTopDirReason } = await import("./row-file/issue-body-and-region-checks.ts");
@@ -43,8 +44,8 @@ const hasTopLevel = (checkout: string, top: string): boolean | null =>
   TREES[checkout] === undefined ? null : TREES[checkout].includes(top);
 
 const body = (region: string) => `## Repository\n\nThe repository is \`a11ign/agent-org\`.\n\n## Region\n\n${region}\n\n## Acceptance\n\n\`\`\`\nx\n\`\`\`\n`;
-const check = (region: string, deps: Partial<Parameters<typeof absentRegionTopDirReason>[1]> = {}) =>
-  absentRegionTopDirReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, hasTopLevel, present: () => true, ...deps });
+const check = (region: string, dependencies: Partial<Parameters<typeof absentRegionTopDirReason>[1]> = {}) =>
+  absentRegionTopDirReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, hasTopLevel, present: () => true, ...dependencies });
 
 test("POSITIVE CONTROL: a bare Region path into a directory the repository lacks is refused, naming the path, the tracker and the holder", () => {
   const reason = check("`packages/guards/src/x.test.ts`");

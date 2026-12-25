@@ -7,10 +7,9 @@ import { stallReasonOf } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { reviewableHead, reviewWait, withPatchIds } from "./work-gate/causes/pr-reviews.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { Order, PatchRead, UnreadPatchRead } from "./work-gate-no-review-for-conflicted-pr.types.ts";
 
 afterEach(() => forgetActivation());
-
-type Order = { session: string, cause: string, causeKey: string, discriminator: string, prompt: string };
 
 const NOW = Date.parse("2026-10-04T14:00:00Z");
 const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T13:00:00Z" }];
@@ -57,7 +56,6 @@ test("(4) the rebase: the conflicted head is asked of nobody; the new, clean hea
 });
 
 test("(5) a verdict already GIVEN is not withdrawn by a conflict: rework is still owed, a convinced draft is still marked ready", () => {
-  const comment = (body: string) => [{ author: { login: "reviewer-148" }, createdAt: "2026-10-04T13:44:58Z", body }];
   const refused = prOf({ ...DIRTY, comments: comment("Re-read of `97222d54` -- **not convinced**.") });
   assert.deepEqual(causes(refused), ["verdict-not-convinced"]);
   assert.deepEqual(causes(prOf({ ...CLEAN, comments: refused.comments })), ["verdict-not-convinced"], "the clean twin gets the same order");
@@ -79,6 +77,7 @@ test("(6) a KEYED repository's conflicted pull request is withheld the same way,
 
 const REQUIRED = ["gate"];
 const check = (name: string, over: Record<string, unknown>) => ({ name, status: "COMPLETED", conclusion: "SUCCESS", startedAt: "2026-10-04T13:00:00Z", ...over });
+const comment = (body: string) => [{ author: { login: "reviewer-148" }, createdAt: "2026-10-04T13:44:58Z", body }];
 const GATE_OK = check("gate", {});
 const TYPECHECK_RED = check("typecheck", { conclusion: "FAILURE" });
 const TYPECHECK_RUNNING = check("typecheck", { status: "IN_PROGRESS", conclusion: "" });
@@ -107,9 +106,11 @@ test("(10) a non-required check still RUNNING beside a settled-green required on
   const nonRequiredRunning = keyedPr([GATE_OK, TYPECHECK_RUNNING]);
   assert.equal(reviewWait(nonRequiredRunning, REQUIRED), "settled");
   assert.deepEqual(causesWith(nonRequiredRunning, REQUIRED), ["draft-awaiting-verdict"]);
-  assert.equal(reviewWait(keyedPr([check("gate", { status: "IN_PROGRESS", conclusion: "" }), TYPECHECK_RED]), REQUIRED), "running");
+  const runningGate = check("gate", { status: "IN_PROGRESS", conclusion: "" });
+  assert.equal(reviewWait(keyedPr([runningGate, TYPECHECK_RED]), REQUIRED), "running");
   assert.equal(reviewWait(nonRequiredRunning, null), "running", "an unread list is the answer before #3597");
-  assert.equal(reviewWait(keyedPr([check("gate", { conclusion: "FAILURE" }), TYPECHECK_RUNNING]), REQUIRED), null, "red required: not this question's");
+  const redGate = check("gate", { conclusion: "FAILURE" });
+  assert.equal(reviewWait(keyedPr([redGate, TYPECHECK_RUNNING]), REQUIRED), null, "red required: not this question's");
 });
 
 test("(11) withPatchIds reads the patch for the pull request the question is open for, on the same list draftOrder reads", () => {
@@ -118,10 +119,10 @@ test("(11) withPatchIds reads the patch for the pull request the question is ope
   substituteCodeHost(host);
   const compares = () => host.rowsWorld.calls.filter((call) => call.startsWith("compareDiffOf "));
   const pr = keyedPr([GATE_OK, TYPECHECK_RED]);
-  const [read] = withPatchIds([pr], undefined, REQUIRED) as { patchIds?: Record<string, string> }[];
+  const [read] = withPatchIds([pr], undefined, REQUIRED) as PatchRead[];
   assert.deepEqual(Object.keys(read.patchIds ?? {}), [OLD_HEAD], "enriched at its head");
   assert.deepEqual(compares(), [`compareDiffOf main...${OLD_HEAD}`]);
-  const [unread] = withPatchIds([pr], undefined, null) as { patchIds?: unknown }[];
+  const [unread] = withPatchIds([pr], undefined, null) as UnreadPatchRead[];
   assert.equal(unread.patchIds, undefined, "an unread list: red on any check, as before");
   assert.equal(compares().length, 1, "and no call is paid for it");
   assert.equal(reviewableHead(pr, REQUIRED), OLD_HEAD);

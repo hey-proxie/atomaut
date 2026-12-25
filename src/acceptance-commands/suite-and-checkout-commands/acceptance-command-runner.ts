@@ -4,6 +4,7 @@
 import { execFileSync, execSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
+import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunOptions, RunnerActs, RunnerTree } from "./acceptance-command-runner.types.ts";
 
 /**
  * The `cd` that opens a command: the start of the line, or the start of the `bash -c '...'` string that is the command.
@@ -11,10 +12,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
  */
 const RUN_LEADING_CD = /^(\s*(?:(?:ba|z)?sh\s+-\w*c\s+['"]\s*)?cd\s+)("[^"]*"|'[^']*'|[^\s&;|'")]+)/;
 
-/** The two programs the runner starts, which a test of its decisions answers for. `dirsOf` is git's lines: the top level of `cwd`'s working tree, then its common git directory. */
-export type RunnerActs = Readonly<{ dirsOf: (cwd: string) => readonly string[]; exitStatus: (command: string, where: { cwd: string; env?: NodeJS.ProcessEnv }) => number }>;
-
-const liveActs: RunnerActs = { dirsOf: gitDirsOf, exitStatus: commandExitStatus };
+const liveActs: RunnerActs = { dirsOf: gitDirectoriesOf, exitStatus: commandExitStatus };
 
 /**
  * Runs one Acceptance command FOR REAL, in the top level of the worktree the process was started in, and prints the rewrite line first when a
@@ -30,7 +28,7 @@ const liveActs: RunnerActs = { dirsOf: gitDirsOf, exitStatus: commandExitStatus 
  * @param options.acts what starts git and bash
  * @returns the command's exit code
  */
-export function runAcceptanceCommand(command: string, { env, cwd = process.cwd(), acts = liveActs }: { env?: NodeJS.ProcessEnv; cwd?: string; acts?: RunnerActs; } = {}): number {
+export function runAcceptanceCommand(command: string, { env, cwd = process.cwd(), acts = liveActs }: RunOptions = {}): number {
   const tree = acceptanceTree(cwd, acts.dirsOf);
   let toRun = command;
   if (tree?.primary) {
@@ -43,12 +41,12 @@ export function runAcceptanceCommand(command: string, { env, cwd = process.cwd()
   return acts.exitStatus(toRun, { cwd: tree?.worktree ?? cwd, env });
 }
 
-function commandExitStatus(command: string, { cwd, env }: { cwd: string; env?: NodeJS.ProcessEnv; }): number {
+function commandExitStatus(command: string, { cwd, env }: CommandWhere): number {
   try {
     execSync(command, { stdio: "inherit", shell: "/bin/bash", cwd, ...(env ? { env } : {}) });
     return 0;
   } catch (error) {
-    const status = (error as { status?: number }).status;
+    const status = (error as ExecFailure).status;
     return typeof status === "number" ? status : 1;
   }
 }
@@ -58,7 +56,7 @@ function commandExitStatus(command: string, { cwd, env }: { cwd: string; env?: N
  * rewritten to `.` or `./sub` -- relative, because the command runs with `cwd` at the worktree's top level and so the path needs no quoting
  * the original did not -- and `line` says so, for the run to print first. A `cd` into another repository's checkout is not this check's.
  */
-export function rewriteLeadingCd(command: string, primary: string, worktree: string): { command: string; line: string; } | null {
+export function rewriteLeadingCd(command: string, primary: string, worktree: string): LeadingCdRewrite | null {
   const match = RUN_LEADING_CD.exec(command);
   if (match === null) return null;
   const { quote, target } = quotedCdTarget(match[2]);
@@ -67,12 +65,12 @@ export function rewriteLeadingCd(command: string, primary: string, worktree: str
   return rewrittenLeadingCd({ command, match, quote, target, relative: `.${rest}`, primary, worktree });
 }
 
-function quotedCdTarget(token: string): { quote: string; target: string; } {
+function quotedCdTarget(token: string): QuotedCdTarget {
   const quote = /^["']/.test(token) ? token[0] : "";
   return { quote, target: quote ? token.slice(1, -1) : token };
 }
 
-function rewrittenLeadingCd({ command, match, quote, target, relative, primary, worktree }: { command: string; match: RegExpExecArray; quote: string; target: string; relative: string; primary: string; worktree: string; }): { command: string; line: string; } {
+function rewrittenLeadingCd({ command, match, quote, target, relative, primary, worktree }: LeadingCdRequest): LeadingCdRewrite {
   return {
     command: `${match[1]}${quote}${relative}${quote}${command.slice(match[0].length)}`,
     line: `RUN-IN-WORKTREE: a leading \`cd ${target}\` is into the primary checkout (${primary}); run in this worktree (${worktree}) as \`cd ${relative}\``,
@@ -91,22 +89,24 @@ export function insidePrimary(target: string, primary: string): string | null {
  * common `.git`, which is the primary checkout for a linked worktree too). `null` is "cannot tell" -- `cwd` is no working tree -- and the
  * callers then run as they always did; `primary` is `null` for a bare or separate-git-dir repository, which has no such checkout to name.
  *
- * `cwd` is where it is asked from, and `dirsOf` what answers for git there.
+ * `cwd` is where it is asked from, and `directoriesOf` is what answers for git there.
+ * @param cwd where the tree is asked from
+ * @param directoriesOf the git lines for `cwd`: the working tree's top level, then the common git directory
  */
-export function acceptanceTree(cwd: string = process.cwd(), dirsOf: RunnerActs["dirsOf"] = gitDirsOf): { worktree: string; primary: string | null; } | null {
+export function acceptanceTree(cwd: string = process.cwd(), directoriesOf: RunnerActs["dirsOf"] = gitDirectoriesOf): RunnerTree | null {
   try {
-    return treeOf(dirsOf(cwd));
+    return treeOf(directoriesOf(cwd));
   } catch {
     return null;
   }
 }
 
-function treeOf([worktree, common]: readonly string[]): { worktree: string; primary: string | null; } | null {
+function treeOf([worktree, common]: readonly string[]): RunnerTree | null {
   if (!worktree) return null;
   return { worktree, primary: basename(common ?? "") === ".git" ? dirname(common) : null };
 }
 
-function gitDirsOf(cwd: string): string[] {
+function gitDirectoriesOf(cwd: string): string[] {
   return execFileSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
     { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).split("\n");
 }

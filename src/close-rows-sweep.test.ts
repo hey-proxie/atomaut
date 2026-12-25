@@ -9,7 +9,9 @@ import { closeOnePr, sweepExit, EXIT } from "./close-rows-sweep.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import { verifyMarker, type VerifyEffects, type VerifyPlan } from "./verify-row.ts";
+import { verifyMarker } from "./verify-row.ts";
+import type { VerifyEffects, VerifyPlan } from "./verify-row.types.ts";
+import type { LogRun, WorldRow, WorldRowOverride } from "./close-rows-sweep.types.ts";
 
 const MERGED = "2026-10-10T18:00:00Z";
 const bodyWith = (doneWhen: string) => `## Region\n\nsrc/foo.ts\n\n## Done-when\n\n${doneWhen}\n`;
@@ -18,8 +20,7 @@ const LIVE_BODY = bodyWith("1. The tests pass.\n2. One record per use is quoted 
 const SEAT_BODY = bodyWith("1. The tests pass.\n2. ceo approves the wording.");
 const PLAIN_BODY = bodyWith("1. The tests pass.\n2. The README names the flag.");
 
-type Node = { number: number; state: "OPEN" | "CLOSED"; title: string; body: string };
-const node = (over: Partial<Node> & { number: number }): Node => ({ state: "OPEN", title: `Row ${over.number}`, body: LIVE_BODY, ...over });
+const node = (over: WorldRowOverride): WorldRow => ({ state: "OPEN", title: `Row ${over.number}`, body: LIVE_BODY, ...over });
 
 afterEach(() => forgetActivation());
 
@@ -41,18 +42,18 @@ function recorder(over: Partial<VerifyEffects> = {}) {
  * Runs `closeOnePr` for PR 900 with nothing live: the strip and the settle are fixtures, the verify effects are the recorder's, and what it printed comes back with the rows the world was asked to close.
  * @param nodes the rows the fake world holds
  * @param effects the verify effects, as the recorder gives them
- * @param opts the fake world's options, as `fakeWorld` takes them
+ * @param options the fake world's options, as `fakeWorld` takes them
  */
-function sweep(nodes: Node[], effects: VerifyEffects, opts: Parameters<typeof fakeWorld>[1] = {}) {
+function sweep(nodes: WorldRow[], effects: VerifyEffects, options: Parameters<typeof fakeWorld>[1] = {}) {
   return capturingLog((said) => {
-    const world = fakeWorld(nodes, opts);
+    const world = fakeWorld(nodes, options);
     const result = closeOnePr(900, "o/r", { strip: () => {}, settle: () => ({ settled: true, refused: [] }), verify: effects });
     const closed = world.calls.filter((c) => c.startsWith("closeCompletedRow #")).map((c) => Number(c.slice("closeCompletedRow #".length)));
     return { result, said, closed };
   });
 }
 
-function capturingLog<T>(run: (said: string[]) => T): T {
+function capturingLog<T>(run: LogRun<T>): T {
   const said: string[] = [];
   const log = console.log;
   try {
@@ -64,7 +65,7 @@ function capturingLog<T>(run: (said: string[]) => T): T {
 }
 
 /** The fake code host for one merged PR declaring `nodes`: the rows are the world's, and a `closeFails` row's close is refused. Every close the world is asked for is recorded in its calls. Options: `mergedAt`, `closeFails`, the PR's `body` and `headRefName`, and the `pullNumbers` the world holds as pull requests. */
-function fakeWorld(nodes: Node[], { mergedAt = MERGED as string | null, closeFails = [] as number[], body = "", headRefName = "agent/x", pullNumbers = [] as number[] } = {}) {
+function fakeWorld(nodes: WorldRow[], { mergedAt = MERGED as string | null, closeFails = [] as number[], body = "", headRefName = "agent/x", pullNumbers = [] as number[] } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = "o/r";
@@ -149,12 +150,12 @@ test("7. a PR whose merge time was not read files nothing and says NOT CHECKED, 
   assert.match(said.join("\n"), /SWEEP: PR #900 merge time was not read, so #4630 NOT CHECKED for a verify row\./);
 });
 
-/** A11-539, the 12-05 case (a11ign/a11ign#5751 named the Dependabot pull request #5749): PR 900 resolved no closing reference, its branch ends in `number`, and its `Closes: none` reason names `#number`. */
-const NONE_NAMING = (number: number) => ({ body: `Closes: none -- the bump in #${number} is not a row\n`, headRefName: `agent/bump-${number}` });
+/** A11-539, the 12-05 case (a11ign/a11ign#5751 named the Dependabot pull request #5749): PR 900 resolved no closing reference, its branch ends in 5749, and its `Closes: none` reason names `#5749`. */
+const NONE_NAMING = { body: "Closes: none -- the bump in #5749 is not a row\n", headRefName: "agent/bump-5749" };
 
 test("9. A11-539: a `Closes: none` reason whose number is a PULL REQUEST is skipped and said so, and the sweep exits DONE", () => {
   const { calls, effects } = recorder();
-  const { result, said, closed } = sweep([], effects, { ...NONE_NAMING(5749), pullNumbers: [5749] });
+  const { result, said, closed } = sweep([], effects, { ...NONE_NAMING, pullNumbers: [5749] });
   assert.deepEqual(closed, []);
   assert.deepEqual(calls, [], "nothing is filed for a number that is no row");
   assert.deepEqual(result, { failed: [], unsettled: [], skipped: [] }, "not a row that could not be closed");
@@ -164,9 +165,9 @@ test("9. A11-539: a `Closes: none` reason whose number is a PULL REQUEST is skip
 
 test("10. CONTROL of 9: a number that is neither an issue nor a pull request is still a row that could not be read, and the sweep exits 1", () => {
   const { effects } = recorder();
-  const { result, said } = sweep([], effects, NONE_NAMING(5749));
+  const { result, said } = sweep([], effects, NONE_NAMING);
   assert.deepEqual(result.failed, [5749]);
-  assert.ok(!said.some((line) => line.includes("is a pull request")), "nothing says it is a pull request");
+  assert.ok(said.every((line) => !line.includes("is a pull request")), "nothing says it is a pull request");
   assert.equal(sweepExit(result).code, EXIT.COULD_NOT_CLOSE);
 });
 
@@ -183,14 +184,14 @@ const CLOSES_A_ROW = /\[\s*"issue",\s*"close"|rows\(\)\.closeCompletedRow\(/;
 const CALLS_THE_VERIFY_ROW = /(?<!function )fileVerifyRowsFor\(/;
 
 /**
- * Every non-test `.ts` file under `dir`, the subdirectories included. The bundled plugins are walked too: the GitHub plugin holds the write that closes a row (A11-160), and a path there is a path like any other.
- * @param dir the directory to walk
+ * Every non-test `.ts` file under `directory`, the subdirectories included. The bundled plugins are walked too: the GitHub plugin holds the write that closes a row (A11-160), and a path there is a path like any other.
+ * @param directory the directory to walk
  */
-function sourceFiles(dir: URL): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isDirectory()) return sourceFiles(new URL(`${entry.name}/`, dir));
-    const path = fileURLToPath(new URL(entry.name, dir));
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && path !== SELF ? [path] : [];
+function sourceFiles(directory: URL): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return sourceFiles(new URL(`${entry.name}/`, directory));
+    const path = fileURLToPath(new URL(entry.name, directory));
+    return path !== SELF && entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [path] : [];
   });
 }
 
@@ -198,12 +199,12 @@ test("8. every path that closes a row from a merge calls fileVerifyRowsFor (the 
   const roots = [new URL("./", import.meta.url), new URL("../plugins/", import.meta.url)];
   const nameOf = (path: string): string => (path.startsWith(fileURLToPath(roots[1]!)) ? `plugins/${path.slice(fileURLToPath(roots[1]!).length)}` : path.slice(fileURLToPath(roots[0]!).length));
   const closers = roots.flatMap((root) => sourceFiles(root)).filter((path) => CLOSES_A_ROW.test(readFileSync(path, "utf8")));
-  const names = closers.map(nameOf);
+  const names = new Set(closers.map(nameOf));
   for (const known of ["close-rows-for-merged-pr.ts", "close-rows-sweep.ts"]) {
-    assert.ok(names.includes(known), `the walk found ${known}, so an emptiness result below is a result`);
+    assert.ok(names.has(known), `the walk found ${known}, so an emptiness result below is a result`);
   }
-  const unfiled = closers.filter((path) => !(nameOf(path) in NOT_FROM_A_MERGE) && !CALLS_THE_VERIFY_ROW.test(readFileSync(path, "utf8")));
+  const unfiled = closers.filter((path) => !Object.hasOwn(NOT_FROM_A_MERGE, nameOf(path)) && !CALLS_THE_VERIFY_ROW.test(readFileSync(path, "utf8")));
   assert.deepEqual(unfiled.map(nameOf), [],
     "a file that closes a row from a merge must call fileVerifyRowsFor, or be named in NOT_FROM_A_MERGE with its reason");
-  for (const name of Object.keys(NOT_FROM_A_MERGE)) assert.ok(names.includes(name), `${name} still closes a row, or its exemption is stale`);
+  for (const name of Object.keys(NOT_FROM_A_MERGE)) assert.ok(names.has(name), `${name} still closes a row, or its exemption is stale`);
 });

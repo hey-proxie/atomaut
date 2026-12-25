@@ -5,14 +5,12 @@
  */
 import { posix } from "node:path";
 import ts from "typescript";
+import type { ParentCheck, References } from "./unit-references.types.ts";
 
 const RELATIVE_PATH = /^\.{1,2}\/[^'"`\s${}]+$/;
 
 const BUILT_MODULE = /\.(ts|tsx|mjs|js)$/;
 const BUILDS_PATH: ReadonlySet<string> = new Set(["join", "resolve", "toolFile"]);
-
-/** `built` holds the module paths a call assembles from literal parts, the parts alone; `words` every string literal. */
-export interface References { refs: Set<string>; dynamic: string[]; paths: string[]; built: string[]; words: string[] }
 
 /** Add what `node` and everything under it refers to, to `into`. */
 export function collect(node: ts.Node, into: References): void {
@@ -61,7 +59,7 @@ const isErased = (node: ts.Node): boolean => (ts.isTypeNode(node) && !isExtended
 const isExtended = (node: ts.Node): boolean =>
   ts.isExpressionWithTypeArguments(node) && ts.isHeritageClause(node.parent) && node.parent.token === ts.SyntaxKind.ExtendsKeyword;
 
-const NAMES_A_MEMBER: ReadonlyArray<(parent: ts.Node) => boolean> = [
+const NAMES_A_MEMBER: ReadonlyArray<ParentCheck> = [
   ts.isPropertyAccessExpression, ts.isPropertyAssignment, ts.isMethodDeclaration, ts.isPropertyDeclaration, ts.isGetAccessorDeclaration, ts.isSetAccessorDeclaration, ts.isJsxAttribute,
 ];
 

@@ -92,6 +92,7 @@ import { BRANCH, type Comment, type Facts, MIN, NOW, N_MIN, REPO, WORKTREE, ago,
 
 
 import { VOIDED } from "./wake/seat-reset.ts";
+import type { MarkedCommentOptions, ReadingWithWhy } from "./work-gate-claim-stalled.types.ts";
 
 
 
@@ -156,11 +157,9 @@ const WORKERS = "a11ign-workers[bot]";
  * @param options.minutesAgo how many minutes before NOW the comment was posted
  * @param options.role the seat that wrote it, named in the `decided-by` line
  * @param options.author the account that posted the comment
- * @param options.text the comment's own text, before the `decided-by` line
  */
-const marked = ({ minutesAgo, role, author = WORKERS, text = "the reading, as asked" }: {
-  minutesAgo: number; role: string; author?: string; text?: string }): Comment =>
-  said({ minutesAgo, author, body: `${text}\n\n<!-- decided-by: ${role} run: 0b7a1c52-9d3e -->` });
+const marked = ({ minutesAgo, role, author = WORKERS }: MarkedCommentOptions): Comment =>
+  said({ minutesAgo, author, body: `the reading, as asked\n\n<!-- decided-by: ${role} run: 0b7a1c52-9d3e -->` });
 
 test("#913 (1) a claim record by account A and a holder comment by account B marked with the holder's session IS a move, at the comment's own time", () => {
   const record = claimRecordOf([claim(300, { author: SCHEDULER })])!;
@@ -188,22 +187,22 @@ test("#913 (2) a comment marked with ANOTHER session, one older than the claim r
 test("#913 (3) through the REAL claimFactsFrom and claimReading: a nudge recorded BEFORE the marked comment is answered, and without it the same row releases", () => {
   const fakeHost = host({ commit: null });
   const nudgedAt = NOW - STALL_INTERVAL_MS - 10 * MIN;
-  const ctx = { now: NOW, restartAt: null, nudge: { nudgedAt, deliveredAt: nudgedAt + MIN } };
+  const context = { now: NOW, restartAt: null, nudge: { nudgedAt, deliveredAt: nudgedAt + MIN } };
   const readOf = (comments: Comment[]) => {
     const facts = claimFactsFrom({ row: 2407, session: "worker-7", waiting: null, blockedBy: [], comments, openPrs: [], mergedPrs: null, repo: REPO }, fakeHost.io);
     assert.ok(!("skip" in facts), "the row is evaluated");
-    return claimReading(facts as Facts, ctx);
+    return claimReading(facts as Facts, context);
   };
   const base = claim(N_MIN * 4, { author: SCHEDULER });
   const stalled = readOf([base]);
-  assert.deepEqual([stalled.kind, (stalled as { why?: string }).why], ["release", "stalled"], "CONTROL: a delivered nudge and nothing since is the second reading");
+  assert.deepEqual([stalled.kind, (stalled as ReadingWithWhy).why], ["release", "stalled"], "CONTROL: a delivered nudge and nothing since is the second reading");
   const answeredAt = (NOW - nudgedAt) / MIN - 5;
   for (const comment of [marked({ minutesAgo: answeredAt, role: "worker-7" }), marked({ minutesAgo: 1, role: "worker-7" })]) {
     const reading = readOf([base, comment]);
     assert.notEqual(reading.kind, "release", "the holder's marked comment AFTER the nudge answers it");
   }
   const audited = readOf([base, marked({ minutesAgo: 1, role: "product-manager", author: "a11ign-ai-leads" })]);
-  assert.deepEqual([audited.kind, (audited as { why?: string }).why], ["release", "stalled"], "another seat's comment on the row answers nothing");
+  assert.deepEqual([audited.kind, (audited as ReadingWithWhy).why], ["release", "stalled"], "another seat's comment on the row answers nothing");
 });
 
 test("#2470 a claimed row with nothing moved for N minutes yields ONE nudge, naming the row and the interval", () => {
@@ -294,7 +293,7 @@ test("#2470 a REFUSED comments read evaluates NOTHING, because a row read withou
   const fakeHost = host({ commit: null });
   const log: string[] = [];
   const orders = claimStallTick({ rows: [row(2407)], claimedComments: null, openPrs: [], mergedPrs: null, io: fakeHost.io, repo: REPO, now: NOW,
-    restartAt: null, stateDir: "/s", log: (line: string) => log.push(line), read: () => ({}), write: () => {} });
+    restartAt: null, stateDir: "/s", log: (line: string) => { log.push(line); }, read: () => ({}), write: () => {} });
   assert.deepEqual(orders, []);
   assert.match(log.join(""), /comments on the claimed rows could not be read -- NO claim was evaluated/);
 });
