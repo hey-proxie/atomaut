@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MAX_PAGES, readBranchCi } from "./ci-spend.ts";
-import { GhFailure, type AsyncGh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const BRANCH = "admin/a11-18-the-emulator";

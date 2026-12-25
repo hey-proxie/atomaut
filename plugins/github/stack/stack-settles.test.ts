@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createStackSettleReader, MAX_LIST_PAGES, pullsArgs, timelineArgs } from "./stack-settles.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/agent-org";

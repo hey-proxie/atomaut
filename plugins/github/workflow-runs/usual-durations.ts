@@ -4,7 +4,7 @@
  * ABOUT 23 CALLS: the job for its name, its run for its workflow, one page of the workflow's successful runs, and the jobs of each. The caller asks only about a check that is late already, and keeps the answer.
  */
 import { jobOfDetails } from "../checks/check-runs.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** How many of the workflow's newest successful runs are read. */
 export const RUNS_READ = 20;

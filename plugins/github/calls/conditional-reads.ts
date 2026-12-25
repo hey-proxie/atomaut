@@ -1,4 +1,5 @@
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import type { CallCounter } from "./call-counter.ts";
 
 /** The status GitHub answers a conditional read with when nothing changed. */

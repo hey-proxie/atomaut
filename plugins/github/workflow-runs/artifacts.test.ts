@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { artifactDownloadArgs, artifactListArgs, ARTIFACTS_READ, createArtifactFilesReader, defaultBranchArgs, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles, type ArtifactFiles } from "./artifacts.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/a11ign";

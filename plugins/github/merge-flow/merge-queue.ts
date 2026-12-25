@@ -1,5 +1,5 @@
 import type { QueueFailure, QueueFailureJob } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 
 /** The label the board puts on a pull request it holds back from the arm bot: every arm bot in the org skips a pull request with a label that starts `hold:` (core's `HOLD_PREFIX`). */

@@ -1,5 +1,5 @@
 import type { NamingPull } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 
 /** The most one search returns. A list AT this length may be cut short, so it is no reading (`null`). */
 export const TICKET_PULLS_LIMIT = 100;

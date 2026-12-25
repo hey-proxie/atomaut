@@ -7,7 +7,7 @@
  * not know are all null, never "it is open".
  */
 import type { PullMerge } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** A pull request's address: its repository (`owner/name`) and number. */
 const PULL_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)$/;

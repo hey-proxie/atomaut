@@ -1,4 +1,4 @@
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 
 /**
  * An error's whole message on one line: the command on its first line and GitHub's reason after it.

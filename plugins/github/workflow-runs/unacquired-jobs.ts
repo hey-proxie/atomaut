@@ -5,7 +5,7 @@
  * so its annotations answer is kept in memory by job id. A job whose facts cannot be read is left without `notAcquired`: "the host does not say", never false.
  */
 import type { CiJob } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** GitHub's annotation on a job no runner took: "The job was not acquired by Runner of type hosted even after multiple attempts". */
 const NOT_ACQUIRED = /was not acquired by Runner of type\b/i;

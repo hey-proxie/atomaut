@@ -8,7 +8,7 @@
  * through GraphQL were all empty, and its logs answered 404. The error the run page shows is served by no API, so this reads none.
  */
 import type { WorkflowRunBrief } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** The most runs GitHub answers in one page. */
 export const MAX_RUNS = 100;

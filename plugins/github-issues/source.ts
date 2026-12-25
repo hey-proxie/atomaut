@@ -3,8 +3,10 @@ import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
-import { type Client, PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
-import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepoPath, repoPath, ticketOf } from "./issues.ts";
+import type { Client } from "./index.types.ts";
+import { PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
+import { CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
+import type { IssueJson, Repository } from "./index.types.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
 
@@ -234,7 +236,7 @@ function readCommentsOperation(scope: Scope): TicketSource["readComments"] {
 async function fetchBlocker(scope: Scope, issue: IssueJson): Promise<Blocker> {
   const state = currentState(issue);
   const { pulls, titles } = await fetchLinkedPulls(scope.at.client, issue);
-  if (ownRepoPath(issue) !== scope.base) return { key: issue.html_url, state: state.type, status: state.name, pulls, titles };
+  if (ownRepositoryPath(issue) !== scope.base) return { key: issue.html_url, state: state.type, status: state.name, pulls, titles };
   return { key: keyOf(scope.at.prefix, issue.number), state: state.type, status: state.name, branch: branchOf(scope.at.prefix, issue.number), pulls, titles };
 }
 
@@ -309,7 +311,7 @@ async function fetchMilestonePage(scope: Scope, project: string, after: string |
  */
 function scopeOf(options: IssuesSourceOptions) {
   const at: Repository = { client: options.client, owner: options.owner, repo: options.repo, prefix: options.prefix };
-  const base = repoPath(at);
+  const base = repositoryPath(at);
   const numberFor = (key: string): number | null => numberOf(at.prefix, key);
   const call: Call = <T>(method: string, path: string, body?: unknown): Promise<T> => callGitHub<T>(at.client, method, { path, body });
   return {

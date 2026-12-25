@@ -1,5 +1,5 @@
 import { SWEEP_MS } from "../calls/call-counter.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { MERGE_BOT_FILE, MERGE_BOT_GATE, readHeadHoldsMergeBotAsync } from "../merge-flow/merge-flow.ts";
 import { laterPageArgs, laterPageQuery, readRestOfRollup } from "./rollup-pages.ts";
 

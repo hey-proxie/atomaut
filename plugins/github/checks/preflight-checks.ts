@@ -22,7 +22,8 @@ import type { RoleIdentity } from "../../../src/plugins/contracts/code-host.ts";
 import type { DeclaredProject, PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../../src/plugins/manifest.ts";
 import type { Edit } from "../../../src/ticket-mode/settings-view/json-edit.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
-import { type AsyncGh, asyncGhRunner, GhFailure } from "../gh.ts";
+import { asyncGhRunner, GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
 

@@ -1,5 +1,5 @@
 import type { BranchCiRun } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** The runs or jobs GitHub is asked for in one page: its largest. */
 const PAGE_SIZE = 100;

@@ -3,7 +3,7 @@ import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/c
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import { isWrittenByNamed } from "../account-match.ts";
 import type { Authored } from "../account-match.types.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
 import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
 

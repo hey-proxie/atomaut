@@ -3,17 +3,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create } from "./index.ts";
 
 const TOKEN_FILE = "/k/github-issues.token";
-const depsOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === TOKEN_FILE ? "ghp_x\n" : (() => { throw new Error("ENOENT"); })()) });
+const dependenciesOver = (fetch: typeof globalThis.fetch) => fakePluginDependencies({ fetch, readFile: (path) => (path === TOKEN_FILE ? "ghp_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
 test("the GitHub Issues plugin passes the tracker contract suite, every check its operations take part in", async () => {
   const github = fakeGitHub([fakeIssue(1), fakeIssue(2)]);
-  const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, depsOver(github.fetch));
+  const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, dependenciesOver(github.fetch));
   const plugin = pluginNamed(defaultCatalog(), "github-issues");
   assert.equal(plugin?.concern, "tracker", "the registry finds the plugin as a tracker");
   const result = await runTrackerConformance(source, { known: "GH-1", missing: "GH-404", other: "GH-2" });

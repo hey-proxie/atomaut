@@ -1,10 +1,9 @@
 // @ts-check
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { GitHubCall, StatusCarrier } from "./client.types.ts";
+import type { Client } from "./index.types.ts";
 
 export const GITHUB_API = "https://api.github.com";
-
-/** The seams a call goes through: the token, the `fetch` that sends it, and the board's outside client that times, retries and counts it. */
-export type Client = Readonly<{ token: string; request: typeof fetch; outside: ServiceCall }>;
 
 /**
  * A call made once, with nothing to time or retry: what a source made without the board's client does (doctor, and a process that is not the board).
@@ -22,7 +21,7 @@ export const callOnce: ServiceCall = (attempt) => attempt(new AbortController().
 export const answered = (message: string, status: number): Error => Object.assign(new Error(message), { status });
 
 /** Whether `error` is an answer of `status`. */
-export const isStatus = (error: unknown, status: number): boolean => (error as { status?: unknown } | null)?.status === status;
+export const isStatus = (error: unknown, status: number): boolean => (error as StatusCarrier | null)?.status === status;
 
 /**
  * One call through the outside client: the attempt is given its signal, the answer's status is what the client classes, and a body not used is let go so its connection closes. The call goes through the injected `fetch`, so the plugin's tests answer from an in-memory repository. The plugin keeps no retry loop of its own, and a POST is made once, since a second try could post a comment twice.
@@ -74,7 +73,7 @@ async function collectPage<T>(client: Client, path: string, all: T[]): Promise<n
  * @param request.path the path below the API's address, with its query
  * @param request.body the JSON body to send, when there is one
  */
-export async function callGitHub<T>(client: Client, method: string, { path, body }: { path: string; body?: unknown }): Promise<T> {
+export async function callGitHub<T>(client: Client, method: string, { path, body }: GitHubCall): Promise<T> {
   const response = await send(client, `${GITHUB_API}${path}`, {
     method,
     headers: { Accept: "application/vnd.github+json", Authorization: `Bearer ${client.token}`, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },

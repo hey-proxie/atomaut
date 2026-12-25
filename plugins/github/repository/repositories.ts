@@ -4,7 +4,8 @@
  */
 import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
 import type { PluginDeps } from "../../../src/plugins/manifest.ts";
-import { asyncGhRunner, GhFailure, ghRunner, type AsyncGh, type Gh } from "../gh.ts";
+import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";
 import { repoCloneArgs } from "./repo-args.ts";
 

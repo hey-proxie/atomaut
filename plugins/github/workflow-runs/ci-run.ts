@@ -1,5 +1,5 @@
 import type { CiJob, CiRun, RunArtifact } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { type ListedJob, withUnacquiredFacts } from "./unacquired-jobs.ts";
 
 /** The fields asked of `gh run view`. */

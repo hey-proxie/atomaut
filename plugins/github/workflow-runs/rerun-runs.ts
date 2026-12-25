@@ -1,4 +1,4 @@
-import type { AsyncGh, Gh } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { refusalLine, runsOf } from "../checks/check-runs.ts";
 
 /**

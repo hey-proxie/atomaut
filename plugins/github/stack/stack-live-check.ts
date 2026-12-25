@@ -1,5 +1,5 @@
 /** Names no GitHub CLI command and spawns nothing: the `gh` it runs is handed in. */
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { sweepRetargetsAsync } from "./stack-retarget.ts";
 
 export type LiveCheckNames = Readonly<{ scratch: string; base: string; stacked: string }>;

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMPARE_FILE_CAP, readClosedWork, readClosedWorkAsync, readOpenWorkAsync } from "./closed-work.ts";
-import type { Gh } from "./gh.ts";
+import type { Gh } from "./index.types.ts";
 
 const URL = "https://github.com/o/r/pull/14";
 const HEAD = "b".repeat(40);

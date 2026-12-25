@@ -4,8 +4,9 @@ import { tmpdir, userInfo } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { CodeHostWrapper, HostPlace, RoleIdentity, WrapperFile, WrapperInputs, WrapperWrite } from "../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies, PluginSettings } from "../../src/plugins/manifest.ts";
 import { GITHUB_ROLES } from "./app-token.ts";
+import type { DivergentRolesInput, FoundWrapper, InstallationPermissions, MintFailureInput, PermissionFailure, PermissionsReading, ProbeRole, RoleApp } from "./wrapper.types.ts";
 
 /** The wrapper's template, shipped beside this file. */
 export const WRAPPER_TEMPLATE = fileURLToPath(new URL("./wrapper/gh", import.meta.url));
@@ -23,7 +24,7 @@ const PLACEHOLDER = /@@([A-Za-z0-9]+)@@/g;
  *
  * @param value the text to quote
  */
-const shellQuote = (value: string): string => `'${value.replace(/'/g, "'\\''")}'`;
+const shellQuote = (value: string): string => `'${value.replaceAll('\'', String.raw`'\''`)}'`;
 
 /**
  * Where a program of this folder is run from: the installed tool's checkout when the host names one, else the primary project's own copy of the tool.
@@ -50,7 +51,7 @@ const WRAPPER_APP_DECLARED = /^app_declared\(\) \{\n[\s\S]*?\n\}$/m;
  *
  * @param text the rendered wrapper's text
  */
-const programsOf = (text: string): string => [...text.matchAll(WRAPPER_SCRIPT_DEFAULTS)].map(([, path]) => path).join("\n");
+const programsOf = (text: string): string => text.matchAll(WRAPPER_SCRIPT_DEFAULTS).map(([, path]) => path).toArray().join("\n");
 
 /** The real home's `.local/bin`, found by the account's home and NOT by `$HOME`, which a test overrides (the incident's `binDir` came in through a copied host file). */
 const realBinDirectory = (): string => join(userInfo().homedir, ".local", "bin");
@@ -61,36 +62,30 @@ const MINT_PROBE_MS = 30_000;
 /** The minter this plugin ships, for a host that installs no wrapper to name one (a ticket-only host). */
 export const MINTER = fileURLToPath(new URL("./app-token.ts", import.meta.url));
 
-/** What an App's installation holds, as the minter prints it (A11-172): its permissions by name, the App's slug, and the page where the owner changes and accepts them. */
-export type InstallationPermissions = Readonly<{ permissions: Readonly<Record<string, string>>; appSlug: string | null; htmlUrl: string | null }>;
-
-/** What a probe of one role is asked besides the seams and the minter: the role, and the App its identity declares. */
-type ProbeRole = { role: string; app: Extract<RoleIdentity, { mode: "github-apps" }> };
-
 /**
  * What the role's App installation is granted, read by the minter's `permissions` mode with the same App `probeMint` mints for, or the reason it could not be read (the first line the minter printed). A dry
  * read: nothing is minted and nothing is written. The minter runs as a program, so the key is read there and never in this process.
  *
- * @param deps the exec and env seams the minter runs through
+ * @param dependencies the exec and environment seams the minter runs through
  * @param script the minter program to run
  * @param options the role and the App it is read for, each named below
  * @param options.role the role whose installation is read
  * @param options.app the App the role's identity declares
  */
-export function probePermissions(deps: Pick<PluginDeps, "exec" | "env">, script: string, { role, app }: ProbeRole): InstallationPermissions | Readonly<{ failure: string }> {
-  const result = deps.exec(deps.env.A11Y_APP_NODE ?? "node", [script, "permissions", role], { timeoutMs: MINT_PROBE_MS,
+export function probePermissions(dependencies: Pick<PluginDependencies, "exec" | "env">, script: string, { role, app }: ProbeRole): InstallationPermissions | PermissionFailure {
+  const result = dependencies.exec(dependencies.env.A11Y_APP_NODE ?? "node", [script, "permissions", role], { timeoutMs: MINT_PROBE_MS,
     env: { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: app.installationId ?? "" } });
   if (result.status !== 0) return { failure: minterReason(result) };
   return printedPermissions(result.stdout);
 }
 
 /** Why the minter that answered `result` failed: the first line it printed, or its exit status. */
-function minterReason(result: ReturnType<PluginDeps["exec"]>): string {
+function minterReason(result: ReturnType<PluginDependencies["exec"]>): string {
   return result.stderr.split("\n").find((line) => line.trim() !== "") ?? `the minter exited ${result.status}`;
 }
 
 /** The permissions the minter printed on `stdout`, or why they cannot be read from it. */
-function printedPermissions(stdout: string): InstallationPermissions | Readonly<{ failure: string }> {
+function printedPermissions(stdout: string): InstallationPermissions | PermissionFailure {
   try {
     return permissionsIn(JSON.parse(stdout));
   } catch {
@@ -99,7 +94,7 @@ function printedPermissions(stdout: string): InstallationPermissions | Readonly<
 }
 
 /** The installation's permissions, slug and page in what the minter printed, `read`, or why it holds none. */
-function permissionsIn(read: { permissions?: unknown; appSlug?: unknown; htmlUrl?: unknown }): InstallationPermissions | Readonly<{ failure: string }> {
+function permissionsIn(read: PermissionsReading): InstallationPermissions | PermissionFailure {
   if (typeof read.permissions !== "object" || read.permissions === null) return { failure: "the minter printed no permissions" };
   return { permissions: read.permissions as Record<string, string>, appSlug: typeof read.appSlug === "string" ? read.appSlug : null, htmlUrl: typeof read.htmlUrl === "string" ? read.htmlUrl : null };
 }
@@ -107,44 +102,44 @@ function permissionsIn(read: { permissions?: unknown; appSlug?: unknown; htmlUrl
 /**
  * The minter the installed wrapper would run for `inputs`, as it names it, or undefined when the wrapper names none.
  *
- * @param deps the seams the wrapper's text is rendered with
+ * @param dependencies the seams the wrapper's text is rendered with
  * @param inputs the wrapper's inputs
  */
-export const mintScriptOf = (deps: Pick<PluginDeps, "exec" | "readFile" | "env">, inputs: WrapperInputs): string | undefined => WRAPPER_MINT_SCRIPT.exec(createWrapper(deps).file(inputs).expected ?? "")?.[1];
+export const mintScriptOf = (dependencies: Pick<PluginDependencies, "exec" | "readFile" | "env">, inputs: WrapperInputs): string | undefined => WRAPPER_MINT_SCRIPT.exec(createWrapper(dependencies).file(inputs).expected ?? "")?.[1];
 
-/** The wrapper's text for `inputs`, read from this folder, for a caller that has no deps of its own (a test that runs the wrapper): null when the template cannot be read. THROWS what the render refuses. */
+/** The wrapper's text for `inputs`, read from this folder, for a caller that has no dependencies of its own (a test that runs the wrapper): null when the template cannot be read. THROWS what the render refuses. */
 export const renderWrapper = (inputs: WrapperInputs): string | null => createWrapper({ exec: () => ({ status: null, stdout: "", stderr: "no program" }), readFile: (path) => readFileSync(path, "utf8"), env: {} }).file(inputs).expected;
 
 /**
  * The wrapper's operations, over the seams a test injects: `readFile` reads the template, and `exec` runs the minter for a probe.
  *
- * @param deps the seams the wrapper reads its template and runs its minter through
+ * @param dependencies the seams the wrapper reads its template and runs its minter through
  */
-export function createWrapper(deps: Pick<PluginDeps, "exec" | "readFile" | "env">): CodeHostWrapper {
-  const file = (inputs: WrapperInputs): WrapperFile => wrapperFileOf(deps, inputs);
+export function createWrapper(dependencies: Pick<PluginDependencies, "exec" | "readFile" | "env">): CodeHostWrapper {
+  const file = (inputs: WrapperInputs): WrapperFile => wrapperFileOf(dependencies, inputs);
   return {
     file,
     appRoles: (inputs) => appRolesOf(inputs),
     refusal: (write) => refusalOf(write, appRolesOf(write.inputs)),
     divergence: (inputs, found) => divergenceOf(inputs, found, file(inputs).expected),
-    identityStale: (inputs, installed) => identityStaleOf(inputs, installed, file(inputs).expected),
-    mintFailure: (inputs, role) => mintFailureOf({ deps, file, inputs, role }),
+    identityStale: (inputs, installed) => isIdentityStale(inputs, installed, file(inputs).expected),
+    mintFailure: (inputs, role) => mintFailureOf({ dependencies, file, inputs, role }),
   };
 }
 
-function wrapperFileOf(deps: Pick<PluginDeps, "readFile">, inputs: WrapperInputs): WrapperFile {
-  const template = readTemplate(deps);
+function wrapperFileOf(dependencies: Pick<PluginDependencies, "readFile">, inputs: WrapperInputs): WrapperFile {
+  const template = readTemplate(dependencies);
   return { target: join(inputs.place.binDir, "gh"), mode: 0o755, expected: template === null ? null : render(template, valuesOf(inputs)) };
 }
 
-function divergenceOf(inputs: WrapperInputs, found: { target: string; installed: string | null }, expected: string | null): string | null {
+function divergenceOf(inputs: WrapperInputs, found: FoundWrapper, expected: string | null): string | null {
   if (expected === null) return "the repository's gh wrapper could not be read, so this host cannot be compared to it";
   if (found.installed === null) return `there is no gh wrapper at ${found.target}`;
   if (found.installed === expected) return null;
   return divergentRolesOf({ inputs, target: found.target, installed: found.installed, expected });
 }
 
-function divergentRolesOf(input: { inputs: WrapperInputs; target: string; installed: string; expected: string }): string {
+function divergentRolesOf(input: DivergentRolesInput): string {
   const { inputs, target, installed, expected } = input;
   const declared = appRolesOf(inputs);
   const named = wrapperRoles(installed) ?? [];
@@ -156,7 +151,7 @@ function divergentRolesOf(input: { inputs: WrapperInputs; target: string; instal
     : `${target} names ${named.join(", ") || "no App"}, and host.json declares ${declared.join(", ") || "no App"}`;
 }
 
-function identityStaleOf(inputs: WrapperInputs, installed: string, expected: string | null): boolean {
+function isIdentityStale(inputs: WrapperInputs, installed: string, expected: string | null): boolean {
   const wanted = expected === null ? null : wrapperIdentity(expected);
   if (wanted === null) return false;
   const has = wrapperIdentity(installed);
@@ -165,18 +160,21 @@ function identityStaleOf(inputs: WrapperInputs, installed: string, expected: str
   return appRolesOf(inputs).length > 0 && programsOf(installed) !== programsOf(expected!);
 }
 
-function mintFailureOf(input: { deps: Pick<PluginDeps, "exec" | "env">; file: (inputs: WrapperInputs) => WrapperFile; inputs: WrapperInputs; role: string }): string | null {
-  const { deps, file, inputs, role } = input;
+function mintFailureOf(input: MintFailureInput): string | null {
+  const { dependencies, file, inputs, role } = input;
   const app = inputs.identity[role];
   if (app?.mode !== "github-apps") return null;
   const script = WRAPPER_MINT_SCRIPT.exec(file(inputs).expected ?? "")?.[1];
-  return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(deps, script, { role, app });
+  return script === undefined ? "the wrapper names no minter, so no App token can be minted" : probeMint(dependencies, script, { role, app });
 }
 
-/** The wrapper's template as `deps` read it, or null when it cannot be read. */
-function readTemplate(deps: Pick<PluginDeps, "readFile">): string | null {
+/**
+ * The wrapper's template as `dependencies` read it, or null when it cannot be read.
+ * @param dependencies the seam the template is read through
+ */
+function readTemplate(dependencies: Pick<PluginDependencies, "readFile">): string | null {
   try {
-    return deps.readFile(WRAPPER_TEMPLATE);
+    return dependencies.readFile(WRAPPER_TEMPLATE);
   } catch {
     return null;
   }
@@ -186,26 +184,31 @@ function readTemplate(deps: Pick<PluginDeps, "readFile">): string | null {
  * Why `role`'s token cannot be minted for `app` by `script`, or null when it can. It runs the minter the INSTALLED wrapper would run, with the declared app, into a token directory of its own,
  * so the probe never reads or writes the cache the wrapper reads. The reason is the first line the minter printed, so a key that moved or an App that was removed is the one thing to fix.
  *
- * @param deps the exec and env seams the minter runs through
+ * @param dependencies the exec and environment seams the minter runs through
  * @param script the minter the installed wrapper would run
  * @param options the role and the App it is minted for, each named below
  * @param options.role the role whose token is minted
  * @param options.app the App the role's identity declares
  */
-export function probeMint(deps: Pick<PluginDeps, "exec" | "env">, script: string, { role, app }: ProbeRole): string | null {
-  const dir = mkdtempSync(join(tmpdir(), "gh-mint-probe-"));
+export function probeMint(dependencies: Pick<PluginDependencies, "exec" | "env">, script: string, { role, app }: ProbeRole): string | null {
+  const directory = mkdtempSync(join(tmpdir(), "gh-mint-probe-"));
   try {
-    return mintRefusal(deps, [script, role], { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: app.installationId ?? "", A11Y_APP_TOKEN_DIR: dir });
+    return mintRefusal(dependencies, [script, role], { A11Y_APP_ID: app.appId, A11Y_APP_KEY_PATH: app.keyPath, A11Y_APP_INSTALLATION_ID: app.installationId ?? "", A11Y_APP_TOKEN_DIR: directory });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** Runs the minter with `args` and the App's `env` through `deps`: null when it printed one token, else why it did not. */
-function mintRefusal(deps: Pick<PluginDeps, "exec" | "env">, args: string[], env: Record<string, string>): string | null {
-  const result = deps.exec(deps.env.A11Y_APP_NODE ?? "node", args, { timeoutMs: MINT_PROBE_MS, env });
+/**
+ * Runs the minter with `arguments_` and the App's `environment` through `dependencies`: null when it printed one token, else why it did not.
+ * @param dependencies the exec and env seams the minter runs through
+ * @param arguments_ the arguments of the minter
+ * @param environment the variables the minter runs with
+ */
+function mintRefusal(dependencies: Pick<PluginDependencies, "exec" | "env">, arguments_: string[], environment: Record<string, string>): string | null {
+  const result = dependencies.exec(dependencies.env.A11Y_APP_NODE ?? "node", arguments_, { timeoutMs: MINT_PROBE_MS, env: environment });
   const token = result.stdout.trim();
-  if (result.status === 0 && token !== "" && !/\s/.test(token)) return null;
+  if (token !== "" && result.status === 0 && !/\s/.test(token)) return null;
   return minterReason(result);
 }
 
@@ -229,7 +232,7 @@ export function wrapperIdentity(text: string): string | null {
 export function wrapperRoles(text: string): string[] | null {
   const roles = WRAPPER_ROLE_DEFAULT.exec(text)?.[1];
   if (roles === undefined) return null;
-  return [...text.matchAll(WRAPPER_APP_ARM)].length === 0 ? [] : roles.split(" ").filter((role) => role !== "");
+  return text.matchAll(WRAPPER_APP_ARM).toArray().length === 0 ? [] : roles.split(" ").filter((role) => role !== "");
 }
 
 /**
@@ -239,7 +242,7 @@ export function wrapperRoles(text: string): string[] | null {
  * @param values the placeholder values, by name
  */
 function render(template: string, values: Readonly<Record<string, string>>): string {
-  return template.replace(PLACEHOLDER, (_whole, name: string) => {
+  return template.replaceAll(PLACEHOLDER, (_whole, name: string) => {
     if (!Object.hasOwn(values, name)) throw new Error(`gh: \`@@${name}@@\` is a placeholder no value fills`);
     return values[name];
   });
@@ -279,7 +282,7 @@ function appArmsOf(identity: WrapperInputs["identity"]): string[] {
   return GITHUB_ROLES.flatMap((role) => {
     const app = identity[role];
     if (app?.mode !== "github-apps") return [];
-    return [`    ${role}) app_id=${shellQuote(app.appId)}; app_key=${shellQuote(app.keyPath)}; app_inst=${shellQuote(app.installationId ?? "")}; app_slug=${shellQuote(app.slug ?? "")} ;;`];
+    return `    ${role}) app_id=${shellQuote(app.appId)}; app_key=${shellQuote(app.keyPath)}; app_inst=${shellQuote(app.installationId ?? "")}; app_slug=${shellQuote(app.slug ?? "")} ;;`;
   });
 }
 
@@ -310,7 +313,7 @@ function refusalOf({ target, text, installed, allowNoApps, under = process.env.A
   const rendered = wrapperRoles(text);
   if (rendered === null) return "the rendered text has no App role table to check";
   if (rendered.length === 0 && declared.length > 0) return `host.json declares github-apps roles (${declared.join(", ")}), but the rendered wrapper names none`;
-  if (rendered.length === 0 && !allowNoApps) return droppedAppsRefusal(installed);
+  if (!allowNoApps && rendered.length === 0) return droppedAppsRefusal(installed);
   return null;
 }
 
@@ -334,9 +337,9 @@ function isInside(directory: string, target: string): boolean {
  * @param text the rendered wrapper's text
  */
 function temporaryDefault(text: string): string | null {
-  const temp = resolve("/tmp");
+  const temporary = resolve("/tmp");
   for (const [, value] of text.matchAll(WRAPPER_SCRIPT_DEFAULTS)) {
-    if (value === temp || value.startsWith(`${temp}/`)) return value;
+    if (value === temporary || value.startsWith(`${temporary}/`)) return value;
   }
   return null;
 }
@@ -363,7 +366,7 @@ function roleIdentityOf(raw: unknown): RoleIdentity {
   const entry = typeof raw === "object" && raw !== null ? raw as Record<string, unknown> : {};
   const appId = settingText(entry, "appId");
   const keyPath = settingText(entry, "keyPath");
-  if (entry.mode !== "github-apps" || appId === undefined || keyPath === undefined) return { mode: "user-accounts" };
+  if (appId === undefined || keyPath === undefined || entry.mode !== "github-apps") return { mode: "user-accounts" };
   const installationId = settingText(entry, "installationId");
   const slug = settingText(entry, "slug");
   return { mode: "github-apps", appId, keyPath, ...(installationId === undefined ? {} : { installationId }), ...(slug === undefined ? {} : { slug }) };
@@ -371,6 +374,7 @@ function roleIdentityOf(raw: unknown): RoleIdentity {
 
 function settingText(entry: Record<string, unknown>, name: string): string | undefined {
   const value = entry[name];
+  // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- an id the settings file wrote in full must come back as written, and Number.isSafeInteger would drop one past 2^53
   if (typeof value === "number" && Number.isInteger(value)) return String(value);
   return typeof value === "string" && value !== "" ? value : undefined;
 }
@@ -391,10 +395,10 @@ export function identityOfRole(settings: PluginSettings, role: string): RoleIden
  *
  * @param settings the plugin's settings
  */
-export function appsOfSettings(settings: PluginSettings): readonly Readonly<{ role: string; app: Extract<RoleIdentity, { mode: "github-apps" }> }>[] {
+export function appsOfSettings(settings: PluginSettings): readonly RoleApp[] {
   const identity = typeof settings.identity === "object" && settings.identity !== null ? settings.identity as Record<string, unknown> : {};
   return GITHUB_ROLES.flatMap((role) => {
     const app = roleIdentityOf(identity[role]);
-    return app.mode === "github-apps" ? [{ role, app }] : [];
+    return app.mode === "github-apps" ? { role, app } : [];
   });
 }

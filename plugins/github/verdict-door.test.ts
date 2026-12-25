@@ -7,12 +7,12 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { create } from "./index.ts";
 
 const PRE_3030 = readFileSync(fileURLToPath(new URL("../../src/packaging/fixtures/reviewer-door/pr-review-verdict.pre-3030.sh", import.meta.url)), "utf8");
 const door = () => {
-  const shipped = create({}, fakePluginDeps()).verdictDoor;
+  const shipped = create({}, fakePluginDependencies()).verdictDoor;
   assert.ok(shipped !== undefined, "the GitHub plugin ships a verdict door");
   return shipped;
 };
@@ -34,7 +34,8 @@ test("the plugin's installer leaves a byte-identical, executable door at the pat
   mkdirSync(join(root, "reviewer", "bin"), { recursive: true });
   writeFileSync(target, PRE_3030);
   const printed = execFileSync("bash", [door().installer, target], { encoding: "utf8", env: { PATH: process.env.PATH ?? "" } });
-  assert.ok(readFileSync(target).equals(readFileSync(door().source)), "byte-identical to the source");
+  const sourceText = readFileSync(door().source);
+  assert.ok(readFileSync(target).equals(sourceText), "byte-identical to the source");
   assert.ok((statSync(target).mode & 0o111) !== 0, "executable");
   assert.match(printed, /kept the previous door at .*\.bak-/);
 });
@@ -44,8 +45,9 @@ test("the installer's default destination is the spelling every order prints: $H
   assert.match(line ?? "", /\$\{A11Y_REVIEWER_BIN:-\$HOME\/reviewer\/bin\}\/pr-review-verdict\}?"?$/);
 });
 
+const run = (environment: Record<string, string>) => spawnSync("bash", [door().source, "not-a-number", "convinced", "/nonexistent"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...environment } });
+
 test("with GH_REPO unset the door run from the plugin's folder in a checkout reads the repository from the tool's project declaration, and refuses without one", () => {
-  const run = (env: Record<string, string>) => spawnSync("bash", [door().source, "not-a-number", "convinced", "/nonexistent"], { encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", ...env } });
   const declared = run({ ATOMAUT_HOST: process.env.ATOMAUT_HOST ?? "" });
   assert.match(declared.stderr, /PR number must be digits, got 'not-a-number'/, "it got past naming the repository, to the next check");
   const none = run({ ATOMAUT_HOST: join(tmpDir("github-verdict-door-none-"), "host.json") });

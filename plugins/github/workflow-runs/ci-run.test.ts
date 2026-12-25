@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { CI_RUN_FIELDS, readCiRun, readCiRunAsync, readRunArtifactsAsync } from "./ci-run.ts";
-import { GhFailure, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { Gh } from "../index.types.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const URL = "https://github.com/a11ign/agent-org/actions/runs/42";

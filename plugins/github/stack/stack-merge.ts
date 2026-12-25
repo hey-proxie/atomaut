@@ -1,5 +1,6 @@
 import type { StackMergeFacts, StackMergeRequest } from "../../../src/plugins/contracts/code-host.ts";
-import { GhFailure, type AsyncGh, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import { armedNodeOf, armedQueryArgs, type ArmedNode } from "../rows/pulls/armed-state.ts";
 

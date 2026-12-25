@@ -7,20 +7,27 @@ import { fileURLToPath } from "node:url";
 
 const COMMAND = fileURLToPath(new URL("./stack-live-check-command.ts", import.meta.url));
 
-/** Runs the command with `args` and a PATH with no gh on it, so a call that got past the checks would fail by name. */
-const run = (...args: string[]) => spawnSync(process.execPath, [COMMAND, ...args], { encoding: "utf8", env: { ...process.env, PATH: "/nonexistent" } });
+/**
+ * Runs the command with `arguments_` and a PATH with no gh on it, so a call that got past the checks would fail by name.
+ * @param arguments_ the arguments of the command
+ */
+const run = (...arguments_: string[]) => spawnSync(process.execPath, [COMMAND, ...arguments_], { encoding: "utf8", env: { ...process.env, PATH: "/nonexistent" } });
 
 test("a flag the command does not read is refused with the usage, exit 2, and nothing is asked of GitHub", () => {
-  for (const args of [["--bogus"], ["--repo=a/b"], ["--", "--repo", "a/b"]]) assertRefused(args, /atomaut ticket:stack-live-check \[--repo <owner\/repo>\]: \S+ is not a flag this command reads/);
+  for (const arguments_ of [["--bogus"], ["--repo=a/b"], ["--", "--repo", "a/b"]]) assertRefused(arguments_, /atomaut ticket:stack-live-check \[--repo <owner\/repo>\]: \S+ is not a flag this command reads/);
 });
 
 test("a repository that is not owner/repo is refused, exit 2, and nothing is asked of GitHub", () => {
-  for (const args of [["--repo", "agent-org"], ["--repo"], ["--repo", "a/b/c"]]) assertRefused(args, /--repo .* is not owner\/repo/);
+  for (const arguments_ of [["--repo", "agent-org"], ["--repo"], ["--repo", "a/b/c"]]) assertRefused(arguments_, /--repo .* is not owner\/repo/);
 });
 
-/** Asserts that the command refuses `args` with exit 2 and a message that matches `message`. */
-function assertRefused(args: string[], message: RegExp): void {
-  const ran = run(...args);
-  assert.equal(ran.status, 2, args.join(" "));
-  assert.match(ran.stderr, message, args.join(" "));
+/**
+ * Asserts that the command refuses `arguments_` with exit 2 and a message that matches `message`.
+ * @param arguments_ the arguments the command is run with
+ * @param message the pattern its stderr must match
+ */
+function assertRefused(arguments_: string[], message: RegExp): void {
+  const ran = run(...arguments_);
+  assert.equal(ran.status, 2, arguments_.join(" "));
+  assert.match(ran.stderr, message, arguments_.join(" "));
 }

@@ -6,7 +6,8 @@
  * and a page with no run that says how the workflow stands. Null too while a re-run newer than the run that says is unsettled, unless that run failed. A run a pull request started never says: a fork's branch can have the default branch's name, which the `branch` filter matches.
  */
 import type { WorkflowStanding } from "../../../src/plugins/contracts/code-host.ts";
-import { type AsyncGh, GhFailure } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { FAILED, failedJobsIn, jobsArgs } from "../merge-flow/merge-queue.ts";
 
 /** The most runs GitHub answers in one page, which is all that is read. */

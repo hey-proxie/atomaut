@@ -26,7 +26,7 @@ import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/ar
 import { recentWorkflowRuns } from "../workflow-runs/workflow-runs.ts";
 import { readWorkflowStanding } from "../workflow-runs/workflow-standing.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import type { HostSeams } from "./code-host-seams.ts";
 
 /**

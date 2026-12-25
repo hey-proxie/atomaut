@@ -13,7 +13,7 @@
  * short at {@link MAX_LIST_PAGES} pages are all null.
  */
 import type { StackSettle } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /** An `owner/name` as GitHub spells it. */
 const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
