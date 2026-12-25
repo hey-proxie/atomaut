@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { admit, type Candidate, type HostView, type UnderWay } from "./admission.ts";
 import type { Peaks } from "./peaks.ts";
 import { asked, madeUpDesk } from "../jobserver/desk.test.support.ts";
-import type { Lease } from "../jobserver/ledger.ts";
+import type { Lease } from "../jobserver/index.types.ts";
 import { FLOOR, GB, hostSample, scopeSample } from "./samples.test.support.ts";
 import type { Sample } from "./sample.ts";
 

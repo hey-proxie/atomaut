@@ -6,9 +6,11 @@
  *
  * A RESERVATION IS GIVEN ONLY WHEN LEASES THAT END CAN SATISFY IT. A lease whose holder is itself waiting for another may never end, since that other may be what it waits on, so a run that holds a lease while it asks again does not stop the host.
  */
-import { type Asker, type Look, ownToken, reserveOf } from "./budget.ts";
+import { ownToken, reserveOf } from "./budget.ts";
+import type { Asker, Look } from "./index.types.ts";
 import { unleasedServices } from "../host-pressure/services.ts";
 import { holderOf, tokensLeft } from "./ledger.ts";
+import type { LeastOf } from "./reservation.types.ts";
 
 /** How long an ask waits before it may start on fewer jobs, and before cores are kept for it. */
 export const PASSED_OVER_MS = 180_000;
@@ -19,8 +21,6 @@ export const MEMORY_KEPT_MS = 600_000;
 /** The most leases of one job that pass a reservation at a time. */
 const MOST_PASSING = 2;
 
-/** What of an ask says how few jobs it may start with. `elastic` is that its holder asks again, so it starts on what is free. */
-export type LeastOf = Readonly<{ jobs?: number; minJobs?: number; single?: boolean; elastic?: boolean }>;
 
 /** The fewest jobs an ask that has waited `waitedMs` may start with: the `minJobs` it named, else all its `jobs` until {@link PASSED_OVER_MS} and half of them after. Null for one that names no count to cut, as a `single` or `elastic` one. PURE. */
 export function leastOf({ jobs, minJobs, single, elastic }: LeastOf, waitedMs: number): number | null {

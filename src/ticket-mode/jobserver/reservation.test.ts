@@ -5,13 +5,15 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { connectJobserver } from "./client.ts";
-import type { Desk, ShareAsk } from "./desk.ts";
-import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until, type World } from "./desk.test.support.ts";
-import type { Lease } from "./ledger.ts";
+import type { ShareAsk } from "./index.types.ts";
+import { asked, closedAfter, madeUpDesk, socketPath, UNIT_A, until } from "./desk.test.support.ts";
+import type { Asked, LeastOption, Small, WaitedAndJobs } from "./reservation.types.ts";
+import type { Desk } from "./desk.ts";
+import type { World } from "./desk.test.support.types.ts";
+import type { Lease } from "./index.types.ts";
 import { capacityOf, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS } from "./reservation.ts";
 import { serveJobserver } from "./socket.ts";
 
-type Asked = ReturnType<typeof asked>;
 
 const STEP_MS = 30_000;
 const SMALL_PIDS = [11, 12, 13, 14];
@@ -34,10 +36,9 @@ const reasonIn = ({ answers }: Asked): string => {
   return last.reason;
 };
 
-type Small = Readonly<{ desk: Desk; world: World; small: Asked[] }>;
 
 /** Four small leases of 3 jobs, one released and asked for again every 30 s, while process 1 asks for 8, with the `least` it names: the ms the wide one waited, and its jobs. */
-function smallAsksKeepComing(least: Readonly<{ minJobs?: number }> = {}): Readonly<{ waitedMs: number; jobs: number }> {
+function smallAsksKeepComing(least: LeastOption = {}): WaitedAndJobs {
   const { desk, world } = madeUpDesk();
   const small = SMALL_PIDS.map((pid) => asked(desk, { pid, jobs: 3, wait: true }));
   const wide = asked(desk, { pid: 1, name: "replay", jobs: 8, ...least, wait: true });
@@ -51,7 +52,7 @@ function turnOver({ desk, world, small }: Small, turn: number): void {
   after(desk, world, STEP_MS);
   if (lease === undefined) return;
   desk.release(lease.id);
-  small.splice(turn, 1, asked(desk, { pid: SMALL_PIDS[turn]!, jobs: 3, wait: true }));
+  small.fill(asked(desk, { pid: SMALL_PIDS[turn]!, jobs: 3, wait: true }), turn, turn + 1);
 }
 
 /** Move the clock of `world` on by `ms`, and let `desk` look. */
@@ -104,7 +105,8 @@ test("HEY-306: 6 jobs asked with 4 free wait 3 minutes and then start on 4, with
 });
 
 test("HEY-306: --min-jobs=4 starts on 4 at once, and --min-jobs=6 goes on waiting", () => {
-  assert.equal(granted(asked(fourFree().desk, { pid: 1, jobs: 6, minJobs: 4 })).jobs, 4);
+  const freeDesk = fourFree().desk;
+  assert.equal(granted(asked(freeDesk, { pid: 1, jobs: 6, minJobs: 4 })).jobs, 4);
   const { desk, world } = fourFree();
   const all = asked(desk, { pid: 1, jobs: 6, minJobs: 6, wait: true });
   after(desk, world, PASSED_OVER_MS);
@@ -120,8 +122,10 @@ test("HEY-306: a --min-jobs also bounds the cut made by memory, and an ask witho
 });
 
 test("HEY-306: an ask with a --min-jobs is judged by it, so 20 jobs that 4 would do are not refused on 16 cores", () => {
-  assert.equal(granted(asked(madeUpDesk().desk, { pid: 1, jobs: 20, minJobs: 4 })).jobs, 12);
-  assert.match(reasonIn(asked(madeUpDesk().desk, { pid: 1, jobs: 20, wait: true })), /a run can be given at most 13/);
+  const roomy = madeUpDesk().desk;
+  assert.equal(granted(asked(roomy, { pid: 1, jobs: 20, minJobs: 4 })).jobs, 12);
+  const crowded = madeUpDesk().desk;
+  assert.match(reasonIn(asked(crowded, { pid: 1, jobs: 20, wait: true })), /a run can be given at most 13/);
 });
 
 test("HEY-306: an ask held back by the reservation says for whom, and is refused with those words when it does not wait", () => {

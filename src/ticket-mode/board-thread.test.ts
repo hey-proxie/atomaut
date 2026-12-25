@@ -12,7 +12,7 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { answerCall, RESTART_WINDOW_MS, RESTARTS, restartBudget, SNAPSHOT_MS, snapshotOf, startBoardThread, type RequestThread } from "./board-thread.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.ts";
-import type { WaitingAsk } from "./jobserver/waiting.ts";
+import type { WaitingAsk } from "./jobserver/index.types.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { localRoute, readBoardOf } from "./request-thread.ts";
 import { createBoard } from "./server.ts";

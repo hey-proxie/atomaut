@@ -1,0 +1,36 @@
+import type { OwnResource } from "../board-load/share.ts";
+import type { KeySource } from "../host-pressure/run-keys.ts";
+import type { PressureState } from "../host-pressure/state.ts";
+import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.ts";
+
+/** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
+export type JobserverOptions = Readonly<{
+  stateDir: string;
+  keys: () => KeySource;
+  log: (line: string) => void;
+  seams?: SampleSeams;
+  unitOf?: (pid: number) => string | null;
+  serviceOf?: (pid: number) => string | null;
+  isAlive?: (pid: number) => boolean;
+  /** What the board is the main cause of, asked at each look (HEY-274). Never rejects. Absent, nothing is set aside as the board's own. */
+  own?: () => Promise<readonly OwnResource[]>;
+  /** How long after its socket starts to listen no lease is given, so the live commands are back first (HEY-339): {@link SETTLE_MS} when absent. */
+  settleMs?: number;
+  /** Told of each look, after it is judged. */
+  onSample?: (sample: Sample, state: PressureState | null) => Promise<void>;
+}>;
+
+/** Learns of a look of the host: its sample of the host, once judged. */
+export type Learner = (sample: HostSample) => void;
+
+/** What the view adds to a lease that is `small`: how long it has been held, and how many jobs it could hold. */
+export type SmallView = Readonly<{ heldMinutes?: number; couldHold?: number }>;
+
+/** Reads the file at `path`, as text. */
+export type ReadFile = (path: string) => string;
+
+/** The host a test moves: its memory pressure, its scopes' memory, whether it can be read, and the clock. */
+export type Host = { some: number; scopes: Record<string, number>; broken?: boolean; clock: number };
+
+/** Whether a process lives, as a test says. */
+export type Alive = () => boolean;

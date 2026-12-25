@@ -8,8 +8,10 @@ import type { BoardShare } from "../board-load/share.ts";
 import type { Psi } from "../host-pressure/psi.ts";
 import type { HostSample, Resource, Sample } from "../host-pressure/sample.ts";
 import { heavyServices, serviceTokens, unleasedServices } from "../host-pressure/services.ts";
-import { reserveOf, type Reserve } from "../jobserver/budget.ts";
-import { freeTokens, type Ledger } from "../jobserver/ledger.ts";
+import { reserveOf } from "../jobserver/budget.ts";
+import type { Reserve } from "../jobserver/index.types.ts";
+import { freeTokens } from "../jobserver/ledger.ts";
+import type { Ledger } from "../jobserver/index.types.ts";
 import type { Pressure, PressureState, SetAside } from "../host-pressure/state.ts";
 import { runLabel } from "../host-memory/words.ts";
 

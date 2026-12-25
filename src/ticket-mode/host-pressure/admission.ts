@@ -17,7 +17,8 @@
 import type { WaitOn } from "../board-view/view-types-and-filters.ts";
 import { gigabytes, BYTES_PER_GB, reserveOf, reserveWords } from "../jobserver/budget.ts";
 import { floorOf, shortReason } from "../jobserver/floor.ts";
-import { freeMemory, freeTokens, heldFirm, type Ledger } from "../jobserver/ledger.ts";
+import { freeMemory, freeTokens, heldFirm } from "../jobserver/ledger.ts";
+import type { Ledger } from "../jobserver/index.types.ts";
 import { expectedPeak, type Expected, type Peaks } from "./peaks.ts";
 import type { HostSample, Resource, Sample } from "./sample.ts";
 import { serviceMemory, unleasedServices } from "./services.ts";

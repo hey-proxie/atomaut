@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import type { WaitingAsk } from "../jobserver/waiting.ts";
+import type { WaitingAsk } from "../jobserver/index.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { budgetCard } from "./card.ts";
 

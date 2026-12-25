@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { asked, madeUpDesk } from "./desk.test.support.ts";
-import type { Ask, Desk } from "./desk.ts";
+import type { Desk } from "./desk.ts";
+import type { Ask } from "./index.types.ts";
 
 const HOST = 30 * GB;
 /** What the host has available before anything of the replay runs. */
@@ -25,7 +26,7 @@ function host() {
   const growing = new Map<number, number>();
   const seen = { lowest: IDLE };
   const look = (): void => {
-    const availableBytes = IDLE - [...growing.values()].reduce((sum, bytes) => sum + bytes, 0);
+    const availableBytes = IDLE - growing.values().reduce((sum, bytes) => sum + bytes, 0);
     seen.lowest = Math.min(seen.lowest, availableBytes);
     world.sample = hostSample({ totalBytes: HOST, availableBytes });
   };
@@ -54,7 +55,9 @@ test("HEY-249: the reading is cut to what the floor leaves, a trace that does no
   growing.set(1, reading.lease.jobs * READER * OVERSHOOT);
   look();
   const ran: string[] = [];
-  const tick = (): void => TRACES.forEach((trace) => startTrace(replay, trace, ran));
+  const tick = (): void => {
+    for (const trace of TRACES) startTrace(replay, trace, ran);
+  };
   tick();
   assert.deepEqual(ran, [], "both put off while the reading holds the memory");
   growing.delete(1);

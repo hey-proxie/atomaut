@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
 import { eventSourcesOf } from "../change-hints/setting.ts";
-import { defaultTicketStateDir } from "../jobserver/ticket-state-dir.ts";
+import { defaultTicketStateDirectory } from "../jobserver/ticket-state-directory.ts";
 import { neverHoldOf } from "../never-hold/setting.ts";
 import { pricesOf } from "../outcomes/prices-config.ts";
 import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
@@ -66,7 +66,7 @@ function headOf(host: Record<string, unknown>, home: string, machine: string): H
   const repos = clonesOf(host);
   const tickets = ticketsOf(host);
   refuseMessagingOfAHostWithAProject(host, tickets);
-  const stateDir = host.stateDir === undefined ? defaultTicketStateDir(home) : absolutePath(host.stateDir, "stateDir");
+  const stateDir = host.stateDir === undefined ? defaultTicketStateDirectory(home) : absolutePath(host.stateDir, "stateDir");
   const session = sessionOf(tickets);
   const instance = instanceOf(tickets.instance, machine);
   const plan = planPattern(tickets.plan);

@@ -1,0 +1,32 @@
+import type { command } from "./budget-command.test.support.ts";
+import type { BudgetRequest } from "./index.types.ts";
+import type { BudgetAnswer } from "./index.types.ts";
+import type { CommandDependencies } from "./index.types.ts";
+import type { Ask } from "./index.types.ts";
+
+/** A verb of `budget`: it does what its request asks over the dependencies, and gives its exit code. */
+export type Verb = (dependencies: CommandDependencies, request: BudgetRequest) => Promise<number>;
+
+/** A budget, with the `note` that says the board did not give it. */
+export type Answered = BudgetAnswer & Readonly<{ note?: string }>;
+
+/** A command's scope: its unit name, and whether it can be held to a memory cap. */
+export type Scope = Readonly<{ name: string; isCapped: boolean }>;
+
+/** A command to run under a share: what to ask for, the command, whether it is a run's, and the scope it gets, if any. */
+export type Shared = Readonly<{ ask: Ask; command: readonly string[]; inRun: boolean; scope: Scope | null }>;
+
+/** A callback that runs when a `systemctl` change of a scope's cap is made. */
+export type OnRaise = () => void;
+
+/** A scope capped at `cap`: its changes go into `said`, and each one ends as `onRaise` does. */
+export type CappedOptions = Readonly<{ cap: number; said: string[]; onRaise: OnRaise }>;
+
+/** The jobs a JSON budget names. */
+export type JobsAnswer = Readonly<{ jobs: number }>;
+
+/** The lease a JSON budget lists as held far below what it could hold. */
+export type CouldHoldLease = Readonly<{ couldHold: number }>;
+
+/** A command as a test made it. */
+export type Made = Awaited<ReturnType<typeof command>>;

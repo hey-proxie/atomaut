@@ -13,13 +13,14 @@ import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { leaseTrace, recordPeak, type TraceShareDeps } from "../../trace/memory-share.ts";
+import { tmpDir as temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { leaseTrace, recordPeak, type TraceShareDeps as TraceShareDependencies } from "../../trace/memory-share.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams } from "../host-pressure/sample.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { gigabytes, BYTES_PER_GB } from "./budget.ts";
-import { connectJobserver, type JobserverClient } from "./client.ts";
+import { connectJobserver } from "./client.ts";
+import type { Ending, ReadingOn, Seen, Stand, Stopper, Test } from "./memory-replay.host.types.ts";
 import { Jobserver } from "./service.ts";
 import { jobserverSocket } from "./socket.ts";
 
@@ -46,10 +47,10 @@ setInterval(() => { if (held.length * step < target) held.push(Buffer.alloc(Math
 setTimeout(() => process.exit(0), 300000);
 `;
 
-const meminfo = (name: string): number => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))![1]) * 1024;
+const meminfo = (name: string): number => Number(new RegExp(String.raw`^${name}:\s+(\d+)`, "m").exec(readFileSync("/proc/meminfo", "utf8"))![1]) * 1024;
 const available = (): number => meminfo("MemAvailable");
 const oomKills = (): number => Number(/^oom_kill (\d+)$/m.exec(readFileSync("/proc/vmstat", "utf8"))![1]);
-const systemctl = (...args: string[]): void => void execFileSync("systemctl", ["--user", ...args]);
+const systemctl = (...commandArguments: string[]): void => void execFileSync("systemctl", ["--user", ...commandArguments]);
 
 /** Why this test cannot run here, or false. */
 function whyNot(): string | false {
@@ -57,11 +58,8 @@ function whyNot(): string | false {
   return available() >= NEEDED_AT_START ? false : `it needs ${gigabytes(NEEDED_AT_START)} available`;
 }
 
-/** What the watch saw: the memory available at each look, how long each answer of the board took, and the answers that failed. */
-type Seen = Readonly<{ available: number[]; answerMs: number[]; unanswered: string[] }>;
-
 /** Look at memory every second and at the board every fifth, keeping it in `seen` and ending the stand-ins with `end` when memory is nearly gone. Returns what stops the watch. */
-function watch(seen: Seen, end: () => void): () => void {
+function watch(seen: Seen, end: Ending): Stopper {
   let second = 0;
   const timer = setInterval(() => {
     seen.available.push(available());
@@ -75,60 +73,72 @@ function watch(seen: Seen, end: () => void): () => void {
 /** Ask the board for its page, and keep how long it took in `seen`. */
 async function askBoard(seen: Seen): Promise<void> {
   const from = Date.now();
-  const answered = await fetch(BOARD_URL, { signal: AbortSignal.timeout(BOARD_ANSWER_MS) }).then(async (reply) => void await reply.arrayBuffer(), (err: Error) => void seen.unanswered.push(err.message));
+  const reply = await reachBoard(seen);
+  if (reply !== null) await reply.arrayBuffer();
   seen.answerMs.push(Date.now() - from);
-  return answered;
 }
 
-/** What the scope at `dir` holds. */
-const held = (dir: string): number => Number(readFileSync(join(dir, "memory.current"), "utf8"));
+/** The board's answer to the request for its page, or null when it cannot be reached, which is kept in `seen`. */
+async function reachBoard(seen: Seen): Promise<Response | null> {
+  try {
+    return await fetch(BOARD_URL, { signal: AbortSignal.timeout(BOARD_ANSWER_MS) });
+  } catch (error) {
+    seen.unanswered.push((error as Error).message);
+    return null;
+  }
+}
+
+/** What the scope at `directory` holds. */
+const held = (directory: string): number => Number(readFileSync(join(directory, "memory.current"), "utf8"));
 
 /** The reading under the lease the jobserver on `client` gives it: its stand-in of the jobs it was cut to, in `slice`, named with `stamp`, told to `context`. */
-async function startReading(context: TestContext, { client, slice, stamp }: Readonly<{ client: JobserverClient; slice: string; stamp: number }>) {
+async function startReading(context: TestContext, { client, slice, stamp }: ReadingOn) {
   const scope = `agent-org-run-HOSTTEST_1-${stamp}.scope`;
   const answer = await client.acquire({ pid: process.pid, name: "replay-reading", jobs: READERS, memoryBytes: READERS * READER_BYTES, scope }, () => {});
   assert.ok(answer.ok, answer.ok ? "" : answer.reason);
   const { jobs } = answer.lease;
   context.diagnostic(`reading: ${jobs} of ${READERS} jobs, ${gigabytes(answer.lease.memoryBytes)}, with ${gigabytes(available())} available`);
   const running = await standIn(slice, scope, jobs * READER_BYTES);
-  await until("the reading has grown", () => held(running.dir) >= jobs * READER_BYTES);
+  await until("the reading has grown", () => held(running.directory) >= jobs * READER_BYTES);
   return { ...running, lease: answer.lease.id };
 }
 
 /** A stand-in of `bytes` in the scope `unit` of `slice`, once it is in it, with the cgroup directory of the slice. */
-async function standIn(slice: string, unit: string, bytes: number): Promise<Readonly<{ child: ChildProcess; dir: string }>> {
+async function standIn(slice: string, unit: string, bytes: number): Promise<Stand> {
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "-p", "MemorySwapMax=0", "--", process.execPath, "-e", ALLOCATOR, String(Math.round(bytes))], { stdio: "ignore" });
   const cgroup = (): string => /^0::(.*)$/m.exec(readFileSync(`/proc/${child.pid}/cgroup`, "utf8"))![1]!;
   await until(`${unit} has its process`, () => cgroup().endsWith(`/${unit}`));
-  return { child, dir: join("/sys/fs/cgroup", cgroup()) };
+  return { child, directory: join("/sys/fs/cgroup", cgroup()) };
 }
 
-/** Wait until `holds`, and fail naming `what` when it never does. */
-async function until(what: string, holds: () => boolean): Promise<void> {
-  for (const deadline = Date.now() + WAIT_MS; !holds(); await sleep(500)) assert.ok(Date.now() < deadline, `${what}: not within ${WAIT_MS / 1000} s`);
+/** Wait until `isMet` holds, and fail naming `what` when it never does. */
+async function until(what: string, isMet: Test): Promise<void> {
+  for (const deadline = Date.now() + WAIT_MS; !isMet(); await sleep(500)) assert.ok(Date.now() < deadline, `${what}: not within ${WAIT_MS / 1000} s`);
 }
 
-/** The trace's way to the jobserver at `stateDir`, with the map measured at its size. */
-function traceDeps(stateDir: string): TraceShareDeps {
-  const file = join(stateDir, "trace-memory.json");
+/** The estimate of a host whose board under test is silent. */
+const silentLocal = async () => ({ jobs: 0, memoryBytes: 0, state: null, reason: "the board under test is silent" });
+
+/** The trace's way to the jobserver at `stateDirectory`, with the map measured at its size. */
+function traceDependencies(stateDirectory: string): TraceShareDependencies {
+  const file = join(stateDirectory, "trace-memory.json");
   recordPeak("map", MAP_BYTES, { file, now: Date.now() });
-  const local = async () => ({ jobs: 0, memoryBytes: 0, state: null, reason: "the board under test is silent" });
-  return { env: {}, pid: process.pid, now: Date.now, totalBytes: totalmem(), file, seams: { connect: () => connectJobserver(jobserverSocket(stateDir)), local, err: () => {} } };
+  return { env: {}, pid: process.pid, now: Date.now, totalBytes: totalmem(), file, seams: { connect: () => connectJobserver(jobserverSocket(stateDirectory)), local: silentLocal, err: () => {} } };
 }
 
 test("HEY-249: a reading and a trace map leave the host above 3 GB with its board answering, and the map waits its turn", { skip: whyNot(), timeout: 10 * 60_000 }, async (context) => {
   const stamp = Date.now();
   const slice = `agent-org-hosttest-${stamp}.slice`;
   const children: ChildProcess[] = [];
-  const end = (): void => children.forEach((child) => child.kill("SIGKILL"));
+  const end = (): void => { for (const child of children) child.kill("SIGKILL") };
   const seen: Seen = { available: [available()], answerMs: [], unanswered: [] };
   const killedBefore = oomKills();
   context.diagnostic(`start: ${gigabytes(available())} of ${gigabytes(meminfo("MemTotal"))} available, ${gigabytes(meminfo("SwapTotal") - meminfo("SwapFree"))} swap used`);
   const stopWatching = watch(seen, end);
-  const stateDir = tmpDir("replay-", "/tmp");
+  const stateDirectory = temporaryDirectory("replay-", "/tmp");
   const probe = await standIn(slice, `agent-org-run-HOSTTEST_0-${stamp}.scope`, 0);
   children.push(probe.child);
-  const jobserver = new Jobserver({ stateDir, log: (line) => context.diagnostic(line), keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), seams: liveSampleSeams({ [RUNS_CGROUP_ENV]: join(probe.dir, "..") }) });
+  const jobserver = new Jobserver({ stateDir: stateDirectory, log: (line) => context.diagnostic(line), keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), seams: liveSampleSeams({ [RUNS_CGROUP_ENV]: join(probe.directory, "..") }) });
   context.after(async () => {
     stopWatching();
     end();
@@ -136,13 +146,13 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
     systemctl("stop", slice, PARENT_SLICE);
   });
   await jobserver.start();
-  const client = await connectJobserver(jobserverSocket(stateDir));
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
   const reading = await startReading(context, { client, slice, stamp });
   children.push(reading.child);
   await sleep(10_000);
 
-  const deps = traceDeps(stateDir);
-  const early = await leaseTrace("trace-publish", deps);
+  const dependencies = traceDependencies(stateDirectory);
+  const early = await leaseTrace("trace-publish", dependencies);
   assert.ok("putOff" in early, "the map is put off while the reading holds the memory");
   context.diagnostic(`map put off with ${gigabytes(available())} available: ${early.putOff}`);
 
@@ -150,12 +160,12 @@ test("HEY-249: a reading and a trace map leave the host above 3 GB with its boar
   await client.release(reading.lease);
   client.close();
   await sleep(10_000);
-  const late = await leaseTrace("trace-publish", deps);
+  const late = await leaseTrace("trace-publish", dependencies);
   assert.ok("close" in late, "putOff" in late ? late.putOff : "");
   context.diagnostic(`map granted with ${gigabytes(available())} available`);
   const map = await standIn(slice, `agent-org-run-HOSTTEST_2-${stamp}.scope`, MAP_BYTES);
   children.push(map.child);
-  await until("the map has grown", () => held(map.dir) >= MAP_BYTES);
+  await until("the map has grown", () => held(map.directory) >= MAP_BYTES);
   await sleep(10_000);
   late.close();
   stopWatching();
