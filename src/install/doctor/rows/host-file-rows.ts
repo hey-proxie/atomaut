@@ -4,8 +4,10 @@
  */
 
 import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
-import { type Check, withRepair, failed, ok } from "./check-row.ts";
+import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import { withRepair, failed, ok } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
+import type { AliasMoveRun, HostFixOptions, HostFixReport, HostReading, UnplannedHostFix } from "./host-file-rows.types.ts";
 import { hostFilePath, readOrNull } from "../../paths.ts";
 import type { Repair } from "../../../plugins/manifest.ts";
 import type { ProviderBlock } from "../../../ticket-mode/providers/providers.ts";
@@ -19,26 +21,26 @@ export const isRecord = (value: unknown): value is Readonly<Record<string, unkno
  * One FAIL row per old key the file still reads (A11-144): the key, and its place under `tickets.providers`. A host file with none is green here. The
  * fix is the same for every row, so the person runs it once.
  * @param settings the ticket settings the host file reads to, or null when it does not read
- * @param deps the doctor's readings
+ * @param dependencies the doctor's readings
  */
-export function aliasChecks(settings: TicketSettings | null, deps: DoctorDeps): Check[] {
+export function aliasChecks(settings: TicketSettings | null, dependencies: DoctorDependencies): Check[] {
   if (settings === null) return [];
-  const repair = deps.repairs === undefined ? undefined : aliasRepair(hostPathOf(deps));
+  const repair = dependencies.repairs === undefined ? undefined : aliasRepair(hostPathOf(dependencies));
   return settings.providers.aliases.map(({ old, new: place, stale }) => withRepair(failed(`alias ${old}`,
     `${old} is read as an alias; its place is ${place}${stale ? ", where its value already is, so it only needs removing" : ""}`, "atomaut doctor --fix"), repair));
 }
 
 /**
  * The host file's path, as every reader finds it.
- * @param deps the doctor's readings
+ * @param dependencies the doctor's readings
  */
-function hostPathOf(deps: DoctorDeps): string {
-  return hostFilePath(deps.env, deps.home, (file) => textOrNull(deps, file));
+function hostPathOf(dependencies: DoctorDependencies): string {
+  return hostFilePath(dependencies.env, dependencies.home, (file) => textOrNull(dependencies, file));
 }
 
-export function textOrNull(deps: DoctorDeps, file: string): string | null {
+export function textOrNull(dependencies: DoctorDependencies, file: string): string | null {
   try {
-    return deps.readFile(file);
+    return dependencies.readFile(file);
   } catch {
     return null;
   }
@@ -49,7 +51,7 @@ export function textOrNull(deps: DoctorDeps, file: string): string | null {
  * @param path the host file to repair
  */
 function aliasRepair(path: string): Repair {
-  const moved = async (options: { dryRun: boolean }) => {
+  const moved = async (options: AliasMoveRun) => {
     const fixed = await fixHostFile(path, { ...options, now: new Date() });
     return { ok: !fixed.refused, line: fixed.lines.join("\n") };
   };
@@ -58,11 +60,11 @@ function aliasRepair(path: string): Repair {
 
 /**
  * The host file's text, or null when it cannot be read: the file a worker's `gh` account is named in.
- * @param deps the doctor's readings
+ * @param dependencies the doctor's readings
  */
-export function hostText(deps: DoctorDeps): string | null {
+export function hostText(dependencies: DoctorDependencies): string | null {
   try {
-    return deps.readFile(hostPathOf(deps));
+    return dependencies.readFile(hostPathOf(dependencies));
   } catch {
     return null;
   }
@@ -84,35 +86,33 @@ export function namedBlock(host: Readonly<Record<string, unknown>>, block: Provi
  * `primary`, no projects): a machine that runs only the ticket board keeps `clones` and `tickets` and installs no `gh` wrapper, which is rendered from the
  * project's `host.json`. A file that failed any step is not that: the check says why. A host with projects and no `primary` is not that either: its place row
  * shows the refusal the project readers give it.
- * @param deps the doctor's readings
+ * @param dependencies the doctor's readings
  */
-export function hostCheck(deps: DoctorDeps): HostReading {
-  const path = hostPathOf(deps);
-  const text = textOrNull(deps, path);
+export function hostCheck(dependencies: DoctorDependencies): HostReading {
+  const path = hostPathOf(dependencies);
+  const text = textOrNull(dependencies, path);
   if (text === null) return { check: failed("host file", `${path} cannot be read`, "run `atomaut onboard`"), settings: null, noProject: false };
-  return parsedHostCheck(deps, path, text);
+  return parsedHostCheck(dependencies, path, text);
 }
-
-type HostReading = { check: Check; settings: TicketSettings | null; noProject: boolean };
 
 /**
  * A file the reader refuses may still hold old keys, which the move plans from the raw JSON.
- * @param deps the doctor's readings
+ * @param dependencies the doctor's readings
  * @param path the host file's path
  * @param text the host file's text
  */
-function parsedHostCheck(deps: DoctorDeps, path: string, text: string): HostReading {
+function parsedHostCheck(dependencies: DoctorDependencies, path: string, text: string): HostReading {
   try {
     const parsed: unknown = JSON.parse(text);
-    return acceptedHost(deps, path, parsed);
-  } catch (err) {
-    const refused = failed("host file", `${path}: ${(err as Error).message}`, `fix the field it names, or run \`atomaut onboard\``);
-    return { check: withRepair(refused, deps.repairs === undefined ? undefined : aliasRepair(path)), settings: null, noProject: false };
+    return acceptedHost(dependencies, path, parsed);
+  } catch (error) {
+    const refused = failed("host file", `${path}: ${(error as Error).message}`, `fix the field it names, or run \`atomaut onboard\``);
+    return { check: withRepair(refused, dependencies.repairs === undefined ? undefined : aliasRepair(path)), settings: null, noProject: false };
   }
 }
 
-function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostReading {
-  const settings = parseTicketSettings(parsed, { home: deps.home, machine: undefined, catalog: deps.agentOrgPlugins.catalog() });
+function acceptedHost(dependencies: DoctorDependencies, path: string, parsed: unknown): HostReading {
+  const settings = parseTicketSettings(parsed, { home: dependencies.home, machine: undefined, catalog: dependencies.agentOrgPlugins.catalog() });
   return { check: ok("host file", `${path}: ${Object.keys(settings.clones).length} repositories`), settings, noProject: hasTicketOnlyShape(parsed) };
 }
 
@@ -125,7 +125,7 @@ function acceptedHost(deps: DoctorDeps, path: string, parsed: unknown): HostRead
  * @param options.dryRun true to say what would move and write nothing
  * @param options.now the time the backup is named with
  */
-async function fixHostFile(path: string, { dryRun, now }: { dryRun: boolean; now: Date }): Promise<{ lines: string[]; refused: boolean }> {
+async function fixHostFile(path: string, { dryRun, now }: HostFixOptions): Promise<HostFixReport> {
   const text = readOrNull(path);
   if (text === null) return { lines: [`${path} cannot be read`], refused: true };
   const fix = await plannedOrWhy(text);
@@ -139,10 +139,10 @@ async function fixHostFile(path: string, { dryRun, now }: { dryRun: boolean; now
 }
 
 /** The move planned for a host file's `text`, or `unplanned` with the reason the planner threw. */
-async function plannedOrWhy(text: string): Promise<HostFix | { kind: "unplanned"; reason: string }> {
+async function plannedOrWhy(text: string): Promise<HostFix | UnplannedHostFix> {
   try {
     return await planHostFix(text);
-  } catch (err) {
-    return { kind: "unplanned", reason: (err as Error).message };
+  } catch (error) {
+    return { kind: "unplanned", reason: (error as Error).message };
   }
 }

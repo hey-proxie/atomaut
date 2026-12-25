@@ -13,7 +13,7 @@ import { defaultGh } from "../../lib/tool-version-agreement.ts";
 import { asAccount } from "../gh-account.ts";
 import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { chromiumReport } from "../programs/chromium.ts";
-import { defaultDoctorDeps } from "../doctor/machine-deps.ts";
+import { defaultDoctorDependencies } from "../doctor/machine-dependencies.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { newestPluginTag } from "../herdr-upkeep.ts";
@@ -85,7 +85,7 @@ function programDeps(home: string) {
     which: (name) => whichOn(name, process.env),
     ghAs: (account) => asAccount(defaultGh, account),
     shell: realShellDeps(process.env, home, toolDir(process.env, home)),
-    diagnose: () => diagnose(defaultDoctorDeps()),
+    diagnose: () => diagnose(defaultDoctorDependencies()),
     chromium: () => chromiumReport(),
     isRoot: () => process.getuid?.() === 0,
   } satisfies Partial<OnboardDeps>;

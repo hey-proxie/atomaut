@@ -12,7 +12,7 @@
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import { parseDraws, type StoredDraw } from "../../ticket-mode/page-reports/page-draws.ts";
 import type { PageName } from "../../ticket-mode/page-reports/page-reports.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { DrawCounts, SlowPage } from "./doctor-draws.types.ts";
 
 const HOUR_MS = 60 * 60_000;

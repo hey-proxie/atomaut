@@ -15,7 +15,7 @@ import { diagnose } from "./diagnose.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";

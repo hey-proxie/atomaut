@@ -7,7 +7,7 @@
  * login works until it runs out.
  */
 import { AUTH_STATUS_ARGS, loginFromStatus, type LoginRead } from "../../ticket-mode/claude-account/claude-login.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 
 /** How long before an interactive login runs out the doctor says so: a login that ends this weekend is a Monday-morning outage. */

@@ -20,7 +20,7 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
-import type { Check } from "../doctor/rows/check-row.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
 import { herdrInstallDir, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "../onboard.ts";

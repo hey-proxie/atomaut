@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { onboard } from "../onboard.ts";
-import { type Check } from "../doctor/rows/check-row.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
 import { KEY, options, deps, seedProfile } from "./onboard-world-fixture.ts";
 
 test("onboard ends with a clear line that this machine is set up and the commands to run next, whether or not services start", async () => {

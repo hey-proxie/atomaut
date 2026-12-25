@@ -4,7 +4,8 @@
  */
 
 import type { DoctorDeps } from "../doctor-dependencies.types.ts";
-import { type Check, ok, withRepair, warned, failed } from "./check-row.ts";
+import { ok, withRepair, warned, failed } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { startRepair } from "../atomaut-repairs.ts";
 import type { ServiceName, ServiceState } from "../../service.ts";
 

@@ -186,9 +186,9 @@ export function versionsInUse(queue: Queue | null, { state, now, alive }: Readon
 function doctorRepairWiring(): UpdateDependencies["repair"] {
   return {
     diagnose: async () => {
-      const { defaultDoctorDeps } = await import("../doctor/machine-deps.ts");
+      const { defaultDoctorDependencies } = await import("../doctor/machine-dependencies.ts");
       const { diagnose } = await import("../doctor/diagnose.ts");
-      return diagnose(defaultDoctorDeps());
+      return diagnose(defaultDoctorDependencies());
     },
     runsLive: () => (readLiveRuns() ?? 1) > 0,
   };

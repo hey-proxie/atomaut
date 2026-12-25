@@ -8,7 +8,7 @@
  * or invalid is "not atomaut" and never throws.
  */
 import { join } from "node:path";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import type { PackageManifest } from "./doctor-test-programs.types.ts";
 

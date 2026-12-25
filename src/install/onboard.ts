@@ -13,7 +13,7 @@ import { chromiumProblems, lacksLibraries, PLAYWRIGHT_CLI } from "./programs/chr
 import { UPDATES_OFF_TEXT, updatesOffPath } from "./update/update-safety.ts";
 import { defaultServiceDependencies, updateChannelPath } from "./service.ts";
 import { hostFilePath, hostPointerPath } from "./paths.ts";
-import type { Check } from "./doctor/rows/check-row.ts";
+import type { Check } from "./doctor/rows/check-row.types.ts";
 import { report } from "./doctor/report.ts";
 import { onboardOutput, type OnboardOutput } from "./onboard/onboard-output.ts";
 import { shimTextFor, writeLauncher } from "./shell-command/launcher.ts";

@@ -10,7 +10,7 @@ import { parsePull } from "../../ticket-mode/board-view/pull-url.ts";
 import { messageOf } from "../../lib/attempt.ts";
 import { loadWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
 import { dayOf, isBreach, waitLength, type RecordedWait, type WaitDay } from "../../ticket-mode/wait-days/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { CoveredDay, WaitDaysRead } from "./doctor-wait-days.types.ts";
 import type { FileTextReader } from "./doctor-spans.types.ts";
 import { hostSettings } from "../instance-queue.ts";

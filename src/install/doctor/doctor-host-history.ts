@@ -12,7 +12,7 @@
  */
 import { parseHistory, type HistoryEntry, type HistoryFinding } from "../host/host-check-history.ts";
 import { counted } from "../../lib/reading-words.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { Breach, SuccessfulRead } from "./doctor-host-history.types.ts";
 
 const DAY_MS = 24 * 60 * 60_000;

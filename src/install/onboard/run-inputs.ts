@@ -2,7 +2,7 @@
  * What one onboard run is given: its options, its injected dependencies and the session its steps share, and the refusal that stops it.
  */
 import type { ConventionsUpdate } from "../programs/plugin-install.ts";
-import type { Check } from "../doctor/rows/check-row.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { Account, ProgramRunner } from "../gh-account.types.ts";
 import type { Env } from "../paths.types.ts";

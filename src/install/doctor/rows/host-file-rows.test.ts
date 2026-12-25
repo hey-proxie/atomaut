@@ -10,12 +10,15 @@ import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync } from "node:fs";
 import { repairAll } from "../doctor-repair.ts";
+import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+
+const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
 /** A host file as an install from before A11-144 wrote it: each concern's loose keys, no provider block. */
 const OLD_HOST = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { port: 4800, uiPort: 4801, linearKey: { keychain: "agent-org-linear" }, terminal: TERMINAL } });
 
 test("A11-144: a host file that still reads an old key fails one row per key, each naming its place and `doctor --fix`, and the rest stays as it was", async () => {
-  const checks = byName(await diagnose(dependencies({ readFile: () => OLD_HOST })));
+  const checks = await checksOf({ readFile: () => OLD_HOST });
   assert.deepEqual(checks["alias tickets.linearKey"], {
     name: "alias tickets.linearKey", ok: false, detail: "tickets.linearKey is read as an alias; its place is tickets.providers.tracker.key", fix: "atomaut doctor --fix",
   });
@@ -27,7 +30,7 @@ test("A11-144: a host file that still reads an old key fails one row per key, ea
 });
 
 test("A11-144: a provider row says where its settings came from, and a block a host file leaves out takes its default, which doctor says", async () => {
-  const checks = byName(await diagnose(dependencies({ readFile: () => JSON.stringify({ clones: { netbox: "/src/netbox" } }) })));
+  const checks = await checksOf({ readFile: () => JSON.stringify({ clones: { netbox: "/src/netbox" } }) });
   assert.match(checks["tracker (linear)"].detail, /^no block: the default, linear, with the Keychain service agent-org-linear, applies/);
   assert.match(checks["exposure (local)"].detail, /^no block: the default, local, on loopback with ports 4747 and 4748, applies/);
   assert.match(checks["publisher (none)"].detail, /no block: the default, none, which publishes nothing, applies/);
@@ -35,8 +38,8 @@ test("A11-144: a provider row says where its settings came from, and a block a h
 });
 
 test("A11-500: a host file the reader refuses for another reason, with no old key, is not said to be repaired", async () => {
-  const dir = tmpDirForFile("doctor-host-nothing-");
-  const path = join(dir, "host.json");
+  const directory = tmpDirForFile("doctor-host-nothing-");
+  const path = join(directory, "host.json");
   writeFileSync(path, "{}\n");
   const { seams } = recordingSeams();
   const lines = await repairAll(await diagnose(dependencies({ env: { ATOMAUT_HOST: path, HOME: "/home/me", CODEX_HOME }, readFile: (file) => readFileSync(file, "utf8"), repairs: seams })), { context: "doctor", dryRun: false, runsLive: () => false });

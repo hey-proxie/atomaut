@@ -12,7 +12,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import type { Check } from "../doctor/rows/check-row.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
 
 /** One installation folder, `<plugin>/<generation>`, under the plugin folder it is in (`devswha.ovis`). */
 export type HerdrCopy = Readonly<{ path: string; plugin: string }>;

@@ -1,5 +1,5 @@
 // @ts-check
-import type { Check } from "../../install/doctor/rows/check-row.ts";
+import type { Check } from "../../install/doctor/rows/check-row.types.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { DoctorLine } from "./observe.ts";
 
@@ -19,8 +19,8 @@ export const doctorLineOf = ({ name, ok, detail, warning, fix, at }: Check): Doc
  * The program the child runs: `diagnose` with its real deps, as `atomaut doctor` runs it, each check made a line by {@link doctorLineOf}, printed as one line of JSON. The checks spawn synchronously, which on the board's own thread would hold its loop for seconds at a time, so they run in a child.
  * The child prints its lines as JSON on its last line, so anything else a check writes to stdout is not read as the answer.
  */
-export const DOCTOR_PROGRAM = `Promise.all([import(${JSON.stringify(new URL("../../install/doctor/diagnose.ts", import.meta.url).href)}), import(${JSON.stringify(new URL("../../install/doctor/machine-deps.ts", import.meta.url).href)}), import(${JSON.stringify(import.meta.url)})])`
-  + ".then(([doctor, machine, lines]) => doctor.diagnose(machine.defaultDoctorDeps()).then((checks) => checks.map(lines.doctorLineOf)))"
+export const DOCTOR_PROGRAM = `Promise.all([import(${JSON.stringify(new URL("../../install/doctor/diagnose.ts", import.meta.url).href)}), import(${JSON.stringify(new URL("../../install/doctor/machine-dependencies.ts", import.meta.url).href)}), import(${JSON.stringify(import.meta.url)})])`
+  + ".then(([doctor, machine, lines]) => doctor.diagnose(machine.defaultDoctorDependencies()).then((checks) => checks.map(lines.doctorLineOf)))"
   + ".then((lines) => process.stdout.write(`\\n${JSON.stringify(lines)}\\n`));";
 
 /** How long the child may run: the doctor gives `claude mcp list` a minute and each mint thirty seconds. */

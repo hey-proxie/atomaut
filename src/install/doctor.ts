@@ -4,7 +4,7 @@
 // command: doctor -- check an install: Node, the launcher on PATH, the host file, herdr, the tracker key, Linear's MCP and each service, each with its fix
 
 import { parseArgs } from "node:util";
-import { defaultDoctorDeps as defaultDoctorDependencies } from "./doctor/machine-deps.ts";
+import { defaultDoctorDependencies } from "./doctor/machine-dependencies.ts";
 import { diagnose } from "./doctor/diagnose.ts";
 import { report } from "./doctor/report.ts";
 import type { DoctorDeps } from "./doctor/doctor-dependencies.types.ts";

@@ -28,7 +28,7 @@ import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.t
 import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { Restarting } from "../restart-watch/finding.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
 

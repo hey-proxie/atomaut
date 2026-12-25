@@ -12,7 +12,7 @@ import { waitedWords } from "../../ticket-mode/board-view/long-waits.ts";
 import { SPAN_CHECKS, type SpanCheck } from "../../ticket-mode/span-record/checks.ts";
 import { parseSpanRecord, spanRecordPath } from "../../ticket-mode/span-record/file.ts";
 import { verdict, WINDOW_DAYS } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { FileTextReader, FailVerdict, PassVerdict, SpanFileRead, SpansRead, UndecidedVerdict } from "./doctor-spans.types.ts";
 import { hostSettings } from "../instance-queue.ts";
 

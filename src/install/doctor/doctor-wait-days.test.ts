@@ -12,7 +12,7 @@ import { emptyWaitDays, heldWaits, recordDay, type WaitDays } from "../../ticket
 import { at, holderAndWaiter } from "../../ticket-mode/wait-days/wait-days-fixture.ts";
 import { readWaitDays, waitDayRows } from "./doctor-wait-days.ts";
 import type { ReadOf } from "./doctor-wait-days.types.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 const WEEK = [10, 11, 12, 13, 14, 15, 16];
 

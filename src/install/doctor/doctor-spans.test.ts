@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
 import { emptySpanRecord, observe, type Holding, type SpanRecord } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { HoldingsAt } from "./doctor-spans.types.ts";
 import { readSpans, spanRows } from "./doctor-spans.ts";
 

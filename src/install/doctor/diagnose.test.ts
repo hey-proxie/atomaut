@@ -8,7 +8,7 @@ import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { diagnose } from "./diagnose.ts";
 import { dependencies, KEY, byName, execOf, HOST_WITH_PROJECT } from "./fake-machine-fixture.ts";
 import assert from "node:assert/strict";
-import { defaultDoctorDeps as defaultDoctorDependencies } from "./machine-deps.ts";
+import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import { report } from "./report.ts";
 import { spawnSync } from "node:child_process";

@@ -5,7 +5,8 @@
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-dependencies.types.ts";
-import { type Check, ok, withRepair, failed } from "./check-row.ts";
+import { ok, withRepair, failed } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { loopbackPort, DEFAULT_TERMINAL_PORT, terminalAddress } from "../../terminal.ts";
 import { registeredCheck } from "./service-rows.ts";
 import { startRepair } from "../atomaut-repairs.ts";

@@ -3,10 +3,11 @@
  * THE DOCTOR'S QUESTIONS ANSWERED ON THE REAL MACHINE.
  */
 
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { AnsweringOptions, HealthAnswer } from "./machine-dependencies.types.ts";
 import { restartingServices } from "../restart-watch/finding.ts";
 import { liveRestartSeams } from "../restart-watch/report.ts";
-import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff, type ServiceDeps } from "../service.ts";
+import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff, type ServiceDeps as ServiceDependencies } from "../service.ts";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
@@ -17,10 +18,10 @@ import { isStandingPair } from "../migration/folder-move.ts";
 import { stateFolders } from "../migration/state-dir-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
-import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
+import { readShellCommand, realShellDeps as realShellDependencies } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
+import type { Env as Environment } from "../paths.types.ts";
 import { join, delimiter } from "node:path";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";
@@ -54,12 +55,12 @@ import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliabili
 import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 const ANSWER_TIMEOUT_MS = 2000;
 
 /** The doctor's readings of this machine, each the real one: what `atomaut doctor` asks, and what onboard asks when it ends (A11-145). */
-export function defaultDoctorDeps(): DoctorDeps {
+export function defaultDoctorDependencies(): DoctorDependencies {
   const services = defaultServiceDependencies();
   return {
     ...machineReadings(), ...serviceReadings(services), ...terminalReadings(), ...folderReadings(), ...installReadings(),
@@ -68,7 +69,7 @@ export function defaultDoctorDeps(): DoctorDeps {
   };
 }
 
-function machineReadings(): Pick<DoctorDeps, "env" | "home" | "platform" | "arch" | "now" | "nodeVersion" | "which" | "readFile" | "exists" | "exec" | "execAsync" | "probe" | "fetch" | "hostPlace" | "pnpmVersion" | "mode" | "ownedByUser"> {
+function machineReadings(): Pick<DoctorDependencies, "env" | "home" | "platform" | "arch" | "now" | "nodeVersion" | "which" | "readFile" | "exists" | "exec" | "execAsync" | "probe" | "fetch" | "hostPlace" | "pnpmVersion" | "mode" | "ownedByUser"> {
   return {
     env: process.env, home: homedir(), platform: process.platform, arch: process.arch, now: () => Date.now(),
     nodeVersion: nodeVersionReading, which: (name) => which(name), readFile: (path) => readFileSync(path, "utf8"), exists: existsSync,
@@ -77,9 +78,9 @@ function machineReadings(): Pick<DoctorDeps, "env" | "home" | "platform" | "arch
   };
 }
 
-function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState" | "answers" | "healthy" | "unitProblem" | "updatesOff" | "herdrPlace" | "restartingServices"> {
+function serviceReadings(services: ServiceDependencies): Pick<DoctorDependencies, "serviceState" | "answers" | "healthy" | "unitProblem" | "updatesOff" | "herdrPlace" | "restartingServices"> {
   return {
-    serviceState: (name) => serviceState(name, services), answers: (port) => answers(port), healthy: (port) => answers(port, "/api/health", { healthy: true }),
+    serviceState: (name) => serviceState(name, services), answers: (port) => isAnswering(port), healthy: (port) => isAnswering(port, { path: "/api/health", healthy: true }),
     unitProblem: (name) => unitProblem(name, services), updatesOff: () => areUpdatesOff(services), restartingServices: () => restartingServices(liveRestartSeams(services)), herdrPlace: (session) => hostHerdrPlace(services, session),
   };
 }
@@ -87,18 +88,18 @@ function serviceReadings(services: ServiceDeps): Pick<DoctorDeps, "serviceState"
 /** The pairs of folders under `home` that the host file at `hostPath` leaves both standing. */
 const standingFoldersOf = (home: string, hostPath: string) => [...stateFolders({ home, hostPath }), toolHomeFolder(home)].filter(isStandingPair);
 
-const folderReadings = (): Pick<DoctorDeps, "standingFolders"> => ({ standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)) });
+const folderReadings = (): Pick<DoctorDependencies, "standingFolders"> => ({ standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)) });
 
-function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
+function terminalReadings(): Pick<DoctorDependencies, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
     herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
+    shellCommand: () => readShellCommand(realShellDependencies(process.env, homedir(), toolDir(process.env, homedir()))),
   };
 }
 
-function installReadings(): Pick<DoctorDeps, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
+function installReadings(): Pick<DoctorDependencies, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
   return {
     updateStatus: () => readUpdateStatus(updateStatusPath(process.env, homedir())), drain: () => readDrain(drainPath(process.env, homedir())),
     uiBuild: () => ({ found: findBuild(buildCandidates()), declared: declaresUiBuild(TOOL_ROOT), looked: join(TOOL_ROOT, UI_BUILD_DIR), version: versionNameOf(TOOL_ROOT) }),
@@ -106,17 +107,17 @@ function installReadings(): Pick<DoctorDeps, "updateStatus" | "drain" | "uiBuild
   };
 }
 
-function boardReadings(): Pick<DoctorDeps, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog"> {
+function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitDays" | "spans" | "flakes" | "reviewerRefusals" | "eventTunnel" | "chromium" | "reliabilityWatches" | "boardFigures" | "watchdog"> {
   return {
     runs: runsReading, longWaits: longWaitsReading, waitDays: () => readWaitDays(), spans: () => readSpans(),
-    flakes: (stateDir) => flakesViewOf(flakesPath(stateDir), Date.now()),
-    reviewerRefusals: (stateDir) => [...readReviewerMemory(reviewerMemoryPath(stateDir)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
+    flakes: (stateDirectory) => flakesViewOf(flakesPath(stateDirectory), Date.now()),
+    reviewerRefusals: (stateDirectory) => [...readReviewerMemory(reviewerMemoryPath(stateDirectory)).memory.refusals].map(([key, { count, reason }]) => ({ ...splitHeadKey(key), count, reason })),
     eventTunnel: readEventTunnel, chromium: () => chromiumReport(), reliabilityWatches: reliabilityWatchesOf,
     ...boardHealthReaders(),
   };
 }
 
-function repositoryReadings(): Pick<DoctorDeps, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
+function repositoryReadings(): Pick<DoctorDependencies, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
   return {
     unclonedRepositories: unclonedRepositoriesOf, currentRepositoryName: (repository) => currentNameOf(repository),
     declaredRepositories: async () => (await import("../../project/project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones, realOriginRun),
@@ -124,13 +125,13 @@ function repositoryReadings(): Pick<DoctorDeps, "unclonedRepositories" | "curren
   };
 }
 
-function pluginReadings(): Pick<DoctorDeps, "pluginCopies" | "plugins" | "reviewing"> {
+function pluginReadings(): Pick<DoctorDependencies, "pluginCopies" | "plugins" | "reviewing"> {
   return {
     pluginCopies: (wanted) => pluginCopiesOf(wanted, homedir()), plugins: (input) => pluginProblems(input), reviewing: gateHelpers(),
   };
 }
 
-function agentOrgPluginReadings(): Pick<DoctorDeps, "agentOrgPlugins"> {
+function agentOrgPluginReadings(): Pick<DoctorDependencies, "agentOrgPlugins"> {
   return {
     agentOrgPlugins: {
       catalog: defaultCatalog,
@@ -168,8 +169,8 @@ function herdrVersionReading() {
 }
 
 function herdrPluginCopiesReading() {
-  const configDir = herdrConfigDirectory(process.env, homedir());
-  return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
+  const configDirectory = herdrConfigDirectory(process.env, homedir());
+  return readHerdrCopies(configDirectory, readOrNull(join(configDirectory, "plugins.json")));
 }
 
 function runsReading() {
@@ -200,7 +201,7 @@ async function readDeclarationNow(): Promise<DeclaredProject> {
   return readProjectDeclaration(HOME_SETTINGS);
 }
 
-function pinnedPnpmReading(): ReturnType<DoctorDeps["pnpmVersion"]> {
+function pinnedPnpmReading(): ReturnType<DoctorDependencies["pnpmVersion"]> {
   try {
     const { command, args, via } = pinnedPnpm(["--version"]);
     return { version: versionPrintedBy(command, args), via };
@@ -209,16 +210,16 @@ function pinnedPnpmReading(): ReturnType<DoctorDeps["pnpmVersion"]> {
   }
 }
 
-function versionPrintedBy(command: string, args: readonly string[]): string | null {
-  const result = spawnSync(command, args, { encoding: "utf8", timeout: 120_000, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" } });
+function versionPrintedBy(command: string, arguments_: readonly string[]): string | null {
+  const result = spawnSync(command, arguments_, { encoding: "utf8", timeout: 120_000, env: { ...process.env, COREPACK_ENABLE_DOWNLOAD_PROMPT: "0" } });
   return result.status === 0 ? result.stdout.trim() : null;
 }
 
 /** What doctor reads of the board's health (A11-363): the figures the instance serves, and the watchdog's record in the state directory. */
-function boardHealthReaders(): Pick<DoctorDeps, "boardFigures" | "watchdog"> {
+function boardHealthReaders(): Pick<DoctorDependencies, "boardFigures" | "watchdog"> {
   return {
     boardFigures: boardFiguresOf,
-    watchdog: (stateDir) => viewOfFile(watchdogPath(stateDir), Date.now()),
+    watchdog: (stateDirectory) => viewOfFile(watchdogPath(stateDirectory), Date.now()),
   };
 }
 
@@ -226,16 +227,16 @@ function boardHealthReaders(): Pick<DoctorDeps, "boardFigures" | "watchdog"> {
 async function boardFiguresOf(port: number): Promise<HealthFigures | null> {
   try {
     const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(ANSWER_TIMEOUT_MS) });
-    return response.ok ? ((await response.json()) as { figures?: HealthFigures | null }).figures ?? null : null;
+    return response.ok ? ((await response.json()) as HealthAnswer).figures ?? null : null;
   } catch {
     return null;
   }
 }
 
-/** The reliability watches the board keeps in `stateDir` (A11-366), or null when it keeps none or the file cannot be read: the instance's own rows say what is wrong with its state. */
-function reliabilityWatchesOf(stateDir: string): readonly Watch[] | null {
+/** The reliability watches the board keeps in `stateDirectory` (A11-366), or null when it keeps none or the file cannot be read: the instance's own rows say what is wrong with its state. */
+function reliabilityWatchesOf(stateDirectory: string): readonly Watch[] | null {
   try {
-    const { watches } = loadWatches(reliabilityWatchesPath(stateDir));
+    const { watches } = loadWatches(reliabilityWatchesPath(stateDirectory));
     return Object.keys(watches).length === 0 ? null : Object.values(watches);
   } catch {
     return null;
@@ -243,7 +244,7 @@ function reliabilityWatchesOf(stateDir: string): readonly Watch[] | null {
 }
 
 /** Whether 127.0.0.1:`port` answers `path`: with anything, or with a 2xx when `healthy`. */
-function answers(port: number, path = "/", { healthy = false }: { healthy?: boolean; } = {}): Promise<boolean> {
+function isAnswering(port: number, { path = "/", healthy = false }: AnsweringOptions = {}): Promise<boolean> {
   return new Promise((done) => {
     const call = request({ host: "127.0.0.1", port, path, method: "GET", timeout: ANSWER_TIMEOUT_MS }, (response) => {
       response.resume();
@@ -256,9 +257,10 @@ function answers(port: number, path = "/", { healthy = false }: { healthy?: bool
   });
 }
 
-function which(name: string, env: Env = process.env): string | null {
-  for (const dir of (env.PATH ?? "").split(delimiter)) {
-    if (dir !== "" && existsSync(join(dir, name))) return join(dir, name);
+function which(name: string, environment: Environment = process.env): string | null {
+  const directories = (environment.PATH ?? "").split(delimiter);
+  for (const directory of directories) {
+    if (directory !== "" && existsSync(join(directory, name))) return join(directory, name);
   }
   return null;
 }
@@ -268,6 +270,6 @@ function localReleaseTags(): string[] {
   const mirror = toolDir(process.env, homedir());
   const tags = pathExists(join(mirror, "repo.git", "HEAD")) ? (() => { try { return mirrorTags(mirrorGit(mirror)); } catch { return null; } })() : null;
   if (tags !== null) return tags.filter((name) => isReleaseTag(name));
-  const result = spawnSync("git", ["-C", TOOL_ROOT, "tag", "--list"], { encoding: "utf8", env: sandboxGitEnv() });
+  const result = spawnSync("git", ["-C", TOOL_ROOT, "tag", "--list"], { encoding: "utf8", env: sandboxGitEnvironment() });
   return result.status === 0 ? result.stdout.split("\n").filter((name) => isReleaseTag(name)) : [];
 }

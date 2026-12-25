@@ -4,7 +4,8 @@
  */
 
 import type { DoctorDeps } from "./doctor-dependencies.types.ts";
-import { type Check, withRepair, ok } from "./rows/check-row.ts";
+import { withRepair, ok } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
 import { restartChecks } from "../restart-watch/row.ts";
