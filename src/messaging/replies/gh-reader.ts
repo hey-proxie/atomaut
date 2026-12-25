@@ -1,7 +1,7 @@
 /**
  * The reader the watch asks GitHub through: `gh`, run by the code host, with every command checked by the read-only guard before it runs.
  */
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { isBrokenRed } from "../../pulls/red-pr.ts";
 import { sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";

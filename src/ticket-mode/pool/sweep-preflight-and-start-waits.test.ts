@@ -20,7 +20,7 @@ import { join } from "node:path";
 import { herdrName, ticketDir } from "./pool.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { DECISIONS_FILE } from "../run-filing/writer.ts";
 import { WRITER_FILE } from "../worker-files/worker-files.ts";
 import { ghFor, feedbackPull, readyPrRun } from "./pull-and-reviewer-fixture.test.support.ts";

@@ -2,7 +2,7 @@
  * Every call is the person's own `gh` login, with no role environment, and every read goes through the plugin's one runner, so this file spawns nothing.
  * A read answers `null` for "could not ask", never for "there is none".
  */
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
 import { asyncGhRunner, GhFailure, ghRunner, type AsyncGh, type Gh } from "../gh.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";

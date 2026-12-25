@@ -2,7 +2,7 @@
  * The board's look at a pull request's paperwork before a reviewer of it starts (HEY-375). A miss is kept as a blocked review (HEY-275), with the body it was read from, so the head gets no reviewer, its worker one round and a session an item until the head or the body changes.
  * What cannot be read never blocks.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

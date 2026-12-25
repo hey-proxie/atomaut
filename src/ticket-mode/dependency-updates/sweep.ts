@@ -1,5 +1,5 @@
 // @ts-check
-import type { DependencyPull } from "../../plugins/contracts/code-host.ts";
+import type { DependencyPull } from "../../plugins/contracts/code-host.types.ts";
 import { classifyDependencyPull, majorKey, redGroupKey, type MajorUpdate } from "./classify.ts";
 import { due, firstLine, releaseOf, sayOnce, type DependencySweepDeps, type SweepContext } from "./context.ts";
 import { attempt } from "../../lib/attempt.ts";

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { freshFetch } from "../checkout/fresh-fetch.ts";
 import { attempt } from "../lib/attempt.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
-import type { CodeHost } from "./contracts/code-host.ts";
+import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { RowsHelpers, RowsProjectHelpers } from "./contracts/code-host-rows.ts";
 import type { ReviewerHelpers } from "./manifest.types.ts";
 import type { PublishingHelpers } from "./manifest.types.ts";

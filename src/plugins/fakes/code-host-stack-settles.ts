@@ -1,4 +1,4 @@
-import type { CodeHost, StackSettle } from "../contracts/code-host.ts";
+import type { CodeHost, StackSettle } from "../contracts/code-host.types.ts";
 
 /**
  * What the fake holds of the stacked pull requests each repository settled (contract 4.11, HEY-23), and what a test sets: the settles by `owner/name`. A repository the fake was given none for cannot be asked about, and is null. `asked` lists

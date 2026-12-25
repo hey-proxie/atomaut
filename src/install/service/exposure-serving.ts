@@ -2,7 +2,7 @@
 /** The exposure's serves of the page and the terminal: whether each is served, put back when its port is free, and removed when its service stops. */
 import { join } from "node:path";
 import { loadActive, realPluginDeps } from "../../plugins/active.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PluginDeps } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";

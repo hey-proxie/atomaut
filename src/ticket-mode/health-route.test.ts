@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
+import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import { figuresOf, snapshotOf } from "./board-thread.ts";

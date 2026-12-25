@@ -1,5 +1,5 @@
 // @ts-check
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 
 /** What `GET /api/page-address` answers: the page's address (null when the board cannot name it, with why), and whether it is reached over the tailnet or only on this machine's loopback. */
 export type PageAddress = Readonly<{ page: string | null; reach: "tailnet" | "loopback"; why?: string }>;

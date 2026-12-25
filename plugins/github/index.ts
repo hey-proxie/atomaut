@@ -1,5 +1,5 @@
 // @ts-check
-import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";

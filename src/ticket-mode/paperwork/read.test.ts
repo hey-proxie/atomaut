@@ -3,7 +3,7 @@
 /** HEY-375: the facts of a pull request's paperwork, read from its clone. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { unreadOf } from "./command-read.ts";
 import { readPaperwork, type ReadSeams } from "./read.ts";
 

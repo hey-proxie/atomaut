@@ -2,7 +2,7 @@
  * The auto-merge steps of a hold's release and take: turning a PR's auto-merge on again when a release finds the re-arm marker, and
  * turning it off when a take holds the PR, each read back from the API rather than trusted to the write's exit code.
  */
-import type { AutoMergeRead } from "../plugins/contracts/code-host-rows-pullwork.ts";
+import type { AutoMergeRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
 import { EXIT } from "./command-line.ts";

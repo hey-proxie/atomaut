@@ -11,7 +11,7 @@ import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { herdrName, ticketDir } from "../pool/pool.ts";

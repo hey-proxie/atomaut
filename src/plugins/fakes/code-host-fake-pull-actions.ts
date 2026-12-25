@@ -1,7 +1,8 @@
 /**
  * The fake code host's writes to pull requests: the review requests, armed merges, subscriptions, comments, closes, branch updates, stack merges and queue holds a test can see.
  */
-import type { ChangeRef, CodeHost } from "../contracts/code-host.ts";
+import type { ChangeRef } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
 import type { FakeBranchUpdates, FakeCloses, FakeComments, FakePull, FakeQueues, FakeStackMerges, Pulls, Subscriber } from "./code-host-fake-state.ts";
 
 /**

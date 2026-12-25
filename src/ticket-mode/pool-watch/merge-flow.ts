@@ -2,7 +2,7 @@
 // @ts-check
 
 import { type PoolContext } from "../pool/pool-context.ts";
-import { type MergeFlow } from "../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 
 /** How long what the board read of a repository's merge flow is believed (A11-291): the flow changes by a pull request and a setting, both slow, and the card needs the reason once a pull request has sat for a quarter of an hour. */
 const MERGE_FLOW_TTL_MS = 10 * 60_000;

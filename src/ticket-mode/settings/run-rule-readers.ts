@@ -1,5 +1,5 @@
 /** The rules a worker's run obeys, read from the `tickets` block: the commands it may not run, its preflight commands, its review-comment matchers, its plugins and its terminal's address. */
-import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.ts";
+import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.types.ts";
 import { DEFAULT_TIMEOUT_SECONDS, MAX_TIMEOUT_SECONDS, type Preflight } from "../pool/preflight.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import type { DenyRule } from "./settings-types.ts";

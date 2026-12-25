@@ -10,7 +10,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
 
 const REPOSITORY = "a11ign/announcement-emulator";

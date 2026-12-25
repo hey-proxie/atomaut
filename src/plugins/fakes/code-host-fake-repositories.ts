@@ -4,7 +4,7 @@
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import type { CodeHostRepositories } from "../contracts/code-host.ts";
+import type { CodeHostRepositories } from "../contracts/code-host.types.ts";
 import type { FakeRepositories } from "./code-host-fake-state.ts";
 
 const GITHUB_REMOTE = /^(?:(?:git\+)?(?:https?|ssh|git):\/\/(?:[^@/]+@)?github\.com(?::\d+)?\/|(?:[^@/\s]+@)?github\.com:)([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+?)(?:\.git)?\/?$/i;

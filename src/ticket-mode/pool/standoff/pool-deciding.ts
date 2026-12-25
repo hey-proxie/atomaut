@@ -1,4 +1,4 @@
-import type { Reply } from "../../../plugins/contracts/code-host.ts";
+import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { withDecision } from "../../decisions/answer-decision.ts";
 import { contestedBlocks } from "../../board-view/stale-block.ts";

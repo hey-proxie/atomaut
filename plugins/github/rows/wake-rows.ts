@@ -1,6 +1,6 @@
 /** Each operation THROWS when `gh` refuses, unless its name says `null`: a read that could not be made is never an empty answer. */
 import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import type { RowsRunners } from "./index.ts";
 
 /**

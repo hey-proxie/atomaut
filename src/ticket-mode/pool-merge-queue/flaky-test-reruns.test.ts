@@ -2,7 +2,8 @@
 // no-token: gh -- the code host, herdr and the clock are all injected fakes; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type CiRun, type PullFeedback, type QueueFailure } from "../../plugins/contracts/code-host.ts";
+import { type CiRun, type PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import { queueNote } from "../board-view/run-reason.ts";
 import { answerQueue } from "./pool-merge-queue.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";

@@ -29,7 +29,7 @@ import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
-import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts";
+import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.types.ts";
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";

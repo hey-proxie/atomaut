@@ -1,5 +1,5 @@
 /** The types of the ticket settings a host file reads into: the settings object the board, the doctor and the workers take, and the named blocks it holds. */
-import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.ts";
+import type { ReviewCommentMatcher } from "../../plugins/contracts/review-comments.types.ts";
 import type { PublishWhen } from "../board-view/publish-when.ts";
 import type { EventSourceSetting } from "../change-hints/event-source.ts";
 import type { MonitoringSettings } from "./monitoring-settings.ts";

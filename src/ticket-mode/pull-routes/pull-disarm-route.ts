@@ -10,7 +10,7 @@
  *
  * IT LIVES UNDER `/api/pulls/`, AND THE TICKET HOOK REFUSES IT TO EVERY RUN (`BOARD_PULL_ROUTE_REFUSAL`).
  */
-import type { PullRecord, PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord, PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { BOARD_HOLDER, HOLD_PREFIX } from "../../holds/hold-label.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";

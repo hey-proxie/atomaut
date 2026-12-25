@@ -1,4 +1,4 @@
-import type { CodeHost } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
 
 /**
  * The name a stand-in call is made under: `fake:<operation>` then its details.

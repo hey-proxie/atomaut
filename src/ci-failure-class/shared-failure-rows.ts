@@ -6,7 +6,7 @@ import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts"
 import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../project/project-vocabulary.ts";
 import { boardFiledRow } from "../ticket-port/board-filed-row.ts";
 import { rows } from "../plugins/rows.ts";
-import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { SharedFailureRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import { attempt } from "../lib/attempt.ts";
 import { notedAs, readSignature, type RedPr, type Run, type SharedGroup, type Standing } from "./shared-failure-groups.ts";
 

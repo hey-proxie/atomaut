@@ -1,4 +1,4 @@
-import type { MergeFlow } from "../../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
 import { clock, MINUTE, REPO, settled, type standoffRun } from "./pool-standoff-fixture.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";

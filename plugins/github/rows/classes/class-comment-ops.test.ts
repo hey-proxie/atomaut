@@ -8,7 +8,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { commentBodyOf, commentOnCheckoutRowByInput, postMarkedIssueComment } from "./class-comment-ops.ts";
 import { recording } from "../recording-run.test.support.ts";
 

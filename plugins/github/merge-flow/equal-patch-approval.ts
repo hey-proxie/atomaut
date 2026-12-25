@@ -1,5 +1,5 @@
 // @ts-check
-import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.ts";
+import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.types.ts";
 import type { AsyncGh } from "../gh.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 

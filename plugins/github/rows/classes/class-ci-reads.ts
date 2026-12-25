@@ -1,5 +1,5 @@
 import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
+import type { RecentRunRead, RecentRunsKind, RedCheckRead, SharedFailureRowRead } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 import { ensureLabel, fileLabelledRow } from "../gate/gate-row-writes.ts";
 
 const RED_CONCLUSIONS = new Set(["failure", "timed_out"]);

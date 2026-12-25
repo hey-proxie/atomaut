@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import type { PullRecord } from "../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";

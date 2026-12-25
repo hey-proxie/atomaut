@@ -1,6 +1,7 @@
-// @ts-check
+/** Types of code-host-rows-plumbing. */
+
 import type { RowsRun } from "./code-host-rows.ts";
-import type { AnsweringRun, RunnerRequest } from "./code-host-rows-facts.ts";
+import type { AnsweringRun, RunnerRequest } from "./code-host-rows-facts.types.ts";
 
 /** A completed workflow run as the tool-version agreement reads it: the run's id, the commit it ran, when it was created (ISO, as GitHub words it) and the event that started it (`merge_group`, `push`). */
 export type CiRunRead = { id: number; sha: string; createdAt: string; event: string };

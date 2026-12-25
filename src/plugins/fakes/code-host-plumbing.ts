@@ -1,5 +1,5 @@
 // @ts-check
-import type { CiRunRead, EvalPullRead, RowsPlumbing } from "../contracts/code-host-rows-plumbing.ts";
+import type { CiRunRead, EvalPullRead, RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 

@@ -6,7 +6,7 @@
  * `CONFLICTING` for a month with no line in the board's log. This pass asks the code host to merge the base in, as `mergeBaseInto` does, for a pull request inside the org's trust line. There is no run to put a round, a card or a run-log event
  * on: a real conflict is said in the board's log, once for each head, and a person decides what becomes of it.
  */
-import type { UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.ts";

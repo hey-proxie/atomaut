@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import type { CodeHost } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import { HERDR_AGENT_NAME, herdrAgentName } from "../../src/agents/herdr-agents.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { REPO } from "../../src/project/project-identity.ts";

@@ -1,4 +1,4 @@
-import type { AsyncRowsRun } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 const LABEL_ABSENT = /Label does not exist/i;
 

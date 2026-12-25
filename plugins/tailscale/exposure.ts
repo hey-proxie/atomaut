@@ -2,7 +2,7 @@
 /**
  * What this plugin serves for the board never opens a port to the internet, except a path a caller asks for with `funnel: true` (the event receiver's, contract 1.1). Imports core's types only (ADR 0001).
  */
-import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.ts";
+import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../../src/plugins/contracts/exposure.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import {

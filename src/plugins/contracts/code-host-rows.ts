@@ -1,12 +1,12 @@
 // @ts-check
-import type { AsyncRowsRun } from "./code-host-rows-facts.ts";
-import type { RowsPullwork } from "./code-host-rows-pullwork.ts";
-import type { RowsAudit } from "./code-host-rows-audit.ts";
-import type { RowsClosing } from "./code-host-rows-closing.ts";
-import type { RowsClasses } from "./code-host-rows-classes.ts";
-import type { RowsQueue } from "./code-host-rows-queue.ts";
-import type { RowsReadouts } from "./code-host-rows-readouts.ts";
-import type { RowsPlumbing } from "./code-host-rows-plumbing.ts";
+import type { AsyncRowsRun } from "./code-host-rows-facts.types.ts";
+import type { RowsPullwork } from "./code-host-rows-pullwork.types.ts";
+import type { RowsAudit } from "./code-host-rows-audit.types.ts";
+import type { RowsClosing } from "./code-host-rows-closing.types.ts";
+import type { RowsClasses } from "./code-host-rows-classes.types.ts";
+import type { RowsQueue } from "./code-host-rows-queue.types.ts";
+import type { RowsReadouts } from "./code-host-rows-readouts.types.ts";
+import type { RowsPlumbing } from "./code-host-rows-plumbing.types.ts";
 import type { RowsRun, RowsTracker, GithubAdapterOptions, GithubTicketAdapter, ApprovalFacts, ApprovalReview, KeyedComment, RestReview, DisarmSeat, CiJob, RedRun, CommentRead, OpenIncidentRead, ClosedIncidentRead, OpenPullHeads, OpenPullRead, QueueEntry, ReadGh, TestsFirstFacts, LabelledRead, ClaimedRow, SinceRead, Page, At } from "./code-host-rows/record-shapes.ts";
 import type { RowsMergeGuardReads } from "./code-host-rows/merge-guard-reads.ts";
 import type { RowsRowWrites } from "./code-host-rows/row-writes-and-pull-reads.ts";
@@ -30,6 +30,7 @@ export type {
  * A plugin serves one concern, so row mode is an optional group of the code host contract rather than a second plugin: a code host without it serves ticket mode only.
  * A read that failed throws, or answers `null` where its name says so, never an empty list, which would read as nothing being there.
  */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the needs-chairman-writers test (A11-499) exempts this file as the rows contract, and moving the interface would make its signatures count as writers
 export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, RowsClasses, RowsQueue, RowsReadouts, RowsPlumbing,
   RowsMergeGuardReads, RowsRowWrites, RowsRowFacts, RowsRunnersAsync, RowsReleaseReads {
   /**

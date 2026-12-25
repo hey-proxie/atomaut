@@ -1,6 +1,7 @@
 // @ts-check
-import type { ClosedCommit, ClosedWork, CodeHost } from "../contracts/code-host.ts";
-import { MAX_OVERLAPPING, type PullRecord } from "../contracts/code-host-pull-record.ts";
+import type { ClosedCommit, ClosedWork, CodeHost } from "../contracts/code-host.types.ts";
+import { MAX_OVERLAPPING } from "../contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../contracts/code-host-pull-record.types.ts";
 
 /** What the fake needs of a pull request it holds: the fields a `FakePull` has. */
 type HeldPull = Readonly<{

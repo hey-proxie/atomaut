@@ -6,7 +6,7 @@
  *
  * THE CLOCK IS GITHUB'S, so a restart of the board does not reset it. Only where no check says when it completed is it counted from the first sweep that saw the head, in memory. A state that could not be read keeps the last signal.
  */
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import type { WorkflowStanding } from "../../plugins/contracts/code-host.ts";
+import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";

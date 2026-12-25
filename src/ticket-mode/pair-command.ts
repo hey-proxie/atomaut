@@ -18,7 +18,7 @@ import { servicePath } from "../install/service.ts";
 import { herdrConfigDir, localTerminalPort, pluginRoot, terminalPairProgram, type TerminalProgram } from "../install/terminal.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.ts";
+import type { Exposure, ServedPorts } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";

@@ -3,7 +3,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow, type RestackDone } from "../stacked-pulls/stack-restack.ts";
 import { mergeable } from "../stacked-pulls/stack-rebase.ts";
 import { applyRestackOutcome, settleWithoutRestack, type MemberRestack } from "../pool-base-merge/pool-restack-close.ts";

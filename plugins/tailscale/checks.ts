@@ -5,7 +5,7 @@ import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { tailnetPortsOf } from "./exposure.ts";
 import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts, type PortState, type Self, type ServeStatus } from "./tailnet.ts";
-import type { ServedPorts } from "../../src/plugins/contracts/exposure.ts";
+import type { ServedPorts } from "../../src/plugins/contracts/exposure.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });

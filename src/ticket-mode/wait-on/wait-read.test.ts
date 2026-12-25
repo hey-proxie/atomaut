@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { CiRun, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { CiRun } from "../../plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { fleetJobStatusVia, readWait, readWaits, type WaitSeams } from "./wait-read.ts";
 import { type Reading, type Wait, waitKey } from "./wait-types.ts";
 

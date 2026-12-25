@@ -1,4 +1,4 @@
-import type { UpdateBranchResult } from "../../../src/plugins/contracts/code-host.ts";
+import type { UpdateBranchResult } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh, Gh } from "../gh.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 

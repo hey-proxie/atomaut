@@ -13,7 +13,7 @@ import type { Run } from "../ci/ci-failure-class.ts";
 import type { Drift } from "./event-drift.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.ts";
+import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.types.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 const SCRATCH = tmpDirForFile("event-drift-");

@@ -1,4 +1,4 @@
-import type { CodeHost } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
 
 export type WatchedCall = { op: string; request: any };
 

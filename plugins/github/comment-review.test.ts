@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../src/plugins/policy.ts";
-import type { ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.ts";
+import type { ReviewCommentMatcher } from "../../src/plugins/contracts/review-comments.types.ts";
 import { readPullFeedback } from "./pulls/pull-feedback.ts";
 import { snapshotsHolding } from "./pulls/pull-snapshot-fixture.ts";
 

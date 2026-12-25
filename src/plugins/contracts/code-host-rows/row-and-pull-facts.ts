@@ -1,5 +1,5 @@
 // @ts-check
-import type { BlockerRead, ClosingPullRead, CommandRun, CrossReferencingPull, MilestoneRead, OpenPullFiles, OpenPullReview, PullCommit, RestCommentsRead, RestRowRead, RoadmapFieldRead, RoadmapItemRead, RowShapeFacts } from "../code-host-rows-facts.ts";
+import type { BlockerRead, ClosingPullRead, CommandRun, CrossReferencingPull, MilestoneRead, OpenPullFiles, OpenPullReview, PullCommit, RestCommentsRead, RestRowRead, RoadmapFieldRead, RoadmapItemRead, RowShapeFacts } from "../code-host-rows-facts.types.ts";
 import type { RowsRun } from "./record-shapes.ts";
 
 /**

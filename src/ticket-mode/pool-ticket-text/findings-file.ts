@@ -1,7 +1,7 @@
 /** Writes what a merged pull request of a blocker found to a file under the ticket's folder, cut to the size of a plan file. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
+import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import { BLOCKERS_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";

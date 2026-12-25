@@ -2,7 +2,7 @@
  * A refused `run` THROWS, and so does every shape of answer this does not recognise: the list is the only thing that can tell a complete board read from a partial one.
  */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ClosedRowPage } from "../../../../src/plugins/contracts/code-host-rows-closing.ts";
+import type { ClosedRowPage } from "../../../../src/plugins/contracts/code-host-rows-closing.types.ts";
 
 /**
  * The GraphQL query `closedRowsPageQuery` sends. `projectItems(first: 10)` is `readRowsOffBoard`'s

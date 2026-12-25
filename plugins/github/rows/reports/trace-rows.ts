@@ -1,5 +1,5 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AnsweringRun, RunAnswer } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The pull request or row `number` of `repo`, as a read-only script reads it.

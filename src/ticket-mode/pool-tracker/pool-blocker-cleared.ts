@@ -11,7 +11,7 @@ import { log, messageOf, update } from "../pool/pool-state.ts";
 import { close } from "../pool-settle/pool-settle.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { NamingPull } from "../../plugins/contracts/code-host.ts";
+import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 
 /**
  * Record the pull requests a finished `needs-human` run that holds none names in its reason, as the pull requests it is about (its `review` pull requests, which `settledByPulls`, the declaration read, the next step and the

@@ -1,5 +1,5 @@
 import { basename, isAbsolute, join, resolve } from "node:path";
-import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.ts";
+import type { CodeHostRepositories, HostRepository, RepositoryOwner } from "../../plugins/contracts/code-host.types.ts";
 import { organisationsAmong } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import type { OnboardOutput } from "./onboard-output.ts";
 import { surroundingsOf, type Checkout, type Surroundings } from "./onboard-surroundings.ts";

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { FakePull } from "../../../plugins/fakes/code-host.ts";
-import type { MergeFlow } from "../../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../../plugins/contracts/code-host.types.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { clock, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
 

@@ -9,7 +9,7 @@ import { hostFilePath } from "../../install/paths.ts";
 import { hostMessagingConfig, MessagingConfigRefusal, type MessagingOn, type MessagingSite, messagingOffPlace, messagingSiteOf } from "../config.ts";
 import { createLedger, describeError, readLedgerLines } from "../ledger/ledger.ts";
 import { createGhReaders } from "../placeholders.ts";
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";

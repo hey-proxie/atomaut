@@ -3,7 +3,8 @@
  *
  * NO TIMER OF ITS OWN. It is called from the reads the board already makes: the feedback watch, the followed look and the board-signals pass.
  */
-import type { CiJob, CiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";

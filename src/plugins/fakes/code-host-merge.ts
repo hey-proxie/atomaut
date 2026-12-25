@@ -1,5 +1,6 @@
 // @ts-check
-import type { ArmedNode, BranchPull, CodeHostRows, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../contracts/code-host-rows.ts";
+import type { ArmedNode, BranchPull, GuardPullRead, OpenPullNode, QueueEntry, QueuePull, QueueSeat } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
 

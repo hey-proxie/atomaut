@@ -4,7 +4,7 @@
  * The first stacked pull request that a bot settled passes the window, quoted with the repository, the number, what the bot did, who it was and when. A stacked pull request a person settled does not: it is named for the handoff to an
  * agent, `#2002 queued by <login> at <time>`, so a verifier can fail the check citing it.
  */
-import type { StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 
 /** The most stacked pull requests a person settled that a handoff names: the rest are counted. */
 const HANDOFF_NAMES = 5;

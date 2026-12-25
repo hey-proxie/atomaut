@@ -27,7 +27,7 @@ import { HOLD_OWN_JOBS, brokenChecks } from "../../pulls/red-pr.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts";
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
-import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

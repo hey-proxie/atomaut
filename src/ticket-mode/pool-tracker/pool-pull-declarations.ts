@@ -7,7 +7,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
+import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 
 /**
  * Read the bodies of the merged pull requests of each finished run whose bodies are not yet read, and record what they declare, once per run. Run on every sweep after the pull requests' states are

@@ -1,8 +1,6 @@
-/**
- * What the board reads of one pull request in one call, and the check and merge-queue facts that reading is made of.
- */
+/** Types of code-host-pull-feedback. */
 
-import type { CommentReview } from "./review-comments.ts";
+import type { CommentReview } from "./review-comments.types.ts";
 
 /** A check failing on a pull request's head: its name and the address of the page its run reports (an Actions job's, which names the log to read), or null. */
 export type FailingCheck = Readonly<{ name: string; detailsUrl: string | null }>;

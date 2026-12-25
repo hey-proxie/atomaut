@@ -7,7 +7,7 @@
  * its file (`readRepoPath`), to drop one that is gone or no longer scheduled, and its standing (`readWorkflowStanding`), since a push or a manual run that passed is not in the listing. A read that fails changes nothing.
  */
 import { firstErrorLine } from "../../lib/first-error-line.ts";
-import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";

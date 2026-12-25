@@ -1,4 +1,4 @@
-// @ts-check
+/** Types of call-counts. */
 
 /**
  * The calls a code host has made to the place pull requests live (contract 1.29). `perMinute` is the calls in the last 60 seconds; `notModified` is how many of `total` a conditional read had answered as unchanged, which cost

@@ -1,5 +1,5 @@
 /** Reads pull requests from the snapshot, like every other reader. */
-import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.ts";
+import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
 import { type PullNode, type PullSnapshots, type RepoSnapshot, rollupOf } from "./pull-snapshot.ts";

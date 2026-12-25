@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
-import type { PullListener } from "../../../src/plugins/contracts/code-host.ts";
+import type { PullListener } from "../../../src/plugins/contracts/code-host.types.ts";
 
 /** Starts `gh` with its output piped. */
 export type ListenSpawn = (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => ListenedChild;

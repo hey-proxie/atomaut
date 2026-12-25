@@ -1,6 +1,6 @@
 // @ts-check
-import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.ts";
-import type { Review } from "../../src/plugins/contracts/code-host.ts";
+import type { AfterMergeNaming } from "../../src/plugins/contracts/after-merge-naming.types.ts";
+import type { Review } from "../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewDiff } from "../../src/plugins/manifest.ts";
 import type { ReviewBodyLine, ReviewBrief, ReviewClosing, ReviewerReply, ReviewStep } from "../../src/plugins/contracts/reviewer.ts";
 import { BLOCKED_FILE } from "./blocked-file.ts";

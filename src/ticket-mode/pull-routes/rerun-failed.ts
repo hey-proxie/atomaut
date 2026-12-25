@@ -3,7 +3,7 @@
  * A rerun joins the workflow's concurrency group and cancels a run of it that is still running, so nothing is rerun while the host says one is going at the head, or cannot say. A host without `runsInProgress` is read as one that
  * cannot tell, as the board's own reruns read it, and is not asked.
  */
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 
 /** What is rerun: the addresses of failed jobs, at the head their runs are of. */

@@ -1,8 +1,8 @@
 /**
  * The approval of a pull request at an equal patch (contract 4.3), as a test seeded the reviews, patch ids and verdicts of the fake's pull requests.
  */
-import type { CodeHost } from "../contracts/code-host.ts";
-import type { EqualPatchApproval } from "../contracts/equal-patch.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
+import type { EqualPatchApproval } from "../contracts/equal-patch.types.ts";
 import type { FakePull, Pulls } from "./code-host-fake-state.ts";
 
 /**

@@ -9,7 +9,8 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import type { DefaultBranchRed, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { DefaultBranchRed } from "../../plugins/contracts/code-host.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 
 /** One finished run of a watch pass, and what the pass read of its open pull requests. */

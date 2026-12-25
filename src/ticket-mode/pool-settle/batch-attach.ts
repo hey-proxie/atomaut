@@ -17,7 +17,7 @@ import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { copyRefusedPlan, freshPlannerLeft, requeueFreshPlanner } from "./pool-replan-once.ts";
 import { cloneRefusal, mergeWaits, type Order, parseOrder, unknownRepos } from "../plan-claims/batch-order.ts";
 import { type RoundEnd } from "../outcomes/round-end.ts";
-import { type HostRepository } from "../../plugins/contracts/code-host.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
 import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
 import { namedIn } from "../worktree-ready/org-repos.ts";
 import { type PoolContext } from "../pool/pool-context.ts";

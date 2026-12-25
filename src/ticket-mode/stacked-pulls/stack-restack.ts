@@ -1,5 +1,5 @@
 // @ts-check
-import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
+import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
 import { SCAFFOLD_DIRS } from "../../host/scaffold-dirs.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 

@@ -1,5 +1,5 @@
 // @ts-check
-import type { Address, Exposure } from "../contracts/exposure.ts";
+import type { Address, Exposure } from "../contracts/exposure.types.ts";
 import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
 import type { ConformanceResult, Run, DeferredCall } from "./suite.types.ts";
 import type { Conditional } from "./suite.types.ts";

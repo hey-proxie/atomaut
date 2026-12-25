@@ -2,9 +2,7 @@
  * This file spawns nothing. Each read takes the `run` its caller hands it, builds the argument list its caller built, in the same order, and THROWS when `gh` refuses or answers what is not JSON, since what a caller does with a refusal stays in core.
  */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type {
-  AssociatedPull, CommitFile, CommitPull, ProjectedIssue, PathCommit, PublishedRelease, PullDepthFacts, TimelineEvent, WorkflowDefinition,
-} from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
+import type { AssociatedPull, CommitFile, CommitPull, ProjectedIssue, PathCommit, PublishedRelease, PullDepthFacts, TimelineEvent, WorkflowDefinition } from "../../../../src/plugins/contracts/code-host-rows-readouts.types.ts";
 
 const RAW = ["-H", "Accept: application/vnd.github.raw"];
 

@@ -2,7 +2,7 @@
  * The clone map onboard writes: the profile's repositories, the `--repo` flags, and the picks and the names a person gives at a terminal.
  */
 import { basename, isAbsolute, resolve } from "node:path";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Profile, ProfileRepo } from "./onboard-profile.ts";
 import { offerOrganisation, pickRepositories, type PickedRepository, type PickerDeps } from "./onboard-repos.ts";
 import { PromptCancelled } from "../prompts.ts";

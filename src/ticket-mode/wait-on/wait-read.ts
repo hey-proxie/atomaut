@@ -2,7 +2,8 @@
  * Nothing here throws. One call per unfinished item, and a second for a run's artifact: an item already read as finished or failed is not read again.
  */
 import { execFile } from "node:child_process";
-import type { CiRun, CodeHost, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { CiRun } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.ts";
 import type { CiRunWait, FleetFreeWait, FleetJobWait, FleetLeaseWait, HeldLease, JobFacts, Progress, PullFacts, PullRequestWait, Reading, SessionWait, TicketWait, Wait } from "./wait-types.ts";
 import { isFleetJobId } from "./wait-parse.ts";

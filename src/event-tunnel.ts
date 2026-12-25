@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Exposure } from "./plugins/contracts/exposure.ts";
+import type { Exposure } from "./plugins/contracts/exposure.types.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath, instanceHostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";

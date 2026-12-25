@@ -9,7 +9,7 @@
 import { newestPerName, normaliseConclusion, workflowRunIdOf } from "../../ci/newest-check-run.ts";
 import { HOLD_OWN_JOBS, isBrokenRed } from "../../pulls/red-pr.ts";
 import { groupBy } from "../../lib/group-by.ts";
-import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 
 /** The job that runs `merge-guard --ci-gate`, and so holds the refusal. */
 export const REFUSAL_JOB = "deliberateRefusals";

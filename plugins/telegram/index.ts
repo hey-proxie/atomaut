@@ -2,7 +2,8 @@
 /**
  * The registry reads `package.json` and never imports this file. EVERY CALL TO api.telegram.org IS MADE IN THIS FOLDER AND NOWHERE ELSE. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the secret by reference, the fetch that cannot leak it and the chairman's ids arrive in `deps.messaging`, so core's tests and the contract suite run it against a fake Telegram.
  */
-import type { MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";

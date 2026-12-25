@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runExposureConformance } from "../conformance/exposure.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { Exposure } from "../contracts/exposure.ts";
+import type { Exposure } from "../contracts/exposure.types.ts";
 import { createFakeExposure } from "./exposure.ts";
 
 const SANDBOXED_CHECKS = ["serve takes a port, portState says it is ours, and unserve frees it", "unserve leaves an entry that is not the caller's (1.2)", 

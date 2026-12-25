@@ -1,5 +1,5 @@
 // @ts-check
-import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../contracts/exposure.ts";
+import type { Address, Exposure, PortState, ServedPorts, ServeOptions, ServeResult } from "../contracts/exposure.types.ts";
 
 const OK: ServeResult = { status: 0, stdout: "", stderr: "" };
 

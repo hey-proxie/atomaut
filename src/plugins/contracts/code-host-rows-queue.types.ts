@@ -1,4 +1,5 @@
-// @ts-check
+/** Types of code-host-rows-queue. */
+
 import type { Pool } from "../../gh/api-pool.ts";
 import type { At, RowsRun } from "./code-host-rows.ts";
 

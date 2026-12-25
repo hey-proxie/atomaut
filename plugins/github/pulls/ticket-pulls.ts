@@ -1,4 +1,4 @@
-import type { NamingPull } from "../../../src/plugins/contracts/code-host.ts";
+import type { NamingPull } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh, Gh } from "../gh.ts";
 
 /** The most one search returns. A list AT this length may be cut short, so it is no reading (`null`). */

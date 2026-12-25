@@ -9,7 +9,7 @@
 import { holdsChange, mergesIn, ownRepositoryOf } from "../after-merge/installed.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import type { Finding, Step } from "./found.ts";
 

@@ -1,5 +1,5 @@
 // @ts-check
-import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.ts";
+import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.types.ts";
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 

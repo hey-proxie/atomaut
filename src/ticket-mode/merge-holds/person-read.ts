@@ -4,7 +4,7 @@
  * @module
  */
 import { personHoldOf, type PersonHold } from "../../holds/person-hold.ts";
-import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 
 /**

@@ -2,7 +2,7 @@
 /**
  * It imports core's types only (ADR 0001). It is imported only when a host enables the plugin, since the registry reads the manifest's agentOrg data without it.
  */
-import type { Publisher } from "../../src/plugins/contracts/publisher.ts";
+import type { Publisher } from "../../src/plugins/contracts/publisher.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";

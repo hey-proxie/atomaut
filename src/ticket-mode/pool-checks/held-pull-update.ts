@@ -4,7 +4,8 @@
  * its check merges (A11-428): what the held pull request waits on, and the update the code host is asked for.
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
-import type { FailingCheck, PullFeedback, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
+import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { FixOwner } from "../main-red/fix-owners.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { type ForeignRedsRead } from "./pool-foreign-checks.ts";

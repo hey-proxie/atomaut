@@ -37,7 +37,7 @@ import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS, type BrowserSessions } from "./remote-access/browser-sessions.ts";
 import { createConnections, readConnections, type Connections, type ConnectionsRead } from "./remote-access/connections.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
-import type { Exposure } from "../plugins/contracts/exposure.ts";
+import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
 import { createPairing, PAIR_MINUTES, type Pairing } from "./remote-access/pairing.ts";

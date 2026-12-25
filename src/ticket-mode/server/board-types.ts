@@ -10,8 +10,8 @@ import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.
 import { type TicketSettings } from "../settings/settings.ts";
 import { type PluginsApi, type PluginsSeam } from "../plugin-settings/plugins-api.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { type BudgetView } from "../board-routes/budget-route.ts";
 import { type PressureRead } from "../board-routes/host-route.ts";
 import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";

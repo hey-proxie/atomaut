@@ -1,6 +1,6 @@
 // @ts-check
 /** The types, and the fixed service names, that the modules under `service/` share. */
-import type { Exposure } from "../../plugins/contracts/exposure.ts";
+import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PortHost } from "../terminal-holder/holder.ts";
 import type { Env } from "../paths.ts";
 import type { PluginRelease } from "../terminal-holder/terminal-release.ts";

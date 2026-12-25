@@ -1,4 +1,4 @@
-import type { ReviewClaimRead, ReviewClaimWrite } from "../../../src/plugins/contracts/code-host.ts";
+import type { ReviewClaimRead, ReviewClaimWrite } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh } from "../gh.ts";
 import { GhFailure } from "../gh.ts";
 

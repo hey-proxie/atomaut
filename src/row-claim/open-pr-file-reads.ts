@@ -8,7 +8,7 @@ import { extractClosesDeclaration, closesReferences } from "../acceptance-comman
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
-import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.ts";
+import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.types.ts";
 import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { attempt } from "../lib/attempt.ts";
 

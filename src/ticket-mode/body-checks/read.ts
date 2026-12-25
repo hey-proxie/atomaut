@@ -3,7 +3,8 @@
  * The reads behind {@link bodyRedOf} (HEY-369): the repository's list of body checks on its default branch, and the run the failed checks are of. A read that fails answers `other`, which the board handles as it always has.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { CodeHost, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { type BodyRed, bodyRedOf, namesOnlyListed, OTHER_RED, soleRunOf } from "./body-rerun.ts";
 import { BODY_CHECKS_PATH, type BodyChecks, parseBodyChecks } from "./list.ts";

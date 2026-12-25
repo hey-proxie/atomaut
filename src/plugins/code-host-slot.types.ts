@@ -1,7 +1,7 @@
 import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { RowsProjectHelpers, RowsReadHelpers } from "./contracts/code-host-rows.ts";
 import type { CodeHostPolicy } from "./manifest.types.ts";
-import type { CodeHost } from "./contracts/code-host.ts";
+import type { CodeHost } from "./contracts/code-host.types.ts";
 import type { LoadedPlugin } from "./manifest.types.ts";
 
 /** What an activation answers that the slot reads: the plugins it loaded and the code host among them. */

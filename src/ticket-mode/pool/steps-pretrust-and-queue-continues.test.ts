@@ -26,7 +26,7 @@ import { writerFolder } from "../ticket-source/ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { loadReviewerGate, type ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { rereviewer, BLOCK, replyAt, sweptClock, TWO_PART_TICKET, writing, WRITER, filingTracker, leaveOutcome, writerSettled } from "./tracker-and-writer-fixture.test.support.ts";
 import { feedbackPull, REVIEWING, ghFor, idleTeardown, publishing } from "./pull-and-reviewer-fixture.test.support.ts";

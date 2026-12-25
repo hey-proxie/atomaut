@@ -4,6 +4,7 @@ import type { CodeHostRows } from "../../contracts/code-host-rows.ts";
 import { expect, hasFunctions, isString } from "../suite.ts";
 import type { Conditional } from "../suite.types.ts";
 import { refused, doesThrow, withRows, withRunRows } from "../rows-support.ts";
+import type { RowsAsyncCall, RowsCall } from "./rows-checks.types.ts";
 import type { Subject } from "../rows-support.types.ts";
 import { TAIL_OPERATIONS } from "../rows-tail.ts";
 
@@ -47,7 +48,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
     expect(hasFunctions(rows, ROWS_OPERATIONS), `rows is an object with ${ROWS_OPERATIONS.join(", ")} functions`);
     expect(rows.acts === "through-run" || rows.acts === "on-its-own-state", "rows.acts must be through-run or on-its-own-state");
     expect(isString(rows.tracker) && rows.tracker !== "" && isString(rows.openItemsQuery) && rows.openItemsQuery !== "", "rows.tracker and rows.openItemsQuery must be text");
-    expect(Number.isInteger(rows.sincePageSize) && rows.sincePageSize > 0 && Number.isInteger(rows.projectItemsPage) && rows.projectItemsPage > 0, "rows.sincePageSize and rows.projectItemsPage must be whole numbers above 0");
+    expect(Number.isSafeInteger(rows.sincePageSize) && rows.sincePageSize > 0 && Number.isSafeInteger(rows.projectItemsPage) && rows.projectItemsPage > 0, "rows.sincePageSize and rows.projectItemsPage must be whole numbers above 0");
     expect(Array.isArray(rows.corePoolProbe) && rows.corePoolProbe.every(isString), "rows.corePoolProbe must be a list of arguments");
     expect(isString(rows.command) && rows.command !== "", "rows.command must be the name of the program the code host starts");
   }),
@@ -82,7 +83,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for arming, the merge and the queue throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       commentOnPull: () => rows.commentOnPull({ repo: repository, number: 1, body: "b", run: refused }), addLabelsToPull: () => rows.addLabelsToPull({ repo: repository, number: "1", labels: ["x"], run: refused }),
       armPullAuto: () => rows.armPullAuto({ repo: repository, number: 1, run: refused }), jumpToFront: () => rows.jumpToFront({ id: "x", headOid: "a".repeat(40), run: refused }), mergeQueuedPull: () => rows.mergeQueuedPull({ number: 1, run: refused }),
       deleteBranchOf: () => rows.deleteBranchOf({ repo: repository, branch: "b", run: refused }), armMergeOf: () => rows.armMergeOf({ repo: repository, number: "1", run: refused }, { sleep: () => undefined, attempts: 1, error: () => undefined }),
@@ -97,7 +98,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the work gate throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       commentOnRow: () => rows.commentOnRow({ number: 1, body: "b", run: refused }), addLabelToRow: () => rows.addLabelToRow({ number: 1, label: "x", run: refused }),
       removeLabelFromRow: () => rows.removeLabelFromRow({ number: 1, label: "x", run: refused }), setRowBody: () => rows.setRowBody({ number: 1, body: "b", run: refused }),
       ensureLabel: () => rows.ensureLabel({ name: "x", description: "d", run: refused }), fileLabelledRow: () => rows.fileLabelledRow({ title: "t", label: "x", body: "b", run: refused }),
@@ -114,7 +115,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for wake throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       closeHomeRowWithComment: () => rows.closeHomeRowWithComment({ number: 1, comment: "c", run: refused }), fileRowWithLabels: () => rows.fileRowWithLabels({ title: "t", body: "b", labels: ["x"], run: refused }),
     };
     for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
@@ -122,7 +123,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a read the rows could not make for the claim throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const reads: Record<string, () => unknown> = {
+    const reads: Record<string, RowsCall> = {
       readRestRow: () => rows.readRestRow({ repo: repository, number: 1, run: refused }), readRestComments: () => rows.readRestComments({ repo: repository, number: 1, run: refused }),
     };
     for (const [name, read] of Object.entries(reads)) expect(doesThrow(read), `${name} must throw when the read is refused: a read that could not be made is never an empty answer`);
@@ -130,7 +131,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the claim throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       setRowLabels: () => rows.setRowLabels({ repo: repository, number: 1, labels: ["x"], run: refused }),
       editRowLabels: () => rows.editRowLabels({ repo: repository, number: 1, remove: ["x"], add: [], run: refused }),
     };
@@ -145,7 +146,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the filing of rows throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       setBoardItemOption: () => rows.setBoardItemOption({ itemId: "i", projectId: "p", fieldId: "f", optionId: "o", run: refused }), fileRowFromArguments: () => rows.fileRowFromArguments({ argv: ["--title", "t"], run: refused }),
       addLabelsToRowIn: () => rows.addLabelsToRowIn({ repo: repository, number: 1, labels: ["x"], run: refused }),
     };
@@ -154,7 +155,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a read the rows could not make for the claim's rules throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const reads: Record<string, () => unknown> = {
+    const reads: Record<string, RowsCall> = {
       blockedByOf: () => rows.blockedByOf({ repo: repository, number: 1, run: refused }), bodyAndLabelsOf: () => rows.bodyAndLabelsOf({ repo: repository, number: 1, run: refused }), rowShapeFactsOf: () => rows.rowShapeFactsOf({ repo: repository, number: 1, run: refused }),
       rowCarriesLabel: () => rows.rowCarriesLabel({ repo: repository, number: 1, label: "x", run: refused }), openPullReviewsOf: () => rows.openPullReviewsOf({ repo: repository, limit: 10, run: refused }),
       commitsOfPull: () => rows.commitsOfPull({ repo: repository, number: 1, run: refused }), closingPullsOf: () => rows.closingPullsOf({ repo: repository, number: 1, run: refused }),
@@ -166,14 +167,14 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the claim's rules throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       ensureLabelIn: () => rows.ensureLabelIn({ repo: repository, name: "x", run: refused }), addLabelToRowIn: () => rows.addLabelToRowIn({ repo: repository, number: 1, label: "x", run: refused }),
     };
     for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "a read the rows could not make for the other claim and row files throws or answers null, never an empty answer": withRunRows("no refused read is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const reads: Record<string, () => unknown> = {
+    const reads: Record<string, RowsCall> = {
       labelEventsOf: () => rows.labelEventsOf({ repo: repository, row: 1, run: refused }), closingTimelineTextOf: () => rows.closingTimelineTextOf({ repo: repository, number: 1, run: refused }),
       closedRowListingTextOf: () => rows.closedRowListingTextOf({ repo: repository, limit: 10, run: refused }), labelEventLogTextOf: () => rows.labelEventLogTextOf({ repo: repository, run: refused }),
       pullStatesOf: () => rows.pullStatesOf({ repo: repository, limit: 10, run: refused }), pullStatesOfBranchIn: () => rows.pullStatesOfBranchIn({ repo: repository, branch: "b", run: refused }),
@@ -183,7 +184,7 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the other claim and row files throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       removeLabelsFromRow: () => rows.removeLabelsFromRow({ repo: repository, number: 1, labels: ["x"], run: refused }),
     };
     for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
@@ -196,20 +197,16 @@ export const ROWS_CHECKS: Readonly<Record<string, Conditional<Subject>>> = {
   }),
   "a write the rows could not make for the board throws, so no caller reads it as done": withRunRows("no refused write is asked", ({ rows, probe }) => {
     const { repository } = probe;
-    const writes: Record<string, () => unknown> = {
+    const writes: Record<string, RowsCall> = {
       createDiscussion: () => rows.createDiscussion({ repositoryId: "r", categoryId: "c", title: "t", body: "b", run: refused }), updateDiscussion: () => rows.updateDiscussion({ discussionId: "d", body: "b", run: refused }),
       createDraftRelease: () => rows.createDraftRelease({ repo: repository, tag: "t", file: "f.pdf", title: "t", notes: "n", run: refused }), uploadReleaseAsset: () => rows.uploadReleaseAsset({ repo: repository, tag: "t", file: "f.pdf", run: refused }),
     };
     for (const [name, write] of Object.entries(writes)) expect(doesThrow(write), `${name} must throw when the write is refused`);
   }),
   "an async read or write the rows could not make rejects, so no caller reads it as done": withRunRows("no refused run is asked", async ({ rows, probe }) => {
-    const { repository } = probe;
-    for (const [name, ask] of Object.entries(refusedAsyncAsks(rows, repository))) {
-      const rejected = await ask().then(() => false, () => true);
-      expect(rejected, `${name} must reject when the run is refused: a call that could not be made is never done`);
-    }
-    const ruined = await rows.removeLabelAsync({ repo: repository, number: 1, label: "x", run: () => Promise.reject(Object.assign(new Error("Command failed"), { stderr: "gh: Label does not exist (HTTP 404)" })) }).then(() => true, () => false);
-    expect(ruined, "removeLabelAsync must resolve when the label is already absent, and only then");
+    await expectRefusedAsyncCallsReject(rows, probe.repository);
+    const removal = () => rows.removeLabelAsync({ repo: probe.repository, number: 1, label: "x", run: () => Promise.reject(Object.assign(new Error("Command failed"), { stderr: "gh: Label does not exist (HTTP 404)" })) });
+    expect(!(await isRejected(removal)), "removeLabelAsync must resolve when the label is already absent, and only then");
   }),
 };
 
@@ -218,8 +215,8 @@ export const ROWS_RULE_CHECKS: Readonly<Record<string, Conditional<Subject>>> = 
     expect(!rows.armedFromApi(null) && !rows.armedFromApi({}) && rows.armedFromApi({ merged: true }) && rows.armedFromApi({ autoMergeRequest: { enabledAt: "t" } }) && rows.armedFromApi({ mergeQueueEntry: { state: "QUEUED" } }),
       "a pull request is armed when it merged, auto-merges or sits in the merge queue, and nobody has armed one that is none of those");
     armedReasonRules(rows);
-    const node = (state: string) => ({ number: 4, state });
-    expect(JSON.stringify(rows.openBlockersOf({ blockedBy: { nodes: [node("OPEN"), { number: 5, state: "CLOSED" }, { number: 6 }] } })) === "[4,6]", "a blocker is open unless it is known closed");
+    const blockers = rows.openBlockersOf({ blockedBy: { nodes: [node("OPEN"), { number: 5, state: "CLOSED" }, { number: 6 }] } });
+    expect(JSON.stringify(blockers) === "[4,6]", "a blocker is open unless it is known closed");
     expect(rows.openBlockersOf({}) === null && rows.openBlockersOf({ blockedBy: { nodes: [{ number: 5, state: "CLOSED" }], totalCount: 3 } }) === null, "a list that cannot be trusted whole is null, never 'no blockers'");
     queueEjectionRules(rows);
   }),
@@ -244,7 +241,7 @@ function refusedRowsAndWindowsThrow(rows: CodeHostRows, repository: string): voi
   expect(doesThrow(() => rows.queueEntriesOf({ repo: repository, branch: "main", run: refused })) && doesThrow(() => rows.checkRunsOfHead(repository, "a".repeat(40), refused)), "queue entries and check runs that could not be read must throw");
 }
 
-function armingReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function armingReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     armedNodeOf: () => rows.armedNodeOf({ number: 1, repo: repository, run: refused }), armedReasonOf: () => rows.armedReasonOf({ repo: repository, number: "1", run: refused }), readQueueEjection: () => rows.readQueueEjection({ number: 1, repo: repository, run: refused }),
     openBlockersOfRow: () => rows.openBlockersOfRow({ repo: repository, number: 1, run: refused }), labelsOfRow: () => rows.labelsOfRow({ repo: repository, number: 1, run: refused }), readPullComments: () => rows.readPullComments({ repo: repository, number: 1, run: refused }),
@@ -253,7 +250,7 @@ function armingReads(rows: CodeHostRows, repository: string): Record<string, () 
   };
 }
 
-function mergeGuardReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function mergeGuardReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     isArmedPull: () => rows.isArmedPull({ repo: repository, number: "1", run: refused }), readSweepFacts: () => rows.readSweepFacts({ repo: repository, number: "1", run: refused }), readOutsideArmListed: () => rows.readOutsideArmListed({ repo: repository, limit: 10, run: refused }),
     requiredContextsOf: () => rows.requiredContextsOf({ repo: repository, run: refused }), checkRunsOfCommit: () => rows.checkRunsOfCommit({ repo: repository, sha: "a".repeat(40), run: refused }), mainTipDateOf: () => rows.mainTipDateOf({ repo: repository, run: refused }),
@@ -263,7 +260,7 @@ function mergeGuardReads(rows: CodeHostRows, repository: string): Record<string,
   };
 }
 
-function workGateEventReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function workGateEventReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     unlabeledEventsOf: () => rows.unlabeledEventsOf({ repo: repository, number: 1, run: refused }), labeledEventTimesOf: () => rows.labeledEventTimesOf({ number: 1, label: "x", run: refused }),
     newestLabellerOf: () => rows.newestLabellerOf({ number: 1, label: "x", run: refused }), commentActivityOf: () => rows.commentActivityOf({ number: 1, run: refused }),
@@ -272,7 +269,7 @@ function workGateEventReads(rows: CodeHostRows, repository: string): Record<stri
   };
 }
 
-function workGateStateReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function workGateStateReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     closedPullsPage: () => rows.closedPullsPage({ repo: repository, page: 1, pageSize: 10, run: refused }), mainTipOf: () => rows.mainTipOf({ run: refused }), pullsOfBranch: () => rows.pullsOfBranch({ branch: "b", limit: 10, run: refused }),
     newestMergedPulls: () => rows.newestMergedPulls({ run: refused }), pullFileNamesOf: () => rows.pullFileNamesOf({ number: 1, run: refused }), commitShasOf: () => rows.commitShasOf({ repo: repository, number: 1, run: refused }),
@@ -292,7 +289,7 @@ function refusedWorkGateAnswersAreNull(rows: CodeHostRows, repository: string): 
   expect(contexts.contexts === null && isString(contexts.diagnosis) && contexts.diagnosis !== "", "the required checks that could not be read are null with the report of why: null is never 'nothing blocks'");
 }
 
-function wakeReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function wakeReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     titleAndCommentsOf: () => rows.titleAndCommentsOf({ repo: repository, number: 1, run: refused }), labelNamesOfRow: () => rows.labelNamesOfRow({ repo: repository, number: 1, run: refused }),
     rowStateOf: () => rows.rowStateOf({ number: 1, repo: repository, run: refused }), labelsBodyTitleOf: () => rows.labelsBodyTitleOf({ repo: repository, number: 1, run: refused }),
@@ -303,7 +300,7 @@ function wakeReads(rows: CodeHostRows, repository: string): Record<string, () =>
   };
 }
 
-function filingReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function filingReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     newestOpenRowsText: () => rows.newestOpenRowsText({ repo: repository, limit: 10, run: refused }), milestonesOf: () => rows.milestonesOf({ repo: repository, run: refused }), milestoneTitlesOf: () => rows.milestoneTitlesOf({ repo: repository, run: refused }),
     bodyTextOfRowIn: () => rows.bodyTextOfRowIn({ repo: repository, number: 1, run: refused }), milestoneTitleOfRow: () => rows.milestoneTitleOfRow({ repo: repository, number: 1, run: refused }),
@@ -321,7 +318,7 @@ function refusedBlockerAndRunnerAnswers(rows: CodeHostRows, repository: string):
   expect(answer === "ok" && seen !== undefined && isString(seen[0]) && seen[0] !== "" && JSON.stringify(seen[1]) === '["x","y"]', "the runner made of a program runner must hand it the code host's program and the arguments, unchanged");
 }
 
-function boardRepositoryReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function boardRepositoryReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     teamRepositoriesTextOf: () => rows.teamRepositoriesTextOf({ org: "o", team: "t", run: refused }), lastMergeTextOf: () => rows.lastMergeTextOf({ repo: repository, window: 10, run: refused }),
     releaseRunsOf: () => rows.releaseRunsOf({ repo: repository, window: 10, run: refused }), releaseJobsOf: () => rows.releaseJobsOf({ repo: repository, runId: 1, window: 10, shape: "named", run: refused }),
@@ -331,7 +328,7 @@ function boardRepositoryReads(rows: CodeHostRows, repository: string): Record<st
   };
 }
 
-function boardListingReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function boardListingReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     issuePageOf: () => rows.issuePageOf({ repo: repository, after: null, run: refused }), allMilestonesOf: () => rows.allMilestonesOf({ repo: repository, run: refused }), discussionCategoriesOf: () => rows.discussionCategoriesOf({ owner: "o", name: "n", run: refused }),
     discussionEditionsOf: () => rows.discussionEditionsOf({ owner: "o", name: "n", categoryId: "c", run: refused }), rowsListedIn: () => rows.rowsListedIn({ repo: repository, state: "open", limit: 10, fields: "number", run: refused }),
@@ -341,7 +338,7 @@ function boardListingReads(rows: CodeHostRows, repository: string): Record<strin
   };
 }
 
-function boardItemReads(rows: CodeHostRows, repository: string): Record<string, () => unknown> {
+function boardItemReads(rows: CodeHostRows, repository: string): Record<string, RowsCall> {
   return {
     boardItemsPageOf: () => rows.boardItemsPageOf({ owner: "o", number: 1, cursor: null, run: refused }), touchedItemTextOf: () => rows.touchedItemTextOf({ owner: "o", repo: repository, project: 1, issue: 1, run: refused }),
     roadmapFactsOf: () => rows.roadmapFactsOf({ repo: repository, numbers: [1], run: refused }), commentAuthorOf: () => rows.commentAuthorOf({ repo: repository, id: "1", run: refused }),
@@ -351,8 +348,34 @@ function boardItemReads(rows: CodeHostRows, repository: string): Record<string, 
   };
 }
 
-function refusedAsyncAsks(rows: CodeHostRows, repository: string): Record<string, () => Promise<unknown>> {
-  const refusedAsync = (): Promise<string> => Promise.reject(new Error("refused"));
+/**
+ * A node of the open blockers list, as GitHub names one.
+ * @param state the node's state, such as OPEN or CLOSED
+ */
+const node = (state: string) => ({ number: 4, state });
+
+/** A refused read that answers a rejected promise. */
+const refusedAsync = (): Promise<string> => Promise.reject(new Error("refused"));
+
+/**
+ * A timeline of a pull request that was queued, then removed for the given reason.
+ * @param reason why the pull request was removed from the queue
+ */
+const queued = (reason: string) => ({ timelineItems: { nodes: [{ __typename: "AddedToMergeQueueEvent", createdAt: "t1" }, { __typename: "RemovedFromMergeQueueEvent", createdAt: "t2", reason }] } });
+
+/**
+ * That each async operation of the rows rejects when its run is refused: a call that could not be made is never done.
+ * @param rows the rows under test
+ * @param repository the repository the refused runs are asked about
+ */
+async function expectRefusedAsyncCallsReject(rows: CodeHostRows, repository: string): Promise<void> {
+  const asks = Object.entries(refusedAsyncAsks(rows, repository));
+  for (const [name, ask] of asks) {
+    expect(await isRejected(ask), `${name} must reject when the run is refused: a call that could not be made is never done`);
+  }
+}
+
+function refusedAsyncAsks(rows: CodeHostRows, repository: string): Record<string, RowsAsyncCall> {
   return {
     readRowAsync: () => rows.readRowAsync({ repo: repository, number: 1, run: refusedAsync }), commentOnRowAsync: () => rows.commentOnRowAsync({ repo: repository, number: 1, body: "b", run: refusedAsync }),
     removeLabelAsync: () => rows.removeLabelAsync({ repo: repository, number: 1, label: "x", run: refusedAsync }), addLabelAsync: () => rows.addLabelAsync({ repo: repository, number: 1, label: "x", run: refusedAsync }),
@@ -360,6 +383,16 @@ function refusedAsyncAsks(rows: CodeHostRows, repository: string): Record<string
     restGetAsync: () => rows.restGetAsync({ path: `repos/${repository}/issues/1`, run: refusedAsync }), pullReviewDecisionAsync: () => rows.pullReviewDecisionAsync({ repo: repository, number: 1, run: refusedAsync }),
     readRowsSinceAsync: () => rows.readRowsSinceAsync({ ask: { kind: "issues", states: ["OPEN"], orderBy: "CREATED_AT", repo: repository, select: "number", newest: 1 }, run: refusedAsync }),
   };
+}
+
+/** Whether `call` rejects: an operation that throws before it answers a promise is a rejection too. */
+async function isRejected(call: RowsAsyncCall): Promise<boolean> {
+  try {
+    await call();
+    return false;
+  } catch {
+    return true;
+  }
 }
 
 function armedReasonRules(rows: CodeHostRows): void {
@@ -370,7 +403,6 @@ function armedReasonRules(rows: CodeHostRows): void {
 }
 
 function queueEjectionRules(rows: CodeHostRows): void {
-  const queued = (reason: string) => ({ timelineItems: { nodes: [{ __typename: "AddedToMergeQueueEvent", createdAt: "t1" }, { __typename: "RemovedFromMergeQueueEvent", createdAt: "t2", reason }] } });
   expect(rows.queueEjectionOf(queued("failed_checks"))?.ejected === true && rows.queueEjectionOf(queued("manual"))?.ejected === false, "only a removal for failed checks is an ejection");
   expect(rows.queueEjectionOf({ ...queued("failed_checks"), mergeQueueEntry: { state: "QUEUED" } })?.ejected === false, "a pull request in the queue now is not ejected, whatever the history says");
   expect(rows.queueEjectionOf({}) === null && rows.queueEjectionOf(null) === null, "an answer with no history is null, never 'not ejected'");

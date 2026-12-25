@@ -1,4 +1,4 @@
-// @ts-check
+/** Types of code-host-rows-facts. */
 
 /** A comment of a row as the wake's marker reads see it: who wrote it, when (ms), and whether its body carries the marker asked for. */
 export type MarkedComment = { id: number; login: string; at: number; marked: boolean };
@@ -11,8 +11,10 @@ export type TierFacts = { labels: string[]; body: string; title: string };
 
 /** A row as REST states it: its number, its title, the names of its labels, and its state upper-cased (absent when REST gave neither `open` nor `closed`). */
 export type RestRow = { number: number; title: string; labels: string[]; state?: "OPEN" | "CLOSED" };
+
 /** A REST read of a row: the row, or `unreadable` with the words the caller refuses in when the answer is not one (it is neither a refusal, which throws, nor a row). */
 export type RestRowRead = { row: RestRow } | { unreadable: string };
+
 /** A REST read of a row's comments: their bodies, oldest first, or `unreadable` as {@link RestRowRead}. */
 export type RestCommentsRead = { comments: string[] } | { unreadable: string };
 

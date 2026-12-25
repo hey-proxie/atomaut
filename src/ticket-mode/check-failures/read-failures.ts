@@ -3,8 +3,8 @@
  * Why each red check of a pull request's head failed: its job's log, read through the code host's `readCheckLog`, cut to an excerpt. A log that cannot be read says so and does not fail the others.
  */
 import { isRed } from "../../mcp/check-state.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { instanceLeakPatterns } from "../pane-screen/pane-redact.ts";
 import { type ExcerptLimits, logExcerpt } from "./log-excerpt.ts";
 

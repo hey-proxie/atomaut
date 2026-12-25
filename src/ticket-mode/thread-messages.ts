@@ -1,6 +1,6 @@
 // @ts-check
 /** Everything here crosses a `postMessage`, which structured-clones it, so it stays plain data with no functions. */
-import type { GithubCallCounts } from "../plugins/contracts/call-counts.ts";
+import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
 import type { BoardLoadView } from "./board-load/board-load.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import type { EventSourceRow } from "./change-hints/event-source.ts";

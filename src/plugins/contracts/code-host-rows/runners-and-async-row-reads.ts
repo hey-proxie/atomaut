@@ -1,5 +1,5 @@
 // @ts-check
-import type { AsyncRowsRun, BranchedPullState, LabelEventRead, PullState, RowFacts, RunAnswer, RunnerRequest } from "../code-host-rows-facts.ts";
+import type { AsyncRowsRun, BranchedPullState, LabelEventRead, PullState, RowFacts, RunAnswer, RunnerRequest } from "../code-host-rows-facts.types.ts";
 import type { RowsRun } from "./record-shapes.ts";
 
 /**

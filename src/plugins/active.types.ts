@@ -1,8 +1,8 @@
 import type { ProviderBlock } from "./concerns.ts";
 import type { Providers } from "../ticket-mode/providers/providers.ts";
-import type { CodeHost } from "./contracts/code-host.ts";
-import type { Exposure } from "./contracts/exposure.ts";
-import type { Publisher } from "./contracts/publisher.ts";
+import type { CodeHost } from "./contracts/code-host.types.ts";
+import type { Exposure } from "./contracts/exposure.types.ts";
+import type { Publisher } from "./contracts/publisher.types.ts";
 import type { Reviewer } from "./contracts/reviewer.ts";
 import type { TicketSource } from "./contracts/tracker.ts";
 import type { ImportModule } from "./loader.types.ts";

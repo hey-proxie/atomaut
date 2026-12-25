@@ -1,5 +1,5 @@
 // @ts-check
-import type { HostRepository } from "../../plugins/contracts/code-host.ts";
+import type { HostRepository } from "../../plugins/contracts/code-host.types.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";

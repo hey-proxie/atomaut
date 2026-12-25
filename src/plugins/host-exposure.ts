@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import { readTicketSettings } from "../ticket-mode/settings/settings.ts";
 import type { Environment } from "./index.types.ts";
 import { activatePlugins, realPluginDeps as realPluginDependencies } from "./active.ts";
-import type { Exposure } from "./contracts/exposure.ts";
+import type { Exposure } from "./contracts/exposure.types.ts";
 import { exposureSettings } from "./exposure-settings.ts";
 import { defaultCatalog } from "./registry.ts";
 import { gateHelpers } from "./reviewing-gate.ts";

@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { RowsQueue } from "../contracts/code-host-rows-queue.ts";
+import type { RowsQueue } from "../contracts/code-host-rows-queue.types.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
 import { refused, doesThrow, withRunRows } from "./rows-support.ts";

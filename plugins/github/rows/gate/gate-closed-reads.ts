@@ -1,4 +1,5 @@
-import type { AimedRun, ClosedLabelledRow, CodeHostRows, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AimedRun, ClosedLabelledRow, RowsReadHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.ts";
 
 /** A closed row that still carries the claim, with the comments the claim record is read from and the pull requests that cross-reference it. */
 type ClosedClaimedRead = ReturnType<CodeHostRows["closedClaimedRowsOf"]>[number];

@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.ts";
+import type { RowsPullwork } from "../contracts/code-host-rows-pullwork.types.ts";
 import type { Conditional } from "./suite.types.ts";
 import { expect } from "./suite.ts";
 import { refused, doesThrow, withRunRows } from "./rows-support.ts";

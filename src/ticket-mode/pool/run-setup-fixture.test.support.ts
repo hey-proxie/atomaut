@@ -14,7 +14,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { type ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { PullState, Ticket, TicketSource } from "../ticket-source/source.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";

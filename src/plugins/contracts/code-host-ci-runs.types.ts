@@ -1,3 +1,5 @@
+/** Types of code-host-ci-runs. */
+
 /**
  * The workflow runs and jobs a code host reports for a pull request or a branch, as the board reads them.
  */

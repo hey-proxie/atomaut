@@ -21,7 +21,7 @@ import { checkNote, reasonOf } from "../board-view/run-reason.ts";
 import { herdrName, ticketDir } from "./pool.ts";
 import { finish, recordPullStates } from "../queue/queue-transitions.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { feedbackPull, ghFor, watchRound, draftRun, finishRound, fakeReviewer, REVIEWING, rerunThenRound, briefWithoutAdvice } from "./pull-and-reviewer-fixture.test.support.ts";
 import { FIRST_HEAD, draftOfNbf1, withBlockerOn } from "./tracker-and-writer-fixture.test.support.ts";
 import { redCheck, withCi, TEST_FAILED, needsHumanRun, SECOND_HEAD, asked, RUNNER_LOST, parkedOnQuestion, talkLeftover, jobPage } from "./plan-and-ci-fixture.test.support.ts";

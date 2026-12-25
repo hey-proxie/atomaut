@@ -1,5 +1,5 @@
 import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
-import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.ts";
+import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { writtenByNamed, type Authored } from "../account-match.ts";
 import type { AsyncGh } from "../gh.ts";

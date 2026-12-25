@@ -7,7 +7,7 @@ import { log, messageOf } from "../pool/pool-state.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
-import type { ClosedWork } from "../../plugins/contracts/code-host.ts";
+import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { PullState } from "../ticket-source/source.ts";

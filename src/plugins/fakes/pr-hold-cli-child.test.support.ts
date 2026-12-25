@@ -2,7 +2,7 @@
 // no-token: none -- the child of `pr-hold-cli.test.support.ts`: the real `pr:hold` over the fake code host, and no `gh` anywhere
 import { readFileSync, writeFileSync } from "node:fs";
 import { substituteCodeHost } from "../active.ts";
-import type { CodeHost } from "../contracts/code-host.ts";
+import type { CodeHost } from "../contracts/code-host.types.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakePull } from "./code-host-pulls.ts";
 import { fakeRow } from "./code-host-rows.ts";

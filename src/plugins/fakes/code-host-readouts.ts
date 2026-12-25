@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { AssociatedPull, CommitFile, CommitPull, PathCommit, ProbeReading, ProjectedIssue, PullDepthFacts, RowsReadouts, TimelineEvent, WorkflowDefinition } from "../contracts/code-host-rows-readouts.ts";
+import type { AssociatedPull, CommitFile, CommitPull, PathCommit, ProbeReading, ProjectedIssue, PullDepthFacts, RowsReadouts, TimelineEvent, WorkflowDefinition } from "../contracts/code-host-rows-readouts.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
 

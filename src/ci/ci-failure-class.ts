@@ -6,7 +6,7 @@
  */
 import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { rows } from "../plugins/rows.ts";
-import type { RecentRunRead, RedCheckRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { RecentRunRead, RedCheckRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import { decide, MAX_STATE_BYTES, type Decision, type DecisionDeps, type Question } from "../decisions/decision-provider.ts";
 import { CI_CLASS, ERROR_LINE, FAILING_ASSERTION, LOG_LINES_KEPT, LOG_TIMESTAMP, NOT_THE_FAILURE, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "./ci-log-lines.ts";
 import { attempt } from "../lib/attempt.ts";

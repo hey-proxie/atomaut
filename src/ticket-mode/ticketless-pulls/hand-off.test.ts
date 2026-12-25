@@ -2,7 +2,8 @@
 // no-token: declaredGhAccount -- the cases are built from fixed reviews and feedback; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PullFeedback, Review, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { handOffCase, handOffLine, handOffTicket, isDue } from "./hand-off.ts";
 
 const MIN = 60_000;

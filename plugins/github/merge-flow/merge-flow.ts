@@ -1,4 +1,5 @@
-import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH, MergeFlow } from "../../../src/plugins/contracts/code-host.ts";
+import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH } from "../../../src/plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../../src/plugins/contracts/code-host.types.ts";
 import { type AsyncGh, GhFailure, type Gh } from "../gh.ts";
 
 /** The arm workflow's path the contract names (`ARM_WORKFLOW_PATH`); a plugin imports core's types only, so the type holds it to the contract's spelling. */

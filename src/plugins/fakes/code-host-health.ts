@@ -1,5 +1,6 @@
 // @ts-check
-import type { CodeHostRows, SinceRead } from "../contracts/code-host-rows.ts";
+import type { SinceRead } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import { WindowCutShort } from "../../ticket-port/window-cut-short.ts";
 import type { FakeRow, FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";

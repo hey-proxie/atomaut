@@ -1,4 +1,4 @@
-// @ts-check
+/** Types of exposure. */
 
 /** The machine's name for the board and the port the board is served on under it. */
 export type Address = Readonly<{ name: string; port: number }>;

@@ -1,5 +1,6 @@
 // @ts-check
-import type { ApprovalReview, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ApprovalReview } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import { ciOperations, emptyCi } from "./code-host-ci.ts";
 import { mergeOperations } from "./code-host-merge.ts";
 import { approvedUnqueuedOperations } from "./code-host-approved-unqueued.ts";

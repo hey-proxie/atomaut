@@ -1,4 +1,4 @@
-// @ts-check
+/** Types of code-host-rows-audit. */
 
 import type { RowsRun } from "./code-host-rows.ts";
 

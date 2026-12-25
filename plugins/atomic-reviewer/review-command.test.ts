@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
-import type { CodeHost, ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.ts";
+import type { CodeHost, ReviewClaimEntry, ReviewState } from "../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewerPort } from "../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
 import { reviewOnDemand } from "../../src/ticket-mode/review-command.ts";

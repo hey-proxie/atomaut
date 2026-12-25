@@ -1,6 +1,7 @@
-import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
-import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /** The operations of this group. */
 export type MiscRows = Pick<CodeHostRows, "labelEventsOf" | "removeLabelsFromRow" | "closingTimelineTextOf" | "closedRowListingTextOf" | "labelEventLogTextOf" | "pullStatesOf" | "pullStatesOfBranchIn" | "rowFactsIn"

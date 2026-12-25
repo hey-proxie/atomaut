@@ -11,7 +11,8 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
  */
-import { REPO_FILE_MAX_BYTES, type RepoPathEntry, type RepoPathRead } from "../plugins/contracts/code-host-repo-path.ts";
+import { REPO_FILE_MAX_BYTES } from "../plugins/contracts/code-host-repository-path.ts";
+import type { RepositoryPathEntry, RepositoryPathRead } from "../plugins/contracts/code-host-repository-path.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, DETAIL_SCHEMA, objectSchema, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -27,8 +28,8 @@ export type LineRange = Readonly<{ first: number; last: number | null }>;
 /** How a read is answered: the lines of a file it picks (null for all of them), and whether a listing is answered in full as JSON. */
 export type AnswerAsk = Readonly<{ range: LineRange | null; detail: boolean }>;
 
-type FileRead = Extract<RepoPathRead, { kind: "file" }>;
-type Where = Pick<RepoPathRead, "repository" | "path" | "ref">;
+type FileRead = Extract<RepositoryPathRead, { kind: "file" }>;
+type Where = Pick<RepositoryPathRead, "repository" | "path" | "ref">;
 /** The lines of a file a range picks: the file's lines, the first picked (1-based), the last picked, and whether the range runs to the file's end. */
 type Picked = Readonly<{ lines: readonly string[]; first: number; last: number; toEnd: boolean }>;
 
@@ -64,7 +65,7 @@ async function readRepoFile(deps: RepoFileToolDeps, args: Args): Promise<ToolAns
   const range = rangeOf(optionalText(args, "lines"));
   const ref = optionalText(args, "ref")?.trim() ?? "";
   const query = new URLSearchParams({ repo: textArg(args, "repo").trim(), path: pathArg(args), ...(ref === "" ? {} : { ref }) });
-  const read = (await deps.board.read(`/api/repo-file?${query.toString()}`)) as RepoPathRead;
+  const read = (await deps.board.read(`/api/repo-file?${query.toString()}`)) as RepositoryPathRead;
   return answerOf(read, { range, detail: wantsDetail(args) });
 }
 
@@ -94,7 +95,7 @@ function lastOf(match: RegExpExecArray): number | null {
 const isOrdered = ({ first, last }: LineRange): boolean => first >= 1 && (last === null || last >= first);
 
 /** The answer to one `read`, as `ask` asks it. PURE. */
-export function answerOf(read: RepoPathRead, ask: AnswerAsk): ToolAnswer {
+export function answerOf(read: RepositoryPathRead, ask: AnswerAsk): ToolAnswer {
   switch (read.kind) {
     case "file": return fileAnswer(read, ask.range);
     case "directory": return directoryAnswer(read, ask);
@@ -105,14 +106,14 @@ export function answerOf(read: RepoPathRead, ask: AnswerAsk): ToolAnswer {
 }
 
 /** A folder's answer to `read`, as `ask` asks it: refused with a range, its listing as JSON with `detail`, else one line per entry within the concise cap. PURE. */
-function directoryAnswer(read: Extract<RepoPathRead, { kind: "directory" }>, ask: AnswerAsk): ToolAnswer {
+function directoryAnswer(read: Extract<RepositoryPathRead, { kind: "directory" }>, ask: AnswerAsk): ToolAnswer {
   if (ask.range !== null) return { text: `refused: lines reads a file's lines, and ${whereOf(read)} is a folder: call again without lines`, isError: true };
   if (ask.detail) return { text: detailText(read, ENTRIES, "repo_file without detail: true") };
   return { text: fitLines(`${whereOf(read)}: ${read.entries.length} entries`, read.entries.map(entryLine), { limit: CONCISE_BYTES }) };
 }
 
 /** The listing's line for `entry`: `dir  name/`, `file name (size)`, `link name` or `sub  name`. PURE. */
-function entryLine(entry: RepoPathEntry): string {
+function entryLine(entry: RepositoryPathEntry): string {
   switch (entry.type) {
     case "dir": return `dir  ${entry.name}/`;
     case "file": return `file ${entry.name} (${entry.size} bytes)`;

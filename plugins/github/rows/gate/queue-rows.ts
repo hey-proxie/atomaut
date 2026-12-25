@@ -1,5 +1,6 @@
-import type { CodeHostRows, RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode, RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.ts";
+import type { RowsHelpers, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { ApiBudgetReading, CheckRunBrief, OpenPullRow, OriginPull, PullQueueNode, RowsQueue } from "../../../../src/plugins/contracts/code-host-rows-queue.types.ts";
 import type { RowsRunners } from "../index.ts";
 import { GRAPHQL_POOL_PROBE } from "../pool-probes/graphql-pool-probe.ts";
 import { withOwnRun } from "../with-own-run.ts";

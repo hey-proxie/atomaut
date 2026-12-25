@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.ts";
+import type { RowsPlumbing } from "../contracts/code-host-rows-plumbing.types.ts";
 import { expect } from "./suite.ts";
 import type { Conditional } from "./suite.types.ts";
 import { refused, doesThrow, withRows, withRunRows } from "./rows-support.ts";

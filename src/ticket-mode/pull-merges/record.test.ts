@@ -6,7 +6,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { CodeHost } from "../../plugins/contracts/code-host.ts";
+import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";

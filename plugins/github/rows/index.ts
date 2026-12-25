@@ -1,5 +1,6 @@
-import type { BatchAnswer, BatchCall, CodeHostRows, GateRunOptions, AimedRun, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { BatchAnswer, BatchCall, GateRunOptions, AimedRun, RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { AnsweringRun, AsyncRowsRun, RunnerRequest } from "../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { githubTicketAdapter, OPEN_ITEMS_QUERY, TRACKER } from "./adapter.ts";
 import { closedClaimedRowsOf, closedRowsCarryingLabels } from "./gate/gate-closed-reads.ts";
 import { actionsJobOf, checkRunSummariesAt, commitShasOf, compareDiffOf, failingCheckNamesAt, jobsOfMergeGroupRun, labelNamesWithPrefix, mainTipOf, mergeGroupRunsOf, newestMergedPulls, openPullListArgs, openRowsOf, pullFileNamesOf, pullsOfBranch, readRequiredContexts } from "./pulls/gate-pull-reads.ts";

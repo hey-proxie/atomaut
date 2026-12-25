@@ -1,5 +1,6 @@
 // @ts-check
-import type { ActionsJob, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ActionsJob } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";
 

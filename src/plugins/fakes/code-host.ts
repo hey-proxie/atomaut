@@ -15,7 +15,8 @@ import { readsOf } from "./code-host-fake-pull-reads.ts";
 import { repositoriesOf } from "./code-host-fake-repositories.ts";
 import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMergesOf } from "./code-host-fake-pull-actions.ts";
 export { queueFailureKey } from "./code-host-fake-pull-actions.ts";
-import type { ChangeRef, CodeHost, CodeHostEvent, CodeHostWrapper, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor, WrapperInputs } from "../contracts/code-host.ts";
+import type { ChangeRef, CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
+import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
 
 /** The fake's verdict door and its installer: files that post nothing, beside this one. */
 const FAKE_DOOR: VerdictDoor = {

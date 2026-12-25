@@ -1,4 +1,4 @@
-import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
+import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import { flowGateOf, rollupOf, type PullNode, type PullRead, type PullSnapshots, type RepoFlow } from "../pulls/pull-snapshot.ts";
 import { labelsOf } from "../pulls/pull-record.ts";

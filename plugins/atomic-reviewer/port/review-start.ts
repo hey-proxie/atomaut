@@ -2,7 +2,7 @@
  * Starting a seat's reviewer on a head: the checks that let it start, its checkout and diff, the Codex trust it needs, the claim, the spawn, and the prompt it is sent. Also the re-prompt of a reviewer already running.
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
-import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
+import type { ReviewState } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.ts";
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";

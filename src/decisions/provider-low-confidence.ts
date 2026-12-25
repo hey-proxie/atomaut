@@ -4,7 +4,7 @@
 import { readFileSync, realpathSync } from "node:fs";
 import { rows } from "../plugins/rows.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { LabelledRowRead } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import { pathToFileURL } from "node:url";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { confidenceReading, DEFAULT_WINDOW_MS, formatConfidenceReading, parseWindow, type ConfidenceReading, type ConfidenceRow } from "./provider-confidence.ts";

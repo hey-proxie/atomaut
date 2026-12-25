@@ -1,5 +1,5 @@
-import type { ProbeFacts, ProbeReading } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { ProbeFacts, ProbeReading } from "../../../../src/plugins/contracts/code-host-rows-readouts.types.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 const HTTP_OK = 200;
 

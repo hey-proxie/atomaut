@@ -1,6 +1,8 @@
 // @ts-check
-import type { BranchCiRun, CodeHost, WorkflowRunBrief, WorkflowStanding } from "../contracts/code-host.ts";
-import type { CiJob, CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { BranchCiRun, WorkflowRunBrief } from "../contracts/code-host.ts";
+import type { CodeHost, WorkflowStanding } from "../contracts/code-host.types.ts";
+import type { CiJob } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";
 
 /**

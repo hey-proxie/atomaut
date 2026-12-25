@@ -2,7 +2,7 @@
 // no-token: none -- a pool over fakes with an injected clock; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { MergeFlow } from "../../plugins/contracts/code-host.ts";
+import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { FakeClock } from "../../packaging/fixtures/fake-clock.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";

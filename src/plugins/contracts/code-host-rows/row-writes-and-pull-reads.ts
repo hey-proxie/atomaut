@@ -1,5 +1,5 @@
 // @ts-check
-import type { LabelEvent, MarkedComment, TierFacts } from "../code-host-rows-facts.ts";
+import type { LabelEvent, MarkedComment, TierFacts } from "../code-host-rows-facts.types.ts";
 import type { RowsRun, AimedRun, RequiredContexts, ActionsJob, ClosedLabelledRow } from "./record-shapes.ts";
 
 /**

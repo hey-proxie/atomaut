@@ -10,7 +10,8 @@
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 
-import type { ListenOptions, MessagingPair, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { ListenOptions, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
+import type { MessagingPair } from "../../src/plugins/contracts/messaging.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";

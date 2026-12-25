@@ -1,4 +1,4 @@
-// @ts-check
+/** Types of code-host-rows-pullwork. */
 
 import type { RowsRun } from "./code-host-rows.ts";
 

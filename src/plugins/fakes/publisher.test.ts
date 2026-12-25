@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runPublisherConformance } from "../conformance/publisher.ts";
 import { ContractError } from "../conformance/suite.ts";
-import type { Publisher } from "../contracts/publisher.ts";
+import type { Publisher } from "../contracts/publisher.types.ts";
 import { PUBLISHED_FILE } from "../contracts/publisher.ts";
 import { PUBLISHED_FILE as CORE_PUBLISHED_FILE } from "../../ticket-mode/worker-files/worker-files.ts";
 import { createFakePublisher } from "./publisher.ts";

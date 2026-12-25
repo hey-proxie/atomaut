@@ -17,7 +17,7 @@ import { brokenChecks } from "../pulls/red-pr.ts";
 import { armedFromApi } from "../pulls/pr-armed-state.ts";
 import { readRequiredContexts } from "../work-gate/causes/pr-checks.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
-import type { OpenPullRow, PullQueueNode } from "../plugins/contracts/code-host-rows-queue.ts";
+import type { OpenPullRow, PullQueueNode } from "../plugins/contracts/code-host-rows-queue.types.ts";
 import { rows } from "../plugins/rows.ts";
 import { ask } from "../queue-table/read-or-null.ts";
 import { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";

@@ -1,6 +1,6 @@
 /** The `run` is handed in and nothing here spawns `gh`. */
 import type { Page, RowsHelpers, RowsRun as Run, SinceRead } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AsyncRowsRun as AsyncRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun as AsyncRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 import { type Pool, readUnlessRefused } from "./rows-by-label.ts";
 
 /** The error a window longer than its pages throws: core's class (`RowsHelpers.WindowCutShort`), so a caller's `instanceof` finds it. */

@@ -1,4 +1,4 @@
-import type { AsyncRowsRun } from "../contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../contracts/code-host-rows-facts.types.ts";
 import { substituteCodeHost } from "../active.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import type { FakeRowsWorld } from "./code-host-rows.ts";

@@ -1,4 +1,4 @@
-import type { ClosedCommit, ClosedWork } from "../../src/plugins/contracts/code-host.ts";
+import type { ClosedCommit, ClosedWork } from "../../src/plugins/contracts/code-host.types.ts";
 import type { AsyncGh, Gh } from "./gh.ts";
 
 /**

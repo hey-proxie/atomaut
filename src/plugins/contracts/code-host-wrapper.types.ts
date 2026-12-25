@@ -1,3 +1,5 @@
+/** Types of code-host-wrapper. */
+
 /**
  * The routing wrapper's contract for a code host: the file the plugin owns, the inputs it is rendered from, and the checks core runs before it writes it.
  */

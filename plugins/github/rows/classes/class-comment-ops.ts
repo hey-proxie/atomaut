@@ -1,6 +1,6 @@
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { CommentBodyRead, MarkedPost } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
+import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
+import type { CommentBodyRead, MarkedPost } from "../../../../src/plugins/contracts/code-host-rows-classes.types.ts";
 
 const POSTED_COMMENT_ID = /issuecomment-(\d+)/;
 const SHOWN_CHARS = 200;

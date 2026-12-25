@@ -1,6 +1,6 @@
 /** Each read takes the `run` its caller hands it, and THROWS when `gh` refuses or answers what is not JSON: a throw is "could not ask", never an answer of its own. */
 import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { OpenPullFiles, OpenPullReview, PullCommit, RowShapeFacts } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { OpenPullFiles, OpenPullReview, PullCommit, RowShapeFacts } from "../../../../src/plugins/contracts/code-host-rows-facts.types.ts";
 
 /**
  * The row's `blockedBy` edge, as GitHub answers it.

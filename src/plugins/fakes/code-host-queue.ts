@@ -1,6 +1,7 @@
 // @ts-check
-import type { CodeHostRows, GuardCheckRun } from "../contracts/code-host-rows.ts";
-import type { ApiBudgetReading, CheckRunBrief, OriginPull, RowsQueue } from "../contracts/code-host-rows-queue.ts";
+import type { GuardCheckRun } from "../contracts/code-host-rows.ts";
+import type { CodeHostRows } from "../contracts/code-host-rows.ts";
+import type { ApiBudgetReading, CheckRunBrief, OriginPull, RowsQueue } from "../contracts/code-host-rows-queue.types.ts";
 import { mergeOperations } from "./code-host-merge.ts";
 import type { FakeRowPull, FakeRowsWorld } from "./code-host-rows.ts";
 import { closedUnmerged } from "./pull-closed.ts";

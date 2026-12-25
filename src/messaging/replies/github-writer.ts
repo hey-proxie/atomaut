@@ -1,4 +1,4 @@
-import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.ts";
+import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import type { GhRunOptions } from "./index.types.ts";
 import { rows } from "../../plugins/row-mode.ts";
 

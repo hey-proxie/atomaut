@@ -2,7 +2,8 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { PUBLISHED_FILE, type Publisher } from "../contracts/publisher.ts";
+import { PUBLISHED_FILE } from "../contracts/publisher.ts";
+import type { Publisher } from "../contracts/publisher.types.ts";
 import { expect, hasFunctions, isString, runChecks } from "./suite.ts";
 import type { ConformanceResult, Run } from "./suite.types.ts";
 import type { RunInFolder } from "./publisher.types.ts";

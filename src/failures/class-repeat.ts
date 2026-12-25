@@ -15,7 +15,7 @@ import { matchFailureClass, recordLabelOutcome, type ClassMatch, type Incident }
 import { homeHostConfig, stateEntryPath, type HostConfig } from "../host/host-config.ts";
 import { processState } from "../routes/triage-provider.ts";
 import { HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
-import type { ClosedClassRowRead, ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.ts";
+import type { ClosedClassRowRead, ClosedRowTitled } from "../plugins/contracts/code-host-rows-classes.types.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { attempt } from "../lib/attempt.ts";

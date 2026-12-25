@@ -3,7 +3,8 @@
  * What the board does about a removal from the merge queue is decided by queueStep in pr-state-machine.ts, which reads nothing; this module makes the reads, reruns, arm bot asks and label calls that queueStep names.
  */
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
-import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

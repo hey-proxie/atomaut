@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import { describeObserve, parseObserve, watchedStackMerges, watchStep, watchWindows, windowEnd, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
 

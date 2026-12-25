@@ -1,4 +1,5 @@
-// @ts-check
+/** Types of code-host-rows-closing. */
+
 import type { RowComment } from "../../claims/claim-record.ts";
 import type { RowsRun } from "./code-host-rows.ts";
 

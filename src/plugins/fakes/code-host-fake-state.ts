@@ -1,8 +1,9 @@
 /**
  * The fake code host's state: what the fake holds of pull requests, checks, claims, queues and repositories, and the types of what a test sets on it.
  */
-import type { ChangeRef, CiRun, ClosedCommit, CodeHostEvent, CodeHostEventKind, HostRepository, MergedFindings, PullFeedback, PullQueue, QueueFailure, Reply, RepositoryOwner, ReviewClaimEntry, ReviewState, RunArtifact, StackMergeFacts, StackMergeRequest, UpdateBranchResult } from "../contracts/code-host.ts";
-import type { PullRecord } from "../contracts/code-host-pull-record.ts";
+import type { ChangeRef, CiRun, CodeHostEvent, CodeHostEventKind, PullFeedback, PullQueue, RunArtifact } from "../contracts/code-host.ts";
+import type { ClosedCommit, HostRepository, MergedFindings, QueueFailure, Reply, RepositoryOwner, ReviewClaimEntry, ReviewState, StackMergeFacts, StackMergeRequest, UpdateBranchResult } from "../contracts/code-host.types.ts";
+import type { PullRecord } from "../contracts/code-host-pull-record.types.ts";
 
 /** A pull request as the fake holds it. */
 export type FakePull = {

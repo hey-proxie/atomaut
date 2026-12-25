@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHostRows } from "../contracts/code-host-rows.ts";
-import type { CommentBodyRead, CommitLoginRead, RecentRunRead, RedCheckRead, RowsClasses } from "../contracts/code-host-rows-classes.ts";
+import type { CommentBodyRead, CommitLoginRead, RecentRunRead, RedCheckRead, RowsClasses } from "../contracts/code-host-rows-classes.types.ts";
 import type { FakeRow, FakeRowsWorld } from "./code-host-rows.ts";
 
 /** The red check of a pull request: the head it was read at, and what its check says. A `null` read is a head with nothing red, or a red check that is not a workflow job. */
