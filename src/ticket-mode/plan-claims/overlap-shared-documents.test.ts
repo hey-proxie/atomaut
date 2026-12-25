@@ -25,7 +25,8 @@ const CI_LIMITS_PLAN = inRepository(".github/workflows/ci.yml", "src/install/doc
 /** A queue of `plans`' tickets (key to paths), each plan read, with room for all of them. */
 const queued = (plans: Record<string, string[]>) => {
   const keys = Object.keys(plans);
-  return recordPaths(resumeQueue(enqueue(emptyQueue(keys.length), keys.map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })), new Map(Object.entries(plans)));
+  const queue = enqueue(emptyQueue(keys.length), keys.map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 });
+  return recordPaths(resumeQueue(queue), new Map(Object.entries(plans)));
 };
 
 /** HEY-290 finished with its pull request open. */
@@ -60,8 +61,8 @@ test("HEY-297: a plan of only docs and tests claims nothing, and not its reposit
   assert.deepEqual(holderClaimOf(run({ phase: "running", paths: PAGES })), NOTHING);
   const withChangeset = run({ paths: [...PAGES, ...inRepository(".changeset/a.md")] });
   assert.deepEqual(claimOf(withChangeset), NOTHING, "a changeset beside them changes nothing");
-  const committedDoc = run({ phase: "running", paths: PAGES, committedFiles: inRepository("docs/guide/services.md") });
-  assert.deepEqual(holderClaimOf(committedDoc), NOTHING);
+  const committedDocument = run({ phase: "running", paths: PAGES, committedFiles: inRepository("docs/guide/services.md") });
+  assert.deepEqual(holderClaimOf(committedDocument), NOTHING);
   assert.deepEqual(heldClaims([run({ phase: "running", paths: PAGES })], []), [], "and a planner is shown no path of it");
 });
 

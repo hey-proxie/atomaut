@@ -11,7 +11,8 @@ import { joinRunning } from "../pool-settle/pool-reads.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import type { AnswersFile } from "../session-asks/session-answers.types.ts";
-import { askAtHead, withAsks, type AskHold } from "./ask.ts";
+import { askAtHead, withAsks } from "./ask.ts";
+import type { AskHold } from "./ask.types.ts";
 import { holdChanges } from "./decide.ts";
 import type { HoldChanges, Holds } from "./decide.types.ts";
 import { readPersonHold } from "./person-read.ts";
@@ -46,7 +47,7 @@ export async function reconcileAskHold(context: PoolContext, url: string, head: 
   if (context.codeHost.holdFromQueue === undefined) return;
   const held = recordedHolds(context.settings.stateDir);
   const answers = readAnswers(context.settings.stateDir);
-  if (held?.[url]?.ask === undefined || answers === null) return;
+  if (answers === null || held?.[url]?.ask === undefined) return;
   const ask = withAsks(held, context.store.get(), answers)[url]?.ask;
   if (ask === undefined || recordHead(context, url, { ask, head }) === null) await sweepAfterRunning(context);
 }
@@ -122,8 +123,11 @@ async function apply(context: PoolContext, changes: HoldChanges, answers: Answer
 }
 
 /** `holds` with the records of `urls` as `asked` has them. */
-const asksRecorded = (holds: Holds, asked: Holds, urls: readonly string[]): Holds =>
-  urls.reduce((all, url) => (asked[url] === undefined ? all : { ...all, [url]: asked[url] }), holds);
+const asksRecorded = (holds: Holds, asked: Holds, urls: readonly string[]): Holds => {
+  let next = holds;
+  for (const url of urls) if (asked[url] !== undefined) next = { ...next, [url]: asked[url] };
+  return next;
+};
 
 /** `holds` without the holds of `forget`, and without the person's hold of each of `claim`, which stays a round's. PURE. */
 function withoutHolds(holds: Holds, forget: readonly string[], claim: readonly string[]): Holds {

@@ -18,42 +18,34 @@ import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-p
 import { holdNoteOf } from "./person.ts";
 import type { ReviewStamp } from "./review.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "./store.ts";
-
-/** A test's run of one pull request: the board it drives over the code host's fakes. */
-type Run = Awaited<ReturnType<typeof followBoard>>;
-
-/** A review of a pull request, as a test posts it on the code host's fake. */
-type Review = Run["pull"]["reviews"][number];
-
-/** What a test's pushed pull request is given: reviews besides the approval, and the merge record it is in. */
-type PushedOptions = Readonly<{ reviews?: Review[]; record?: NonNullable<Run["pull"]["record"]> }>;
+import type { BoardRun, PullReview, PushedOptions } from "./review.test.types.ts";
 
 const DAY = 24 * 60 * 60_000;
 const TAKEN_OUT = `Taken out of the merge queue: ${REVIEWER_LOGIN} asked for changes at h2. It goes back in once a review approves`;
 const KEPT_OUT = "Kept out of the merge queue while h2 is reviewed again";
 
-const review = (state: string, commit: string, { at, author = REVIEWER_LOGIN }: ReviewStamp): Review => ({ author, state, commit, at, body: "The description is wrong. More." });
-const approval = (commit: string, at = 100): Review => review("APPROVED", commit, { at });
-const block = (commit: string, author?: string): Review => review("CHANGES_REQUESTED", commit, { at: 200, author });
+const review = (state: string, commit: string, { at, author = REVIEWER_LOGIN }: ReviewStamp): PullReview => ({ author, state, commit, at, body: "The description is wrong. More." });
+const approval = (commit: string, at = 100): PullReview => review("APPROVED", commit, { at });
+const block = (commit: string, author?: string): PullReview => review("CHANGES_REQUESTED", commit, { at: 200, author });
 
 const MERGE = { mergeable: "mergeable", mergeState: null, reviewDecision: null, armed: false, queued: false } as const;
-const QUEUED = { merge: { ...MERGE, armed: true, queued: true } } as unknown as NonNullable<Run["pull"]["record"]>;
-const ARMED = { merge: { ...MERGE, armed: true } } as unknown as NonNullable<Run["pull"]["record"]>;
-const IDLE = { merge: MERGE } as unknown as NonNullable<Run["pull"]["record"]>;
+const QUEUED = { merge: { ...MERGE, armed: true, queued: true } } as unknown as NonNullable<BoardRun["pull"]["record"]>;
+const ARMED = { merge: { ...MERGE, armed: true } } as unknown as NonNullable<BoardRun["pull"]["record"]>;
+const IDLE = { merge: MERGE } as unknown as NonNullable<BoardRun["pull"]["record"]>;
 
 /** Pull request 12, which no run opened, approved at `h1` and now at `h2`, on the way to merge as `record` says, with `reviews` besides the approval. */
-const pushed = ({ reviews = [], record = QUEUED }: PushedOptions = {}): Promise<Run> => followBoard({ head: "h2", reviews: [approval("h1"), ...reviews], record });
+const pushed = ({ reviews = [], record = QUEUED }: PushedOptions = {}): Promise<BoardRun> => followBoard({ head: "h2", reviews: [approval("h1"), ...reviews], record });
 
 /** A board whose pull request 12 is green at `h2` with nothing posted there, so a reviewer starts for it; `over` replaces parts of it. */
-const rereviewed = (over: Partial<Run["pull"]> = {}): Promise<Run> => followBoard({ head: "h2", settled: true, reviews: [approval("h1")], record: ARMED, ...over });
+const rereviewed = (over: Partial<BoardRun["pull"]> = {}): Promise<BoardRun> => followBoard({ head: "h2", settled: true, reviews: [approval("h1")], record: ARMED, ...over });
 
 /** The hold calls made for the pull request of `run` since the last read. */
-const holds = (run: Run): boolean[] => run.host.queues.holds.splice(0).filter(({ url }) => url === run.url).map(({ on }) => on);
-const sweep = async (run: Run): Promise<boolean[]> => { await run.sweep(); return holds(run); };
-const items = (run: Run) => loadSignals(run.stateDir).filter(({ kind }) => kind === "review-hold-failed");
+const holds = (run: BoardRun): boolean[] => run.host.queues.holds.splice(0).filter(({ url }) => url === run.url).map(({ on }) => on);
+const sweep = async (run: BoardRun): Promise<boolean[]> => { await run.sweep(); return holds(run); };
+const items = (run: BoardRun) => loadSignals(run.stateDir).filter(({ kind }) => kind === "review-hold-failed");
 
 /** `run` after its verdict door refused a second verdict at `h2` over the block at `commit`, restarted so the board reads that. */
-function refusedOver(run: Run, commit: string): Run {
+function refusedOver(run: BoardRun, commit: string): BoardRun {
   const memory = run.memory();
   memory.looks.set(`${run.url}@h2`, { at: 1, body: "", refusedOver: commit });
   writeReviewerMemory(run.file, memory);
@@ -132,14 +124,14 @@ test("HEY-371: a merge before the board ever looked at the block is told when it
 });
 
 /** A pull request taken out for a block at `h2` is let back in once `answer` is posted. */
-async function assertLetBackInBy(answer: Review): Promise<void> {
+async function assertLetBackInBy(answer: PullReview): Promise<void> {
   const run = await takenOut(await pushed({ reviews: [block("h2")] }));
   run.pull.reviews = [approval("h1"), answer];
   assert.deepEqual([await sweep(run), readHolds(run.stateDir)[run.url]], [[false], undefined], answer.state);
 }
 
 /** `run` after the sweep that took it out. */
-async function takenOut(run: Run): Promise<Run> {
+async function takenOut(run: BoardRun): Promise<BoardRun> {
   assert.deepEqual(await sweep(run), [true]);
   return run;
 }
@@ -216,7 +208,7 @@ test("HEY-371: a followed pull request says the hold beside the review's first s
 });
 
 /** A followed, approved pull request the queue threw out, with `blocks` against its head, is asked to be queued `asks` times. */
-async function assertAsksAfterEjection(blocks: Review[], asks: number): Promise<void> {
+async function assertAsksAfterEjection(blocks: PullReview[], asks: number): Promise<void> {
   const failed = { at: 101, reason: "failed_checks", actor: "github-merge-queue", groupCommit: "g" };
   const run = await followBoard({ head: "h2", settled: true, reviews: [approval("h2"), ...blocks], record: QUEUED, queue: { queued: false, removals: [failed] } });
   await run.follow();
@@ -238,7 +230,7 @@ test("HEY-371: a board with no reviewer ends every review's hold", async () => {
 });
 
 /** The parts of the board of `run` a pass with no reviewer reads, in the reviewer state `reviewerState`. */
-const boardWithoutReviewer = (run: Run, reviewerState: string): PoolContext =>
+const boardWithoutReviewer = (run: BoardRun, reviewerState: string): PoolContext =>
   ({ codeHost: run.host, reviewer: undefined, reviewerState, settings: { stateDir: run.stateDir }, store: run.fixture.store, now: () => 1 } as unknown as PoolContext);
 
 test("HEY-371: a dismissal of the block at an earlier head lets it in, and one of another account's review does not", async () => {
@@ -299,13 +291,13 @@ async function ownPullSentBack() {
   return { run, own, entry, card };
 }
 
-async function endRoundSoItsTicketFilesGo(run: Run): Promise<void> {
+async function endRoundSoItsTicketFilesGo(run: BoardRun): Promise<void> {
   finishRound(run);
   await run.pool.watchFeedback();
 }
 
 /** Finishes the round that is queued for the first run of `run` again, as a worker that pushed nothing would. */
-function finishRound(run: Run): void {
+function finishRound(run: BoardRun): void {
   const queue = run.fixture.store.get();
   run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished" }] });
 }

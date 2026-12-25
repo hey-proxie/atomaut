@@ -147,8 +147,8 @@ test("HEY-155: the reviewer's changes-requested verdict on the waited pull reque
   run.pull.feedback = { verdictAtHead: "changes-requested" };
   await run.passes(2);
   assert.equal(run.prompts().length, 1, "told once, at the next read");
-  const repo = REPO.replace("/", String.raw`\/`);
-  assert.match(run.prompts()[0], new RegExp(String.raw`^A pull request you wait on or opened needs you: ${repo} #1 has a review asking for changes on its current head\. `));
+  const repository = REPO.replace("/", String.raw`\/`);
+  assert.match(run.prompts()[0], new RegExp(String.raw`^A pull request you wait on or opened needs you: ${repository} #1 has a review asking for changes on its current head\. `));
   assert.equal(fakePullUrl(REPO, 1), run.url);
 });
 

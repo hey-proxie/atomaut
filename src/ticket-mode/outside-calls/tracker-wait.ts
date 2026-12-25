@@ -10,19 +10,14 @@
  * the whole time since it last ran is charged: the hold may have begun at any moment of it, so a hold is never read as shorter than it was.
  */
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { CallEnd, TimedWork, TimerRun, TimerStop, Timing, WaitSeams } from "./tracker-wait.types.ts";
 
 /** How often the loop is looked at while a call is out, in ms. */
 const SAMPLE_MS = 20;
 /** A look at the loop later than this, in ms, saw a hold: a free loop's delays stay under it. So a hold shorter than this is never seen, and one under SAMPLE_MS more than it may not be. */
 const HOLD_LATE_MS = 20;
 
-/** How long a piece of work took, how much of it was the board's own time, and the wait on the tracker that is the rest, in ms. */
-export type Timing = Readonly<{ ms: number; ownMs: number; waitedMs: number }>;
-
-/** The clock and the timer, which a test drives. `every` calls `run` every `ms` and answers how to stop it. */
-export type WaitSeams = Readonly<{ now?: () => number; every?: (run: () => void, ms: number) => () => void }>;
-
-const unrefInterval = (run: () => void, ms: number): (() => void) => {
+const unrefInterval = (run: TimerRun, ms: number): TimerStop => {
   const timer = setInterval(run, ms);
   timer.unref();
   return () => clearInterval(timer);
@@ -35,7 +30,7 @@ class Waits {
   #from = 0;
   #last = 0;
   #heldMs = 0;
-  #stop: (() => void) | null = null;
+  #stop: TimerStop | null = null;
   #waitedMs = 0;
   #over = false;
 
@@ -44,7 +39,7 @@ class Waits {
   }
 
   /** Notes a call as out, and answers how to note it as ended. Work that is over notes nothing more: what it started and did not await is no wait of its own. */
-  call(): () => void {
+  call(): CallEnd {
     if (this.#over) return () => {};
     if (this.#stop === null) this.#openSpan();
     this.#out += 1;
@@ -67,6 +62,7 @@ class Waits {
     this.#from = this.#seams.now();
     this.#last = this.#from;
     this.#heldMs = 0;
+    // eslint-disable-next-line unicorn/no-array-method-this-argument -- `every` is the timer seam, which takes a period, not Array#every
     this.#stop = this.#seams.every(() => this.#sample(), SAMPLE_MS);
   }
 
@@ -98,17 +94,27 @@ let scope: AsyncLocalStorage<Waits> | undefined;
  * @param seams.now the clock, in ms
  * @param seams.every the timer that looks at the loop while a call is out
  */
-export async function timedApartFromTracker(work: () => Promise<unknown>, { now = () => performance.now(), every = unrefInterval }: WaitSeams = {}): Promise<Timing> {
+export async function timedApartFromTracker(work: TimedWork, { now = () => performance.now(), every = unrefInterval }: WaitSeams = {}): Promise<Timing> {
   const waits = new Waits({ now, every });
   const started = now();
-  await (scope ??= new AsyncLocalStorage()).run(waits, work).finally(() => waits.over());
+  await runIn(waits, work);
   const ms = now() - started;
   const { waitedMs } = waits;
   return { ms, ownMs: ms - waitedMs, waitedMs };
 }
 
+/** Runs `work` in the scope of `waits`, so the tracker calls it makes are noted there, and ends `waits` when it is over, a throw included. */
+async function runIn(waits: Waits, work: TimedWork): Promise<void> {
+  try {
+    // eslint-disable-next-line unicorn/no-top-level-assignment-in-function -- the scope is made on first use, so a page's bundle that loads this module does not build it
+    await (scope ??= new AsyncLocalStorage()).run(waits, work);
+  } finally {
+    waits.over();
+  }
+}
+
 /** Notes a call to the tracker as out, in the timed work of the code running, if any, and answers how to note it as ended. */
-export const trackerCall = (): (() => void) => scope?.getStore()?.call() ?? (() => {});
+export const trackerCall = (): CallEnd => scope?.getStore()?.call() ?? (() => {});
 
 /** Waits for `reading`, a call to the tracker that other work began and this one joins, as a wait on the tracker of its own. */
 export async function joinedReading<T>(reading: Promise<T>): Promise<T> {
