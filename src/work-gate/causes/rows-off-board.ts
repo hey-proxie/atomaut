@@ -40,7 +40,7 @@ export const ROW_OFF_BOARD_GRACE_MS = 5 * 60_000;
  * @param run the `gh` runner the adapter reads the tracker through
  * @param pools the array the first page's GraphQL budget is pushed onto
  */
-export function readRowsOffBoard(run: (args: string[]) => string = defaultRun, pools: import("../../org-health/claim-and-tick-readings.ts").PoolReading[] = []): BoardFacts[] | null {
+export function readRowsOffBoard(run: (args: string[]) => string = defaultRun, pools: import("../../org-health/claim-and-tick-readings.types.ts").PoolReading[] = []): BoardFacts[] | null {
   const reader: OpenItemsReader = githubTicketAdapter({ run, scope: repoNow() });
   const items = reader.readOpenItems({ onBudget: (budget) => pools.push(budget) });
   return items === null ? null : items.map(({ ref, title, openedAtMs, onBoard }) => ({ number: ref.id, title, createdMs: openedAtMs, onBoard }));

@@ -37,8 +37,8 @@ const TRACKER = "a11ign/a11ign";
 const LAB = "a11ign/lab";
 const REGION = ["lab:tests/a.test.ts"];
 
-type Pr = import("./org-health/board-truth-and-access-readings.ts").CirclePr;
-type Rows = import("./org-health/board-truth-and-access-readings.ts").CircleRow[];
+type Pr = import("./org-health/board-truth-and-access-readings.types.ts").CirclePr;
+type Rows = import("./org-health/board-truth-and-access-readings.types.ts").CircleRow[];
 const lab39 = (more: Partial<Pr> = {}): Pr => ({ number: 39, repo: LAB, labels: ["hold:ceo"], body: "Closes: none -- first slice\n\nWaiting-for: closed #4372\n", ...more });
 
 const circlesOf = (prs: Pr[], rows: Rows = [], shelved = shelvedBy(4372, prs)) =>

@@ -71,7 +71,7 @@ export function rulingOrdersNow({ prsRead, openRowsRead, now }: { prsRead: any[]
  * @param gh.onReleaseRuns hears the project's release runs
  * @param gh.onBoardTruthOffers hears the board offers the tick made
  */
-export function orgHealthTogether(args: Parameters<typeof orgHealthNow>[0], io: Parameters<typeof orgHealthNow>[1], gh: { repo: string; openRowsRead: any[] | null | undefined; claimedComments?: any[] | null; now: number; onReleaseRuns?: (runs: import("../org-health/sweep-readings.ts").ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; }) {
+export function orgHealthTogether(args: Parameters<typeof orgHealthNow>[0], io: Parameters<typeof orgHealthNow>[1], gh: { repo: string; openRowsRead: any[] | null | undefined; claimedComments?: any[] | null; now: number; onReleaseRuns?: (runs: import("../org-health/release-run-readings.types.ts").ReleaseRuns | null) => void; onBoardTruthOffers?: (count: number | null) => void; }) {
   const openRowsRead = gh.openRowsRead ?? null;
   const herdr = openRowsRead === null ? null : readAgents();
   const reads = readWithFirstWaveTogether((run) => readFirstWave(run, { gh, openRowsRead, herdr }));

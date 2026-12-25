@@ -1,6 +1,8 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import type { Reading } from "./index.types.ts";
+import type { NoMergeInput } from "./thresholds.types.ts";
 
 /** No PR merged for this long, with work that could merge, is the idle org the chairman found. See the table above. */
 export const NO_MERGE_HOURS = 3;
@@ -168,15 +170,6 @@ export const SIGNALS = Object.freeze({
 export const FIRST_READERS = (Object.freeze({ [SIGNALS.STATE_LABEL]: FIRST_READER, [SIGNALS.BOARD_TRUTH]: FIRST_READER, [SIGNALS.SHELVED_CIRCLE]: FIRST_READER, [SIGNALS.FLAG_WITHOUT_SWITCH]: FIRST_READER, [SIGNALS.QUEUE_ENTRY_NO_RUN]: FIRST_READER, [SIGNALS.QUEUE_HEAD_AGE]: FIRST_READER, [SIGNALS.REQUIRED_RED_ON_5XX]: FIRST_READER, [SIGNALS.MANUAL_RERUNS]: FIRST_READER }) as Readonly<Record<string, string>>);
 
 /**
- * `detail` is one line: for `unknown` it is WHY, for `tripped` the numbers. `firstTrippedAt` is epoch ms, or `null` when the signal's own source carries no time.
- */
-export type Reading = { signal: string, status: "tripped" | "clear" | "unknown", detail: string, firstTrippedAt?: number | null, discriminator?: string, prompt?: string,
-  /** agent-org#887: TRIPPED and raised as an incident only -- `orgHealthOrders` makes no order of it, so `ceo` is not woken by it (a first failed release, until a second follows) */
-  incidentOnly?: true };
-
-export type ToolAgreement = import("../lib/tool-version-agreement.ts").Agreement;
-
-/**
  * @param ms epoch milliseconds
  * @returns the UTC hour a time falls in, `2026-10-01T07`: the discriminator's resolution
  */
@@ -211,7 +204,7 @@ export const clear = (signal: string): Reading => ({ signal, status: "clear", de
  * @param inputs.lastMergedIn the repository that merge was in, or `null` when the caller does not know it
  * @param inputs.work what could merge now: green unheld PRs and claimable Ready rows, or `null` when not read
  */
-export function noMergeReading({ now, lastMergedAt, lastMergedIn = null, work }: { now: number; lastMergedAt: number | null; lastMergedIn?: string | null; work: { greenPrs: number; claimableRows: number; } | null; }): Reading {
+export function noMergeReading({ now, lastMergedAt, lastMergedIn = null, work }: NoMergeInput): Reading {
   if (lastMergedAt === null) return unknown(SIGNALS.NO_MERGE, "the last merge could not be read, so the gap is not known");
   const tripAt = lastMergedAt + NO_MERGE_HOURS * MS_PER_HOUR;
   if (now < tripAt) return clear(SIGNALS.NO_MERGE);
@@ -224,10 +217,3 @@ export function noMergeReading({ now, lastMergedAt, lastMergedIn = null, work }:
   };
 }
 
-/**
- * One open PR whose required check has settled red. `owner` is `null` when NOBODY could be named (`ownerOfPr`'s last rung). `redSince` is when the head's first failing check finished, `null` when no check carried a time. `ownerCommentAts` are the times of comments from the account that opened the PR, all of them: the leaf asks which fall after the red began.
- */
-export type RedPr = { number: number | string, owner: string | null, redSince: number | null, ownerCommentAts: number[] };
-
-/** agent-org#1538 (a11ign#5528): one open PR whose red is review-gated. `redSince` is as `RedPr`'s; `reviewerOrdered` is whether a reviewer was ordered at its head. */
-export type ReviewGatedPr = { number: number | string, redSince: number | null, reviewerOrdered: boolean };
