@@ -11,6 +11,13 @@ import { WORK_HOST } from "./host-shapes.test.support.ts";
 const NOW = new Date("2026-12-25T10:00:00.000Z");
 const HELD = "/t/versions/v0.200.0";
 
+/** A run over a host file of `content`, with `move` replacing what the run is given: whether it wrote nothing, and what it warned. */
+async function ran(content: unknown, move: Partial<HostFormatMove> = {}): Promise<{ left: boolean; warned: string[] }> {
+  const host = hostOf(content, move);
+  const lines = await host.run();
+  return { left: lines.length === 0 && untouched(host), warned: host.warned };
+}
+
 /** A host file of `content` in a folder of its own, and a run of the migrations on it, with `move` replacing what the run is given. */
 function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
   const folder = tmpDir("host-format-");
@@ -23,15 +30,8 @@ function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
   return { folder, path, text, warned, run, read, files: () => readdirSync(folder).sort() };
 }
 
-/** Whether the file is as it was written, with no copy beside it. */
+/** Whether the file of `host` is as it was written, with no copy beside it. */
 const untouched = (host: ReturnType<typeof hostOf>): boolean => host.read() === host.text && host.files().join(",") === "host.json";
-
-/** A run over a host file of `content`, with `move` replacing what the run is given: whether it wrote nothing, and what it warned. */
-async function ran(content: unknown, move: Partial<HostFormatMove> = {}): Promise<{ left: boolean; warned: string[] }> {
-  const host = hostOf(content, move);
-  const lines = await host.run();
-  return { left: lines.length === 0 && untouched(host), warned: host.warned };
-}
 
 test("a file with no number and old keys gets both changes and a kept copy, and a second run writes nothing", async () => {
   const host = hostOf(WORK_HOST);
@@ -125,4 +125,10 @@ test("moves a root `gh` of a file with no `tickets` block", async () => {
   const host = hostOf({ clones: { app: "/r/app" }, gh });
   assert.equal((await host.run()).length, 1);
   assert.deepEqual(JSON.parse(host.read()).tickets.providers.codeHost, { provider: "github", gh });
+});
+
+test("a file with nothing to move gets the number even in a shape `doctor --fix` refuses", async () => {
+  const host = hostOf({ projects: [{ id: "app", checkout: "/p/app" }], clones: { app: "/r/app" } });
+  assert.equal((await host.run()).length, 1);
+  assert.equal(JSON.parse(host.read()).formatVersion, FORMAT_VERSION);
 });

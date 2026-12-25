@@ -79,14 +79,13 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
     launcherCheck(launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     ...(await hostFileRows(host, deps)),
-    ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)),
     ...aliasChecks(settings, deps),
     ...standingFolderChecks(deps),
   ];
 }
 
 async function hostFileRows(host: Check, deps: DoctorDeps): Promise<Check[]> {
-  return [host, ...hostFormatChecks(deps), ...(await unknownSettingChecks(deps))];
+  return [host, ...(await unknownSettingChecks(deps)), ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)), ...hostFormatChecks(deps)];
 }
 
 async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): Promise<Check[]> {

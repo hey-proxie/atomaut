@@ -70,8 +70,9 @@ test("HEY-179: a unit migration that fails is said and the older code writes not
  * @param machine where the person's home and host file are, for a case that writes one
  * @param machine.home the person's home
  * @param machine.hostPath the host file
+ * @param machine.env the update's environment
  */
-function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = join(home, ".agent-org", "host.json") } = {}) {
+function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = join(home, ".agent-org", "host.json"), env = {} } = {}) {
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
   const calls: string[] = [];
   const loaded = new Set<string>(["io.github.atomaut.instance"]);
@@ -92,7 +93,7 @@ function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = 
   const out: string[] = [];
   const err: string[] = [];
   const code = () => main(["--from", OLD_ROOT], { log: (line: string) => out.push(line), error: (line: string) => err.push(line) }, {
-    tool: TOOL, home, env: {}, services, hostPath, binDir: join(home, ".local", "bin"),
+    tool: TOOL, home, env, services, hostPath, binDir: join(home, ".local", "bin"),
   });
   return { unit, files, calls, out, err, code };
 }
@@ -130,8 +131,8 @@ test("HEY-364: a warning of the unit migration reaches warn as the line alone, s
 test("HEY-399: the program runs the host file's migrations after the units, at the path the home move left", async () => {
   const home = tmpDir("update-format-");
   const hostPath = join(home, "host.json");
-  writeFileSync(hostPath, JSON.stringify({ clones: { app: "/r/app" } }));
-  const box = stale("linux", { home, hostPath });
+  writeFileSync(hostPath, JSON.stringify({ clones: { app: "/r/app" }, stateDir: join(home, "state") }));
+  const box = stale("linux", { home, hostPath, env: { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath } });
   assert.equal(await box.code(), 0);
   assert.equal(JSON.parse(readFileSync(hostPath, "utf8")).formatVersion, 2);
   assert.match(box.out.at(-1) ?? "", /moved .*host\.json to format 2/);

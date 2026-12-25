@@ -8,7 +8,7 @@ import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { versionNameOf } from "../../lib/version-folder-name.ts";
 import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
-import { planHostFix } from "./migrate-host.ts";
+import { migrateHost, planHostFix } from "./migrate-host.ts";
 
 /** A key a migration takes out of the file, and the key that replaces it. */
 export type Rename = Readonly<{ from: string; to: string }>;
@@ -29,6 +29,7 @@ export type HostMigration = Readonly<{
 
 /** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
+  if (migrateHost(JSON.parse(text)).moves.length === 0) return { kind: "unchanged" };
   const fix = await planHostFix(text);
   if (fix.kind === "nothing") return { kind: "unchanged" };
   return fix.kind === "refused" ? fix : { kind: "changed", text: fix.text };
