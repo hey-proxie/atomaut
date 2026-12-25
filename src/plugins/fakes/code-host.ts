@@ -60,7 +60,7 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const world = fakeWorldOf(login);
   return Object.assign(hostOf(world), {
     ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
-    ...ownerSeedsOf(world), ...repoSeedOf(world), ...pushSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
+    ...ownerSeedsOf(world), ...repositorySeedOf(world), ...pushSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
   });
 }
 
@@ -141,7 +141,7 @@ function ciWorldOf() {
 }
 
 function hostOf(world: FakeWorld): CodeHost {
-  return { ...listenerHostOf(world.listeners), ...pullHostOf(world), ...writeHostOf(world), ...ciHostOf(world), ...repoHostOf(world) };
+  return { ...listenerHostOf(world.listeners), ...pullHostOf(world), ...writeHostOf(world), ...ciHostOf(world), ...repositoryHostOf(world) };
 }
 
 function listenerHostOf(listeners: Map<string, PullListener>): Pick<CodeHost, "listenToPull"> {
@@ -179,10 +179,10 @@ function ciHostOf(world: FakeWorld) {
   };
 }
 
-function repoHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs"> {
+function repositoryHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrapper" | "verdictDoor" | "rows" | "repositories" | "repoViewArgs" | "repoCloneArgs"> {
   return {
     sweepRetargets: sweepOf(world.pulls, world.retargets), wrapper: wrapperOf(world.wrapperState), verdictDoor: FAKE_DOOR, rows: createFakeRows(world.rowsWorld),
-    repositories: repositoriesOf(world.repositoriesWorld, world.calls), repoViewArgs: (repo) => ["fake-repo-view", repo], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
+    repositories: repositoriesOf(world.repositoriesWorld, world.calls), repoViewArgs: (repository) => ["fake-repo-view", repository], repoCloneArgs: (remote, path) => ["fake-repo-clone", remote, path],
   };
 }
 
@@ -216,7 +216,7 @@ function ownerSeedsOf(world: FakeWorld) {
   };
 }
 
-function repoSeedOf(world: FakeWorld) {
+function repositorySeedOf(world: FakeWorld) {
   return {
     seedRepository(repository: string) {
       world.repositories.add(repository);
@@ -313,7 +313,7 @@ function wrapperOf(state: FakeWrapperState): CodeHostWrapper {
     file: (inputs) => ({ target: join(inputs.place.binDir, "gh"), mode: 0o755, expected: fakeWrapperText(inputs) }),
     appRoles: appRolesOf,
     refusal: () => state.refusal,
-    divergence: (inputs, { target, installed }) => installed === null ? `there is no gh wrapper at ${target}` : installed === fakeWrapperText(inputs) ? null : `${target} is not the fake's wrapper`,
+    divergence: (inputs, { target, installed }) => installed === null ? `there is no gh wrapper at ${target}` : (installed === fakeWrapperText(inputs) ? null : `${target} is not the fake's wrapper`),
     identityStale: (inputs, installed) => installed !== fakeWrapperText(inputs),
     mintFailure: (inputs, role) => (appRolesOf(inputs).includes(role) ? state.mintFailures[role] ?? null : null),
   };

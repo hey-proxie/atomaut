@@ -33,7 +33,7 @@ test("a listing by state is the newest first and cut at the limit, and a test ca
   host.rowsWorld.rows.set(2, fakeRow(host.rowsWorld, 2, { state: "CLOSED", closedAt: "2026-10-01T00:00:00Z" }));
   host.rowsWorld.rows.set(3, fakeRow(host.rowsWorld, 3, { labels: ["backlog"], blockedBy: [2] }));
   host.rowsWorld.foreignRows.set("x/other#9", fakeRow(host.rowsWorld, 9, { labels: ["ready"] }));
-  const list = (repo: string, state: "open" | "closed", { limit = 10, fields = "number,labels,blockedBy" }: { limit?: number; fields?: string } = {}) => host.rows!.rowsListedIn({ repo, state, limit, fields, run: refused });
+  const list = (repository: string, state: "open" | "closed", { limit = 10, fields = "number,labels,blockedBy" }: { limit?: number; fields?: string } = {}) => host.rows!.rowsListedIn({ repo: repository, state, limit, fields, run: refused });
   assert.deepEqual(list("x/y", "open").map((r) => r.number), [3, 1]);
   assert.deepEqual(list("x/y", "open", { limit: 1 }).map((r) => r.number), [3]);
   assert.deepEqual(list("x/y", "closed").map((r) => r.number), [2]);
@@ -57,7 +57,7 @@ test("merged pull requests are the newest first with the fields asked, the world
   host.rowsWorld.pulls.set(2, pull(2));
   host.rowsWorld.pulls.set(3, pull(3, { merged: false, mergedAt: null }));
   host.rowsWorld.reports.board.pullsByRepo.set("x/code", [pull(7)]);
-  const merged = (repo: string, fields = "number,body,mergedAt") => host.rows!.pullsListedIn({ repo, state: "merged", limit: 10, fields, run: refused });
+  const merged = (repository: string, fields = "number,body,mergedAt") => host.rows!.pullsListedIn({ repo: repository, state: "merged", limit: 10, fields, run: refused });
   assert.deepEqual(merged("x/y"), [{ number: 2, body: "Closes #2", mergedAt: "2026-10-02T00:00:00Z" }, { number: 1, body: "Closes #1", mergedAt: "2026-10-01T00:00:00Z" }]);
   assert.deepEqual(merged("x/code").map((p) => p.number), [7]);
   assert.deepEqual(merged("x/unheld"), [], "a repository with no pull requests lists none");
@@ -136,7 +136,7 @@ test("the comments: the edition's count is by title since a time, the heading's 
   assert.equal(count("# Board report — 2026-10-16", "2026-09-01T00:00:00Z"), 2);
   assert.equal(count("# Board report — 2026-10-17", "2026-09-01T00:00:00Z"), 0);
   assert.equal(host.rows!.headedCommentIdsText({ repo: "x/y", row: "20", since: "2026-09-01T00:00:00Z", heading: "# Board report", run: refused }), "1\n2\n3\n");
-  assert.deepEqual(host.rows!.commentBodiesOfIssue({ repo: "x/y", number: 20, run: refused }).map((b) => b.split("\n")[0]), ["# Board report — 2026-10-15", "# Board report — 2026-10-16", "# Board report — 2026-10-16"]);
+  assert.deepEqual(host.rows!.commentBodiesOfIssue({ repo: "x/y", number: 20, run: refused }).map((b) => b.split("\n", 1)[0]), ["# Board report — 2026-10-15", "# Board report — 2026-10-16", "# Board report — 2026-10-16"]);
   const org = host.rows!.orgCommentsSinceOf({ repo: "x/y", since: "2026-10-14T00:00:00Z", loginPrefix: "a11ign-", run: refused });
   assert.deepEqual(org.map((c) => [c.number, c.author.login, c.url]), [[20, "a11ign-ai-workers", "https://github.com/x/y/issues/20#issuecomment-1"], [20, "a11ign-ai-workers", "https://github.com/x/y/issues/20#issuecomment-2"]]);
   assert.equal(host.rows!.commentAuthorOf({ repo: "x/y", id: "3", run: refused }), "someone");

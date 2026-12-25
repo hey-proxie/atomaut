@@ -9,7 +9,7 @@ import type { ApiBudget, BlockerWriter, OpenItemsReader, PortEvent, TicketPort }
 /**
  * One `gh` command line in, its text out, throwing as the command fails. It is the caller's own executor, which carries the policy the caller keeps (a timeout, the tick's memo, a repository aim, the call census).
  */
-export type RowsRun = (args: string[]) => string;
+export type RowsRun = (arguments_: string[]) => string;
 
 /** The project's board, as the tracker block of its declaration names it. */
 export type RowsTracker = Readonly<{ repo: string; board: Readonly<{ number: number; owner: string }> }>;
@@ -26,7 +26,7 @@ export type RowsReadHelpers = Readonly<{
   claimLabel: string;
   pool: Readonly<{
     fromResponse(raw: string | null): PoolReading | null;
-    rawResponse(args: readonly string[], run: RowsRun): string | null;
+    rawResponse(arguments_: readonly string[], run: RowsRun): string | null;
     fromRateLimitField(data: any): ApiBudget | null;
   }>;
   /** The error `readRowsSince` throws when a window is longer than the pages it may read: core's callers test for it with `instanceof`. */
@@ -102,7 +102,7 @@ export type OpenPullRead = { number: number; body: string; };
 export type QueueEntry = { state: string; enqueuedAt: string; position: number; headSha: string | null; pull: number | null; pullId: string | null };
 
 /** Runs the tracker's CLI with these arguments and returns its stdout. The caller supplies the spawn. */
-export type ReadGh = (args: string[]) => string;
+export type ReadGh = (arguments_: string[]) => string;
 
 /** The facts the merge guard needs about a PR that closes a Tests-first row, every list of repository-relative paths. */
 export type TestsFirstFacts = {
@@ -213,7 +213,7 @@ export type QueuePull = {
 export type ArmMergeSeams = { sleep?: (ms: number) => unknown; attempts?: number; intervalMs?: number; error?: (line: string) => void };
 
 /** The gate's executor: one `gh` command line in, stdout out, throwing as the command fails, and aimed at `repo` (`GH_REPO`) when it names one. */
-export type AimedRun = (args: string[], repo?: string) => string;
+export type AimedRun = (arguments_: string[], repository?: string) => string;
 
 /** What the gate's `gh` is made with: the bound on a call, and whether its stderr is CAPTURED on the error (a read whose refusal is an answer the caller handles) and not let through to the process's own. */
 export type GateRunOptions = { timeoutMs: number; capture: boolean };

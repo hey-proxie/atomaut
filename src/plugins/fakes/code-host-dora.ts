@@ -32,26 +32,26 @@ const seeded = <T>(held: T | undefined, what: string): T => {
 
 type Operations = Pick<CodeHostRows, "commitAndParentsTextOf" | "releasesOf" | "hasIssuesEnabled" | "compareRangeOf" | "pullMergeOf">;
 
-const throwIfUnreadable = (dora: FakeDora, repo: string): void => {
-  const refusal = dora.unreadable.get(repo);
+const throwIfUnreadable = (dora: FakeDora, repository: string): void => {
+  const refusal = dora.unreadable.get(repository);
   if (refusal !== undefined) throw refusal;
 };
 
-const commitTextOf = (dora: FakeDora, repo: string, ref: string): string => {
-  throwIfUnreadable(dora, repo);
-  const commit = seeded(dora.commits.get(`${repo}@${ref}`), `commit ${repo}@${ref}`);
+const commitTextOf = (dora: FakeDora, repository: string, ref: string): string => {
+  throwIfUnreadable(dora, repository);
+  const commit = seeded(dora.commits.get(`${repository}@${ref}`), `commit ${repository}@${ref}`);
   return `${commit.sha} ${commit.parents.join(",")}\n`;
 };
 
-const releasesIn = (dora: FakeDora, repo: string) => (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.releases.get(repo), `releases of ${repo}`)));
+const releasesIn = (dora: FakeDora, repository: string) => (throwIfUnreadable(dora, repository), structuredClone(seeded(dora.releases.get(repository), `releases of ${repository}`)));
 
-const issuesEnabledIn = (dora: FakeDora, repo: string): boolean => (throwIfUnreadable(dora, repo), dora.issuesEnabled.get(repo) ?? true);
+const issuesEnabledIn = (dora: FakeDora, repository: string): boolean => (throwIfUnreadable(dora, repository), dora.issuesEnabled.get(repository) ?? true);
 
-const rangeIn = (dora: FakeDora, repo: string, span: string) =>
-  (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.ranges.get(`${repo}@${span}`), `comparison ${repo}@${span}`)));
+const rangeIn = (dora: FakeDora, repository: string, span: string) =>
+  (throwIfUnreadable(dora, repository), structuredClone(seeded(dora.ranges.get(`${repository}@${span}`), `comparison ${repository}@${span}`)));
 
-const mergeIn = (dora: FakeDora, repo: string, number: number) =>
-  (throwIfUnreadable(dora, repo), structuredClone(seeded(dora.merges.get(`${repo}#${number}`), `merge of ${repo}#${number}`)));
+const mergeIn = (dora: FakeDora, repository: string, number: number) =>
+  (throwIfUnreadable(dora, repository), structuredClone(seeded(dora.merges.get(`${repository}#${number}`), `merge of ${repository}#${number}`)));
 
 export function doraOperations(world: FakeRowsWorld): Operations {
   const dora = world.reports.dora;

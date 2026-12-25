@@ -22,13 +22,13 @@ export const emptyAudit = (): FakeAudit => ({ reportedOpen: new Map(), reopenedA
 
 type Operations = Pick<CodeHostRows, keyof RowsAudit>;
 
-const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repository);
 
-const foreignRowsOf = (world: FakeRowsWorld, repo: string): FakeRow[] => [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row);
+const foreignRowsOf = (world: FakeRowsWorld, repository: string): FakeRow[] => [...world.foreignRows].filter(([key]) => key.startsWith(`${repository}#`)).map(([, row]) => row);
 
-const rowNamed = (world: FakeRowsWorld, repo: string, number: number): FakeRow => {
-  const row = rowsOf(world, repo).find((candidate) => candidate.number === number);
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const rowNamed = (world: FakeRowsWorld, repository: string, number: number): FakeRow => {
+  const row = rowsOf(world, repository).find((candidate) => candidate.number === number);
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row;
 };
 
@@ -44,7 +44,7 @@ function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
   return foreign;
 }
 
-const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : closedUnmerged(pull) ? "CLOSED" : "OPEN");
+const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (closedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 /**
  * The pull requests that resolve as closing `number` of `repo`.
@@ -55,10 +55,10 @@ const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.m
 const closingPullsOf = (world: FakeRowsWorld, repo: string, number: number): FakeRowPull[] =>
   pullsOf(world, repo).filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo ?? repo) === repo));
 
-function pullsOf(world: FakeRowsWorld, repo: string): FakeRowPull[] {
-  if (isHome(world, repo)) return [...world.pulls.values()];
-  const held = world.reports.health.foreignPulls.get(repo);
-  if (held === undefined) throw new Error(`the fake holds no pull requests of ${repo}`);
+function pullsOf(world: FakeRowsWorld, repository: string): FakeRowPull[] {
+  if (isHome(world, repository)) return [...world.pulls.values()];
+  const held = world.reports.health.foreignPulls.get(repository);
+  if (held === undefined) throw new Error(`the fake holds no pull requests of ${repository}`);
   return held;
 }
 
@@ -133,8 +133,8 @@ function newestLabeledAtOf(world: FakeRowsWorld): Facts["newestLabeledAtOf"] {
   return ({ repo, number, label }) => {
     asked({ world, operation: "newestLabeledAtOf", repo, number });
     const events = world.gate.events.get(number) ?? [];
-    if (events instanceof Error) throw events;
-    return events.filter((event) => event.event === "labeled" && event.label === label).at(-1)?.at ?? null;
+    if (Error.isError(events)) throw events;
+    return events.findLast((event) => event.event === "labeled" && event.label === label)?.at ?? null;
   };
 }
 
@@ -166,7 +166,7 @@ function stockTimelineEventsOf(world: FakeRowsWorld): Facts["stockTimelineEvents
     asked({ world, operation: "stockTimelineEventsOf", repo, number });
     rowNamed(world, repo, number);
     const events = world.gate.events.get(number) ?? [];
-    if (events instanceof Error) throw events;
+    if (Error.isError(events)) throw events;
     return events.map((event) => ({ event: event.event, created_at: event.at, label: { name: event.label } }));
   };
 }
@@ -244,7 +244,7 @@ function latestReopenedAtOf(world: FakeRowsWorld): Listings["latestReopenedAtOf"
   const audit = world.tail.audit;
   return ({ repo, numbers }) => {
     asked({ world, operation: "latestReopenedAtOf", repo });
-    const missing = numbers.find((number) => !rowsOf(world, repo).some((row) => row.number === number));
+    const missing = numbers.find((number) => rowsOf(world, repo).every((row) => row.number !== number));
     if (missing !== undefined) return { unreadable: `issue #${missing} is missing from the reopen-history response -- refusing to guess. Got: null` };
     return { reopenedAt: new Map(numbers.map((number) => [number, audit.reopenedAt.get(`${repo}#${number}`) ?? null])) };
   };
@@ -254,7 +254,7 @@ function closingIssueReferencesOf(world: FakeRowsWorld): Listings["closingIssueR
   return ({ repo, numbers }) => {
     asked({ world, operation: "closingIssueReferencesOf", repo });
     const pulls = pullsOf(world, repo);
-    const missing = numbers.find((number) => !pulls.some((pull) => pull.number === number));
+    const missing = numbers.find((number) => pulls.every((pull) => pull.number !== number));
     if (missing !== undefined) return { unreadable: `PR #${missing} is missing from the closing-issue-references response -- refusing to guess. Got: null` };
     return { references: new Map(numbers.map((number) => [number, (pulls.find((pull) => pull.number === number)?.closes ?? []).map((closed) => closed.number)])) };
   };
@@ -287,7 +287,7 @@ function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): List
 function closingReferences(world: FakeRowsWorld, repo: string, numbers: number[]): { references: Map<number, ClosingReference[]> } | { unreadable: string } {
   const references = new Map<number, ClosingReference[]>();
   for (const number of numbers) {
-    if (!rowsOf(world, repo).some((row) => row.number === number)) return { unreadable: `issue #${number} is missing from the closing-references response -- refusing to guess. Got: null` };
+    if (rowsOf(world, repo).every((row) => row.number !== number)) return { unreadable: `issue #${number} is missing from the closing-references response -- refusing to guess. Got: null` };
     references.set(number, closingPullsOf(world, repo, number).map((pull) => ({ number: pull.number, state: stateOfPull(pull), mergedAt: pull.mergedAt })));
   }
   return { references };

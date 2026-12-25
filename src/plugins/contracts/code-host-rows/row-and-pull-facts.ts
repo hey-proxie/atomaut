@@ -8,7 +8,7 @@ import type { RowsRun } from "./record-shapes.ts";
 
 export interface RowsRowFacts {
   /** The arguments that create the label `label` in `repo`, or update it (`--force`): the claim runs them one at a time or hands them to its executor to wait together. */
-  ensureLabelArgs(label: string, repo: string): string[];
+  ensureLabelArgs(label: string, repository: string): string[];
   /**
    * A row as REST states it. THROWS when `gh` fails; `{ unreadable }` for an answer that is not a row.
    * @param request the row to read

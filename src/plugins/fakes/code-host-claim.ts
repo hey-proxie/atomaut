@@ -35,7 +35,7 @@ export const labelExists = (world: FakeRowsWorld, label: string): boolean => wor
  */
 export function claimOperations(world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelArgs" | "readRestRow" | "readRestComments" | "setRowLabels" | "editRowLabels"> {
   return {
-    ensureLabelArgs: (label, repo) => ["fake-ensure-label", repo, label],
+    ensureLabelArgs: (label, repository) => ["fake-ensure-label", repository, label],
     readRestRow: ({ repo, number }) => restRead({ world, name: "readRestRow", target: { repo, number }, unreadable: world.claim.unreadable, read: (row) => ({ row: { number, title: row.title, labels: [...row.labels], state: row.state } }) }),
     readRestComments: ({ repo, number }) => restRead({ world, name: "readRestComments", target: { repo, number }, unreadable: world.claim.commentsUnreadable, read: (row) => ({ comments: row.comments.map((comment) => comment.body).slice(-100) }) }),
     setRowLabels: ({ repo, number, labels }) => setRowLabelsIn(world, { repo, number, labels }),

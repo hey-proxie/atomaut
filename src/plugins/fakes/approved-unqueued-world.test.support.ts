@@ -40,7 +40,7 @@ export function seeded({ repo, now, readingRow }: DaysWorld, { comments = [], ar
   return { run: answerFakeGh, held: world, calls, asked, writes, comments: () => world.rows.get(readingRow)!.comments };
 }
 
-function answerFakeGh(args: string[]): string {
-  if (args[0] === "fake-armed-query") return JSON.stringify(rows().armedNodeOf({ repo: args[1], number: Number(args[2]) }));
-  throw new Error(`no gh: ${args.join(" ").slice(0, 80)}`);
+function answerFakeGh(arguments_: string[]): string {
+  if (arguments_[0] === "fake-armed-query") return JSON.stringify(rows().armedNodeOf({ repo: arguments_[1], number: Number(arguments_[2]) }));
+  throw new Error(`no gh: ${arguments_.join(" ").slice(0, 80)}`);
 }

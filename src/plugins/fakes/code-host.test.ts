@@ -97,7 +97,7 @@ test("without wrapper inputs in the probe the wrapper's checks are skipped with 
   const { passed, skipped } = await runCodeHostConformance(host, { ...probe, wrapper: undefined });
   assert.deepEqual(skipped.map(({ check }) => check), [...ROWS_CHECKS, "the wrapper is an owned file its own text agrees with", "the wrapper keeps its own text, and writes it", "the wrapper answers whether each declared role mints"]);
   assert.ok(skipped.filter(({ check }) => !ROWS_CHECKS.includes(check)).every(({ reason }) => /the code host has no wrapper or the probe names no inputs for one/.test(reason)));
-  assert.ok(!passed.some((check) => check.startsWith("the wrapper")));
+  assert.ok(passed.every((check) => !check.startsWith("the wrapper")));
 });
 
 const STACK_CHECKS = ["stackMergeFactsOf reads the refusal of the stack merge that the arm bot left on a stacked pull request", "requestStackMerge throws when the request is refused, so no caller reads it as made"];
@@ -107,7 +107,7 @@ test("without a stacked pull request and a refused request in the probe the stac
   const { passed, skipped } = await runCodeHostConformance(host, { ...probe, stackRefusal: undefined, stackRequestRefused: undefined });
   assert.deepEqual(skipped.map(({ check }) => check).filter((check) => STACK_CHECKS.includes(check)), STACK_CHECKS);
   assert.ok(skipped.filter(({ check }) => STACK_CHECKS.includes(check)).every(({ reason }) => /the probe names no/.test(reason)));
-  assert.ok(!passed.some((check) => STACK_CHECKS.includes(check)));
+  assert.ok(passed.every((check) => !STACK_CHECKS.includes(check)));
 });
 
 test("a code host that reads a pull request it cannot read as not stacked, drops a refusal, or swallows a refused request fails each by name", async () => {
@@ -324,7 +324,7 @@ test("a code host of contract 1.16, with no readCiRun, still passes the suite: b
   const { passed, skipped } = await runCodeHostConformance(older, probe);
   assert.deepEqual(skipped.map(({ check }) => check).filter((check) => CI_CHECKS.includes(check)), CI_CHECKS);
   assert.ok(skipped.filter(({ check }) => CI_CHECKS.includes(check)).every(({ reason }) => /the code host has no readCiRun/.test(reason)));
-  assert.ok(!passed.some((check) => CI_CHECKS.includes(check)));
+  assert.ok(passed.every((check) => !CI_CHECKS.includes(check)));
 });
 
 const NAMING_CHECKS = ["pullsNaming answers null for a repository it cannot read", "pullsNaming lists the pull requests that name a key, with their state"];

@@ -158,8 +158,8 @@ function pullsNamingReadOf({ pulls, repositories, calls }: ReadsState): Pick<Cod
   return {
     async pullsNaming(key, repos) {
       calls.push(`pullsNaming ${key} ${repos.join(",")}`);
-      if (repos.some((repo) => ![...pulls.values()].some((pull) => pull.repository === repo) && !repositories.has(repo))) return null;
-      const names = new RegExp(`(?<![A-Za-z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i");
+      if (repos.some((repository) => [...pulls.values()].every((pull) => pull.repository !== repository) && !repositories.has(repository))) return null;
+      const names = new RegExp(`(?<![A-Za-z0-9])${RegExp.escape(key)}(?![A-Za-z0-9])`, "i");
       return [...pulls.entries()].filter(([, pull]) => repos.includes(pull.repository) && names.test(pull.body ?? "")).map(([url, pull]) => ({ url, repo: pull.repository, state: pull.state, body: pull.body ?? "" }));
     },
   };
@@ -173,5 +173,5 @@ function pullsNamingReadOf({ pulls, repositories, calls }: ReadsState): Pick<Cod
 function verdictAtHead(pull: FakePull, self: string): "approved" | "changes-requested" | null {
   const rulings = pull.reviews.filter((review) => review.commit === pull.head && review.author !== self && (review.state === "APPROVED" || review.state === "CHANGES_REQUESTED"));
   const newest = rulings.reduce<ReviewState["reviews"][number] | null>((latest, review) => (latest === null || review.at >= latest.at ? review : latest), null);
-  return newest === null ? null : newest.state === "APPROVED" ? "approved" : "changes-requested";
+  return newest === null ? null : (newest.state === "APPROVED" ? "approved" : "changes-requested");
 }

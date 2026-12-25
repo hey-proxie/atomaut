@@ -45,7 +45,7 @@ const RUN_AND_JOB = /\/actions\/runs\/(\d+)\/job\/(\d+)/;
 const REPOSITORY_OF_ADDRESS = /^https:\/\/github\.com\/([^/]+\/[^/]+)\//;
 
 const answer = <T>(found: T | Error): T => {
-  if (found instanceof Error) throw found;
+  if (Error.isError(found)) throw found;
   return found;
 };
 
@@ -91,7 +91,7 @@ const noted = <T>(world: FakeRowsWorld, line: string, read: () => T): T => {
   return read();
 };
 
-const rowIn = (world: FakeRowsWorld, repo: string, number: number): FakeRow => seeded(repo === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`), `row ${repo}#${number}`);
+const rowIn = (world: FakeRowsWorld, repository: string, number: number): FakeRow => seeded(repository === world.repo ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`), `row ${repository}#${number}`);
 
 const commentsOf = (world: FakeRowsWorld) => [...world.rows.values()].flatMap((row) => row.comments);
 
@@ -231,8 +231,8 @@ function jobOperations(world: FakeRowsWorld): Pick<CodeHostRows, "jobOfCheckUrl"
   return {
     jobOfCheckUrl: (detailsUrl) => {
       const ids = RUN_AND_JOB.exec(detailsUrl);
-      const repo = REPOSITORY_OF_ADDRESS.exec(detailsUrl)?.[1];
-      return ids === null || repo === undefined ? null : { repo, jobId: ids[2] };
+      const repository = REPOSITORY_OF_ADDRESS.exec(detailsUrl)?.[1];
+      return ids === null || repository === undefined ? null : { repo: repository, jobId: ids[2] };
     },
     jobFailedStepOf: ({ jobId }) => answer(seeded(classes.jobs.get(String(jobId)), `job ${jobId}`)).failedStep,
     jobLogTextOf: ({ jobId }) => answer(seeded(classes.jobs.get(String(jobId)), `job ${jobId}`)).log,
@@ -263,6 +263,6 @@ function pullBranchOperations(world: FakeRowsWorld): Pick<CodeHostRows, "updateP
   };
 }
 
-function refreshPullOf(classes: FakeClasses, repo: string, number: number): FakeRefreshPull {
-  return answer(seeded(classes.refreshPulls.get(`${repo}#${number}`), `pull request ${repo}#${number}`));
+function refreshPullOf(classes: FakeClasses, repository: string, number: number): FakeRefreshPull {
+  return answer(seeded(classes.refreshPulls.get(`${repository}#${number}`), `pull request ${repository}#${number}`));
 }

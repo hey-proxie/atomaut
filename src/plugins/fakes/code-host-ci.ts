@@ -27,7 +27,7 @@ export const emptyCi = (): FakeCi => ({ checks: new Map(), runs: new Map(), jobs
  * @param found the seeded answer, or the error a read of it is refused with
  */
 const answer = <T>(found: T | Error): T => {
-  if (found instanceof Error) throw found;
+  if (Error.isError(found)) throw found;
   return found;
 };
 
@@ -50,11 +50,11 @@ const jobsOf = (ci: FakeCi, runId: string | number): CiJob[] => {
   return [...answer(found)];
 };
 
-const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repo: string, number: string | number): string => {
-  const key = `${repo}#${number}`;
+const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repository: string, number: string | number): string => {
+  const key = `${repository}#${number}`;
   const found = ci.rowStates.get(key);
   if (found !== undefined) return String(answer(found)).toUpperCase();
-  const row = repo === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
+  const row = repository === world.repo ? world.rows.get(Number(number)) : world.foreignRows.get(key);
   if (row === undefined) throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issue)`);
   return row.state;
 };
@@ -66,12 +66,12 @@ const stateOf = ({ world, ci }: { world: FakeRowsWorld; ci: FakeCi }, repo: stri
 export function ciOperations(world: FakeRowsWorld): Pick<CodeHostRows, "headOfChange" | "checkRunsOfHead" | "workflowRunsOf" | "jobsOfRun" | "failedLogOfRun" | "stateOfRow"> {
   const { ci } = world;
   return {
-    headOfChange: (_repo, number) => headOfPull(world, number),
-    checkRunsOfHead: (_repo, head) => checkRunsOf(ci, head),
-    workflowRunsOf: (_repo, { workflow, eventFilter }) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
-    jobsOfRun: (_repo, runId) => jobsOf(ci, runId),
-    failedLogOfRun: (_repo, runId) => answer(ci.logs.get(String(runId)) ?? ""),
-    stateOfRow: (repo, number) => stateOf({ world, ci }, repo, number),
+    headOfChange: (_repository, number) => headOfPull(world, number),
+    checkRunsOfHead: (_repository, head) => checkRunsOf(ci, head),
+    workflowRunsOf: (_repository, { workflow, eventFilter }) => [...answer(ci.runs.get(`${workflow}|${eventFilter}`) ?? [])],
+    jobsOfRun: (_repository, runId) => jobsOf(ci, runId),
+    failedLogOfRun: (_repository, runId) => answer(ci.logs.get(String(runId)) ?? ""),
+    stateOfRow: (repository, number) => stateOf({ world, ci }, repository, number),
   };
 }
 

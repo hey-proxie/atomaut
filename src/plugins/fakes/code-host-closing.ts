@@ -109,9 +109,9 @@ function fileRowIn(world: FakeRowsWorld, { repo, title, body, labels, milestone 
   return number;
 }
 
-function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow {
-  const row = findRow(world, repo, number);
-  if (row === null) throw new Error(`the fake holds no row ${repo ?? world.repo}#${number}`);
+function rowIn(world: FakeRowsWorld, repository: string | undefined, number: number): FakeRow {
+  const row = findRow(world, repository, number);
+  if (row === null) throw new Error(`the fake holds no row ${repository ?? world.repo}#${number}`);
   return row;
 }
 
@@ -153,26 +153,26 @@ function pullReadsOf(world: FakeRowsWorld): Pick<CodeHostRows, "rateLimitDumpOf"
   };
 }
 
-function rowSummaryIn(world: FakeRowsWorld, repo: string, number: number) {
-  const row = rowIn(world, repo, number);
+function rowSummaryIn(world: FakeRowsWorld, repository: string, number: number) {
+  const row = rowIn(world, repository, number);
   return { number: row.number, state: row.state, labels: [...row.labels] };
 }
 
-function rowStateIn(world: FakeRowsWorld, repo: string, number: number) {
-  world.calls.push(`rowStateAndLabelsOf ${repo}#${number}`);
-  const row = rowIn(world, repo, number);
+function rowStateIn(world: FakeRowsWorld, repository: string, number: number) {
+  world.calls.push(`rowStateAndLabelsOf ${repository}#${number}`);
+  const row = rowIn(world, repository, number);
   return { state: row.state, labels: [...row.labels] };
 }
 
-function commentsIn(world: FakeRowsWorld, repo: string, number: number) {
-  return rowIn(world, repo, number).comments.map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt,
+function commentsIn(world: FakeRowsWorld, repository: string, number: number) {
+  return rowIn(world, repository, number).comments.map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt,
     author: comment.author === undefined ? null : { login: comment.author } }));
 }
 
-function rowWithCommentsIn(world: FakeRowsWorld, repo: string, number: number) {
-  const row = findRow(world, repo, number);
+function rowWithCommentsIn(world: FakeRowsWorld, repository: string, number: number) {
+  const row = findRow(world, repository, number);
   if (row === null) return null;
-  return { state: row.state, labels: [...row.labels], body: row.body, comments: row.comments.map((comment) => ({ id: String(comment.id), url: `https://github.com/${repo}/issues/${number}#issuecomment-${comment.id}`,
+  return { state: row.state, labels: [...row.labels], body: row.body, comments: row.comments.map((comment) => ({ id: String(comment.id), url: `https://github.com/${repository}/issues/${number}#issuecomment-${comment.id}`,
     body: comment.body, createdAt: comment.createdAt })) };
 }
 
@@ -182,24 +182,24 @@ function claimedRowsIn(world: FakeRowsWorld, { repo, label, count, window }: Par
     comments: row.comments.slice(-window).map((comment) => ({ id: String(comment.id), body: comment.body, createdAt: comment.createdAt, author: { login: comment.author } })) })) };
 }
 
-function declaredRowIn(world: FakeRowsWorld, repo: string, number: number) {
-  const row = findRow(world, repo, number);
+function declaredRowIn(world: FakeRowsWorld, repository: string, number: number) {
+  const row = findRow(world, repository, number);
   return row === null ? null : declaredOf(world, row);
 }
 
-function declaredBuildIn(world: FakeRowsWorld, repo: string, number: number) {
-  const row = findRow(world, repo, number);
+function declaredBuildIn(world: FakeRowsWorld, repository: string, number: number) {
+  const row = findRow(world, repository, number);
   return row === null ? null : { row: declaredOf(world, row), build: buildOf(world, row) };
 }
 
-function buildRowIn(world: FakeRowsWorld, repo: string, number: number) {
-  const row = findRow(world, repo, number);
+function buildRowIn(world: FakeRowsWorld, repository: string, number: number) {
+  const row = findRow(world, repository, number);
   return row === null ? null : buildOf(world, row);
 }
 
-function isPullRequestNumberIn(world: FakeRowsWorld, repo: string, number: number): boolean {
-  if (isHome(world, repo) && world.pulls.has(number) && !world.rows.has(number)) return true;
-  if (findRow(world, repo, number) !== null) return false;
+function isPullRequestNumberIn(world: FakeRowsWorld, repository: string, number: number): boolean {
+  if (isHome(world, repository) && world.pulls.has(number) && !world.rows.has(number)) return true;
+  if (findRow(world, repository, number) !== null) return false;
   throw new Error(`GraphQL: Could not resolve to an issue or pull request with the number of ${number}. (repository.issueOrPullRequest)`);
 }
 
@@ -250,7 +250,7 @@ function closedPage(world: FakeRowsWorld, after: string | null): ClosedRowPage {
   if (closing.closedRowPages === null) return { numbers: [...world.rows.values()].filter((row) => row.state === "CLOSED" && row.onBoard).map((row) => row.number), hasNextPage: false, endCursor: null };
   const page = closing.closedRowPages[closing.pagesRead.length - 1];
   if (page === undefined) throw new Error("the fake holds no further page of closed rows");
-  if (page instanceof Error) throw page;
+  if (Error.isError(page)) throw page;
   return page;
 }
 

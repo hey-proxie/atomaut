@@ -34,7 +34,7 @@ export type FakeBoard = {
 export const emptyBoard = (): FakeBoard => ({ milestones: new Map(), discussions: new Map(), releases: new Map(), workflowRuns: new Map(), workflowCreated: new Map(),
   roadmaps: new Map(), pullsByRepo: new Map(), refusals: new Map() });
 
-const isHome = (world: FakeRowsWorld, repo: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string): boolean => ["", "{owner}/{repo}", world.repo].includes(repository);
 
 /**
  * A repository or a document the world holds nothing for is a refused read, so this throws for it.
@@ -71,22 +71,22 @@ type Operations = Pick<CodeHostRows, "issuePageOf" | "allMilestonesOf" | "discus
  * A read aimed at `repo` is refused when the world says that repository refuses, and a read of one state of a listing is refused when `world.failures` names it (`rowsListedIn closed`, `pullsListedIn merged`).
  * @param world the world a test seeds
  */
-const reachOf = (world: FakeRowsWorld) => (repo: string, operation?: string): void => {
-  const refusal = world.reports.board.refusals.get(repo);
+const reachOf = (world: FakeRowsWorld) => (repository: string, operation?: string): void => {
+  const refusal = world.reports.board.refusals.get(repository);
   if (refusal !== undefined) throw refusal;
   const failure = operation === undefined ? undefined : world.failures.get(operation);
   if (failure !== undefined) throw failure;
 };
 
-const commentsOfRow = (world: FakeRowsWorld, repo: string, number: string | number) => {
-  const row = rowsOf(world, repo).find((held) => held.number === Number(number));
-  if (row === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+const commentsOfRow = (world: FakeRowsWorld, repository: string, number: string | number) => {
+  const row = rowsOf(world, repository).find((held) => held.number === Number(number));
+  if (row === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return row.comments;
 };
 
-function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
-  if (isHome(world, repo)) return [...world.rows.values()];
-  return [...world.foreignRows].filter(([key]) => key.startsWith(`${repo}#`)).map(([, row]) => row);
+function rowsOf(world: FakeRowsWorld, repository: string): FakeRow[] {
+  if (isHome(world, repository)) return [...world.rows.values()];
+  return [...world.foreignRows].filter(([key]) => key.startsWith(`${repository}#`)).map(([, row]) => row);
 }
 
 /**
@@ -158,7 +158,7 @@ function rowsListedReading(world: FakeRowsWorld): Operations["rowsListedIn"] {
 function pullsListedReading(world: FakeRowsWorld): Operations["pullsListedIn"] {
   const reach = reachOf(world);
   const board = world.reports.board;
-  const pullsOf = (repo: string): FakeRowPull[] => (isHome(world, repo) ? [...world.pulls.values()] : board.pullsByRepo.get(repo) ?? []);
+  const pullsOf = (repository: string): FakeRowPull[] => (isHome(world, repository) ? [...world.pulls.values()] : board.pullsByRepo.get(repository) ?? []);
   return ({ repo, state, limit, fields }) => {
     reach(repo, `pullsListedIn ${state}`);
     return pullsOf(repo).filter((pull) => (state === "merged" ? pull.merged : !pull.merged && !closedUnmerged(pull))).sort((a, b) => b.number - a.number).slice(0, limit)
@@ -217,7 +217,7 @@ function issuesSinceReading(world: FakeRowsWorld): Operations["issuesSinceOf"] {
 function labeledEventsReading(world: FakeRowsWorld): Operations["labeledEventsOfRow"] {
   return ({ number }) => {
     const events = world.gate.events.get(number) ?? [];
-    if (events instanceof Error) throw events;
+    if (Error.isError(events)) throw events;
     return events.filter((event) => event.event === "labeled").map((event) => ({ number, label: event.label, actor: event.actor, createdAt: event.at }));
   };
 }
