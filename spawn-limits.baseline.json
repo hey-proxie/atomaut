@@ -16,8 +16,7 @@
     "src/packaging/outcome-clock.test.ts": 83,
     "src/reviewer/reviewer-auth-detector.test.ts": 173,
     "src/ticket-mode/request-thread-load.test.ts": 172,
-    "src/ticket-mode/serve-ticket-only-host.test.ts": 139,
-    "src/tmp-fixtures-are-removed.test.ts": 269
+    "src/ticket-mode/serve-ticket-only-host.test.ts": 139
   },
   "light": {
     "plugins/atomic-reviewer/codex-trust.test.ts": 9,
@@ -259,6 +258,7 @@
     "src/ticket-mode/short-run-turn/fill.test.ts": 1,
     "src/ticket-mode/wait-on/wait-read.test.ts": 6,
     "src/ticket-mode/worktree-ready/install.test.ts": 46,
+    "src/tmp-fixtures-are-removed.test.ts": 44,
     "src/trace/aggregate/merge-paths.test.ts": 13,
     "src/trace/clock-feed.test.ts": 1,
     "src/wake-herdr-stderr.test.ts": 14,

@@ -13,8 +13,8 @@ test("a program nobody answered fails the run, naming what was asked, even when 
   const nobody: StandIn = () => undefined;
   assert.throws(() => answeringProgramsSync(nobody, () => childProcess.spawnSync("gh", ["api", "x"])), /no stand-in answered: gh api x/);
   await assert.rejects(answeringPrograms(nobody, async () => {
-    await promisify(childProcess.execFile)("git", ["status"]).catch(() => "swallowed");
-  }), /no stand-in answered: git status/);
+    await promisify(childProcess.execFile)("herdr", ["status"]).catch(() => "swallowed");
+  }), /no stand-in answered: herdr status/);
 });
 
 test("a stand-in inside another replaces it, and the one before is back when it ends", () => {
@@ -30,7 +30,7 @@ test("synchronous and asynchronous calls are both answered, by the program's bas
   const echo: StandIn = ({ file, args, input, cwd }) => ({ stdout: `${file} ${args.join(" ")} [${input}] ${cwd}` });
   await answeringPrograms(echo, async () => {
     assert.equal(childProcess.execFileSync("/usr/bin/gh", ["a"], { encoding: "utf8", input: "in", cwd: "/tmp" }), "gh a [in] /tmp");
-    assert.equal(childProcess.spawnSync("git", ["b"], { encoding: "utf8", cwd: "/" }).stdout, "git b [] /");
+    assert.equal(childProcess.spawnSync("herdr", ["b"], { encoding: "utf8", cwd: "/" }).stdout, "herdr b [] /");
     assert.deepEqual(await promisify(childProcess.execFile)("node", ["c"], { cwd: "/" }), { stdout: "node c [] /", stderr: "" });
   });
 });

@@ -10,7 +10,6 @@ import { answeringPrograms, type Said, type StandIn } from "./stand-in-programs.
 const FAILS = ["-e", 'process.stdout.write("out"); process.stderr.write("err"); process.exitCode = 3;'];
 const WORKS = ["-e", 'process.stdout.write("out");'];
 const HANGS = ["-e", "setTimeout(() => {}, 30000);"];
-const MISSING = "no-such-program-here";
 const LIMIT_MS = 1000;
 
 const FAILED: Said = { status: 3, stdout: "out", stderr: "err" };
@@ -42,27 +41,30 @@ function read(got: any) {
   return { status, signal, code, stdout: typed(stdout), stderr: typed(stderr), message, ...(error ? { error: { code: error.code, message: error.message } } : {}) };
 }
 
-const calledBack = (file: string, args: string[]) => () => new Promise((done) => {
-  execFile(file, args, (error, stdout, stderr) => done({ code: (error as any)?.code, message: error?.message, stdout, stderr }));
+type Done = (error: unknown, stdout: unknown, stderr: unknown) => void;
+
+/** What `start` hands its callback, as one value. */
+const calledBack = (start: (done: Done) => void) => () => new Promise((resolve) => {
+  start((error, stdout, stderr) => resolve({ code: (error as any)?.code, message: (error as any)?.message, stdout, stderr }));
 });
 
 test("spawnSync: a failing exit with and without an encoding, a program that is not there, and one that outlives its time limit", async () => {
   await assertAlike(() => spawnSync("node", FAILS), FAILED);
   await assertAlike(() => spawnSync("node", FAILS, { encoding: "utf8" }), FAILED);
-  await assertAlike(() => spawnSync(MISSING, [], { encoding: "utf8" }), NOT_FOUND);
+  await assertAlike(() => spawnSync("no-such-program-here", [], { encoding: "utf8" }), NOT_FOUND);
   await assertAlike(() => spawnSync("node", HANGS, { encoding: "utf8", timeout: LIMIT_MS }), TIMED_OUT);
 });
 
 test("execFileSync: what it returns, and what it throws for a failing exit, a missing program and a time limit", async () => {
   await assertAlike(() => execFileSync("node", WORKS), WORKED);
   await assertAlike(() => execFileSync("node", FAILS, { encoding: "utf8", stdio: "pipe" }), FAILED);
-  await assertAlike(() => execFileSync(MISSING, [], { stdio: "pipe" }), NOT_FOUND);
+  await assertAlike(() => execFileSync("no-such-program-here", [], { stdio: "pipe" }), NOT_FOUND);
   await assertAlike(() => execFileSync("node", HANGS, { stdio: "pipe", timeout: LIMIT_MS }), TIMED_OUT);
 });
 
 test("execFile and its promisified form: a failing exit, a missing program, and what a success resolves to", async () => {
-  await assertAlike(calledBack("node", FAILS), FAILED);
-  await assertAlike(calledBack(MISSING, []), NOT_FOUND);
+  await assertAlike(calledBack((done) => execFile("node", FAILS, done)), FAILED);
+  await assertAlike(calledBack((done) => execFile("no-such-program-here", [], done)), NOT_FOUND);
   await assertAlike(() => promisify(execFile)("node", FAILS), FAILED);
   await assertAlike(() => promisify(execFile)("node", WORKS), WORKED);
 });
