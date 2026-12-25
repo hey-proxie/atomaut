@@ -221,9 +221,13 @@ function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
   }
 }
 
-function resetFailedUnits(): void {
+/**
+ * Clears the units systemd keeps as failed; a test run is refused before anything starts (HEY-373).
+ * @param spawn what starts the program
+ */
+export function resetFailedUnits(spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
   assertServiceManagerAllowed("systemctl", ["--user", "reset-failed"]);
-  execFileSync("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
+  spawn("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
 }
 
 function fileCrashIncident(stateDir: string, title: string, body: string): void {

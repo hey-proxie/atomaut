@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resetFailedUnits } from "../crash-recover.ts";
+import { REBOOT_ARGV, realRun } from "../host-kernel.ts";
 import { defaultSystemctl } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../install/service/command-runs.ts";
 import { disableTimerNow } from "../shadow-window/window-end.ts";
@@ -75,6 +77,17 @@ test("the exported callers refuse in a test run", async () => {
   const said: string[] = [];
   restartLongRunning([NO_SUCH_UNIT], { out: { log: (line: string) => said.push(line), error: (line: string) => said.push(line) } });
   assert.match(said.join("\n"), /HEY-373/);
+});
+
+test("the crash recovery and the kernel reboot refuse before anything is started", () => {
+  const started: string[] = [];
+  const spawn = (file: string, args: string[]) => {
+    started.push([file, ...args].join(" "));
+    return "";
+  };
+  assert.throws(() => resetFailedUnits(spawn), /HEY-373/);
+  assert.throws(() => realRun([...REBOOT_ARGV], spawn), /HEY-373/);
+  assert.deepEqual(started, []);
 });
 
 test("the service commands' own runner refuses in this process's environment", () => {
