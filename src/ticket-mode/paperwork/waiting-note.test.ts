@@ -208,7 +208,7 @@ test("the log says which pull request the run was told of, at level info, and no
   assert.ok(told[0].endsWith(`NBF-1 was told what paperwork holds back ${pullLabel(run.url)} level=info`), told[0]);
 });
 
-test("a record that reads but cannot be written sends no note, says so, and stops no round", async () => {
+test("a record that reads but cannot be written sends no note, and says so", async () => {
   const waiting = await waitingRun();
   mkdirSync(`${toldPath(waiting.settings.stateDir)}.tmp`, { recursive: true });
   const said = await stderrOf(() => waiting.passes(3));
@@ -217,6 +217,9 @@ test("a record that reads but cannot be written sends no note, says so, and stop
   rmdirSync(`${toldPath(waiting.settings.stateDir)}.tmp`);
   await waiting.passes(2);
   assert.equal(waiting.prompts().length, 1, "POSITIVE CONTROL: told once the record can be written");
+});
+
+test("a record that reads but cannot be written stops no round, and says so", async () => {
   const finished = await waitingRun({ parked: false });
   mkdirSync(`${toldPath(finished.settings.stateDir)}.tmp`, { recursive: true });
   const round = await stderrOf(finished.round);
@@ -297,7 +300,7 @@ async function waitingRun({ parked = true } = {}) {
     return another;
   };
   const reviewRoundOnly = () => made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, opened: undefined, review: [{ repo: "nbl-ui-netbox", url }] })) });
-  const sweep = ()  => pool.reviewNewHeads();
+  const sweep = () => pool.reviewNewHeads();
   const pass = async ({ swept = true, ms = MIN } = {}) => {
     clock += ms;
     if (swept) await sweep();
