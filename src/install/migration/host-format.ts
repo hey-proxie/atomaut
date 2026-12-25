@@ -28,7 +28,7 @@ export type HostMigration = Readonly<{
   change: (text: string) => Promise<FormatChange>;
 }>;
 
-/** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. */
+/** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. Whether anything moves is judged on the settings this version knows, so an unknown one holds back no file that has nothing to move. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
   if (migrateHost(knownHostFile(JSON.parse(text)).host as Record<string, unknown>).moves.length === 0) return { kind: "unchanged" };
   const fix = await planHostFix(text);
