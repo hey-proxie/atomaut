@@ -117,9 +117,12 @@ describe("HEY-378: what `--reboot` says and exits with", () => {
     assert.match(line, /no reboot\. !! the old deferrals could not be cleared/);
   });
 
-  test("a throw is one line and exits 1", async () => {
+  test("a throw is one line and exits 1, after its stack is told", async () => {
     const deps = busy();
     deps.sleep = async () => { throw new Error("Command failed:\nsystemctl\n"); };
-    assert.deepEqual(await rebootAndReport(deps, streakRig().seams), { line: "kernel: reboot FAILED: Command failed: systemctl", exitCode: 1 });
+    const traced: string[] = [];
+    const said = await rebootAndReport(deps, streakRig().seams, (text) => traced.push(text));
+    assert.deepEqual(said, { line: "kernel: reboot FAILED: Command failed: systemctl", exitCode: 1 });
+    assert.match(traced.join(""), /Command failed:[^]*\n\s+at /);
   });
 });

@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { inspect } from "node:util";
 import { readAgents } from "./agents/herdr-agents.ts";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
@@ -256,11 +257,13 @@ const liveDeferrals = (): StreakSeams => ({ path: stateEntryPath("kernel-reboot-
  * The drained reboot with what `--reboot` says and exits with. A throw is said too: the board quotes the last journal entry, and a stack's tail says nothing.
  * @param deps the seams the reboot runs through
  * @param deferrals where the run of deferrals is kept
+ * @param trace takes a throw's stack and causes, before the line, so the line stays the last entry
  */
-export async function rebootAndReport(deps: RebootDeps, deferrals: StreakSeams): Promise<{ line: string; exitCode: 0 | 1 }> {
+export async function rebootAndReport(deps: RebootDeps, deferrals: StreakSeams, trace: (text: string) => void = (text) => process.stderr.write(text)): Promise<{ line: string; exitCode: 0 | 1 }> {
   try {
     return await reportOfTry(deps, deferrals);
   } catch (cause) {
+    trace(`${inspect(cause)}\n`);
     return { line: oneLine(`kernel: reboot FAILED: ${describe(cause)}`), exitCode: 1 };
   }
 }
