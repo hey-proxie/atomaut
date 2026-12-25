@@ -30,9 +30,11 @@ const RECORD: PullRecord = {
 };
 
 const ROUTES: Routes = {
-  "GET /api/pulls/record?pull=lab%237": RECORD,
+  "GET /api/pulls/record?pull=lab%237&queue=1": RECORD,
   "POST /api/pulls/close": (body) => [200, { url: URL, key: body.key, heading: "## Decisions (the chairman, 2026-12-04)", branch: "scratch/x", commits: 1, files: 1, filesComplete: true }],
 };
+
+const queueLineOf = async (record: Readonly<Record<string, unknown>>) => (await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": record })).text.split("\n").filter((line) => line.startsWith("merge queue:"));
 
 /**
  * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
@@ -49,7 +51,7 @@ async function call(name: string, args: Record<string, unknown>, routes: Routes 
 
 test("A11-477: pr reads the record from the board's route and answers the head, merge state, checks, reviews, comments, files, overlap and body in a few lines", async () => {
   const answer = await call("pr", { pull: "lab#7" });
-  assert.deepEqual(answer.calls, [{ method: "GET", path: "/api/pulls/record?pull=lab%237" }]);
+  assert.deepEqual(answer.calls, [{ method: "GET", path: "/api/pulls/record?pull=lab%237&queue=1" }]);
   assert.equal(answer.text, [
     `a11ign/lab#7 "feat: scratch" by a-person, open, draft: main ← scratch/x at 2222222`,
     "merge: conflicting, DIRTY, review changes-requested, not armed, not queued",
@@ -66,7 +68,7 @@ test("A11-477: pr's concise answer stays under 2 KB for a record with 300 files 
   const big: PullRecord = { ...RECORD, body: "line\n".repeat(500), files: Array.from({ length: 300 }, (_, at) => `src/file-${at}.ts`),
     inlineComments: Array.from({ length: 100 }, (_, at) => ({ ...RECORD.inlineComments[0], body: "x".repeat(3000), url: `${URL}#c${at}` })),
     overlapping: Array.from({ length: 10 }, (_, at) => ({ ...RECORD.overlapping[0], number: 20 + at })) };
-  const routes: Routes = { "GET /api/pulls/record?pull=lab%237": big };
+  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&queue=1": big };
   const concise = await call("pr", { pull: "lab#7" }, routes);
   assert.ok(Buffer.byteLength(concise.text) <= CONCISE_BYTES, `${Buffer.byteLength(concise.text)} bytes`);
   assert.match(concise.text, /^100 inline comments \(100 unresolved\)$/m);
@@ -81,7 +83,7 @@ test("A11-477: pr's concise answer stays under 2 KB for a record with 300 files 
 
 test("pr with failures: true asks the board for them and adds each red check's excerpt or why there is none; longer with detail: true", async () => {
   const failures = [{ name: "gate", conclusion: "FAILURE", excerpt: "failing tests (1):\n- a.test.ts :: adds" }, { name: "scan", conclusion: "CANCELLED", excerpt: null, note: "cancelled" }];
-  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&failures=1": { ...RECORD, failures }, "GET /api/pulls/record?pull=lab%237&failures=all": { ...RECORD, failures } };
+  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&queue=1&failures=1": { ...RECORD, failures }, "GET /api/pulls/record?pull=lab%237&queue=1&failures=all": { ...RECORD, failures } };
   const answer = await call("pr", { pull: "lab#7", failures: true }, routes);
   assert.equal(answer.isError, undefined, answer.text);
   assert.match(answer.text, /why the red checks failed, at 2222222:\n== gate \(FAILURE\)\nfailing tests \(1\):\n- a\.test\.ts :: adds\n== scan \(CANCELLED\)\ncancelled$/);
@@ -90,7 +92,7 @@ test("pr with failures: true asks the board for them and adds each red check's e
 });
 
 test("pr with failures: true says when no check is red, and when the board is too old to say, and refuses failures that is no boolean", async () => {
-  const path = "GET /api/pulls/record?pull=lab%237&failures=1";
+  const path = "GET /api/pulls/record?pull=lab%237&queue=1&failures=1";
   assert.match((await call("pr", { pull: "lab#7", failures: true }, { [path]: { ...RECORD, failures: [] } })).text, /no check is red$/);
   assert.match((await call("pr", { pull: "lab#7", failures: true }, { [path]: RECORD })).text, /restart_board$/);
   const refused = await call("pr", { pull: "lab#7", failures: "yes" });
@@ -137,7 +139,7 @@ test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's 
     return (await mcpRoutes(deps, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
   };
   const served = await serveFakeBoard({
-    "GET /api/pulls/record?pull=lab%237": () => route("GET", "/api/pulls/record?pull=lab%237", {}),
+    "GET /api/pulls/record?pull=lab%237&queue=1": () => route("GET", "/api/pulls/record?pull=lab%237&queue=1", {}),
     "POST /api/pulls/close": (body) => route("POST", "/api/pulls/close", body),
   }, KEY);
   try {
@@ -210,7 +212,7 @@ test("HEY-5: the board's refusal of a review is the tool's answer", async () => 
 });
 
 test("HEY-393: pr prints each paperwork miss straight after the review gate, says when the edit is unread, and adds nothing for no hold", async () => {
-  const path = "GET /api/pulls/record?pull=lab%237";
+  const path = "GET /api/pulls/record?pull=lab%237&queue=1";
   const since = Date.parse("2026-12-04T03:05:00Z");
   const answer = async ({ edited }: Readonly<{ edited: boolean }>) => (await call("pr", { pull: "lab#7" }, { [path]: { ...RECORD, reviewGate: "green", paperworkHold: { misses: ["one is missing", "two is missing"], since, edited } } })).text;
   assert.ok((await answer({ edited: false })).includes(`review gate: green\nheld for paperwork since 03:05Z, so no reviewer starts:\n${URL} is missing 2 pieces of paperwork:\n1. one is missing\n2. two is missing\nreviews: `));
@@ -220,6 +222,49 @@ test("HEY-393: pr prints each paperwork miss straight after the review gate, say
 
 test("HEY-394: pr says on a line after the checks what the pull request waits for from GitHub", async () => {
   const waitsForRunner = "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z";
-  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237": { ...RECORD, waitsForRunner } });
+  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": { ...RECORD, waitsForRunner } });
   assert.match(text, /\nchecks[^\n]*\nwaits for a Mac from GitHub, try 3 of 8, next at 05:20Z\n/);
+});
+
+const EJECTED: PullRecord = { ...RECORD, state: "open", queueRemoval: { at: "2026-12-25T06:12:23Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: "3".repeat(40) } };
+const RUN_URL = "https://github.com/a11ign/lab/actions/runs/9";
+
+
+test("HEY-396: pr says after the merge line when the queue last removed it, why, and what failed in that run", async () => {
+  const text = (await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": { ...EJECTED, queueRun: { runUrl: RUN_URL, jobs: ["lint"], builtHead: HEAD } } })).text;
+  assert.match(text, /^merge: .*\nmerge queue: last taken out 2026-12-25 06:12Z: failed_checks; failed in the queue run: lint$/m);
+});
+
+test("HEY-396: pr's queue line says an unread run, an actor and a moved head, and is not there for a pull request never removed or not open", async () => {
+  assert.deepEqual(await queueLineOf({ ...EJECTED, queueRun: null }), ["merge queue: last taken out 2026-12-25 06:12Z: failed_checks; the queue run's failed jobs could not be read"]);
+  assert.deepEqual(await queueLineOf({ ...EJECTED, queueRemoval: { ...EJECTED.queueRemoval, reason: "manual", by: "a-person", headMoved: true } }), ["merge queue: last taken out 2026-12-25 06:12Z: manual, by a-person; the head moved since"]);
+  assert.deepEqual(await queueLineOf({ ...EJECTED, queueRemoval: null }), []);
+  assert.deepEqual(await queueLineOf({ ...EJECTED, state: "merged" }), []);
+});
+
+test("HEY-396: pr with failures: true adds why each job of the queue run failed", async () => {
+  const queueRun = { runUrl: RUN_URL, jobs: ["lint"], builtHead: HEAD, failures: [{ name: "lint", conclusion: "failed", excerpt: "Missing the separator argument" }] };
+  const { text } = await call("pr", { pull: "lab#7", failures: true }, { "GET /api/pulls/record?pull=lab%237&queue=1&failures=1": { ...EJECTED, failures: [], queueRun } });
+  assert.match(text, /why the checks are red: no check is red\nwhy the queue run failed:\n== lint \(failed\)\nMissing the separator argument$/);
+});
+
+test("HEY-396 (b): pr says the queue run built an older head, so the failure is not the head's", async () => {
+  const queueRun = { runUrl: RUN_URL, jobs: ["lint"], builtHead: "9e91300b57611c50b886bb9f0fa1621ddd38ed39" };
+  assert.deepEqual(await queueLineOf({ ...EJECTED, head: "57901891bc9ea7f3432cfe17d27a029ce467fa60", queueRun }),
+    ["merge queue: last taken out 2026-12-25 06:12Z: failed_checks; failed in the queue run: lint; that run built 9e91300, not the head 5790189, so the failure is not the head's"]);
+  assert.match((await queueLineOf({ ...EJECTED, queueRun: { ...queueRun, builtHead: null } }))[0]!, /; which head that run built could not be read$/);
+});
+
+test("HEY-396 (a): pr says a head has no check run and what starts the checks", async () => {
+  const record = { ...RECORD, head: "57901891bc9ea7f3432cfe17d27a029ce467fa60", uncheckedSince: "2026-12-25T06:24:34Z" };
+  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237&queue=1": record });
+  assert.match(text, /^no check run on the head 5790189 since 06:24Z: `gh pr update-branch 7 -R a11ign\/lab`, or a new commit, starts the checks$/m);
+});
+
+test("HEY-396: detail: true cuts the queue run's excerpts before any list the record already had", async () => {
+  const failures = Array.from({ length: 8 }, (_, at) => ({ name: `job-${at}`, conclusion: "failed", excerpt: "x".repeat(60_000) }));
+  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&queue=1&failures=all": { ...EJECTED, failures: [], queueRun: { runUrl: RUN_URL, jobs: [], builtHead: HEAD, failures } } };
+  const { text } = await call("pr", { pull: "lab#7", failures: true, detail: true }, routes);
+  const parsed = JSON.parse(text) as { files: unknown[]; checks: unknown[]; omitted: Record<string, unknown> };
+  assert.deepEqual([parsed.files.length, parsed.checks.length, Object.keys(parsed.omitted)], [EJECTED.files.length, EJECTED.checks.length, ["queueRun.failures"]]);
 });

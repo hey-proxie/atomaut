@@ -3,6 +3,7 @@
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
+import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
 import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
 import type { WaitingAsk } from "../../ticket-mode/jobserver/waiting.ts";
@@ -39,6 +40,8 @@ export type CheckIn = Readonly<{
   sendBacks: SendBackCounts | null;
   /** The pull requests held for paperwork now, null when their record cannot be read, absent when the board does not say. */
   paperworkHolds?: readonly PaperworkHold[] | null;
+  /** The approved pull requests that are neither armed nor queued, by repository, null when the board could not list them. */
+  unqueued: readonly UnqueuedRepository[] | null;
 }>;
 
 /**
@@ -50,7 +53,7 @@ export type CheckIn = Readonly<{
 export function checkInOf(reads: CheckInReads, since: number, now: number): CheckIn {
   const queue = reads.queue.value;
   return {
-    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds,
+    since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds, unqueued: reads.unqueued.value?.repositories ?? null,
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
     ...queuedOf(reads),
     asks: askRows(reads),

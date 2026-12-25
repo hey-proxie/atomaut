@@ -5,6 +5,7 @@ import { branchCiOf, type FakeBranchCi, type FakeWorkflowRuns, type FakeWorkflow
 import { type FakeStackSettles, stackSettlesOf } from "./code-host-stack-settles.ts";
 import { createFakeRows, emptyRowsWorld } from "./code-host-rows.ts";
 import { pullRecordsOf } from "./code-host-pull-record.ts";
+import { type FakeQueuedHeads, type FakeUnqueued, queuedHeadsOf, unqueuedOf } from "./code-host-unqueued.ts";
 import { type FakeRepoPaths, repoPathsOf } from "./code-host-repo-path.ts";
 import { HOST, type FakeBranchUpdates, type FakeChecksAndClaims, type FakeCiRuns, type FakeCloses, type FakeComments, type FakePull, type FakeQueues, type FakeRepositories, type FakeStackMerges, type FakeWrapperState, type Pulls, type Subscriber } from "./code-host-fake-state.ts";
 export type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState } from "./code-host-fake-state.ts";
@@ -82,7 +83,7 @@ function pushSeedOf(world: FakeWorld) {
 }
 
 function fakeWorldOf(login: string | null) {
-  return { ...pullsWorldOf(login), ...activityWorldOf(), ...checksWorldOf(), ...ciWorldOf() };
+  return { ...pullsWorldOf(login), ...activityWorldOf(), ...checksWorldOf(), ...ciWorldOf(), ...unqueuedWorldOf() };
 }
 
 type FakeWorld = ReturnType<typeof fakeWorldOf>;
@@ -99,6 +100,8 @@ function pullsWorldOf(login: string | null) {
     repositoriesWorld: repositoriesWorldOf(login),
   };
 }
+
+const unqueuedWorldOf = () => ({ unqueued: new Map() as FakeUnqueued, queuedHeads: new Map() as FakeQueuedHeads });
 
 function repositoriesWorldOf(login: string | null): FakeRepositories {
   return {
@@ -156,6 +159,7 @@ function pullHostOf(world: FakeWorld) {
   return {
     ...readsOf({ pulls: world.pulls, repositories: world.repositories, defaultBranches: world.defaultBranches, login: world.login, calls: world.calls }),
     ...repositoryNamesOf(world.names, world.calls), ...closedWorkOf(world.pulls, world.calls), ...pullRecordsOf(world.pulls, world.calls),
+    ...unqueuedOf(world.unqueued, world), ...queuedHeadsOf(world.queuedHeads, world.calls),
     ...equalPatchesOf(world.pulls, world.calls), ...mergeFlowsOf(world.mergeFlows, world.calls),
   };
 }
@@ -188,7 +192,7 @@ function repoHostOf(world: FakeWorld): Pick<CodeHost, "sweepRetargets" | "wrappe
 function exposedStateOf(world: FakeWorld) {
   return {
     listeners: world.listeners, rowsWorld: world.rowsWorld, checksAndClaims: world.checksAndClaims, branchUpdates: world.branchUpdates,
-    closes: world.closes, comments: world.comments, stackMerges: world.stackMerges, ciRuns: world.ciRuns,
+    closes: world.closes, comments: world.comments, unqueued: world.unqueued, queuedHeads: world.queuedHeads, stackMerges: world.stackMerges, ciRuns: world.ciRuns,
   };
 }
 

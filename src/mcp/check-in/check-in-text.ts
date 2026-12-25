@@ -5,9 +5,11 @@ import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
+import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";
+import { movedWords, reasonWords, startChecksWords } from "../queue-words.ts";
 import { unreadWords } from "../read-tools.ts";
 import type { CheckIn, RunningRow } from "./check-in-record.ts";
 import type { CheckInReads, Part } from "./check-in-reads.ts";
@@ -30,7 +32,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), unqueuedPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -65,6 +67,47 @@ function sendBacksPart({ record }: Said): string[] {
   const sent = code + paperwork === 0 ? "none" : `${code} for code, ${paperwork} for paperwork`;
   const noted = unnamed === 0 ? "" : ` (${unnamed} with no Send-back: line, counted as code)`;
   return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
+}
+
+/** Every approved pull request that is neither armed nor queued, whole, by the `record`, or why the `reads` gave none; then what was not read, so that an unread repository is never taken for one with none. PURE. */
+function unqueuedPart({ record, reads }: Said): string[] {
+  const repositories = record.unqueued;
+  if (repositories === null) return [`Approved but not queued: not read (${oneLine(reads.unqueued.failure ?? "not served", 160)})`];
+  const pulls = repositories.flatMap((repository) => repository.pulls ?? []);
+  const unarmed = headed("Approved, but neither armed nor queued", pulls.filter(({ armed }) => !armed));
+  const armed = headed("Approved and armed, but the head has no check run", pulls.filter((pull) => pull.armed));
+  return [...unarmed, ...armed, ...unreadRepositories(repositories)];
+}
+
+/** `head` with how many `pulls` there are, then a line for each; nothing when there are none. PURE. */
+const headed = (head: string, pulls: readonly UnqueuedPull[]): string[] => (pulls.length === 0 ? [] : [`${head} (${pulls.length}):`, ...pulls.map(unqueuedLine)]);
+
+/** What of `repositories` was not read: those unread, and those only read in part. PURE. */
+function unreadRepositories(repositories: NonNullable<CheckIn["unqueued"]>): string[] {
+  const unread = repositories.filter(({ pulls }) => pulls === null).map(({ repository }) => repository);
+  const inPart = repositories.filter(({ pulls, complete }) => pulls !== null && !complete);
+  return [...(unread.length === 0 ? [] : [`Approved but not queued: not read: ${unread.join(", ")}`]), ...inPart.map(({ repository, limit = 100 }) => `${repository}: only its newest ${limit} were read`)];
+}
+
+/** One approved `pull` as a line: who opened it, what the queue last did to it, whether it is a draft or held, and what starts the checks of a head that has none. PURE. */
+function unqueuedLine(pull: UnqueuedPull): string {
+  const { repository, number, title, author, draft, holds, removal, armed, uncheckedSince } = pull;
+  const notes = `${draft ? "; draft" : ""}${holds.length === 0 ? "" : `; held (${holds.join(", ")})`}`;
+  const queue = removal === null ? (armed ? "" : "never in the merge queue") : removalWords(removal);
+  const unchecked = uncheckedSince === null ? "" : `no check run on the head since ${clockOf(Date.parse(uncheckedSince))}: ${startChecksWords(repository, number)}`;
+  return `- ${repository}#${number} "${oneLine(title, 60)}" by ${author}: ${[queue, unchecked].filter((words) => words !== "").join("; ")}${notes}`;
+}
+
+/** What the queue's `removal` was, with the jobs that failed for a failed check. PURE. */
+function removalWords(removal: UnqueuedRemoval): string {
+  return `taken out of the merge queue ${clockOf(Date.parse(removal.at))}: ${reasonWords(removal)}${jobsWords(removal)}${movedWords(removal)}`;
+}
+
+/** The `failedJobs` in brackets: only a removal whose `reason` is a failed check has any to name. PURE. */
+function jobsWords({ reason, failedJobs }: UnqueuedRemoval): string {
+  if (reason !== "failed_checks") return "";
+  if (failedJobs === null) return " (failed jobs not read)";
+  return failedJobs.length === 0 ? " (no failed job named)" : ` (${failedJobs.join(", ")})`;
 }
 
 /** Every pull request held for paperwork now by the `record`, with how much is missing and since when told at `now`, or that they could not be read. PURE. */

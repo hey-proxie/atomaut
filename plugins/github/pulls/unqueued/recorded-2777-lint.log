@@ -1,0 +1,13 @@
+2026-12-25T06:07:50.1241144Z /home/runner/work/atomaut/atomaut/src/ticket-mode/followed-pulls/unacquired.test.ts
+2026-12-25T06:07:50.1266568Z ##[error]  8:138  error  Missing the separator argument  unicorn/require-array-join-separator
+2026-12-25T06:07:50.1273196Z 
+2026-12-25T06:07:50.1273575Z /home/runner/work/atomaut/atomaut/src/ticket-mode/unacquired-jobs/pull.ts
+2026-12-25T06:07:50.1274537Z ##[error]  62:54  error  Wrap the spread argument in parentheses  unicorn/require-spread-parentheses
+2026-12-25T06:07:50.1275665Z ##[error]  62:79  error  Wrap the spread argument in parentheses  unicorn/require-spread-parentheses
+2026-12-25T06:07:50.1276724Z ##[error]  71:42  error  Wrap the spread argument in parentheses  unicorn/require-spread-parentheses
+2026-12-25T06:07:50.1277972Z ##[error]  98:70  error  Wrap the spread argument in parentheses  unicorn/require-spread-parentheses
+2026-12-25T06:07:50.1278579Z 
+2026-12-25T06:07:50.1278959Z ✖ 5 problems (5 errors, 0 warnings)
+2026-12-25T06:07:50.1279332Z   5 errors and 0 warnings potentially fixable with the `--fix` option.
+2026-12-25T06:07:50.1279555Z 
+2026-12-25T06:07:50.5431283Z ##[error]Process completed with exit code 1.
