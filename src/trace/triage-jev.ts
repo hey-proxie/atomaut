@@ -35,7 +35,7 @@ const wakeWith = ({ row, outcome, reason, rest = {} }: { row: SheetRow; outcome:
  */
 export const thresholdFor = (flag: number | null, host: { provider: "jev"; minConfidence: number; }): number => flag ?? host.minConfidence;
 
-async function main() {
+export async function main() {
   try {
     await scoreAndWrite(parseArgs(process.argv.slice(2)));
   } catch (error) {

@@ -12,10 +12,11 @@ type Env = Readonly<Record<string, string | undefined>>;
  * Runs `run` with `env` laid over this process's environment, and puts the environment, the streams and the exit code back afterwards.
  * @param run the command's entry; a number it returns is its exit code, else `process.exitCode` is
  * @param env variables to set for the run, where `undefined` unsets one
+ * @param cwd the working directory of the run, else this process's
  */
-export async function inProcess(run: () => unknown, env: Env = {}): Promise<Ran> {
+export async function inProcess(run: () => unknown, env: Env = {}, cwd: string = process.cwd()): Promise<Ran> {
   const said: Said = { stdout: [], stderr: [] };
-  const restore = [capture(said), overlaid(env), exitCodeKept(), exitThrown()];
+  const restore = [capture(said), overlaid(env), exitCodeKept(), exitThrown(), directory(cwd)];
   try {
     const status = await statusOf(run);
     return { status, stdout: said.stdout.join(""), stderr: said.stderr.join("") };
@@ -72,6 +73,13 @@ function exitThrown(): () => void {
     throw new Exited(Number(code ?? process.exitCode ?? 0));
   }) as typeof process.exit;
   return () => void (process.exit = before);
+}
+
+/** Moves to `cwd`, and returns what moves back. */
+function directory(cwd: string): () => void {
+  const before = process.cwd();
+  process.chdir(cwd);
+  return () => process.chdir(before);
 }
 
 /** Sends both streams, and `console`'s writers, into `said`; returns what puts them back. */

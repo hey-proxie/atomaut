@@ -1,11 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- nothing here calls `gh`; every dependency is injected, and the CLI cases run a command that is refused before any request
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { parseHostConfig } from "../host/host-config.ts";
+import { mkdtempSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { after, test } from "node:test";
 import { freshState, JEV_MODEL, JEV_URL } from "../routes/triage-provider.ts";
-import { MAX_IN_FLIGHT, parseArgs, parseThreshold, renderRun, scoreSheet, thresholdFor, type Reading } from "./triage-jev.ts";
-import { LABELS, loadLabels } from "./triage-sample.ts";
+import { scoreSheet, type Reading, MAX_IN_FLIGHT, parseArgs, parseThreshold, renderRun, thresholdFor } from "./triage-jev.ts";
+import { loadLabels, scoreTriage, LABELS } from "./triage-sample.ts";
+import { parseHostConfig } from "../host/host-config.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "./triage-jev.ts";
+import { main as scoreMain } from "./triage-sample.ts";
 
 const FAKE_KEY = "tsk-FAKE-0123456789-do-not-print";
 const KEY_PATH = "/fake/typesafe/key";
@@ -182,4 +188,47 @@ test("the threshold is a number from 0 to 1, defaulting to the host's declared m
   assert.deepEqual(parseArgs(["--out", "p.json", "--threshold", "0.8"]), { input: null, out: "p.json", threshold: 0.8, host: null });
   assert.throws(() => parseArgs([]), /--out .* is required/);
   assert.throws(() => parseArgs(["--out", "p.json", "--seed", "1"]), /unexpected argument --seed/);
+});
+
+const judge = (...args: string[]) => inProcess(asProgram(new URL("./triage-jev.ts", import.meta.url), args, () => main()));
+
+const made: string[] = [];
+after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
+const scratch = () => { const dir = mkdtempSync(join(tmpdir(), "triage-jev-")); made.push(dir); return dir; };
+
+test("the predictions file is accepted by the unchanged --score, and one with a label outside wake | digest | drop is refused", async () => {
+  const { deps } = rig(() => say("digest", 0.95));
+  const { readings } = await scoreSheet({ sheet: FROZEN, deps, threshold: THRESHOLD });
+  assert.equal(readings.length, FROZEN.rows.length);
+  const dir = scratch();
+  const good = join(dir, "predictions.json");
+  writeFileSync(good, JSON.stringify(readings));
+  const score = (file: string) => inProcess(() => scoreMain(["--score", file]));
+  const accepted = await score(good);
+  assert.equal(accepted.status, 0, accepted.stderr);
+  assert.match(accepted.stdout, /WITHOUT them .*agreement \d+\/94/);
+  assert.equal(scoreTriage(FROZEN.rows, readings).withExcluded.n, 100);
+  assert.ok(FROZEN.rows.filter((r) => r.excluded).every((r) => by(readings, r.position).label === "wake"));
+  const bad = join(dir, "bad.json");
+  writeFileSync(bad, JSON.stringify(readings.map((r, i) => (i === 0 ? { ...r, label: "maybe" } : r))));
+  const refused = await score(bad);
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /label "maybe" is not one of wake \| digest \| drop/);
+});
+
+test("a host with no jev provider is refused before any request and writes no file", async () => {
+  const dir = scratch();
+  const host = join(dir, "host.json");
+  writeFileSync(host, JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: "a", projects: [{ id: "a", checkout: "/h/a" }], gh: { workers: "/h/w", leads: "/h/l", leadsHeader: [], leadsWorkspaces: [] } }));
+  const out = join(dir, "predictions.json");
+  const ran = await judge("--out", out, "--host", host);
+  assert.equal(ran.status, 1);
+  assert.match(ran.stderr, /declares no `jev` triage provider/);
+  assert.equal(existsSync(out), false);
+  const declared = join(dir, "declared.json");
+  writeFileSync(declared, JSON.stringify({ ...JSON.parse(readFileSync(host, "utf8")), triage: { provider: "jev", keyPath: join(dir, "no-such-key") } }));
+  const unread = await judge("--out", out, "--host", declared);
+  assert.doesNotMatch(unread.stderr, /declares no `jev` triage provider/);
+  assert.equal(unread.status, 1, "and with a key that cannot be read, nothing asked came back readable, so the run does not look like a result");
+  assert.ok(![unread.stdout, unread.stderr].join("").includes(join(dir, "no-such-key")), "the key's path is in no output");
 });

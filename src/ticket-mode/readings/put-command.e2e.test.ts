@@ -1,31 +1,18 @@
-import { test } from "node:test";
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: none -- a host file under a temporary directory and no --file, so nothing is written; nothing reaches the network
+/** `atomaut reading:put` starts as a program; what it does with a file is `put-command.test.ts`'s. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { GOOD } from "./reading.test.support.ts";
 
-test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", () => {
-  const home = tmpDir("reading-put-home-");
-  const stateDir = join(home, "state");
-  const hostFile = join(home, "host.json");
-  writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir }));
-  const file = join(home, "reading.json");
-  writeFileSync(file, JSON.stringify(GOOD));
-  const bin = fileURLToPath(new URL("../../bin.ts", import.meta.url));
-  const run = (...args: string[]) => spawnSync(process.execPath, [bin, "reading:put", ...args], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: hostFile, ATOMAUT_TICKET_HOST: hostFile } });
-  const good = run(`--file=${file}`);
-  assert.equal(good.status, 0, good.stderr);
-  assert.equal(good.stdout, "reading ci-health 2026-11-30 queued for the board\n");
-  assert.deepEqual(JSON.parse(readFileSync(join(stateDir, "readings", "ci-health.json"), "utf8")).period, "2026-11-30");
-  writeFileSync(file, JSON.stringify({ ...GOOD, name: "Bad Name" }));
-  const bad = run(`--file=${file}`);
-  assert.equal(bad.status, 2);
-  assert.match(bad.stderr, /name must be lower-case words/);
-  assert.equal(existsSync(join(stateDir, "readings", "Bad Name.json")), false);
-  mkdirSync(join(home, "unused"), { recursive: true });
-  assert.equal(run().status, 2, "no --file");
-  assert.equal(run("--fiel=x").status !== 0, true, "a flag the command does not read is refused");
+test("run as a program, it ends with exit 2 without a --file", () => {
+  const home = tmpDir("reading-put-program-");
+  const host = join(home, "host.json");
+  writeFileSync(host, JSON.stringify({ clones: { a11ign: home }, stateDir: join(home, "state") }));
+  const ran = spawnSync(process.execPath, [fileURLToPath(new URL("./put-command.ts", import.meta.url))], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: host } });
+  assert.equal(ran.status, 2, ran.stderr);
 });

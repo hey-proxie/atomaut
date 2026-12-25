@@ -2,8 +2,15 @@
 // no-token: none -- the queue in memory, and the script run on a fixture through a pipe
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { waitStateProblems } from "./wait-state.ts";
+import { join } from "node:path";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { openQueueFiles } from "../queue-store/files.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { emptyQueue } from "../queue-store/queue.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
+import { waitStateProblems } from "./wait-state.ts";
+import { inProcess } from "../../lib/in-process-command.test.support.ts";
+import { main } from "../../../scripts/check-wait-state.ts";
 
 const FILES = ["lab:middleware/runtime/main.py"];
 const entry = (key: string, over: Record<string, unknown> = {}) => ({ ticket: { key }, phase: "queued", ...over }) as unknown as ViewEntry;
@@ -33,5 +40,26 @@ test("A11-272: a batch's shared run, which the board never releases, and a wait 
   for (const trackerState of ["canceled", "duplicate"]) {
     const gone = [parked("A-1", [{ kind: "ticket", key: "B-1" }]), entry("B-1", { phase: "finished", trackerState })];
     assert.deepEqual(waitStateProblems(gone), [], `a wait on a ${trackerState} ticket is over too, and woken (A11-497)`);
+  }
+});
+
+
+const run = (entries: unknown) => inProcess(() => main([], () => JSON.stringify(entries)));
+
+test("HEY-274: the script reads a board's own `queue.json` whole, though its state is in the database beside it", async () => {
+  const path = join(tmpDir("wait-state-"), "queue.json");
+  openQueueFiles({ path, max: 1, log: assert.fail }).save({ ...emptyQueue(1), entries: DEADLOCK as unknown as Queue["entries"] });
+  const ran = await inProcess(() => main([path]));
+  assert.deepEqual([ran.status, ran.stdout.includes("A11-231 is running and waits on ticket A11-229")], [1, true]);
+});
+
+test("A11-272: the script exits 1 naming the problems on the deadlock, and 0 on the healed board, whether it is given the queue's answer or its entries", async () => {
+  const failed = await run({ entries: DEADLOCK });
+  assert.equal(failed.status, 1);
+  assert.match(failed.stdout, /A11-231 is running and waits on ticket A11-229/);
+  assert.match(failed.stdout, /Wait cycle A11-229 → A11-231 → A11-229/);
+  for (const queue of [{ entries: HEALED }, HEALED]) {
+    const clean = await run(queue);
+    assert.deepEqual([clean.status, clean.stdout.trim()], [0, "the waits are clean: 2 runs, none parked on a ticket wait, no wait cycle"]);
   }
 });

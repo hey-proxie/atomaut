@@ -18,7 +18,7 @@ const USAGE = "usage: node scripts/changeset-sweep-gone.ts --file=<the sweep's a
  * @param args the command line arguments after the script's name
  * @returns the exit code
  */
-function main(args: string[]): number {
+export function main(args: string[]): number {
   const file = args.find((arg) => arg.startsWith("--file="))?.slice("--file=".length);
   if (!file) return fail(USAGE);
   const read = readAcceptance(file);

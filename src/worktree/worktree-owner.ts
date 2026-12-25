@@ -26,7 +26,7 @@ export const INTERACTIVE_SESSION = "interactive";
  * Owning a tree is not the whole of safe to work in: a tree that is yours can still resolve its scoped packages to another checkout, so a suite run in it measures that checkout. That is reported, never refused.
  * The flag guard refuses an unknown flag, since a mistyped `--stamp` would otherwise fall through to a read that writes nothing.
  */
-function main() {
+export function main() {
   refuseUnknownFlags(["--stamp"], { entry: import.meta.url, command: "pnpm run worktree:whose <path>" });
   const args = process.argv.slice(2);
   const target = args.find((a) => !a.startsWith("--")) ?? process.cwd();

@@ -36,3 +36,10 @@ test("asProgram gives the run the argv a start would, and puts argv back", async
   assert.equal(ran.stdout, "true --a --a\n");
   assert.equal(process.argv, before);
 });
+
+test("the run is in the directory given, and this process is put back", async () => {
+  const before = process.cwd();
+  const ran = await inProcess(() => console.log(process.cwd() === import.meta.dirname), {}, import.meta.dirname);
+  assert.equal(ran.stdout, "true\n");
+  assert.equal(process.cwd(), before);
+});
