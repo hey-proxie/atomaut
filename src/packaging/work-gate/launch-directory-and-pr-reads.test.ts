@@ -11,6 +11,8 @@ import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { primaryLaunchRefusal, launchCheckoutOf } from "../../board/board-snapshot-scope.ts";
 import { addressed } from "../../wake/fyi-queue.ts";
 import { decide } from "./gate-builders-fixture.ts";
+import type { OrderedCause, OrderPrompt } from "./index.types.ts";
+import type { CausedOrderPrompt, PrWithCloses } from "./launch-directory-and-pr-reads.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -35,8 +37,8 @@ const HOST_FS = {
 
 const claimOrderPrompt = () => {
   const orders = decide({ prs: [], readyRows: [{ number: 9001, title: "t", labels: [] }] }) as
-    { cause: string, prompt: string }[];
-  return (orders.find((o) => o.cause === "ready-row-unclaimed") as { prompt: string }).prompt;
+    CausedOrderPrompt[];
+  return (orders.find((o) => o.cause === "ready-row-unclaimed") as OrderPrompt).prompt;
 };
 
 /**
@@ -62,11 +64,11 @@ test("#2237 DONE-WHEN 1: the ready-row order does not instruct the launch `launc
 });
 
 test("#2237 DONE-WHEN 2+3: it names a launch directory, and `launchGate` accepts the one it names", () => {
-  const dir = namedLaunchDirectory(deliveredClaimOrder());
-  assert.ok(dir !== null, "the order must say where to run the command, or the engineer stops and asks");
-  assert.ok(launchCheckoutOf(dir, HOST_FS) !== null, `${dir} must be a checkout, else the refusal below is vacuous`);
-  assert.equal(primaryLaunchRefusal("row-claim", { cwd: dir, fs: HOST_FS }), null,
-    `the order sends the engineer to ${dir}, and launchGate refuses it`);
+  const directory = namedLaunchDirectory(deliveredClaimOrder());
+  assert.ok(directory !== null, "the order must say where to run the command, or the engineer stops and asks");
+  assert.ok(launchCheckoutOf(directory, HOST_FS) !== null, `${directory} must be a checkout, else the refusal below is vacuous`);
+  assert.equal(primaryLaunchRefusal("row-claim", { cwd: directory, fs: HOST_FS }), null,
+    `the order sends the engineer to ${directory}, and launchGate refuses it`);
 });
 
 test("#2237: POSITIVE CONTROL -- the same decider DOES refuse the primary, so the acceptance above can go red", () => {
@@ -92,7 +94,7 @@ test("#2101 comparablePrFiles reads the declaration off the body gh already retu
     { number: 2077, changedFiles: 1, files: [{ path: "a.ts" }], body: "Closes #2076\n\nsome prose" },
     { number: 2084, changedFiles: 1, files: [{ path: "a.ts" }], body: "Closes: none -- a trunk revert" },
     { number: 2085, changedFiles: 1, files: [{ path: "a.ts" }], body: "See #2076 for context." },
-  ]).map((p: { number: number, closes: number[] }) => [p.number, p.closes]),
+  ]).map((p: PrWithCloses) => [p.number, p.closes]),
   [[2077, [2076]], [2084, []], [2085, []]],
   "an opt-out and a bare mention declare NO row, so neither can exclude one");
 });
@@ -100,7 +102,7 @@ test("#2101 comparablePrFiles reads the declaration off the body gh already retu
 /** `gh`'s answer for an open list of `n` pull requests; only what `readPrs` looks at (`files` and `changedFiles`) is present. */
 const openList = (n: number) => JSON.stringify(Array.from({ length: n }, (_, i) => ({ number: i + 1, files: [], changedFiles: 0 })));
 
-const limitOf = (args: string[]) => Number(args[args.indexOf("--limit") + 1]);
+const limitOf = (commandArguments: string[]) => Number(commandArguments[commandArguments.indexOf("--limit") + 1]);
 
 test("#3674 an open list with room left in its first page is ONE call, at the narrow limit", () => {
   for (const openCount of [0, 1, OPEN_PRS_FIRST_PAGE - 1]) assertOpenListIsOneCall(openCount);
@@ -108,8 +110,8 @@ test("#3674 an open list with room left in its first page is ONE call, at the na
 
 function assertOpenListIsOneCall(openCount: number) {
   const calls: string[][] = [];
-  const prs = readPrs((args: string[]) => {
-    calls.push(args);
+  const prs = readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return openList(openCount);
   });
   assert.equal(calls.length, 1, `${openCount} open: the first page was not full, so it is the whole list and nothing is asked twice`);
@@ -119,18 +121,18 @@ function assertOpenListIsOneCall(openCount: number) {
 
 test("#3674 a FULL first page is asked again at the limit, so no pull request falls out of the list silently", () => {
   const calls: string[][] = [];
-  const prs = readPrs((args: string[]) => {
-    calls.push(args);
-    return openList(limitOf(args) === OPEN_PRS_LIMIT ? 35 : OPEN_PRS_FIRST_PAGE);
+  const prs = readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
+    return openList(limitOf(commandArguments) === OPEN_PRS_LIMIT ? 35 : OPEN_PRS_FIRST_PAGE);
   });
   assert.deepEqual(calls.map(limitOf), [OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT]);
   assert.equal(prs?.length, 35, "the list is the wide read's, 35 pull requests, never the 20 of a page that may have been cut");
-  assert.ok(calls.every((args) => args.slice(0, 4).join(" ") === "pr list --state open"), "both are the open list, nothing else");
+  assert.ok(calls.every((commandArguments) => commandArguments.slice(0, 4).join(" ") === "pr list --state open"), "both are the open list, nothing else");
 });
 
 test("#3674 a refused second read is null, never the first page standing in for a list that may be cut", () => {
-  const prs = readPrs((args: string[]) => {
-    if (limitOf(args) === OPEN_PRS_LIMIT) throw new Error("gh exited non-zero with empty stdout");
+  const prs = readPrs((commandArguments: string[]) => {
+    if (limitOf(commandArguments) === OPEN_PRS_LIMIT) throw new Error("gh exited non-zero with empty stdout");
     return openList(OPEN_PRS_FIRST_PAGE);
   });
   assert.equal(prs, null, "#1286: a list that could not be read whole is refused, and the callers keep refused apart from empty");
@@ -147,8 +149,8 @@ test("#3674 the census states the narrow open list, the widening and the per-rep
 
 test("#2101 `body` rides on readPrs's existing field list -- another field, never another call", () => {
   const calls: string[][] = [];
-  readPrs((args: string[]) => {
-    calls.push(args);
+  readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
   });
   assert.equal(calls.length, 1);
@@ -158,15 +160,16 @@ test("#2101 `body` rides on readPrs's existing field list -- another field, neve
 const edgeRow = (n: number, ...blockers: number[]) =>
   ({ number: n, labels: [{ name: "in-progress" }], blockedBy: { nodes: blockers.map((number) => ({ number, state: "OPEN" })) } });
 
+const raw = (labels: string[]) => [{ number: 2376, changedFiles: 1, files: [{ path: "a.ts" }],
+  body: "Closes #2359", labels: labels.map((name) => ({ name })) }];
+
 test("#2493 `held` comes off the `labels` readPrs already returns, and only a `hold:` label is a hold", () => {
-  const raw = (labels: string[]) => [{ number: 2376, changedFiles: 1, files: [{ path: "a.ts" }],
-    body: "Closes #2359", labels: labels.map((name) => ({ name })) }];
   assert.equal(comparablePrFiles(raw(["hold:product-manager", "session:worker-1"]))[0].held, true);
   assert.equal(comparablePrFiles(raw(["session:worker-1", "ready"]))[0].held, false);
   assert.equal(comparablePrFiles(raw([]))[0].held, false);
   const calls: string[][] = [];
-  readPrs((args: string[]) => {
-    calls.push(args);
+  readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
   });
   assert.match(calls[0].join(" "), /,labels,/, "the field is already on the call");
@@ -182,8 +185,8 @@ test("#2493 blockersFromRows answers from the open rows already read, and `null`
 
 test("#2084 `reviewDecision` rides on readPrs's existing field list -- another field, never another call", () => {
   const calls: string[][] = [];
-  readPrs((args: string[]) => {
-    calls.push(args);
+  readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
   });
   assert.equal(calls.length, 1, "one call, or the field stopped being free");
@@ -196,7 +199,8 @@ test("a row shelved on a declared blockedBy wait is named by ITS OWN reason, not
     blockedBy: { nodes: [{ number: 1883, state: "OPEN" }, { number: 1878, state: "OPEN" }] } };
   const orders = decide({ prs: [], readyRows: [waiting],
     promotableRows: [{ number: 800, labels: [{ name: "backlog" }] }], prFiles: [] });
-  const [shelf] = orders.filter((o: { cause: string }) => o.cause === "ready-queue-empty");
+  const shelf = orders.find((o: OrderedCause) => o.cause === "ready-queue-empty");
+  assert.ok(shelf, "the shelf is named by its own order");
   assert.match(shelf.prompt, /1 unlaned row\(s\) blocked \(#1852: blocked by #1883, #1878 -- declared on the row/);
   assert.doesNotMatch(shelf.prompt, /B4-blocked behind an open pull request/,
     "prFiles is empty -- there is no PR to overlap with, so nothing may claim one blocked it");

@@ -18,6 +18,9 @@ import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { decide } from "./gate-builders-fixture.ts";
+import type { CarriedAnswerLookup, HistoryScanOptions, LiveTreeCarryOptions } from "./host-drift-and-history-population.types.ts";
+import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -135,14 +138,14 @@ const DECLARED_HISTORY_POPULATION: Declaration[] = [
 ];
 
 test("#2174: no test file joins the history-requirement population without a declaration", () => {
-  const liveDir = fileURLToPath(new URL("../", import.meta.url));
+  const liveDirectory = fileURLToPath(new URL("../", import.meta.url));
   const memo = createClosureMemo();
-  const current = historyChargedTests(liveDir, { memo });
+  const current = historyChargedTests(liveDirectory, { memo });
   assert.ok(current.includes("host-units.test.ts"), "a test that imports host-units is in the population, and the scan dropped it");
   const { undeclared, judged } = judgePin({
     repo: TOOL_ROOT, paths: ["src"], current: asSplitFrom(current), declared: DECLARED_HISTORY_POPULATION,
     scan: (root, { changed }) => asSplitFrom(historyChargedTests(join(root, "src/packaging"), {
-      carried: carriedFromLiveTree({ liveDir, current, memo, touched: changed }),
+      carried: carriedFromLiveTree({ liveDirectory, current, memo, touched: changed }),
     })),
   });
   assert.deepEqual(undeclared, [],
@@ -151,42 +154,45 @@ test("#2174: no test file joins the history-requirement population without a dec
 });
 
 test("#3549: the memoised scan flags a file that joins the history population, and one it shares a module with stays clean", () => {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "history-scan-")));
+  const scratch = join(tmpdir(), "history-scan-");
+  const directory = realpathSync(mkdtempSync(scratch));
   try {
-    writeHistoryScanTree(dir);
-    assertHistoryScanAnswers(dir);
+    writeHistoryScanTree(directory);
+    assertHistoryScanAnswers(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function writeHistoryScanTree(dir: string) {
+function writeHistoryScanTree(directory: string) {
   const SHALLOW_CHECK = ["--is-shallow-repo", "sitory"].join("");
-  writeFileSync(join(dir, "reader.mjs"), `export const isShallow = () => "git rev-parse ${SHALLOW_CHECK}";\n`);
-  writeFileSync(join(dir, "clean.mjs"), "export const answer = () => 42;\n");
-  writeFileSync(join(dir, "joiner.test.ts"), `import { isShallow } from "./reader.mjs";\nisShallow();\n`);
-  writeFileSync(join(dir, "second.test.ts"), `import { isShallow } from "./reader.mjs";\nisShallow();\n`);
-  writeFileSync(join(dir, "bystander.test.ts"), `import { answer } from "./clean.mjs";\nanswer();\n`);
+  writeFileSync(join(directory, "reader.mjs"), `export const isShallow = () => "git rev-parse ${SHALLOW_CHECK}";\n`);
+  writeFileSync(join(directory, "clean.mjs"), "export const answer = () => 42;\n");
+  writeFileSync(join(directory, "joiner.test.ts"), `import { isShallow } from "./reader.mjs";\nisShallow();\n`);
+  writeFileSync(join(directory, "second.test.ts"), `import { isShallow } from "./reader.mjs";\nisShallow();\n`);
+  writeFileSync(join(directory, "bystander.test.ts"), `import { answer } from "./clean.mjs";\nanswer();\n`);
 }
 
-function assertHistoryScanAnswers(dir: string) {
+function assertHistoryScanAnswers(directory: string) {
   const memo = createClosureMemo();
-  assertSharedMemoChargesEachJoiner(dir, memo);
-  assertCarriedAnswers(dir, memo);
+  assertSharedMemoChargesEachJoiner(directory, memo);
+  assertCarriedAnswers(directory, memo);
 }
 
-function assertSharedMemoChargesEachJoiner(dir: string, memo: ReturnType<typeof createClosureMemo>) {
-  assert.deepEqual(historyChargedTests(dir, { memo }), ["joiner.test.ts", "second.test.ts"],
+function assertSharedMemoChargesEachJoiner(directory: string, memo: ReturnType<typeof createClosureMemo>) {
+  assert.deepEqual(historyChargedTests(directory, { memo }), ["joiner.test.ts", "second.test.ts"],
     "the shared memo must still charge BOTH tests that reach the reader, and not the one that does not");
-  assert.deepEqual(historyChargedTests(dir), historyChargedTests(dir, { memo }), "a shared memo and a fresh one must agree");
+  assert.deepEqual(historyChargedTests(directory), historyChargedTests(directory, { memo }), "a shared memo and a fresh one must agree");
 }
 
-function assertCarriedAnswers(dir: string, memo: ReturnType<typeof createClosureMemo>) {
-  const carried = carriedFromLiveTree({ liveDir: dir, current: ["joiner.test.ts", "second.test.ts"], memo,
-    touched: new Set([relative(TOOL_ROOT, join(dir, "reader.mjs"))]) });
+function assertCarriedAnswers(directory: string, memo: ReturnType<typeof createClosureMemo>) {
+  const readerFile = join(directory, "reader.mjs");
+  const carried = carriedFromLiveTree({ liveDirectory: directory, current: ["joiner.test.ts", "second.test.ts"], memo,
+    touched: new Set([relative(TOOL_ROOT, readerFile)]) });
   assert.equal(carried("joiner.test.ts"), undefined, "an entry that read a touched file is re-walked, not carried");
   assert.equal(carried("bystander.test.ts"), false, "an entry whose walk touched nothing changed carries its answer");
-  assert.equal(carriedFromLiveTree({ liveDir: dir, current: [], memo, touched: null })("bystander.test.ts"), undefined,
+  const deletion = carriedFromLiveTree({ liveDirectory: directory, current: [], memo, touched: null });
+  assert.equal(deletion("bystander.test.ts"), undefined,
     "a deletion (touched === null) carries nothing: the whole base is scanned");
 }
 
@@ -202,9 +208,11 @@ test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge 
   assert.ok(existsSync(join(root, "packages/agent-org/host/work-tick.service.in")) && existsSync(join(root, ".agent-org/project.json")),
     "the control: both directories really came across whole");
   assert.ok(!existsSync(join(root, "node_modules")), "the tree really has none -- the premise");
+  const entryUrl = pathToFileURL(copy.entry).href;
+  const causeUrl = pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `import(${JSON.stringify(pathToFileURL(copy.entry).href)})`
-    + `.then(() => import(${JSON.stringify(pathToFileURL(join(dirname(copy.entry), "failures/cause-declaration.ts")).href)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
+    `import(${JSON.stringify(entryUrl)})`
+    + `.then(() => import(${JSON.stringify(causeUrl)})).then(m => { if (!m.CAUSES.includes('host-units-stale')) throw new Error('cause missing'); })`],
   { encoding: "utf8", cwd: root, env: { ...process.env, ...copy.env } });
   assert.equal(run.status, 0,
     `the gate must load with no node_modules anywhere above it: ${run.stderr}`);
@@ -223,31 +231,30 @@ test("#2174: a drift value that is not a list is 'not asked', never a crash", ()
  * @param files the test files, relative to the packaging directory
  */
 function asSplitFrom(files: string[]): string[] {
-  return [...new Set(files.map((file) => (file.includes("/") ? `${file.slice(0, file.indexOf("/"))}.test.ts` : file)))].sort();
+  return [...new Set(files.map((file) => (file.includes("/") ? `${file.slice(0, file.indexOf("/"))}.test.ts` : file)))].toSorted(compareCodeUnits);
 }
 
 /**
- * The `*.test.ts` files of `packagingDir`, its folders included, whose import closure derives a `history` requirement.
+ * The `*.test.ts` files of `packagingDirectory`, its folders included, whose import closure derives a `history` requirement.
  * One memo is shared across the scan, because entries walk mostly the same modules.
- * @param packagingDir the directory to scan
+ * @param packagingDirectory the directory to scan
  * @param options the scan's options
  * @param options.memo the closure memo shared across the scan
  * @param options.carried the answer for an entry without walking it
  */
-function historyChargedTests(packagingDir: string, { memo = createClosureMemo(), carried = () => undefined }: {
-  memo?: ReturnType<typeof createClosureMemo>, carried?: (file: string) => boolean | undefined } = {}): string[] {
-  return readdirSync(packagingDir, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".test.ts"))
+function historyChargedTests(packagingDirectory: string, { memo = createClosureMemo(), carried = () => undefined }: HistoryScanOptions = {}): string[] {
+  return readdirSync(packagingDirectory, { recursive: true, encoding: "utf8" }).filter((file) => file.endsWith(".test.ts"))
     .filter((file) => {
       const known = carried(file);
       if (known !== undefined) return known;
-      return closureChargesHistory(packagingDir, file, memo);
-    }).sort();
+      return closureChargesHistory(packagingDirectory, file, memo);
+    }).toSorted(compareCodeUnits);
 }
 
-function closureChargesHistory(packagingDir: string, file: string, memo: ReturnType<typeof createClosureMemo>): boolean {
+function closureChargesHistory(packagingDirectory: string, file: string, memo: ReturnType<typeof createClosureMemo>): boolean {
   try {
-    return deriveClosureRequirements(join(packagingDir, file), memo)
-      .some((r: { requirement: string }) => r.requirement === "history");
+    return deriveClosureRequirements(join(packagingDirectory, file), memo)
+      .some((r: ClosureHit) => r.requirement === "history");
   } catch {
     return false;
   }
@@ -256,17 +263,16 @@ function closureChargesHistory(packagingDir: string, file: string, memo: ReturnT
 /**
  * The entries of the live tree whose answer the base shares, because the base walk would read the same bytes for them.
  * @param options the live tree's scan state
- * @param options.liveDir the live directory
+ * @param options.liveDirectory the live directory
  * @param options.current the entries of the live tree
  * @param options.memo the closure memo shared across the scan
  * @param options.touched the repository-relative paths this change touched, or null
  */
-function carriedFromLiveTree({ liveDir, current, memo, touched }: {
-  liveDir: string, current: string[], memo: ReturnType<typeof createClosureMemo>, touched: Set<string> | null }): (file: string) => boolean | undefined {
+function carriedFromLiveTree({ liveDirectory, current, memo, touched }: LiveTreeCarryOptions): CarriedAnswerLookup {
   if (touched === null) return () => undefined;
   const touchedHere = new Set([...touched].map((path) => join(TOOL_ROOT, path)));
   return (file) => {
-    const visited = memo.visited.get(join(liveDir, file));
-    return visited !== undefined && ![...visited].some((read) => touchedHere.has(read)) ? current.includes(file) : undefined;
+    const visited = memo.visited.get(join(liveDirectory, file));
+    return visited === undefined || [...visited].some((read) => touchedHere.has(read)) ? undefined : current.includes(file);
   };
 }

@@ -1,6 +1,8 @@
 import type { Ticket, Assignee, TicketText, TicketComments, PullState, Keywords, RunFiling, Blocker, StateMove, AutomaticCompletionUndo, People, ScopePage, NewTicket, FiledTicket,  SearchOptions, TrackerProject, ActiveCount, ClosedTicket } from "./tracker-records.types.ts";
 import type { LinkKind } from "./tracker-records.ts";
-import type { NewStateType } from "./tracker.ts";
+
+/** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
+export type NewStateType = "unstarted" | "started";
 
 /**
  * What it takes to check a tracker's team and create what it lacks (contract 1.14, HEY-8). `team` is a team's key. Each operation THROWS for a team the tracker has none of and when the tracker refuses.

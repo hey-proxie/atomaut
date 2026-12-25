@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { UnqueuedPull } from "../../plugins/contracts/code-host-unqueued.ts";
+import type { UnqueuedPull } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { unqueuedRoute } from "./unqueued-route.ts";
 

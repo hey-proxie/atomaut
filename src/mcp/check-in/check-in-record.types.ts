@@ -1,6 +1,6 @@
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
-import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
+import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.types.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.types.ts";
 import type { SendBackCounts } from "../../ticket-mode/paperwork/send-backs.types.ts";

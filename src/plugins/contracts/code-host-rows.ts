@@ -135,31 +135,31 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   checkRunsOfHead(repository: string, head: string, run: RowsRun): { checks: CiJob[]; total: number };
   /**
    * The runs of a workflow on the default branch for one event filter, as the host's answer carries them.
-   * @param repo the repository, as `owner/name`
+   * @param repository the repository, as `owner/name`
    * @param runs which runs to list
    * @param runs.workflow the workflow's file name
    * @param runs.eventFilter the `event=<name>` filter the runs are asked for
    * @param run the runner the read is made with
    */
-  workflowRunsOf(repo: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
+  workflowRunsOf(repository: string, runs: { workflow: string; eventFilter: string }, run: RowsRun): any[];
   jobsOfRun(repository: string, runId: string | number, run: RowsRun): CiJob[];
   failedLogOfRun(repository: string, runId: string | number, run: RowsRun): string;
   /**
    * `OPEN` or `CLOSED` (upper-cased), or `""` for an answer that carries no state.
-   * @param repo the repository, as `owner/name`
+   * @param repository the repository, as `owner/name`
    * @param number the row's or pull request's number
    * @param run the runner the read is made with
    */
-  stateOfRow(repo: string, number: string | number, run: RowsRun): string;
+  stateOfRow(repository: string, number: string | number, run: RowsRun): string;
   /**
    * The run the red check of a pull request belongs to, or `null` when the head has moved or no Actions job is red.
-   * @param repo the repository, as `owner/name`
+   * @param repository the repository, as `owner/name`
    * @param head the pull request at the head the caller read
    * @param head.number the pull request's number
    * @param head.head8 the first eight characters of that head commit
    * @param run the runner the reads are made with
    */
-  redRunOfHead(repo: string, head: { number: string | number; head8: string }, run: RowsRun): RedRun | null;
+  redRunOfHead(repository: string, head: { number: string | number; head8: string }, run: RowsRun): RedRun | null;
   rerunFailedJobsOf(repository: string, runId: string | number, run: RowsRun): void;
 
   closeRowWithComment(request: { row: number; repo: string; comment: string; run: RowsRun }): void;
@@ -191,13 +191,13 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
   addedFilesTextOf(repository: string, number: number | string, run: RowsRun): string;
   /**
    * The raw text of one file as a commit holds it.
-   * @param repo the repository, as `owner/name`
+   * @param repository the repository, as `owner/name`
    * @param file the file to read
    * @param file.path the file's path in the repository
    * @param file.ref the commit to read the file at
    * @param run the runner the read is made with
    */
-  fileAtTextOf(repo: string, file: { path: string; ref: string }, run: RowsRun): string;
+  fileAtTextOf(repository: string, file: { path: string; ref: string }, run: RowsRun): string;
   defaultBranchFileTextOf(repository: string, path: string, run: RowsRun): string;
 
   commentOnIssue(request: { repo: string; issue: number | string; body: string; run: RowsRun }): void;
@@ -208,10 +208,10 @@ export interface CodeHostRows extends RowsPullwork, RowsAudit, RowsClosing, Rows
 
   /**
    * The open pull requests of `repo` with their bodies, or `null` for "could not ask" (`plugins/github/pulls/open-pulls.ts`'s `openPullsOf`).
-   * @param repo the repository, as `owner/name`
+   * @param repository the repository, as `owner/name`
    * @param run the runner the read is made with
    */
-  openPullBodiesOf(repo: string, run: RowsRun): OpenPullRead[] | null;
+  openPullBodiesOf(repository: string, run: RowsRun): OpenPullRead[] | null;
 
   outsideArmListArgs(repository: string, limit: number): string[];
   readyPullRequest(request: At<{ number: number; repo: string; undo?: boolean }>): void;

@@ -18,6 +18,7 @@ import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { deliver } from "../../wake/fyi-queue.ts";
 import { escalateStuck } from "../../wake/merge-queue-wait.ts";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
+import type { FailingChecksOrder, OrderCause, RedCheckOrder, RedCheckPromptOrder, RowLabelsReader } from "./work-gate-red-checks.types.ts";
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 
@@ -34,8 +35,7 @@ test("a red check that CAN block the merge still wakes its session", { skip: SKI
   const pr = { number: 1650, isDraft: false, isCrossRepository: false, headRefOid: "deadbeefcafe0000", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }], comments: [],
     statusCheckRollup: rollupOf([["gate", "FAILURE"], ["sweep", "SUCCESS"]]) };
-  const [order] = decide({ prs: [pr], readyRows: [], required: ["gate"] }) as { cause: string,
-    session: string }[];
+  const [order] = decide({ prs: [pr], readyRows: [], required: ["gate"] }) as RedCheckOrder[];
   assert.equal(order.cause, "pr-checks-failing");
   assert.equal(order.session, "worker-capture", "and it goes to the session named on the PR");
 });
@@ -44,7 +44,7 @@ test("#2538 the pr-checks-failing order keeps its (a)/(b)/(c) triage and drops t
   const pr = { number: 1650, isDraft: false, isCrossRepository: false, headRefOid: "deadbeefcafe0000", author: { login: "x" },
     labels: [{ name: "session:worker-capture" }], comments: [],
     statusCheckRollup: rollupOf([["gate", "FAILURE"]]) };
-  const [order] = decide({ prs: [pr], readyRows: [], required: ["gate"] }) as { prompt: string }[];
+  const [order] = decide({ prs: [pr], readyRows: [], required: ["gate"] }) as RedCheckPromptOrder[];
   for (const kept of ["(a) a real defect on your branch", "(b) a run that tested a `main` since fixed", "(c) a check that could not ASK"]) {
     assert.ok(order.prompt.includes(kept), `the triage is useful and stays: ${kept}`);
   }
@@ -80,8 +80,7 @@ const cancelledGateWhile = (live: Record<string, unknown>) => ({ number: 1924, i
 
 test("a CANCELLED required check with nothing else running is still red and still reaches its author", { skip: SKIP_FIXTURE }, () => {
   const settled = cancelledGateWhile({ status: "COMPLETED", conclusion: "SUCCESS" });
-  const [order] = decide({ prs: [settled], readyRows: [], required: ["gate"] }) as { cause: string,
-    session: string }[];
+  const [order] = decide({ prs: [settled], readyRows: [], required: ["gate"] }) as RedCheckOrder[];
   assert.equal(order?.cause, "pr-checks-failing", "nothing is in flight, so nobody else will ever answer it");
   assert.equal(order.session, "worker-capture");
 });
@@ -98,8 +97,13 @@ const heldPr = (labels: string[], checks: [string, string][] = HELD_RED) => ({ n
   headRefOid: "b7fd42fe00000000", author: { login: "x" }, labels: labels.map((name) => ({ name })), comments: [],
   statusCheckRollup: rollupOf(checks) });
 const failingOrders = (pr: unknown, required: string[] | null) =>
-  (decide({ prs: [pr], readyRows: [], required }) as { cause: string, session: string, causeKey: string, prompt: string }[])
+  (decide({ prs: [pr], readyRows: [], required }) as FailingChecksOrder[])
     .filter((o) => o.cause === "pr-checks-failing");
+/** A held pull request of worker-5, with `labels` beside its session label, showing `checks`. */
+const labelled = (labels: string[], checks: [string, string][] = HELD_RED) => heldPr(["session:worker-5", ...labels], checks);
+/** A held pull request of worker-2879's row, showing `checks`, with `labels` on it. */
+const routed = (labels: string[], checks: [string, string][] = HELD_RED) =>
+  ({ ...heldPr(labels, checks), rowOwner: { session: "worker-2879", row: 2879, source: "closes" } });
 
 
 test("the same two red jobs WITHOUT the hold still order -- the null is the exemption, not an empty rollup", { skip: SKIP_FIXTURE }, () => {
@@ -137,7 +141,6 @@ test("ANY session's hold answers a PR red only from it, the owner's too -- #2993
 });
 
 function assertLabelledPullRequestHoldAnswers(required: string[] | null): void {
-  const labelled = (labels: string[], checks: [string, string][] = HELD_RED) => heldPr(["session:worker-5", ...labels], checks);
   const real: [string, string][] = [["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["ts / run", "FAILURE"]];
   const where = `required=${JSON.stringify(required)}`;
   assert.deepEqual(failingOrders(labelled(["hold:ceo"]), required), [], `(1) worker-5's PR held by ceo ${where}`);
@@ -159,8 +162,6 @@ test("a rowOwner-routed PR under any hold generates no order; a third red job or
 });
 
 function assertRoutedPullRequestHoldAnswers(required: string[] | null): void {
-  const routed = (labels: string[], checks: [string, string][] = HELD_RED) =>
-    ({ ...heldPr(labels, checks), rowOwner: { session: "worker-2879", row: 2879, source: "closes" } });
   assert.deepEqual(failingOrders(routed(["hold:product-manager"]), required), [],
     `hold:product-manager, row held by worker-2879 (required=${JSON.stringify(required)})`);
   assert.deepEqual(failingOrders(routed(["hold:worker-2879"]), required), [], "the row holder's own hold");
@@ -173,35 +174,36 @@ function assertRoutedPullRequestHoldAnswers(required: string[] | null): void {
 test("HOLD_RED_JOBS names the jobs ci.yml defines, so the exemption cannot go stale on a rename", { skip: SKIP_FIXTURE }, () => {
   const ci = readFileSync(join(HOME_CHECKOUT, ".github/workflows/ci.yml"), "utf8");
   assert.deepEqual([...HOLD_RED_JOBS], ["deliberateRefusals", "gate"]);
-  for (const job of HOLD_RED_JOBS) assert.match(ci, new RegExp(`\\n {2}${job}:\\n`), `${job} is a job in ci.yml`);
+  for (const job of HOLD_RED_JOBS) assert.match(ci, new RegExp(String.raw`\n {2}${job}:\n`), `${job} is a job in ci.yml`);
 });
 
 
+const noGhRun = (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); };
+/** The escalation outcome of a worker-5 pull request held by product-manager, at the cap, showing `checkNames`. */
+const escalatedHeldPr = (checkNames: [string, string][]) => {
+  const orders = failingOrders(heldPr(["hold:product-manager"], checkNames), ["gate"]);
+  const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
+  const labelsOfRow = escalationHost();
+  const { sent, stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
+  const escalated = escalateStuck(stuck, noGhRun, { log: () => {} });
+  return { orders, sent, stuck, labelled: escalated, labels: labelsOfRow() };
+};
 /**
  * The code host the escalation writes to: a world holding row #2376 as `ready`, activated for the test, and a reader of that row's labels. The escalation labels a row through the code host (its own state), so
  * the `run` the wake hands it is one that fails the test if anything reaches for GitHub; what a label write sends to `gh` is asserted in `plugins/github/rows/gate-reads.test.ts`.
  */
-function escalationHost(): () => string[] {
+function escalationHost(): RowLabelsReader {
   const host = createFakeCodeHost();
   host.rowsWorld.rows.set(2376, fakeRow(host.rowsWorld, 2376, { labels: ["ready"] }));
   substituteCodeHost(host);
   return () => [...host.rowsWorld.rows.get(2376)!.labels];
 }
-const noGhRun = (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); };
 
 test("a held PR at the cap stops appearing in stuck, and a real failure under the same hold still escalates -- #2400", { skip: SKIP_FIXTURE }, () => {
-  const at = (checkNames: [string, string][], labels = ["hold:product-manager"]) => {
-    const orders = failingOrders(heldPr(labels, checkNames), ["gate"]);
-    const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
-    const labelsOfRow = escalationHost();
-    const { sent, stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
-    const labelled = escalateStuck(stuck, noGhRun, { log: () => {} });
-    return { orders, sent, stuck, labelled, labels: labelsOfRow() };
-  };
-  const held = at(HELD_RED);
+  const held = escalatedHeldPr(HELD_RED);
   assert.deepEqual([held.orders, held.stuck, held.labelled, held.labels], [[], [], [], ["ready"]],
     "no order, so no stuck line, so no escalation label");
-  const real = at([["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["changeset", "FAILURE"]]);
+  const real = escalatedHeldPr([["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["changeset", "FAILURE"]]);
   assert.equal(real.orders.length, 1, "POSITIVE CONTROL: the order exists");
   assert.equal(real.stuck.length, 1, "and at the cap it is stuck, by the ordinary count");
   assert.deepEqual(real.labelled, [2376]);
@@ -220,7 +222,7 @@ test("a PR held by SOMEBODY ELSE at the cap is not stuck and gets no needs:chair
   };
   const held = at(HELD_RED);
   assert.deepEqual([held.orders, held.stuck, held.labelled, held.labels], [[], [], [], ["ready"]], "(4) a foreign hold: nothing to escalate");
-  const real = at([["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["ts / run", "FAILURE"]]);
+  const real = escalatedHeldPr([["deliberateRefusals", "FAILURE"], ["gate", "FAILURE"], ["ts / run", "FAILURE"]]);
   assert.equal(real.orders[0]?.session, "worker-5", "POSITIVE CONTROL: the owner is still ordered on a real failure");
   assert.equal(real.stuck.length, 1, "and at the cap it is stuck, by the ordinary count");
 });
@@ -245,7 +247,6 @@ test("a SUPERSEDED red run does not wake anyone -- the newest run per name is wh
     { __typename: "CheckRun", name: "gate", status: "COMPLETED", conclusion: "FAILURE",
       completedAt: "2026-09-19T11:00:00Z" },
   ] };
-  const [order] = decide({ prs: [newestIsRed], readyRows: [], required: ["gate"] }) as
-    { cause: string }[];
+  const [order] = decide({ prs: [newestIsRed], readyRows: [], required: ["gate"] }) as OrderCause[];
   assert.equal(order?.cause, "pr-checks-failing", "a genuinely red newest run must still be reported");
 });

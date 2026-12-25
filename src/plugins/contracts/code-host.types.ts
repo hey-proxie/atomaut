@@ -1,5 +1,4 @@
-import type { UnqueuedRepository } from "./code-host-unqueued.ts";
-/** Types of code-host. */
+import type { UnqueuedRepository } from "./code-host-unqueued.types.ts";
 
 import type { DEPENDENCY_PULL_AUTHOR } from "./code-host.ts";
 import type { CodeHostPort } from "../../ticket-port/port.types.ts";
@@ -204,8 +203,8 @@ export type PullListener = Readonly<{ attached(): void; changed(what: "state" | 
  * A code host plugin. Every read answers `null` for "could not ask", never for "there is none": a caller that acts on `null` acts on a guess.
  */
 export interface CodeHost extends CodeHostPort {
-  /** The arguments that ask the host whether the account it acts as can read `repo` (contract 1.7: onboard and the conventions install run them as the person's own login). Not row mode's: every code host has them. */
-  repoViewArgs(repo: string): string[];
+  /** The arguments that ask the host whether the account it acts as can read `repository` (contract 1.7: onboard and the conventions install run them as the person's own login). Not row mode's: every code host has them. */
+  repoViewArgs(repository: string): string[];
   /** The arguments that clone `remote` to `path` (contract 1.7; see {@link CodeHost.repoViewArgs}). */
   repoCloneArgs(remote: string, path: string): string[];
   /** The login of the account this host acts as, which is the board's workers' own, or null when it cannot be read. */

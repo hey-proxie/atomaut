@@ -25,8 +25,15 @@ import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../work
  * Its `.gitignore` must ignore the stamp file: an unignored stamp would make every stamped worktree read dirty, so none would ever be safe to prune.
  */
 const REPO = HOME_CHECKOUT;
-const git = (...args: string[]) =>
-  execFileSync("git", args, { cwd: REPO, env: sandboxGitEnvironment(), encoding: "utf8" });
+const git = (...arguments_: string[]) =>
+  execFileSync("git", arguments_, { cwd: REPO, env: sandboxGitEnvironment(), encoding: "utf8" });
+
+function removeWorktree(tree: string): void {
+  try { git("worktree", "remove", "--force", tree); } catch {
+    // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
+    // already gone
+  }
+}
 
 test("#1128: two worktrees stamped differently, and the answer names the right one", () => {
   const base = mkdtempSync(join(tmpdir(), "owner-"));
@@ -36,10 +43,7 @@ test("#1128: two worktrees stamped differently, and the answer names the right o
     addDetachedWorktrees(treeA, treeB);
     assertTwoTreesNameTheirOwners(treeA, treeB);
   } finally {
-    [treeA, treeB].forEach((tree) => { try { git("worktree", "remove", "--force", tree); } catch {
-      // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
-      // already gone
-    } });
+    for (const tree of [treeA, treeB]) removeWorktree(tree);
     rmSync(base, { recursive: true, force: true });
   }
 });
@@ -137,12 +141,12 @@ function assertStampLeavesWorktreeClean(worktree: string) {
 /**
  * The CLI, run the way a session runs it -- argv and env, never the exported functions.
  *
- * @param args the command-line arguments, as a session would type them
- * @param env the environment variables the process is given, on top of the test's own
+ * @param commandArguments the command-line arguments, as a session would type them
+ * @param environment the environment variables the process is given, on top of the test's own
  */
-function cli(args: string[], env: Record<string, string | undefined>) {
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree/worktree-owner.ts", import.meta.url)), ...args],
-    { encoding: "utf8", env: { ...process.env, ...sandboxGitEnvironment(), ...env } });
+function cli(commandArguments: string[], environment: Record<string, string | undefined>) {
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree/worktree-owner.ts", import.meta.url)), ...commandArguments],
+    { encoding: "utf8", env: { ...process.env, ...sandboxGitEnvironment(), ...environment } });
   return { status: result.status, out: result.stdout, err: result.stderr };
 }
 

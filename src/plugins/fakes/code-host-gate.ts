@@ -34,11 +34,11 @@ const iso = (world: FakeRowsWorld): string => new Date(world.now()).toISOString(
 const eventsOf = (world: FakeRowsWorld, number: number): FakeRowEvent[] => (answer(world.gate.events.get(number) ?? []));
 
 /**
- * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * Whether `repository` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
  * @param world the world whose repository is the home one
- * @param repo the repository the read names, if any
+ * @param repository the repository the read names, if any
  */
-const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repository);
 
 /**
  * Records the read in the world's calls, then makes it.
@@ -190,10 +190,10 @@ function rowTextWriteOperations(world: FakeRowsWorld): Pick<CodeHostRows, "comme
 
 function pullReadyOperation(world: FakeRowsWorld): Pick<CodeHostRows, "markPullReady"> {
   return {
-    markPullReady: ({ number, repo = "" }) => {
+    markPullReady: ({ number, repo: repository = "" }) => {
       const pull = world.pulls.get(Number(number));
       if (pull === undefined) throw new Error(`the fake holds no pull request #${number}`);
-      world.calls.push(`markPullReady ${repo}#${number}`);
+      world.calls.push(`markPullReady ${repository}#${number}`);
       pull.isDraft = false;
     },
   };
@@ -317,30 +317,30 @@ function closedClaimedAndLabelledReads(world: FakeRowsWorld): Pick<CodeHostRows,
 }
 
 /**
- * The row `repo#number` is, in this repository's world or among the foreign rows.
+ * The row `repository#number` is, in this repository's world or among the foreign rows.
  * @param world the world whose rows are read
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param number the row's number
  */
-function rowIn(world: FakeRowsWorld, repo: string | undefined, number: number): FakeRow {
-  if (isHome(world, repo)) return rowOf(world, number);
-  const foreign = world.foreignRows.get(`${repo}#${number}`);
-  if (foreign === undefined) throw new Error(`the fake holds no row ${repo}#${number}`);
+function rowIn(world: FakeRowsWorld, repository: string | undefined, number: number): FakeRow {
+  if (isHome(world, repository)) return rowOf(world, number);
+  const foreign = world.foreignRows.get(`${repository}#${number}`);
+  if (foreign === undefined) throw new Error(`the fake holds no row ${repository}#${number}`);
   return foreign;
 }
 
 /**
  * An item's state as a wait reads it: a row, or a pull request (which carries `merged_at`).
  * @param world the world whose rows and pull requests are read
- * @param repo the repository the item is in
+ * @param repository the repository the item is in
  * @param number the item's number
  */
-function waitRefOf(world: FakeRowsWorld, repo: string, number: number): ReturnType<CodeHostRows["waitRefOf"]> {
-  const pull = repo === world.repo ? world.pulls.get(number) : world.rules.otherRepos.get(repo)?.get(number);
+function waitRefOf(world: FakeRowsWorld, repository: string, number: number): ReturnType<CodeHostRows["waitRefOf"]> {
+  const pull = repository === world.repo ? world.pulls.get(number) : world.rules.otherRepos.get(repository)?.get(number);
   if (pull !== undefined) {
     return { state: pull.merged || isClosedUnmerged(pull) ? "closed" : "open", closed_at: pull.mergedAt ?? pull.closedAt ?? null, updated_at: pull.mergedAt ?? pull.createdAt, merged_at: pull.mergedAt, labels: [...pull.labels] };
   }
-  const row = rowIn(world, repo, number);
+  const row = rowIn(world, repository, number);
   return { state: row.state === "OPEN" ? "open" : "closed", closed_at: row.closedAt, updated_at: row.closedAt ?? row.createdAt, merged_at: null, labels: [...row.labels] };
 }
 

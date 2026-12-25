@@ -1,4 +1,5 @@
-import type { NewStateType, Ticket } from "../contracts/tracker.ts";
+import type { NewStateType } from "../contracts/tracker.types.ts";
+import type { Ticket } from "../contracts/tracker.ts";
 import type { BoardComment } from "./tracker-reads.types.ts";
 import type { FakeRelation, Tickets } from "./tracker-held.types.ts";
 import type { UpkeepPlan } from "./tracker-upkeep.types.ts";

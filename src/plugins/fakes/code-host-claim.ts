@@ -6,11 +6,11 @@ import type { FakeClaim, RestReadArguments, RowLabelsEdit, RowLabelsSet, Unreada
 export const emptyClaim = (): FakeClaim => ({ unreadable: new Map(), commentsUnreadable: new Map(), dropEdits: false, dropAdds: false });
 
 /**
- * Whether `repo` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
+ * Whether `repository` names the world's own repository: by name, by `gh`'s own placeholder, or by naming none.
  * @param world the fake world, whose own repository is checked against
- * @param repo the repository a call names, if any
+ * @param repository the repository a call names, if any
  */
-const isHome = (world: FakeRowsWorld, repo: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repo);
+const isHome = (world: FakeRowsWorld, repository: string | undefined): boolean => [undefined, "", "{owner}/{repo}", world.repo].includes(repository);
 
 /**
  * Whether a label exists in the world: created by an operation, or carried by a row.
@@ -59,14 +59,14 @@ export function refusal(arguments_: string, stderr: string): Error {
 }
 
 /**
- * The row `repo#number`, in this repository's world or among the foreign rows; a row that is not there is the 404 `gh` answers.
+ * The row `repository#number`, in this repository's world or among the foreign rows; a row that is not there is the 404 `gh` answers.
  * @param world the fake world to look in
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param number the row's number
  */
-function rowIn(world: FakeRowsWorld, repo: string, number: number): FakeRow {
-  const row = isHome(world, repo) ? world.rows.get(number) : world.foreignRows.get(`${repo}#${number}`);
-  if (row === undefined) throw refusal(`api repos/${repo}/issues/${number}`, "gh: Not Found (HTTP 404)");
+function rowIn(world: FakeRowsWorld, repository: string, number: number): FakeRow {
+  const row = isHome(world, repository) ? world.rows.get(number) : world.foreignRows.get(`${repository}#${number}`);
+  if (row === undefined) throw refusal(`api repos/${repository}/issues/${number}`, "gh: Not Found (HTTP 404)");
   return row;
 }
 

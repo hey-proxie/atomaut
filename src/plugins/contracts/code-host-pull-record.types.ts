@@ -1,5 +1,4 @@
-import type { RecordQueueRemoval } from "./code-host-unqueued.ts";
-/** Types of code-host-pull-record. */
+import type { RecordQueueRemoval } from "./code-host-unqueued.types.ts";
 
 import type { ReviewDecision } from "./code-host.ts";
 import type { HoldEvent } from "./code-host-rows.ts";

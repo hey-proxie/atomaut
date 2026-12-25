@@ -18,27 +18,27 @@ const rowNamed = (world: FakeRowsWorld, repository: string, number: number): Fak
 };
 
 /**
- * The rows of `repo`: the world's own, or those a test seeded for another repository (`holdRepository`). A repository the world holds nothing for is a refused read, never an empty one: "could not ask" is not "nothing is open".
+ * The rows of `repository`: the world's own, or those a test seeded for another repository (`holdRepository`). A repository the world holds nothing for is a refused read, never an empty one: "could not ask" is not "nothing is open".
  * @param world the world whose rows are read
- * @param repo the repository the rows are of
+ * @param repository the repository the rows are of
  */
-function rowsOf(world: FakeRowsWorld, repo: string): FakeRow[] {
-  if (isHome(world, repo)) return world.rows.values().toArray();
-  const foreign = foreignRowsOf(world, repo);
-  if (foreign.length === 0 && !world.reports.health.foreignPulls.has(repo)) throw new Error(`the fake holds no rows of ${repo}`);
+function rowsOf(world: FakeRowsWorld, repository: string): FakeRow[] {
+  if (isHome(world, repository)) return world.rows.values().toArray();
+  const foreign = foreignRowsOf(world, repository);
+  if (foreign.length === 0 && !world.reports.health.foreignPulls.has(repository)) throw new Error(`the fake holds no rows of ${repository}`);
   return foreign;
 }
 
 const stateOfPull = (pull: FakeRowPull): "OPEN" | "MERGED" | "CLOSED" => (pull.merged ? "MERGED" : (isClosedUnmerged(pull) ? "CLOSED" : "OPEN"));
 
 /**
- * The pull requests that resolve as closing `number` of `repo`.
+ * The pull requests that resolve as closing `number` of `repository`.
  * @param world the world whose pull requests are read
- * @param repo the repository the row is in
+ * @param repository the repository the row is in
  * @param number the row the pull requests close
  */
-const closingPullsOf = (world: FakeRowsWorld, repo: string, number: number): FakeRowPull[] =>
-  pullsOf(world, repo).filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo ?? repo) === repo));
+const closingPullsOf = (world: FakeRowsWorld, repository: string, number: number): FakeRowPull[] =>
+  pullsOf(world, repository).filter((pull) => (pull.closes ?? []).some((closed) => closed.number === number && (closed.repo ?? repository) === repository));
 
 function pullsOf(world: FakeRowsWorld, repository: string): FakeRowPull[] {
   if (isHome(world, repository)) return world.pulls.values().toArray();
@@ -260,16 +260,16 @@ function listedPull(pull: FakeRowPull, fields: readonly ListedPullField[]): List
 }
 
 /**
- * What `references` reads for each number from the pull requests of `repo` that close it, or the first number the world holds no row for.
+ * What `references` reads for each number from the pull requests of `repository` that close it, or the first number the world holds no row for.
  * @param world the world whose rows and pull requests are read
- * @param repo the repository the rows and pull requests are of
+ * @param repository the repository the rows and pull requests are of
  * @param numbers the rows to read references for
  */
-function closingReferences(world: FakeRowsWorld, repo: string, numbers: number[]): ClosingReferencesAnswer {
+function closingReferences(world: FakeRowsWorld, repository: string, numbers: number[]): ClosingReferencesAnswer {
   const references = new Map<number, ClosingReference[]>();
   for (const number of numbers) {
-    if (rowsOf(world, repo).every((row) => row.number !== number)) return { unreadable: `issue #${number} is missing from the closing-references response -- refusing to guess. Got: null` };
-    references.set(number, closingPullsOf(world, repo, number).map((pull) => ({ number: pull.number, state: stateOfPull(pull), mergedAt: pull.mergedAt })));
+    if (rowsOf(world, repository).every((row) => row.number !== number)) return { unreadable: `issue #${number} is missing from the closing-references response -- refusing to guess. Got: null` };
+    references.set(number, closingPullsOf(world, repository, number).map((pull) => ({ number: pull.number, state: stateOfPull(pull), mergedAt: pull.mergedAt })));
   }
   return { references };
 }

@@ -1,6 +1,5 @@
 /** Builders shared by the gate's test files: the fake code host's seed, pull-request and row shapes, and the fixed clocks. */
 import { beforeEach, afterEach } from "node:test";
-import assert from "node:assert/strict";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
@@ -9,6 +8,8 @@ import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { connectionOf } from "../rows-by-label-fixtures.ts";
 import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
+import type { NumberedRow, PrComment } from "./index.types.ts";
+import assert from "node:assert/strict";
 
 /**
  * A11-160 (step 6): the readers this file tests that moved into the GitHub plugin's rows (the required checks, `main`'s tip, the closed answer rows, the recently closed rows, a row's timeline, a pull request's commits and
@@ -50,7 +51,7 @@ export const HEAD = "abc12345deadbeefcafe000011112222";
 export const promotableNumbers = (rows: unknown[]) => {
   const got = readPromotableRows(() => connectionOf(rows as FakeRow[]));
   assert.ok(got !== null, "the fixture read must not be refused");
-  return got.map((r: { number: number }) => r.number);
+  return got.map((r: NumberedRow) => r.number);
 };
 
 export const blockedRow = (n: number, daysAgo: number) =>
@@ -78,7 +79,7 @@ export const inFlight = () => [draft(1705, GREEN), { number: 1706, isDraft: true
  * @param rollup the status checks the PR reports
  * @param comments the comments on the PR
  */
-export function draft(prNumber: number, rollup: unknown[], comments: { body: string }[] = []) {
+export function draft(prNumber: number, rollup: unknown[], comments: PrComment[] = []) {
   return { number: prNumber, isDraft: true, headRefOid: HEAD, statusCheckRollup: rollup, isCrossRepository: false,
     author: { login: "worker-judge" }, comments, labels: [] };
 }
@@ -204,4 +205,4 @@ export function ready(prNumber: number, reviewDecision: string | null | undefine
 
 export const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge", "worker-1", "worker-tooling"], pattern: [] };
 
-export const decide = (args: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...args });
+export const decide = (commandArguments: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...commandArguments });

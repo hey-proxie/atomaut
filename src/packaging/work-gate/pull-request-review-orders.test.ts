@@ -14,6 +14,9 @@ import { shouldBeMerging as shouldBeMergingPrs } from "../../work-gate/causes/pr
 import { mergeConflictOrders, reviewBlockedOrders } from "../../work-gate/pr-orders/pr-gate-readings.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { seedWorld, noGh, GREEN, HEAD, draft, ready, decide } from "./gate-builders-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { NumberedRow } from "./index.types.ts";
+import type { ActionOrder, CauseWithOptionalAction, LabelledPullRequest, OptionalActionOrder } from "./pull-request-review-orders.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -21,8 +24,7 @@ beforeEach(() => forgetRefusedReads());
 
 test("a convinced verdict from a REVIEWER carries the ready-flip as an action", () => {
   const at = [{ body: "Review of #7 at `abc12345`, by `reviewer`: convinced." }];
-  const [order] = decide({ prs: [draft(7, GREEN, at)], readyRows: [] }) as { cause: string,
-    action?: { kind: string, pr: number } }[];
+  const [order] = decide({ prs: [draft(7, GREEN, at)], readyRows: [] }) as ActionOrder[];
   assert.equal(order.cause, "draft-convinced-not-ready");
   assert.deepEqual(order.action, { kind: "ready", pr: 7 },
     "the gate parsed this verdict already -- waking a session to re-read it is the turn being removed");
@@ -30,33 +32,32 @@ test("a convinced verdict from a REVIEWER carries the ready-flip as an action", 
 
 test("a verdict the opener did not attribute, or one the AUTHOR signed, still wakes a human", () => {
   const unattributed = [{ body: "Review of #7 at `abc12345`: convinced." }];
-  const [anon] = decide({ prs: [draft(7, GREEN, unattributed)], readyRows: [] }) as { cause: string,
-    action?: unknown }[];
+  const [anon] = decide({ prs: [draft(7, GREEN, unattributed)], readyRows: [] }) as CauseWithOptionalAction[];
   assert.equal(anon.cause, "draft-convinced-not-ready", "it is still the same cause");
   assert.equal(anon.action, undefined, "but the gate does not arm a draft on an unsigned verdict");
 
   const selfSigned = [{ body: "Review of #7 at `abc12345`, by `worker-judge`: convinced." }];
-  const [own] = decide({ prs: [draft(7, GREEN, selfSigned)], readyRows: [] }) as { action?: unknown }[];
+  const [own] = decide({ prs: [draft(7, GREEN, selfSigned)], readyRows: [] }) as OptionalActionOrder[];
   assert.equal(own.action, undefined, "an author cannot mark their own draft ready by reviewing it");
 });
 
 /**
  * An open draft pull request in the fake code host's world, for the gate to flip.
  * @param world the fake code host's world the pull request is put in
- * @param number the number of the pull request to open
  */
-const draftPull = (world: ReturnType<typeof seedWorld>, number: number) => {
+const draftPull = (world: ReturnType<typeof seedWorld>) => {
+  const number = 7;
   world.pulls.set(number, { number, body: "", headRefName: `agent/draft-${number}`, labels: [], isDraft: true, armed: false, merged: false, mergedAt: null, createdAt: "2026-10-01T00:00:00Z", comments: [] });
   return world.pulls.get(number)!;
 };
 
 test("performActions does the work and wakes nobody", () => {
   const world = seedWorld();
-  const pull = draftPull(world, 7);
+  const pull = draftPull(world);
   const lines: string[] = [];
   const orders = [{ session: "product-manager", cause: "draft-convinced-not-ready",
     action: { kind: "ready", pr: 7 } }];
-  const { delivered, performed } = performActions(orders, noGh, (line: string) => lines.push(line));
+  const { delivered, performed } = performActions(orders, noGh, (line: string) => { lines.push(line); });
   assert.equal(pull.isDraft, false, "the code host was asked to mark the pull request ready, and it is");
   assert.deepEqual(world.calls, ["readQueueEjection a11ign/a11ign#7", "markPullReady #7"], "it asks whether a person holds it (HEY-305), then makes the one call the session would have run");
   assert.equal(performed, 1);
@@ -66,12 +67,12 @@ test("performActions does the work and wakes nobody", () => {
 
 test("a FAILED action falls back to the session, and says why", () => {
   const world = seedWorld();
-  const pull = draftPull(world, 7);
+  const pull = draftPull(world);
   world.failures.set("markPullReady", new Error("gh: not authorised"));
   const lines: string[] = [];
   const orders = [{ session: "product-manager", cause: "draft-convinced-not-ready", prompt: "...",
     action: { kind: "ready", pr: 7 } }];
-  const { delivered, performed } = performActions(orders, noGh, (line: string) => lines.push(line));
+  const { delivered, performed } = performActions(orders, noGh, (line: string) => { lines.push(line); });
   assert.equal(performed, 0);
   assert.equal(pull.isDraft, true, "and the pull request is still a draft");
   assert.deepEqual(delivered, [{ session: "product-manager", cause: "draft-convinced-not-ready",
@@ -111,8 +112,8 @@ test("#2084: a CHANGES_REQUESTED at head is reported, and the prompt says a push
 
 test("#2084: a DRAFT, a RED one and a HELD one are other causes' subjects, never this one", () => {
   const drafted = { ...ready(1, "REVIEW_REQUIRED"), isDraft: true };
-  assert.ok(!decide({ prs: [drafted], readyRows: [], required: ["gate"] })
-    .some((o) => o.cause === "pr-review-blocked"), "a draft is the reviewer lane's, not this cause's");
+  assert.ok(decide({ prs: [drafted], readyRows: [], required: ["gate"] })
+    .every((o) => o.cause !== "pr-review-blocked"), "a draft is the reviewer lane's, not this cause's");
   const red = { ...ready(3, "REVIEW_REQUIRED"),
     statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] };
   assert.deepEqual(decide({ prs: [red], readyRows: [], required: ["gate"] }).map((o) => o.cause),
@@ -156,7 +157,7 @@ test("#2283 done-when 1: a labelled REFUSED PR is ITS SESSION's order, keyed wit
   assert.deepEqual(unlabelled.map((o) => [o.session, o.causeKey]),
     [["product-manager", "product-manager/pr-review-blocked/2302:REFUSED"]]);
   const mixed = blockedOrders([labelled({ prNumber: 2301, session: "worker-9", decision: "CHANGES_REQUESTED", refusedAt: HEAD }), ready(2302, "CHANGES_REQUESTED")]);
-  assert.deepEqual(mixed.map((o) => o.causeKey).sort(), [
+  assert.deepEqual(mixed.map((o) => o.causeKey).toSorted(compareCodeUnits), [
     "product-manager/pr-review-blocked/2302:REFUSED", "worker-9/pr-review-blocked/pr-2301/REFUSED"]);
 });
 
@@ -191,21 +192,22 @@ function assertHeadMoveKeepsCauseKey(decision: string, refusedAt: string | undef
  * @param options.decision the review decision GitHub reports
  * @param options.refusedAt the commit a refusal was written at, if any
  */
-function labelled({ prNumber, session, decision, refusedAt }: { prNumber: number, session: string, decision: string, refusedAt?: string }) {
+function labelled({ prNumber, session, decision, refusedAt }: LabelledPullRequest) {
   const pr = ready(prNumber, decision, [`session:${session}`]);
   if (refusedAt !== undefined) pr.reviews = [{ state: "CHANGES_REQUESTED", commit: { oid: refusedAt } }];
   return pr;
 }
 
+const at = (refusedAt?: string) => blockedOrders([labelled({ prNumber: 2306, session: "worker-9", decision: "CHANGES_REQUESTED", refusedAt })])[0].prompt;
+
 test("#2283: a refusal's FIRST FACT is the review's commit against headRefOid, in all three readings", () => {
-  const at = (refusedAt?: string) => blockedOrders([labelled({ prNumber: 2306, session: "worker-9", decision: "CHANGES_REQUESTED", refusedAt })])[0].prompt;
   const live = at(HEAD);
-  assert.match(live.split("\n")[1], /posted AT the current head `abc12345`.*live/, "at the head: the refusal stands");
+  assert.match(live.split("\n", 2)[1], /posted AT the current head `abc12345`.*live/, "at the head: the refusal stands");
   const stale = at(OLD_HEAD);
-  assert.match(stale.split("\n")[1], /posted at `0ldc0mm1` and the head is now `abc12345`.*STILL STANDS/,
+  assert.match(stale.split("\n", 2)[1], /posted at `0ldc0mm1` and the head is now `abc12345`.*STILL STANDS/,
     "at an older head: the author pushed after it and only a newer review lifts it");
   assert.match(stale, /reviewer-2306/, "and the remedy names the reviewer for that pull request");
-  assert.match(at().split("\n")[1], /names no commit/, "a payload that cannot say is not read as a match");
+  assert.match(at().split("\n", 2)[1], /names no commit/, "a payload that cannot say is not read as a match");
   assert.match(live, /rework is yours/);
 });
 
@@ -296,15 +298,15 @@ function conflicted(n: number, labels: string[] = ["session:worker-tooling"]) {
 
 test("#2209 `mergeStateStatus` and `mergeable` ride on readPrs's existing call -- the fixture and the org agree", () => {
   const calls: string[][] = [];
-  readPrs((args: string[]) => {
-    calls.push(args);
+  readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
   });
   assert.equal(calls.length, 1, "one call, or the fields stopped being free");
-  const fields = String(calls[0][calls[0].indexOf("--json") + 1]).split(",");
-  assert.ok(fields.includes("mergeStateStatus"), "the conflict predicate reads this");
-  assert.ok(fields.includes("mergeable"), "and this");
-  assert.ok(fields.includes("reviewDecision"), "and the #2084 field is still there");
+  const fields = new Set(String(calls[0][calls[0].indexOf("--json") + 1]).split(","));
+  assert.ok(fields.has("mergeStateStatus"), "the conflict predicate reads this");
+  assert.ok(fields.has("mergeable"), "and this");
+  assert.ok(fields.has("reviewDecision"), "and the #2084 field is still there");
 });
 
 test("#2209 a CONFLICTING pull request is not one that should be merging; a merely blocked one still is", () => {
@@ -337,7 +339,7 @@ test("#2209 the conflict cause and pr-review-blocked PARTITION one population --
   const both = { ...conflicted(9), reviewDecision: "REVIEW_REQUIRED" };
   assert.deepEqual(reviewBlocked([both], ["gate"]), [],
     "a conflicted PR is the author's rebase first; the review question comes back after it");
-  assert.deepEqual(conflictedPrs([both], ["gate"]).map((p: { number: number }) => p.number), [9]);
+  assert.deepEqual(conflictedPrs([both], ["gate"]).map((p: NumberedRow) => p.number), [9]);
 });
 
 test("#2209 a draft, a red PR and a held PR are other causes' subjects, never this one", () => {

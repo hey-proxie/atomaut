@@ -1,6 +1,6 @@
 // @ts-check
 import type { CodeHost } from "../contracts/code-host.ts";
-import type { UnqueuedPull } from "../contracts/code-host-unqueued.ts";
+import type { UnqueuedPull } from "../contracts/code-host-unqueued.types.ts";
 
 /** What the fake needs of a pull request it holds: its repository. */
 type HeldPull = Readonly<{ repository: string }>;

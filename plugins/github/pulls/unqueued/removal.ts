@@ -1,7 +1,7 @@
 /** What the merge queue last did to a pull request, read from its timeline's events (contract 5.6, HEY-396). PURE. */
-import type { LastQueueRemoval } from "../../../../src/plugins/contracts/code-host-unqueued.ts";
 import type { TimelineEvent } from "./index.types.ts";
 import type { LastRemovalReading, RemovalFacts } from "./removal.types.ts";
+import type { LastQueueRemoval } from "../../../../src/plugins/contracts/code-host-unqueued.types.ts";
 
 /** The login GitHub names as the actor when the queue removes a pull request itself. */
 const QUEUE_ACTOR = "github-merge-queue";

@@ -3,9 +3,6 @@
 /** Open pull requests that close an issue GitHub did not resolve, and the primary checkout's drift from origin. */
 import { test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
 import { forgetActivation } from "../../plugins/active.ts";
 import { readPrs } from "../../work-gate/reads/read-memo-and-exit.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
@@ -13,6 +10,7 @@ import { closesUnresolvedOrders, closesUnresolvedPrs } from "../../work-gate/cau
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { primaryStaleOrders, withStalePrimaryNotice } from "../../work-gate/causes/org-health-host-drift.ts";
 import { GREEN, draft, decide } from "./gate-builders-fixture.ts";
+import { workGateSource } from "../../lib/work-gate-source.ts";
 
 afterEach(() => forgetActivation());
 
@@ -42,7 +40,7 @@ test("#2823: four open PRs declaring a Closes that GitHub resolved nothing for w
   for (const n of [1, 2, 3, 4]) assert.ok(order.prompt.includes(`#${n}`), `the order names #${n}`);
   assert.match(order.prompt, /oldest open 3h/, "and says how long the condition has stood");
   assert.equal(order.causeKey, "product-manager/closes-unresolved-repo-wide/1+2+3+4", "keyed on the SET of pull requests");
-  assert.deepEqual(closesUnresolvedOrders([...FOUR_UNRESOLVED].reverse(), CLOSES_NOW)[0].causeKey, order.causeKey,
+  assert.deepEqual(closesUnresolvedOrders([...FOUR_UNRESOLVED].toReversed(), CLOSES_NOW)[0].causeKey, order.causeKey,
     "and the read order does not change the key");
   assert.deepEqual(decide({ prs: FOUR_UNRESOLVED, readyRows: [] }).filter((o) => o.cause === order.cause).length, 1,
     "`decide` emits it -- a builder nobody calls wakes nobody");
@@ -73,12 +71,12 @@ test("#2823: a fifth PR changes the key (a new set is a new condition), and a mi
 
 test("#2823: readPrs asks for `closingIssuesReferences` and `createdAt`, the two fields the Closes cause reads", () => {
   const calls: string[][] = [];
-  readPrs((args: string[]) => {
-    calls.push(args);
+  readPrs((commandArguments: string[]) => {
+    calls.push(commandArguments);
     return "[]";
   });
-  const fields = String(calls[0][calls[0].indexOf("--json") + 1]).split(",");
-  assert.ok(fields.includes("closingIssuesReferences") && fields.includes("createdAt"));
+  const fields = new Set(String(calls[0][calls[0].indexOf("--json") + 1]).split(","));
+  assert.ok(fields.has("closingIssuesReferences") && fields.has("createdAt"));
 });
 
 const PRIMARY_DIRTY_BEHIND = { sha: "a5f407d4f0000000", originSha: "9c6ab24630000000", behind: 41, ahead: 0,
@@ -123,7 +121,7 @@ test("#2781: a current primary, and an UNASKABLE one, emit nothing -- two differ
 
 test("#2781: the causeKey is stable while nothing changes and new when a merge lands or the dirty set changes", () => {
   const key = primaryStaleOrders(PRIMARY_DIRTY_BEHIND)[0].causeKey;
-  assert.equal(primaryStaleOrders({ ...PRIMARY_DIRTY_BEHIND, dirty: [...PRIMARY_DIRTY_BEHIND.dirty].reverse() })[0].causeKey, key,
+  assert.equal(primaryStaleOrders({ ...PRIMARY_DIRTY_BEHIND, dirty: [...PRIMARY_DIRTY_BEHIND.dirty].toReversed() })[0].causeKey, key,
     "the reader's order is not a new question");
   assert.notEqual(primaryStaleOrders({ ...PRIMARY_DIRTY_BEHIND, originSha: "3333333330000000" })[0].causeKey, key, "another merge");
   assert.notEqual(primaryStaleOrders({ ...PRIMARY_DIRTY_BEHIND, dirty: ["one-more.mjs", ...PRIMARY_DIRTY_BEHIND.dirty] })[0].causeKey, key,
@@ -152,7 +150,7 @@ test("#2781 done-when 2: every other order is headed with the stale sha and the 
 });
 
 test("#2781 the tick READS the primary and WIRES it: main() reads it once, feeds decide, and banners the decided orders", () => {
-  const source = readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../work-gate.ts"), "utf8");
+  const source = workGateSource();
   assert.match(source, /primaryDrift = readPrimaryDriftNow\(\)/);
   assert.match(source, /const decideArgs = \{ primaryDrift,/);
   assert.match(source, /withStalePrimaryNotice\(decideAndTap\(decideArgs\), primaryDrift\)/, "the SAME reading banners the orders");
