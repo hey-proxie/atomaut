@@ -28,10 +28,12 @@ const ITEM = /^\s*[•◦●]\s/u;
 const GLYPHS = /^[\s■⚠•◦●○└⎿✢✳✶✻✽·⠀-⣿]+/u;
 
 /** The lines that change by themselves: the status row and its timer, the retry count, and the footer. */
-const SELF_CHANGING: readonly RegExp[] = [/esc to interrupt/i, /^Working\b.*\(/, /^Reconnecting\.\.\.\s*\d+\/\d+/, /\d+% context left/i,
-  /^[\p{L}-]+(?:…|\.\.\.)\s*(?:\(.*\))?$/u, /^Tip: /, /bypass permissions on/i, /until auto-compact/i];
+const SELF_CHANGING: readonly RegExp[] = [/esc to interrupt/i, /^Working\b.*\(/, /^Reconnecting\.\.\.\s*\d+\/\d+/, /\d+% context left/i];
 
-/** Codex's and Claude Code's own words for a provider that will not answer. Each is matched at the start of a line, so a diff, a search result or a sentence that quotes one is not it. */
+/** What Claude Code draws that changes by itself: its spinner's word, a tip and its footer. Not asked of a Codex pane, where such a line is output. */
+const CLAUDE_SELF_CHANGING: readonly RegExp[] = [/^[\p{L}-]+(?:…|\.\.\.)\s*(?:\(.*\))?$/u, /^Tip: /, /bypass permissions on/i, /until auto-compact/i];
+
+/** Codex's own words for a provider that will not answer. Each is matched at the start of a line, so a diff, a search result or a sentence that quotes one is not it. */
 const PROVIDER_ERRORS: readonly RegExp[] = [
   /^Reconnecting\.\.\.\s*\d+\/\d+/,
   /^Selected model is at capacity/i,
@@ -40,9 +42,16 @@ const PROVIDER_ERRORS: readonly RegExp[] = [
   /^(?:Rate limit (?:reached|exceeded)|429 Too Many Requests|exceeded retry limit)/i,
   /^You(?:'|’)ve (?:hit|reached) your (?:usage|rate) limit/i,
   /^stream (?:disconnected|error)/i,
-  /^You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i,
-  /^API Error: (?:429|5\d\d|Overloaded)/i,
 ];
+
+/** Claude Code's own, asked only of its pane: a Codex reviewer's command output may hold the same words. */
+const CLAUDE_ERRORS: readonly RegExp[] = [/^You(?:'|’)ve (?:hit|reached) your (?:[\w-]+ )?limit · resets /i, /^API Error: (?:429|5\d\d|Overloaded)/i];
+
+/** What is an error and what changes by itself in each engine's pane. */
+const READS: Readonly<Record<Engine, Readonly<{ errors: readonly RegExp[]; selfChanging: readonly RegExp[] }>>> = {
+  codex: { errors: PROVIDER_ERRORS, selfChanging: SELF_CHANGING },
+  claude: { errors: [...PROVIDER_ERRORS, ...CLAUDE_ERRORS], selfChanging: [...SELF_CHANGING, ...CLAUDE_SELF_CHANGING] },
+};
 
 /**
  * Each engine's own line for a spent usage limit, as its pane draws it, mark and all: the words alone are also what a command's output shows when the code under review quotes them.
@@ -55,7 +64,7 @@ const LIMIT_LINES: Readonly<Record<Engine, RegExp>> = {
 
 const bare = (line: string): string => line.replace(GLYPHS, "").trimEnd();
 
-const isError = (line: string): boolean => PROVIDER_ERRORS.some((pattern) => pattern.test(line));
+const isError = (line: string, engine: Engine): boolean => READS[engine].errors.some((pattern) => pattern.test(line));
 
 /**
  * The progress `pane` shows.
@@ -65,21 +74,21 @@ const isError = (line: string): boolean => PROVIDER_ERRORS.some((pattern) => pat
  */
 export function paneProgress(pane: string, engine: Engine = "codex"): PaneProgress {
   const lines = linesAboveComposer(pane);
-  const error = standingError(lines.slice(-ERROR_WINDOW));
-  const said = lines.map(bare).filter((line) => line !== "" && !isError(line) && !isSelfChanging(line));
+  const error = standingError(lines.slice(-ERROR_WINDOW), engine);
+  const said = lines.map(bare).filter((line) => line !== "" && !isError(line, engine) && !isSelfChanging(line, engine));
   const output = createHash("sha256").update(said.join("\n")).digest("hex");
   if (error === null) return { output, error: null };
   return { output, error: bare(error).slice(0, MAX_ERROR_CHARS), ...(LIMIT_LINES[engine].test(error) ? { limited: true as const } : {}) };
 }
 
-/** The last provider error line of `lines`, as drawn, or null when there is none or the reviewer has moved on: a later item of its transcript. */
-function standingError(lines: readonly string[]): string | null {
-  const at = lines.findLastIndex((line) => isError(bare(line)));
-  const movedOn = lines.slice(at + 1).some((line) => ITEM.test(line) && !isSelfChanging(bare(line)));
+/** The last provider error line of `lines`, as `engine` draws one, or null when there is none or the reviewer has moved on: a later item of its transcript. */
+function standingError(lines: readonly string[], engine: Engine): string | null {
+  const at = lines.findLastIndex((line) => isError(bare(line), engine));
+  const movedOn = lines.slice(at + 1).some((line) => ITEM.test(line) && !isSelfChanging(bare(line), engine));
   return at === -1 || movedOn ? null : lines[at]!;
 }
 
-const isSelfChanging = (line: string): boolean => SELF_CHANGING.some((pattern) => pattern.test(line));
+const isSelfChanging = (line: string, engine: Engine): boolean => READS[engine].selfChanging.some((pattern) => pattern.test(line));
 
 /** The non-blank lines of `pane` above its composer, or all of them when it shows none. */
 function linesAboveComposer(pane: string): string[] {

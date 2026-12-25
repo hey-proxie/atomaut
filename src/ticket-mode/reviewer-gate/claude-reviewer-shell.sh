@@ -1,7 +1,7 @@
 #!/bin/bash
 # One shell command of a Claude reviewer (HEY-397), run in a sandbox. Claude Code gives it the whole command as its one argument, through CLAUDE_CODE_SHELL_PREFIX.
 # As a Codex reviewer's `workspace-write` sandbox: the disk is read-only, the review checkout and the temporary folders are written, and the network is on. The engines' logins, Claude's
-# transcripts, the tickets' state folder and the sockets that would run a command outside the sandbox (herdr, systemd, docker, lxd) are hidden. It fails closed: with no checkout named or no
+# transcripts and config copies, `~/.ssh` (a key there may open this host from outside the sandbox), the tickets' state folder and the sockets that would run a command outside the sandbox (herdr, systemd, docker, lxd) are hidden. It fails closed: with no checkout named or no
 # `bwrap`, it runs nothing.
 set -eu
 
@@ -21,14 +21,15 @@ args=(--die-with-parent --unshare-pid --ro-bind / / --dev /dev --proc /proc --bi
 args+=(--tmpfs /run --ro-bind-try /run/systemd/resolve /run/systemd/resolve)
 
 claude="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-for dir in "$claude/projects" "$HOME/.config/herdr" /var/snap/lxd "${ATOMAUT_REVIEW_HIDDEN:-}"; do
+for dir in "$claude/projects" "$claude/backups" "$HOME/.ssh" "$HOME/.config/herdr" /var/snap/lxd "${ATOMAUT_REVIEW_HIDDEN:-}"; do
   if [ -n "$dir" ] && [ -d "$dir" ]; then args+=(--tmpfs "$dir"); fi
 done
-for file in "$claude/.credentials.json"* "$claude/.claude.json" "$HOME/.claude.json" "${CODEX_HOME:-$HOME/.codex}/auth.json"; do
+for file in "$claude/.credentials.json"* "$claude/.claude.json"* "$HOME/.claude.json"* "${CODEX_HOME:-$HOME/.codex}/auth.json"; do
   if [ -f "$file" ]; then args+=(--ro-bind /dev/null "$file"); fi
 done
 
 if [ -n "${TMPDIR:-}" ] && [ -d "$TMPDIR" ]; then args+=(--bind "$TMPDIR" "$TMPDIR"); fi
-args+=(--bind "$checkout" "$checkout")
+# `.git` stays read-only: the board runs git in the checkout outside this sandbox, and a `.git` a command had replaced could name a program for it to run.
+args+=(--bind "$checkout" "$checkout" --ro-bind-try "$checkout/.git" "$checkout/.git")
 
 exec bwrap "${args[@]}" -- /bin/bash -c "$1"

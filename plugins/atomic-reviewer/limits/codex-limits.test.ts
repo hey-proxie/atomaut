@@ -48,6 +48,12 @@ test("a half-written last line is skipped", async () => {
   assert.equal((await read(dir)).week.usedPercent, 79);
 });
 
+test("a record of another limit than the plan's is not the reading", async () => {
+  const dir = sessions(["2026/12/25", "under-the-limit"]);
+  appendFileSync(join(dir, "2026/12/25", "rollout-under-the-limit.jsonl"), '{"timestamp":"2026-12-25T02:00:00Z","payload":{"rate_limits":{"limit_id":"codex_other","primary":{"used_percent":100,"resets_at":1},"secondary":{"used_percent":100,"resets_at":1}}}}\n');
+  assert.equal((await read(dir)).week.usedPercent, 79);
+});
+
 test("missing: no folder, or no record of the limits", async () => {
   assert.deepEqual(await readCodexLimits(join(tmpDir("codex-none-"), "sessions")), { kind: "missing" });
   const dir = sessions();

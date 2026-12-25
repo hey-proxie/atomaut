@@ -52,7 +52,7 @@ test("the first look at a limit message retires the reviewer and starts one more
   assert.deepEqual([order, run.reviewer.nudged], [["retire", "start"], []]);
 });
 
-test("a replacement that stops on a limit too is reported and left", async () => {
+test("a replacement that stops on a limit is reported and left", async () => {
   const run = await board();
   run.reviewer.progressing(run.ref, LIMITED);
   await run.at(0);
@@ -60,7 +60,7 @@ test("a replacement that stops on a limit too is reported and left", async () =>
   await run.at(1);
   await run.at(2);
   assert.equal(run.reviewer.retired.length, 1);
-  assert.match(run.signals()[0]?.reason ?? "", /the replacement stopped on a usage limit too/);
+  assert.match(run.signals()[0]?.reason ?? "", /the replacement stopped on a usage limit/);
 });
 
 test("decide: a limited look on a head already replaced takes no action", () => {

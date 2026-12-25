@@ -100,7 +100,7 @@ test("over the limit without the setting: refused with the reason and the reset,
 
 test("both spent: refused, naming both", async () => {
   const run = await port({ limits: await recorded("over-the-limit") });
-  holdEngine({ stateDir: run.stateDir, log: () => {} }, "claude", DURING + 3_600_000);
+  holdEngine({ stateDir: run.stateDir, log: () => {} }, "claude", { until: DURING + 3_600_000 });
   assert.match(refusalOf(await start(run)), /Codex's weekly limit .* Claude Code's limit is spent until/);
   assert.deepEqual(run.orders, []);
 });

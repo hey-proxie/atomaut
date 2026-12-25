@@ -51,7 +51,7 @@ const leftAs = (record: StallRecord): Decision => ({ record, action: "none" });
 /** The review a usage limit cut off, as `look` shows it at `now`, is started again once, whole; a head `record` says was already replaced is reported and left. PURE. */
 function cutOff(record: StallRecord, look: Seen, now: number): Decision {
   const stalled: StallRecord = { ...record, stalledAt: record.stalledAt ?? now, ...(look.error === null ? {} : { error: look.error, errorAt: now }) };
-  if (record.replacedAt !== undefined) return leftAs({ ...stalled, failed: stalled.failed ?? "the replacement stopped on a usage limit too" });
+  if (record.replacedAt !== undefined) return leftAs({ ...stalled, failed: stalled.failed ?? "the replacement stopped on a usage limit" });
   return { record: stalled, action: "replace" };
 }
 

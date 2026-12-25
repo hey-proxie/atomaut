@@ -14,7 +14,8 @@ export const engineLine = (engine: Engine, model: string): string => `${ENGINE_L
 
 /** What a Claude reviewer is told that Codex needs no telling: it loads no instructions file and no skill. */
 const CLAUDE_WORDS = "Read the `AGENTS.md` at the top of your checkout first, if it has one: you are not given it by yourself. "
-  + "You have no skills here, so where an instruction names the `row-review` skill, review as your role file says without it.";
+  + "You have no skills here, so where an instruction names the `row-review` skill, review as your role file says without it. "
+  + "Output too long to show you is saved where you cannot read it, so write long output to a file under `$TMPDIR` and read that in parts.";
 
 /**
  * What is added to the prompt of a reviewer of `engine` running `model`.

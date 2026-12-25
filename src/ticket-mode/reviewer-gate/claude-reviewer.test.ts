@@ -14,7 +14,7 @@ const ORDER = { session: "reviewer-7", cause: "draft-awaiting-verdict", trust: I
 const after = (args: readonly string[], flag: string): string => args[args.indexOf(flag) + 1] ?? "";
 
 test("claude is started with four tools that edit nothing, no settings file, no MCP server, and no memory", () => {
-  const args = claudeReviewerArgs({ model: "opus", hidden: "/state/tickets" });
+  const args = claudeReviewerArgs({ model: "opus", hidden: "/state/tickets", env: { CODEX_HOME: "/moved/codex" } });
   assert.equal(after(args, "--model"), "opus");
   assert.equal(after(args, "--effort"), "high");
   assert.equal(after(args, "--setting-sources"), "");
@@ -22,7 +22,7 @@ test("claude is started with four tools that edit nothing, no settings file, no 
   assert.ok(args.includes("--strict-mcp-config") && args.includes("--dangerously-skip-permissions"));
   const settings = JSON.parse(after(args, "--settings"));
   assert.deepEqual([settings.autoMemoryEnabled, settings.skipDangerousModePermissionPrompt], [false, true]);
-  assert.deepEqual(settings.permissions.deny, ["Read(~/.claude/**)", "Read(~/.claude.json)", "Read(~/.codex/**)", "Read(//state/tickets/**)"]);
+  assert.deepEqual(settings.permissions.deny, ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", "Read(//state/tickets/**)", "Read(//moved/codex/**)"]);
 });
 
 test("the pane's shell commands run through the sandbox script, told the checkout and the hidden folder", () => {

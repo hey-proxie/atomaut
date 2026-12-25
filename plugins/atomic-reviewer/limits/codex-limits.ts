@@ -129,7 +129,13 @@ function limitsOfLine(line: string): Seen | null {
 function limitsOfRecord(record: { timestamp?: unknown; payload?: { rate_limits?: unknown } }): Seen | null {
   const at = Date.parse(String(record.timestamp));
   const limits = record.payload?.rate_limits ?? null;
-  return Number.isNaN(at) || limits === null ? null : { at, limits };
+  return Number.isNaN(at) || limits === null || isOtherLimit(limits) ? null : { at, limits };
+}
+
+/** Whether `limits` are of a limit other than the plan's own, which `limit_id` names `codex`. */
+function isOtherLimit(limits: unknown): boolean {
+  const { limit_id: id } = limits as { limit_id?: unknown };
+  return typeof id === "string" && id !== "codex";
 }
 
 function readingOf({ at, limits }: Seen): CodexLimits {

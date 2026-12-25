@@ -65,3 +65,9 @@ test("HEY-397: a Claude pane's spinner, tip and footer change without new output
   assert.equal(paneProgress(later, "claude").output, paneProgress(CLAUDE_PANE, "claude").output);
   assert.equal(paneProgress(CLAUDE_PANE, "claude").error, null);
 });
+
+test("HEY-397: a Codex pane is read without Claude Code's words", () => {
+  assert.equal(paneProgress(working("• Ran curl\n  └ API Error: 500")).error, null);
+  assert.notEqual(paneProgress(working("• Ran make\nCompiling...")).output, paneProgress(working("• Ran make")).output, "a Codex command's line is output");
+  assert.notEqual(paneProgress("● API Error: 529 overloaded\n", "claude").error, null);
+});

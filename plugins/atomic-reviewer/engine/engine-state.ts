@@ -9,12 +9,13 @@ import type { Engine, Holds } from "./engine-choice.ts";
 /** The reviewer a seat was last started with. */
 export type SeatEngine = Readonly<{ head: string; engine: Engine; model: string }>;
 
-export type EngineState = Readonly<{ holds: Holds; seats: Readonly<Record<string, SeatEngine>> }>;
+/** `counted` is, by seat label, the head whose limit message already put its hold on. */
+export type EngineState = Readonly<{ holds: Holds; seats: Readonly<Record<string, SeatEngine>>; counted: Readonly<Record<string, string>> }>;
 
 /** Where the state is kept, and how a failure to read it is said. */
 export type EngineFile = Readonly<{ stateDir: string; log: (line: string) => void }>;
 
-const NOTHING: EngineState = { holds: {}, seats: {} };
+const NOTHING: EngineState = { holds: {}, seats: {}, counted: {} };
 
 /**
  * The file's path in `stateDir`.
@@ -23,14 +24,20 @@ const NOTHING: EngineState = { holds: {}, seats: {} };
 export const enginesPath = (stateDir: string): string => join(stateDir, "reviewer-engines.json");
 
 /**
- * Holds `engine` until `until`, keeping a longer hold it already has.
+ * Holds `engine` until `until`, keeping a longer hold it already has. A `seat` whose message was counted holds nothing again: its pane goes on showing the line, and each look would else renew the hold for ever.
  * @param file where it is kept
  * @param engine the engine that showed a limit message
- * @param until when the hold ends, epoch ms
+ * @param limit when the hold ends and, for a message in a pane, whose it is
+ * @param limit.until when the hold ends, epoch ms
+ * @param limit.seat the label and head of the reviewer that showed it
+ * @param limit.seat.label its seat's label
+ * @param limit.seat.head the head it reviews
  */
-export function holdEngine(file: EngineFile, engine: Engine, until: number): void {
+export function holdEngine(file: EngineFile, engine: Engine, { until, seat }: { until: number; seat?: { label: string; head: string } }): void {
   const state = readEngines(file);
-  writeEngines(file, { ...state, holds: { ...state.holds, [engine]: Math.max(until, state.holds[engine] ?? 0) } });
+  if (seat !== undefined && state.counted[seat.label] === seat.head) return;
+  const counted = seat === undefined ? state.counted : { ...state.counted, [seat.label]: seat.head };
+  writeEngines(file, { ...state, counted, holds: { ...state.holds, [engine]: Math.max(until, state.holds[engine] ?? 0) } });
 }
 
 /**
@@ -55,8 +62,7 @@ function parsedState(path: string, log: EngineFile["log"]): EngineState {
 }
 
 function stateIn(path: string): EngineState {
-  const { holds, seats } = JSON.parse(readFileSync(path, "utf8")) as Partial<EngineState>;
-  return { holds: holds ?? {}, seats: seats ?? {} };
+  return { ...NOTHING, ...(JSON.parse(readFileSync(path, "utf8")) as Partial<EngineState>) };
 }
 
 const reasonOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
@@ -93,7 +99,8 @@ function replace(path: string, text: string): void {
  */
 export function keepSeat(file: EngineFile, label: string, seat: SeatEngine): void {
   const state = readEngines(file);
-  writeEngines(file, { ...state, seats: { ...state.seats, [label]: seat } });
+  const counted = Object.fromEntries(Object.entries(state.counted).filter(([each]) => each !== label));
+  writeEngines(file, { ...state, counted, seats: { ...state.seats, [label]: seat } });
 }
 
 /**

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL } from "./claude-reviewer.ts";
@@ -23,6 +23,10 @@ function laid() {
   writeFileSync(join(home, ".codex", "auth.json"), "codex-login");
   writeFileSync(join(home, ".claude", "projects", "transcript"), "notes");
   writeFileSync(join(hidden, "brief.md"), "brief");
+  mkdirSync(join(home, ".ssh"));
+  writeFileSync(join(home, ".ssh", "id"), "ssh-login");
+  writeFileSync(join(home, ".claude.json.backup"), "config-login");
+  writeFileSync(join(checkout, ".git"), "gitdir: elsewhere");
   const run = (command: string, env: Record<string, string> = {}) => spawnSync(CLAUDE_REVIEWER_SHELL, [command], { cwd: checkout, encoding: "utf8",
     env: { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_REVIEW_CHECKOUT: checkout, ATOMAUT_REVIEW_HIDDEN: hidden, ANTHROPIC_API_KEY: "key", ...env } });
   return { base, home, checkout, hidden, run };
@@ -38,9 +42,15 @@ test("the checkout is written and nothing else on the disk", { skip }, () => {
 
 test("the logins, the transcripts and the tickets folder cannot be read, and no API key is passed on", { skip }, () => {
   const { home, hidden, run } = laid();
-  const read = run(`cat ${home}/.claude/.credentials.json ${home}/.codex/auth.json; ls ${home}/.claude/projects ${hidden}; echo "key=$ANTHROPIC_API_KEY"`);
+  const read = run(`cat ${home}/.claude/.credentials.json ${home}/.codex/auth.json; ${home}/.claude.json.backup ${home}/.ssh/id; ls ${home}/.claude/projects ${hidden}; echo "key=$ANTHROPIC_API_KEY"`);
   assert.doesNotMatch(read.stdout, /login|transcript|brief/);
   assert.match(read.stdout, /key=$/m);
+});
+
+test("the checkout's .git cannot be changed or replaced", { skip }, () => {
+  const { checkout, run } = laid();
+  run("echo no > .git; rm -f .git; mv .git away");
+  assert.equal(readFileSync(join(checkout, ".git"), "utf8"), "gitdir: elsewhere");
 });
 
 test("with no checkout named it runs nothing", { skip: false }, () => {

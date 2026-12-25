@@ -82,12 +82,15 @@ export function engineLineOf(context: Context, label: string, head: string): str
  * Holds `engine` after its limit message, seen now: Codex until the reset on record, Claude for an hour. Whether the port has a second engine to start the review again on.
  * @param context the port's state
  * @param engine the engine whose pane showed the message
+ * @param seat the label and head of the reviewer whose pane it is
+ * @param seat.label its seat's label
+ * @param seat.head the head it reviews
  */
-export async function holdSpentEngine(context: Context, engine: Engine): Promise<boolean> {
+export async function holdSpentEngine(context: Context, engine: Engine, seat: { label: string; head: string }): Promise<boolean> {
   const { engines } = context.seams;
   if (engines === undefined) return false;
   const now = nowOf(context);
   const until = engine === "codex" ? codexHoldUntil(await engines.readLimits(), now) : now + UNKNOWN_HOLD_MS;
-  holdEngine(engines.file, engine, until);
+  holdEngine(engines.file, engine, { until, seat });
   return context.settings.fallbackEngine === "claude";
 }

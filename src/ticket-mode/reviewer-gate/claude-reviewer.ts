@@ -28,19 +28,22 @@ const SANDBOX_PROBE = ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"
  * @param reviewer the reviewer to start
  * @param reviewer.model the model it runs
  * @param reviewer.hidden the tickets' state folder, which it may not read
+ * @param reviewer.env the environment it starts from
  */
-export function claudeReviewerArgs({ model, hidden }: { model: string; hidden?: string }): string[] {
+export function claudeReviewerArgs({ model, hidden, env = process.env }: { model: string; hidden?: string; env?: Readonly<Record<string, string | undefined>> }): string[] {
   return ["--model", model, "--effort", CLAUDE_REVIEWER_EFFORT, "--setting-sources", "", "--strict-mcp-config", "--tools", "Bash,Read,Grep,Glob",
-    "--dangerously-skip-permissions", "--settings", settingsOf(hidden)];
+    "--dangerously-skip-permissions", "--settings", settingsOf(hidden, env)];
 }
 
 /**
- * The settings a Claude reviewer is given in place of every settings file: no auto memory, no warning about bypassed permissions, which nobody would answer, and no read of the engines' folders
+ * The settings a Claude reviewer is given in place of every settings file. `/proc` is denied since it holds the program's own environment, and `Read` runs outside the sandbox that takes the keys off. There is no auto memory, no warning about bypassed permissions, which nobody would answer, and no read of the engines' folders
  * or of the tickets' state folder.
  * @param hidden the tickets' state folder, when the board names it
+ * @param env the environment that may move an engine's folder
  */
-function settingsOf(hidden: string | undefined): string {
-  const deny = ["Read(~/.claude/**)", "Read(~/.claude.json)", "Read(~/.codex/**)", ...(hidden === undefined ? [] : [`Read(/${resolve(hidden)}/**)`])];
+function settingsOf(hidden: string | undefined, env: Readonly<Record<string, string | undefined>>): string {
+  const folders = [hidden, env.CLAUDE_CONFIG_DIR, env.CODEX_HOME].filter((dir): dir is string => dir !== undefined && dir !== "");
+  const deny = ["Read(~/.claude/**)", "Read(~/.claude.json*)", "Read(~/.codex/**)", "Read(~/.ssh/**)", "Read(//proc/**)", ...folders.map((dir) => `Read(/${resolve(dir)}/**)`)];
   return JSON.stringify({ autoMemoryEnabled: false, skipDangerousModePermissionPrompt: true, permissions: { deny } });
 }
 

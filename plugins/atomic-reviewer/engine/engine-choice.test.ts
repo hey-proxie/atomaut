@@ -38,8 +38,8 @@ test("Claude one second before the reset, Codex one second after, also from an o
 
 test("a hold from a limit message returns at its end, also after the state file is read again", () => {
   const file = { stateDir: tmpDir("engines-"), log: () => {} };
-  holdEngine(file, "codex", RESET);
-  holdEngine(file, "codex", NOW);
+  holdEngine(file, "codex", { until: RESET });
+  holdEngine(file, "codex", { until: NOW });
   const { holds } = readEngines(file);
   assert.deepEqual(holds, { codex: RESET }, "a shorter hold does not cut the longer one");
   assert.deepEqual(engineAt({ kind: "missing" }, { holds, now: RESET - 1000 }), { engine: "claude" });
@@ -70,7 +70,7 @@ test("a state file that cannot be read is said and holds nothing", () => {
   const said: string[] = [];
   const file = { stateDir: tmpDir("engines-"), log: (line: string) => said.push(line) };
   writeFileSync(enginesPath(file.stateDir), "{");
-  assert.deepEqual(readEngines(file), { holds: {}, seats: {} });
+  assert.deepEqual(readEngines(file), { holds: {}, seats: {}, counted: {} });
   assert.match(said.join("\n"), /could not be read, so no engine is held/);
 });
 
@@ -79,4 +79,15 @@ test("a seat's engine is its head's only", () => {
   keepSeat(file, "reviewer-7", { head: "h1", engine: "claude", model: "opus" });
   assert.deepEqual(seatEngineAt(file, "reviewer-7", "h1"), { head: "h1", engine: "claude", model: "opus" });
   assert.equal(seatEngineAt(file, "reviewer-7", "h2"), null);
+});
+
+test("a seat's limit message holds once, until the seat is started again", () => {
+  const file = { stateDir: tmpDir("engines-"), log: () => {} };
+  const seat = { label: "reviewer-7", head: "h1" };
+  holdEngine(file, "codex", { until: NOW, seat });
+  holdEngine(file, "codex", { until: RESET, seat });
+  assert.deepEqual(readEngines(file).holds, { codex: NOW }, "the same pane, looked at again");
+  keepSeat(file, "reviewer-7", { head: "h1", engine: "codex", model: "m" });
+  holdEngine(file, "codex", { until: RESET, seat });
+  assert.deepEqual(readEngines(file).holds, { codex: RESET });
 });

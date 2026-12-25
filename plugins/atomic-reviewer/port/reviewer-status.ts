@@ -94,7 +94,7 @@ async function readProgress(context: Context, { label, head }: { label: string; 
   const idle = holders.every((agent) => BETWEEN_TURNS_STATUSES.includes(agent.status));
   const engine = seatEngineOf(context, label, head)?.engine ?? "codex";
   const { limited, ...seen } = paneProgress(pane, engine);
-  const restartable = limited === true && await holdSpentEngine(context, engine);
+  const restartable = limited === true && await holdSpentEngine(context, engine, { label, head });
   return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(idle ? { idle: true as const } : {}) };
 }
 
