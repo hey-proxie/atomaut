@@ -13,52 +13,72 @@ import { answersOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "..
 import type { ApprovedPull } from "../queue/run-log.ts";
 import { isReviewerAuthor, reviewVerdict, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isAnswered, readOrSay } from "./settled-by-approval.ts";
+import type { ApprovedSettlement, RoundSince } from "./approved-verdict-rounds.types.ts";
 
 /**
  * End every queued round of requested changes whose open pull requests are all approved now. A round with a pull request the pool's last read did not see approved costs no request. Nothing is done while a pass is filling slots.
  *
- * @param ctx the pool
+ * @param context the pool
  */
-export async function settleApprovedVerdictRounds(ctx: PoolContext): Promise<void> {
-  if (ctx.tickState.busy) return;
-  for (const entry of queuedRounds(ctx.store.get()).filter((round) => mayBeSettled(ctx, round))) await settleRound(ctx, entry);
+export async function settleApprovedVerdictRounds(context: PoolContext): Promise<void> {
+  if (context.tickState.busy) return;
+  const rounds = queuedRounds(context.store.get()).filter((round) => canBeSettled(context, round));
+  for (const entry of rounds) await settleRound(context, entry);
 }
 
-/** Whether the round `entry` answers only requested changes, and the last look of the pool `ctx` saw every open pull request of it approved. */
-function mayBeSettled(ctx: PoolContext, entry: Entry): boolean {
+/**
+ * Whether the round `entry` answers only requested changes, and the last look of the pool `context` saw every open pull request of it approved.
+ * @param context the pool
+ * @param entry the queued round's run
+ */
+function canBeSettled(context: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
-  return answersOnlyBlocks(ctx.store.get(), entry) && open.length > 0 && open.every(({ url }) => ctx.pullReads.get(url)?.verdict === "approved");
+  return answersOnlyBlocks(context.store.get(), entry) && open.length > 0 && open.every(({ url }) => context.pullReads.get(url)?.verdict === "approved");
 }
 
-/** Ends the round `entry` of the pool `ctx` when a fresh read of every open pull request proves it, unless a pass began filling slots meanwhile. The run ends as of before the reads, so feedback posted during them is still new to the watch. */
-async function settleRound(ctx: PoolContext, entry: Entry): Promise<void> {
+/**
+ * Ends the round `entry` of the pool `context` when a fresh read of every open pull request proves it, unless a pass began filling slots meanwhile. The run ends as of before the reads, so feedback posted during them is still new to the watch.
+ * @param context the pool
+ * @param entry the queued round's run
+ */
+async function settleRound(context: PoolContext, entry: Entry): Promise<void> {
   const { key } = entry.ticket;
-  const readAt = ctx.now();
-  const since = lastEndOf(ctx.store.get(), key)?.at ?? 0;
-  const pulls = await Promise.all(openPulls(entry).map(({ url }) => approvedPull(ctx, { key, since }, url)));
+  const readAt = context.now();
+  const since = lastEndOf(context.store.get(), key)?.at ?? 0;
+  const pulls = await Promise.all(openPulls(entry).map(({ url }) => approvedPull(context, { key, since }, url)));
   const approved = pulls.filter((pull) => pull !== null);
-  if (approved.length === pulls.length && !ctx.tickState.busy) end(ctx, key, { approved, readAt });
+  if (approved.length === pulls.length && !context.tickState.busy) end(context, key, { approved, readAt });
 }
 
-/** The head of `url` when the reviewer's verdict on it is an approval, nobody else's request for changes stands and it holds no feedback the run `judged` has not answered, else null. `ctx` is the pool. */
-async function approvedPull(ctx: PoolContext, judged: Readonly<{ key: string; since: number }>, url: string): Promise<ApprovedPull | null> {
-  const state = await readOrSay(judged.key, `the reviews of ${url}`, () => ctx.codeHost.readReviewState(url, { fresh: true }));
-  if (state === null || reviewVerdict(state.reviews, state.head) !== "convinced" || othersRequestChanges(state)) return null;
-  return await isAnswered(ctx, judged, url) ? { url, head: state.head } : null;
+/**
+ * The head of `url` when the reviewer's verdict on it is an approval, nobody else's request for changes stands and it holds no feedback the run `judged` has not answered, else null.
+ * @param context the pool
+ * @param judged the round's ticket key and when its last end was written
+ * @param url the pull request
+ */
+async function approvedPull(context: PoolContext, judged: RoundSince, url: string): Promise<ApprovedPull | null> {
+  const state = await readOrSay(judged.key, `the reviews of ${url}`, () => context.codeHost.readReviewState(url, { fresh: true }));
+  if (state === null || reviewVerdict(state.reviews, state.head) !== "convinced" || hasChangesRequestedByOthers(state)) return null;
+  return await isAnswered(context, judged, url) ? { url, head: state.head } : null;
 }
 
 /** Whether a person, or anyone but the reviewer, has a request for changes standing on the pull request: among `reviews`, their newest that is not a comment, at any commit. A round may be queued for theirs, which the reviewer's approval does not answer. PURE. */
-function othersRequestChanges({ reviews }: ReviewState): boolean {
-  const others = reviews.filter(({ author, state }) => !isReviewerAuthor(author) && state !== "COMMENTED").sort((a, b) => a.at - b.at);
-  return [...new Map(others.map(({ author, state }) => [author, state])).values()].includes("CHANGES_REQUESTED");
+function hasChangesRequestedByOthers({ reviews }: ReviewState): boolean {
+  const others = reviews.filter(({ author, state }) => !isReviewerAuthor(author) && state !== "COMMENTED").toSorted((a, b) => a.at - b.at);
+  return new Map(others.map(({ author, state }) => [author, state])).values().toArray().includes("CHANGES_REQUESTED");
 }
 
-/** Write the end of the round of `key` on the board `ctx` as `settlement` proves it, and say it in the board's log when the round was still there to end. */
-function end(ctx: PoolContext, key: string, settlement: Readonly<{ approved: readonly ApprovedPull[]; readAt: number }>): void {
-  const before = ctx.store.get();
-  const after = endApprovedRound(before, key, { ...settlement, now: ctx.now() });
+/**
+ * Write the end of the round of `key` on the board `context` as `settlement` proves it, and say it in the board's log when the round was still there to end.
+ * @param context the pool
+ * @param key the round's ticket key
+ * @param settlement the approved pull requests and when the read began
+ */
+function end(context: PoolContext, key: string, settlement: ApprovedSettlement): void {
+  const before = context.store.get();
+  const after = endApprovedRound(before, key, { ...settlement, now: context.now() });
   if (after === before) return;
-  update(ctx, () => after);
+  update(context, () => after);
   const named = settlement.approved.map(({ url, head }) => `${pullLabel(url)} at ${head.slice(0, 8)}`).join(" and ");
   log(`${key}: the reviewer approved ${named}, so the round queued for its requested changes ended without a worker`);
 }

@@ -2,7 +2,7 @@
 /**
  * The settings row of `tickets.fleetCommand` (HEY-187), in the order `config-schema.ts` lists it: the command the board runs to read a fleet job or a fleet lease a worker waits on.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

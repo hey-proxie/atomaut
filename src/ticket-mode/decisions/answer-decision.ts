@@ -2,8 +2,7 @@
 
 import { type Line, linesOf, sectionEnd } from "./ticket-decisions.ts";
 
-/** What the entry records: the question the run asked as the board held it, the answer the person gave as they gave it, whom it is from and the day (`YYYY-MM-DD`). */
-export type AnsweredDecision = Readonly<{ question: string; answer: string; who: string; date: string }>;
+import type { AnsweredDecision, RecordedDecision, WithEntry } from "./answer-decision.types.ts";
 
 /** The most characters of the name an entry is headed with, and of who runs a line the planner moves to After merge: one line either way. */
 export const WHO_CHARS = 60;
@@ -50,7 +49,7 @@ const bulletsOf = ({ question, answer }: Pick<AnsweredDecision, "question" | "an
  * @param description the description the entry is added to
  * @param decision the answer to record, with its name and day
  */
-export const withAnswer = (description: string, decision: AnsweredDecision): Readonly<{ description: string; added: boolean; heading: string }> =>
+export const withAnswer = (description: string, decision: AnsweredDecision): WithEntry =>
   withEntry(description, bulletsOf(decision), decisionHeading(decision));
 
 /**
@@ -59,12 +58,12 @@ export const withAnswer = (description: string, decision: AnsweredDecision): Rea
  * @param bullets the bullets of the entry, as `bulletsOf` writes them
  * @param heading the heading the entry stands under
  */
-function withEntry(description: string, bullets: string, heading: string): Readonly<{ description: string; added: boolean; heading: string }> {
+function withEntry(description: string, bullets: string, heading: string): WithEntry {
   const body = description.trimEnd();
   if (body.endsWith(bullets)) return { description, added: false, heading: lastHeading(body) ?? heading };
   if (body === "") return { description: `${heading}\n\n${bullets}\n`, added: true, heading };
-  const underIt = lastHeading(body) === heading;
-  return { description: `${body}\n\n${underIt ? "" : `${heading}\n\n`}${bullets}\n`, added: true, heading };
+  const isUnderIt = lastHeading(body) === heading;
+  return { description: `${body}\n\n${isUnderIt ? "" : `${heading}\n\n`}${bullets}\n`, added: true, heading };
 }
 
 /**
@@ -72,17 +71,14 @@ function withEntry(description: string, bullets: string, heading: string): Reado
  * @param description the description to search
  */
 export function lastHeading(description: string): string | null {
-  let inFence = false;
+  let isInFence = false;
   let last: string | null = null;
   for (const line of description.split("\n")) {
-    if (FENCE.test(line)) inFence = !inFence;
-    else if (!inFence && HEADING.test(line)) last = line.trimEnd();
+    if (FENCE.test(line)) isInFence = !isInFence;
+    else if (!isInFence && HEADING.test(line)) last = line.trimEnd();
   }
   return last;
 }
-
-/** A decision a person records with no question before it (A11-467's `add_decision`): its text, whom it is from and the day (`YYYY-MM-DD`). */
-export type RecordedDecision = Readonly<{ text: string; who: string; date: string }>;
 
 /**
  * The description with a person's decision added as one `**Decision:**` bullet, placed and de-duplicated as {@link withAnswer} places an answer: under the same heading when that is the last section, and not added
@@ -90,7 +86,7 @@ export type RecordedDecision = Readonly<{ text: string; who: string; date: strin
  * @param description the description the decision is added to
  * @param decision the decision a person recorded, with its name and day
  */
-export const withDecision = (description: string, decision: RecordedDecision): Readonly<{ description: string; added: boolean; heading: string }> =>
+export const withDecision = (description: string, decision: RecordedDecision): WithEntry =>
   withEntry(description, bulletOf("Decision", decision.text), decisionHeading(decision));
 
 /** The name an entry is headed with when none is given and the tracker cannot say whose key it holds. */
@@ -101,7 +97,7 @@ const DATED_HEADING = /^## Decisions \((.*), (\d{4}-\d{2}-\d{2})\)\s*$/;
  * `text` as its letters and digits only, since a tracker may reformat markdown. PURE.
  * @param text the text to reduce to its letters and digits
  */
-export const wordsOf = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
+export const wordsOf = (text: string): string => text.replaceAll(/[^\p{L}\p{N}]+/gu, "").toLowerCase();
 
 /**
  * Whether the `description`'s Decisions already hold the `decision`'s text under its name, dated on or after its date, in any position (HEY-272): what a repeat of a write that may have landed asks, since another
@@ -109,7 +105,7 @@ export const wordsOf = (text: string): string => text.replace(/[^\p{L}\p{N}]+/gu
  * @param description the description to search
  * @param decision the decision that may already be written
  */
-export function holdsDecision(description: string, decision: RecordedDecision): boolean {
+export function hasDecision(description: string, decision: RecordedDecision): boolean {
   const wanted = wordsOf(bulletOf("Decision", decision.text));
   return sectionsSince(description, decision).some((section) => section.split(/^(?=[*-] \*\*)/m).some((bullet) => wordsOf(bullet) === wanted));
 }
@@ -121,7 +117,7 @@ export function holdsDecision(description: string, decision: RecordedDecision): 
  */
 function sectionsSince(description: string, since: Pick<RecordedDecision, "who" | "date">): string[] {
   const lines = linesOf(description);
-  return lines.flatMap(({ text, fenced }, at) => (!fenced && isHeadedSince(text, since) ? [bodyUnder(lines, at)] : []));
+  return lines.keys().filter((at) => !lines[at].fenced && isHeadedSince(lines[at].text, since)).map((at) => bodyUnder(lines, at)).toArray();
 }
 
 /**

@@ -1,6 +1,7 @@
 // @ts-check
 /** module: a Start anyway that says why (HEY-297): the reason is recorded in the ticket's Decisions, and then the run starts past its overlap */
-import { type DecisionDeps, type DecisionWritten, recordDecision } from "./decision-route.ts";
+import { recordDecision } from "./decision-route.ts";
+import type { DecisionDependencies, DecisionWritten } from "./decision-route.types.ts";
 import { START_ANYWAY_MARK } from "./decisions-change.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
 import { ANSWER_CHARS, badName } from "../pool/pool-answer.ts";
@@ -8,7 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldOverlap, startAnyway } from "../queue/queue-transitions.ts";
 
 /** What the route needs beside the tracker: the queue as it is now, and the board's own override of a queued run's overlap. */
-export type StartAnywayDeps = DecisionDeps & Readonly<{ queue: () => Queue; start: (key: string) => Promise<void> }>;
+export type StartAnywayDeps = DecisionDependencies & Readonly<{ queue: () => Queue; start: (key: string) => Promise<void> }>;
 
 /** What a recorded Start anyway answers: the heading the reason stands under, and the run it was started past, or null when nothing held it any more once the reason was written, so it starts on its own. */
 export type StartedAnyway = Readonly<{ heading: string; past: string | null }>;

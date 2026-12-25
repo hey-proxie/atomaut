@@ -1,6 +1,6 @@
 // @ts-check
 /** The settings row of `tickets.monitoring` (HEY-289), spread into the schema where the `tickets` block's other rows are. */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 export const MONITORING_ROWS: readonly SchemaEntry[] = [
   { key: "tickets.monitoring", file: "host.json", group: "Workers", type: "{ grafana, tokenFile, logs, metrics }", absent: "unset", default: null,

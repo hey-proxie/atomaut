@@ -33,7 +33,7 @@ import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
-import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
+import { isAskingForWork, decisionsChange, isPlanKept } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { textsFollowingPriorities, type TextsRead } from "../start-order/follow-priority.ts";
@@ -285,7 +285,7 @@ const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (
  * @param read the ticket as it reads now
  */
 function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (!waitsOnDecision(entry) || !asksForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
+  if (!waitsOnDecision(entry) || !isAskingForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
   update(ctx, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: ctx.now() }));
   log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
@@ -477,7 +477,7 @@ function descriptionStale(entry: Entry, now: string): boolean {
   if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
   const mergedSteps = entry.steps?.length ?? 0;
   const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
-  return !(onlyDecisions && keepsPlan(decisionsChange(stamp.description, now), mergedSteps));
+  return !(onlyDecisions && isPlanKept(decisionsChange(stamp.description, now), mergedSteps));
 }
 
 /**

@@ -7,6 +7,7 @@ import { DECISION_NOTE_CHARS, decisionNoteOf, decisionVerdictNote, isDecisionVer
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { recordDecisionVerdict } from "../queue/queue-decision-verdict.ts";
+import type { RecordedPulls } from "./decision-verdict.types.ts";
 
 const URL = "https://github.com/o/r/pull/7";
 const HEAD = "a1b2c3d4e5f6";
@@ -31,12 +32,14 @@ test("HEY-82: a run's note covers each open pull request whose verdict asks, and
   const second = "https://github.com/o/r/pull/8";
   const entry = { phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }, { repo: "r", url: second }] } } as unknown as Parameters<typeof decisionNoteOf>[0];
   const read = (decision?: string) => ({ head: HEAD, ...(decision === undefined ? {} : { decision }) }) as PullRead;
-  assert.equal(decisionNoteOf(entry, new Map([[URL, read()]])), null);
-  assert.equal(decisionNoteOf(entry, new Map([[URL, read("one")], [second, read("two")]])), `${decisionVerdictNote(URL, HEAD, "one")}\n\n${decisionVerdictNote(second, HEAD, "two")}`);
+  const unasked = new Map([[URL, read()]]);
+  assert.equal(decisionNoteOf(entry, unasked), null);
+  const both = new Map([[URL, read("one")], [second, read("two")]]);
+  assert.equal(decisionNoteOf(entry, both), `${decisionVerdictNote(URL, HEAD, "one")}\n\n${decisionVerdictNote(second, HEAD, "two")}`);
 });
 
 /** A run holding `URL`, whose watch recorded `pullHeads` for it (absent when none is given). */
-const entryWithHeads = (pullHeads?: Record<string, { head: string; approved: boolean; review?: "approved" | "none" | "changes-requested" }>) =>
+const entryWithHeads = (pullHeads?: RecordedPulls) =>
   ({ phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(pullHeads === undefined ? {} : { pullHeads }) }) as unknown as Parameters<typeof decisionNoteOf>[0];
 const asking = new Map([[URL, { head: HEAD, decision: "the question" } as PullRead]]);
 
@@ -53,15 +56,25 @@ test("HEY-118: a note goes when the watch has recorded another head than the one
   assert.equal(decisionNoteOf(entryWithHeads({ [URL]: { head: "ffffffff", approved: false, review: "none" } }), asking), null);
 });
 
+/**
+ * A finished run's queue, whose one entry holds the `handedBack` note given, when one is given.
+ * @param handedBack the note the run is handed back with, if any
+ */
+const queueWith = (handedBack?: string): Queue => ({ entries: [{ ticket: { key: "A-1", url: "u", title: "t", description: "" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(handedBack === undefined ? {} : { handedBack }) }] }) as unknown as Queue;
+
+/**
+ * The `handedBack` note the queue holds after the verdict's `noted` note is recorded on it.
+ * @param handedBack the note the run is handed back with, if any
+ * @param noted the note recorded, or null to clear it
+ */
+const heldAfter = (handedBack: string | undefined, noted: string | null): string | undefined => recordDecisionVerdict(queueWith(handedBack), { key: "A-1", note: noted, now: 1 }).entries[0].handedBack;
+
 test("HEY-82: the note takes a stale block's place and no other hand-back's, and clears only its own", () => {
-  const queueWith = (handedBack?: string): Queue => ({ entries: [{ ticket: { key: "A-1", url: "u", title: "t", description: "" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "r", url: URL }] }, ...(handedBack === undefined ? {} : { handedBack }) }] }) as unknown as Queue;
-  const held = (queue: Queue) => queue.entries[0].handedBack;
-  const record = (queue: Queue, noted: string | null) => recordDecisionVerdict(queue, { key: "A-1", note: noted, now: 1 });
   const note = decisionVerdictNote(URL, HEAD, "verdict");
   const stale = "r #7 has sat changes requested at `a1b2c3d4` for more than 30 minutes, with no new push and no run: a person decides";
-  assert.equal(held(record(queueWith(), note)), note);
-  assert.equal(held(record(queueWith(stale), note)), note);
-  assert.equal(held(record(queueWith("The pull requests keep getting feedback"), note)), "The pull requests keep getting feedback");
-  assert.equal(held(record(queueWith(note), null)), undefined);
-  assert.equal(held(record(queueWith(stale), null)), stale);
+  assert.equal(heldAfter(undefined, note), note);
+  assert.equal(heldAfter(stale, note), note);
+  assert.equal(heldAfter("The pull requests keep getting feedback", note), "The pull requests keep getting feedback");
+  assert.equal(heldAfter(note, null), undefined);
+  assert.equal(heldAfter(stale, null), stale);
 });

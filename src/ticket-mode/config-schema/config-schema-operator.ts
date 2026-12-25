@@ -2,7 +2,7 @@
 /**
  * The settings rows of `tickets.operator` (A11-555), in the order `config-schema.ts` lists them: the operator run's switch, its two caps, its model and its budget per session.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

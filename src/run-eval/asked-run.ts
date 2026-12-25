@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { firstLine, parseArgs, USAGE } from "./command-line.ts";
 import { parseKey, type KeySetting } from "./key.ts";
 import { parseSet, type EvalEntry } from "./set.ts";

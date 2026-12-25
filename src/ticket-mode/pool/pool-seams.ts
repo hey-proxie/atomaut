@@ -17,7 +17,7 @@ import { type PaneEnv } from "../run-environment/run-env.ts";
 import { type PreflightExec } from "./preflight.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
-import type { Answerer } from "../decisions/auto-answer.ts";
+import type { Answerer } from "../decisions/auto-answer.types.ts";
 import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
 import type { BoardLoadView } from "../board-load/board-load.types.ts";
 import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";

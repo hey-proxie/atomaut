@@ -1,6 +1,7 @@
 // @ts-check
-import type { Applies } from "../config-schema/config-schema.ts";
-import { type DecisionDeps, recordDecision } from "../decisions/decision-route.ts";
+import type { Applies } from "../config-schema/config-schema.types.ts";
+import { recordDecision } from "../decisions/decision-route.ts";
+import type { DecisionDependencies } from "../decisions/decision-route.types.ts";
 import { badName } from "../pool/pool-answer.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, type Preview, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
@@ -12,7 +13,7 @@ export type SettingsKeyDependencies = Readonly<{
   queuePath?: string;
   view: () => Promise<View>;
   exists: (path: string) => boolean;
-  decision: DecisionDeps;
+  decision: DecisionDependencies;
   fs?: FileSystem;
 }>;
 

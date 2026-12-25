@@ -1,7 +1,7 @@
 /**
  * The settings rows that decide what a machine installs (HEY-296), in the order `config-schema.ts` lists them: the machine's mode, then the tool's checkout and the release it follows.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

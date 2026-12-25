@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { holdsDecision } from "../decisions/answer-decision.ts";
+import { hasDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { createKeeper } from "./keeper.ts";
 import type { ErrorBody, KeeperDependencies, NotYetBody } from "./keeper.types.ts";
@@ -124,10 +124,10 @@ test("HEY-272: a file of writes that cannot be read is moved aside, not overwrit
 test("HEY-272: a decision counts as held under its own name and date or later, in any position and however the tracker marks it", () => {
   const description = "## Decisions (Dana, 2026-12-04)\n\n- **Decision:** Ship it *now*.\n- **Decision:** And test it.\n";
   const decision = { text: "Ship it now.", who: "Dana", date: "2026-12-04" };
-  assert.equal(holdsDecision(description, decision), true);
-  assert.equal(holdsDecision(description, { ...decision, date: "2026-12-05" }), false);
-  assert.equal(holdsDecision(description, { ...decision, who: "Sam" }), false);
-  assert.equal(holdsDecision(description, { ...decision, text: "Ship it." }), false);
+  assert.equal(hasDecision(description, decision), true);
+  assert.equal(hasDecision(description, { ...decision, date: "2026-12-05" }), false);
+  assert.equal(hasDecision(description, { ...decision, who: "Sam" }), false);
+  assert.equal(hasDecision(description, { ...decision, text: "Ship it." }), false);
 });
 
 test("HEY-272: a setting's preview is no write, so the confirmed call is not answered with it", () => {
@@ -151,6 +151,6 @@ test("HEY-272: a write the board cannot keep is not tried again", async () => {
 
 test("HEY-272: a repeat finds its decision under a name the tracker could not be asked for, then or now", () => {
   const decision = { text: "Ship it.", date: "2026-12-04" };
-  assert.equal(holdsDecision(decisionEntry("Dana"), { ...decision, who: "a person" }), true);
-  assert.equal(holdsDecision(decisionEntry("a person"), { ...decision, who: "Dana" }), true);
+  assert.equal(hasDecision(decisionEntry("Dana"), { ...decision, who: "a person" }), true);
+  assert.equal(hasDecision(decisionEntry("a person"), { ...decision, who: "Dana" }), true);
 });

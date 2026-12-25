@@ -1,5 +1,5 @@
 // @ts-check
-import { missingQuoteAsk, missingReasonAsk, saysWhy, unquotedLines } from "./decisions-change.ts";
+import { missingQuoteAsk, missingReasonAsk, hasReason, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import type { PullNow } from "../pull-now-command.ts";
 
@@ -28,7 +28,7 @@ export function decisionsStop(ticketDir: string, reply: string, io: Reads): Deci
   if (result.moved) return null;
   const missed = unquotedLines(round.added, reply);
   if (missed.length > 0) return { ask: missingQuoteAsk(missed), stuck: `on a Decisions round that pushed nothing and does not quote the new lines of the Decisions, so this one is allowed and the board sees a pull request that did not change` };
-  return saysWhy(round.added, reply) ? null : { ask: missingReasonAsk, stuck: "on a Decisions round that quotes the new lines but gives no reason, so this one is allowed" };
+  return hasReason(round.added, reply) ? null : { ask: missingReasonAsk, stuck: "on a Decisions round that quotes the new lines but gives no reason, so this one is allowed" };
 }
 
 /**

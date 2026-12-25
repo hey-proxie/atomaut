@@ -31,12 +31,13 @@ function cutAtLine(text: string): string {
   return `${end > 0 ? kept.slice(0, end) : kept}\n[cut: the whole verdict is on the pull request]`;
 }
 
-/** The note for the run `entry`, one part for each of its open pull requests whose verdict asks for a decision and has not been answered since (see {@link answeredSince}), or null when none does. `reads` is what the pool read of each pull request (`pullReads`). PURE. */
+/** The note for the run `entry`, one part for each of its open pull requests whose verdict asks for a decision and has not been answered since (see {@link isAnsweredSince}), or null when none does. `reads` is what the pool read of each pull request (`pullReads`). PURE. */
 export function decisionNoteOf(entry: ViewEntry, reads: ReadonlyMap<string, PullRead>): string | null {
-  const asked = openPulls(entry).flatMap(({ url }) => {
+  const asked: string[] = [];
+  for (const { url } of openPulls(entry)) {
     const read = reads.get(url);
-    return read?.decision === undefined || answeredSince(entry, url, read) ? [] : [decisionVerdictNote(url, read.head, read.decision)];
-  });
+    if (read?.decision !== undefined && !isAnsweredSince(entry, url, read)) asked.push(decisionVerdictNote(url, read.head, read.decision));
+  }
   return asked.length === 0 ? null : asked.join("\n\n");
 }
 
@@ -45,7 +46,7 @@ export function decisionNoteOf(entry: ViewEntry, reads: ReadonlyMap<string, Pull
  * so the card follows the newer of the two. `entry` is the run, `url` the pull request and `read` what the sweep read of it. An approval at the head is newer than the question because the door posts no `needs a decision` over a standing approval at the head. Requested changes are NOT read here: a block that stood before the question (the re-review of a
  * block, HEY-82) is at the head too, and `pullHeads` holds no time to tell the two orders apart, so the reviewer's own look decides that. PURE.
  */
-function answeredSince(entry: ViewEntry, url: string, read: PullRead): boolean {
+function isAnsweredSince(entry: ViewEntry, url: string, read: PullRead): boolean {
   const recorded = entry.pullHeads?.[url];
   return recorded !== undefined && (recorded.head !== read.head || recorded.review === "approved");
 }

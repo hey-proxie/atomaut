@@ -10,7 +10,7 @@
  * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
  */
 import type { Secret } from "../messaging/providers/secret.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { Concern } from "./concerns.ts";
