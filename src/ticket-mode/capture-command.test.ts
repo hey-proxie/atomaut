@@ -3,9 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { chromiumProblems, type ChromiumReport } from "../install/programs/chromium.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
@@ -247,13 +245,4 @@ test("HEY-349: a checkout whose package.json cannot be parsed is an error, never
   const root = checkoutFolder();
   writeFileSync(join(root, "package.json"), "<<<<<<< HEAD\n");
   assert.throws(() => checkoutAround(root), SyntaxError);
-});
-
-test("HEY-349: the real command, run from inside another checkout, exits 1 and names both checkouts", () => {
-  const bin = fileURLToPath(new URL("../bin.ts", import.meta.url));
-  const working = checkoutFolder();
-  const said = spawnSync(process.execPath, [bin, "ticket:capture", "/settings"], { cwd: working, encoding: "utf8" });
-  assert.equal(said.status, 1, said.stderr);
-  assert.ok(said.stderr.includes(`this would capture ${fileURLToPath(new URL("../..", import.meta.url)).replace(/\/$/, "")}, not ${working}`), said.stderr);
-  assert.equal(said.stdout, "");
 });

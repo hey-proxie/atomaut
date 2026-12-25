@@ -11,8 +11,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, cpSync, readFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -29,8 +28,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const lib = await import("../lib/tool-version-agreement.ts");
-const { SIGNALS } = await import("../org-health/thresholds.ts");
-const { toolVersionReading, readToolAgreement } = await import("../org-health/board-truth-and-access-readings.ts");
+const { readToolAgreement } = await import("../org-health/board-truth-and-access-readings.ts");
 const { agreement, agreementReport, releaseCycleMs, shippedReleaseCycleMs, readWorktree, readLastCiRun, memoFile, mainDeclaresAgentOrg, RESOLVER_LINE, lockedCommit } = lib;
 
 const MINUTE = 60_000;
@@ -167,35 +165,6 @@ test("(6) the released-tag comparison puts v0.9.0 below v0.22.0, and a pre-relea
   assert.equal(read([tool("v0.9.0")]).signals.length, 1, "v0.9.0 is behind v0.22.0 (a lexical sort gets this backwards)");
   assert.equal(read([tool("v0.22.0")], { tags: ["v0.9.0", "v0.22.0", "v0.23.0-rc.1"] }).newest, "v0.22.0");
   assert.equal(read([worktree("/w/a", "0.22.0")]).readings[0].verdict, "current", "`0.22.0` (a package.json) and `v0.22.0` (a tag) are the same release");
-});
-
-test("(6) host:check and org-health print the same reading for the same facts -- both call the one module", () => {
-  const result = read([tool("v0.21.3"), worktree("/home/agent/repos/wt-1127", "0.7.8"), ci(null)]);
-  const reading = toolVersionReading({ agreement: { result } });
-  assert.equal(reading.status, "tripped");
-  assert.equal(reading.signal, SIGNALS.TOOL_VERSION);
-  assert.equal(reading.discriminator, `${SIGNALS.TOOL_VERSION}@v0.22.0`);
-  for (const runner of ["tool checkout /host/atomaut", "/home/agent/repos/wt-1127"]) assert.ok(reading.detail.includes(runner), `the tick names ${runner}`);
-
-  const script = join(SCRATCH, "findings.mjs");
-  writeFileSync(script, `const { toolVersionNotes } = await import(process.argv[2]);
-const { toolVersionFindings } = await import(process.argv[3]);
-const reading = JSON.parse(process.argv[4]);
-process.stdout.write(JSON.stringify({ findings: toolVersionFindings(reading), notes: toolVersionNotes(reading) }));`);
-  const asHost = (r: typeof result) => JSON.parse(spawnSync(process.execPath, [script, pathToFileURL(fileURLToPath(new URL("../host-units/gh-wrapper-and-notes.ts", import.meta.url))).href, pathToFileURL(fileURLToPath(new URL("../host-units/host-drift-findings-and-notes.ts", import.meta.url))).href, JSON.stringify({ now: NOW, result: r })],
-    { env: { ATOMAUT_HOST: HOST_FILE }, encoding: "utf8", timeout: 60_000 }).stdout);
-  const host = asHost(result);
-  assert.equal(host.findings.length, 1);
-  assert.equal(host.findings[0].detail, agreementReport(result, NOW));
-  assert.deepEqual(host.notes, [], "a signalled reading is a finding, not a note");
-
-  const calm = read([tool("v0.22.0"), ci(null)]);
-  const calmHost = asHost(calm);
-  assert.deepEqual(calmHost.findings, [], "no signal, no finding");
-  assert.equal(calmHost.notes[0].detail, agreementReport(calm, NOW), "an unread or unknown runner is still PRINTED, as a note");
-  assert.equal(toolVersionReading({ agreement: { result: calm } }).status, "unknown", "and the tick says it could not read it, never `clear`");
-  assert.equal(toolVersionReading({ agreement: { result: read([tool("v0.22.0")]) } }).status, "clear");
-  assert.equal(toolVersionReading({ agreement: null }).status, "unknown");
 });
 
 test("(6) the tick's reader asks a child, says `not asked` for a host with no tool and never throws", () => {

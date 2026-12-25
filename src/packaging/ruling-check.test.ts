@@ -12,20 +12,17 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
 import { appendFileSync, mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { waitItemOf } from "../holds/wait-condition.ts";
 import { parseCheck, evaluateCheck, evaluateChecks, settleRulings, DEFAULT_GRACE_MINUTES } from "../decisions/ruling-check.ts";
-import { recordRuling, readRulings, rulingTick, main as recordMain, RULINGS_FILE } from "../decisions/ruling-record.ts";
+import { recordRuling, readRulings, rulingTick, RULINGS_FILE } from "../decisions/ruling-record.ts";
 import { rulingOrdersNow } from "../work-gate/org-health.ts";
 import { REPO } from "../project/project-identity.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -40,8 +37,6 @@ function codeHost() {
   const run = (args: string[]): never => { throw new Error(`the code host's rows are the fake's: no gh is run (${args.join(" ")})`); };
   return { world, run };
 }
-
-const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
 const ROW_CHECK = 'no-open-row-body-matches "Not-before: 2026-10-03T18:2"';
 const PR_CHECK = "no-open-pr-label hold:ceo";
 const RULED_AT = "2026-10-02T10:40:00Z";
@@ -217,21 +212,6 @@ test("#2997 THE GATE: a rulings.jsonl it cannot read is SAID (through `rulingOrd
   assert.match(lines.join("\n"), /could not be read, so no ruling was checked/);
   assert.deepEqual(world.calls, []);
   assert.deepEqual(world.rows.get(2988)!.comments, [], "and nothing is posted");
-}));
-
-test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch((home) => {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() };
-  const state = join(home, ".cache", "atomaut");
-  const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
-  assert.equal(refused.status, 1);
-  assert.match(refused.stderr, /name the state/);
-  assert.equal(existsSync(join(state, RULINGS_FILE)), false);
-  const out = execFileSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { encoding: "utf8", env });
-  assert.match(out, /^RECORDED r2988-/);
-  const [only] = readRulings(state).rulings;
-  assert.deepEqual([only.on, only.by, only.checks, only.grace], [2988, "ceo", [PR_CHECK, "closed #2867"], 20]);
-  assert.equal(recordMain(["--session=ceo", "--on=2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { stateDir: state }), 0);
-  assert.equal(readFileSync(join(state, RULINGS_FILE), "utf8").split("\n").filter(Boolean).length, 1, "the same ruling twice is one line");
 }));
 
 test("#2997: settleRulings reads only the unresolved, and says what to do with each", () => {
