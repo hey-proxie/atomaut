@@ -19,6 +19,7 @@ import { judgeShellCommand, shellContext } from "../shell-command/shell-command.
 import { toolRepair } from "./atomaut-repairs.ts";
 import { uncommittedSettingsChecks, realGit } from "../settings-uncommitted.ts";
 import { repositoryCloneChecks, organisationCloneCheck, cloneKeyChecks } from "./rows/clone-rows.ts";
+import { originChecks } from "./rows/origin-rows.ts";
 import { claudeRows } from "./doctor-claude-login.ts";
 import { writerCheck } from "./rows/ticket-writer-row.ts";
 import { preflightChecks } from "./rows/preflight-rows.ts";
@@ -37,9 +38,9 @@ export async function diagnose(deps: DoctorDeps): Promise<Check[]> {
   const services = await readServices(deps);
   const providers = await readProviders(services, deps);
   return [
-    ...await hostRows(services, deps),
-    ...await cloneRows(services, deps),
-    ...await sessionRows(services, providers, deps),
+    ...(await hostRows(services, deps)),
+    ...(await cloneRows(services, deps)),
+    ...(await sessionRows(services, providers, deps)),
     ...boardRows(services, deps),
     ...uiRows(services, providers, deps),
     ...upkeepRows(services, deps),
@@ -76,7 +77,7 @@ async function hostRows({ host, settings, launcher }: Services, deps: DoctorDeps
     launcherCheck(launcher),
     withRepair(judgeShellCommand(deps.shellCommand(), shellContext(deps.env, deps.home, hostText(deps))), toolRepair(deps, ["command:check", "--fix"])),
     host,
-    ...await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit),
+    ...(await uncommittedSettingsChecks(hostText(deps), deps.git ?? realGit)),
     ...aliasChecks(settings, deps),
     ...standingFolderChecks(deps),
   ];
@@ -86,6 +87,7 @@ async function cloneRows({ settings, noProject }: Services, deps: DoctorDeps): P
   return [
     ...(noProject ? [] : await repositoryCloneChecks(settings, deps)),
     ...organisationCloneCheck(settings, deps),
+    ...(await originChecks(settings, deps)),
     ...(noProject ? [] : await cloneKeyChecks(settings, deps)),
   ];
 }
@@ -97,8 +99,8 @@ async function sessionRows({ settings, noProject, herdr }: Services, { plugins }
     ...claudeRows(deps),
     writerCheck(settings, plugins, deps),
     ...pluginChecks(settings, plugins),
-    ...await preflightChecks(settings, deps),
-    ...await eventTunnelRows({ read: deps.eventTunnel, noProject }),
+    ...(await preflightChecks(settings, deps)),
+    ...(await eventTunnelRows({ read: deps.eventTunnel, noProject })),
   ];
 }
 

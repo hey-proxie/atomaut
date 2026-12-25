@@ -3,7 +3,7 @@
  * `POST /api/repo-holds/<repo>/release` (HEY-109): a person clears the board's hold on a repository.
  *
  * THE ROUTE `release_repo` (`mcp/repo-hold-tool.ts`) POSTS. It has no button on the page: the board's managing agent acts through the MCP server, so no new visual design is needed. A repository with no hold is a 404. A `transfer` hold is
- * refused (409) while the clone's origin still names the repository GitHub moved: the next hourly check (`transfer-check.ts`) would hold it again, and a release over a hold that comes straight back would mislead. A `push` hold is released as
+ * refused (409) while the clone's origin still names the repository GitHub moved: the next hourly check (`transfer-check.ts`) would hold it again, and a release over a hold that comes straight back would mislead. An `access` hold is refused too (HEY-392): the board asks again by itself. A `push` hold is released as
  * asked: a person who has fixed the account's access knows more than the board, and a push that is refused again holds the repository again.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
@@ -48,6 +48,7 @@ export async function repoHoldRoute(deps: RepoHoldRouteDeps, method: string, pat
  * @param hold the hold on it
  */
 async function refusalOf(deps: RepoHoldRouteDeps, repo: string, hold: RepoHold): Promise<string | null> {
+  if (hold.kind === "access") return `${repo} is held because this board cannot push to it: the board asks the code host again within the hour and releases it once it can`;
   const clone = deps.clones[repo];
   return clone === undefined ? null : stillMovedWords(repo, hold, (await deps.origins())(clone));
 }

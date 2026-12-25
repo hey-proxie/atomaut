@@ -58,7 +58,7 @@ test("an episode that ended and began again is a second incident", () => {
   const quiet = holdingsOf(behind(100, 2), resolve).holdings;
   let record: BlockingRecord | null = null;
   const incidents: Incident[] = [];
-  const ticks = [...Array(36).fill(holdings), quiet, ...Array(36).fill(holdings)];
+  const ticks = [...Array.from({ length: 36 }, () => holdings), quiet, ...Array.from({ length: 36 }, () => holdings)];
   ticks.forEach((held, index) => {
     const step = advance(record, { now: T0 + index * MINUTE, holdings: held });
     record = step.record;

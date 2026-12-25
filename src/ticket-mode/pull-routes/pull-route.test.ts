@@ -1,12 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the code host and the tracker are the fakes in memory; nothing is spawned and no network is reached
 import assert from "node:assert/strict";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
+import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
+import { keepUnacquired } from "../unacquired-jobs/store.ts";
 import { carryOverText, pullRefOf, pullRoute, type PullRouteDeps } from "./pull-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
@@ -164,6 +169,22 @@ test("A11-477: any other request is not the pull route's", async () => {
   assert.equal(await pullRoute(deps, "GET", { path: "/api/pulls", body: {}, query: new URLSearchParams() }), undefined);
 });
 
+test("HEY-393: the record gives the paperwork hold at its head, says whether the description was edited since, and gives none for another head", async () => {
+  const { deps, host } = board(DECIDED, {}, { body: "as read" });
+  const stateDir = tmpDir("pull-route-holds-");
+  mkdirSync(join(stateDir, "tickets"), { recursive: true });
+  const hold = async (head: string) => {
+    const blocked = { fault: "acceptance", command: "c", reason: "r", at: NOW, misses: ["a"], body: bodyDigest("as read") };
+    writeFileSync(join(stateDir, "tickets", "reviewers.json"), JSON.stringify({ heads: {}, started: [], resumed: [], reposts: { [`${URL}@${head}`]: { attempts: 0, blocked } } }));
+    const [, record] = (await pullRoute({ ...deps, stateDir }, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: URL }) }))!;
+    return (record as { paperworkHold?: unknown }).paperworkHold;
+  };
+  assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: false });
+  assert.equal(await hold(SHA("3")), undefined);
+  host.pullAt(URL)!.body = "as edited";
+  assert.deepEqual(await hold(SHA("2")), { misses: ["a"], since: NOW, edited: true });
+});
+
 const GATE_RED = { statusCheckRollup: [{ name: "gate", status: "COMPLETED", conclusion: "FAILURE" }] };
 
 testEach("HEY-329: the record of an open pull request says what review would judge its checks as, from the code host's review state", [
@@ -185,4 +206,18 @@ testEach("HEY-329: a record has no reviewGate for a pull request that is not ope
   if (state !== undefined) host.readReviewState = state;
   const [status, record] = await read("lab#7");
   assert.deepEqual([status, "reviewGate" in (record as object)], [200, false]);
+});
+
+test("HEY-394: the record says what a run of its head waits for from GitHub, and nothing for another head", async () => {
+  const stateDir = tmpDir("pull-route-waits-");
+  const host = createFakeCodeHost();
+  const { url } = host.seedPull("a11ign/agent-org", 9, { head: "h1" });
+  keepUnacquired(stateDir, "a11ign/agent-org#5", {
+    repository: "a11ign/agent-org", runId: 5, pull: url, workflow: "ci", head: "h1", jobs: ["demo"], hidden: ["demo"], mac: true, tries: 2, view: { state: "waiting", try: 3, at: Date.parse("2026-12-25T05:20:00Z") },
+  });
+  const deps = { source: {} as never, now: () => 0, codeHost: host, repositories: async () => [], stateDir };
+  const read = async () => ((await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: url }) }))![1] as { waitsForRunner?: string }).waitsForRunner;
+  assert.equal(await read(), "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z");
+  host.pullAt(url)!.head = "h2";
+  assert.equal(await read(), undefined);
 });

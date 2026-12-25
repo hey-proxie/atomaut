@@ -1,88 +1,19 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
+// no-token: gh -- the `gh` here is a stand-in; nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { SWEEP_WAIT_ENV } from "../../../src/pulls/auto-arm-sweep.ts";
+import { casesFor, CONTROLS, REPO } from "./arm-refuses-an-ejected-pr.test.support.ts";
+import { inProcessSweep } from "./sweep-drive.test.support.ts";
 
-const COMMIT = { __typename: "PullRequestCommit" };
-const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
-const removed = (createdAt: string, reason = "failed_checks") => ({ __typename: "RemovedFromMergeQueueEvent", createdAt, reason });
-
-/** #3460's timeline, oldest first: two commits, then four ADDED / REMOVED `failed_checks` pairs. Last removal 14:48:06Z. */
-const TIMELINE_3460 = [COMMIT, COMMIT,
-  added("2026-10-04T14:08:56Z"), removed("2026-10-04T14:20:02Z"),
-  added("2026-10-04T14:20:19Z"), removed("2026-10-04T14:27:45Z"),
-  added("2026-10-04T14:28:56Z"), removed("2026-10-04T14:36:27Z"),
-  added("2026-10-04T14:40:24Z"), removed("2026-10-04T14:48:06Z")];
-const LAST_REMOVAL = "2026-10-04T14:48:06Z";
-
-const pullRequest = (nodes: unknown[]) => ({ mergeQueueEntry: null, timelineItems: { nodes } });
-const EJECTED_3460 = pullRequest(TIMELINE_3460);
-
-/** Each control is #3460's fixture with ONE thing changed. */
-const CONTROLS: Record<string, unknown> = {
-  "(2) a PullRequestCommit AFTER the last removal": pullRequest([...TIMELINE_3460, COMMIT]),
-  "(2) the queue events deleted": pullRequest([COMMIT, COMMIT]),
-  "(3) the last removal is a person's dequeue, not failed_checks": pullRequest([...TIMELINE_3460.slice(0, -1), removed(LAST_REMOVAL, "manual")]),
-  "it is IN the queue now, whatever the history says": { ...EJECTED_3460, mergeQueueEntry: { state: "QUEUED" } },
-};
-
-const REPO = "a11ign/a11ign";
-
-const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
+const sweep = await inProcessSweep();
+/** The sweep's decision is tested in core on the fake code host; this shows the sweep reads the queue's timeline as the plugin does; `ejection` is the queue read, or "fail". */
+const driveSweep = (ejection: unknown) => sweep(REPO, casesFor(ejection));
 
 function assertSweepArms(name: string, fixture: unknown) {
   const out = driveSweep(fixture);
   assert.equal(out.merged, true, `${name}: ${out.said}`);
   assert.match(out.said, /SWEEP: #3460 /);
 }
-
-/**
- * The real sweep over ONE open PR (#3460), a fake `gh` answering from its arguments; `ejection` is the queue read, or "fail".
- * The sweep's decision is tested in core on the fake code host; this shows the real program reaches `gh` through the GitHub plugin and reads the queue's timeline as the plugin does.
- */
-function driveSweep(ejection: unknown | "fail") {
-  const dir = mkdtempSync(join(tmpdir(), "arm-refuses-ejected-"));
-  try {
-    return sweepIn(dir, ejection);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function sweepIn(dir: string, ejection: unknown | "fail") {
-  mkdirSync(join(dir, "bin"));
-  writeFileSync(join(dir, "ejection.json"), JSON.stringify(ejection));
-  writeFileSync(join(dir, "bin", "gh"), `#!/bin/bash
-echo "$*" >> "${dir}/calls"
-case "$*" in
-  *timelineItems*) ${ejection === "fail" ? "echo 'HTTP 502' >&2; exit 1" : `cat "${dir}/ejection.json"`} ;;
-  *"api graphql"*) echo '[{"number":3460,"isDraft":false,"merged":false,"autoMergeRequest":null,"mergeQueueEntry":null}]' ;;
-  *"--json labels"*) echo '[]' ;;
-  *"--json author"*) echo 'worker-1' ;;
-  *"--json headRefOid"*) echo 11aa53a ;;
-  *"check-runs"*) echo 9 ;;
-esac
-`);
-  chmodSync(join(dir, "bin", "gh"), 0o755);
-  const run = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env,
-    GITHUB_REPOSITORY: REPO, [SWEEP_WAIT_ENV]: "0", PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
-  const calls = readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean);
-  return { said: run.stdout + run.stderr, status: run.status, merged: calls.some((c) => c.startsWith("pr merge")) };
-}
-
-test("#3487 (1) sweep, as a process: #3460's timeline is SKIPPED with the ejection time and nothing is merged", () => {
-  const out = driveSweep(EJECTED_3460);
-  assert.equal(out.merged, false, out.said);
-  assert.match(out.said, /SWEEP: #3460 SKIPPED -- the merge queue EJECTED it/);
-  assert.ok(out.said.includes(LAST_REMOVAL), out.said);
-  assert.equal(out.status, 0, "a PR waiting for a push is not an arming failure, as a hold is not");
-});
 
 test("#3487 (2)(3) sweep CONTROLS, as a process: every changed fixture IS armed", () => {
   for (const [name, fixture] of Object.entries(CONTROLS)) assertSweepArms(name, fixture);

@@ -409,7 +409,7 @@ function parseArgs(argv: string[]) {
   const days = argv.includes("--days") ? Number(argv[argv.indexOf("--days") + 1]) : WINDOW_DAYS;
   const unknown = argv.filter((a, i) => !["--days", "--json", "--list"].includes(a) && argv[i - 1] !== "--days");
   if (!Number.isInteger(days) || days < 1 || unknown.length > 0) {
-    throw new Error(`usage: hand-fix-ledger.ts [--days N] [--json] [--list]${unknown.length ? ` (unknown: ${unknown.join(" ")})` : ""}`);
+    throw new Error(`usage: hand-fix-ledger.ts [--days N] [--json] [--list]${unknown.length > 0 ? ` (unknown: ${unknown.join(" ")})` : ""}`);
   }
   return { days, json: argv.includes("--json"), list: argv.includes("--list") };
 }

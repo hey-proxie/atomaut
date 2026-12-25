@@ -1,10 +1,11 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
-import { agoWords, fitLines, oneLine } from "../cap.ts";
+import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";
 import { unreadWords } from "../read-tools.ts";
@@ -14,12 +15,12 @@ import type { CheckInReads, Part } from "./check-in-reads.ts";
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;
 const ERRORS_SHOWN = 5;
+/** A waiting ask's sentence ends with what to do, which the cut of the other rows would drop. */
+const ASK_WHY_CHARS = 400;
 const MINUTE_MS = 60_000;
 
 /** What the words are made from. */
 export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;
-
-const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
 /** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
@@ -29,7 +30,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -66,6 +67,15 @@ function sendBacksPart({ record }: Said): string[] {
   return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
 }
 
+/** Every pull request held for paperwork now by the `record`, with how much is missing and since when told at `now`, or that they could not be read. PURE. */
+function holdsPart({ record, now }: Said): string[] {
+  const holds = record.paperworkHolds;
+  if (holds === null) return ["Held for paperwork: could not be read"];
+  if (holds === undefined || holds.length === 0) return [];
+  const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${piecesWords(misses.length)} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
+  return [`Held for paperwork now (${holds.length}), pr names what is missing:`, ...lines];
+}
+
 /** One `change` as a line. PURE. */
 const changeLine = (change: RunChange): string => oneLine(`- ${clockOf(change.at)} ${change.key} ${changeWords(change)}`, 200);
 
@@ -91,12 +101,13 @@ function runningLine({ key, title, status, quietMs, waitsFor }: RunningRow): str
   return `- ${key} ${oneLine(title, 60)} [${status}], ${quiet}${waits}`;
 }
 
-/** The queued runs that cannot start, by the `record`. PURE. */
-function queuedPart({ record }: Said): string[] {
-  const { queued, holding } = record;
+/** The queued runs and waiting asks that cannot start, by the `record`, and that the asks could not be read, by the `reads`. PURE. */
+function queuedPart({ record, reads }: Said): string[] {
+  const { queued, holding, asks } = record;
   const held = holding === null ? [] : [`- ${holding.runs} held by the board: ${oneLine(holding.why, 160)}`];
-  const lines = [...held, ...queued.map(({ key, why }) => `- ${key}: ${oneLine(why, 160)}`)];
-  return listed(`Cannot start (${queued.length + (holding?.runs ?? 0)}):`, lines);
+  const waiting = asks.map(({ key, name, why }) => `- ${key} ${name}: ${oneLine(why, ASK_WHY_CHARS)}`);
+  const lines = [...held, ...waiting, ...queued.map(({ key, why }) => `- ${key}: ${oneLine(why, 160)}`)];
+  return [...listed(`Cannot start (${asks.length + queued.length + (holding?.runs ?? 0)}):`, lines), ...unread("Waiting asks", reads.budget)];
 }
 
 /** The host from the `reads`: load, pressure with free memory, and the board's version as it stands at `now`. PURE. */

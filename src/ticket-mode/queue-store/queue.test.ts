@@ -54,7 +54,7 @@ test("the tickets one press of Queue plans first are one batch, of 8 at most in 
   queue = enqueue(queue, [ticket("OLD"), ...tickets, ticket("WORK")], { choice, now: 2, planFirst: { keys: new Set(["OLD", ...tickets.map((t) => t.key)]), ...batched } });
   const batchOf = (key: string) => queue.entries.find((e) => e.ticket.key === key)!.batch;
   assert.equal(PLAN_BATCH_MAX, 8);
-  assert.deepEqual(tickets.slice(0, 8).map((t) => batchOf(t.key)), Array(8).fill("b2-0"), "the first 8, in queue order");
+  assert.deepEqual(tickets.slice(0, 8).map((t) => batchOf(t.key)), Array.from({ length: 8 }, () => "b2-0"), "the first 8, in queue order");
   assert.deepEqual(tickets.slice(8).map((t) => batchOf(t.key)), ["b2-1", "b2-1"], "the rest are the next run");
   assert.equal(batchOf("OLD"), undefined, "a ticket queued at another time, alone, is never batched with them");
   assert.equal(batchOf("WORK"), undefined, "a ticket not planned first is in no batch");

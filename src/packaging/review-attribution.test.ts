@@ -203,7 +203,7 @@ function runDoor(session: string | null, tsvLine: string, options: { failStatus?
   const body = "**Review of #2105 at `e1b8b7bc`, by reviewer: not convinced — the blocker.**";
   writeFileSync(file, `${body}\n\nAcceptance: npm test — 3/0\n`);
   const whole = `${body}\n\nAcceptance: npm test — 3/0`;
-  const env: Record<string, string> = { ...process.env as Record<string, string>,
+  const env: Record<string, string> = { ...(process.env as Record<string, string>),
     PATH: `${bin}:${process.env.PATH}` };
   delete env.A11Y_REVIEWER_SESSION;
   if (session !== null) env.A11Y_REVIEWER_SESSION = session;

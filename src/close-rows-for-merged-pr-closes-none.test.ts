@@ -285,9 +285,9 @@ test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUES
   assert.deepEqual(pull, { kind: "pull-request", number: 560, reason: pull.kind === "pull-request" ? pull.reason : "" });
   assert.deepEqual(asked, [560]);
   const neither = planClosesNone(pr, () => null, isNotPull);
-  assert.equal(neither.kind === "plan" ? neither.unreadable.join() : neither.kind, "560");
+  assert.equal(neither.kind === "plan" ? neither.unreadable.join(',') : neither.kind, "560");
   const noAsker = planClosesNone(pr, () => null);
-  assert.equal(noAsker.kind === "plan" ? noAsker.unreadable.join() : noAsker.kind, "560", "with no reader a null row is unreadable, as before");
+  assert.equal(noAsker.kind === "plan" ? noAsker.unreadable.join(',') : noAsker.kind, "560", "with no reader a null row is unreadable, as before");
 });
 
 /**

@@ -99,11 +99,11 @@ function plain(line: string): string {
  */
 function firstBlock(notes: string): string {
   const lines = notes.split(/\r?\n/);
-  const start = lines.findIndex((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  const start = lines.findIndex((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
   if (start === -1) return "";
   const block = [lines[start]];
   for (const line of lines.slice(start + 1)) {
-    if (line.trim() === "" || LIST_MARKER.test(line) || line.trim().startsWith("#")) break;
+    if (line.trim() === "" || LIST_MARKER.test(line) || line.trimStart().startsWith("#")) break;
     block.push(line);
   }
   return block.map((line) => line.trim()).join(" ");

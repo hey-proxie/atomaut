@@ -61,7 +61,7 @@ test("HEY-218: a 200 that says the title is covered reads as the covering ticket
 test("HEY-218: a 503 from a search that failed is a refusal that was answered, never an unanswered send", async () => {
   const { deps } = depsOf({ forward: async () => ({ status: 503, body: JSON.stringify({ error: "the tracker could not be searched for the title, so nothing was filed: down" }) }) });
   assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, { ...FILING, unlessCovered: true }),
-    { refused: "atomaut did not file it: the tracker could not be searched for the title, so nothing was filed: down", unowned: false });
+    { refused: "atomaut did not file it: the tracker could not be searched for the title, so nothing was filed: down", unowned: false, failed: true });
 });
 
 testEach("a filing that does not come back as a ticket is refused with why", [
@@ -71,7 +71,7 @@ testEach("a filing that does not come back as a ticket is refused with why", [
   { name: "the answer is not JSON", reach: async () => {}, forward: async () => ({ status: 502, body: "<html>" }), said: "atomaut did not file it: it answered 502 with no ticket" },
 ], async ({ reach, forward, said }) => {
   const { deps, closed } = depsOf({ reach, forward: forward as Forward });
-  const sent = said.startsWith("no answer") ? { unanswered: true } : {};
+  const sent = { ...(said.startsWith("no answer") ? { unanswered: true } : {}), ...(said.includes("502") ? { failed: true } : {}) };
   assert.deepEqual(await fileOnOwningBoard(deps, MOVED_TO, FILING), { refused: said, unowned: false, ...sent });
   assert.deepEqual(closed, [true]);
 });

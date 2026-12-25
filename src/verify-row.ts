@@ -69,7 +69,7 @@ const doneWhenAlone = (body: string) => `## Done-when\n\n${doneWhenItems(body).m
 export function fileVerifyRow(build: BuildRow, ctx: { pr: string; mergedAt: string; }, effects: VerifyEffects): VerifyOutcome {
   const plan = planVerifyRow(build, ctx);
   const declined = declinedItems(build.body, new Date(ctx.mergedAt));
-  const said = declined.length ? { declined } : {};
+  const said = declined.length > 0 ? { declined } : {};
   if (!plan) return { kind: "none", ...said };
   return filePlan({ build, plan, effects, said });
 }

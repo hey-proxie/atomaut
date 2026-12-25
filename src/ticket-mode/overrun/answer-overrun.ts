@@ -56,7 +56,7 @@ async function findOverrun(watched: WatchedPull, known: CheckHead | undefined): 
   const { ctx, read } = watched;
   if (read.head === null || ctx.codeHost.cancelRuns === undefined) return null;
   const overdue: OverlongCheck[] = [];
-  for (const check of read.running ?? []) overdue.push(...await overlongOf(watched, check));
+  for (const check of read.running ?? []) overdue.push(...(await overlongOf(watched, check)));
   return overdue.length === 0 ? null : overrunFound(known, { head: read.head, overdue, now: ctx.now() });
 }
 

@@ -164,7 +164,7 @@ function deliverEdition(md: string, argv: string[]) {
  */
 function refuseIfTheWorldMoved(achievements: any[]) {
   const moved = movedAchievements(achievements);
-  if (!moved.length) return;
+  if (moved.length === 0) return;
   reportMoved(moved);
   process.exit(1);
 }
@@ -175,7 +175,7 @@ function refuseIfTheWorldMoved(achievements: any[]) {
  */
 function movedAchievements(achievements: any[]) {
   const cited = achievements.map((a) => a.issue).filter((n: any) => n !== undefined);
-  if (!cited.length) return [];
+  if (cited.length === 0) return [];
   const issueState = Object.fromEntries(
     issues().map((i: any) => [String(i.number), { state: i.state, closedAt: i.closedAt ?? null }]));
   return achievementsWhoseWorldMoved({ achievements, issueState });

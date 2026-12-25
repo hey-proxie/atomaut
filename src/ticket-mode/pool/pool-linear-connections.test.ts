@@ -16,7 +16,7 @@ type LinearStub = Awaited<ReturnType<typeof linearThatResetsReuse>>;
 
 async function assertEveryCallOwnSocket(linear: LinearStub): Promise<void> {
   const source = linearSource({ key: "k", fetch: linear.transport, ...boardClient() });
-  for (let call = 0; call < 4; call += 1) assert.deepEqual([...(await source.blockers!(["NBF-1"])).get("NBF-1") ?? []], [], `call ${call + 1}`);
+  for (let call = 0; call < 4; call += 1) assert.deepEqual([...((await source.blockers!(["NBF-1"])).get("NBF-1") ?? [])], [], `call ${call + 1}`);
   assert.equal(linear.resets(), 0, "no socket was used twice, so none was reset");
   assert.deepEqual([...linear.uses.values()], [1, 1, 1, 1], "four calls on four sockets");
 }

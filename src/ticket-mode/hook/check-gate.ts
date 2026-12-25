@@ -6,6 +6,8 @@
  *
  * It fails open, out loud, when it cannot tell what is pushed (no directory, no git there, a manifest it cannot parse), as the hook does for what it cannot read. A stamp it cannot read is no stamp, and refuses.
  *
+ * The gate asks git two things through {@link CheckGit}, so its tests can answer them without a repository.
+ *
  * @module
  */
 import { readFileSync } from "node:fs";
@@ -24,6 +26,26 @@ type RefusalIn = (root: string) => string | null;
 
 type Manifest = { scripts?: Record<string, unknown> } | null;
 
+/** What the gate asks of git. Each THROWS when git cannot answer, with what git said. */
+export type CheckGit = Readonly<{
+  /** The root of the repository that holds `directory`. */
+  rootOf: (directory: string) => string;
+  /** The tree of the commit at `HEAD` of the repository at `root`. */
+  headTreeOf: (root: string) => string;
+}>;
+
+export const cliCheckGit: CheckGit = {
+  rootOf: (directory) => gitOutput(directory, ["rev-parse", "--show-toplevel"]),
+  headTreeOf: (root) => gitOutput(root, ["rev-parse", "HEAD^{tree}"]),
+};
+
+let git = cliCheckGit;
+
+/** Puts `given` where the gate asks git, for a test; `null` puts the real git back. */
+export function substituteCheckGit(given: CheckGit | null): void {
+  git = given ?? cliCheckGit;
+}
+
 /** The gate for a Bash `command` run in `cwd`. A command with no push is let through unread. */
 export function checkGate(command: string, cwd: string | undefined): CheckGate {
   const checks = pushesOf(command, cwd).map(({ directory, afterCommit }) => checkPush(directory, afterCommit ? commitRefusal : headRefusal));
@@ -33,7 +55,7 @@ export function checkGate(command: string, cwd: string | undefined): CheckGate {
 
 const commitRefusal: RefusalIn = () => checkRefusal("this command makes a commit, which the check cannot have seen");
 
-const headRefusal: RefusalIn = (root) => stampRefusal(readStamp(root), gitOutput(root, ["rev-parse", "HEAD^{tree}"]));
+const headRefusal: RefusalIn = (root) => stampRefusal(readStamp(root), git.headTreeOf(root));
 
 /** Judge the push that runs in `directory` with `refusalIn`, when the repository there has the command. */
 function checkPush(directory: string | undefined, refusalIn: RefusalIn): PushCheck {
@@ -51,7 +73,7 @@ function checkRepository(directory: string, refusalIn: RefusalIn): PushCheck {
 
 /** What `refusalIn` says of the repository that holds `directory`, or null when it has no `check:changed`. */
 function heldRefusal(directory: string, refusalIn: RefusalIn): string | null {
-  const root = gitOutput(directory, ["rev-parse", "--show-toplevel"]);
+  const root = git.rootOf(directory);
   return typeof readManifest(root)?.scripts?.["check:changed"] === "string" ? refusalIn(root) : null;
 }
 

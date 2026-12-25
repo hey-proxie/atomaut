@@ -1,7 +1,7 @@
 // @ts-check
 /**
  * The board-signals sweep (A11-533): each tracker refresh asks every source of the board's signals to write its list. Each source is its own file and fills its own stub: the tracker's issue limit (A11-535) workflows
- * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262), and one whose reviewer could give no verdict and that no worker is mending (`review-blocks`, HEY-275), the board's own load past a limit (`board-load`, HEY-274), an auto-update that no longer runs or checks (`auto-update-watch`, HEY-280), the alerts firing in the optional monitoring stack (`failure-alerts`, HEY-289), a release workflow that failed on a default branch (`release-runs`, HEY-303), a scheduled workflow that failed on one (`scheduled-runs`, HEY-342), a decision or feedback round dropped because its pull request merged (`dropped-rounds`, HEY-305), and a finished run's pull request that is green, or whose check list cannot be read whole, and still has no reviewer (`unreviewed-greens`, HEY-329). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
+ * that never start (A11-534), open pull requests no ticket holds that a review or a red check has blocked (A11-542), any run or pull request with no new event for longer than its stall timeout (A11-552), a target a project's reading misses two periods running (A11-548), a queued run held because its repository moved (HEY-138), after the board has moved on the ones it cannot push for (`away-moves`, HEY-392), a fleet box off the network or off the build too long (`fleet-boxes`, HEY-209), a pull request whose head could not be checked out for its reviewer too long (`review-checkouts`, HEY-262), and one whose reviewer could give no verdict and that no worker is mending (`review-blocks`, HEY-275), the board's own load past a limit (`board-load`, HEY-274), an auto-update that no longer runs or checks (`auto-update-watch`, HEY-280), the alerts firing in the optional monitoring stack (`failure-alerts`, HEY-289), a release workflow that failed on a default branch (`release-runs`, HEY-303), a scheduled workflow that failed on one (`scheduled-runs`, HEY-342), a decision or feedback round dropped because its pull request merged (`dropped-rounds`, HEY-305), and a finished run's pull request that is green, or whose check list cannot be read whole, and still has no reviewer (`unreviewed-greens`, HEY-329). Two passes that write no signal of their own kind run here too, since this runs once for each tracker refresh, after its reads: a merged pull request recorded in its run's log and `outcome.json` (`pull-merges`, HEY-171), and a ticket queued by itself once its last blocker is done, with `unblocked-idle` for one that is not (`unblocked`, HEY-171). The sources run one after the other, so no two write `board-signals.json` at once. A source that fails is logged, and never stops the next.
  */
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -9,6 +9,7 @@ import { syncTrackerUpkeep } from "../tracker-upkeep/sweep.ts";
 import { syncApprovalCoverage } from "../pool-reviewers/pool-approval-coverage.ts";
 import { syncReadings } from "../readings/sweep.ts";
 import { syncRepoMoves } from "../repo-holds/moved-signals.ts";
+import { syncAwayMoves } from "../repo-holds/away-moves.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { syncWorkflowStartups } from "../workflow-startups/sweep.ts";
@@ -38,6 +39,7 @@ export const SOURCES: readonly BoardSignalSourceRun[] = [
   { name: "ticketless pulls", sync: syncTicketlessPulls },
   { name: "approval coverage", sync: syncApprovalCoverage },
   { name: "readings", sync: syncReadings },
+  { name: "away moves", sync: (ctx) => syncAwayMoves(ctx) },
   { name: "repo moves", sync: (ctx) => syncRepoMoves(ctx) },
   { name: "pull merges", sync: syncPullMerges },
   { name: "repo holds", sync: async (ctx) => releaseSettledHolds(ctx) },

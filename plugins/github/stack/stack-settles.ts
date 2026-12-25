@@ -124,7 +124,7 @@ function settleOfPull(pull: ListedPull, timeline: Timeline, since: number): Stac
  */
 async function timelinesOf(ask: Ask, pulls: readonly ListedPull[]): Promise<Timeline[]> {
   const read: Timeline[] = [];
-  for (let from = 0; from < pulls.length; from += TIMELINES_AT_ONCE) read.push(...await Promise.all(pulls.slice(from, from + TIMELINES_AT_ONCE).map((pull) => timelineOf(ask, pull))));
+  for (let from = 0; from < pulls.length; from += TIMELINES_AT_ONCE) read.push(...(await Promise.all(pulls.slice(from, from + TIMELINES_AT_ONCE).map((pull) => timelineOf(ask, pull)))));
   return read;
 }
 
@@ -192,7 +192,7 @@ async function timelineOf(ask: Ask, pull: ListedPull): Promise<Timeline> {
 async function eventsFrom(ask: Ask, number: number, page: number): Promise<Row[]> {
   if (page > MAX_LIST_PAGES) throw new Error(`the timeline of ${ask.repository}#${number} is longer than ${MAX_LIST_PAGES} pages`);
   const rows = rowsOf(await ask.gh(timelineArgs(ask.repository, number, page)));
-  return rows.length < PAGE_SIZE ? rows : [...rows, ...await eventsFrom(ask, number, page + 1)];
+  return rows.length < PAGE_SIZE ? rows : [...rows, ...(await eventsFrom(ask, number, page + 1))];
 }
 
 /**

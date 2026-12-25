@@ -83,7 +83,7 @@ testEach("every gh call the door makes names the repository it was given", [
   const { status, calls } = runDoor(testCase.repo);
   assert.equal(status, 0);
   assert.equal(calls.length, DOOR_CALLS, calls.join("\n"));
-  assert.deepEqual(reposNamed(calls), Array(DOOR_CALLS).fill(testCase.expected));
+  assert.deepEqual(reposNamed(calls), Array.from({ length: DOOR_CALLS }, () => testCase.expected));
   testCase.check(calls);
 });
 

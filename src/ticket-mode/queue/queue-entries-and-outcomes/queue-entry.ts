@@ -145,7 +145,7 @@ export type Entry = Readonly<{
    * The ticket that this run's ticket was filed as on the board that owns its repository (HEY-138, HEY-318), written as soon as that board answers: a move whose later steps failed is finished from it, and files nothing a second time.
    * `progress` names the steps that then closed the ticket here, and the state the state step left it in, so that none of them is done twice.
    */
-  refiled?: Readonly<{ key: string; url: string; board: string; repo: string; movedTo: string; progress?: Readonly<{ done: readonly string[]; state?: string }> }>;
+  refiled?: Readonly<{ key: string; url: string; board: string; repo: string; movedTo: string; byBoard?: true; progress?: Readonly<{ done: readonly string[]; state?: string }> }>;
   /** The ticket's state type in the tracker once the run has finished, as last read. */
   trackerState?: string;
   /** The state of each of the ticket's pull requests by URL once the run has finished, as last read: a run whose pull requests merged is done. */

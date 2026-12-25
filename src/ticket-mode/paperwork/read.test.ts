@@ -16,7 +16,7 @@ const ANSWERS: Readonly<Record<string, string>> = {
   "merge-base refs/remotes/origin/main": "base\n",
   "diff --name-only --no-renames -z base": `src/a.ts\0${FILE}\0`,
   "diff --name-only --no-renames -z --diff-filter=A": `${FILE}\0`,
-  "ls-tree --name-only -z": "src\0package.json\0",
+  "ls-tree -z": "040000 tree aa\tsrc\x00100644 blob bb\tpackage.json\0",
   "ls-tree --name-only -z base": ".acceptance/other.md\0",
   "show": "Acceptance:\n```bash\nnode --test\n```\n",
 };
@@ -43,6 +43,14 @@ test("the acceptance file the head adds is read from the head's tree, so a compl
   assert.deepEqual([answer.head, answer.misses], [HEAD, []]);
   assert.ok(asked.includes(`show ${HEAD}:${FILE}`), asked.join("\n"));
   assert.ok(asked.includes("fetch --quiet --no-tags origin +refs/heads/main:refs/remotes/origin/main refs/pull/7/head"), "no ref of its own is left in the clone");
+});
+
+test("HEY-393: a Region's files are read by the root folders of the pull request's own tree, those of its base among them", async () => {
+  const given = seams();
+  const listed: Readonly<Record<string, string>> = { [`ls-tree -z ${HEAD}`]: "", "ls-tree -z base": "040000 tree aa\tmiddleware\0", [`diff --name-only --no-renames -z base ${HEAD}`]: "middleware/bundle/build.sh\0" };
+  const state = { head: HEAD, view: { number: 7, body: "## Region\n\n- `middleware/bundle/build.sh`\n", headRefName: "admin/hey-1-thing", baseRefName: "main", author: { login: "worker" } } } as unknown as ReviewState;
+  const answer = await readPaperwork(URL_ONE, { ...given, state: async () => state, git: async (clone, args) => listed[args.join(" ")] ?? given.git(clone, args) });
+  assert.deepEqual(answer.misses.filter(({ kind }) => kind === "region"), []);
 });
 
 test("a repository with no clone on this host is not read", async () => {

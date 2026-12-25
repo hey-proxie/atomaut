@@ -7,6 +7,7 @@
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
 import { type LastEvent, runLastEvent } from "../stalls/detect.ts";
+import { type PaperworkHold, paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { countSendBacks, loadSendBacks, type SendBackCounts } from "../paperwork/send-backs.ts";
 
 /** What the route reads through: the board's clock, and its queue (absent on a board that serves none). */
@@ -20,6 +21,8 @@ export type RunChangesRead = Readonly<{
   changes: readonly RunChange[]; latest: Readonly<Record<string, LastEvent>>;
   /** The send-backs by kind and the heads held back since `since` (HEY-375), null when their record cannot be read, absent on a board that keeps none. */
   sendBacks?: SendBackCounts | null;
+  /** The pull requests held for paperwork now (HEY-393), whatever `since` is; null when their record cannot be read, absent on a board that keeps none. */
+  paperworkHolds?: readonly PaperworkHold[] | null;
 }>;
 
 /** The kinds of event that are news at a check-in: a run started or ended, a pull request merged, a run handed to a person. */
@@ -44,12 +47,13 @@ export function runChangesRoute(deps: RunChangesDeps, { method, path, query }: R
   const since = Number(query.get("since") ?? Number.NaN);
   if (!Number.isFinite(since)) return [400, { error: "since must be a time in milliseconds since the epoch" }];
   const queue = deps.queue();
-  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, deps.now()), ...sendBacksOf(deps.stateDir, since) };
+  const read: RunChangesRead = { changes: changesAfter(queue, since), latest: latestOf(queue, deps.now()), ...stateReadsOf(deps.stateDir, since) };
   return [200, read];
 }
 
-/** The `sendBacks` part of the answer since `since`, for a board with a `stateDir`. */
-const sendBacksOf = (stateDir: string | undefined, since: number): Pick<RunChangesRead, "sendBacks"> => (stateDir === undefined ? {} : { sendBacks: countedSendBacks(stateDir, since) });
+/** The `sendBacks` since `since` and the `paperworkHolds` of the answer, for a board with a `stateDir`. */
+const stateReadsOf = (stateDir: string | undefined, since: number): Pick<RunChangesRead, "sendBacks" | "paperworkHolds"> =>
+  (stateDir === undefined ? {} : { sendBacks: countedSendBacks(stateDir, since), paperworkHolds: paperworkHoldsNow(stateDir) });
 
 /** The counts since `since` of the record under `stateDir`, or null when it cannot be read. */
 function countedSendBacks(stateDir: string, since: number): SendBackCounts | null {

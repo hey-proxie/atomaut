@@ -92,7 +92,7 @@ test("interrupt tells the helper to stop and ends the send as interrupted, and s
   await until(() => helper.plays === 1 && isRecorded());
   await provider.interrupt?.();
   const sent = await sending;
-  assert.deepEqual([sent.interrupted, helper.of("stop").length >= 1, helper.plays], [true, true, 0]);
+  assert.deepEqual([sent.interrupted, helper.of("stop").length > 0, helper.plays], [true, true, 0]);
   assert.deepEqual(processes.signals, [], "no process was killed, the sender's included");
 });
 
@@ -117,7 +117,7 @@ test("a reply that is cut once it plays ends at the helper too, with nothing lef
   await provider.interrupt?.();
   const sent = await sending;
   await until(() => helper.plays === 0);
-  assert.deepEqual([sent.interrupted, helper.of("stop").length >= 1], [true, true]);
+  assert.deepEqual([sent.interrupted, helper.of("stop").length > 0], [true, true]);
 });
 
 test("with the helper an absent duplex is full, and the provider says so", () => {
@@ -152,7 +152,7 @@ test("a person who talks over the reply stops it, without waiting for the uttera
   await until(() => world.helper.plays === 1 && world.isRecorded());
   const talking = BARGE_IN_MS / 30 + 2;
   world.helper.speak(speech(talking));
-  await until(() => world.helper.of("stop").length >= 1);
+  await until(() => world.helper.of("stop").length > 0);
   assert.equal((await sending).interrupted, true, "the reply was cut while the person was still talking");
   await until(() => world.helper.plays === 0);
   world.helper.speak(silence(UTTERANCE_END));

@@ -21,7 +21,8 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { applyMoves } from "../repo-moves/apply.ts";
 import { forgetMove, recordMove } from "../repo-moves/moves.ts";
-import { holdRepo, holdWords, releaseRepo } from "./holds.ts";
+import { holdRepo, holdWords, releaseRepo, transferHold } from "./holds.ts";
+import { checkPushAccess, noteRepositoryName } from "./push-access.ts";
 
 /** How long an answer for a clone is kept before the code host is asked again. */
 export const TRANSFER_CHECK_EVERY_MS = 60 * 60_000;
@@ -40,7 +41,7 @@ const askedKey = (slug: string): string => `repo:${slug}`;
 
 /**
  * Ask the code host what each clone that is due names its repository now, and hold the clone whose origin names another, or release the hold of one whose origin names it again. A clone whose origin is unread or is not a GitHub
- * address, and a host that does not answer, change nothing. Returns once the answers are recorded.
+ * address, and a host that does not answer, change nothing. The same read then asks whether the board can push where it and its queued runs work (HEY-392, `push-access.ts`). Returns once the answers are recorded.
  *
  * @param ctx the pool
  * @param remote the reader of the clones' origins, as `warmOrigins` answers it
@@ -50,6 +51,7 @@ export async function checkTransfers(ctx: PoolContext, remote: OriginReader): Pr
   for (const clone of due) lastAsked(ctx).set(clone, ctx.now());
   await Promise.all(due.map((clone) => checkClone(ctx, clone, remote(ctx.settings.clones[clone]))));
   await checkRepositories(ctx);
+  await checkPushAccess(ctx, remote);
   applyMoves(ctx);
 }
 
@@ -124,6 +126,7 @@ async function checkClone(ctx: PoolContext, clone: string, origin: string | unde
   if (configured === undefined) return;
   originsKept(ctx).set(clone, configured.toLowerCase());
   const current = (await ctx.codeHost.currentRepositoryName?.(configured)) ?? null;
+  noteRepositoryName(ctx, configured, current);
   recordAnswer(ctx, { clone, configured, current });
 }
 
@@ -203,7 +206,7 @@ function releaseTransfer(ctx: PoolContext, answer: Answer): void {
  */
 function holdTransfer(ctx: PoolContext, answer: Answer): void {
   const { clone, configured, current } = answer;
-  const hold = { kind: "transfer" as const, reason: `${configured} now redirects to ${current}`, since: ctx.now(), configured, movedTo: current ?? undefined };
+  const hold = transferHold(configured, current as string, ctx.now());
   const standing = ctx.store.get().repoHolds?.[clone];
   update(ctx, (queue) => holdRepo(queue, clone, hold));
   if (standing?.configured !== configured || standing.movedTo !== current) log(`${clone}: its origin ${configured} now redirects to ${current}; held (${holdWords(clone, hold)})`);

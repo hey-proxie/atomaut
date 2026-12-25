@@ -141,7 +141,7 @@ test("A11-302: the 33 session checks of the board's list are each given a runner
   const listed = [...byKey].map(([key, lines]) => ({ ticket: { key }, finishedAt: NOW - 8 * DAY, afterMerge: lines.map((line) => ({ line, owner: null })) }));
   const seeded = seedChecks(emptyChecks(), listed, { now: NOW });
   const before: ChecksFile = { checks: Object.fromEntries(Object.values(seeded.checks).map((one) => [one.id, { ...one, runner: "session" as const, sentAt: NOW - 8 * DAY }])) };
-  assert.equal(before && unmigratedChecks(before).length, 33);
+  assert.equal(unmigratedChecks(before).length, 33);
   assert.equal(auditChecks(before, NOW).ok, false);
   assert.deepEqual(auditChecks(before, NOW).unmigrated.length, 33);
   const answers = unmigratedChecks(before).map((one): Record<string, unknown> => {

@@ -120,7 +120,7 @@ function refuseUngatedRun(error: Error, run: Run): never {
   finish(EXIT.CANNOT_ASK, run);
 }
 
-function relayGateStderr(gate: SpawnSyncReturns<string>, meter: Run["meter"]): void {
+export function relayGateStderr(gate: SpawnSyncReturns<string>, meter: Run["meter"]): void {
   if (gate.stderr) process.stderr.write(gate.stderr);
   const statusWallMs = githubStatusWallMs(gate.stderr);
   if (statusWallMs !== undefined) meter.note("github-status", statusWallMs);
@@ -163,7 +163,7 @@ function echoWake(wake: SpawnSyncReturns<string>): void {
   if (wake.stderr) process.stderr.write(wake.stderr);
 }
 
-function wokenCount(stdout: string | null): number {
+export function wokenCount(stdout: string | null): number {
   return (stdout ?? "").split("\n").filter((line) => line.startsWith("WOKE ")).length;
 }
 

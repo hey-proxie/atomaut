@@ -55,7 +55,7 @@ function paneInputOf(body: Body): Parsed {
  * @param value the body's `keys`
  */
 function keysOf(value: unknown): Parsed {
-  const isListOfAllowedSize = Array.isArray(value) && value.length >= 1 && value.length <= MAX_PANE_KEYS;
+  const isListOfAllowedSize = Array.isArray(value) && value.length > 0 && value.length <= MAX_PANE_KEYS;
   if (isListOfAllowedSize && value.every(isKey)) return { input: { kind: "keys", keys: value } };
   return { error: `keys must be a list of 1 to ${MAX_PANE_KEYS} of ${PANE_KEYS.join(", ")}` };
 }

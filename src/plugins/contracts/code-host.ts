@@ -312,6 +312,11 @@ export interface CodeHost extends CodeHostPort {
    */
   currentRepositoryName?(repository: string): Promise<string | null>;
   /**
+   * Whether the board's workers can push to `repository` (`owner/name`, as {@link currentRepositoryName} answers it), asked `from` a checkout on this host (`from.checkout`), whose `origin` says the form of the address: true, false for a refusal that
+   * was positive, or null for "could not ask". Null is never "no". It creates nothing. The board holds a repository answered false (HEY-392). A host without it is read as one that cannot be asked (contract 5.4).
+   */
+  canPushTo?(repository: string, from: Readonly<{ checkout: string; origin: string }>): Promise<boolean | null>;
+  /**
    * The open pull requests of `repository` (`owner/name`) that the dependency bot ({@link DEPENDENCY_PULL_AUTHOR}) opened, or null for "could not ask": a repository the host cannot read, an answer it cannot read and a list cut short at the host's limit are
    * all null. Null is never "there are none". The host filters by AUTHOR, never by title (and without a search-backed flag such as `gh pr list --author`, whose allowance is small): this is the trust boundary of the board's dependency tickets. A host without it is read as one that cannot be asked (contract 1.19).
    */

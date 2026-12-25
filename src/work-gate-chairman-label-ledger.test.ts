@@ -111,7 +111,7 @@ test("a label somebody else added is ONE ledger line across three ticks, and ceo
 
 test("the chairman's own label records nothing and orders nothing (the negative control of the test above)", () => withDir((dir) => {
   const ticks = [0, 5].map((minutes) => tick([ready(4885)], { dir, run: history(() => `${CHAIRMAN}\n`), minutes }));
-  assert.deepEqual([...ticks[0].hierarchy.chairmanRows ?? []], [4885], "control: the label WAS read, and it is the chairman's");
+  assert.deepEqual([...(ticks[0].hierarchy.chairmanRows ?? [])], [4885], "control: the label WAS read, and it is the chairman's");
   assert.deepEqual(entriesIn(dir), []);
   assert.equal(existsSync(join(dir, FAILURE_LEDGER_FILE)), false, "not even an empty file: nothing was written");
   assert.deepEqual(ticks.flatMap((t) => t.ignoredOrders), []);
@@ -144,7 +144,7 @@ test("a history that cannot be READ is not an incident: nothing is recorded and 
   const { hierarchy, ignoredOrders } = tick([ready(4885)], { dir, run: () => { throw new Error("rate limited"); }, minutes: 0 });
   assert.deepEqual(entriesIn(dir), []);
   assert.deepEqual(ignoredOrders, []);
-  assert.deepEqual([...hierarchy.chairmanRows ?? []], [], "and the label is not honoured either: it fails closed, as before");
+  assert.deepEqual([...(hierarchy.chairmanRows ?? [])], [], "and the label is not honoured either: it fails closed, as before");
 }));
 
 test("a ledger that cannot be written does not stop the tick, and the order then asks ceo to record it by hand", () => withDir((dir) => {

@@ -315,7 +315,7 @@ async function completedAmong(ctx: PoolContext, keys: readonly string[]): Promis
 
 async function completedRead(ctx: PoolContext, source: TicketSource, keys: readonly string[]): Promise<ReadonlyMap<string, boolean> | null> {
   try {
-    return new Map([...await within(ctx, "read of the states of the reliability tickets", source.stateTypes!(keys))].map(([key, type]) => [key, type === "completed"]));
+    return new Map([...(await within(ctx, "read of the states of the reliability tickets", source.stateTypes!(keys)))].map(([key, type]) => [key, type === "completed"]));
   } catch (err) {
     sayOnce("states", `the reliability watches could not read their tickets' states: ${messageOf(err)}`);
     return null;

@@ -150,7 +150,7 @@ function releaseHold(pr: HeldPr, session: string, holders: string[]): number {
 
 function reportNotHeld(pr: HeldPr, session: string, holders: string[]): number {
   process.stdout.write(`${mention(pr)} was not held by ${session}`
-    + `${holders.length ? ` (it is held by ${holders.join(", ")})` : ""} — nothing released.\n`);
+    + `${holders.length > 0 ? ` (it is held by ${holders.join(", ")})` : ""} — nothing released.\n`);
   return EXIT.DONE;
 }
 
@@ -267,7 +267,7 @@ function disarmUnderHold({ pr, session }: Take, displaces: string[]): number {
 }
 
 function announceHeld({ pr, session, displaces, wasArmed, reason }: { pr: HeldPr; session: string; displaces: string[]; wasArmed: boolean; reason: string }): number {
-  process.stdout.write(`${mention(pr)} is now held by ${session}${displaces.length
+  process.stdout.write(`${mention(pr)} is now held by ${session}${displaces.length > 0
     ? `, and ${displaces.join(", ")} no longer holds it` : ""}. ${reason}`
     + `${wasArmed ? `, and it WAS armed — labelled \`${REARM_LABEL}\` so the release puts it back`
       : ", and it was not armed, so a release will leave it that way"}.\n`);

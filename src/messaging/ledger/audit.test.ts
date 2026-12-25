@@ -307,7 +307,7 @@ describe("against the real core: the lines the messenger writes are the lines th
     const result = auditMessaging({ ...files, now: at, report: () => {}, print: (line) => said.push(line) });
     const written = JSON.parse(`[${readFileSync(files.ledgerPath, "utf8").trim().split("\n").join(",")}]`);
     assert.ok(written.some((line: Line) => line.edited === true), "positive control: the row-less ask WAS ticked in place, so the skip is exercised");
-    assert.equal(result.checked, 4, said.join());
+    assert.equal(result.checked, 4, said.join(','));
     assert.equal(result.flagged, 1);
     const [entry] = entriesOf(files.failureLogPath);
     assert.match(entry.ref, /announcement-question "Milestone 9 is done\. Shall I tell the fleet\?"$/);

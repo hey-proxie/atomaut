@@ -85,8 +85,8 @@ function proseCommandWarning(prose: string[], glued: string[]): string {
 function gluedToClosingFence(section: string, line: string): boolean {
   const lines = section.split(/\r\n|\r|\n/);
   const at = lines.findIndex((candidate) => candidate.trim() === line);
-  if (at < 1 || !lines[at - 1].trim().startsWith("```")) return false;
-  const fencesBefore = lines.slice(0, at - 1).filter((earlierLine) => earlierLine.trim().startsWith("```")).length;
+  if (at < 1 || !lines[at - 1].trimStart().startsWith("```")) return false;
+  const fencesBefore = lines.slice(0, at - 1).filter((earlierLine) => earlierLine.trimStart().startsWith("```")).length;
   return fencesBefore % 2 === 1;
 }
 

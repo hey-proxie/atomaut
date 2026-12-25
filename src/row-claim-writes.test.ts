@@ -108,7 +108,7 @@ test("POSITIVE CONTROL: the one-at-a-time claim makes the four label creates in 
   assert.equal(result.claimed, true, "a clear row is claimed, so the calls below are the ones a claim makes");
   assert.deepEqual(fake.world.labelsCreated, FOUR, "the four labels, in the order the claim names them");
   const ops = fake.ops();
-  assert.deepEqual(ops.filter((op) => op === "ensureLabelIn"), Array(4).fill("ensureLabelIn"));
+  assert.deepEqual(ops.filter((op) => op === "ensureLabelIn"), Array.from({ length: 4 }, () => "ensureLabelIn"));
   assert.ok(ops.indexOf("setRowLabels") > ops.lastIndexOf("ensureLabelIn"), "every create is before the label set");
 });
 

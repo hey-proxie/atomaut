@@ -208,3 +208,18 @@ test("HEY-5: the board's refusal of a review is the tool's answer", async () => 
   const answer = await reviewCall({ pull: "lab#7", confirm: true }, { "POST /api/pulls/review": () => [409, { error: "lab#7 is merged, so nothing reviews it" }] });
   assert.deepEqual([answer.text, answer.isError], ["lab#7 is merged, so nothing reviews it", true]);
 });
+
+test("HEY-393: pr prints each paperwork miss straight after the review gate, says when the edit is unread, and adds nothing for no hold", async () => {
+  const path = "GET /api/pulls/record?pull=lab%237";
+  const since = Date.parse("2026-12-04T03:05:00Z");
+  const answer = async ({ edited }: Readonly<{ edited: boolean }>) => (await call("pr", { pull: "lab#7" }, { [path]: { ...RECORD, reviewGate: "green", paperworkHold: { misses: ["one is missing", "two is missing"], since, edited } } })).text;
+  assert.ok((await answer({ edited: false })).includes(`review gate: green\nheld for paperwork since 03:05Z, so no reviewer starts:\n${URL} is missing 2 pieces of paperwork:\n1. one is missing\n2. two is missing\nreviews: `));
+  assert.match(await answer({ edited: true }), /2\. two is missing\nthe description was edited since, and the board has yet to read the edit\nreviews: /);
+  assert.doesNotMatch((await call("pr", { pull: "lab#7" })).text, /paperwork/);
+});
+
+test("HEY-394: pr says on a line after the checks what the pull request waits for from GitHub", async () => {
+  const waitsForRunner = "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z";
+  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237": { ...RECORD, waitsForRunner } });
+  assert.match(text, /\nchecks[^\n]*\nwaits for a Mac from GitHub, try 3 of 8, next at 05:20Z\n/);
+});

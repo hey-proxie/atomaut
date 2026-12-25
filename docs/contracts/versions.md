@@ -6,6 +6,8 @@ What each version of a contract in `src/plugins/contracts/` added or changed, ne
 
 `src/plugins/contracts/code-host.ts`
 
+- **5.5** (HEY-394): `CiRun.headSha` and `CiJob.notAcquired`, `createdAt`, `labels` and `detailsUrl`, all OPTIONAL: what tells a job no runner took. A host of 5.4 says none of them, and the board then treats such a job as any other.
+- **5.4** (HEY-392): `canPushTo`, OPTIONAL: whether the board can push to a repository, or null for "could not ask". A host of 5.3 is not asked, and the board then learns of a missing push access only when a push is refused.
 - **5.3** (HEY-388): `readArtifactFiles`, OPTIONAL: the file in every recent workflow artifact of a name, newest first, so that a `board-reading` replaced before the board's next read is still read. A plugin of 5.2 is asked for the newest one alone, as before.
 - **5.2** (HEY-369): `PullFeedback.bodyEditedAt` and `fromFork`, `CiJob.completedAt` and `CiJob.failedSteps`, all OPTIONAL: when a pull request's description was last edited, whether the pull request is from a fork, when a job ended and which of its steps failed, from which the board knows that a red is the description's to mend and its rerun is coming. A plugin of 5.1 reports none, and a red check is then handled as before.
 - **5.1** (HEY-368): `PullMergeState.queuePosition`, OPTIONAL: a queued pull request's place in the merge queue, which `atomaut mcp`'s `disarm` says before it takes the pull request out. A plugin of 5.0 reports none, and `disarm` then says it is in the queue with its place not reported.

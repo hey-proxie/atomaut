@@ -1,12 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every read here is an injected seam; nothing imported reaches the real `gh` or `herdr`. The real gate and `wake` run in `disk-headroom.e2e.test.ts`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, readFileSync, writeFileSync, chmodSync, existsSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { diskHeadroom, lowResources, readFilesystems, MIN_FREE_FRACTION, WATCHED_MOUNTS } from "./disk-headroom.ts";
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { diskHeadroomOrders, diskHeadroomTick } from "../work-gate/causes/org-health-host.ts";
@@ -14,13 +9,6 @@ import { profileFor } from "../worker-profile.ts";
 
 const BLOCK = 4096;
 const TOTAL = 1000;
-const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
-import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
-const STUB_MODE = 0o755;
-const READ_ONLY = 0o444;
-
 /**
  * What `fs.statfsSync` returns, with `bavail` blocks and `ffree` inodes free out of `TOTAL` of each.
  * @param bavail the blocks free, out of `TOTAL`
@@ -99,7 +87,7 @@ test("#2163: the watched mounts are `/` and `/tmp`, and the REAL host answers fo
   assert.deepEqual([...WATCHED_MOUNTS], ["/", "/tmp"]);
   const real = readFilesystems();
   assert.equal(real.unreadable.length, 0, `unreadable: ${JSON.stringify(real.unreadable)}`);
-  assert.ok(real.readings.length >= 1, "the real statfs returned a reading, so the tests above are not about a stub");
+  assert.ok(real.readings.length > 0, "the real statfs returned a reading, so the tests above are not about a stub");
   const readingCovers = real.readings.flatMap((r) => r.mounts).sort();
   assert.deepEqual(readingCovers, ["/", "/tmp"], "every watched mount is accounted for exactly once");
 });
@@ -154,124 +142,4 @@ test("#2163: an unreadable mount is said on stderr and yields no order; a reader
   const crashed: string[] = [];
   assert.deepEqual(diskHeadroomTick({ read: () => { throw new Error("statfs exploded\nstack"); }, log: (line) => crashed.push(line) }), []);
   assert.match(crashed[0], /could not run \(statfs exploded\) -- no order this tick/);
-});
-
-/**
- * A preload that makes `statfsSync` report no free inodes, so the real gate sees the outage, and makes `statSync` report `/tmp` on the filesystem of `/`.
- * Without the second, whether the gate says one line for both or one for each depends on the machine: a host whose `/tmp` is a tmpfs says two.
- */
-const PRELOAD = "const fs = require('node:fs');\n"
-  + "fs.statfsSync = () => ({ bsize: 4096, blocks: 1000, bavail: 700, files: 1000, ffree: 0 });\n"
-  + "const realStatSync = fs.statSync;\n"
-  + "fs.statSync = (path, ...rest) => realStatSync(path === '/tmp' ? '/' : path, ...rest);\n"
-  + "require('node:module').syncBuiltinESMExports();\n";
-
-/**
- * A `journalctl` that reports one line repeating for 35 complete ticks, so the real gate has a second order that does not depend on the machine it runs on: the real journal and a CI checkout's state both vary.
- * Only the repeating-line order is stubbed; the disk order under test is still the gate's own.
- */
-const JOURNAL_TICKS = 35;
-const JOURNALCTL = "#!/bin/sh\ni=0\nwhile [ $i -lt " + JOURNAL_TICKS + " ]; do\n"
-  + "  printf '2026-10-02T10:%02d:00+00:00 host systemd[1]: Starting a11ign-work-tick.service - one tick of the org.\\n' $i\n"
-  + "  printf '2026-10-02T10:%02d:01+00:00 host node[1]: a standing fault the stub repeats every tick\\n' $i\n"
-  + "  printf '2026-10-02T10:%02d:02+00:00 host systemd[1]: Finished a11ign-work-tick.service - one tick of the org.\\n' $i\n"
-  + "  i=$((i+1))\ndone\n";
-
-/** A `herdr` that records each call beside itself and holds no workspace. Without a stand-in the gate reaches whatever real `herdr` the machine has. */
-const EMPTY_HERDR = "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/herdr-calls\"\necho '{\"result\":{\"workspaces\":[],\"agents\":[]}}'\n";
-
-function gateProcess({ ghWorks }: { ghWorks: boolean }) {
-  const dir = mkdtempSync(join(tmpdir(), "disk-gate-"));
-  try {
-    return runGateIn(dir, { ghWorks });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function runGateIn(dir: string, { ghWorks }: { ghWorks: boolean }) {
-  writeFileSync(join(dir, "journalctl"), JOURNALCTL);
-  chmodSync(join(dir, "journalctl"), STUB_MODE);
-  writeFileSync(join(dir, "gh"), ghWorks
-    ? "#!/bin/sh\ncase \"$*\" in\n  \"pr list\"*|\"issue list\"*) printf '%s' '[]' ;;\n  *) exit 1 ;;\nesac\n"
-    : "#!/bin/sh\nexit 1\n");
-  chmodSync(join(dir, "gh"), STUB_MODE);
-  writeFileSync(join(dir, "herdr"), EMPTY_HERDR);
-  chmodSync(join(dir, "herdr"), STUB_MODE);
-  writeFileSync(join(dir, "preload.cjs"), PRELOAD);
-  const ran = spawnSync(process.execPath, ["--require", join(dir, "preload.cjs"), GATE_ENTRY], { encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
-  const orders = ran.stdout.split("\n").filter(Boolean).map((line) => JSON.parse(line) as { cause: string });
-  const calls = join(dir, "herdr-calls");
-  return { ran, orders, herdrAsked: existsSync(calls) ? readFileSync(calls, "utf8") : "" };
-}
-
-test("#2163: the real gate emits the disk order FIRST of several, and writes DISK LOW on stderr", () => {
-  const { ran, orders, herdrAsked } = gateProcess({ ghWorks: true });
-  assert.ok(orders.length > 1, `the disk order must be first of SEVERAL for 'first' to mean anything; got ${JSON.stringify(orders.map((o) => o.cause))}\n${ran.stderr}`);
-  assert.equal(orders[0].cause, "disk-headroom-low");
-  assert.match(ran.stderr, /DISK LOW: \/ \+ \/tmp {2}FREE INODES: 0 of 1,000 \(0\.0%\)/);
-  assert.match(herdrAsked, /workspace list/, "the gate asked the stand-in `herdr`, not the machine's");
-});
-
-test("#2163: when GitHub cannot be read the gate still says DISK LOW -- a CANNOT_ASK exit must not hide a full disk", () => {
-  const { ran, orders } = gateProcess({ ghWorks: false });
-  assert.equal(ran.status, 2, `CANNOT_ASK; got ${ran.status}\n${ran.stderr}`);
-  assert.deepEqual(orders, [], "nothing is delivered on this path, which is exactly why stderr must carry it");
-  assert.match(ran.stderr, /DISK LOW: \/ \+ \/tmp {2}FREE INODES/);
-});
-
-const ORDER = { session: "ceo", cause: "disk-headroom-low", subject: "disk-headroom", discriminator: "k",
-  prompt: "disk is low", causeKey: "ceo/disk-headroom-low/root+tmp:inodes" };
-const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
-const SKIP_ROOT = isRoot ? "running as root: a 0444 file is still writable, so a throwing write cannot be provoked" : false;
-
-/**
- * They pin what `wake` does today, so the claim in `work-gate.ts` is checked: whoever makes `wake`'s writes non-fatal must update them.
- * @param lock the state file made read-only before the run, or `"none"` for the control
- */
-function wakeProcess(lock: "none" | "wake-emitted" | "wake-ledger") {
-  const dir = mkdtempSync(join(tmpdir(), "disk-wake-"));
-  try {
-    return runWakeIn(dir, lock);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function runWakeIn(dir: string, lock: "none" | "wake-emitted" | "wake-ledger") {
-  const herdrLog = join(dir, "herdr-calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$*" >> ${herdrLog}\ncase "$*" in\n  *'workspace list') printf '%s' `
-    + `'{"result":{"workspaces":[{"label":"ceo","workspace_id":"w1","agent_status":"idle"}]}}' ;;\n  *) : ;;\nesac\n`);
-  chmodSync(join(dir, "herdr"), STUB_MODE);
-  if (lock !== "none") {
-    writeFileSync(join(dir, lock), "");
-    chmodSync(join(dir, lock), READ_ONLY);
-  }
-  writeFileSync(herdrLog, "");
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], { encoding: "utf8",
-    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-  const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
-  return { ran, prompts: prompts.length };
-}
-
-test("#2163 done-when 4 (control): with every state file writable, `wake` delivers the order and exits QUIET", () => {
-  const { ran, prompts } = wakeProcess("none");
-  assert.equal(ran.status, 0, ran.stderr);
-  assert.equal(prompts, 1);
-  assert.match(ran.stdout, /WOKE ceo <- ceo\/disk-headroom-low\//);
-});
-
-test("#2163 done-when 4: a throwing write to `wake-emitted` ends `wake` BEFORE any delivery -- nothing is woken", { skip: SKIP_ROOT }, () => {
-  const { ran, prompts } = wakeProcess("wake-emitted");
-  assert.equal(ran.status, 1, "an uncaught exception, which the unit's SuccessExitStatus=0 1 2 does not mark failed");
-  assert.equal(prompts, 0, "no order reached herdr, the disk order included");
-  assert.match(ran.stderr, /EACCES/);
-});
-
-test("#2163 done-when 4: a throwing LEDGER append ends `wake` AFTER the first delivery and before the rest", { skip: SKIP_ROOT }, () => {
-  const { ran, prompts } = wakeProcess("wake-ledger");
-  assert.equal(ran.status, 1);
-  assert.equal(prompts, 1, "the order WAS sent -- which is why the disk order is placed first in the tick");
-  assert.equal(ran.stdout, "", "but no WOKE line was written and the delivery is unrecorded, so the next tick sends it again");
 });

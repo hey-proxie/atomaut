@@ -93,7 +93,7 @@ export function acceptanceIsCommand(body: string): boolean {
   const section = /^#{1,6}[ \t]*Acceptance\b[^\n]*\n([\s\S]*?)(?=^#{1,6}[ \t]|(?![\s\S]))/im.exec(body);
   if (section === null) return false;
   const block = /^[ \t]*(?:```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*(?:```|~~~)/m.exec(section[1] ?? "");
-  return block !== null && (block[1] ?? "").split(/\r?\n/).some((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  return block !== null && (block[1] ?? "").split(/\r?\n/).some((line) => line.trim() !== "" && !line.trimStart().startsWith("#"));
 }
 
 /**

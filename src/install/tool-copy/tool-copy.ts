@@ -1,16 +1,11 @@
 // @ts-check
-import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { basename } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
+import { copyGitCli, SHORT_SHA, type CopyGit } from "./tool-copy-git.ts";
 import { currentLink, mirrorPath, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 
-const GIT_TIMEOUT_MS = 10_000;
-const SHORT_SHA = 7;
 const MAIN_FOLDER = /^main-([0-9a-f]{7,40})$/;
-
-export type GitResult = Readonly<{ status: number | null; stdout: string }>;
 
 /** What a copy was compared with, and how it came out. `copy` and `installed` are display versions (`v0.276.0`, `main@1a2b3c4`). */
 export type CopyComparison =
@@ -23,8 +18,8 @@ export type CopyComparison =
 export type CopySeams = Readonly<{
   /** The real path of `path`, or null when it does not resolve. */
   realpath: (path: string) => string | null;
-  /** `git -C <cwd> <args>`, with a timeout and a scrubbed environment. */
-  git: (cwd: string, args: readonly string[]) => GitResult;
+  /** What git is asked. */
+  git: CopyGit;
   /** The version a checkout's `package.json` says (`v0.2.0`), or null. */
   packageVersion: (root: string) => string | null;
 }>;
@@ -37,15 +32,9 @@ export const realCopySeams: CopySeams = {
       return null;
     }
   },
-  git: (cwd, args) => {
-    const result = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: GIT_TIMEOUT_MS, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] });
-    return { status: result.status, stdout: result.stdout ?? "" };
-  },
+  git: copyGitCli,
   packageVersion: (root) => toolVersionAt(root),
 };
-
-const succeeded = (result: GitResult): boolean => result.status === 0;
-const firstLine = (result: GitResult): string | null => (succeeded(result) ? result.stdout.trim().split("\n")[0] || null : null);
 
 /**
  * How the copy at `copyRoot` stands against the installed tool of `tool` (`<agent-org home>/tool`). A copy is the root a `bin.ts` lives in: a version folder, a checkout, or anything else.
@@ -75,15 +64,15 @@ export function compareWithInstalled(copyRoot: string, { tool }: Readonly<{ tool
 export function copyVersion(root: string, seams: CopySeams = realCopySeams): string {
   const folder = versionNameOf(root);
   if (folder !== null) return folder;
-  const tag = firstLine(seams.git(root, ["describe", "--tags", "--exact-match"]));
+  const tag = seams.git.exactTag(root);
   if (tag !== null) return tag;
-  const sha = firstLine(seams.git(root, ["rev-parse", `--short=${SHORT_SHA}`, "HEAD"]));
+  const sha = seams.git.shortHead(root);
   return sha !== null ? `main@${sha}` : seams.packageVersion(root) ?? "an unknown version";
 }
 
 /**
  * Orders a copy by git ancestry, since a checkout of `main` says `0.2.0` in its package.json, and a version number cannot place it against a release.
- * Exit status 1 means not an ancestor; any other status means git lacks the commit or could not run, which is not the same as older. A copy that lacks the commit is `unknown`, and `unknown` is refused as older: a copy not shown to be newer is not allowed.
+ * Git lacking the commit, or not running, is `unknown` from the port and not the same as older. A copy that lacks the commit is `unknown`, and `unknown` is refused as older: a copy not shown to be newer is not allowed.
  * @param target the copy and the installed version it is compared with
  * @param target.tool the agent-org home's `tool` folder
  * @param target.copyRoot the root of the copy
@@ -97,9 +86,9 @@ function byAncestry({ tool, copyRoot, copy, installedName }: Readonly<{ tool: st
   if (source === null) return unknown(`the install's mirror (${mirrorPath(tool)}) does not name the commit ${installedName} was built from`, `atomaut update`);
   const at = copyCommit(tool, copyRoot, seams);
   if (at === null) return unknown(`${copyRoot} is not a git checkout, so its age cannot be told from ${installedName}`, `use the installed tool: node ${currentLink(tool)}/src/bin.ts`);
-  const ancestry = seams.git(at.repo, ["merge-base", "--is-ancestor", source, at.commit]);
-  if (succeeded(ancestry)) return { kind: "newer-or-same", copy, installed: installedName };
-  if (ancestry.status === 1) return { kind: "older", copy, installed: installedName };
+  const ancestry = seams.git.ancestry(at.repo, { ancestor: source, commit: at.commit });
+  if (ancestry === "ancestor") return { kind: "newer-or-same", copy, installed: installedName };
+  if (ancestry === "not-ancestor") return { kind: "older", copy, installed: installedName };
   return unknown(`${copyRoot} does not hold ${installedName}'s source commit ${source.slice(0, SHORT_SHA)}`, `git -C ${copyRoot} fetch origin --tags`);
 }
 
@@ -115,7 +104,7 @@ function copyCommit(tool: string, root: string, seams: CopySeams): { repo: strin
   if (main !== null) return { repo: mirrorPath(tool), commit: main[1] };
   const fromMirror = folder !== null && isReleaseTag(folder);
   const repo = fromMirror ? mirrorPath(tool) : root;
-  const commit = firstLine(seams.git(repo, ["rev-parse", "--verify", "--quiet", fromMirror ? `${folder}^{commit}` : "HEAD"]));
+  const commit = seams.git.commitOf(repo, fromMirror ? `${folder}^{commit}` : "HEAD");
   return commit === null ? null : { repo, commit };
 }
 
@@ -128,5 +117,5 @@ function copyCommit(tool: string, root: string, seams: CopySeams): { repo: strin
 function installedSource(tool: string, name: string, seams: CopySeams): string | null {
   const main = MAIN_FOLDER.exec(name);
   if (main !== null) return main[1];
-  return firstLine(seams.git(mirrorPath(tool), ["rev-parse", "--verify", "--quiet", `${name}^{commit}^1`]));
+  return seams.git.commitOf(mirrorPath(tool), `${name}^{commit}^1`);
 }

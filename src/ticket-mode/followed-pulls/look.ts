@@ -25,11 +25,14 @@ import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts"
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/followed-hold.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { recordsOfPull, withoutUnacquired } from "../unacquired-jobs/pull.ts";
+import { waitSentences } from "../unacquired-jobs/words.ts";
 import { bodyActOf, type FollowedRead, problemWords, stateLine } from "./problem.ts";
 import type { Told } from "./queue-removal.ts";
 import { watchQueue } from "./queue-requeue.ts";
@@ -78,7 +81,7 @@ async function lookAtEach(ctx: PoolContext, urls: readonly string[] | undefined)
 async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   const holder = heldBy(ctx, pull.url);
   if (holder !== undefined) return endFollowing(ctx, pull.url, `${holder.ticket.key}'s run holds it now`);
-  const feedback = await ctx.codeHost.readPullFeedback(pull.url, NO_ACCOUNT);
+  const feedback = await feedbackOf(ctx, pull.url);
   if (feedback === null) return;
   if (feedback.state !== "open") return endFollowing(ctx, pull.url, `it is ${feedback.state}`);
   const state = await ctx.codeHost.readReviewState(pull.url);
@@ -86,6 +89,12 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   recordSendBacks(ctx, pull.url, state.reviews);
   if (feedback.head !== null && feedback.head !== state.head) return;
   await lookAtHead(ctx, pull, await readOf(ctx, pull.url, { state, feedback }));
+}
+
+/** The feedback of the pull request at `url` on `ctx`, without the jobs no runner took (HEY-394), or null when it cannot be read. */
+async function feedbackOf(ctx: PoolContext, url: string): ReturnType<PoolContext["codeHost"]["readPullFeedback"]> {
+  const read = await ctx.codeHost.readPullFeedback(url, NO_ACCOUNT);
+  return read === null ? null : withoutUnacquired(ctx, url, read);
 }
 
 /** The look's reads of the pull request at `url` on `ctx`: the `state` and `feedback` read already, whether it waits only for its review, and else what its red checks are to its description. */
@@ -98,11 +107,38 @@ async function readOf(ctx: PoolContext, url: string, { state, feedback }: Pick<F
 /** Ask for the review the head of `read` owes, and record how the followed `pull` stands on `ctx`. */
 async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRead): Promise<void> {
   const { head } = read.state;
+  forgetEarlierHolds(ctx, pull.url, head);
   const asked = await askOwed(ctx, pull, read);
   const queue = await watchQueue(ctx, pull.url, { read, kept: pull.look?.queue, retryMs: RETRY_MS });
-  const held = reviewNoteOf(ctx.settings.stateDir, pull.url);
-  const problem = problemOf(ctx, pull, { read, told: queue?.told, held });
-  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? held, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+  const { problem, words } = standingOf(ctx, pull, { read, told: queue?.told, held: reviewNoteOf(ctx.settings.stateDir, pull.url) });
+  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+}
+
+/**
+ * How `pull` stands at the head of `read`: the `problem` that waits on a person, its paperwork hold among the causes once it is old, and the `words` of its one line, in which a hold is only counted.
+ * @param ctx the board
+ * @param pull the followed pull request
+ * @param found the look's reads, what is `told` of the merge queue, and a review's hold (`held`)
+ */
+function standingOf(ctx: PoolContext, pull: FollowedPull, found: Readonly<{ read: FollowedRead; told: Told | undefined; held: string | null }>): Readonly<{ problem: FollowedProblem | null; words: string | null }> {
+  const records = recordsOfPull(ctx, pull.url);
+  const waits = waitSentences(records.filter(({ view }) => view?.state !== "spent"));
+  const problem = withSpent(ctx, pull, { problem: problemOf(ctx, pull, found), records, head: found.read.state.head });
+  const hold = holdAt(ctx, pull.url, found.read.state.head);
+  if (hold === null) return { problem, words: joined(waits, problem?.words ?? found.held) };
+  const others = { causes: problem?.words ?? null, act: problem?.act ?? REVIEW_ACT };
+  const line = [others.causes ?? found.held, holdLine(hold)].filter((words) => words !== null).join("; ");
+  return { problem: holdProblem(pull.url, { hold, others, now: ctx.now() }) ?? problem, words: joined(waits, line) };
+}
+
+const joined = (...parts: readonly (string | null)[]): string | null => parts.filter((part) => part !== null).join("; ") || null;
+
+/** `problem`, with what `records` say of a run of `pull` that is out of tries for a machine (HEY-394), which is then what waits on a person at `head` on `ctx`. */
+function withSpent(ctx: PoolContext, pull: FollowedPull, { problem, records, head }: Readonly<{ problem: FollowedProblem | null; records: ReturnType<typeof recordsOfPull>; head: string }>): FollowedProblem | null {
+  const spent = waitSentences(records.filter(({ view }) => view?.state === "spent"));
+  if (spent === null) return problem;
+  const words = joined(spent, problem?.words ?? null)!;
+  return { words, since: sinceOf(pull, { head, words }) ?? ctx.now(), act: problem?.act ?? `rerun_checks(pull: "${pull.url}")` };
 }
 
 /** What waits on a person about `pull`, or is only watched, at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */

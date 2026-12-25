@@ -45,7 +45,7 @@ export async function stackChecks(settings: PluginSettings, deps: PluginDeps): P
   if (listing.status !== 0) return [unlistedExtensions(listing)];
   const found = stackExtensionIn(listing.stdout);
   if (found === null) return [missingExtension(settings, deps, account)];
-  return [installedExtension(account, found.version), ...await stacksChecks(account, deps)];
+  return [installedExtension(account, found.version), ...(await stacksChecks(account, deps))];
 }
 
 function unlistedExtensions(listing: Readonly<{ status: number | null; stderr: string }>): PluginCheck {

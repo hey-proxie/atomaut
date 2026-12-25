@@ -50,6 +50,17 @@ export function filesIn(dir: string, skipped: readonly string[] = []): Record<st
 }
 
 /**
+ * An `exec` for a `UiSource` that answers `curl` and `tar` here, and throws for any other program.
+ * @param file the program asked for
+ * @param args its arguments
+ */
+export function memoryExec(file: string, args: string[]): string {
+  if (file === "curl") return memoryCurl(args);
+  if (file === "tar") return memoryTar(args);
+  throw new Error(`the release stand-in runs curl and tar, not ${file}`);
+}
+
+/**
  * `curl -sSL --retry 3 -o <file> -w %{http_code} <url>`: the status it prints, with the body in `<file>`.
  * @param args curl's arguments
  */

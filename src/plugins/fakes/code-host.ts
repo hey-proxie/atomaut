@@ -59,8 +59,26 @@ export function createFakeCodeHost(login: string | null = "fake-worker") {
   const world = fakeWorldOf(login);
   return Object.assign(hostOf(world), {
     ...exposedStateOf(world), ...exposedCiOf(world), ...exposedCallsOf(world),
-    ...ownerSeedsOf(world), ...repoSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
+    ...ownerSeedsOf(world), ...repoSeedOf(world), ...pushSeedOf(world), ...defaultBranchSeedOf(world), ...pullSeedOf(world), ...emitAndRerunsOf(world),
   });
+}
+
+/**
+ * Whether the fake says the board can push to a repository (contract 5.4). The host has no `canPushTo` until a test seeds one, as a host of an older contract has none.
+ *
+ * @param world what the test seeded, and the calls the fake records
+ */
+function pushSeedOf(world: FakeWorld) {
+  const answers = new Map<string, boolean | null>();
+  return {
+    seedPushAccess(this: { canPushTo?: CodeHost["canPushTo"] }, repository: string, answer: boolean | null) {
+      answers.set(repository, answer);
+      this.canPushTo = async (asked) => {
+        world.calls.push(`canPushTo ${asked}`);
+        return answers.get(asked) ?? null;
+      };
+    },
+  };
 }
 
 function fakeWorldOf(login: string | null) {

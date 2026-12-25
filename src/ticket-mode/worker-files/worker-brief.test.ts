@@ -204,3 +204,9 @@ test("A11-173: a counted step's brief says the board counted it and asks for ste
   const named = brief([{ step: 2, of: 9, prs: ["https://github.com/a11ign/agent-org/pull/1816"] }]);
   assert.equal(named.includes("counted"), false, "a step the declaration named says nothing of counting");
 });
+
+test("HEY-392: the brief marks a clone the board cannot push to, and no other", () => {
+  const brief = briefText({ ticket, folder: "/f", ticketDir: "/d", attachments: [], clones, worktreeCommand: "w", prOpenCommand: "p", unpushable: { "nbl-ui-netbox": "other/netbox" } });
+  assert.ok(brief.includes("`nbl-ui-netbox` at `/work/nbl-ui-netbox` (this board cannot push to it: if the fix belongs there, make no worktree and write a `wrong-repo` outcome naming other/netbox)\n"));
+  assert.ok(brief.includes("`nbl-ui-platform-libs` at `/work/nbl-ui-platform-libs`\n"));
+});
