@@ -242,7 +242,7 @@ test("#827 brief.ts imports no adapter, spawns nothing, and takes the port and t
   for (const [file, source] of Object.entries(sources)) assertPureModule(file, source);
   const imports = importsOf(briefSource);
   assert.ok(imports.length > 0, "the check found the imports it is about");
-  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.ts" && i.typeOnly), "and the port is one of them, as a type");
+  assert.ok(imports.some((i) => i.specifier === "../ticket-port/port.types.ts" && i.typeOnly), "and the port is one of them, as a type");
 });
 
 /** Asserts that `source`, the module `file`, imports no adapter, spawns nothing, and loads nothing at run time beyond this folder's own modules. */
