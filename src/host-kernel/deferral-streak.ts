@@ -15,6 +15,7 @@ export type StreakSeams = Readonly<{ path: string; now: () => number; bootId: ()
 export type Streak = Readonly<{ overdueSince?: number; fault?: string; unrecorded?: true }>;
 
 type Kept = Readonly<{ since: number; bootId: string | null }>;
+
 /** How a try at the drained reboot ended. */
 export type RebootOutcome = "not-needed" | "not-read" | "refused-loop" | "timer-not-stopped" | "starts-not-held" | "deferred" | "reboot-failed" | "rebooted";
 
