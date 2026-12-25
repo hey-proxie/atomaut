@@ -47,7 +47,7 @@ export const announcementAsks = (key: string, text: string): boolean => String(k
  */
 export function asksSomething(text: string, markers: readonly string[] = REQUEST_MARKERS): boolean {
   const lowered = text.toLowerCase();
-  const endsInQuestion = text.split(/\r?\n/).some((line) => line.trim().endsWith("?"));
+  const endsInQuestion = text.split(/\r?\n/).some((line) => line.trimEnd().endsWith("?"));
   return endsInQuestion || markers.some((marker) => lowered.includes(marker)) || REPLY_REQUEST.test(text);
 }
 

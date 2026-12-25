@@ -279,7 +279,7 @@ describe("the ONE privileged command", () => {
   test("every process the whole flow spawns is recorded, and the privileged one is `sudo systemctl reboot` and nothing else", async () => {
     const all = [];
     for (const over of [{}, { jobs: "a11ign-x.service loaded activating start" }, { agents: [{ label: "a", status: "working" }] }, { failReboot: true }]) {
-      all.push(...await recordedFlowCalls(over));
+      all.push(...(await recordedFlowCalls(over)));
     }
     assert.ok(sudoCalls(all).length >= 2, "the control: the recorded flows DID reach the privileged command");
     for (const argv of sudoCalls(all)) assert.deepEqual(argv, ["sudo", "systemctl", "reboot"]);

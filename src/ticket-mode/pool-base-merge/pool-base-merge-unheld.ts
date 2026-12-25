@@ -64,7 +64,7 @@ async function unheldPullsOf(ctx: PoolContext, repositoriesOf: WatchedRepositori
     return [];
   }
   const listed: Listed[] = [];
-  for (const repository of named.value) listed.push(...await openPullsIn(ctx, repository));
+  for (const repository of named.value) listed.push(...(await openPullsIn(ctx, repository)));
   const held = heldNow(ctx);
   return listed.filter((pull) => !isAmong(held, pull));
 }

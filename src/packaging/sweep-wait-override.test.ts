@@ -52,13 +52,13 @@ test("the production waits are 2 s, pinned where a fast test cannot move them", 
 });
 
 test("CONTROL: with the zero wait NOT supplied, both re-reads still sleep their real wait between every read", () => {
-  assert.deepEqual(withEnv(undefined, () => sleptBy(confirmArmed)), Array(CONFIRM_ARMED_READS - 1).fill(CONFIRM_ARMED_WAIT_MS));
-  assert.deepEqual(withEnv(undefined, () => sleptBy(mergedMeanwhile)), Array(MERGED_MEANWHILE_READS - 1).fill(MERGED_MEANWHILE_WAIT_MS));
+  assert.deepEqual(withEnv(undefined, () => sleptBy(confirmArmed)), Array.from({ length: CONFIRM_ARMED_READS - 1 }, () => CONFIRM_ARMED_WAIT_MS));
+  assert.deepEqual(withEnv(undefined, () => sleptBy(mergedMeanwhile)), Array.from({ length: MERGED_MEANWHILE_READS - 1 }, () => MERGED_MEANWHILE_WAIT_MS));
 });
 
 test("the zero wait, supplied, reaches both re-reads: same reads, no waiting", () => {
-  assert.deepEqual(withEnv("0", () => sleptBy(confirmArmed)), Array(CONFIRM_ARMED_READS - 1).fill(0));
-  assert.deepEqual(withEnv("0", () => sleptBy(mergedMeanwhile)), Array(MERGED_MEANWHILE_READS - 1).fill(0));
+  assert.deepEqual(withEnv("0", () => sleptBy(confirmArmed)), Array.from({ length: CONFIRM_ARMED_READS - 1 }, () => 0));
+  assert.deepEqual(withEnv("0", () => sleptBy(mergedMeanwhile)), Array.from({ length: MERGED_MEANWHILE_READS - 1 }, () => 0));
 });
 
 test("a value that is not a whole number of milliseconds is the real wait, never zero", () => {

@@ -142,7 +142,7 @@ const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW
  */
 function keyedPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
   return { number: 149, repoKey: "agent-org", repo: KEYED, labels: labels.map((name) => ({ name })), body: "", updatedAt: new Date(NOW - 2 * HOUR_MS).toISOString(),
-    comments: waits.length ? [{ createdAt: new Date(NOW - 3 * HOUR_MS).toISOString(), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${waits.map((w) => `Waiting-for: ${w}`).join("\n")}` }] : [],
+    comments: waits.length > 0 ? [{ createdAt: new Date(NOW - 3 * HOUR_MS).toISOString(), body: `${WAIT_MARKER}\nHeld by \`ceo\`.\n${waits.map((w) => `Waiting-for: ${w}`).join("\n")}` }] : [],
     ...extra };
 }
 

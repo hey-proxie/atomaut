@@ -160,7 +160,7 @@ function rereviewCycle(on: ReviewedHead): VerdictCycle | null {
  * @param answered what the start was told had answered the review, when something did
  */
 async function promptAgain({ ctx, url, state }: ReviewedHead, answered: ReviewBrief["rereview"]): Promise<ReviewBrief> {
-  return { ...await briefOf(ctx, url, state), ...(answered === undefined ? {} : { rereview: answered }) };
+  return { ...(await briefOf(ctx, url, state)), ...(answered === undefined ? {} : { rereview: answered }) };
 }
 
 /** What a fresh re-review answers while the run's worker is working: it waits (A11-274), so the reviewer never reads a description the worker is still editing. */
@@ -239,7 +239,7 @@ async function blockedVerdict(cycle: VerdictCycle, blocked: Blocked): Promise<st
  */
 function scheduleRetry(ctx: PoolContext, { url, key, reason, wait = VERDICT_RETRY_MS }: Readonly<{ url: string; key: string; reason: string; wait?: number }>): string {
   const retryAt = ctx.now() + wait;
-  ctx.reviewerReposts.set(key, { ...ctx.reviewerReposts.get(key) ?? { attempts: MAX_REPOST_ATTEMPTS }, reason, retryAt });
+  ctx.reviewerReposts.set(key, { ...(ctx.reviewerReposts.get(key) ?? { attempts: MAX_REPOST_ATTEMPTS }), reason, retryAt });
   rememberReviewers(ctx);
   log(`${url}: the verdict at ${splitHeadKey(key).head.slice(0, 8)} is not posted (${reason}), so a fresh reviewer is started for it at ${new Date(retryAt).toISOString()}`);
   return unpostedLine(reason, retryAt);
@@ -453,5 +453,5 @@ export async function rereviewOnAsk(on: ReviewedHead): Promise<StartAnswer> {
  */
 export async function rereviewAgain(on: ReviewedHead, answered: NonNullable<ReviewBrief["rereview"]>): Promise<StartAnswer> {
   const { ctx, url, state } = on;
-  return startBriefedRereview({ ...on, replaces: true, standsIn: true }, { ...await briefOf(ctx, url, state), rereview: answered });
+  return startBriefedRereview({ ...on, replaces: true, standsIn: true }, { ...(await briefOf(ctx, url, state)), rereview: answered });
 }

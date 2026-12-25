@@ -96,7 +96,7 @@ export function planInvocation(argv: readonly string[], { commands = COMMANDS, f
   if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
-  return { run: { program: join(SRC, file), args: [...fixedArgs[name] ?? [], ...withoutRepeatedFixed(rest, fixedArgs[name] ?? [])] } };
+  return { run: { program: join(SRC, file), args: [...(fixedArgs[name] ?? []), ...withoutRepeatedFixed(rest, fixedArgs[name] ?? [])] } };
 }
 
 /**

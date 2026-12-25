@@ -158,7 +158,7 @@ test("a head held after its reviewer started keeps one block and one round throu
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: START, body: "Review\nSend-back: paperwork" }];
   run.pull.body = "nothing declared";
   await assert.rejects(reviewByHand(run.live.ctx, run.url, { restart: true }), HandReviewRefusal);
-  const asked = [...await run.look(), ...await run.look(), ...await run.look()];
+  const asked = [...(await run.look()), ...(await run.look()), ...(await run.look())];
   assert.equal(asked.filter((line) => line.includes("piece of paperwork")).length, 1, asked.join("\n"));
   assert.ok(run.live.ctx.reviewerReposts.get(`${run.url}@${HEAD}`)?.blocked?.misses, "the block stands");
   edit(run);

@@ -130,7 +130,7 @@ test("A11-359: a mutation is tried again too: a comment whose connection dropped
   const fetch = (async (_url: string, init: RequestInit = {}) => {
     const { query } = JSON.parse(String(init.body)) as { query: string };
     sent.push(query.trim().split("(")[0]);
-    if (query.trim().startsWith("mutation")) {
+    if (query.trimStart().startsWith("mutation")) {
       if (!dropped) { dropped = true; throw staleSocket(); }
       return Response.json({ data: { commentCreate: { success: true } } }, { status: 200 });
     }

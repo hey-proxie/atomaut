@@ -181,6 +181,6 @@ test("the settings are read into inputs leniently: the host file's reader has re
 test("the template is shipped beside the renderer, and is the wrapper: a shell script that routes by workspace", () => {
   const text = readFileSync(join(import.meta.dirname, "wrapper", "gh"), "utf8");
   assert.ok(text.startsWith("#!/bin/sh\n# gh identity wrapper."));
-  assert.equal([...text.matchAll(/@@([A-Za-z0-9]+)@@/g)].map(([, name]) => name).filter((name, at, all) => all.indexOf(name) === at).sort().join(), "appDeclared,appRoles,appTokenDir,appTokenScript,authorFlagScript,binDir,canaryStateFile,leadsDir,workersDir",
+  assert.equal([...text.matchAll(/@@([A-Za-z0-9]+)@@/g)].map(([, name]) => name).filter((name, at, all) => all.indexOf(name) === at).sort().join(','), "appDeclared,appRoles,appTokenDir,appTokenScript,authorFlagScript,binDir,canaryStateFile,leadsDir,workersDir",
     "the nine values the renderer fills: a tenth would be refused by name when the wrapper is rendered");
 });

@@ -160,7 +160,7 @@ function hostActs(over: HostOver, rig: HostRig) {
     sleep: async (ms: number) => {
       rig.clock.advance(ms);
     },
-    ...over.ignoreSeats === undefined ? {} : { ignoreSeats: over.ignoreSeats },
+    ...(over.ignoreSeats === undefined ? {} : { ignoreSeats: over.ignoreSeats }),
   };
 }
 

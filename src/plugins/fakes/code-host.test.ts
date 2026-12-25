@@ -122,13 +122,13 @@ test("a code host that reads a pull request it cannot read as not stacked, drops
 test("a wrapper that refuses to write its own text fails by name", async () => {
   const { host, probe } = seeded();
   host.wrapperState.refusal = "no";
-  await assert.rejects(runCodeHostConformance(host, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "the wrapper keeps its own text, and writes it");
+  await assert.rejects(runCodeHostConformance(host, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "the wrapper keeps its own text, and writes it");
 });
 
 test("a wrapper that answers an empty reason for a role that cannot mint fails by name", async () => {
   const { host, probe } = seeded();
   host.wrapperState.mintFailures.workers = "";
-  await assert.rejects(runCodeHostConformance(host, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "the wrapper answers whether each declared role mints");
+  await assert.rejects(runCodeHostConformance(host, probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "the wrapper answers whether each declared role mints");
 });
 
 test("the fake's wrapper is stale when the installed text is not its own, and says what the roles are", () => {
@@ -153,14 +153,14 @@ test("a code host that answers an empty reading for a pull request it cannot rea
   const { host, probe } = seeded();
   const lying: CodeHost = { ...host, readPullFeedback: async (url, self) => (await host.readPullFeedback(url, self)) ?? { state: "open", feedbackAt: null, authors: [], failing: [], failures: [], failedAt: null, conflicting: false, mergeable: false, head: null, approvedAtHead: false, base: null, files: [], filesComplete: true } };
   await assert.rejects(runCodeHostConformance(lying, probe), (error: unknown) => error instanceof ContractError && error.concern === "codeHost"
-    && error.failures.map(({ check }) => check).join() === "readPullFeedback answers null for a pull request it cannot read");
+    && error.failures.map(({ check }) => check).join(',') === "readPullFeedback answers null for a pull request it cannot read");
 });
 
 test("a sweep that drops the note of a pull request it cannot read fails by name", async () => {
   const { host, probe } = seeded();
   const dropping: CodeHost = { ...host, sweepRetargets: async () => ({}) };
   await assert.rejects(runCodeHostConformance(dropping, probe), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join() === "sweepRetargets keeps the note of a pull request it cannot read");
+    && error.failures.map(({ check }) => check).join(',') === "sweepRetargets keeps the note of a pull request it cannot read");
 });
 
 test("the fake retargets a stacked pull request whose base merged, and says nothing of one that is not stacked", async () => {
@@ -209,10 +209,10 @@ test("without a check or a head to claim in the probe, their checks are skipped 
 test("a code host that reads no log, or that loses the claim it wrote, fails by name", async () => {
   const noLog = seeded();
   noLog.host.checksAndClaims.logs.clear();
-  await assert.rejects(runCodeHostConformance(noLog.host, noLog.probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "readCheckLog reads the log behind a failing check");
+  await assert.rejects(runCodeHostConformance(noLog.host, noLog.probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "readCheckLog reads the log behind a failing check");
   const lost = seeded();
   lost.host.writeReviewClaim = async () => null;
-  await assert.rejects(runCodeHostConformance(lost.host, lost.probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "a claim written on a head is read back from it");
+  await assert.rejects(runCodeHostConformance(lost.host, lost.probe), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "a claim written on a head is read back from it");
 });
 
 test("a code host that answers neither the entries nor a reason fails by name", async () => {

@@ -59,7 +59,7 @@ function assertRearmOnlyWhereMarked(dir: string, state: string): void {
  * @param extra fields merged over the pull request, such as its repo key
  */
 function heldPr(labels: string[], waits: string[], extra: Record<string, unknown> = {}) {
-  return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
+  return { number: 3155, labels: labels.map((name) => ({ name })), body: "", comments: waits.length > 0 ? [marker(waits.map((w) => `Waiting-for: ${w}`).join("\n"))] : [],
     updatedAt: ISO(NOW - 2 * HOUR_MS), ...extra };
 }
 

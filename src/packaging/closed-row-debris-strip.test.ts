@@ -229,8 +229,8 @@ test("#3883 (4) NOT ASKED and UNREAD are said as such and strip NOTHING -- absen
   const notAsked = stripTick(null);
   const unread = stripTick({ rows: null, unread: ["a11ign/a11ign"], agents: org() });
   for (const t of [notAsked, unread]) assert.deepEqual([t.edits, t.stripped], [[], 0]);
-  assert.match(notAsked.said.join(), /NOT read.*listing was missing or incomplete/);
-  assert.match(unread.said.join(), /NOT read.*refused/);
+  assert.match(notAsked.said.join(','), /NOT read.*listing was missing or incomplete/);
+  assert.match(unread.said.join(','), /NOT read.*refused/);
 });
 
 test("#3883 (5) a failed edit is said, counted as NOT stripped, and does not stop the next row", () => {

@@ -189,7 +189,7 @@ const TREE_READERS: Tree = {
 test("a new or changed source file also selects the tests that read the whole tree, those that list a directory and those that use a tree-walking helper directly", () => {
   const brandNew = select({ ...TREE_READERS, "src/brand-new.ts": "export {};\n" }, ["src/brand-new.ts"]);
   assert.deepEqual(selectedFiles(brandNew), ["src/guard.test.ts", "src/lists.test.ts"]);
-  assert.deepEqual(brandNew.kind === "selected" ? brandNew.tests.map((entry) => entry.why) : [], Array(2).fill("reads the whole tree, and src/brand-new.ts changed"));
+  assert.deepEqual(brandNew.kind === "selected" ? brandNew.tests.map((entry) => entry.why) : [], Array.from({ length: 2 }, () => "reads the whole tree, and src/brand-new.ts changed"));
   assert.deepEqual(selectedFiles(select(TREE_READERS, ["src/leaf.ts"])), ["src/direct.test.ts", "src/guard.test.ts", "src/lists.test.ts"]);
 });
 

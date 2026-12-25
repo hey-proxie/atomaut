@@ -27,18 +27,18 @@ test("a publisher that reads a published run with no links as links fails by nam
   const published = (text: string): boolean => /"published"/.test(text);
   const trusting: Publisher = { ...fake, result: (text, dir) => (published(text) ? { links: [] } : fake.result(text, dir)) };
   await assert.rejects(runPublisherConformance(trusting), (error: unknown) => error instanceof ContractError && error.concern === "publisher"
-    && error.failures.map(({ check }) => check).join() === "result reads the links of a published run,result is a failure for published with no links file");
+    && error.failures.map(({ check }) => check).join(',') === "result reads the links of a published run,result is a failure for published with no links file");
 });
 
 test("a publisher whose connector pattern is not anchored at ^mcp__ fails by name", async () => {
   await assert.rejects(runPublisherConformance(createFakePublisher(["mcp__slack__send"])), (error: unknown) => error instanceof ContractError
-    && error.failures.map(({ check }) => check).join() === "connectors are patterns anchored at ^mcp__");
+    && error.failures.map(({ check }) => check).join(',') === "connectors are patterns anchored at ^mcp__");
 });
 
 test("a publisher whose agent names no model fails by name", async () => {
   const fake = createFakePublisher();
   const nameless: Publisher = { ...fake, agent: () => ({ model: "", effort: "low" }) };
-  await assert.rejects(runPublisherConformance(nameless), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join() === "agent names the model and effort the run runs on");
+  await assert.rejects(runPublisherConformance(nameless), (error: unknown) => error instanceof ContractError && error.failures.map(({ check }) => check).join(',') === "agent names the model and effort the run runs on");
 });
 
 test("the fake's agent is haiku at low effort unless it is given another, as the publish run's default is", () => {

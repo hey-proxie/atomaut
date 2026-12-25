@@ -195,7 +195,7 @@ function recordReadFailure(ctx: PoolContext, failure: Readonly<{ before: readonl
 /** The keys of `failed` that failed for the same reason (its first line), by reason. PURE. */
 function groupedByReason(failed: ReadonlyMap<string, string>): Map<string, string[]> {
   const grouped = new Map<string, string[]>();
-  for (const [key, reason] of failed) grouped.set(firstLine(reason), [...grouped.get(firstLine(reason)) ?? [], key]);
+  for (const [key, reason] of failed) grouped.set(firstLine(reason), [...(grouped.get(firstLine(reason)) ?? []), key]);
   return grouped;
 }
 

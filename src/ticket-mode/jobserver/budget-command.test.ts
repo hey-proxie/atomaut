@@ -200,7 +200,7 @@ test("HEY-249: with no board on a short host, run waits and goes on when the hos
   const local = [SHORT, SHORT, { jobs: 4, memoryBytes: 3 * GB, state: "calm", reason: "this machine" } as const];
   const pauses: number[] = [];
   const code = await main(["run", "--name=suite", "--", "true"], { ...deps, local: async () => local.shift()!, pause: async (ms) => void pauses.push(ms) });
-  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array<number>(10).fill(1000), 5000, 5000], 1]);
+  assert.deepEqual([code, pauses.filter((ms) => ms !== HOLD_RETRY_MS), ran.length], [0, [...Array.from({ length: 10 }, () => 1000), 5000, 5000], 1]);
   assert.equal(err.filter((line) => line.includes("waiting")).length, 1, "said once");
 });
 

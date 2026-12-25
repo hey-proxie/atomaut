@@ -27,7 +27,7 @@ test("a reviewer whose host refuses must refuse start, and the fake does", async
   assert.equal(fake.started.length, 0, "a refused host starts nothing");
   const silent: Reviewer = { ...fake, start: async () => ({ label: "started anyway" }) };
   await assert.rejects(runReviewerConformance(silent, probe), (error: unknown) => error instanceof ContractError && error.concern === "reviewer"
-    && error.failures.map(({ check }) => check).join() === "start answers a label, or a refusal naming why");
+    && error.failures.map(({ check }) => check).join(',') === "start answers a label, or a refusal naming why");
 });
 
 test("a reviewer that says it is live for a head it was never started for fails by name", async () => {

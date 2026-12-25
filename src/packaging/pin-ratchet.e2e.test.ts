@@ -33,7 +33,7 @@ function branchAdding(dir: string, name: string): void {
 
 const merged = new Map<string, ReturnType<typeof mergeInOrder>>();
 function resultsOf(order: string[]): ReturnType<typeof mergeInOrder> {
-  const key = order.join();
+  const key = order.join(',');
   const found = merged.get(key) ?? mergeInOrder(order);
   merged.set(key, found);
   return found;
