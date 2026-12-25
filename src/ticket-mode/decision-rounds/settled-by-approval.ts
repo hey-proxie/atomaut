@@ -79,7 +79,7 @@ async function settledPull(ctx: PoolContext, judged: Judged, url: string): Promi
   return approved !== null && await isAnswered(ctx, judged, url) ? approved : null;
 }
 
-/** The head of `url` when its reviewer, started with exactly the judged `decisions` of ticket `key`, approved it after that start, else null. `ctx` is the pool. */
+/** The head of `url` when its reviewer, started with exactly the judged `decisions` of ticket `key`, the recorded entries (`records`) aside, approved it after that start, else null. `ctx` is the pool. */
 async function approvedAfter(ctx: PoolContext, { key, decisions, records }: Judged, url: string): Promise<ApprovedPull | null> {
   const state = await readOrSay(key, `the reviews of ${url}`, () => ctx.codeHost.readReviewState(url, { fresh: true }));
   if (state === null) return null;

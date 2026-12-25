@@ -24,6 +24,15 @@ export function withBoardRecord(queue: Queue, key: string, text: string): Queue 
 /** The record of the run of ticket `key` on `queue`, empty when it has none. PURE. */
 export const boardRecordsOf = (queue: Queue, key: string): readonly string[] => queue.entries.find(({ ticket }) => ticket.key === key)?.boardRecords ?? [];
 
+/** What changed in the Decisions between `before` and `after` once the recorded entries (`records`) are out of both, as {@link decisionsChange} reads it. PURE. */
+export function changeApartFromRecords(before: string | undefined, after: string, records: readonly string[] | undefined): DecisionsChange | null {
+  return decisionsChange(before === undefined ? before : withoutBoardRecords(before, records), withoutBoardRecords(after, records));
+}
+
+/** Whether the descriptions `a` and `b` are the same once the recorded entries (`records`) are out of both. PURE. */
+export const isSameApartFromRecords = (a: string, b: string, records: readonly string[] | undefined): boolean =>
+  descriptionHash(withoutBoardRecords(a, records)) === descriptionHash(withoutBoardRecords(b, records));
+
 /**
  * `description` without each `**Decision:**` entry whose whole text is on the record, and without a `## Decisions` heading that leaves with nothing under it. With a record, blank lines are collapsed too, so two texts that differ only in recorded entries come out the same;
  * with none, the description is returned as it is. PURE.
@@ -39,27 +48,18 @@ export function withoutBoardRecords(description: string, records: readonly strin
   return lines.filter((_, at) => !dropped.has(at)).map(({ text }) => text.trimEnd()).join("\n").replace(/\n{3,}/g, "\n\n").trim();
 }
 
-/** What changed in the Decisions between `before` and `after` once the recorded entries are out of both, as {@link decisionsChange} reads it. PURE. */
-export function changeApartFromRecords(before: string | undefined, after: string, records: readonly string[] | undefined): DecisionsChange | null {
-  return decisionsChange(before === undefined ? before : withoutBoardRecords(before, records), withoutBoardRecords(after, records));
-}
-
-/** Whether the descriptions `a` and `b` are the same once the recorded entries are out of both. PURE. */
-export const isSameApartFromRecords = (a: string, b: string, records: readonly string[] | undefined): boolean =>
-  descriptionHash(withoutBoardRecords(a, records)) === descriptionHash(withoutBoardRecords(b, records));
-
 const entryWords = (entry: string): string => wordsOf(entry.replace(LINK, "$1"));
 
 const isRecordedAt = (lines: readonly Line[], at: number, recorded: ReadonlySet<string>): boolean =>
   !lines[at].fenced && ENTRY_START.test(lines[at].text) && recorded.has(entryWords(lines.slice(at, entryEnd(lines, at)).map(({ text }) => text).join("\n")));
 
-/** The index past the last line of the entry whose bullet is at `from`: the next top-level bullet or heading, outside a fence. */
+/** The index past the last line of the entry of `lines` whose bullet is at `from`: the next top-level bullet or heading, outside a fence. */
 function entryEnd(lines: readonly Line[], from: number): number {
   const next = lines.findIndex(({ text, fenced }, at) => at > from && !fenced && ENTRY_END.test(text));
   return next === -1 ? lines.length : next;
 }
 
-/** The lines of the `## Decisions` headings that lose an entry to `dropped` and keep nothing but blank lines. */
+/** Which of `lines` are `## Decisions` headings that lose an entry to `dropped` and keep nothing but blank lines. */
 function emptiedHeadings(lines: readonly Line[], dropped: ReadonlySet<number>): number[] {
   return lines.flatMap(({ text, fenced }, at) => {
     if (fenced || !DECISIONS_HEADING.test(text)) return [];

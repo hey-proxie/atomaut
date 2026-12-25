@@ -2,21 +2,25 @@
 // no-token: gh -- the code host, the reviewer, the tracker, herdr and the clock are all injected fakes; nothing is spawned
 /** module: HEY-406 -- arming a pull request wrote a Decisions entry that the next sweep read as a person's: a decisions round started and the pull request was taken out of the merge queue it had just been put into */
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { recordDecision } from "../decisions/decision-route.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
-import { APP_LOGIN, clock, HEAD, MINUTE, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
+import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, REPO, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
-import { reviewRound, talkRound } from "../queue/queue-entries-and-outcomes.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { poolFixture } from "../pool/pool-fixture.ts";
+import { settleDecision } from "../pool/standoff/pool-deciding.ts";
+import { reviewRound, talkRound, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { Board } from "../server/board-types.ts";
 import { mcpDepsOf } from "../server/route-deps.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { ticketReadOf } from "../ticket-source/ticket-read.ts";
+import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 
 const KEY = "NBF-1";
@@ -49,16 +53,25 @@ async function approvedRun() {
 
 type Run = Awaited<ReturnType<typeof approvedRun>>;
 
-/** Several passes of the board: the tracker read, the watch and the pass that keeps the holds. */
+/** Several passes of the board of `run`, each as {@link onePass}. */
 async function sweeps(run: Run): Promise<void> {
-  for (let pass = 0; pass < 3; pass += 1) {
-    clock.ms += MINUTE;
-    await run.pool.refreshTracker();
-    await run.pool.watchFeedback();
-    await settled();
-    await run.pool.tick();
-    await wokenPassFinished();
-  }
+  for (let pass = 0; pass < 3; pass += 1) await onePass(run);
+}
+
+/** One pass of the board of `run`: the tracker read, the watch and the pass that keeps the holds. */
+async function onePass(run: Run): Promise<void> {
+  clock.ms += MINUTE;
+  await run.pool.refreshTracker();
+  await run.pool.watchFeedback();
+  await settled();
+  await run.pool.tick();
+  await wokenPassFinished();
+}
+
+/** `run` armed, and its entry then changed by `over`: the states an arm can find a run in later. */
+async function armedAs(run: Run, over: Partial<Entry>): Promise<void> {
+  await run.arm();
+  run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), ...over }] });
 }
 
 function assertLeftAlone(run: Run): void {
@@ -69,13 +82,13 @@ function assertLeftAlone(run: Run): void {
 
 const roundsQueued = (run: Run): number => logOf(run.fixture.store.get(), KEY).filter((event) => event.kind === "requeued").length;
 
-/** A decision a person records, as `add_decision` does, under the same heading as the board's own entry of the same day. */
+/** A person records `text` on the ticket of `run`, as `add_decision` does, under the same heading as the board's own entry of the same day. */
 async function personDecides(run: Run, text: string): Promise<void> {
   const [status] = await recordDecision({ source: run.tracker, now: () => clock.ms }, KEY, { text });
   assert.equal(status, 200);
 }
 
-/** Starts the queued round and reads the brief and the mark its worker is given. */
+/** Starts the queued round of `run` and reads the brief and the mark its worker is given. */
 async function startRound(run: Run): Promise<Readonly<{ brief: string; added: string[] }>> {
   run.fixture.store.set({ ...run.fixture.store.get(), max: 1 });
   await run.pool.tick();
@@ -154,4 +167,49 @@ test("HEY-406: the record stays with the run through a review round and a talk s
   for (const carried of [reviewRound(run.entry(), run.entry().review ?? [], clock.ms), talkRound(run.entry(), clock.ms)]) assert.deepEqual(carried.boardRecords, run.entry().boardRecords);
   assert.equal(run.entry().boardRecords?.length, 1);
   assert.equal(roundsQueued(run), 0);
+});
+
+test("HEY-406: a live worker is not prompted for the board's own entry, and the change it is told of for a person's leaves that entry out", async () => {
+  const run = await approvedRun();
+  await armedAs(run, { phase: "running", workspace: "w1", pane: "w1:p1" });
+  const dir = ticketDir(run.fixture.settings, KEY);
+  mkdirSync(dir, { recursive: true });
+  await run.pool.refreshTracker();
+  assert.equal(run.entry().ticketChanges, undefined);
+  await personDecides(run, "Rename the flag.");
+  await run.pool.refreshTracker();
+  await settled();
+  const [told] = readFileSync(join(dir, "ticket-changed-1.md"), "utf8").split("## The description now");
+  assert.match(told, /Rename the flag\./);
+  assert.doesNotMatch(told, /Arm https/);
+});
+
+test("HEY-406: a queued run held on another ticket is not let go for the board's own entry", async () => {
+  const run = await approvedRun();
+  await armedAs(run, { phase: "queued", stoppedForBlocker: { at: clock.ms, keys: ["NBF-9"], others: [] } });
+  await run.pool.refreshTracker();
+  assert.deepEqual(run.entry().stoppedForBlocker?.keys, ["NBF-9"]);
+});
+
+test("HEY-406: the deciding agent's decision starts no round when the only text the run was not briefed with is the board's own entry", async () => {
+  const run = await approvedRun();
+  await armedAs(run, { standoff: { url: run.url, head: HEAD, review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "planner" } });
+  const ctx = { source: run.tracker, now: () => clock.ms, store: run.fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(ctx, run.entry(), { decision: "upheld", reason: "the worker is right" });
+  assert.equal(run.entry().briefedAgainst?.description, await run.description(), "the run's briefing moved on to the decision");
+});
+
+test("HEY-406: a stamped plan is not marked stale for the board's own entry", async () => {
+  const stamp = { updatedAt: null, hash: descriptionHash(DESCRIPTION), files: [], description: DESCRIPTION };
+  const tracker = trackerWith(`${DESCRIPTION}\n\n## Decisions (the chairman, 2026-12-25)\n\n* **Decision:** Arm it.\n`);
+  const fixture = poolFixture({ keys: [KEY], tickets: { drafts: false, ...PLANNER }, now: () => clock.ms, descriptions: { [KEY]: DESCRIPTION }, source: tracker });
+  const queue = fixture.store.get();
+  const stamped = { ...queue.entries[0], phase: "queued", plannedAgainst: stamp } as unknown as Entry;
+  const pool = fixture.restart({ codeHost: createFakeCodeHost("worker-bot") });
+  fixture.store.set({ ...queue, max: 0, entries: [{ ...stamped, boardRecords: ["Arm it."] }] });
+  await pool.refreshTracker();
+  assert.equal(fixture.store.get().entries[0].ticketChange, undefined);
+  fixture.store.set({ ...queue, max: 0, entries: [stamped] });
+  await pool.refreshTracker();
+  assert.ok(fixture.store.get().entries[0].ticketChange, "without the record the same entry marks it");
 });

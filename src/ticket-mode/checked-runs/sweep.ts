@@ -97,7 +97,7 @@ async function trackerLeft(source: TicketSource, run: CheckedRun): Promise<strin
   return found.length === 0 ? null : found.join("; ");
 }
 
-/** Whether `ticket`'s description is no longer the one the run's worker was briefed with (`briefedAgainst`): what it called finished may not be the ticket there is now. */
+/** Whether `ticket`'s description is no longer the one the run's worker was briefed with (`briefedAgainst`), the board's own entries (`boardRecords`) aside: what it called finished may not be the ticket there is now. */
 const textChanged = ({ briefedAgainst, boardRecords }: CheckedRun, ticket: Ticket): string | null =>
   (briefedAgainst === undefined || isSameApartFromRecords(briefedAgainst.description, ticket.description, boardRecords) ? null : "its description changed after the run read it");
 
