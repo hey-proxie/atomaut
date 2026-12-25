@@ -10,6 +10,7 @@ import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { sessionAnswerRoute, loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
+import type { AnswerReply } from "../session-asks/session-answers.types.ts";
 import { sessionAsksRoute } from "../session-asks/session-asks.ts";
 import type { SessionAsksView } from "../session-asks/session-asks.types.ts";
 import { withAsks } from "../merge-holds/ask.ts";
@@ -28,7 +29,7 @@ async function answeredAtWork() {
   const run = await askingRun();
   run.status.set(NAME, "working");
   await run.pass();
-  assert.equal((run.answer("installed 0.312.0")[1] as { run: string }).run, "at-work");
+  assert.equal((run.answer("installed 0.312.0")[1] as AnswerReply).run, "at-work");
   return run;
 }
 
@@ -165,9 +166,9 @@ test("HEY-405: an answer the worker was not told goes with a late wake too", asy
 test("HEY-405: the prompt herdr refuses leaves the answer untold, so the retry carries it", async () => {
   const run = await answeredAtWork();
   let refusals = 1;
-  const flaky = run.restart({ herdr: (args) => {
-    const out = run.herdr.run(args);
-    if (args.includes("prompt") && refusals-- > 0) throw new Error("herdr exited 1");
+  const flaky = run.restart({ herdr: (arguments_) => {
+    const out = run.herdr.run(arguments_);
+    if (arguments_.includes("prompt") && refusals-- > 0) throw new Error("herdr exited 1");
     return out;
   } });
   run.status.set(NAME, "idle");
@@ -180,9 +181,9 @@ test("HEY-405: the prompt herdr refuses leaves the answer untold, so the retry c
 test("HEY-405: the answer is marked told on disk when the prompt is sent", async () => {
   const run = await answeredAtWork();
   const toldAt: unknown[] = [];
-  const watched = run.restart({ herdr: (args) => {
-    if (args.includes("prompt")) toldAt.push(loadAnswers(sessionAnswersPath(run.settings.stateDir)).answers[0].toldAt);
-    return run.herdr.run(args);
+  const watched = run.restart({ herdr: (arguments_) => {
+    if (arguments_.includes("prompt")) toldAt.push(loadAnswers(sessionAnswersPath(run.settings.stateDir)).answers[0].toldAt);
+    return run.herdr.run(arguments_);
   } });
   run.status.set(NAME, "idle");
   await run.write(declaring(ASK), watched);
@@ -215,7 +216,7 @@ test("HEY-405: an answer handed over still answers the declaration it was handed
   assert.equal(run.prompts().length, 1);
   assert.equal(holdOf(run).ask, undefined, "no hold is placed for an ask the worker has the answer to");
   assert.deepEqual(run.answer("installed 0.312.0")[0], 200, "the same answer again is not refused");
-  assert.equal((run.answer("installed 0.312.0")[1] as { run: string }).run, "told");
+  assert.equal((run.answer("installed 0.312.0")[1] as AnswerReply).run, "told");
 });
 
 test("HEY-405: the merge queue holds the pull request until the worker has been told, then counts the ask answered", async () => {

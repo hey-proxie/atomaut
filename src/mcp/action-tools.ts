@@ -16,7 +16,7 @@ import type { QueueRead } from "./board-reads.types.ts";
 import { oneLine } from "./cap.ts";
 import { answerOrRefusal } from "./protocol.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
-import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.ts";
+import type { RunAtAnswer } from "../ticket-mode/session-asks/session-answers.types.ts";
 
 const refused = (text: string): ToolAnswer => ({ text, isError: true });
 

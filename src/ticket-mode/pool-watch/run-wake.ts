@@ -15,7 +15,8 @@ import type { Woke } from "../wait-on/index.types.ts";
 import { levelLine } from "../../lib/level-line.ts";
 import { ciSinceOf } from "../ci-spend/view.ts";
 import { sessionAnswersPath } from "../session-asks/session-answers.ts";
-import { handOver, takeBack, type WakingRun } from "../session-asks/told-answers.ts";
+import { handOver, takeBack } from "../session-asks/told-answers.ts";
+import type { WakingRun } from "../session-asks/told-answers.types.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";

@@ -23,7 +23,7 @@ import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
-import { diffText, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
+import { PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
@@ -43,6 +43,7 @@ import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticke
 import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { Answer, DeclarationRequest, MergedBlockerPull, PassReader, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.types.ts";
+import { changeFile, changeMessage } from "./pool-ticket-change-text.ts";
 import type { TextsRead } from "../start-order/follow-priority.types.ts";
 import { boardRecordsOf, changeApartFromRecords, isSameApartFromRecords, withoutBoardRecords } from "../decisions/board-records.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./plan-file-reading.ts";
@@ -287,10 +288,17 @@ const isWaitingOnDecision = (entry: Entry): boolean => entry.phase === "queued" 
  * @param read the ticket as it reads now
  */
 function releaseOnDecision(context: PoolContext, entry: Entry, read: TicketRead): void {
-  if (!isWaitingOnDecision(entry) || !isAskingForWork(changeApartFromRecords(entry.briefedAgainst?.description, read.description, boardRecordsOf(context.store.get(), entry.ticket.key)))) return;
+  if (!isWaitingOnDecision(entry) || !isAskingForWork(changeApartFromRecords(entry.briefedAgainst?.description, read.description, recordsNow(context, entry)))) return;
   update(context, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: context.now() }));
   log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
+
+/**
+ * The Decisions records of a run's ticket as the board holds them now.
+ * @param context the pool's context
+ * @param entry the run
+ */
+const recordsNow = (context: PoolContext, entry: Entry): readonly string[] => boardRecordsOf(context.store.get(), entry.ticket.key);
 
 /**
  * A finished run's ticket was read: a decision it gained starts a round (A11-305), and a run that holds a blocked pull request keeps its copy of the text current for the reviewer (A11-250).
@@ -381,37 +389,9 @@ async function promptChange({ context, entry, before, read }: PromptChange): Pro
   const { herdrCall, settings } = context;
   const place = runPlace(context, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
-  writeFileSync(path, changeFile(before, read, boardRecordsOf(context.store.get(), entry.ticket.key)));
+  writeFileSync(path, changeFile(before, read, recordsNow(context, entry)));
   await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), changeMessage(path)], HERDR_CALL_MS);
   update(context, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(context, before.description, read.description), read }));
-}
-
-/**
- * The file a live run is told of a change in: the new description, when it was last updated, and the lines that differ. PURE.
- * @param from the text the worker was briefed with
- * @param to the ticket as it reads now
- * @param records the board's own entries, which the lines that differ leave out
- */
-function changeFile(from: TicketRead, to: TicketRead, records: readonly string[]): string {
-  const updated = to.updatedAt === null ? "" : `The ticket was last updated ${to.updatedAt}.\n\n`;
-  return `# The ticket changed
-
-${updated}These lines of the description differ from the text you were briefed with:
-
-${diffText(withoutBoardRecords(from.description, records), withoutBoardRecords(to.description, records))}
-
-## The description now
-
-${to.description.trim() || "(no description)"}
-`;
-}
-
-/**
- * The message a live worker is sent when its ticket changed: short, naming the file that holds the new text and the lines that differ.
- * @param path the file that holds the new text and the lines that differ
- */
-function changeMessage(path: string): string {
-  return `the ticket's description changed while you work; read ${path}, carry on against the new text, and say in your next outcome what the change meant for your work`;
 }
 
 /**

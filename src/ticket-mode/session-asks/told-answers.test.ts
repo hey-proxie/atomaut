@@ -6,7 +6,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { type AnswerRecord, loadAnswers, resultOf } from "./session-answers.ts";
+import { loadAnswers, resultOf } from "./session-answers.ts";
+import type { AnswerRecord } from "./session-answers.types.ts";
 import { setToldAt, untoldAnswers } from "./told-answers.ts";
 
 const STARTED = 1_000;

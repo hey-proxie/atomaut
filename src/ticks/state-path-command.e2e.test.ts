@@ -44,7 +44,10 @@ test("HEY-267: state:path never answers the default for a host file it cannot re
   assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
 });
 
-/** The run's laid host, which has a project, with `stateDir` in place of its own, or with none. */
+/**
+ * The run's laid host, which has a project, with `stateDir` in place of its own, or with none.
+ * @param stateDirectory the state directory to put in place of the host's own, or none to keep it
+ */
 function projectHost(stateDirectory?: string): string {
   const host = withoutStateDirectory(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
   return JSON.stringify(stateDirectory === undefined ? host : { ...host, stateDir: stateDirectory });
