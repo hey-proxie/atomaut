@@ -11,7 +11,9 @@ import { liftResolvedHolds, readRefFacts } from "../work-gate/org-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
-import { BOTH_HELD, FIRST, KEYED, PR, heldPr, type Repos } from "./pr-hold-any-declared-repository.test.support.ts";
+import { BOTH_HELD, FIRST, KEYED, PR, heldPr } from "./pr-hold-any-declared-repository.test.support.ts";
+import type { Repos } from "./pr-hold-any-declared-repository.test.support.types.ts";
+import type { Fact, LiftSwitches, NegativeCase } from "./pr-hold-any-declared-repository.types.ts";
 import { holdOverFake } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -34,9 +36,9 @@ async function assertRefusedWritesNothing(name: string, argv: string[]) {
  * @param argv the command's arguments, as the operator typed them
  */
 async function hold(repos: Repos, ...argv: string[]) {
-  const run = await holdOverFake(PROJECT, { home: FIRST, repos: Object.fromEntries(Object.entries(repos).map(([repo, { prs }]) => [repo, { pulls: prs }])) }, ...argv);
+  const run = await holdOverFake(PROJECT, { home: FIRST, repos: Object.fromEntries(Object.entries(repos).map(([repository, { prs }]) => [repository, { pulls: prs }])) }, ...argv);
   return { status: run.status, stdout: run.stdout, stderr: run.stderr, asked: run.asked,
-    repos: Object.fromEntries(Object.entries(run.repos).map(([repo, { pulls }]) => [repo, { prs: pulls }])) as Repos };
+    repos: Object.fromEntries(Object.entries(run.repos).map(([repository, { pulls }]) => [repository, { prs: pulls }])) as Repos };
 }
 
 const UNTIL = "merged a11ign/agent-org#148";
@@ -117,8 +119,9 @@ test("(4) RELEASE with the key removes the label and re-arms in `a11ign/agent-or
 });
 
 const HOUR_MS = 3_600_000;
+/** A run that must never be made: the fake acts on its own state. */
+const neverRun = () => { throw new Error("the fake acts on its own state: no run is made"); };
 const NOW = Date.parse("2026-10-04T16:00:00Z");
-type Fact = { state: "open" | "closed" | "merged"; labels: string[]; resolvedAt: number | null; changedAt: number | null };
 const resolved = (state: "closed" | "merged"): Fact => ({ state, labels: [], resolvedAt: NOW - HOUR_MS, changedAt: NOW - HOUR_MS });
 const OPEN: Fact = { state: "open", labels: [], resolvedAt: null, changedAt: NOW - HOUR_MS };
 
@@ -141,11 +144,11 @@ function keyedPr(labels: string[], waits: string[], extra: Record<string, unknow
  * @param options the switches for the release
  * @param options.ok whether the release reports success, true by default
  */
-function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { ok = true }: { ok?: boolean } = {}) {
+function lift(raw: Record<string, unknown>, facts: Record<string, Fact>, { ok = true }: LiftSwitches = {}) {
   const asked: [number, string, string | undefined][] = [];
   const said: string[] = [];
   const stale = staleWaits({ items: [waitItemOf(raw, "pr")], facts: { items: facts }, now: NOW });
-  const remaining = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string, key?: string) => { asked.push([n, s, key]); return ok; }, log: (line: string) => said.push(line) });
+  const remaining = liftResolvedHolds(stale, { now: NOW, release: (n: number, s: string, key?: string) => { asked.push([n, s, key]); return ok; }, log: (line: string) => { said.push(line); } });
   return { asked, said, remaining, stale };
 }
 
@@ -169,7 +172,7 @@ test("a first-repository lift is still released with NO key, and a failed keyed 
   assert.equal(failed.said.join(""), "", "no DID line for a lift that did not happen");
 });
 
-const NEGATIVES: { name: string; raw: Record<string, unknown>; facts: Record<string, Fact> }[] = [
+const NEGATIVES: NegativeCase[] = [
   { name: "`merged` on a referent that closed UNMERGED", raw: keyedPr(["hold:ceo"], [UNTIL]), facts: { "a11ign/agent-org#148": resolved("closed") } },
   { name: "a referent still open", raw: keyedPr(["hold:ceo"], [UNTIL]), facts: { "a11ign/agent-org#148": OPEN } },
   { name: "a label condition", raw: keyedPr(["hold:ceo"], ["unlabelled needs:chairman a11ign/agent-org#7"]), facts: { "a11ign/agent-org#7": OPEN } },
@@ -212,11 +215,10 @@ test("an open pull request of `agent-org` does not answer for the first reposito
   world.repo = homeProjectDeclaration().repo;
   world.rows.set(148, fakeRow(world, 148, { state: "CLOSED", closedAt: new Date(NOW).toISOString() }));
   substituteCodeHost(host);
-  const run = () => { throw new Error("the fake acts on its own state: no run is made"); };
-  const facts = readRefFacts({ refs: referencesOf(items), open, run });
+  const facts = readRefFacts({ refs: referencesOf(items), open, run: neverRun });
   assert.deepEqual(world.calls, [`waitRefOf ${homeProjectDeclaration().repo}#148`], "the first repository's #148 is READ, not taken from the open list's agent-org#148");
   assert.equal(facts.items["#148"].state, "closed");
-  const held = readRefFacts({ refs: [{ key: `${KEYED}#148`, repo: KEYED, number: 148 }], open, run });
+  const held = readRefFacts({ refs: [{ key: `${KEYED}#148`, repo: KEYED, number: 148 }], open, run: neverRun });
   assert.equal(held.items[`${KEYED}#148`].state, "open", "and a keyed reference IS answered from the open list under its own key");
   assert.equal(world.calls.length, 1, "without a read");
 });

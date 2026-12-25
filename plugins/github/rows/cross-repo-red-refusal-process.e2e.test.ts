@@ -2,17 +2,17 @@
 // no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
 /** The one real start of the sweep for `cross-repo-red-refusal-process.test.ts`: the real program reaches a real `gh` through the plugin. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { LAB } from "../../../src/packaging/fixtures/cross-repository-red-world.ts";
 import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
-import { didOf } from "./cross-repo-red-refusal.test.support.ts";
+import { actionsOf } from "./cross-repository-red-refusal.test.support.ts";
+import assert from "node:assert/strict";
 
 const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
-const ANSWERS = new URL("./cross-repo-red-refusal.test.support.ts", import.meta.url).href;
+const ANSWERS = new URL("./cross-repository-red-refusal.test.support.ts", import.meta.url).href;
 
 /** The real sweep, with a `gh` that answers from the shared world and logs each call. */
 function driveSweep() {
@@ -31,7 +31,7 @@ import(${JSON.stringify(ANSWERS)}).then(({ ghSays }) => {
 `);
   chmodSync(join(directory, "gh"), 0o755);
   const proc = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: LAB, PATH: `${directory}:${process.env.PATH}` } });
-  return { said: proc.stdout + proc.stderr, status: proc.status, ...didOf(readFileSync(log, "utf8").split("\n").filter(Boolean)) };
+  return { said: proc.stdout + proc.stderr, status: proc.status, ...actionsOf(readFileSync(log, "utf8").split("\n").filter(Boolean)) };
 }
 
 test("#992 (5) sweep, as a process: lab#81's reading is SKIPPED naming the files, nothing is merged, one comment is posted", () => {

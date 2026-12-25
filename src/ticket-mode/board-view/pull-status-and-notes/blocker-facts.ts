@@ -43,10 +43,10 @@ const mergedPartialOf = (run: ViewEntry): string | null => (run.phase === "finis
  * @param entry the run
  * @param blocker the ticket the run waits on or stacks on
  */
-export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined || (learnsFindings(entry) && entry.findingsUnread?.includes(url) === true));
+export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => mergedPullsOf(blocker).some((url) => entry.blockersDeclared?.[url] === undefined || (isLearningFindings(entry) && entry.findingsUnread?.includes(url) === true));
 
 /** Whether the sweep learns its blockers' findings for `entry`: a work run, and no review round or talk session. PURE. */
-const learnsFindings = (entry: ViewEntry): boolean => entry.review === undefined && entry.talk !== true;
+const isLearningFindings = (entry: ViewEntry): boolean => entry.review === undefined && entry.talk !== true;
 
 /**
  * Whether a blocker's pull requests have merged: at least one has, and none is still open. Linear completes a ticket on a merge only where its

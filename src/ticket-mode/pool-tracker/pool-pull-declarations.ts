@@ -26,7 +26,8 @@ import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
  */
 export async function readPullDeclarations(context: PoolContext): Promise<void> {
   const keywords = context.source.keywords ?? DEFAULT_KEYWORDS;
-  for (const entry of declarationsDue(context.store.get())) {
+  const due = declarationsDue(context.store.get());
+  for (const entry of due) {
     await recordDeclarationOf(context, entry, keywords);
   }
   recordOverdueAfterReads(context);
@@ -35,7 +36,8 @@ export async function readPullDeclarations(context: PoolContext): Promise<void> 
 /** Records on `context` each merge still unread after this refresh's reads and overdue, and notes every unread one, so the next refresh may find it overdue before it reads. */
 function recordOverdueAfterReads(context: PoolContext): void {
   const queue = context.store.get();
-  for (const entry of queue.entries.filter(isUnrecorded)) {
+  const unrecorded = queue.entries.filter(isUnrecorded);
+  for (const entry of unrecorded) {
     noteUnread(context, queue, entry);
     recordIfOverdue(context, queue, entry);
   }
@@ -51,7 +53,8 @@ const SEEN_UNREAD = new WeakMap<object, Set<string>>();
  */
 export function recordOverdueDeclarations(context: PoolContext): void {
   const queue = context.store.get();
-  for (const entry of queue.entries.filter(isUnrecorded)) {
+  const unrecorded = queue.entries.filter(isUnrecorded);
+  for (const entry of unrecorded) {
     if (noteUnread(context, queue, entry)) recordIfOverdue(context, queue, entry);
   }
 }
@@ -93,7 +96,7 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
   if (read === null) return;
   const declared = declare(read.map(({ url, body }): ReadDeclaration => ({ url, declaration: declarationOf(body, key, keywords), partOf: partOfStepOf(body) })), runPullUrls(entry).length, mergedPullSet(entry));
   update(context, (queue) => recordDeclared(queue, key, { declared, closing: keywords.closing }));
-  const overruled = store.get().entries.find((e) => e.ticket.key === key)?.partialOverruled;
+  const overruled = store.get().entries.find((queueEntry) => queueEntry.ticket.key === key)?.partialOverruled;
   if (overruled !== undefined) log(`${key}: ${overruled.urls.map(pullLabel).join(", ")} said ${overruled.pull}, but its outcome said ${overruled.outcome === null ? "nothing remains" : `Partial: ${overruled.outcome}`}; the board followed the pull request`);
 }
 
@@ -105,11 +108,20 @@ async function recordDeclarationOf(context: PoolContext, entry: Entry, keywords:
 async function readBodies(entry: Entry, reads: BodyReads): Promise<MergedBody[] | null> {
   const read: MergedBody[] = [];
   for (const url of mergedPullUrls(entry)) {
-    const body = await readBody({ entry, url, reads });
-    if (body === null) return null;
-    read.push(body);
+    if (!(await readBodyInto(read, { entry, url, reads }))) return null;
   }
   return read;
+}
+
+/**
+ * Reads the body of one merged pull request into `read`, and answers whether it could be read.
+ * @param read the bodies read so far, which this body is added to
+ * @param request the merged pull request to read, with its run and how its body is read
+ */
+async function readBodyInto(read: MergedBody[], request: BodyRequest): Promise<boolean> {
+  const body = await readBody(request);
+  if (body !== null) read.push(body);
+  return body !== null;
 }
 
 async function readBody({ entry, url, reads }: BodyRequest): Promise<MergedBody | null> {
