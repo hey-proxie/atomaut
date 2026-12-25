@@ -2,7 +2,7 @@
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { DEFAULT_PANE_LINES, MAX_PANE_LINES } from "../ticket-mode/pane-screen/pane-lines.ts";
 import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalPositive, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { entryOf, readPane, readQueue } from "./board-reads.ts";
 import type { QueueRead } from "./board-reads.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
@@ -42,7 +42,7 @@ export function paneTools(dependencies: ReadDependencies): Tool[] {
  * @param dependencies the board and the queue to read
  * @param commandArguments the tool arguments: key, lines and detail
  */
-async function pane(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function pane(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(commandArguments);
   const lines = linesArgument(commandArguments);
   const [read, queue] = await Promise.all([readPane(dependencies.board, key, lines), readQueue(dependencies.board)]);
@@ -57,7 +57,7 @@ async function pane(dependencies: ReadDependencies, commandArguments: Args): Pro
  * `commandArguments.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE.
  * @param commandArguments the tool arguments, whose `lines` is read
  */
-function linesArgument(commandArguments: Args): number {
+function linesArgument(commandArguments: Arguments): number {
   const lines = optionalPositive(commandArguments, "lines") ?? DEFAULT_PANE_LINES;
   if (lines > MAX_PANE_LINES) throw new Error(`lines must be a whole number from 1 to ${MAX_PANE_LINES}`);
   return lines;

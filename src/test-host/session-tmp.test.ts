@@ -18,7 +18,7 @@ import type { ReviewerOpensCase, SpawnRecord } from "./session-tmp.types.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { spawnReviewerAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 import { privateTemporaryEnvironment, runTemporaryDirectory } from "./session-tmp.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "../ticket-mode/pool/pool-fixture.ts";
 import { herdrName } from "../ticket-mode/pool/pool.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
@@ -38,7 +38,7 @@ const createdWith = (calls: readonly string[][]): Record<string, string>[] => ca
 
 function assertReviewerOpensInOwnDirectory({ session, trust, base }: ReviewerOpensCase) {
   const herdr = recordingHerdr();
-  const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
+  const started = spawnReviewer({ session, cause: "draft-awaiting-verdict", causeKey: `${session}/draft-awaiting-verdict/pr-1/abc12345`, trust }, [], { run: herdr.run, cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
   assert.ok("workspace" in started, JSON.stringify(started));
   assert.equal(createdWith(herdr.calls)[0]!.TMPDIR, runTemporaryDirectory(base, session), `${session} is opened with its own directory`);
   assert.equal(createdWith(herdr.calls)[0]![BASE_ENV], runTemporaryDirectory(base, session), "and its test runs make theirs in it: the sandbox lets it write nowhere else under the home");
@@ -56,7 +56,7 @@ function recordingHerdr() {
 }
 
 test("A11-303: privateTmpEnv makes the session's directory under the base and names it, and says why it could not", () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   assert.deepEqual(privateTemporaryEnvironment(undefined, "reviewer-7"), { env: {} }, "a board that gives sessions no base gives none");
   const own = { TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") };
   assert.deepEqual(privateTemporaryEnvironment(base, "reviewer-7"), { env: own });
@@ -69,7 +69,7 @@ test("A11-303: privateTmpEnv makes the session's directory under the base and na
 });
 
 test("A11-303: openPane opens the pane with TMPDIR naming a directory it made for the label, and a TMPDIR the caller named is left as it is", () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   const herdr = recordingHerdr();
   assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: "/work/tree", tmpBase: base }));
   assert.deepEqual(createdWith(herdr.calls), [{ ...BUS_OFF, A: "1", TMPDIR: join(base, "run-t-reviewer-7"), NODE_COMPILE_CACHE: join(base, "run-t-reviewer-7", "node-compile-cache") }], "HEY-320: and a compile cache of its own inside it");
@@ -86,7 +86,7 @@ test("A11-303: openPane opens the pane with TMPDIR naming a directory it made fo
 });
 
 test("A11-303: a pane whose directory cannot be made is still opened, without a TMPDIR", () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   writeFileSync(join(base, "a-file"), "");
   const herdr = recordingHerdr();
   assert.ok("pane" in openPane(herdr.run, "reviewer-7", { env: { A: "1" }, cwd: undefined, tmpBase: join(base, "a-file") }));
@@ -95,10 +95,10 @@ test("A11-303: a pane whose directory cannot be made is still opened, without a 
 
 test("A11-303: a reviewer the gate starts has a TMPDIR under the board's base, in its own directory, inside or outside the org", async () => {
   await loadReviewerGate();
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   for (const [session, trust] of [["reviewer-2398", INSIDE], ["reviewer-2399", OUTSIDE]] as const) assertReviewerOpensInOwnDirectory({ session, trust, base });
   const bare = recordingHerdr();
-  spawnReviewer({ session: "reviewer-2400", cause: "draft-awaiting-verdict", causeKey: "reviewer-2400/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [], { run: bare.run, cwd: tmpDir("session-tmp-tree-") });
+  spawnReviewer({ session: "reviewer-2400", cause: "draft-awaiting-verdict", causeKey: "reviewer-2400/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [], { run: bare.run, cwd: temporaryDirectory("session-tmp-tree-") });
   assert.equal("TMPDIR" in createdWith(bare.calls)[0]!, false, "a caller that gives no base starts it as it was");
 });
 
@@ -134,7 +134,7 @@ test("A11-303: the reviewer the board's atomic plugin starts is given the board'
 });
 
 test("A11-303: a new-ticket run (the writer) is opened with a TMPDIR of its own under the pool's base", async () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   const made = poolFixture({ keys: [], tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } }, privateTmpBase: base });
   made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" } }, 0));
   await made.pool.tick();
@@ -144,7 +144,7 @@ test("A11-303: a new-ticket run (the writer) is opened with a TMPDIR of its own 
 });
 
 test("A11-303: a publish run is opened with a TMPDIR of its own under the pool's base", async () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   const made = poolFixture({ keys: [], tickets: { publish: { run: "Run the post-pr-to-slack skill on these pull requests, all in one go: {prs}. Then write {dir}/published.json", connectors: ["^mcp__chat__send"] } }, privateTmpBase: base });
   made.store.set({ ...made.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });
   const pool = made.restart({ publisher: createFakePublisher(["^mcp__chat__send"]) });
@@ -167,10 +167,10 @@ test("HEY-294: a session bus the caller names is left as it is", () => {
 });
 
 test("a reviewer the board starts, which is the async start, has its test runs in its own directory too", async () => {
-  const base = tmpDir("session-tmp-");
+  const base = temporaryDirectory("session-tmp-");
   const herdr = recordingHerdr();
   await spawnReviewerAsync({ session: "reviewer-7", cause: "draft-awaiting-verdict", causeKey: "reviewer-7/draft-awaiting-verdict/pr-1/abc12345", trust: INSIDE }, [],
-    { run: async (commandArguments) => herdr.run(commandArguments), cwd: tmpDir("session-tmp-tree-"), tmpBase: base });
+    { run: async (commandArguments) => herdr.run(commandArguments), cwd: temporaryDirectory("session-tmp-tree-"), tmpBase: base });
   const [pane] = createdWith(herdr.calls);
   assert.deepEqual([pane!.TMPDIR, pane![BASE_ENV]], [runTemporaryDirectory(base, "reviewer-7"), runTemporaryDirectory(base, "reviewer-7")]);
 });

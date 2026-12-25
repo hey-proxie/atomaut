@@ -1,7 +1,7 @@
 /**
  * The board-truth step of the org-health tick: the audit of the board against reality, the day's table post, and the labels that answer each prose finding's row.
  */
-import { defaultRun, repoNow as repositoryNow, repoNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { readAgents } from "../../agents/herdr-agents.ts";
 import { answerLabelRefusal } from "../../ownership/answer-label-guard.ts";
@@ -60,7 +60,7 @@ export function readBoardTruthAudit({ openRowsRead, claimedComments, waitFacts, 
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.waitFacts the wait facts the lifts left, `null` when unread
  * @param opts the repository the board is in
- * @param opts.repo the repository, `repoNow()` by default
+ * @param opts.repo the repository, `repositoryNow()` by default
  */
 export function boardTruthEffect(gh: ReturnType<typeof readBoardGh>, { now, waitFacts }: BoardTruthInput, { repo: repository = repositoryNow() }: BoardEffectOptions = {}) {
   const audit = boardTruthOf(gh, waitFacts);

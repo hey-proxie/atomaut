@@ -2,7 +2,7 @@
  * A folder that stands at both its old and its new path (HEY-364): the update says it once, and `doctor` keeps saying it until a person has merged the two.
  * @module
  */
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 

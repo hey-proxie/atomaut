@@ -2,7 +2,7 @@
 import { readdirSync } from "node:fs";
 import { basename } from "node:path";
 import { readOrNull } from "../paths.ts";
-import type { Run, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { Run, ServiceDependencies } from "../service.ts";
 import type { CgroupJobs, ExitedRun, HerdrPlace, LaunchdJobs, PlaceOf, PlaceReads, Proc, ServerLocation, ServerPlace } from "./herdr-place.types.ts";
 
 /** The units the place is judged against: their names in the service manager. */

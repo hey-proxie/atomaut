@@ -8,7 +8,7 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "../line-cases.test.support.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES } from "../secrets.test.support.ts";
@@ -119,7 +119,7 @@ test("HEY-364: a terminal failure that recovers is no error, and one with no rec
 
 /** A reader whose `journalctl` is the shell `script`, first on `PATH`, with the time limit `readMs` when given. */
 function readerOver(script: string, readMs?: number) {
-  const directory = tmpDir("own-journal-");
+  const directory = temporaryDirectory("own-journal-");
   writeFileSync(join(directory, "journalctl"), `#!/bin/sh\ncd "${directory}"\n${script}\n`);
   chmodSync(join(directory, "journalctl"), 0o755);
   return { directory, journal: journalReader({ host: "agents", platform: "linux", readMs, env: { ...process.env, PATH: `${directory}:${process.env.PATH}` } }) };
@@ -196,7 +196,7 @@ test("a message with a line or paragraph separator is one line", async () => {
 });
 
 test("a host with no journalctl on PATH is told which program could not be run", async () => {
-  const journal = journalReader({ host: "agents", platform: "linux", env: { PATH: tmpDir("own-journal-empty-") } });
+  const journal = journalReader({ host: "agents", platform: "linux", env: { PATH: temporaryDirectory("own-journal-empty-") } });
   await assert.rejects(journal.read({ sinceMs: SINCE }), { message: "spawn journalctl ENOENT" });
 });
 

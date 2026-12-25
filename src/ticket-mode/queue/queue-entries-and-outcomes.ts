@@ -19,7 +19,7 @@ export type { PullRequest, ProposedEdit, Outcome, WorkingOutcome, WrittenOutcome
 export type { Phase, Entry, ResumeNote, RunChoice, Continues } from "./queue-entries-and-outcomes/queue-entry.types.ts";
 export type { WriterTicket, WriterMode, WriterForm, WriterPhase, WriterRun, WriterStatus } from "./queue-entries-and-outcomes/writer-run.types.ts";
 export { MAX_WRITER_RUNS, isWriterLive, writerStatus } from "./queue-entries-and-outcomes/writer-run.ts";
-export type { PublishRun, Queue, RepoHold } from "./queue-entries-and-outcomes/queue-record.types.ts";
+export type { PublishRun, Queue, RepositoryHold } from "./queue-entries-and-outcomes/queue-record.types.ts";
 
 /** The stall reason of a run idle with no background work for {@link BACKGROUND_GONE_MS}: nothing will wake it, so the board prompts it once. */
 export const BACKGROUND_GONE = "background work gone";

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the fleet client is a fake in memory and the state is a temporary directory; nothing is spawned
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
@@ -31,7 +31,7 @@ async function assertStands(bad: string | Error): Promise<void> {
 
 /** A board whose fleet client answers `answer` (a string it prints, or an Error it fails with), on a clock a test moves; every call and every line said is kept. */
 function boardOver(answer: string | Error = TWO_BOXES) {
-  const directory = tmpDir("fleet-boxes-");
+  const directory = temporaryDirectory("fleet-boxes-");
   const clock = { ms: NOW };
   const board = { answer, calls: 0 };
   const said: string[] = [];

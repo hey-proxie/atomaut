@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hostFilePath, hostPointerPath, instanceHostFilePath } from "../paths.ts";
 
 /** What `host:install` renders: `hostFile` in an unquoted variable. */
@@ -13,7 +13,7 @@ const told = (hostFile: string) => `[Service]\nType=oneshot\nEnvironment=ATOMAUT
 
 /** A home whose systemd user folder holds `files`, by path under that folder. */
 function home(files: Record<string, string>): string {
-  const root = tmpDir("host-install-units-");
+  const root = temporaryDirectory("host-install-units-");
   for (const [name, text] of Object.entries(files)) write(join(root, ".config", "systemd", "user", name), text);
   return root;
 }
@@ -78,7 +78,7 @@ test("HEY-383: a relative value, a kept copy, a unit that is not shipped and a n
 });
 
 test("HEY-383: a home with no systemd folder has no units", () => {
-  const root = tmpDir("host-install-units-none-");
+  const root = temporaryDirectory("host-install-units-none-");
   assert.equal(found(root), fallback(root));
 });
 

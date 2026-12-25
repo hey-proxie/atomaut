@@ -2,14 +2,14 @@
 // no-token: none -- herdr, git and the clock are all injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, H2, verdictPort } from "./port-fixture.ts";
 
 test("settled reads the reviewer for its head: working while its agent works, still working on one idle read or an unknown one, and gone when herdr lists none for the head", async () => {
   await loadReviewerGate();
   const status = new Map([["reviewer-7", "working"]]);
-  const made = verdictPort(tmpDir("reviewer-settled-"), { status });
+  const made = verdictPort(temporaryDirectory("reviewer-settled-"), { status });
   const ref = { pr: PR_URL, head: "h1" };
   assert.equal(await made.port.settled(ref), "working");
   status.set("reviewer-7", "idle");
@@ -23,7 +23,7 @@ test("settled reads the reviewer for its head: working while its agent works, st
 
 test("reprompt sends the gate's verdict prompt to the seat's agent again, naming the head", async () => {
   await loadReviewerGate();
-  const made = verdictPort(tmpDir("reviewer-prompt-"));
+  const made = verdictPort(temporaryDirectory("reviewer-prompt-"));
   assert.deepEqual(await made.port.reprompt({ pr: PR_URL, head: "h1" }), { prompted: true });
   const prompt = made.herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
   assert.deepEqual(prompt.slice(0, 5), ["--session", "tickets", "agent", "prompt", "reviewer-7"]);

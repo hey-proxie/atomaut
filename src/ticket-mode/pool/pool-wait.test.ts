@@ -9,7 +9,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
@@ -90,7 +90,7 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), co
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));

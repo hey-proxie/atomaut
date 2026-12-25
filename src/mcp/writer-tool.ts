@@ -10,7 +10,7 @@
  */
 import { WRITER_REQUEST_CHARS } from "../ticket-mode/run-filing/writer-limits.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -38,7 +38,7 @@ export function writerTools(dependencies: WriterToolDependencies): Tool[] {
  * @param dependencies the board
  * @param arguments_ the call's arguments
  */
-async function writeTickets(dependencies: WriterToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function writeTickets(dependencies: WriterToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const failed = optionalText(arguments_, "retry_of");
   if (failed !== undefined) return askAgain(dependencies, arguments_, failed);
   const request = textArgument(arguments_, "request");
@@ -57,7 +57,7 @@ async function writeTickets(dependencies: WriterToolDependencies, arguments_: Ar
  * @param arguments_ the call's arguments
  * @param failed the failed request's id
  */
-async function askAgain(dependencies: WriterToolDependencies, arguments_: Args, failed: string): Promise<ToolAnswer> {
+async function askAgain(dependencies: WriterToolDependencies, arguments_: Arguments, failed: string): Promise<ToolAnswer> {
   if (optionalText(arguments_, "request") !== undefined) throw new Error("give request or retry_of, not both: retry_of asks the failed request's own text again");
   const unconfirmed = confirmRefusal(arguments_, `asking new-ticket request ${failed} again`);
   if (unconfirmed !== null) return unconfirmed;
@@ -72,7 +72,7 @@ async function askAgain(dependencies: WriterToolDependencies, arguments_: Args, 
  * @param name the argument's name
  * @param only the one value an agent's request takes
  */
-function onlyArgument(arguments_: Args, name: string, only: string): string {
+function onlyArgument(arguments_: Arguments, name: string, only: string): string {
   const value = optionalText(arguments_, name);
   if (value !== undefined && value !== only) throw new Error(`${name} must be ${only}, the only one an agent's request takes`);
   return only;

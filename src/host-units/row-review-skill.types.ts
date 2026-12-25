@@ -1,5 +1,5 @@
 import type { rowReviewSkillState } from "./row-review-skill.ts";
-import type { ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 
 /** A file of the row-review skill as it was read: its name, and the text it was read as, or null when it could not be read. */
@@ -12,10 +12,10 @@ export type RowReviewSkillWriteSeams = { mkdir?: typeof mkdirSync; write?: typeo
 export type RowReviewSkillInstallOptions = Parameters<typeof rowReviewSkillState>[0] & RowReviewSkillWriteSeams;
 
 /** The place of the skill on the host: the host whose home holds it, and the directory a test may place it in. */
-export type RowReviewPathSeams = ShippedDeps & { skillDir?: string; };
+export type RowReviewPathSeams = ShippedDependencies & { skillDir?: string; };
 
 /** The seams the installed skill is read with: the reader, the source directory and the skill directory a test may hand in. */
-export type RowReviewStateSeams = ShippedDeps & { read?: typeof readFileSync; source?: string; skillDir?: string; };
+export type RowReviewStateSeams = ShippedDependencies & { read?: typeof readFileSync; source?: string; skillDir?: string; };
 
 /** Whether the installed skill is the shipped one: its state, where it is, and the files that are missing or differ. */
 export type RowReviewSkillState = {

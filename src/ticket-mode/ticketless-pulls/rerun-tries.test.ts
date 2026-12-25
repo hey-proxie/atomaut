@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { entryAt, loadRerunTries, rerunTriesPath, saveRerunTries } from "./rerun-tries.ts";
 import type { RerunTries } from "./index.types.ts";
 
@@ -18,7 +18,7 @@ test("A11-618: tries are kept per pull request and head, and an entry about an o
 });
 
 test("A11-618: tries survive a reload from disk, are written by rename and leave no temporary file", () => {
-  const stateDirectory = tmpDir("rerun-tries-");
+  const stateDirectory = temporaryDirectory("rerun-tries-");
   assert.deepEqual(loadRerunTries(stateDirectory), {}, "no file is no tries");
   saveRerunTries(stateDirectory, TRIES);
   assert.deepEqual(loadRerunTries(stateDirectory), TRIES);
@@ -26,7 +26,7 @@ test("A11-618: tries survive a reload from disk, are written by rename and leave
 });
 
 test("A11-618: no tries and no file writes no file, and a pull request that is gone is dropped when the tries are saved without it", () => {
-  const stateDirectory = tmpDir("rerun-tries-");
+  const stateDirectory = temporaryDirectory("rerun-tries-");
   saveRerunTries(stateDirectory, {});
   assert.equal(existsSync(rerunTriesPath(stateDirectory)), false);
   saveRerunTries(stateDirectory, TRIES);
@@ -35,7 +35,7 @@ test("A11-618: no tries and no file writes no file, and a pull request that is g
 });
 
 test("A11-618: a file that is not a record of tries THROWS rather than read as none, since none would let the board rerun without a bound", () => {
-  const stateDirectory = tmpDir("rerun-tries-");
+  const stateDirectory = temporaryDirectory("rerun-tries-");
   writeFileSync(rerunTriesPath(stateDirectory), JSON.stringify({ [URL]: { head: HEAD, taken: "two" } }));
   assert.throws(() => loadRerunTries(stateDirectory), /is not a record of the board's reruns/);
   writeFileSync(rerunTriesPath(stateDirectory), "{");

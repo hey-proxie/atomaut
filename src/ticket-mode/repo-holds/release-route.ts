@@ -7,7 +7,7 @@
  * asked: a person who has fixed the account's access knows more than the board, and a push that is refused again holds the repository again.
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
-import type { RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { releaseRepository } from "./holds.ts";
 import type { RepositoryHoldRouteDependencies } from "./release-route.types.ts";
 

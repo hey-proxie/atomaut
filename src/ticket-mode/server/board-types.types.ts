@@ -1,5 +1,5 @@
 /**
- * The types the board is made from and the routes act on: `BoardDeps`, which a test may replace part of, and `Board`, the reads and writes the routes take.
+ * The types the board is made from and the routes act on: `BoardDependencies`, which a test may replace part of, and `Board`, the reads and writes the routes take.
  */
 import { createPool } from "../pool/pool.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
@@ -17,7 +17,7 @@ import type { QueuedChoice } from "../queue/queue-rechoose.types.ts";
 import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import type { ReadinessDependencies } from "../readiness/readiness.types.ts";
 import type { TerminalMint } from "../remote-access/terminal-pair.types.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Sweeping } from "./feedback-sweeps.types.ts";
 
@@ -31,7 +31,7 @@ export type PoolDependenciesRest = Omit<PoolDependencies, "settings" | "source" 
 export type PoolGiven = Readonly<{ pool: BoardPool; poolDeps?: Partial<PoolDependenciesRest> }> | Readonly<{ pool?: undefined; poolDeps: PoolDependenciesRest }>;
 
 /** The dependencies a board is made from: its pool or what makes one, its settings and sources, and the seams a test may replace. */
-export type BoardDeps = PoolGiven & Readonly<{
+export type BoardDependencies = PoolGiven & Readonly<{
   /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
   writeLimits?: Pick<KeeperDependencies, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
@@ -75,9 +75,9 @@ export type BoardDeps = PoolGiven & Readonly<{
 
 /** What the routes act on: the reads' board (`read-routes.ts`), with the seams, the queue's store and pool as the writes take them, and the functions that make a queue change. */
 export type Board = ReadBoard & Readonly<{
-  deps: BoardDeps;
+  deps: BoardDependencies;
   store: { get: () => Queue; set: (next: Queue) => void };
-  pool: NonNullable<BoardDeps["pool"]>;
+  pool: NonNullable<BoardDependencies["pool"]>;
   now: () => number;
   wake: () => void;
   queueTickets: (tickets: readonly Ticket[], choice: RunChoice, options: { plan: boolean; again?: boolean; keepExisting?: boolean; origin?: QueuedOrigin }) => readonly QueuedChoice[];

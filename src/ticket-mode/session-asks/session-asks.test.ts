@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
@@ -30,7 +30,7 @@ const run = (key: string, lines: readonly string[]): ListedRun => ({ ticket: { k
  * @param queue the queue the board starts with, when there is one
  */
 function board(file: ChecksFile = emptyChecks(), queue?: Queue) {
-  const directory = tmpDir("session-asks-");
+  const directory = temporaryDirectory("session-asks-");
   const clock = { at: 9_000 };
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,

@@ -11,7 +11,7 @@
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { checkReleaseAge, excludeListOf, registryPublishedAt, verdictLines } from "./release-age.ts";
 import type { CliArguments, CliDependencies } from "./release-age-cli.types.ts";
 

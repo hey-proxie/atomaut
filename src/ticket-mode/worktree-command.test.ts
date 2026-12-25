@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main as command, makeWorktree } from "./worktree-command.ts";
 import type { Git } from "./worktree-ready/index.types.ts";
@@ -42,7 +42,7 @@ function stepOne() {
 
 /** A clone of a remote whose default branch is `develop`, and the settings that offer it as `repo-a`. */
 function machine() {
-  const scratch = realpathSync(tmpDir("ticket-worktree-command-"));
+  const scratch = realpathSync(temporaryDirectory("ticket-worktree-command-"));
   const clone = join(scratch, "repo-a");
   memory.clone(clone, {});
   const remote = memory.remote(clone);
@@ -94,7 +94,7 @@ test("a repository this machine does not have is refused, naming the ones it doe
 
 test("the host file the pool names wins over an ATOMAUT_HOST the worker's profile sets", async () => {
   const { settings } = machine();
-  const directory = tmpDir("ticket-worktree-host-");
+  const directory = temporaryDirectory("ticket-worktree-host-");
   const poolHost = join(directory, "pool-host.json");
   writeFileSync(poolHost, JSON.stringify({ clones: settings.clones, stateDir: settings.stateDir, tickets: { worktreeRoot: settings.worktreeRoot } }));
   const made = await main(["repo-a"], { [TICKET_ENV.key]: "NBF-4", [TICKET_ENV.branch]: "nbf-4", [TICKET_ENV.host]: poolHost, ATOMAUT_HOST: join(directory, "profile-host-that-does-not-exist.json") });

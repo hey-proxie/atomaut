@@ -1,4 +1,4 @@
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import type { ServiceName, ServiceState } from "../../service.ts";
 
 /** The optional texts of a registered-service check: what the service does, and its state when the caller has already read it. */

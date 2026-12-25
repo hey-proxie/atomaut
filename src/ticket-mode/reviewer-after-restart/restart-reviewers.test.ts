@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -215,7 +215,7 @@ test("HEY-141: a re-review that wrote a verdict since it started ran to its end,
   const concluded = await world();
   const refused = await startedPull(concluded, { turn: "ended", reviews: [BLOCK] });
   concluded.memory.rereviewed.add(refused.key);
-  const file = join(tmpDir("refused-verdict-"), "REFUSED_verdict.md");
+  const file = join(temporaryDirectory("refused-verdict-"), "REFUSED_verdict.md");
   writeFileSync(file, "not convinced");
   utimesSync(file, BEFORE / 1000 + 1, BEFORE / 1000 + 1);
   concluded.reviewer.wrote({ pr: refused.url, head: refused.head }, file);
@@ -286,7 +286,7 @@ test("HEY-141: a second restart is looked at after the first has ended, never be
 /** A reviewer of `run` that ended having written a verdict file at `writtenAt` (epoch ms). */
 async function endedWithVerdict(run: Awaited<ReturnType<typeof world>>, writtenAt: number) {
   const pull = await startedPull(run, { turn: "ended" });
-  const file = join(tmpDir("written-verdict-"), "verdict.md");
+  const file = join(temporaryDirectory("written-verdict-"), "verdict.md");
   writeFileSync(file, "convinced");
   utimesSync(file, writtenAt / 1000, writtenAt / 1000);
   run.reviewer.wrote({ pr: pull.url, head: pull.head }, file);

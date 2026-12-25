@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TrackerOverride } from "./pool-plan-blockers.types.ts";
@@ -16,7 +16,7 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const PLANNED = "NBF-1";
@@ -33,7 +33,7 @@ const BLOCKED_BY = `## Blocked by\n\nBlocked-by: ${BLOCKER}\nstep 2 needs ${BLOC
  * @param over wraps the tracker before the pool uses it; the default uses the tracker as it is
  */
 async function planning(text: string, over: TrackerOverride = (tracker) => tracker) {
-  const root = tmpDir("ticket-plan-blockers-");
+  const root = temporaryDirectory("ticket-plan-blockers-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(PLANNED), fakeTicket(BLOCKER)]);
   const source = over(tracker);
@@ -46,7 +46,7 @@ async function planning(text: string, over: TrackerOverride = (tracker) => track
   const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: herdr.run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
-  const directory = ticketDir(settings, PLANNED);
+  const directory = ticketDirectory(settings, PLANNED);
   mkdirSync(join(directory, "plan"), { recursive: true });
   writeFileSync(join(directory, "plan", `${PLANNED}-0001-plan-fit.md`), text);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));

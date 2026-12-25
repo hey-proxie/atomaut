@@ -3,7 +3,7 @@ import { GH_TIMEOUT_MS } from "../gh.ts";
 import { githubRepositoryOf } from "../stack/stack-extension.ts";
 import { appsOfSettings, appRolesOf, createWrapper, identityOfRole, inputsOfSettings, mintScriptOf, MINTER, probeMint, probePermissions, wrapperRoles } from "../wrapper.ts";
 import type { AppStatusRowInputs, ClaimIdentity, DeclaredWrapper, ScriptLookup, UnreadableAccount } from "./identity-checks.types.ts";
-import type { PluginSettings, PluginDeps, PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { PluginSettings, PluginDependencies, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -39,7 +39,7 @@ const isGrantSufficient = (access: ClaimIdentity["access"], granted: string | un
  * @param settings the plugin's settings, which name the roles and the Apps they use
  * @param dependencies the functions the checks run through, including the host's place and the minter
  */
-export async function wrapperChecks(settings: PluginSettings, dependencies: PluginDeps): Promise<PluginCheck[]> {
+export async function wrapperChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck[]> {
   const reading = await dependencies.place();
   if (reading.kind === "skipped") return [];
   if (reading.kind === "unreadable") return [failed("gh wrapper", `cannot be checked: ${reading.reason}`, FROM_THE_TOOLS_CHECKOUT)];
@@ -56,7 +56,7 @@ export async function wrapperChecks(settings: PluginSettings, dependencies: Plug
  * @param dependencies the functions the checks run through
  * @param place the host's place, as the host file resolves it
  */
-function installedWrapperRows(settings: PluginSettings, dependencies: PluginDeps, place: HostPlace): PluginCheck[] {
+function installedWrapperRows(settings: PluginSettings, dependencies: PluginDependencies, place: HostPlace): PluginCheck[] {
   const wrapper = createWrapper(dependencies);
   const inputs = inputsOfSettings(settings, place);
   try {
@@ -74,7 +74,7 @@ function installedWrapperRows(settings: PluginSettings, dependencies: PluginDeps
  * @param declared.wrapper the wrapper the rows are read from
  * @param declared.inputs the inputs the wrapper is rendered from
  */
-function rowsOfWrapper(settings: PluginSettings, dependencies: PluginDeps, declared: DeclaredWrapper): PluginCheck[] {
+function rowsOfWrapper(settings: PluginSettings, dependencies: PluginDependencies, declared: DeclaredWrapper): PluginCheck[] {
   const { wrapper, inputs } = declared;
   const { target } = wrapper.file(inputs);
   const installed = textOf(target, dependencies);
@@ -93,7 +93,7 @@ function rowsOfWrapper(settings: PluginSettings, dependencies: PluginDeps, decla
  * @param dependencies the functions the checks run through, including the policy's claim identities
  * @param script the minter's script for a role, or undefined when the wrapper names none
  */
-function claimStatusChecks(settings: PluginSettings, dependencies: PluginDeps, script: ScriptLookup): PluginCheck[] {
+function claimStatusChecks(settings: PluginSettings, dependencies: PluginDependencies, script: ScriptLookup): PluginCheck[] {
   return dependencies.policy.claimIdentities.map((claim) => {
     const identity = identityOfRole(settings, claim.role);
     return identity.mode === "github-apps" ? appStatusRow({ deps: dependencies, script: script(claim.role), claim, app: identity }) : accountStatusRow(dependencies, claim);
@@ -133,7 +133,7 @@ function appStatusRow({ deps, script, claim: { role, access }, app }: AppStatusR
  * @param claim.access the access the claim needs, `read` or `write`
  * @param claim.env the environment the account's `gh` runs in, which names its config directory
  */
-function accountStatusRow(dependencies: PluginDeps, { role, access, env }: ClaimIdentity): PluginCheck {
+function accountStatusRow(dependencies: PluginDependencies, { role, access, env }: ClaimIdentity): PluginCheck {
   const name = `commit statuses ${role}`;
   const repository = firstRepositoryOf(dependencies);
   if (repository === null) return ok(name, `the ${role} role is a user account, and no clone of this host names a GitHub repository to read its access to`);
@@ -166,7 +166,7 @@ function permissionsHeld(stdout: string): Record<string, unknown> {
  * The first GitHub repository a clone of this host names, or null when none does.
  * @param dependencies the clones of this host, and the exec that reads their remotes
  */
-function firstRepositoryOf(dependencies: Pick<PluginDeps, "exec" | "clones">): string | null {
+function firstRepositoryOf(dependencies: Pick<PluginDependencies, "exec" | "clones">): string | null {
   for (const path of Object.values(dependencies.clones)) {
     const repository = githubRepositoryOfClone(path, dependencies);
     if (repository !== null) return repository;
@@ -179,7 +179,7 @@ function firstRepositoryOf(dependencies: Pick<PluginDeps, "exec" | "clones">): s
  * @param path the clone's directory
  * @param dependencies the exec that runs `git`
  */
-function githubRepositoryOfClone(path: string, dependencies: Pick<PluginDeps, "exec">): string | null {
+function githubRepositoryOfClone(path: string, dependencies: Pick<PluginDependencies, "exec">): string | null {
   const remote = dependencies.exec("git", ["-C", path, "remote", "get-url", "origin"]);
   return remote.status === 0 ? githubRepositoryOf(remote.stdout) : null;
 }
@@ -206,7 +206,7 @@ function rolesRow(declared: readonly string[], installed: string | null): Plugin
  * @param path the installed file's path
  * @param dependencies the readFile that reads it
  */
-function textOf(path: string, dependencies: Pick<PluginDeps, "readFile">): string | null {
+function textOf(path: string, dependencies: Pick<PluginDependencies, "readFile">): string | null {
   try {
     return dependencies.readFile(path);
   } catch {

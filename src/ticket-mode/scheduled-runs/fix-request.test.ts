@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { boardDependencySweep } from "../dependency-updates/board.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
@@ -28,7 +28,7 @@ const RED: RedWorkflow = { name: "tree `tests`", episodeRun: 11, since: 1, sched
 
 /** The board's own sweep over a state directory holding one red scheduled workflow, with `tickets.fixRedMain` as `fixRedMain` gives it. */
 function board({ fixRedMain }: FixRequestBoardSetup) {
-  const stateDirectory = tmpDir("scheduled-fix-");
+  const stateDirectory = temporaryDirectory("scheduled-fix-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   let queue: Queue = { ...emptyQueue(2), paused: false };
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
@@ -78,7 +78,7 @@ test("HEY-342: the request names the workflow and the failed run, and quotes the
 });
 
 test("HEY-342: a record that cannot be read asks for nothing", () => {
-  const path = join(tmpDir("scheduled-bad-"), "scheduled-runs.json");
+  const path = join(temporaryDirectory("scheduled-bad-"), "scheduled-runs.json");
   writeFileSync(path, "not json");
   assert.deepEqual(scheduledFixRequestsOf(path), []);
 });

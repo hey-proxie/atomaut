@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { writeAtomic } from "./write-atomic.ts";
 
 test("writeAtomic replaces a file whole, with the mode asked for, and leaves no temporary file", () => {
-  const directory = tmpDir("write-atomic-");
+  const directory = temporaryDirectory("write-atomic-");
   const path = join(directory, "host.json");
   writeFileSync(path, "old\n", { mode: 0o644 });
   writeAtomic(path, "new\n", 0o600);
@@ -18,7 +18,7 @@ test("writeAtomic replaces a file whole, with the mode asked for, and leaves no 
 });
 
 test("writeAtomic makes a missing directory 700 for a private file and 755 for another", () => {
-  const directory = tmpDir("write-atomic-");
+  const directory = temporaryDirectory("write-atomic-");
   writeAtomic(join(directory, "private", "linear.key"), "k\n", 0o600);
   writeAtomic(join(directory, "public", "agent-org.service"), "u\n", 0o644);
   assert.equal(statSync(join(directory, "private")).mode & 0o777, 0o700);
@@ -27,7 +27,7 @@ test("writeAtomic makes a missing directory 700 for a private file and 755 for a
 });
 
 test("writeAtomic writes through a link's name, never into the file the link points at", () => {
-  const directory = tmpDir("write-atomic-");
+  const directory = temporaryDirectory("write-atomic-");
   const target = join(directory, "elsewhere");
   writeFileSync(target, "theirs\n");
   symlinkSync(target, join(directory, "linear.key"));
@@ -37,7 +37,7 @@ test("writeAtomic writes through a link's name, never into the file the link poi
 });
 
 test("writeAtomic removes its temporary file when the rename fails, and throws", () => {
-  const directory = tmpDir("write-atomic-");
+  const directory = temporaryDirectory("write-atomic-");
   const path = join(directory, "taken");
   mkdirSync(join(path, "inside"), { recursive: true });
   assert.throws(() => writeAtomic(path, "x\n", 0o600));

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
@@ -12,14 +12,14 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { COMMANDS } from "../../commands.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
 import { planHostFix } from "../migration/migrate-host.ts";
 import { onboard, type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
 import { realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { QueryBody, ShimOutcome, ToolPointer } from "./ticket-only-shape-readers.types.ts";
-import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 
@@ -34,7 +34,7 @@ const BROWSERS_READY: ChromiumReport = {
   builds: [{ build: "chromium", binary: "/cache/chromium-1243/chrome", missing: [] }, { build: "chromium-headless-shell", binary: "/cache/shell/chrome-headless-shell", missing: [] }],
   unchecked: null,
 };
-const CODEX_HOME = tmpDirForFile("shape-readers-codex-");
+const CODEX_HOME = temporaryDirectoryForFile("shape-readers-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
 /** The `gh` answer of a run where the gh stack extension is listed: a successful run, with its one line. */
@@ -103,7 +103,7 @@ const OLD_CHECKOUT = "/old/checkout";
 
 /** An install run from a checkout: a launcher that names it, and a host file of `host` whose `tool` names it too. `migrate` moves the install to `<tool>/current`. */
 function checkoutInstall(host: object) {
-  const home = tmpDir("shape-readers-migrate-");
+  const home = temporaryDirectory("shape-readers-migrate-");
   const tool = join(home, ".atomaut", "tool");
   const hostPath = join(home, ".atomaut", "host.json");
   const binDirectory = join(home, ".local", "bin");
@@ -144,7 +144,7 @@ const NO_PROMPTS: Prompts = {
 
 /** Onboard on a fake home with an installed tool and the host file `host`, run unattended: the shim it writes is the thing seen. */
 async function onboardedWith(host: object): Promise<ShimOutcome> {
-  const home = tmpDir("shape-readers-onboard-");
+  const home = temporaryDirectory("shape-readers-onboard-");
   const repository = join(home, "src", "netbox");
   mkdirSync(repository, { recursive: true });
   const tool = join(home, ".atomaut", "tool");

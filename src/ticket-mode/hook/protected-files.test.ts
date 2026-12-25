@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main, protectedFiles, resolveWritePath, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE } from "../worker-files/worker-files.ts";
 
@@ -59,7 +59,7 @@ test("A11-84: a write tool's path is resolved as the disk resolves it, so a link
 });
 
 test("A11-84: the pool's protected-paths file is read beside the outcome file, and one that is missing or unreadable falls back to the default bin directory, out loud", () => {
-  const directory = tmpDir("hook-protected-paths-");
+  const directory = temporaryDirectory("hook-protected-paths-");
   const missing = protectedFiles(directory);
   assert.deepEqual(missing.paths, PROTECTED, "no copy: the default bin directory's programs are protected");
   assert.match(missing.note ?? "", /is missing, so the default bin directory's programs are protected/);
@@ -84,7 +84,7 @@ test("A11-84 CONTROL: a read that names the wrapper, or a host command as an arg
 });
 
 test("A11-84: the protected list is resolved as a write is, so a write through a symbolic link into the bin directory is refused", () => {
-  const directory = tmpDir("hook-symlink-");
+  const directory = temporaryDirectory("hook-symlink-");
   const real = join(directory, "real");
   const link = join(directory, "link");
   mkdirSync(real);

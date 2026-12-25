@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withDescent } from "../board-filing/ledger.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { deadBlockersPath } from "../dead-blockers/store.ts";
@@ -151,7 +151,7 @@ test("HEY-171: a ticket already on the board is not queued again, and is no sign
 });
 
 test("HEY-171: what the sweep saw survives a new sweep, as a restart does: a ticket seen blocked before is queued after", async () => {
-  const stateDirectory = tmpDir("unblocked-restart-");
+  const stateDirectory = temporaryDirectory("unblocked-restart-");
   const before = board({}, stateDirectory);
   await sync(before);
   assert.ok(unblockedPath(stateDirectory).endsWith("unblocked.json"));
@@ -234,7 +234,7 @@ test("HEY-263: a failure of the dead-blocker half leaves the unblocked half queu
  * @param over.label the instance's ticket label, or null for none
  * @param stateDirectory the board's state directory, a new one unless a test restarts the board in one
  */
-function board(over: BoardOver = {}, stateDirectory = tmpDir("unblocked-")) {
+function board(over: BoardOver = {}, stateDirectory = temporaryDirectory("unblocked-")) {
   const world = { tickets: [ticketOf("A-9")], blockers: new Map<string, Blocker[]>([["A-9", [blocker("A-1", "started")]]]), reads: 0, now: T0 };
   let queue: Queue = emptyQueue(3);
   const queueWritten = over.add ?? (async (keys: readonly string[]) => {

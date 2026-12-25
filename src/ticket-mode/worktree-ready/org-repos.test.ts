@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Git } from "./index.types.ts";
 import { addCloneToHostFile, cloneKeyOf, cloneRoot, ensureCloned, namedIn, ownersOf, readOrganisation, readOrganisationAsync, unclonedOf, isRateLimited } from "./org-repos.ts";
@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 
 /** A machine with clones of acme/web (held as `main-app`) and acme/tools, and an organisation that also holds acme/corpus, acme/.github and an archived repository the listing leaves out. */
 function machine() {
-  const root = tmpDir("org-repos-");
+  const root = temporaryDirectory("org-repos-");
   const clones: Record<string, string> = { "main-app": checkout(join(root, "repos", "web"), "acme/web"), tools: checkout(join(root, "repos", "tools"), "acme/tools") };
   const host = createFakeCodeHost("worker");
   host.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus", "acme/.github"]);

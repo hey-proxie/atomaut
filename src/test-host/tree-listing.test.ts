@@ -4,18 +4,18 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { answerListingsFrom, recordedListing } from "../region-paths/recorded-listings.ts";
 import { rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { directoryReservations, slashlessDirectoryEntries, standInTrackedListing, trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { directoryReservations, slashlessDirectoryEntries, standInTrackedListing, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import setup, { answerFrom, type Listings, recordIn } from "./tree-listing.ts";
 
 /** What the run recorded of the project checkout, asked before any test here replaces the record. */
 const fromTheRun = recordedListing(HOME_CHECKOUT, ["ls-files"]);
-const dirsOfTheRun = trackedTopLevelDirs();
+const dirsOfTheRun = trackedTopLevelDirectories();
 
 const BLOB = `100644 blob ${"0".repeat(40)}`;
 const TRACKED = 'README.md\ndocs/a.md\n"docs/\\303\\251.md"\ndocsite/b.md\nsrc/deep/c.ts\n';
@@ -68,7 +68,7 @@ test("a run with no record has none to hand out", () => {
 });
 
 test("a run started inside a counted run records nothing, so it adds no program to the file that started it", async () => {
-  const runRoot = tmpDir("nested-run-");
+  const runRoot = temporaryDirectory("nested-run-");
   const before = { [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV], [SPAWN_LIMIT_ENV]: process.env[SPAWN_LIMIT_ENV] };
   Object.assign(process.env, { [RUN_ROOT_ENV]: runRoot, [SPAWN_LIMIT_ENV]: "/the/outer/run" });
   await setup();
@@ -89,12 +89,12 @@ test("the three readers ask the record before git: the root files, the directori
   const plain = { ...LISTED["/project"]!, "ls-files": { out: "README.md\ndocs/a.md\ndocs/b.md\ndocsite/c.md\nsrc/deep/d.ts\n" } };
   answerListingsFrom(answerFrom({ "/named": plain, [HOME_CHECKOUT]: plain, [process.cwd()]: plain }));
   assert.deepEqual(rootFilesOnMain({ repoRoot: "/named" }), { files: new Set(["README.md"]), source: "HEAD" });
-  assert.deepEqual(trackedTopLevelDirs({ checkout: "/named" }), ["docs", "docsite", "src"]);
+  assert.deepEqual(trackedTopLevelDirectories({ checkout: "/named" }), ["docs", "docsite", "src"]);
   assert.deepEqual(directoryReservations(body), [{ entry: "docs/", files: 1 + 1 }], "docs/ and not docsite/");
   assert.deepEqual(slashlessDirectoryEntries(body), ["src/deep"]);
 });
 
 test("a test's own stand-in wins over the record", () => {
   standInTrackedListing(() => "own/a.ts\n");
-  assert.deepEqual(trackedTopLevelDirs({ checkout: "/named" }), ["own"]);
+  assert.deepEqual(trackedTopLevelDirectories({ checkout: "/named" }), ["own"]);
 });

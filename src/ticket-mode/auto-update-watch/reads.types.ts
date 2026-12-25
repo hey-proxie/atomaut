@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of the auto-update reader: the seams the watch works through, a service manager call, and a machine. */
-import type { RunResult, ServiceDeps as ServiceDependencies } from "../../install/service.ts";
+import type { RunResult, ServiceDependencies } from "../../install/service.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
 
 /** How the auto-update stands: it runs (under its old name too, or an update is at work on an unfinished rename), a person turned it off, a rename was cut short and left nothing that runs, it is not registered, it is registered and stopped though nobody disabled it, or its state could not be read. */

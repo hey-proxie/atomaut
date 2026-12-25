@@ -2,7 +2,7 @@ import type { PullState } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { createPool, QueueStore } from "../pool/pool.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import type { FaultyHerdr } from "./fault-herdr.ts";
 
@@ -32,7 +32,7 @@ export type Clock = { now: number };
 export type WorkersInput = { keys: readonly string[]; settings: TicketSettings; herdr: FaultyHerdr; clock: Clock; hold: QueueHold };
 
 /** What each instance of the board is made with: the queue file, the pool's dependencies, the herdr it shares and its throwaway directory. */
-export type InstanceSetup = { queueFile: QueueStore; deps: PoolDeps; herdr: FaultyHerdr; dir: string };
+export type InstanceSetup = { queueFile: QueueStore; deps: PoolDependencies; herdr: FaultyHerdr; dir: string };
 
 /** One pass of the fixture: it advances the clock by `ms` (none by default) and runs the board's pass within it. */
 export type FixturePass = (ms?: number) => Promise<void>;

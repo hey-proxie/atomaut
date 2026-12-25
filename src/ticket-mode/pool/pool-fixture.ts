@@ -2,11 +2,11 @@
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { QueueStore } from "./pool.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
@@ -54,7 +54,7 @@ export function memoryDrain(): MemoryDrain {
  */
 export function poolFixture({ keys = ["NBF-1"], max = 3, hook = { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, now = () => 100, tickets = {}, pluginRecord, drain, startUpdate, source: tracker = source, planFirst = [], descriptions = {},
   restartReads = { bootId: () => "boot-1", herdrStart: () => "1" }, clones = { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, privateTmpBase, calls = createCallLedger(now) }: FixtureOptions = {}) {
-  const root = tmpDir("ticket-pin-");
+  const root = temporaryDirectory("ticket-pin-");
   const settings = parseTicketSettings({ clones, stateDir: join(root, "state"), tickets });
   const store = storeOf(queuedWith({ keys, max, descriptions, planFirst }));
   const { status, herdr, claudeStarts } = herdrFakes();

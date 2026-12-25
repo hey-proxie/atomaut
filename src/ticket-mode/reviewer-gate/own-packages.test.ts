@@ -14,7 +14,7 @@ import { chmodSync, copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync,
 import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hasOwnPackages, isOwnPackagesNeeded } from "./own-packages.ts";
 import type { TreeInstallAsync, InstallNote } from "./review-install.types.ts";
 import { reviewerEnvironment } from "./reviewer-environment.ts";
@@ -39,7 +39,7 @@ async function installedWorld(version: string): Promise<World> {
 
 /** An empty clone and review tree beside each other. */
 function emptyWorld() {
-  const directory = tmpDir("own-packages-");
+  const directory = temporaryDirectory("own-packages-");
   const at = { dir: directory, clone: join(directory, "clone"), tree: join(directory, "reviews", SESSION) };
   for (const made of [at.clone, at.tree]) mkdirSync(made, { recursive: true });
   return at;

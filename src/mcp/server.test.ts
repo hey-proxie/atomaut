@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { COMMANDS } from "../commands.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
@@ -25,7 +25,7 @@ const SERVER = new URL("./server.ts", import.meta.url);
 
 /** A host file naming a board on `port`, with its key made in the state directory as the instance makes it. */
 function hostOn(): HostAndKey {
-  const stateDirectory = tmpDir("mcp-server-");
+  const stateDirectory = temporaryDirectory("mcp-server-");
   return { host: hostFileOn(1, stateDirectory), key: boardKey(boardKeyPath(stateDirectory)) };
 }
 
@@ -55,7 +55,7 @@ function runMcp(environment: Record<string, string | undefined>, lines: readonly
 const serverEnvironment = (host: string, ticket?: string): Record<string, string | undefined> => ({ ATOMAUT_HOST: host, ATOMAUT_TICKET: ticket });
 
 test("A11-480: atomaut mcp's pair_code reads the page's address from the board and mints the code on the page's own port, both with the key", async () => {
-  const stateDirectory = tmpDir("mcp-pair-");
+  const stateDirectory = temporaryDirectory("mcp-pair-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const board = await serveFakeBoard({ "GET /api/page-address": { page: "https://agents.tail1234.ts.net:9443/", reach: "tailnet" } }, key);
   const page = await serveFakeBoard({ "POST /api/pair-code": { code: "483920", minutes: 10 } }, key);
@@ -76,7 +76,7 @@ test("atomaut mcp refuses to start in a ticket run, saying why, and answers noth
 });
 
 test("atomaut mcp refuses to start without a board key, with the key reader's own sentence", async () => {
-  const stateDirectory = tmpDir("mcp-nokey-");
+  const stateDirectory = temporaryDirectory("mcp-nokey-");
   const host = join(stateDirectory, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: stateDirectory, tickets: { port: 1 } }));
   const { status, stderr } = await runMcp(serverEnvironment(host), []);
@@ -122,7 +122,7 @@ test("A11-504: config and doctor are offered among the read tools and restart_bo
 });
 
 test("A11-504: atomaut mcp's config reads a setting from the board with the key, and its answer names restart_board", async () => {
-  const stateDirectory = tmpDir("mcp-config-");
+  const stateDirectory = temporaryDirectory("mcp-config-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const row = { key: "tickets.providers.tracker.ticketLabel", file: "host.json", value: "Ticket mode", source: "host.json", state: "enabled", masked: false, applies: "board", inForce: null, why: null };
   const board = await serveFakeBoard({ "GET /api/settings/keys?path=tickets.providers.tracker.ticketLabel": { path: row.key, near: [], rows: [row] } }, key);
@@ -188,7 +188,7 @@ test("HEY-160: the four held-filing tools are offered last, are listed, and all 
 });
 
 test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"docs/human-waits.md\"}, through atomaut mcp returns the file from the board's route over the code host", async () => {
-  const stateDirectory = tmpDir("mcp-repo-file-");
+  const stateDirectory = temporaryDirectory("mcp-repo-file-");
   const text = "# Human waits\n\nA11-462's follow-ups.\n";
   const codeHost = createFakeCodeHost();
   codeHost.repoPaths.answers.set(repositoryPathKey("a11ign/agent-org", "docs/human-waits.md"), { repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: null, kind: "file", sha: "f".repeat(40), size: Buffer.byteLength(text), text });

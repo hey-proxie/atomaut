@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { CREATED_FILE, MAX_CREATED, createdKeyOf, createdKeysOf, createdTicketOf, parseWriterOutcome, readCreatedKeys } from "./writer.ts";
 import * as limits from "./writer-limits.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
@@ -58,7 +58,7 @@ test("A11-135: the record reads one key per line, and a line that is not a key m
 });
 
 test("A11-135: the record is read from the run's folder: none when there is none, and null when it cannot be read", () => {
-  const directory = tmpDir("writer-record");
+  const directory = temporaryDirectory("writer-record");
   assert.deepEqual(readCreatedKeys(directory), [], "no record yet: nothing was created");
   writeFileSync(join(directory, CREATED_FILE), '{"identifier":"A11-150"}\n');
   assert.deepEqual(readCreatedKeys(directory), ["A11-150"]);

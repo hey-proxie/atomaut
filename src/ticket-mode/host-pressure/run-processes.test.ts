@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hostDiskBytes } from "./host-disk.ts";
 import { liveProcSeams, parseIo, parseStat, readRunProcesses, startTimeOf } from "./run-processes.ts";
 import type { StatFields } from "./run-processes.types.ts";
@@ -35,7 +35,7 @@ const ioText = (read: number, written: number): string => `rchar: 99\nwchar: 99\
 
 /** A fixture: the slice with a pane scope holding pids 10 and 11 and a child cgroup holding 12, a budget scope holding 40, and a /proc with all but pid 11 (which ended after it was listed). */
 function fixture() {
-  const root = tmpDir("run-processes-");
+  const root = temporaryDirectory("run-processes-");
   const slice = join(root, "slice");
   const procRoot = join(root, "proc");
   const put = (path: string, text: string): void => { mkdirSync(join(path, ".."), { recursive: true }); writeFileSync(path, text); };

@@ -14,8 +14,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parseHostConfig } from "../host/host-config.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { main as statePath } from "../ticks/state-path-command.ts";
 import { labJobFinishedOrders } from "./lab-job-orders.ts";
 import type { LabJobRecord } from "./lab-job-orders.types.ts";
@@ -45,7 +45,7 @@ async function assertOldPathUnread(stateDir: string | undefined): Promise<void> 
 type Reading = { dir: string; read: LabJobRecord[] };
 const readings = new Map<string | undefined, Promise<Reading>>();
 const homes = new Map<string | undefined, string>();
-const homeOf = (stateDir: string | undefined): string => homes.get(stateDir) ?? homes.set(stateDir, tmpDir("lab-job-home-")).get(stateDir)!;
+const homeOf = (stateDir: string | undefined): string => homes.get(stateDir) ?? homes.set(stateDir, temporaryDirectory("lab-job-home-")).get(stateDir)!;
 
 /** What one real start of the gate's reader reads on a host declaring `stateDir`, started once for each host. */
 function readUnder(stateDir: string | undefined): Promise<Reading> {
@@ -66,7 +66,7 @@ async function firstReading(stateDir: string | undefined): Promise<Reading> {
 
 /** A copy of the host file this run uses, declaring `stateDir` when given and none when not. */
 function hostFile(stateDir?: string): string {
-  const path = hostFileWithoutStateDir();
+  const path = hostFileWithoutStateDirectory();
   if (stateDir === undefined) return path;
   writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, "utf8")), stateDir }));
   return path;
@@ -88,7 +88,7 @@ function inChild(expression: string, host: string, home: string): unknown {
   return JSON.parse(run.stdout);
 }
 
-const DECLARED = tmpDir("lab-job-state-");
+const DECLARED = temporaryDirectory("lab-job-state-");
 
 test("HEY-267: the gate reads the record where state:path says it is", async () => {
   await assertAskedRecordWakes(DECLARED);

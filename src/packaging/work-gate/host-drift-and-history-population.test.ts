@@ -16,7 +16,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 import { CAUSES, START_CAUSES, JUDGMENT_CAUSES } from "../../failures/cause-declaration.ts";
 import { hostDriftOrders } from "../../work-gate.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { decide } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -195,7 +195,7 @@ test("#2174: work-gate.ts loads in a tree with NO node_modules, host-units edge 
   const closure = importClosure(entry);
   assert.ok(closure.size > 10 && closure.has(toolFile("src/holds/waiting-condition.ts")),
     `the control: the closure must really be the gate's, got ${closure.size} file(s)`);
-  const root = realpathSync(tmpDir("a11y-work-gate-no-modules-"));
+  const root = realpathSync(temporaryDirectory("a11y-work-gate-no-modules-"));
   cpSync(join(HOME_CHECKOUT, ".agent-org"), join(root, ".agent-org"), { recursive: true });
   cpSync(toolFile("host"), join(root, "packages/agent-org/host"), { recursive: true });
   const copy = copyToolAndProject(entry, closure, root);

@@ -10,7 +10,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketDecisionsDefect } from "./plan-ticket-decisions.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const DECIDED = "## Problem\n\nIt is red.\n\n## Decisions (the chairman, 2026-10-25)\n\n* **Round cap:** keep the current wording.\n";
 const plan = (decisions: string | null) => `# Plan\n\n## Approach\n\nChange the cap.\n\n${decisions === null ? "" : `## Ticket decisions\n\n${decisions}\n\n`}## Paths\n\n- \`atomaut:src/a.ts\`\n`;
@@ -64,7 +64,7 @@ async function planning(description: string) {
   const made = poolFixture({ keys: ["A11-250"], max: 1, source, planFirst: ["A11-250"], descriptions: { "A11-250": description },
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "A11-250");
+  const directory = ticketDirectory(made.settings, "A11-250");
   const end = async (text: string) => {
     writeFileSync(join(directory, "plan", "A11-250-0001-plan-answer.md"), text);
     writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));

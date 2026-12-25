@@ -3,7 +3,7 @@
  * @module
  */
 import { attempt } from "../../lib/attempt.ts";
-import { type ServiceDeps as ServiceDependencies, type ServiceName, type Unit, unitFor } from "../service.ts";
+import { type ServiceDependencies, type ServiceName, type Unit, unitFor } from "../service.ts";
 import { launchdTarget } from "../service/unit-files.ts";
 import type { Figures, Printed, Reading } from "./reading.types.ts";
 

@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
@@ -46,7 +46,7 @@ const waiting = (over: Partial<WorkingNote> = {}): WorkingNote => ({ reason: "ne
  * @param port the port the board is set to serve on, 4747 when none is given
  */
 function board(queue: Queue, port = 4747) {
-  const directory = tmpDir("session-answers-");
+  const directory = temporaryDirectory("session-answers-");
   const clock = { at: 9_000 };
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { port } });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,

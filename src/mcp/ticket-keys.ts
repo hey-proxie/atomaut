@@ -7,7 +7,7 @@ import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { pullsOf } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { keysArgument, optionalFlag, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { failureText } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { runOrNone } from "./board-reads.ts";
@@ -29,14 +29,14 @@ const REASON_CHARS = 80;
 const EACH_TICKET: TrimmableList = { path: [], drop: "back", keyOf: (item) => (item as KeyRead).key, get: () => "ticket with each key under keys" };
 
 /** Whether `arguments_` are for `keys` rather than one `key`: `keys` given, or neither given, which {@link manyTickets} refuses. PURE. */
-export const isForMany = (arguments_: Args): boolean => arguments_.keys !== undefined || arguments_.key === undefined;
+export const isForMany = (arguments_: Arguments): boolean => arguments_.keys !== undefined || arguments_.key === undefined;
 
 /**
  * `ticket(keys, detail?)`. THROWS the refusal of arguments that name no list of tickets, before anything is read.
  * @param board the board the tickets are read from
  * @param arguments_ the call's arguments
  */
-export async function manyTickets(board: BoardClient, arguments_: Args): Promise<ToolAnswer> {
+export async function manyTickets(board: BoardClient, arguments_: Arguments): Promise<ToolAnswer> {
   const keys = checkedKeys(arguments_);
   const reads = await Promise.all(keys.map((key) => readKey(board, key)));
   if (isDetailWanted(arguments_)) return { text: detailText(reads, [EACH_TICKET], "ticket with fewer keys") };
@@ -44,7 +44,7 @@ export async function manyTickets(board: BoardClient, arguments_: Args): Promise
 }
 
 /** The keys of `arguments_`. THROWS the refusal of `key` with `keys`, of neither, of too many and of `text`. */
-function checkedKeys(arguments_: Args): string[] {
+function checkedKeys(arguments_: Arguments): string[] {
   if ((arguments_.key === undefined) === (arguments_.keys === undefined)) throw new Error(`give key, for one ticket, or keys, for up to ${KEYS_MAX}, and not both`);
   const keys = keysArgument(arguments_);
   if (keys.length > KEYS_MAX) throw new Error(`keys takes at most ${KEYS_MAX} keys, not ${keys.length}`);

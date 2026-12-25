@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { freshFetchWith } from "../../../src/checkout/fresh-fetch.ts";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { dependenciesFor } from "../../../src/plugins/loader.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { createCallLedger } from "../../../src/ticket-mode/outside-calls/call-outcomes.ts";
 import { ATTEMPT_MS, RETRY_WAITS_MS, createOutsideClient } from "../../../src/ticket-mode/outside-calls/outside-client.ts";
 import { logged, operationOf } from "../call-line.ts";
@@ -117,7 +117,7 @@ async function assertTriedAgain(status: number): Promise<void> {
 
 test("A11-345: an error that is not fetch failed is not sent again", async () => {
   const { fetch, calls } = dropping(1, new RangeError("bad"), FOUND);
-  const directory = tmpDir("linear-calls-");
+  const directory = temporaryDirectory("linear-calls-");
   await assert.rejects(boardSource(fetch, { stateDir: directory }).read("NBF-1"), /bad/);
   assert.equal(calls.length, 1);
   assert.equal(existsSync(join(directory, "linear-calls.json")), false, "an error of this process, before Linear was asked, is not an attempt doctor's rate counts");
@@ -143,7 +143,7 @@ test("A11-359: a mutation is tried again too: a comment whose connection dropped
 });
 
 test("A11-359: every attempt is counted, a failed one is logged with the rate, and the count is written for doctor", async () => {
-  const directory = tmpDir("linear-calls-");
+  const directory = temporaryDirectory("linear-calls-");
   const lines: string[] = [];
   const { fetch } = dropping(2, staleSocket(), FOUND);
   let clock = 0;
@@ -187,7 +187,7 @@ test("A11-345, fifth reopen: a call answered with a 503 and then a 200 is no fai
 });
 
 test("A11-359: a plan's download is tried again as a query is, so a plan read in fill does not fail on one dead connection", async () => {
-  const directory = tmpDir("linear-download-");
+  const directory = temporaryDirectory("linear-download-");
   const link = "https://uploads.linear.app/a/plan.md";
   let gets = 0;
   const fetch = (async (url: string, init: RequestInit = {}) => {

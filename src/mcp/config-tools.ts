@@ -2,7 +2,7 @@
 import type { Applies } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { ConfigDependencies } from "./config-tools.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -50,7 +50,7 @@ function configSchema() {
  * @param dependencies the board that the change is sent to
  * @param toolArguments the tool's arguments, with the key path and the value to set
  */
-async function setKey(dependencies: ConfigDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function setKey(dependencies: ConfigDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const key = textArgument(toolArguments, "path");
   const ticket = keyArgument(toolArguments, "ticket");
   const reason = optionalText(toolArguments, "reason");
@@ -103,7 +103,7 @@ function inForceLine(applies: Applies | null, inForce: string | null): string | 
  * @param dependencies the board that the settings are read from
  * @param toolArguments the tool's arguments, with the optional path and detail
  */
-async function readKeys(dependencies: ConfigDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function readKeys(dependencies: ConfigDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const path = optionalText(toolArguments, "path");
   const read = (await dependencies.board.read(`/api/settings/keys${path === undefined || path.trim() === "" ? "" : `?path=${encodeURIComponent(path.trim())}`}`)) as KeysRead;
   if (isDetailWanted(toolArguments)) return { text: detailText(read, [{ path: ["rows"], drop: "back", get: () => "config with a narrower path" }]) };

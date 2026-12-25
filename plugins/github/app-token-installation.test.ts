@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { main } from "./app-token.ts";
 import type { Fetch } from "./app-token.types.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
@@ -38,7 +38,7 @@ function reply(status: number, body: unknown) {
 
 /** The environment doctor runs the minter in, with a key written to a folder of the test's own. */
 function appEnvironment() {
-  const keyPath = join(tmpDir("app-token-installed-"), "scheduler.pem");
+  const keyPath = join(temporaryDirectory("app-token-installed-"), "scheduler.pem");
   writeFileSync(keyPath, privateKey);
   return { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath };
 }

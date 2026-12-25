@@ -6,7 +6,7 @@ import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixtu
 import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
 
 /**
@@ -100,7 +100,7 @@ test("a checkout with uncommitted changes is reported, naming the seat, the head
 
 test("the reviewer's own verdict files are not reported: the one it posted and the copy the door kept, by what they say and not by their names", async () => {
   await loadReviewerGate();
-  const tree = tmpDir("reviewer-teardown-");
+  const tree = temporaryDirectory("reviewer-teardown-");
   mkdirSync(join(tree, "review"));
   const verdict = "**Review of #7 at `h1`, by reviewer: convinced.**\n\nbody\n";
   writeFileSync(join(tree, "refused-verdict.md"), verdict);

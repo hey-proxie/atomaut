@@ -19,7 +19,7 @@ import { assertReadOnlyGh, assertReadOnlySystemctl } from "../replies/reply-cli.
 import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.types.ts";
 import { rows } from "../../plugins/rows.ts";
 import { checkMessage } from "../ledger/record.ts";
-import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepository } from "../ledger/state.ts";
 
 /**
  * The exit codes: 0 done (or already so), 2 refused (usage, config, a ref or a thing that cannot be used; nothing was written), 1 an unexpected failure. As `chairman:record`'s.

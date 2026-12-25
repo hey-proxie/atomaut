@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PublishedAt } from "../../release-age/release-age.types.ts";
 import { refreshClone, stampPath } from "./refresh.ts";
 import type { CloneUnderTest, InCloneUse, RefreshDependencies, World } from "./refresh.types.ts";
@@ -39,7 +39,7 @@ async function inClone(world: World, use: InCloneUse): Promise<void> {
  * @returns the clone's folder, the seams, and the calls they recorded
  */
 function cloneIn(world: World): CloneUnderTest {
-  const clone = tmpDir("clone-install-");
+  const clone = temporaryDirectory("clone-install-");
   const calls: string[] = [];
   mkdirSync(join(clone, "node_modules", ".pnpm"), { recursive: true });
   writeFileSync(join(clone, "node_modules", ".pnpm", "lock.yaml"), INSTALLED);

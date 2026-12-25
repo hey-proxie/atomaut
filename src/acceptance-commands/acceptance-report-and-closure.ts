@@ -351,11 +351,11 @@ export function thisPullRequestInput(body: string, cwd: string, given: Partial<B
 }
 
 /**
- * What the CLI entry hands the reports: the body from `PR_BODY` and the author from `PR_AUTHOR` (`prAuthorFromEnv`), the rest from `environment` and the
+ * What the CLI entry hands the reports: the body from `PR_BODY` and the author from `PR_AUTHOR` (`pullRequestAuthorFromEnvironment`), the rest from `environment` and the
  * checkout at `cwd`. `main` is this and a print, so a test reads the whole wiring without spawning it.
  */
 export function ciInputOf(environment: NodeJS.ProcessEnv, cwd: string = process.cwd()): BodyReportInput {
-  return thisPullRequestInput(environment.PR_BODY ?? "", cwd, { author: prAuthorFromEnv(environment), run: runForReal, rowLabels: rowLabelsFromEnv(environment) });
+  return thisPullRequestInput(environment.PR_BODY ?? "", cwd, { author: pullRequestAuthorFromEnvironment(environment), run: runForReal, rowLabels: rowLabelsFromEnvironment(environment) });
 }
 
 /**
@@ -370,7 +370,7 @@ function runForReal(command: string): number {
  * The pull request's author, from `PR_AUTHOR` alone: one opaque string from the environment, never argv and never read from the body, a label or a branch name, which the author controls. Unset or empty is `undefined`, so "no author given" and "an author" are never one value.
  * @param environment the process environment
  */
-export function prAuthorFromEnv(environment: NodeJS.ProcessEnv): string | undefined {
+export function pullRequestAuthorFromEnvironment(environment: NodeJS.ProcessEnv): string | undefined {
   return environment.PR_AUTHOR || undefined;
 }
 
@@ -399,7 +399,7 @@ export function closesReferences(declaration: ClosesListDeclaration): ClosesRefe
  * A row the map does not name throws, so a half-filled map is unknown for that row and not "no defect label".
  * @param environment the process environment, which may carry `ACCEPTANCE_ROW_LABELS`
  */
-export function rowLabelsFromEnv(environment: NodeJS.ProcessEnv): RowLabelReader | undefined {
+export function rowLabelsFromEnvironment(environment: NodeJS.ProcessEnv): RowLabelReader | undefined {
   if (!environment.ACCEPTANCE_ROW_LABELS) return undefined;
   const supplied = JSON.parse(environment.ACCEPTANCE_ROW_LABELS);
   return (row) => {

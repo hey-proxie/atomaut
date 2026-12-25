@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join as joinPath } from "node:path";
 import { fileURLToPath as pathOf } from "node:url";
 import { launchCheckoutOf, launchGate, POLICY_LAUNCH_REASON_ENV, PRIMARY_MARK_KEY, primaryLaunchDecision, primaryLaunchRefusal } from "../../board/board-snapshot-scope.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { fakeGitFs, REPO_WITH_WORKTREES } from "./board-snapshot-fixture.ts";
 
 test("#1352: the refusal fires in a checkout whose .git is a directory, and names the mark only when it is set", () => {
@@ -135,11 +135,11 @@ function writeRefusingGhStub(bin: string) {
 
 function gitInCheckout(cwd: string, args: string[]) {
   return execFileSync("git", ["-c", "user.email=t@example.invalid", "-c", "user.name=t", ...args],
-    { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+    { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 
 function policyEnv(bin: string): NodeJS.ProcessEnv {
-  const env = { ...sandboxGitEnv(), PATH: `${bin}:${process.env.PATH ?? ""}` } as NodeJS.ProcessEnv;
+  const env = { ...sandboxGitEnvironment(), PATH: `${bin}:${process.env.PATH ?? ""}` } as NodeJS.ProcessEnv;
   delete env.GH_TOKEN;
   delete env.GITHUB_TOKEN;
   return env;

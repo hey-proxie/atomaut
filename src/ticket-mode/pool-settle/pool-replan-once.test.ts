@@ -5,7 +5,7 @@ import { createSettledPool } from "./pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { batchDirectory, herdrName } from "../pool/pool.ts";
@@ -21,7 +21,7 @@ import { logOf } from "../queue/run-log.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import type { EntryChange, PlanningOptions } from "./pool-replan-once.types.ts";
 import assert from "node:assert/strict";
@@ -46,7 +46,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
  * the queue again, so the fresh planning run of a ticket starts in its own folder, and returns its brief.
  */
 async function planning({ batch = false, attempt = () => {}, description = DESCRIPTION }: PlanningOptions = {}) {
-  const root = tmpDir("ticket-replan-once-");
+  const root = temporaryDirectory("ticket-replan-once-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
@@ -73,11 +73,11 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const runDirectory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
+  const runDirectory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, KEY);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>, own?: string) => {
     const inBatch = batch && own === undefined;
-    const directory = own === undefined ? runDirectory : ticketDir(settings, own);
+    const directory = own === undefined ? runDirectory : ticketDirectory(settings, own);
     mkdirSync(join(directory, "plan"), { recursive: true });
     for (const [key, text] of Object.entries(plans)) writePlan(join(directory, "plan", ...(inBatch ? [key] : []), `${key}-0001-plan-fit.md`), text);
     const file = join(directory, "outcome.json");
@@ -95,7 +95,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     await tick();
     store.set(pauseQueue(store.get()));
     assert.equal(entry(key).phase, "running", `${key}'s fresh planning run started`);
-    return readFileSync(join(ticketDir(settings, key), "brief.md"), "utf8");
+    return readFileSync(join(ticketDirectory(settings, key), "brief.md"), "utf8");
   };
   const prompts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
   const closed = (workspace: string) => herdr.calls.some((arguments_) => arguments_.includes("close") && arguments_.includes(workspace));

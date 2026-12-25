@@ -3,7 +3,7 @@
 /** HEY-247: a project checkout more than an hour behind origin, whose command failed, or that could not be fetched for an hour, is told on the board, and the alert clears when the checkout has moved. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
 import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
@@ -43,7 +43,7 @@ function behindByOne(): BehindCheckout {
 
 /** A detached checkout that lacks commits made at `times` (s), oldest first, and its state, which a test may change. */
 function checkoutLacking(...times: number[]): LackingCheckout {
-  const checkout = tmpDir("project-checkout-reading-");
+  const checkout = temporaryDirectory("project-checkout-reading-");
   const state: MemoryCheckout = { lacks: times, branch: null, fetched: true };
   checkouts[checkout] = state;
   return { checkout, state };

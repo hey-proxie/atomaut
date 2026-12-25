@@ -12,7 +12,7 @@ import { NOT_COMPLETED_NOTE } from "./pool-settle.ts";
 import { logOf } from "../queue/run-log.ts";
 import { WRITE_RETRY_NOTE, writeWait } from "../outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { CapturedAct } from "./pool-settled-drop.types.ts";
@@ -36,7 +36,7 @@ async function doneRun(source: TicketSource) {
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(DONE));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(DONE));
   made.status.set(herdrName(KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); await settled(); };
   const said = await logged(() => tick());

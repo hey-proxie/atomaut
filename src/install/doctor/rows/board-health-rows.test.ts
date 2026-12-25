@@ -2,14 +2,14 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { NOW, assertRow, byName, dependencies, HOST } from "../fake-machine-fixture.ts";
 import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import { report } from "../report.ts";
 import { flakesPath, type Flake, recordFlakes } from "../../../ticket-mode/pull-reading/flakes.ts";
-import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { defaultDoctorDependencies } from "../machine-dependencies.ts";
@@ -31,14 +31,14 @@ test("A11-300: an unreadable flake log FAILS the `flaky tests` row, saying why a
   const unreadable: DoctorDependencies["flakes"] = (stateDirectory) => ({ limit: 3, days: 7, tests: [], unreadable: `${flakesPath(stateDirectory)} is not JSON (Unexpected token)` });
   const checks = await checksOf({ flakes: unreadable });
   assertRow(checks, "flaky tests", { ok: false, detail: /flakes\.json is not JSON/, fix: /mend or move .*flakes\.json: the board records no flake while it cannot be read/ });
-  const stateDirectory = tmpDirForFile("doctor-flakes-bad-");
+  const stateDirectory = temporaryDirectoryForFile("doctor-flakes-bad-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   writeFileSync(flakesPath(stateDirectory), "{ not a list");
   assert.match(defaultDoctorDependencies().flakes(stateDirectory).unreadable ?? "", /is not JSON/, "the real reading says it too");
 });
 
 test("A11-300: the flakes doctor reads are the ones the pool wrote to flakes.json in the board's state, three in seven days", () => {
-  const stateDirectory = tmpDirForFile("doctor-flakes-");
+  const stateDirectory = temporaryDirectoryForFile("doctor-flakes-");
   const at = Date.now();
   const flake = (days: number): Flake => ({ test: "a.test.ts > one", check: "suite (2)", run: `https://github.com/a11ign/agent-org/actions/runs/${days}/job/1`, head: "fc707690".padEnd(40, "0"), pull: "https://github.com/a11ign/agent-org/pull/1946", at: at - days * 86_400_000 });
   recordFlakes(flakesPath(stateDirectory), [flake(1), flake(2)], at);

@@ -6,7 +6,7 @@
 // @ts-check
 
 /**
- * The git variables that redirect a command to another repository or index. The list documents them: sandboxGitEnv strips every GIT_ prefix, so the list need not be complete.
+ * The git variables that redirect a command to another repository or index. The list documents them: sandboxGitEnvironment strips every GIT_ prefix, so the list need not be complete.
  */
 export const KNOWN_GIT_REDIRECT_VARS: readonly string[] = [
   "GIT_DIR",
@@ -24,7 +24,7 @@ export const KNOWN_GIT_REDIRECT_VARS: readonly string[] = [
  * The fleet's `src/git-safe-env.mjs` is a disclosed duplicate of this function, pinned equal to it by the fleet's own test.
  * @param extra variables set on top of the scrubbed environment; a `GIT_*` key given here is kept.
  */
-export function sandboxGitEnv(extra: Record<string, string> = {}): Record<string, string | undefined> {
+export function sandboxGitEnvironment(extra: Record<string, string> = {}): Record<string, string | undefined> {
   const scrubbed: Record<string, string | undefined> = {};
   for (const [key, value] of Object.entries(process.env)) {
     if (!key.startsWith("GIT_")) scrubbed[key] = value;

@@ -15,7 +15,7 @@ import { parsePlaceholders, readPlaceholders } from "../placeholders.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 const TRACKER = "a11ign/a11ign";
@@ -398,7 +398,7 @@ async function run({ home, root }: CliPlace, argv: string[], { messaging = true,
 }
 
 function place(): CliPlace {
-  const base = tmpDir("watch-cli-");
+  const base = temporaryDirectory("watch-cli-");
   const [root, home] = [join(base, "root"), join(base, "home")];
   mkdirSync(join(root, ".agent-org"), { recursive: true });
   createLedger({ path: defaultLedgerPath(home), now: clock }).append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });

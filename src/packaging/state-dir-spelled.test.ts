@@ -16,10 +16,10 @@ import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } fro
 import { userInfo } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { recoveryStateDir } from "../crash-recover.ts";
+import { recoveryStateDirectory } from "../crash-recover.ts";
 import { homeHostConfig, stateEntryPath } from "../host/host-config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
 import { HOME_CHECKOUT, PROJECT_DECLARATION_PATH } from "../project/project-config.ts";
 import { REMOVAL_LOG_ENV, removalLogPath } from "../worktree/worktree-removal.ts";
@@ -82,12 +82,12 @@ const READER = `
   const removal = await import(${moduleAt("worktree/worktree-removal.ts")});
   const receiver = await import(${moduleAt("trace/otel-receiver.ts")});
   const publish = await import(${moduleAt("trace/publish.ts")});
-  process.stdout.write(JSON.stringify({ labJobRecordDir: lab.labJobRecordDir(), defaultRemovalLog: removal.defaultRemovalLog(),
+  process.stdout.write(JSON.stringify({ labJobRecordDir: lab.labJobRecordDirectory(), defaultRemovalLog: removal.defaultRemovalLog(),
     defaultStore: receiver.defaultStore(), defaultOut: publish.defaultOut() }));`;
 
 /** A host file that is nothing like a11ign's, with `extra` fields such as a `stateDir`. Its checkout is a real one, because `project.json` is read from it on import. */
 function hostFile(extra: Record<string, unknown> = {}): string {
-  const path = join(tmpDir("state-dir-spelled-"), "host.json");
+  const path = join(temporaryDirectory("state-dir-spelled-"), "host.json");
   writeFileSync(path, JSON.stringify({
     schema: 1, home: "/srv/acme", binDir: "/srv/acme/bin", primary: "widgets", projects: [{ id: "widgets", checkout: HOME_CHECKOUT }],
     gh: { workers: "/srv/acme/workers", leads: "/srv/acme/leads", leadsHeader: ["acme leads"], leadsWorkspaces: [{ id: "w1", role: "lead" }] },
@@ -116,10 +116,10 @@ test("HEY-127: with a `stateDir` each routed default is under it", () => {
 
 /** A repository that declares a project and has no `host.json`, the layout of a tool that sits inside its project. */
 function projectWithoutHostFile(): string {
-  const project = tmpDir("state-dir-spelled-project-");
+  const project = temporaryDirectory("state-dir-spelled-project-");
   mkdirSync(join(project, ".agent-org"));
   copyFileSync(join(HOME_CHECKOUT, PROJECT_DECLARATION_PATH), join(project, PROJECT_DECLARATION_PATH));
-  execFileSync("git", ["init", "--quiet"], { cwd: project, env: sandboxGitEnv() });
+  execFileSync("git", ["init", "--quiet"], { cwd: project, env: sandboxGitEnvironment() });
   return project;
 }
 
@@ -139,12 +139,12 @@ test("HEY-127: the removal log's variable still wins over its default", () => {
 });
 
 test("HEY-127: the crash recovery's state directory follows the `stateDir` of the host it already read", async () => {
-  assert.equal(await recoveryStateDir({ stateDir: FIXTURE_STATE_DIR }, FIXTURE_HOME), FIXTURE_STATE_DIR);
-  assert.equal(await recoveryStateDir({}, FIXTURE_HOME), DEFAULT_STATE);
+  assert.equal(await recoveryStateDirectory({ stateDir: FIXTURE_STATE_DIR }, FIXTURE_HOME), FIXTURE_STATE_DIR);
+  assert.equal(await recoveryStateDirectory({}, FIXTURE_HOME), DEFAULT_STATE);
 });
 
 test("HEY-127: importing the crash recovery or the wake parsers reads no declaration", () => {
-  const unreadable = join(tmpDir("state-dir-spelled-cut-"), "host.json");
+  const unreadable = join(temporaryDirectory("state-dir-spelled-cut-"), "host.json");
   writeFileSync(unreadable, "");
   const script = `await import(${moduleAt("crash-recover.ts")}); await import(${moduleAt("readings/wakes-per-row.ts")}); process.stdout.write("imported");`;
   assert.equal(child(script, { ATOMAUT_HOST: unreadable, HOME: FIXTURE_HOME }), "imported");

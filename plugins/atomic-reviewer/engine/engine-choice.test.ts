@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 import { spentWindows } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
 import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS } from "./engine-choice.ts";
@@ -38,7 +38,7 @@ test("Claude one second before the reset, Codex one second after, also from an o
 });
 
 test("a hold from a limit message returns at its end, also after the state file is read again", () => {
-  const file = { stateDir: tmpDir("engines-"), log: () => {} };
+  const file = { stateDir: temporaryDirectory("engines-"), log: () => {} };
   holdEngine(file, "codex", { until: RESET });
   holdEngine(file, "codex", { until: NOW });
   const { holds } = readEngines(file);
@@ -69,21 +69,21 @@ test("Claude reviews on a model that did not write the change", () => {
 
 test("a state file that cannot be read is said and holds nothing", () => {
   const said: string[] = [];
-  const file = { stateDir: tmpDir("engines-"), log: (line: string) => said.push(line) };
+  const file = { stateDir: temporaryDirectory("engines-"), log: (line: string) => said.push(line) };
   writeFileSync(enginesPath(file.stateDir), "{");
   assert.deepEqual(readEngines(file), { holds: {}, seats: {}, counted: {} });
   assert.match(said.join("\n"), /could not be read, so no engine is held/);
 });
 
 test("a seat's engine is its head's only", () => {
-  const file = { stateDir: tmpDir("engines-"), log: () => {} };
+  const file = { stateDir: temporaryDirectory("engines-"), log: () => {} };
   keepSeat(file, "reviewer-7", { head: "h1", engine: "claude", model: "opus" });
   assert.deepEqual(seatEngineAt(file, "reviewer-7", "h1"), { head: "h1", engine: "claude", model: "opus" });
   assert.equal(seatEngineAt(file, "reviewer-7", "h2"), null);
 });
 
 test("a seat's limit message holds once, until the seat is started again", () => {
-  const file = { stateDir: tmpDir("engines-"), log: () => {} };
+  const file = { stateDir: temporaryDirectory("engines-"), log: () => {} };
   const seat = { label: "reviewer-7", head: "h1" };
   holdEngine(file, "codex", { until: NOW, seat });
   holdEngine(file, "codex", { until: RESET, seat });

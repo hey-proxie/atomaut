@@ -15,7 +15,7 @@ import { createReply, prepareReply } from "./reply.ts";
 import type { CheckedCommand, ArgvAssertion, CheckedOutcome, CommandLine, CommandMessage, CommandRunner, FleetStatePaths, HostFiles, HostFilesInput, HostPathInput, LineWriter, OutputStreams, ProviderFactory, RefusedOutcome, ReplyLimits, StartConfigured, StartRefused } from "./reply-cli.types.ts";
 import type { PrepareOptions, SendOutcome } from "./reply.types.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
-import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "../ledger/state.ts";
+import { isAccountDeclared, defaultLedgerPath, trackerRepository } from "../ledger/state.ts";
 
 /**
  * Text that looks like a flag is refused wherever it arrived, because a `--` separator or stdin hands words over unparsed, so the check sits on the text and not in the parser.

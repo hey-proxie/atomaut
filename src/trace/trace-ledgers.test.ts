@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { DEFERRAL_LOG_FILE, deferralLogText } from "../queue/deferral-log.ts";
 import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, readStore } from "./store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { LEDGER, ORCHESTRATOR, ROW_REPO, WORKER, at } from "./trace-fixture.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";
@@ -15,7 +15,7 @@ import type { GhCallOptions, OutcomesOfReport } from "./trace-ledgers.types.ts";
  * @param prefix the start of the temporary directory's name
  */
 const workerTree = (prefix: string): string => {
-  const directory = tmpDir(prefix);
+  const directory = temporaryDirectory(prefix);
   mkdirSync(join(directory, "projects", "p"), { recursive: true });
   writeFileSync(join(directory, "projects", "p", "worker-9001.jsonl"), WORKER);
   return directory;
@@ -83,12 +83,12 @@ test("DEFERRAL (#3510): a span is keyed by its cause key's pull request (subject
   assert.deepEqual(eventsForRow([event], { rows: [9001], prs: [9100] }), [event], "the pull request that closes the row carries it");
   assert.deepEqual(eventsForRow([event], { rows: [9001], prs: [] }), [], "a row alone does not reach a pull request's wait, as for every pull request event");
   assert.equal(eventsOfDeferrals([{ ...SPAN, key: "worker-9001/blocker-cleared/x" }], ROW_REPO)[0].row, 9001, "a key that names nothing falls back to the session's name, as a wake does");
-  const store = openStore(join(tmpDir("trace-deferral-id-"), "events.ndjson"));
+  const store = openStore(join(temporaryDirectory("trace-deferral-id-"), "events.ndjson"));
   assert.equal(appendToStore(store, [event, ...eventsOfDeferrals([SPAN], ROW_REPO)]).added, 1, "the id is the key and the start: a line appended twice by a killed tick is one event");
 });
 
 test("DEFERRAL (#3510): the log is ingested INCREMENTALLY through the ingest state: a second run reads nothing, an appended span reads only the new bytes, and a bad line fails the file and moves nothing", () => {
-  const directory = tmpDir("trace-deferral-");
+  const directory = temporaryDirectory("trace-deferral-");
   const logFile = join(directory, DEFERRAL_LOG_FILE);
   const store = openStore(join(directory, "events.ndjson"));
   const state = { version: 2, firstRunAt: 0, firstRunSince: 0, storeBytes: 0, files: {} };
@@ -113,7 +113,7 @@ test("DEFERRAL (#3510): the log is ingested INCREMENTALLY through the ingest sta
 });
 
 test("DEFERRAL (#3510): through ingestTranscripts the same state holds the transcripts and the log, and the report prints the span the two events join and keeps naming what is unrecorded", () => {
-  const directory = tmpDir("trace-deferral-run-");
+  const directory = temporaryDirectory("trace-deferral-run-");
   mkdirSync(join(directory, "projects", "p"), { recursive: true });
   writeFileSync(join(directory, "projects", "p", "orchestrator.jsonl"), ORCHESTRATOR);
   const logFile = join(directory, DEFERRAL_LOG_FILE);

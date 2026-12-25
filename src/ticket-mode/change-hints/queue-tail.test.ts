@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MAX_READ_BYTES, readTail } from "./queue-tail.ts";
 
 function scratch() {
-  const folder = tmpDir("queue-tail-");
+  const folder = temporaryDirectory("queue-tail-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "state", "cursor") };
   const append = (text: string): void => appendFileSync(paths.queuePath, text);
   const take = async (): Promise<readonly string[]> => {

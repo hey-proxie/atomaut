@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { fleetJobStatusVia, readWait, readWaits } from "./wait-read.ts";
@@ -222,7 +222,7 @@ test("A11-245: an item that was unreadable is read again, and a failed one is ke
 
 test("A11-245: the fleet program is run with no shell, answers what it printed, and is cut when it outlives its timeout", async () => {
   const fleetThat = (body: string, timeoutMs?: number) => {
-    const directory = tmpDir("wait-read-");
+    const directory = temporaryDirectory("wait-read-");
     const path = join(directory, "fleet");
     writeFileSync(path, `#!/bin/sh\n${body}\n`);
     chmodSync(path, 0o755);
@@ -239,7 +239,7 @@ test("A11-245: the fleet program is run with no shell, answers what it printed, 
 });
 
 test("HEY-187: the client is the host's command: its own arguments come first, and a pnpm banner before the JSON is read past", async () => {
-  const directory = tmpDir("wait-read-command-");
+  const directory = temporaryDirectory("wait-read-command-");
   const script = join(directory, "client.sh");
   writeFileSync(script, '#!/bin/sh\necho "> control@0.0.0 fleet"\necho\necho "{\\"state\\":\\"done\\",\\"results\\":\\"/srv/r\\",\\"args\\":\\"$*\\"}"\n');
   chmodSync(script, 0o755);

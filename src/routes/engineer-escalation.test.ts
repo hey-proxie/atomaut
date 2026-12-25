@@ -17,8 +17,8 @@ import {
 } from "./engineer-escalation.ts";
 import type { ArmOptions, RigOptions } from "./engineer-escalation.types.ts";
 import type { Routed } from "./engineer-route.ts";
-// eslint-disable-next-line unicorn/name-replacements -- tmpDir is exported by lib/tmp-fixture.ts and used by hundreds of tests, so its name is changed in one repository-wide step, not in this folder
-import { tmpDir } from "../lib/tmp-fixture.ts";
+// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectory is exported by lib/tmp-fixture.ts and used by hundreds of tests, so its name is changed in one repository-wide step, not in this folder
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { MAX_COMPACTIONS } from "../trace/haiku-tier-report.ts";
 import { claimOrdersIn, claimOrdersPath, instanceCounts } from "../wake/merge-queue-wait.ts";
@@ -159,7 +159,7 @@ test("a transcript with a line that is not JSON counts nothing: half a file is a
 });
 
 test("instanceCounts reads the newest transcript that names the session and no other", () => {
-  const root = tmpDir("escalation-transcripts-");
+  const root = temporaryDirectory("escalation-transcripts-");
   const project = join(root, "-home-agent-repos-wt-9");
   mkdirSync(project, { recursive: true });
   writeFileSync(join(project, "mine.jsonl"), [head("worker-9"), turn("a"), turn("b"), compaction()].join("\n"));
@@ -201,7 +201,7 @@ const BRANCH = `agent/a-haiku-start-${ROW}`;
  * @param options.live the sessions that are live
  */
 function rig(options: RigOptions = {}) {
-  const directory = tmpDir("escalation-tick-");
+  const directory = temporaryDirectory("escalation-tick-");
   const ledgerPath = join(directory, "state", "wake-ledger");
   mkdirSync(join(directory, "state"), { recursive: true });
   writeFileSync(claimOrdersPath(ledgerPath), `${(options.records ?? [arm(SESSION, ROW, { model: HAIKU }), red(ROW, "aaa"), red(ROW, "bbb")]).join("\n")}\n`);
@@ -373,7 +373,7 @@ test("escalationsNow is pure: the same record and reads give the same answer, an
 });
 
 test("an escalated row's later start is the ordinary profile although its label still says tier:haiku; an unescalated one is still Haiku", () => {
-  const directory = tmpDir("escalation-route-");
+  const directory = temporaryDirectory("escalation-route-");
   const switchPath = join(directory, "haiku-tier.json");
   writeFileSync(switchPath, '{ "enabled": true }');
   const body = "## Region\n\n```\nsrc/a.ts\nsrc/a.test.ts\n```\n\n## Acceptance\n\n```bash\npnpm test\n```\n\n## Done-when\n\n1. The Acceptance passes.\n";
@@ -400,7 +400,7 @@ test("a restarted worker's brief is spawnedPrompt plus the note, and an ordinary
 });
 
 test("through deliver: a Haiku start's arm line carries the model, and haikuStarts reads the live worker from it", () => {
-  const directory = tmpDir("escalation-arm-");
+  const directory = temporaryDirectory("escalation-arm-");
   const path = join(directory, "claim-orders");
   const pane = startedPanes();
   const run = (commandArguments: string[]) => {

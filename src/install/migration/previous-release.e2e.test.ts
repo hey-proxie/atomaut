@@ -10,16 +10,16 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pinGitCli } from "../../lib/pin-git.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
 import { knownTreeOf, knowsName, type KnownTree } from "../../ticket-mode/settings/unknown-settings.ts";
-import type { ServiceDeps } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
 import { main } from "../update-units.ts";
 import { FORMAT_VERSION, HOST_MIGRATIONS } from "./host-format.ts";
 import { AGENTS_HOST } from "./host-shapes.test.support.ts";
@@ -27,7 +27,7 @@ import { releaseRuleFailures } from "./release-rule.ts";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 
-const git = (...args: string[]): string[] => execFileSync("git", args, { cwd: REPO, encoding: "utf8", env: sandboxGitEnv(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
+const git = (...args: string[]): string[] => execFileSync("git", args, { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
 
 /** The highest release tag whose commit's first parent is in `HEAD`'s history: a release commit is one off `main`, so `git describe` does not find it. */
 function previousRelease(): string {
@@ -62,12 +62,12 @@ const release = previousRelease();
 
 /** The previous release's readers, extracted into a folder of the test's own: what they read from a host file's text. */
 function previousReader(): (text: string) => Answer {
-  const folder = tmpDir("previous-release-");
+  const folder = temporaryDirectory("previous-release-");
   pinGitCli.extract(folder, { repo: REPO, ref: release, paths: ["src", "plugins", "package.json"] });
   symlinkSync(join(REPO, "node_modules"), join(folder, "node_modules"));
   writeFileSync(join(folder, "probe.mjs"), PROBE);
   return (text) => {
-    const file = join(tmpDir("previous-host-"), "host.json");
+    const file = join(temporaryDirectory("previous-host-"), "host.json");
     writeFileSync(file, text);
     return JSON.parse(execFileSync(process.execPath, [join(folder, "probe.mjs"), file], { cwd: folder, encoding: "utf8", timeout: 120_000 })) as Answer;
   };
@@ -104,7 +104,7 @@ test(`a plugin setting this version adds does not stop the runs on ${release}`, 
 });
 
 /** Services for the throwaway `home` that answer every program as done, so an update in it starts and stops nothing of this machine's. */
-function standInServices(home: string): ServiceDeps {
+function standInServices(home: string): ServiceDependencies {
   return {
     platform: "linux", env: { PATH: "/usr/bin" }, home, uid: 501, node: process.execPath, toolRoot: join(home, "tool", "current"), commands: {}, user: "alice",
     exists: () => false, read: () => null, write: () => undefined, run: () => ({ status: 0, stdout: "", stderr: "" }), pause: () => undefined,
@@ -112,7 +112,7 @@ function standInServices(home: string): ServiceDeps {
 }
 
 test(`an old host file goes to format ${FORMAT_VERSION} through an update, and ${release} reads it after a roll-back`, async () => {
-  const home = tmpDir("migration-home-");
+  const home = temporaryDirectory("migration-home-");
   const hostPath = join(home, "host.json");
   const old = `${JSON.stringify({ ...withoutKeys(AGENTS_HOST, "github"), home, binDir: join(home, "bin"), stateDir: join(home, "state") }, null, 2)}\n`;
   writeFileSync(hostPath, old);

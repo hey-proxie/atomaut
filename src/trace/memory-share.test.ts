@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { GB, hostSample } from "../ticket-mode/host-pressure/samples.test.support.ts";
 import { connectJobserver } from "../ticket-mode/jobserver/client.ts";
 import { closedAfter, madeUpDesk, socketPath, until } from "../ticket-mode/jobserver/desk.test.support.ts";
@@ -32,7 +32,7 @@ async function world({ served = true, env: environment = {}, localBytes = 20 * G
     closedAfter(() => server.close());
   }
   const dependencies: TraceShareDependencies = {
-    env: environment, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(tmpDir("trace-memory-"), "trace-memory.json"),
+    env: environment, pid: 3, now: () => NOW, totalBytes: 32 * GB, file: join(temporaryDirectory("trace-memory-"), "trace-memory.json"),
     seams: { connect: () => connectJobserver(path), local: async () => ({ jobs: 4, memoryBytes: localBytes, state: "calm", reason: "local" }), err: () => {}, pause: async () => {} },
   };
   return { ...made, deps: dependencies };

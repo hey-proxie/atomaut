@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MAX_DELIVERIES } from "../../wake/fyi-delivery-and-limits.ts";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { isLiveSession } from "../../pulls/arm-pr.ts";
 import { spawnInvocation, spawnableRole, isPilotOrder, MAX_SPAWNS_PER_TICK, engineerRoles, rosterFrom } from "../../wake/pull-request-spawn-orders.ts";
 import { CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
@@ -161,7 +161,7 @@ const SPARES = ["worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
 const REAL_ROSTER = engineerRoles();
 
 /** #1604: this subtest reads the live roster in the project's `.agent-org/roles/sessions.json` (docs/project-tree-dependency.md, row 1604). It skips where the project's roster is not a11ign's, and runs wherever the tracked `packages/` tree is present. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "this reads the project's live engineer roster, which the fixture project does not hold as a11ign's own: it asserts a11ign's roster, which only the a11ign checkout carries";
 
 test("#2279 / #2505: the roster is sessions.json's engineer addresses -- NONE since the standing three retired -- and the spares are one FAMILY", { skip: SKIP_FIXTURE }, () => {

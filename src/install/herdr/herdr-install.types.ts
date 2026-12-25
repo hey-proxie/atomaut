@@ -1,4 +1,4 @@
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 
 /** The seams of the herdr install on one machine: its home, environment, platform and CPU, and the download, file writes and version read it stands on. */
 export type HerdrInstallDependencies = Readonly<{

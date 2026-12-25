@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import { retroEvidence } from "./evidence.ts";
-import { LESSON_TTL_MS, LESSONS_MAX, lessonsDir, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
+import { LESSON_TTL_MS, LESSONS_MAX, lessonsDirectory, lessonsPath, mergeLessons, readLessons, writeLessons } from "./lessons-store.ts";
 import { PERSONS_STEPS, proposalsOf, retroPrompt } from "./retro-prompt.ts";
 import { askClaude, RETRO_ENV, retroStatePath, retroSweep, claudeArguments } from "./retro-job.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
@@ -48,7 +48,7 @@ async function assertRetroStopsOn(run: OutcomeRecord, broken: string): Promise<v
  * @param given.on whether the retro is switched on
  */
 function boardWith({ records = [], runLog = {}, reply = { lessons: [] }, on = true }: BoardOptions): Board {
-  const directory = tmpDir("retro-");
+  const directory = temporaryDirectory("retro-");
   for (const record of records) appendOutcome(outcomesPath(directory), record);
   const prompts: string[] = [];
   const said: string[] = [];
@@ -111,7 +111,7 @@ test("A11-432: with tickets.lessons off the retro asks nothing and writes nothin
   const harness = boardWith({ records: [run], runLog: { [run.ticket]: [feedback(run, "a finding")] }, on: false });
   await retroSweep(harness.deps)();
   assert.equal(harness.prompts.length, 0);
-  assert.equal(existsSync(lessonsDir(harness.dir)), false);
+  assert.equal(existsSync(lessonsDirectory(harness.dir)), false);
   assert.equal(existsSync(retroStatePath(harness.dir)), false);
 });
 
@@ -141,7 +141,7 @@ test("A11-432: an answer that cannot be read keeps the lessons as they were, and
   assert.deepEqual(readLessons(harness.dir, "agent-org").map((each) => each.text), ["kept"]);
 
   const broken = boardWith({});
-  mkdirSync(lessonsDir(broken.dir), { recursive: true });
+  mkdirSync(lessonsDirectory(broken.dir), { recursive: true });
   writeFileSync(lessonsPath(broken.dir, "agent-org"), "{ half");
   await retroSweep(broken.deps)();
   assert.equal(readFileSync(lessonsPath(broken.dir, "agent-org"), "utf8"), "{ half", "not overwritten with no lessons");
@@ -208,7 +208,7 @@ test("A11-432: a question the answerer settled is read as a Needs-you cause, sin
 test("A11-432: a stray file in the lessons folder whose name is not a repository's stops no repository's retro", async () => {
   const harness = boardWith({});
   writeLessons(harness.dir, "agent-org", [lesson({ id: "old", text: "an old lesson", confirmedDaysAgo: 31 })]);
-  writeFileSync(`${lessonsDir(harness.dir)}/%zz.json`, "{}");
+  writeFileSync(`${lessonsDirectory(harness.dir)}/%zz.json`, "{}");
   await retroSweep(harness.deps)();
   assert.deepEqual(readLessons(harness.dir, "agent-org"), []);
   assert.deepEqual(harness.said, []);

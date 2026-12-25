@@ -3,7 +3,7 @@
 /**
  * A leaf on purpose: importing it from `row-reachability.ts` would pull that file's package specifier (`@a11ign/screenreader-fleet/cli-flags`) into `row-claim.ts`'s pre-install import graph, which `pre-install-import-graph.test.ts` checks.
  * `row-claim/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
- * Every git call here runs with `sandboxGitEnv`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
+ * Every git call here runs with `sandboxGitEnvironment`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
 import type {
   CountUnder, DeclaredRegionOptions, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
@@ -12,7 +12,7 @@ import type {
 import { execFileSync } from "node:child_process";
 
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
@@ -90,7 +90,7 @@ function isTrackedDirectoryEntry(entry: string): boolean {
 function trackedFilesUnder(prefix: string): number {
   try {
     const out = recordedListing(process.cwd(), ["ls-files", "--", prefix]) ?? execFileSync("git", ["ls-files", "--", prefix],
-      { encoding: "utf8", env: sandboxGitEnv() });
+      { encoding: "utf8", env: sandboxGitEnvironment() });
     return out.split("\n").filter(Boolean).length;
   } catch {
     return 0;
@@ -392,16 +392,16 @@ export function regionPathsFromBody(body: string, rootDirectories?: readonly str
  * real names get declared instead of nothing. A path starts with one of `rootDirs`, the tree's folders.
  * @param rootDirectories the top-level folders a declared path starts with; the project's by default
  */
-export function pathInProse(rootDirectories: readonly string[] = trackedTopLevelDirs()) {
+export function pathInProse(rootDirectories: readonly string[] = trackedTopLevelDirectories()) {
   const alts = rootDirectories.map((d) => RegExp.escape(d)).join("|") || "(?!)";
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 
-const gitTrackedListing = (checkout: string): string => recordedListing(checkout, ["ls-files"]) ?? execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
+const gitTrackedListing = (checkout: string): string => recordedListing(checkout, ["ls-files"]) ?? execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnvironment() });
 const listingSeam: TrackedListingSeam = { read: gitTrackedListing };
 
 /**
- * A test's stand-in for the one `git ls-files` behind {@link trackedTopLevelDirs}, so a unit test starts no program. What was read before is forgotten.
+ * A test's stand-in for the one `git ls-files` behind {@link trackedTopLevelDirectories}, so a unit test starts no program. What was read before is forgotten.
  * @param list what `git ls-files` would print in `checkout`; it throws where git would fail
  */
 export function standInTrackedListing(list: TrackedListingReader): void {
@@ -430,7 +430,7 @@ export function standInTrackedListing(list: TrackedListingReader): void {
  * @param where.checkout **`git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3366).** With no `cwd` this listed the directories of whichever repository the tick was standing in -- the TOOL's (`src`, `host`, `docs`) -- so a Region path such as `packages/...` was silently not recognised as a path (found by the census of #3363, `git-reads-name-their-checkout.test.ts`).
  * @returns
  */
-export function trackedTopLevelDirs({ checkout = defaultTree() }: TopLevelWhere = {}): string[] {
+export function trackedTopLevelDirectories({ checkout = defaultTree() }: TopLevelWhere = {}): string[] {
   const known = topLevelCache.get(checkout);
   if (known) return known;
   const out = listingSeam.read(checkout);

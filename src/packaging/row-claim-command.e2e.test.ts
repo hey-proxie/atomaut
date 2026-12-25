@@ -12,7 +12,7 @@ import { spawn, spawnSync, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { copyToolAndProject, importClosure, toolFile } from "./copied-tool-fixture.ts";
@@ -50,7 +50,7 @@ function copyClosureAsRepo(): { entry: string; env: Record<string, string> } {
   const copy = copyToolAndProject(ENTRY, importClosure(ENTRY, rules), CHECKOUT);
   mkdirSync(join(CHECKOUT, dirname(SESSIONS_JSON)), { recursive: true });
   copyFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), join(CHECKOUT, SESSIONS_JSON));
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: CHECKOUT, env: sandboxGitEnv(), stdio: "pipe" });
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: CHECKOUT, env: sandboxGitEnvironment(), stdio: "pipe" });
   git("init", "--quiet");
   git("config", "maintenance.auto", "false");
   git("config", "gc.auto", "0");
@@ -70,7 +70,7 @@ function copyClosureAsRepo(): { entry: string; env: Record<string, string> } {
 function claim(home: string, row: number) {
   return spawnSync(process.execPath, [COPY.entry, "claim", String(row), "--session=worker-9"], {
     encoding: "utf8",
-    env: { ...sandboxGitEnv(), ...COPY.env, HOME: home, PATH: `${DIR}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#4387 drives the CLI" },
+    env: { ...sandboxGitEnvironment(), ...COPY.env, HOME: home, PATH: `${DIR}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#4387 drives the CLI" },
   });
 }
 
@@ -140,7 +140,7 @@ function assertRemovalSurvivesWriter(dir: string): void {
 }
 
 test("#2606: the fixture repo is created with auto-maintenance OFF, so no detached git child outlives its commit", () => {
-  const config = (key: string) => execFileSync("git", ["config", "--get", key], { cwd: CHECKOUT, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  const config = (key: string) => execFileSync("git", ["config", "--get", key], { cwd: CHECKOUT, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
   assert.ok(COPY.entry.startsWith(DIR), "the copy is the one this test built");
   assert.equal(config("maintenance.auto"), "false");
   assert.equal(config("gc.auto"), "0");

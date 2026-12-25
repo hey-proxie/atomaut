@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { realExecAsync } from "../../src/plugins/real-seams.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import type { Scenario, ScenarioRun, StubPrograms } from "./start-holds-no-loop.types.ts";
@@ -28,7 +28,7 @@ const SCENARIO = `
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 const { createFakeCodeHost } = await import(${moduleOf("src/plugins/fakes/code-host.ts")});
-const { fakePluginDeps } = await import(${moduleOf("src/plugins/fakes/deps.ts")});
+const { fakePluginDependencies } = await import(${moduleOf("src/plugins/fakes/deps.ts")});
 const { realExecAsync } = await import(${moduleOf("src/plugins/real-seams.ts")});
 const { reviewingHelpers } = await import(${moduleOf("src/plugins/reviewing-helpers.ts")});
 const { createBlockingLedger } = await import(${moduleOf("src/ticket-mode/instance-health/blocking-ledger.ts")});
@@ -46,7 +46,7 @@ const seeded = createFakeCodeHost("worker-bot");
 seeded.seedPull(config.owner + "/" + config.cloneName, 7, { head, state: "open", trust: "inside", settled: true, reviews: [], view: { baseRefName: "main" } });
 const state = await seeded.readReviewState(pr);
 const refused = () => { throw new Error("a synchronous exec was reached"); };
-const deps = fakePluginDeps({ exec: refused, execAsync: realExecAsync, env: { CODEX_HOME: join(config.root, "codex") }, clones: { [config.cloneName]: config.clone }, log: () => undefined });
+const deps = fakePluginDependencies({ exec: refused, execAsync: realExecAsync, env: { CODEX_HOME: join(config.root, "codex") }, clones: { [config.cloneName]: config.clone }, log: () => undefined });
 const codeHost = { ...createCodeHost(deps), peekReviewState: () => state };
 const heads = new Map();
 const helpers = reviewingHelpers({ session: "tickets", run: refused, codeHost: () => codeHost, clones: { [config.cloneName]: config.clone }, instance: "work", heads });
@@ -90,7 +90,7 @@ process.stdout.write(JSON.stringify({ answers, worst: ledger.worst(100), heads: 
  * @param mode the scenario to run: start, calls or control
  */
 async function runScenario(mode: "start" | "calls" | "control"): Promise<ScenarioRun> {
-  const root = tmpDir(`start-holds-no-loop-${mode}-`);
+  const root = temporaryDirectory(`start-holds-no-loop-${mode}-`);
   const { bin, log, mint } = stubPrograms(root);
   const script = join(root, "scenario.mjs");
   writeFileSync(script, SCENARIO);

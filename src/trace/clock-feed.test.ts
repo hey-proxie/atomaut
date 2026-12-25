@@ -20,7 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, test } from "node:test";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { clockFeedOf, openMsOf } from "./clock-feed.ts";
 import type { ClaimFlags, FixtureItem, NumberedFixture, StatedReading } from "./clock-feed.types.ts";
 import { readGithubEvents } from "./github-events.ts";

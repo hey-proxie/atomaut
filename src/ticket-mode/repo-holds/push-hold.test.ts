@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../board-view/view-types-and-filters.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName } from "../pool/pool.ts";
@@ -19,7 +19,7 @@ import { queueView } from "../queue-view/queue-view.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadQueue, saveQueue } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
-import { ticketFolder, ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketFolder, ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
@@ -124,7 +124,7 @@ function cardOf(run: Run, key: string): RunCard {
  */
 function boardHolding() {
   const made = poolFixture({ keys: ["NBF-1"], clones: { [CLONE]: `/repos/${CLONE}` } });
-  const directory = tmpDir("repo-hold-route-");
+  const directory = temporaryDirectory("repo-hold-route-");
   const queuePath = join(directory, "queue.json");
   saveQueue(queuePath, HELD);
   return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath, choicePath: join(directory, "choice.json"), pool: made.pool, now: () => 100 });
@@ -176,7 +176,7 @@ test("HEY-109: a later passing push check releases the hold, and the queued run 
 test("HEY-109: a hold is kept on the queue file, so a restart still holds the repository", async () => {
   const run = await pool({ keys: ["NBF-1", "NBF-2"], repos: { "NBF-1": CLONE, "NBF-2": CLONE }, push: () => REMOTE });
   await handsBack(run, "NBF-1");
-  const path = join(tmpDir("repo-hold-file-"), "queue.json");
+  const path = join(temporaryDirectory("repo-hold-file-"), "queue.json");
   saveQueue(path, run.store.get());
   assert.deepEqual(loadQueue(path, 3).repoHolds, run.store.get().repoHolds);
 });

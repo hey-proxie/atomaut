@@ -8,7 +8,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ASK_USER, DANGEROUS_RM } from "../pane-screen/safety-prompt-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import type { AfterTest } from "./index.types.ts";
 import type { HeldStart, Over } from "./looks.types.ts";
@@ -59,7 +59,7 @@ async function listening(keys: readonly string[] = [KEY], over: Over = () => ({}
   await within(1_000, "the subscription", () => socket.live().length === 1);
   const listings = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("list")).length;
   const prompts = (): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("prompt")).length;
-  const outcome = (written: object): void => writeFileSync(join(ticketDir(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
+  const outcome = (written: object): void => writeFileSync(join(ticketDirectory(fixture.settings, KEY), OUTCOME_FILE), JSON.stringify(written));
   const looked = async (line: object): Promise<void> => {
     const before = listings();
     socket.emit(line);

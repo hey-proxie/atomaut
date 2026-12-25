@@ -1,4 +1,4 @@
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 /** A plugin copy that a refresh rewrote in place under a live run: the run's key and the folder's path. */
 export type RewrittenCopy = { key: string; path: string };

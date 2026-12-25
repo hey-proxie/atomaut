@@ -10,10 +10,10 @@ import { test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { repairAll } from "../../../src/install/doctor/doctor-repair.ts";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { parseProjectDeclaration } from "../../../src/project/project-config.ts";
 import { editProjectDeclaration } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { preflightChecks } from "./preflight-checks.ts";
@@ -229,7 +229,7 @@ function repaired(rows: Awaited<ReturnType<typeof preflightChecks>>): Promise<st
 
 /** A project folder with its declaration of `tracker` and `code`, the repairs that edit it, and the reading of it, fresh each time. */
 function project(tracker: ReturnType<typeof entry>[], code = [{ key: "", repo: "acme/app" }]) {
-  const directory = tmpDir("preflight-");
+  const directory = temporaryDirectory("preflight-");
   const hostPath = join(directory, "host.json");
   const projectPath = join(directory, "project.json");
   writeFileSync(hostPath, "{}");

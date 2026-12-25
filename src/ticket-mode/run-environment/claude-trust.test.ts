@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { chmodSync, existsSync, lstatSync, readdirSync, symlinkSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { defectSentence, isDefectSentence, pretrustDefect } from "./trust-defect.ts";
 import { trustSentence } from "../pane-screen/safety-prompt.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
@@ -21,7 +21,7 @@ const TRUSTED = { hasTrustDialogAccepted: true };
 
 /** A temporary directory with a config at `path` holding `config`, or with none when it is undefined. */
 function configDirectory(config?: object): TestConfig {
-  const directory = tmpDir("claude-trust-");
+  const directory = temporaryDirectory("claude-trust-");
   const path = join(directory, ".claude.json");
   if (config !== undefined) writeFileSync(path, JSON.stringify(config));
   return { directory, path };
@@ -57,14 +57,14 @@ test("A11-468: the config is `$CLAUDE_CONFIG_DIR/.claude.json`, else `~/.claude.
 });
 
 test("A11-468: trustDirs creates a missing config holding only `projects`, the owner's alone", () => {
-  const path = join(tmpDir("claude-trust-"), ".claude.json");
+  const path = join(temporaryDirectory("claude-trust-"), ".claude.json");
   assert.equal(isTrustDirectories([TICKET], { path }), true);
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")), { projects: { [TICKET]: { hasTrustDialogAccepted: true } } });
   assert.equal(statSync(path).mode & 0o777, 0o600);
 });
 
 test("A11-468: trustDirs updates a config that exists, keeping its other keys, its mode, and no temp file beside it", () => {
-  const directory = tmpDir("claude-trust-");
+  const directory = temporaryDirectory("claude-trust-");
   const path = join(directory, ".claude.json");
   writeFileSync(path, JSON.stringify({ userID: "u", projects: { [FOLDER]: { lastCost: 2 } } }));
   chmodSync(path, 0o640);
@@ -75,7 +75,7 @@ test("A11-468: trustDirs updates a config that exists, keeping its other keys, i
 });
 
 test("A11-468: trustDirs writes nothing when every directory is already trusted", () => {
-  const path = join(tmpDir("claude-trust-"), ".claude.json");
+  const path = join(temporaryDirectory("claude-trust-"), ".claude.json");
   const text = JSON.stringify({ projects: { [TICKET]: { hasTrustDialogAccepted: true } } });
   writeFileSync(path, text);
   assert.equal(isTrustDirectories([TICKET], { path }), false);
@@ -89,7 +89,7 @@ function assertNotOverwritten(path: string, text: string): void {
 }
 
 test("A11-468: a config that is not JSON, or not an object, is never overwritten: trustDirs throws, naming the path", () => {
-  const directory = tmpDir("claude-trust-");
+  const directory = temporaryDirectory("claude-trust-");
   const path = join(directory, ".claude.json");
   for (const text of ['{"projects": {', "[1, 2]"]) {
     assertNotOverwritten(path, text);
@@ -97,7 +97,7 @@ test("A11-468: a config that is not JSON, or not an object, is never overwritten
 });
 
 test("A11-468: a symlinked config is written through its link, which stays a link; a link to nothing is refused and left", () => {
-  const directory = tmpDir("claude-trust-");
+  const directory = temporaryDirectory("claude-trust-");
   const real = join(directory, "dotfiles.json");
   const link = join(directory, ".claude.json");
   writeFileSync(real, JSON.stringify({ userID: "u" }));
@@ -112,7 +112,7 @@ test("A11-468: a symlinked config is written through its link, which stays a lin
 });
 
 test("A11-468, A11-511: in a test run the pool's default writes nothing; outside one it trusts the roots in the config `CLAUDE_CONFIG_DIR` names", () => {
-  const directory = tmpDir("claude-trust-");
+  const directory = temporaryDirectory("claude-trust-");
   defaultTrustDirectories({ ATOMAUT_UNDER_TEST: "1", CLAUDE_CONFIG_DIR: directory }, ROOTS)([TICKET]);
   defaultTrustDirectories({ ATOMAUT_UNDER_TEST: "", CLAUDE_CONFIG_DIR: directory }, ROOTS)([TICKET]);
   assert.equal(existsSync(join(directory, ".claude.json")), false);
@@ -130,7 +130,7 @@ function assertProjectsRefused(path: string, projects: string): void {
 
 test("A11-468: a config whose `projects` is not an object is refused and left as it is", () => {
   assert.throws(() => withTrusted({ projects: "person-data" }, [TICKET]), /`projects` is not a JSON object/);
-  const path = join(tmpDir("claude-trust-"), ".claude.json");
+  const path = join(temporaryDirectory("claude-trust-"), ".claude.json");
   for (const projects of ['"person-data"', "[1]", "null"]) {
     assertProjectsRefused(path, projects);
   }

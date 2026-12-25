@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { reviewerPathsFrom, REVIEWER_DEAD_AFTER_TICKS } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "./wake/fyi-delivery-and-limits.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "./lib/undeclared-host-fixture.ts";
 
 const STUB_MODE = 0o755;
 const TICK_ENTRY = fileURLToPath(new URL("./work-tick.ts", import.meta.url));
@@ -28,7 +28,7 @@ function assertLastTickClears(directory: string): void {
   const absentTicks = REVIEWER_DEAD_AFTER_TICKS - 1;
   writeFileSync(paths.registry, JSON.stringify({ [DEAD]: { spawnedAt: 1, absentTicks, absentNoted: `seen-${absentTicks}` } }));
   const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   assert.deepEqual(readReviewerRegistry(paths.registry), {}, `cleared on the last tick; got ${ran.stderr}`);
   assert.match(ran.stderr, /CLEARED reviewer-2453/);
 }

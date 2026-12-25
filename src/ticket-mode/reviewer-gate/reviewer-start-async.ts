@@ -28,7 +28,7 @@ import type { LinkResult } from "./index.types.ts";
 import type { CheckoutAnswer } from "./reviewer-start-steps.types.ts";
 import type { CheckoutDependenciesAsync, CheckoutRemoval, DiffAgainstBase, GitAsync, KeyedDependenciesRequest, KeyedInstallFailure, LinkNote, LoggedRemoval, PaneAgent, PaneSpawn, PlaceCheckoutRequest, PrepareCheckoutRequest, RemoveCheckoutRequest, RemovalFailure, ReviewDiffAnswer, ReviewDiffRequest, ReviewTreeLinkRequest, SpawnAnswer, SpawnOrder, SpawnReviewerOptions, TokenMintRequest, TokenOptions, TokenRefreshRequest, TokenScratchRequest, TreeCheckout, TreeLinking, TreeRemoval, TreeTokenMinter, UiToolingRequest, VerdictDoorRun, InvocationRun } from "./reviewer-start-async.types.ts";
 import type { WorkspaceAgent } from "./reviewer-invocation.types.ts";
-import { sandboxGitEnv as sandboxGitEnvironment, sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { ReviewerApp } from "./reviewer-environment.types.ts";
 import type { TreeInstallAsync, TreeInstallFacts } from "./review-install.types.ts";
 import type { ReviewDiff } from "./review-diff.types.ts";
@@ -43,7 +43,7 @@ import type { ReviewDiff } from "./review-diff.types.ts";
 const exactly = (environment: Record<string, string>): Pick<ExecOptions, "env" | "withoutEnv"> => ({ env: environment, withoutEnv: Object.keys(process.env).filter((name) => !(name in environment)) });
 
 /**
- * The one real `git` of the async forms: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnv` does), as the synchronous `defaultGit` runs it.
+ * The one real `git` of the async forms: 30 s, with every `GIT_*` variable of this process taken off (what `sandboxGitEnvironment` does), as the synchronous `defaultGit` runs it.
  *
  * @param command the program to run, `git`
  * @param arguments_ the arguments of the git call
@@ -53,7 +53,7 @@ export const defaultGitAsync: GitAsync = (command, arguments_, options) => runPr
   withoutEnv: withoutGitEnvironment(),
   ...(options?.cwd === undefined ? {} : { cwd: options.cwd }) });
 
-/** The variables of this process that `sandboxGitEnv` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
+/** The variables of this process that `sandboxGitEnvironment` removes (every `GIT_*`), as the names `realExecAsync` takes off a program's environment. */
 function withoutGitEnvironment(): string[] {
   const scrubbed = sandboxGitEnvironment();
   // eslint-disable-next-line unicorn/no-computed-property-existence-check -- `in` also finds the names an object inherits, which keeps the answer the same as before for every name

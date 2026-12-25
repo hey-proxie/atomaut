@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { countingGh, eventsOfCheckRuns, eventsOfTimeline, GITHUB_KINDS, readGithubEvents } from "./github-events.ts";
 import { appendEvents, eventsForRow, readStore, TraceEvent } from "./store.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { KindedEvent, OpenedOptions, PullEvent, RowEvent, RunFields, TimedEvent } from "./github-events.types.ts";
 
@@ -161,7 +161,7 @@ test("ID: a `reviewed` event at another head is another record; the same read tw
 });
 
 test("STORE: ingesting twice adds nothing; a run seen going and later complete is two records, and nothing is rewritten", () => {
-  const path = join(tmpDir("trace-gh-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-gh-"), "events.ndjson");
   const first = appendEvents(path, read());
   assert.ok(first.added >= 20);
   assert.deepEqual(appendEvents(path, read()), { added: 0, superseded: 0, skipped: first.added });

@@ -9,7 +9,7 @@ import { freshnessLine, storeFreshness } from "./freshness.ts";
 import type { Line, Schedule, Writing } from "./freshness-healthy-schedules.types.ts";
 import type { Freshness } from "./freshness-reading.types.ts";
 import { ingestTranscripts } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const MINUTE = 60 * 1000;
@@ -143,7 +143,7 @@ function driver(timetable: Schedule) {
  * @param seed the seed the temporary directory is named for
  */
 function world(seed: number) {
-  const directory = tmpDir(`freshness-healthy-${seed}-`);
+  const directory = temporaryDirectory(`freshness-healthy-${seed}-`);
   const root = join(directory, "projects");
   mkdirSync(join(root, "-proj"), { recursive: true });
   const transcript = join(root, "-proj", "session.jsonl");

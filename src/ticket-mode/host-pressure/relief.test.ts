@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
 import type { ReliefSeams } from "./relief.types.ts";
@@ -145,7 +145,7 @@ const refusing = (values: readonly string[]) => {
 
 /** A relief's seams over a throwaway state directory, with what it wrote, told and logged, and the board's phase of each run. */
 function reliefOver() {
-  const stateDirectory = tmpDir("relief-");
+  const stateDirectory = temporaryDirectory("relief-");
   const writes: string[] = [];
   const told: string[] = [];
   const logged: string[] = [];

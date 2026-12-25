@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
@@ -34,7 +34,7 @@ const reasons = (board: ReturnType<typeof boardOver>): string[] => loadSignals(b
 function boardOver(repositories: readonly string[] = [REPOSITORY]) {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(JOB, LOG);
-  const directory = tmpDir("scheduled-runs-");
+  const directory = temporaryDirectory("scheduled-runs-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const reads = { repositories: async () => repositories, say: (line: string) => { said.push(line); } };

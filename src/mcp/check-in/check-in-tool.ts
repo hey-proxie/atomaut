@@ -4,7 +4,7 @@
  * @module
  */
 import { DETAIL_SCHEMA, objectSchema, timeArgument, isDetailWanted } from "../tool-arguments.ts";
-import type { Args } from "../tool-arguments.types.ts";
+import type { Arguments } from "../tool-arguments.types.ts";
 import { detailText } from "../cap.ts";
 import type { TrimmableList } from "../cap.types.ts";
 import type { Tool, ToolAnswer } from "../protocol.types.ts";
@@ -48,7 +48,7 @@ export function checkInTools(dependencies: ReadDependencies): Tool[] {
  * @param dependencies the board and clock the read uses
  * @param arguments_ the arguments the caller sent
  */
-async function checkIn(dependencies: ReadDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function checkIn(dependencies: ReadDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const since = sinceArgument(arguments_, dependencies.now());
   const reads = await readCheckIn(dependencies.board, since);
   const now = dependencies.now();
@@ -61,7 +61,7 @@ async function checkIn(dependencies: ReadDependencies, arguments_: Args): Promis
  * @param arguments_ the arguments the caller sent
  * @param now the current time, in ms
  */
-function sinceArgument(arguments_: Args, now: number): number {
+function sinceArgument(arguments_: Arguments, now: number): number {
   const { since = DEFAULT_MINUTES } = arguments_;
   const minutes = typeof since === "number" || /^\s*-?\d+\s*$/.test(String(since)) ? Number(since) : null;
   if (minutes !== null) return minutesBack(minutes, now);

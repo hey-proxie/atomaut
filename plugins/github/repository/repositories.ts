@@ -3,7 +3,7 @@
  * A read answers `null` for "could not ask", never for "there is none".
  * THE DOCTOR'S LISTING IS THE EXCEPTION (HEY-75): `listRepositories` runs as the workers' account where the environment names none, guarded as the doctor's other calls are, and says why it could not list.
  */
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { asyncGhRunner, GhFailure, ghRunner } from "../gh.ts";
 import type { AsyncGh, Gh } from "../index.types.ts";
 import { readOwnLogin } from "../pulls/pull-feedback.ts";

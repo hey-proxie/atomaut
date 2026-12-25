@@ -8,7 +8,7 @@
  *
  * A RATE-LIMITED REFUSAL SAYS WHEN TO ASK AGAIN. `gh` prints no time, so `gh api rate_limit` is asked, which GitHub does not charge to the primary limit. It only finds a time: it never decides a limit is over.
  */
-import type { ExecOptions, ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult, PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { PluginCheck } from "../../../src/plugins/manifest.types.ts";
 import { rateLimitedUntilIn, rateLimitedWords, UNTIMED_WAIT_MS } from "../app-token.ts";
 
@@ -33,13 +33,13 @@ type Environment = Pick<ExecOptions, "env" | "withoutEnv" | "timeoutMs">;
  * `deps` as the doctor's rows are given them: every `gh` call guarded.
  * @param deps the plugin's dependencies
  */
-export const doctorGhDeps = (deps: PluginDeps): PluginDeps => ({ ...deps, exec: guardedExec(deps), execAsync: guardedExecAsync(deps) });
+export const doctorGhDeps = (deps: PluginDependencies): PluginDependencies => ({ ...deps, exec: guardedExec(deps), execAsync: guardedExecAsync(deps) });
 
 /**
  * `deps.exec` with every `gh` call guarded.
  * @param deps the plugin's dependencies: its exec, and the environment the calls run in
  */
-export function guardedExec(deps: Pick<PluginDeps, "exec" | "env">): PluginDeps["exec"] {
+export function guardedExec(deps: Pick<PluginDependencies, "exec" | "env">): PluginDependencies["exec"] {
   const refusals = new Map<string, ExecResult | null>();
   return (file, args, options) => {
     if (!isGuarded(file, args)) return deps.exec(file, args, options);
@@ -53,7 +53,7 @@ const isGuarded = (file: string, args: readonly string[]): boolean => file === "
 const environmentOf = ({ env, withoutEnv, timeoutMs }: ExecOptions = {}): Environment => ({ env, withoutEnv, timeoutMs });
 
 /** What a call of `environment` is answered in place of being made, asked through `deps` once for each environment and kept in `refusals`. */
-function refusalOf(deps: Pick<PluginDeps, "exec" | "env">, refusals: Map<string, ExecResult | null>, environment: Environment): ExecResult | null {
+function refusalOf(deps: Pick<PluginDependencies, "exec" | "env">, refusals: Map<string, ExecResult | null>, environment: Environment): ExecResult | null {
   if (namesToken(environment)) return null;
   const key = keyOf(environment);
   if (!refusals.has(key)) refusals.set(key, refusalFrom(deps.exec("gh", TOKEN_ARGS, environment), folderOf(deps, environment)));
@@ -73,10 +73,10 @@ function refusalFrom(token: ExecResult, folder: string): ExecResult | null {
   return { status: 1, stdout: "", stderr: `the gh account in ${folder} is not signed in, so GitHub was not asked` };
 }
 
-const folderOf = (deps: Pick<PluginDeps, "env">, { env }: Environment): string => env?.GH_CONFIG_DIR ?? deps.env.GH_CONFIG_DIR ?? "gh's default folder";
+const folderOf = (deps: Pick<PluginDependencies, "env">, { env }: Environment): string => env?.GH_CONFIG_DIR ?? deps.env.GH_CONFIG_DIR ?? "gh's default folder";
 
 /** `result`, saying when to ask again where it is a refusal for a rate limit; `deps` asks in the call's own `environment`. */
-function timed(deps: Pick<PluginDeps, "exec">, environment: Environment, result: ExecResult): ExecResult {
+function timed(deps: Pick<PluginDependencies, "exec">, environment: Environment, result: ExecResult): ExecResult {
   if (!isRefusedForRate(result)) return result;
   return { ...result, stderr: rateLimitedWords(resetTime(deps.exec("gh", RATE_LIMIT_ARGS, environment))) };
 }
@@ -102,7 +102,7 @@ function spentResets(printed: string): number[] {
  * {@link guardedExec} over `deps.execAsync`.
  * @param deps the plugin's dependencies: its asynchronous exec, and the environment the calls run in
  */
-export function guardedExecAsync(deps: Pick<PluginDeps, "execAsync" | "env">): PluginDeps["execAsync"] {
+export function guardedExecAsync(deps: Pick<PluginDependencies, "execAsync" | "env">): PluginDependencies["execAsync"] {
   const refusals = new Map<string, Promise<ExecResult | null>>();
   return async (file, args, options) => {
     if (!isGuarded(file, args)) return deps.execAsync(file, args, options);
@@ -112,7 +112,7 @@ export function guardedExecAsync(deps: Pick<PluginDeps, "execAsync" | "env">): P
 }
 
 /** {@link refusalOf} over the `execAsync` of `deps`: the question is kept in `refusals` as it is asked, so calls made together ask it once for their `environment`. */
-function refusalOfAsync(deps: Pick<PluginDeps, "execAsync" | "env">, refusals: Map<string, Promise<ExecResult | null>>, environment: Environment): Promise<ExecResult | null> {
+function refusalOfAsync(deps: Pick<PluginDependencies, "execAsync" | "env">, refusals: Map<string, Promise<ExecResult | null>>, environment: Environment): Promise<ExecResult | null> {
   if (namesToken(environment)) return Promise.resolve(null);
   const key = keyOf(environment);
   const known = refusals.get(key) ?? deps.execAsync("gh", TOKEN_ARGS, environment).then((token) => refusalFrom(token, folderOf(deps, environment)));
@@ -121,7 +121,7 @@ function refusalOfAsync(deps: Pick<PluginDeps, "execAsync" | "env">, refusals: M
 }
 
 /** {@link timed} over the `execAsync` of `deps`, for the `result` of a call of `environment`. */
-async function timedAsync(deps: Pick<PluginDeps, "execAsync">, environment: Environment, result: ExecResult): Promise<ExecResult> {
+async function timedAsync(deps: Pick<PluginDependencies, "execAsync">, environment: Environment, result: ExecResult): Promise<ExecResult> {
   if (!isRefusedForRate(result)) return result;
   return { ...result, stderr: rateLimitedWords(resetTime(await deps.execAsync("gh", RATE_LIMIT_ARGS, environment))) };
 }

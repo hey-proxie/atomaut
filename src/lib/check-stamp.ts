@@ -10,7 +10,7 @@ import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import type { CheckedRun, CheckStamp } from "./check-stamp.types.ts";
 
 /** The directory `check:changed` keeps what it remembers about the checkout at `root` in. */
@@ -50,7 +50,7 @@ function copyRealIndex(root: string, index: string): void {
 
 /** `git` in `root` with `commandArguments` and `extraEnvironment`, its trimmed output; a failure throws with what `git` said. */
 export function gitOutput(root: string, commandArguments: readonly string[], extraEnvironment: Record<string, string> = {}): string {
-  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(extraEnvironment), encoding: "utf8" });
+  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(extraEnvironment), encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${commandArguments.join(" ")} failed: ${(result.stderr ?? String(result.error)).trim()}`);
   return result.stdout.trim();
 }

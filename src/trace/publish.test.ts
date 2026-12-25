@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { CLOSED_ROWS_MAX_PAGES, conditionalReader, DEFAULT_MAX_AGE_MINUTES, indexPage, MAP_PAGE, pageStillHolds, parseArguments, parseReply, publish, readStamp, readValidators, recentClosedRows, ROW_PAGE_MAX_AGE_MS, runPublisher, saveValidators, STAMP_FILE, VALIDATORS_FILE, whyRun } from "./publish.ts";
 import type { IssuesAndServed, LogEntry, ReadingCounts, SinceCount, TestBody, TestIssue, TestPage, GoOptions, GhFixture, HoldsOverrides, ListReply, Reducer, NextNumber, EtagBody } from "./publish.types.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 
 const MINUTE = 60 * 1000;
@@ -15,7 +15,7 @@ const T0 = Date.parse("2026-10-05T12:00:00Z");
 const HOUR = 60 * MINUTE;
 const repos = ["a11ign/a11ign", "a11ign/agent-org"];
 
-const scratch = () => tmpDir("trace-publish-");
+const scratch = () => temporaryDirectory("trace-publish-");
 /**
  * The order of names: the plain code-unit order a default sort gives.
  * @param one the first name

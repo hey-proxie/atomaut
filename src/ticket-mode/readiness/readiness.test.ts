@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -125,7 +125,7 @@ async function assertMalformedRecordFailsClosed(what: string, record: unknown, w
 
 /** A state directory whose kept scores file holds `contents`, written as is. */
 function keptFile(contents: string): string {
-  const directory = tmpDir("readiness-");
+  const directory = temporaryDirectory("readiness-");
   mkdirSync(dirname(readinessPath(directory)), { recursive: true });
   writeFileSync(readinessPath(directory), contents);
   return directory;
@@ -160,7 +160,7 @@ function assertFailedWithReason(answer: ReadinessAnswer, key: string, why: RegEx
 }
 
 /** A scorer over a fresh state directory (or `directory`), asking a model that answers `reply` to every prompt, and what it was asked and said. */
-function scorer({ reply = (): ExecResult => answered(LOW), directory = tmpDir("readiness-") }: ScorerOptions = {}) {
+function scorer({ reply = (): ExecResult => answered(LOW), directory = temporaryDirectory("readiness-") }: ScorerOptions = {}) {
   const prompts: string[] = [];
   const said: string[] = [];
   const readiness = createReadiness({ stateDir: directory, now: () => NOW, log: (line) => { said.push(line); }, ask: async (prompt) => { prompts.push(prompt); return reply(prompt); } });
@@ -228,7 +228,7 @@ test("A11-443: a kept scores file holding one malformed record, at any depth, fa
 });
 
 test("A11-443: every record the scorer writes (scored, failed, and the empty description's) reads back as good", async () => {
-  const directory = tmpDir("readiness-");
+  const directory = temporaryDirectory("readiness-");
   let call = 0;
   const { readiness } = scorer({ directory, reply: () => (call++ === 0 ? answered(LOW) : { status: 1, stdout: "", stderr: "claude: down" }) });
   const tickets = [VAGUE, ticketOf("A11-2", "Another vague one."), ticketOf("A11-3", "")];
@@ -246,7 +246,7 @@ test("A11-443: every record the scorer writes (scored, failed, and the empty des
 });
 
 test("A11-443: a kept scores file that cannot be read fails closed", async () => {
-  const directory = tmpDir("readiness-");
+  const directory = temporaryDirectory("readiness-");
   mkdirSync(readinessPath(directory), { recursive: true });
   const { readiness, prompts, said } = scorer({ directory });
   assert.equal(post(readiness, [VAGUE])[1].scores["A11-1"]?.state, "failed", "a path that cannot be read as a file (here a directory, EISDIR, whoever runs the test) is failed");

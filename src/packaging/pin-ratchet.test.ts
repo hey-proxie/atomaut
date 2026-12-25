@@ -28,13 +28,13 @@ import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../lib/pin-r
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
 import type { PinGit } from "../lib/pin-git.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { declarationsIn, LEGACY_EXACT, QUEUE, scan, SEED, write, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 
 type Box = { dir: string; repo: MemoryRepository; git: PinGit };
 
 function box(): Box {
-  const dir = tmpDir("pin-ratchet-");
+  const dir = temporaryDirectory("pin-ratchet-");
   const repo = new MemoryRepository(dir);
   return { dir, repo, git: memoryPinGit(repo) };
 }

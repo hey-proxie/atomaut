@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { memoryTagGit } from "./ui-asset-git-memory.test.support.ts";
 
 /** The acts a history is made with, in either world. */
@@ -21,7 +21,7 @@ export type TagActs = Readonly<{
 }>;
 
 /** A history in git, in `dir`. */
-export function gitHistory(dir: string = tmpDir("ui-asset-git-")): History {
+export function gitHistory(dir: string = temporaryDirectory("ui-asset-git-")): History {
   const git = (...args: string[]): string => fixtureGit(dir, ...args).trim();
   git("init", "--quiet", "--initial-branch=main");
   return history(dir, {
@@ -35,7 +35,7 @@ export function gitHistory(dir: string = tmpDir("ui-asset-git-")): History {
 
 /** The same history in memory, with what answers for git over it. */
 export function memoryHistory() {
-  const dir = tmpDir("ui-asset-memory-");
+  const dir = temporaryDirectory("ui-asset-memory-");
   const repository = new MemoryRepository(dir);
   const tags = new Set<string>();
   return { ...history(dir, memoryActs(repository, tags)), asked: memoryTagGit(repository, tags) };

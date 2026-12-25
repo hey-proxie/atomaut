@@ -12,7 +12,7 @@ import { after, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attempt } from "../../lib/attempt.ts";
 import { NO_SESSION_BUS, SESSION_BUS_ENV, withSessionBus } from "../../lib/session-bus.ts";
-import { tmpDirForFile as temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { RUN_UNIT_ENV } from "../run-scope/scope.ts";
 import { JOBS_ENV, RUN_ENV } from "./budget-arguments.ts";
 import { main } from "./budget-command.ts";

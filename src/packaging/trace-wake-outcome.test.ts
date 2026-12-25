@@ -7,11 +7,11 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { attributed } from "../sessions/prompt-session.ts";
 import { HANDOFF_QUEUE_FILE } from "../wake/seat-reset.ts";
 import { DIRECT_RECORD_FILE } from "../sessions/prompt-session.ts";
-import { appendToStore, ghCommandsOf, hourOf, openStore, outcomeSplit, OUTCOME_QUIET_MS, readStore, repoWriteOf, sendsOfLogs, wakeOutcomes, countedHours } from "../trace/store.ts";
+import { appendToStore, ghCommandsOf, hourOf, openStore, outcomeSplit, OUTCOME_QUIET_MS, readStore, repositoryWriteOf, sendsOfLogs, wakeOutcomes, countedHours } from "../trace/store.ts";
 import { PROMPT_LOG_FILES, renderOutcomeSplit, settleWakeOutcomes, SETTLE_AFTER_MS } from "../trace/trace.ts";
 import type { TraceEvent } from "../trace/store.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
@@ -158,12 +158,12 @@ test("the trace names the two log files by the names the gate writes them under"
 
 test("a turn's `repoWrite`: a file edit or a commit or a push, not a scratch note and not a read", () => {
   const block = (name: string, input: Record<string, unknown>) => [{ record: { message: { content: [{ type: "tool_use", name, input }] } } }];
-  assert.equal(repoWriteOf(block("Edit", { file_path: "/home/agent/repos/x/src/a.ts" }) as never), true);
-  assert.equal(repoWriteOf(block("Bash", { command: "cd x && git push origin HEAD" }) as never), true);
-  assert.equal(repoWriteOf(block("Bash", { command: "git -C /home/agent/repos/x commit -m y" }) as never), true);
-  assert.equal(repoWriteOf(block("Write", { file_path: "/tmp/claude-1000/s/scratchpad/c1.md" }) as never), false);
-  assert.equal(repoWriteOf(block("Read", { file_path: "/home/agent/repos/x/src/a.ts" }) as never), false);
-  assert.equal(repoWriteOf(block("Bash", { command: "git log --oneline && git status" }) as never), false);
+  assert.equal(repositoryWriteOf(block("Edit", { file_path: "/home/agent/repos/x/src/a.ts" }) as never), true);
+  assert.equal(repositoryWriteOf(block("Bash", { command: "cd x && git push origin HEAD" }) as never), true);
+  assert.equal(repositoryWriteOf(block("Bash", { command: "git -C /home/agent/repos/x commit -m y" }) as never), true);
+  assert.equal(repositoryWriteOf(block("Write", { file_path: "/tmp/claude-1000/s/scratchpad/c1.md" }) as never), false);
+  assert.equal(repositoryWriteOf(block("Read", { file_path: "/home/agent/repos/x/src/a.ts" }) as never), false);
+  assert.equal(repositoryWriteOf(block("Bash", { command: "git log --oneline && git status" }) as never), false);
 });
 
 test("trace prints the split per cause, `null` on its own line; the same events with the field removed print every wake under `null`", () => {
@@ -199,7 +199,7 @@ test("trace prints the split per cause, `null` on its own line; the same events 
 
 /** A host's files: one ledger with its lines, a store holding the events, the two prompt logs. Hour 12 is whole in the store; hour 13's wake has a ledger line the store never ingested. */
 function host() {
-  const dir = tmpDir("trace-outcome-");
+  const dir = temporaryDirectory("trace-outcome-");
   mkdirSync(join(dir, "gh"), { recursive: true });
   const line = (time: string, command: string, session: string) => `${time}\ta11ign-ai-leads\tgraphql?\t\t0\t${command}\tw1\tzsh -c gh\t${session}\n`;
   const ledger = join(dir, "gh", "gh-calls.tsv");

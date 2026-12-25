@@ -2,7 +2,7 @@
 /**
  * Imports core's types only (ADR 0001): GitHub is asked, and the token read, through `deps` (`exec`, `readFile`, `fetch`), so the contract suite runs it without the network.
  */
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { callOnce } from "./client.ts";
 import { tokenCheck } from "./checks.ts";
 import { issuesSettings, readToken } from "./settings.ts";

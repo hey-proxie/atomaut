@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import type { PaperworkRead } from "./paperwork-stop.types.ts";
 import type { PaperworkAnswer } from "../paperwork/command-read.types.ts";
@@ -20,7 +20,7 @@ const MISSES: PaperworkAnswer = {
 };
 
 function ticketDirectoryWith(kind: string): string {
-  const directory = tmpDir("paperwork-stop-");
+  const directory = temporaryDirectory("paperwork-stop-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind, prs: [{ repo: "o/r", url: URL_ONE }], reason: "Opened it." }));
   return directory;
 }

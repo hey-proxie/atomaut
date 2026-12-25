@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { MAX_RUNS, recentWorkflowRuns, workflowRunsArguments } from "./workflow-runs.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 
@@ -61,7 +61,7 @@ test("A11-534: a run GitHub gives no name is named by its workflow's path", asyn
 test("A11-534: the GitHub code host serves the read through its own gh, as a conditional read of the repository's runs", async () => {
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w1"\r\n\r\n${JSON.stringify({ workflow_runs: [STARTUP_FAILURE] })}`;
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
   const listed = await host.recentWorkflowRuns!(REPOSITORY, 100);
   assert.deepEqual(listed?.map(({ runId, conclusion }) => [runId, conclusion]), [[47565719930, "startup_failure"]]);
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100");
@@ -71,7 +71,7 @@ test("HEY-342: an event narrows the listing to the runs it started, and the code
   assert.equal(workflowRunsArguments({ repository: REPOSITORY, limit: 100, event: "schedule" })[1], `repos/${REPOSITORY}/actions/runs?per_page=100&event=schedule`);
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w2"\r\n\r\n${JSON.stringify({ workflow_runs: [] })}`;
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
   await host.recentWorkflowRuns!(REPOSITORY, 100, "schedule");
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100&event=schedule");
 });

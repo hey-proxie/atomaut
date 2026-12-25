@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { emptyQueue, loadQueue, nextStarts, saveQueue, writerToStart } from "../queue-store/queue.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import type { Ticket } from "../ticket-source/source.ts";
 import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, hasLoginHold, loginSentence, paneLoginState, releaseLogin, releaseRunOnLogin } from "./claude-login.ts";
@@ -79,7 +79,7 @@ test("HEY-120: a login hold holds every start but a talk session's, and a check 
   assert.deepEqual(nextStarts(talk, { load: 0, cores: 8 }).map((entry) => entry.ticket.key), ["NBF-1"], "a person is at a talk session's terminal and sees the login screen");
   assert.equal(hasLoginHold(releaseLogin(held)), false);
   assert.equal(nextStarts(releaseLogin(held), { load: 0, cores: 8 }).length, 2, "dropping the hold starts them");
-  const path = join(tmpDir("claude-login-queue-"), "queue.json");
+  const path = join(temporaryDirectory("claude-login-queue-"), "queue.json");
   saveQueue(path, held);
   assert.deepEqual(loadQueue(path, 3).claudeLogin, { since: NOW, via: "check", host: "agents" });
 });

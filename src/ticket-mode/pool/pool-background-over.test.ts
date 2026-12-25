@@ -7,7 +7,7 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveRuns } from "../claude-account/allowance-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-outcomes.ts";
 import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
 import type { Idle } from "./pool-background-over.types.ts";
@@ -79,7 +79,7 @@ async function idleWith({ transcript, screen, waitingOn }: Idle) {
   const run = await liveRuns([KEY], 1);
   if (transcript === null) rmSync(join(run.root, "transcripts", "-ticket-folder", `session-${herdrName(KEY)}.jsonl`));
   else run.write(KEY, `${transcript.join("\n")}\n`);
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the check is running", ...(waitingOn === undefined ? {} : { waitingOn }) }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
   run.herdr.screens.set(PANE_ID, screen);

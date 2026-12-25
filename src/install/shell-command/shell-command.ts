@@ -5,7 +5,7 @@ import { basename, delimiter, dirname, isAbsolute, join, resolve } from "node:pa
 import { compareWithInstalled } from "../tool-copy/tool-copy.ts";
 import { currentLink, toolDirectory } from "../tool-copy/tool-versions.ts";
 import { agentOrgHome, readOrNull } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import type { BinAndLauncher, CommandCheck, CopiedReading, Definition, DefinitionSearch, LauncherFailureInput, LauncherReads, Said, ShellContext, ShellDependencies, ShellReading, ShimFailureInput } from "./shell-command.types.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";

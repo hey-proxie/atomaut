@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attempt } from "../../src/lib/attempt.ts";
 import { keyOf } from "./checks.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { isFinalRefusal } from "../../src/plugins/final-refusal.ts";
 import type { ValueReader } from "./key.test.types.ts";
 import { DEFAULT_KEYCHAIN_SERVICE, describeSource, keySource, placeOf, readLinearKey } from "./key.ts";
@@ -12,7 +12,7 @@ import { DEFAULT_KEYCHAIN_SERVICE, describeSource, keySource, placeOf, readLinea
 const statused = (status: number | undefined, stderr = "security: SecKeychainSearchCopyNext\nsecond line") => Object.assign(new Error("Command failed"), { status, stderr });
 const coded = (code: string) => Object.assign(new Error(code), { code });
 const keychain = (error: unknown) => refusalOf(() => readLinearKey({ keychain: "svc" }, () => { throw error; }));
-const through = (status: number) => refusalOf(() => keyOf({ keychain: "svc" }, fakePluginDeps({ exec: () => ({ status, stdout: "", stderr: "denied" }) })));
+const through = (status: number) => refusalOf(() => keyOf({ keychain: "svc" }, fakePluginDependencies({ exec: () => ({ status, stdout: "", stderr: "denied" }) })));
 const refusalOf = (read: ValueReader): Error => {
   const outcome = attempt(read);
   assert.ok(!outcome.ok && Error.isError(outcome.error), "it refuses");

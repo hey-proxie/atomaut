@@ -32,7 +32,7 @@ import { fileURLToPath } from "node:url";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { buildSandbox } from "@hey-proxie/toolchain/lib/sandbox-exhaustion";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import {
   mergeParents, deletedPaths, EXIT,
 } from "../trunk/trunk-revert-guard.ts";
@@ -93,7 +93,7 @@ function fixtureHistory(root: string): void {
  */
 function git(cwd: string, ...args: string[]): string {
   return execFileSync("git", ["-c", "user.name=Guard Fixture", "-c", "user.email=guard-fixture@example.invalid",
-    "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe", env: sandboxGitEnv() }).trim();
+    "-c", "commit.gpgsign=false", ...args], { cwd, encoding: "utf8", stdio: "pipe", env: sandboxGitEnvironment() }).trim();
 }
 
 /**

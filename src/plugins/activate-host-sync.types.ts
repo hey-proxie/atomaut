@@ -1,4 +1,4 @@
-import type { PluginDeps } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
 
@@ -6,7 +6,7 @@ import type { Catalog } from "./manifest.types.ts";
 export type HostPlugin = CatalogPlugin & Readonly<{ dir: string; entry: string }>;
 
 /** The options of loading a code host synchronously: the environment, how to make the plugin's deps from it, and the catalog. */
-export type CodeHostLoadOptions = { env: NodeJS.ProcessEnv; depsFor: (environment: NodeJS.ProcessEnv) => PluginDeps; catalog?: Catalog };
+export type CodeHostLoadOptions = { env: NodeJS.ProcessEnv; depsFor: (environment: NodeJS.ProcessEnv) => PluginDependencies; catalog?: Catalog };
 
 /** Makes the deps a code host plugin is built with. */
-export type PluginDependenciesSource = () => PluginDeps;
+export type PluginDependenciesSource = () => PluginDependencies;

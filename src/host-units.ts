@@ -12,7 +12,7 @@ import { main } from "./host-units/host-check-run.ts";
 export type { RowReviewSkillState } from "./host-units/row-review-skill.types.ts";
 export { rowReviewSkillInstall, rowReviewSkillPath, rowReviewSkillState, rowReviewSkillDrift } from "./host-units/row-review-skill.ts";
 export { USER_TMPFILES_DIR, unclassifiedEntries, installTmpfiles } from "./host-units/unit-writes.ts";
-export { workingDirectoryOf, hostVariableAsRun, unitsWithoutHostEnv } from "./host-units/unit-host-variable.ts";
+export { workingDirectoryOf, hostVariableAsRun, unitsWithoutHostEnvironment } from "./host-units/unit-host-variable.ts";
 export { hostInstallUnattended, upkeepSteps, hostUnitsUpkeep, hostUnitsInstallWithNode, hostUnitsInstall } from "./host-units/unit-install-passes.ts";
 export { hostUnitDrift, hostInstallPending, emptyProjectUnitsFinding } from "./host-units/installed-unit-drift.ts";
 export { missingUnitNodes, missingUnitPrograms } from "./host-units/missing-program-findings.ts";

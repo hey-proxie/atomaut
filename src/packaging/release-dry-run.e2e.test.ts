@@ -20,11 +20,11 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { importHistory } from "./fixtures/git-history.ts";
 import { CI, consumerStep, jobOf, releaseCall, touchedStep, versionStep, type Step } from "./release-dry-run-fixture.ts";
 
-const SCRATCH = tmpDirForFile("release-dry-run-");
+const SCRATCH = temporaryDirectoryForFile("release-dry-run-");
 const REAL_PNPM = spawnSync("bash", ["-c", "command -v pnpm"], { encoding: "utf8" }).stdout.trim();
 let counter = 0;
 const fresh = (label: string): string => { const dir = join(SCRATCH, `${label}-${counter++}`); mkdirSync(dir, { recursive: true }); return dir; };

@@ -7,11 +7,11 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, readdirSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { importHistory, type HistoryCommit } from "./fixtures/git-history.ts";
 import { CHANGESET_BIN, CONFIG, LAST_TAG_SECTION, LAST_TAG_VERSION, NEXT_VERSION, PACKAGE_NAME, REPO, changelogProblems, changesetSummaries } from "./changelog-reading-fixture.ts";
 
-const SCRATCH = tmpDirForFile("changelog-from-changesets-");
+const SCRATCH = temporaryDirectoryForFile("changelog-from-changesets-");
 const GIT_ENV = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid" };
 let counter = 0;
 

@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { handInstallCommand, HERDR_MANIFEST_URL, herdrAsset, TOOL_HERDR_VERSION } from "./herdr-install.ts";
 import { main } from "./herdr-scratch.ts";
@@ -46,7 +46,7 @@ const spy = (name: string, log: string, printed = ""): string => `#!/bin/sh\nech
 
 /** A host: a home with a file in it, spies for the machine-wide programs first on PATH (the host's herdr prints the pin), and a working directory for the command. */
 function hostMachine() {
-  const work = tmpDir("herdr-scratch-test-");
+  const work = temporaryDirectory("herdr-scratch-test-");
   const [bin, home, temporary, cwd] = ["bin", "home", "tmp", "cwd"].map((name) => join(work, name));
   const log = join(work, "spy.log");
   for (const directory of [bin, home, temporary, cwd]) mkdirSync(directory);

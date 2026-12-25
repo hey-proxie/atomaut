@@ -5,10 +5,9 @@
  */
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { ExecScript } from "./index.types.ts";
-import type { OnboardStepDependencies, ReviewerHelpers, PluginDeps, ExecResult } from "../../src/plugins/manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDependencies, ReviewerHelpers, PluginDependencies, ExecResult } from "../../src/plugins/manifest.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { doctorChecks, onboardSteps } from "./index.ts";
@@ -76,7 +75,7 @@ const refused = async (): Promise<string> => { throw new Error("the Codex step a
 
 /**
  * What an onboard step is given: no prompt answers, since the step asks nothing.
- * @param over the PluginDeps fields one test sets; the rest come from `depsOf`.
+ * @param over the PluginDependencies fields one test sets; the rest come from `depsOf`.
  */
 function stepDependencies(over: Partial<PluginDependencies> = {}): OnboardStepDependencies {
   return { ...dependenciesOf(over), interactive: true, answered: false, ask: refused, askSecret: refused, writeFile: () => undefined, platform: "linux", home: "/home/me", agentOrgHome: "/home/me/.agent-org", flags: {} };

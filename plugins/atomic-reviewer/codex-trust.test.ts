@@ -13,13 +13,13 @@ import { parse as parseToml } from "smol-toml";
  */
 // eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep the dates of a TOML file as dates, where this plain copy turns them into text the tests compare
 const parse = (text: string): any => JSON.parse(JSON.stringify(parseToml(text)));
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import type { AlphaConfigText } from "./codex-trust.types.ts";
 import { canonicalPath, cloneRootOf, codexConfigFile, codexTrustSeam, ensureTrusted, readTrustConfig, trustLevelOf, untrustedHostRepositories } from "./codex-trust.ts";
 
 /** A machine: a CODEX_HOME, and two clones the host file names. */
 function machine() {
-  const root = tmpDir("codex-trust-");
+  const root = temporaryDirectory("codex-trust-");
   const codexHome = join(root, "codex");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta") };
   for (const clone of Object.values(clones)) mkdirSync(clone, { recursive: true });

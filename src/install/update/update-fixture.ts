@@ -3,10 +3,10 @@
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "./update-drain.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { RunResult, ServiceName, ServiceState, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { RunResult, ServiceName, ServiceState, ServiceDependencies } from "../service.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";
 import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, swapCurrent, uiBuildReleased, didSeedMirror } from "../tool-copy/tool-install.ts";
 import type { UpdateDependencies } from "../update.ts";
@@ -206,7 +206,7 @@ export function releaseRemote(world: ReleaseWorld) {
 }
 
 function newRemote(world: ReleaseWorld) {
-  const root = tmpDir("update-");
+  const root = temporaryDirectory("update-");
   const work = join(root, "remote");
   mkdirSync(work);
   world.init(work);

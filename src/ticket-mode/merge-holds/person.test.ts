@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } from "../../holds/person-hold.fixtures.ts";
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -35,7 +35,7 @@ function world(entry: Entry = finished()) {
   const seed = (events: readonly HoldEvent[] | undefined, head = HEAD) => host.seedPull(REPO, 2603, { record: { head, ...(events === undefined ? {} : { holdEvents: events }) } });
   seed(AT_2328);
   let entries = [entry];
-  const stateDirectory = tmpDir("person-holds-");
+  const stateDirectory = temporaryDirectory("person-holds-");
   const context = { codeHost: host, store: { get: () => ({ entries }) as unknown as Queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   return {
     host, ctx: context, stateDir: stateDirectory, seed,

@@ -39,7 +39,7 @@ import type { Miss } from "./pool-state.types.ts";
 import { codexSessionsDirectory } from "../outcomes/reviewer-tokens.ts";
 import { livePaneEnvironment } from "../run-environment/run-environment.ts";
 import type { WriteRetry } from "../outside-calls/result-write-retry.types.ts";
-import type { AttachRetry, PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { AttachRetry, PoolDependencies } from "./pool-seams.types.ts";
 import type { Reseat, Clock, QueueStore, PoolContext } from "./pool-context.types.ts";
 import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 import type { FlakeLog } from "../pull-reading/flakes.types.ts";

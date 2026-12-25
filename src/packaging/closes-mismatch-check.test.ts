@@ -18,11 +18,11 @@ import { fileURLToPath } from "node:url";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  closesMismatchReport, findClosingPhrase, isRepoWideResolutionFault, recentClosesSiblings, refusal,
+  closesMismatchReport, findClosingPhrase, isRepositoryWideResolutionFault, recentClosesSiblings, refusal,
   mismatchVerdict, REPO_WIDE_WARNING,
 } from "../closes-mismatch-check.ts";
 import type { ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "docs-only change" };
 const CLOSES = (numbers: number[]): ClosesDeclaration => ({ kind: "closes", numbers });
@@ -160,11 +160,11 @@ const LONE = { declared: [2810], resolved: [] as number[] };
 const openPr = (number: number, body: string, resolved: number[] = []) => ({ number, body, resolved });
 
 test("#2810 decider: declares, resolves none, and all 3 siblings resolve none -> repo-wide", () => {
-  assert.equal(isRepoWideResolutionFault(LONE, THREE_DEAD), true);
+  assert.equal(isRepositoryWideResolutionFault(LONE, THREE_DEAD), true);
 });
 
 test("#2810 decider POSITIVE CONTROLS: every other input is a lone mismatch", () => {
-  const cases: [string, Parameters<typeof isRepoWideResolutionFault>][] = [
+  const cases: [string, Parameters<typeof isRepositoryWideResolutionFault>][] = [
     ["one sibling resolves a number", [LONE, [sibling(1), sibling(2, [77]), sibling(3)]]],
     ["fewer than 3 siblings declare a Closes", [LONE, [sibling(1), sibling(2)]]],
     ["no siblings at all", [LONE, []]],
@@ -173,7 +173,7 @@ test("#2810 decider POSITIVE CONTROLS: every other input is a lone mismatch", ()
     ["the PR under test resolved its own declaration", [{ declared: [2810], resolved: [2810] }, THREE_DEAD]],
     ["the PR under test declares no number", [{ declared: [], resolved: [] }, THREE_DEAD]],
   ];
-  for (const [name, args] of cases) assert.equal(isRepoWideResolutionFault(...args), false, name);
+  for (const [name, args] of cases) assert.equal(isRepositoryWideResolutionFault(...args), false, name);
 });
 
 test("#2810 siblings: the 3 newest OTHER open PRs declaring a non-empty Closes, drafts included", () => {
@@ -247,7 +247,7 @@ const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.me
  * @param body the PR body the check reads
  */
 function runCheck(ghAnswers: { own: number[]; open: unknown[] | "fail" }, body = "Closes #2810") {
-  const dir = tmpDir("closes-check-");
+  const dir = temporaryDirectory("closes-check-");
   const fake = join(dir, "gh");
   const open = ghAnswers.open === "fail" ? null : { data: { repository: { pullRequests: { nodes: ghAnswers.open } } } };
   const own = { data: { repository: { pullRequest: { closingIssuesReferences: {

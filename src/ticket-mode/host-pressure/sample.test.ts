@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveSampleSeams, runUsage, takeSample } from "./sample.ts";
@@ -24,7 +24,7 @@ const charged = (bytes: number, stat: Readonly<Record<string, number>>): Readonl
 
 /** The seams of a host whose runs' slice holds `scopes`, each a map of its files' texts. */
 function host(scopes: Readonly<Record<string, Readonly<Record<string, string>>>>): SampleSeams {
-  const root = tmpDir("host-pressure-");
+  const root = temporaryDirectory("host-pressure-");
   const slice = join(root, "agent-org-runs.slice");
   mkdirSync(slice);
   writeFileSync(join(root, "meminfo"), MEMINFO);

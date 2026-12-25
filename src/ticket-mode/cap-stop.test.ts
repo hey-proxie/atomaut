@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./round-limits/cap-files.ts";
 import { parseCapDecision } from "./round-limits/cap-decision.ts";
@@ -18,7 +18,7 @@ const REVIEWED_OUTCOME = { kind: "reviewed" };
  * @param outcome the outcome the agent wrote, `reviewed` unless the test gives another
  */
 function capRound(outcome: object = REVIEWED_OUTCOME) {
-  const directory = tmpDir("ticket-hook-cap-");
+  const directory = temporaryDirectory("ticket-hook-cap-");
   write(directory, outcome);
   writeFileSync(join(directory, CAP_PLANNER_FILE), "\n");
   return directory;

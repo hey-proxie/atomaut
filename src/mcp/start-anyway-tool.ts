@@ -4,7 +4,7 @@ import type { ActionDependencies } from "./action-tools.types.ts";
 import type { StartAnywayAnswer, StartAnywayBody } from "./start-anyway-tool.types.ts";
 import { actionTool, CHANGES, phaseAfter } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
@@ -17,7 +17,7 @@ export function startAnywayTools(dependencies: ActionDependencies): Tool[] {
 }
 
 /** `start_anyway(key, reason, who?, confirm)`: the `board` records the reason and starts the run, and answers which run it was started past; `arguments_` are the call's. */
-async function startAnyway(board: BoardClient, arguments_: Args): Promise<ToolAnswer> {
+async function startAnyway(board: BoardClient, arguments_: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(arguments_);
   const unconfirmed = confirmRefusal(arguments_, `starting ${key} beside the run that holds its files`);
   if (unconfirmed !== null) return unconfirmed;
@@ -28,7 +28,7 @@ async function startAnyway(board: BoardClient, arguments_: Args): Promise<ToolAn
 }
 
 /** What the call of `arguments_` sends: the reason, and the name the entry is headed with when the call gives one. THROWS when either is not text. */
-function startBody(arguments_: Args): StartAnywayBody {
+function startBody(arguments_: Arguments): StartAnywayBody {
   const who = optionalText(arguments_, "who");
   return { reason: textArgument(arguments_, "reason"), ...(who === undefined ? {} : { who }) };
 }

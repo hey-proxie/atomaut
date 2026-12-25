@@ -7,13 +7,13 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { BLOCK_BEGIN, BLOCK_END, ignoreFolders, liveIgnoreSeams, withBlock, writeSearchIgnores } from "./search-ignore.ts";
 import type { WorkBody } from "./search-ignore.types.ts";
 
 /** A host: worktrees under `<directory>/wt`, and two clones in `<directory>/repos`. */
 function layout() {
-  const directory = tmpDir("search-ignore-");
+  const directory = temporaryDirectory("search-ignore-");
   return { directory, settings: { worktreeRoot: join(directory, "wt"), clones: { a: join(directory, "repos", "a"), b: join(directory, "repos", "b") } } };
 }
 

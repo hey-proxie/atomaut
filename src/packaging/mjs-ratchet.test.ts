@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { BASELINE_FILE, checkMjsRatchet, findBaselineRoot, isScriptSource, type Baseline } from "@hey-proxie/toolchain/mjs-ratchet";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 
 const HERE = fileURLToPath(import.meta.url);
@@ -28,7 +28,7 @@ const baselineAt = (root: string): Baseline => JSON.parse(readFileSync(join(root
  *
  * @param root the checkout whose script sources are listed
  */
-const scriptFilesIn = (root: string): string[] => execFileSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { env: sandboxGitEnv(), encoding: "utf8" })
+const scriptFilesIn = (root: string): string[] => execFileSync("git", ["-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard"], { env: sandboxGitEnvironment(), encoding: "utf8" })
   .split("\0").filter((path) => path !== "" && isScriptSource(path) && existsSync(join(root, path)));
 
 /**

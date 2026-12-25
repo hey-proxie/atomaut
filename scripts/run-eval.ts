@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { activatePlugins, realPluginDeps as realPluginDependencies } from "../src/plugins/active.ts";
+import { activatePlugins, realPluginDependencies as realPluginDependencies } from "../src/plugins/active.ts";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { defaultCatalog } from "../src/plugins/registry.ts";
 import { rows } from "../src/plugins/rows.ts";
@@ -23,7 +23,7 @@ import { hostFilePath, readTicketSettings } from "../src/ticket-mode/settings/se
 import { DEFAULT_KEYWORDS } from "../src/ticket-mode/ticket-source/source.ts";
 import { gateHelpers } from "../src/plugins/reviewing-gate.ts";
 import type { ExecFileException } from "node:child_process";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import type { TicketSettings } from "../src/ticket-mode/settings/index.types.ts";
 
 const HOUR = 3_600_000;

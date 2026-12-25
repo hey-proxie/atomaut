@@ -13,7 +13,7 @@ import { SHIPPED_DIR, shippedScriptText, TOOL_ENTRIES, autoMemorySeatLabels } fr
 import { hostIdentityDrift, ownedIdentityFiles, seatWrapperNotes } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostIdentityInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 test("#4823: the seats are the roster's standing entries minus ceo: not spare, not a family, and a name herdr could label", () => {
   const projectRoot = roster([
@@ -25,7 +25,7 @@ test("#4823: the seats are the roster's standing entries minus ceo: not spare, n
 });
 
 test("#4823: a project that declares no roles has no seats ([]), and one whose declaration or roster cannot be read is NULL, which is not []", () => {
-  const dir = tmpDir("claude-wrapper-");
+  const dir = temporaryDirectory("claude-wrapper-");
   mkdirSync(join(dir, "none/.agent-org"), { recursive: true });
   writeFileSync(join(dir, "none/.agent-org/project.json"), JSON.stringify({ schema: 1 }));
   assert.deepEqual(autoMemorySeatLabels({ projectRoot: join(dir, "none") }), [], "the declaration is readable and has no `roles`: it says it has none");
@@ -39,7 +39,7 @@ test("#4823: a project that declares no roles has no seats ([]), and one whose d
 });
 
 test("#4823: an unreadable roster renders no wrapper, and the install refuses rather than write one that switches nobody", () => {
-  const dir = tmpDir("claude-wrapper-");
+  const dir = temporaryDirectory("claude-wrapper-");
   const deps = { host: { ...homeHostConfig(), binDir: join(dir, "bin") }, projectRoot: join(dir, "absent") };
   assert.equal(shippedScriptText("claude", deps as never), null);
   assert.throws(() => hostIdentityInstall({ ...deps, scriptDir: join(dir, "bin"), seatDir: join(dir, "seat"), workersDir: join(dir, "w"), leadsDir: join(dir, "l"),
@@ -52,7 +52,7 @@ test("#4823: an unreadable roster renders no wrapper, and the install refuses ra
  * @param projectRoot the project whose roster the wrapper is rendered from
  */
 function where(projectRoot = roster([{ name: "ceo" }, { name: "product-manager" }, { name: "liaison" }])) {
-  const root = tmpDir("claude-wrapper-");
+  const root = temporaryDirectory("claude-wrapper-");
   const binDir = join(root, "bin");
   const gitConfigPath = join(root, "gitconfig");
   writeFileSync(gitConfigPath, `[credential "https://github.com"]\n\thelper = \n\thelper = !${binDir}/gh auth git-credential\n`);
@@ -66,7 +66,7 @@ function where(projectRoot = roster([{ name: "ceo" }, { name: "product-manager" 
  * @param live the entries the roster lists as live
  */
 function roster(live: object[]): string {
-  const root = tmpDir("claude-wrapper-");
+  const root = temporaryDirectory("claude-wrapper-");
   mkdirSync(join(root, ".agent-org/roles"), { recursive: true });
   writeFileSync(join(root, ".agent-org/project.json"), JSON.stringify({ roles: { dir: ".agent-org/roles" } }));
   writeFileSync(join(root, ".agent-org/roles/sessions.json"), JSON.stringify({ live, retired: [] }));

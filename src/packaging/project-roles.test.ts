@@ -27,8 +27,8 @@ import { GROUPS, CauseDeclarationRefusal, declareCause, declaredCauses, causesOf
 import { CAUSES, JUDGMENT_CAUSES, START_CAUSES, PROFILES, TOOL_CAUSE_DECLARATIONS, parseProjectCauseModule }
   from "../failures/cause-declaration.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
-import { parseRolesDir, homeRolesDir, roleBriefPath } from "../project/project-roles.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { parseRolesDirectory, homeRolesDirectory, roleBriefPath } from "../project/project-roles.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { testEach } from "../lib/test-each.ts";
 
 /**
@@ -37,7 +37,7 @@ import { testEach } from "../lib/test-each.ts";
 type Loose = any;
 
 /** #1650: these subtests compare the cause lists with a11ign's project-declared causes (docs/project-tree-dependency.md, row 1650). The fixture declares no cause module, so the list is the tool's own and lacks those causes (`fleet-batch-due` among them); the fixture test above pins the tool's 30. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture declares no cause module, so the list is the tool's own and lacks a11ign's project causes (fleet-batch-due and lab-job-finished among them): these subtests assert a11ign's list, which only the a11ign checkout declares";
 
 test("declareCause builds a frozen {cause, group, profile}", () => {
@@ -205,13 +205,13 @@ test("parseProjectCauseModule reads `causes.module`, ABSENT reads as none, and r
 });
 
 test("a11ign's declaration names `.agent-org/roles`, read through `homeRolesDir`", () => {
-  assert.equal(homeRolesDir(), ".agent-org/roles");
+  assert.equal(homeRolesDirectory(), ".agent-org/roles");
 });
 
 test("parseRolesDir is PURE and refuses a missing or mistyped `roles`/`roles.dir`", () => {
-  assert.equal(parseRolesDir({ roles: { dir: ".agent-org/roles" } }), ".agent-org/roles");
+  assert.equal(parseRolesDirectory({ roles: { dir: ".agent-org/roles" } }), ".agent-org/roles");
   for (const bad of [{}, { roles: null }, { roles: [] }, { roles: {} }, { roles: { dir: "" } }, { roles: { dir: 7 } }] as Loose[]) {
-    assert.throws(() => parseRolesDir(bad), (error: unknown) => {
+    assert.throws(() => parseRolesDirectory(bad), (error: unknown) => {
       assert.ok(error instanceof ProjectDeclarationRefusal, `expected a ProjectDeclarationRefusal, got ${String(error)}`);
       return true;
     });
@@ -231,7 +231,7 @@ test("the tool's tree ships no role brief: `packages/agent-org/docs/roles` is go
 });
 
 test("no `.md` role brief lives under `packages/agent-org/src` or `packages/agent-org/docs`", () => {
-  const briefNames = new Set(readdirSync(join(HOME_CHECKOUT, homeRolesDir())).filter((name) => name.endsWith(".md")));
+  const briefNames = new Set(readdirSync(join(HOME_CHECKOUT, homeRolesDirectory())).filter((name) => name.endsWith(".md")));
   const walk = (dir: string): string[] => (existsSync(dir)
     ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       (e.isDirectory() ? walk(join(dir, e.name)) : (briefNames.has(e.name) ? [join(dir, e.name)] : [])))

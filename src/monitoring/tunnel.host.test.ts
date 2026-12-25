@@ -13,7 +13,7 @@ import { connect, createServer as createListener, type AddressInfo } from "node:
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
 import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
@@ -35,8 +35,8 @@ after(() => { for (const cleanup of cleanups.toReversed()) cleanup(); });
 
 /** A store's tunnel folder and a shipper on 127.0.0.2 that accepts its key with the line `authorizedKeys` makes. */
 async function world(authorizedKeys: LineFor = lineFor): Promise<World> {
-  const store = tmpDirForFile("tunnel-store-");
-  const directory = tmpDirForFile("tunnel-shipper-");
+  const store = temporaryDirectoryForFile("tunnel-store-");
+  const directory = temporaryDirectoryForFile("tunnel-shipper-");
   const ports = { logs: await freePort(), metrics: await freePort() };
   const receive = { logs: await freePort(), metrics: await freePort() };
   const key = keyAt(join(store, "key"));
@@ -291,7 +291,7 @@ describe("the monitoring tunnel", () => {
   });
 
   test("the printed sshd block stops the user's other keys from creating Unix sockets too, and leaves them their -L to one", { skip, timeout: 120 * SECOND_MS }, async () => {
-    const ownKey = join(tmpDirForFile("tunnel-own-"), "key");
+    const ownKey = join(temporaryDirectoryForFile("tunnel-own-"), "key");
     const made = await world((directory, key, ports) => `${lineFor(directory, key, ports)}\n${keyAt(ownKey)}`);
     await startSshd(made.shipper.dir, made.shipper.sshd, socketBlock(userInfo().username));
     const own = (...arguments_: string[]) => ["-i", ownKey, ...loginWith(made.store)(...arguments_)];

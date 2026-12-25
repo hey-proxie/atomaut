@@ -10,9 +10,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { OUTSIDE_GUARDS_FLAG, doesDeclareTreeWideGuard, guardSweepJobOf, isOutsideGuardsOn, runTreeWideGuards, shadowGuardsVerdict, treeWideGuardFilesIn } from "./tree-wide-guard-org-side.ts";
 import type { SeenCommand } from "./tree-wide-guard.types.ts";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { orgSideAcceptanceEligibility } from "../specs/acceptance-commands.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
@@ -39,12 +39,12 @@ test("(1503 a) a file declares itself a tree-wide guard by IMPORTING the marker 
 });
 
 test("(1503 b) discovery reads the checkout at `cwd`, not the process's: a real git repository, one marked file and one twin", () => {
-  const repository = tmpDir("tree-wide-guard-1503-");
+  const repository = temporaryDirectory("tree-wide-guard-1503-");
   mkdirSync(join(repository, "packages/guards"), { recursive: true });
   writeFileSync(join(repository, "packages/guards/leak.test.ts"), MARKED);
   writeFileSync(join(repository, "packages/guards/plain.test.ts"), MARKED.replace("declareTreeWideGuard();\n", ""));
   writeFileSync(join(repository, "untracked.test.ts"), MARKED);
-  const git = (...arguments_: string[]) => execFileSync("git", arguments_, { cwd: repository, encoding: "utf8", env: sandboxGitEnv() });
+  const git = (...arguments_: string[]) => execFileSync("git", arguments_, { cwd: repository, encoding: "utf8", env: sandboxGitEnvironment() });
   git("init", "-q");
   git("add", "packages");
   assert.deepEqual(treeWideGuardFilesIn(repository), ["packages/guards/leak.test.ts"], "the marked tracked file, and neither its twin nor the untracked one");
@@ -52,7 +52,7 @@ test("(1503 b) discovery reads the checkout at `cwd`, not the process's: a real 
 });
 
 test("(1503 c) the runner reads the VERDICT off node --test: a pass, a failure, and a file that ran nothing (exit 0, zero tests) which is NOT a pass", () => {
-  const directory = tmpDir("tree-wide-guard-1503-run-");
+  const directory = temporaryDirectory("tree-wide-guard-1503-run-");
   const write = (name: string, body: string) => writeFileSync(join(directory, name), body);
   write("ok.test.js", `import { test } from "node:test";\ntest("fine", () => {});\n`);
   write("bad.test.js", `import { test } from "node:test";\nimport assert from "node:assert/strict";\ntest("broken", () => { assert.equal(1, 2); });\n`);

@@ -2,7 +2,7 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { byName, dependencies, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";

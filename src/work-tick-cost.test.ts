@@ -16,7 +16,7 @@ import { TICK_COST_BYTES, TICK_COST_FILE, appendTickCost, childrenCpuMs, createM
 import { recordCost } from "./work-tick/tick-cost-line.ts";
 import type { Run } from "./work-tick/tick-run.types.ts";
 import { currentCensusPhase } from "./lib/spawn-census.ts";
-import { SRC, gateStderrSaying, scripted, statWithChildren, withTempDir } from "./work-tick-cost/tick-run-fixture.ts";
+import { SRC, gateStderrSaying, scripted, statWithChildren, withTemporaryDirectory } from "./work-tick-cost/tick-run-fixture.ts";
 import { forgetActivation } from "./plugins/active.ts";
 
 afterEach(() => forgetActivation());
@@ -49,7 +49,7 @@ test("#3566: a fake tick of TWO phases leaves each one's wall and CPU, and the t
 });
 
 test("#3566: a second tick APPENDS a second line rather than replacing the first", () => {
-  const lines = withTempDir("tick-cost-append-", (directory) => {
+  const lines = withTemporaryDirectory("tick-cost-append-", (directory) => {
     offSystemd(() => recordCost(0, runIn(directory)));
     recordASecondLater(runIn(directory));
     return linesIn(join(directory, TICK_COST_FILE));
@@ -86,7 +86,7 @@ test("#3566: wakes are counted from the lines wake reports, and no other line", 
 });
 
 test("#3566: the cost line carries the tick's exit, its wakes and what the census says it started, and the census file is removed", () => {
-  withTempDir("tick-cost-line-", (directory) => {
+  withTemporaryDirectory("tick-cost-line-", (directory) => {
     const run = runIn(directory, { wakes: 3 });
     writeFileSync(run.censusPath, `${JSON.stringify({ cmd: "git", sub: "log", line: "git log", ms: 7, phase: "gate" })}\n`);
     const { result } = offSystemd(() => recordCost(1, run));
@@ -97,7 +97,7 @@ test("#3566: the cost line carries the tick's exit, its wakes and what the censu
 });
 
 test("#3566: a cost line that cannot be WRITTEN is said on stderr and does not change the tick's exit", () => {
-  withTempDir("tick-cost-unwritable-", (directory) => {
+  withTemporaryDirectory("tick-cost-unwritable-", (directory) => {
     mkdirSync(join(directory, TICK_COST_FILE));
     const { result, said } = offSystemd(() => recordCost(0, runIn(directory)));
     assert.equal(result, null, "nothing is thrown, so the tick goes on to exit with its own code");
@@ -111,7 +111,7 @@ test("#3566: children's CPU is the cutime and cstime fields of /proc/self/stat, 
 
 test("#3566: the cost file sits beside the ledger and is trimmed to its last lines past the cap, never emptied", () => {
   assert.equal(tickCostPath("/state/agent-org/wake-ledger"), `/state/agent-org/${TICK_COST_FILE}`);
-  withTempDir("tick-cost-trim-", assertTrimmedCostFileKeepsNewest);
+  withTemporaryDirectory("tick-cost-trim-", assertTrimmedCostFileKeepsNewest);
 });
 
 function assertTrimmedCostFileKeepsNewest(directory: string): void {
@@ -230,7 +230,7 @@ test("#920: off systemd every unit fact is null, and the steps with them", () =>
 });
 
 test("#920: the tick-cost line a tick writes carries prestartSteps (null off systemd, never absent)", () => {
-  const lines = withTempDir("tick-cost-prestart-", (directory) => {
+  const lines = withTemporaryDirectory("tick-cost-prestart-", (directory) => {
     offSystemd(() => recordCost(0, runIn(directory)));
     return linesIn(join(directory, TICK_COST_FILE));
   });

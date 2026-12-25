@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { saveQueue } from "./queue.ts";
 import { openQueueFiles } from "./files.ts";
@@ -30,7 +30,7 @@ function a11ignSized(): Queue {
 const written = (): number => Number(/^wchar: (\d+)$/m.exec(readFileSync("/proc/self/io", "utf8"))?.[1]);
 
 test("HEY-274: on a board of the a11ign host's size a save of one ticket's CI, phase or log writes under 300 kB, and `queue.json` stays under 1 MB", { skip: process.platform !== "linux" && "it reads /proc" }, () => {
-  const path = join(tmpDir("queue-size-"), "queue.json");
+  const path = join(temporaryDirectory("queue-size-"), "queue.json");
   const queue = a11ignSized();
   saveQueue(path, queue);
   assert.ok(readFileSync(path).length > 10_000 * KIB, "the queue is the size it was measured at");

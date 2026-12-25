@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -25,7 +25,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
  * @param files the file text, keyed by its path relative to the tree
  */
 function tree(files: Record<string, string>): string {
-  const root = tmpDir("work-gate-source-");
+  const root = temporaryDirectory("work-gate-source-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(join(root, path, ".."), { recursive: true });
     writeFileSync(join(root, path), text);

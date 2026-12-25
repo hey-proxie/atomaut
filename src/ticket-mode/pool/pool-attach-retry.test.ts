@@ -4,7 +4,7 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { batchDirectory, herdrName } from "./pool.ts";
@@ -19,7 +19,7 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 import type { Attempt, PlanCall, PlanningOptions } from "./pool-attach-retry.types.ts";
 import assert from "node:assert/strict";
@@ -71,7 +71,7 @@ async function assertFourthTryEndsNeedsYou({ entry, calls, tick, directory }: Aw
  * @param options.spent whether the tickets have used their fresh planners
  */
 async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spent = false }: PlanningOptions = {}) {
-  const root = tmpDir("ticket-attach-retry-");
+  const root = temporaryDirectory("ticket-attach-retry-");
   const run = batch ? "Run the planner with: unattended: plan {keys} into {dir}" : "Run the planner with: unattended: plan {key} into {dir}";
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const calls: PlanCall[] = [];
@@ -88,7 +88,7 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
   await pool.tick();
   store.set(pauseQueue(store.get()));
   const entry = (key: string) => queue.entries.find((item) => item.ticket.key === key)!;
-  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, keys[0]);
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, keys[0]);
   const planFile = join(directory, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
   for (const key of keys) writePlanFile(join(directory, "plan", ...(batch ? [key] : [])), key);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));

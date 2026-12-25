@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { main } from "../../scripts/check-changed.ts";
 import { lintCacheFile, lintCacheKey } from "../../scripts/lint-cache.ts";
 import { KEPT_LINT_SEEDS, publishCaches, seedCaches, standInGitCommonDirectory, TSC_CACHE } from "../../scripts/warm-caches.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const SEEDS = join("node_modules", ".cache", "check-seed");
@@ -112,7 +112,7 @@ function assertNoMainClone(answer: string | null): void {
  * A clone holding `files`, and a function that adds a linked worktree of it, each with `installed` under its own `node_modules`. No repository is made: git's one answer is stood in for.
  */
 function clone(files: Record<string, string>, installed: Record<string, string> = {}): { main: string; worktree: () => string } {
-  const scratch = realpathSync(tmpDir("warm-caches-"));
+  const scratch = realpathSync(temporaryDirectory("warm-caches-"));
   const root = join(scratch, "main");
   write(root, { ...files, ...installed });
   const linked = join(scratch, "linked");

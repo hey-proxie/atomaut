@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { unitFor, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
+import { unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { currentLink } from "./tool-versions.ts";
 import type { MachineEnvironments } from "./tool-migrate-environment.types.ts";

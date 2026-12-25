@@ -2,7 +2,7 @@
  * Types of `house-notes.ts`: the inputs the notes are written from, and what is done about each note.
  * @module
  */
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { NoteKey } from "./house-notes.ts";
 
 /** What the house notes do: each file to write, the `tickets` keys to set, and one line per note saying what was done. */

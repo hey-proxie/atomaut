@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { readCodexLimits, type CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
@@ -22,7 +22,7 @@ const DURING = Date.parse("2026-12-25T02:00:00Z");
 
 /** The reading of the recorded session file `name`. */
 async function recorded(name: "under-the-limit" | "over-the-limit" | "old"): Promise<CodexLimits> {
-  const day = join(tmpDir("engine-sessions-"), "2026", "12", "25");
+  const day = join(temporaryDirectory("engine-sessions-"), "2026", "12", "25");
   mkdirSync(day, { recursive: true });
   copyFileSync(new URL(`../../../src/ticket-mode/review-limits/fixtures/${name}.jsonl`, import.meta.url), join(day, "rollout.jsonl"));
   return readCodexLimits(join(day, "..", "..", ".."));
@@ -48,7 +48,7 @@ async function port({ limits, settings = { fallbackEngine: "claude" }, head = "h
   const statuses: Status[] = [];
   const listed = new Map<string, string>();
   const herd = herdr(listed);
-  const stateDir = tmpDir("engine-state-");
+  const stateDir = temporaryDirectory("engine-state-");
   const clock = { now };
   const stamped = (): CodeHost => ({ ...ghFor({ head, statuses }).codeHost,
     writeReviewClaim: async ({ description }) => { statuses.push({ id: statuses.length + 1, context: "agent-org/review", created_at: at(clock.now), description }); return null; } });

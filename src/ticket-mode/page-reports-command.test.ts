@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { EMPTY_REPORTS, withReport } from "./page-reports/page-reports.ts";
@@ -31,7 +31,7 @@ const filed = (...reports: PageReport[]): PageReportsFile => {
 
 /** A host whose state directory holds `file` as its page reports (none when `file` is null), with no board key and no browser sessions. */
 function board(file: PageReportsFile | string | null) {
-  const directory = tmpDir("page-reports-command-");
+  const directory = temporaryDirectory("page-reports-command-");
   const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
   if (file !== null) writeFileSync(pageReportsPath(state), typeof file === "string" ? file : JSON.stringify(file));
@@ -42,7 +42,7 @@ function board(file: PageReportsFile | string | null) {
 
 /** A release folder of the tool, named by its tag `tag`, which is the version this host runs. */
 function release(tag: string): string {
-  const folder = join(tmpDir("page-reports-root-"), "versions", tag);
+  const folder = join(temporaryDirectory("page-reports-root-"), "versions", tag);
   mkdirSync(folder, { recursive: true });
   return folder;
 }
@@ -95,7 +95,7 @@ test("HEY-22: from a checkout whose version cannot be read, the last update is t
   const file = filed(report({ id: "a", from: "v0.321.0", to: "v0.322.0" }), report());
   assert.deepEqual(answerOf(file.updates, null).last, file.updates[1]);
   assert.equal(answerOf([], null).last, null);
-  const noVersion = main([], board(filed()).env, tmpDir("no-version-"));
+  const noVersion = main([], board(filed()).env, temporaryDirectory("no-version-"));
   assert.match(noVersion.out, /^no page reported the update to a newer version$/);
 });
 

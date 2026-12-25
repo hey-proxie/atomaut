@@ -10,7 +10,7 @@
  *
  * A hold is keyed by CLONE KEY, the name every start and plan path already uses (`project-repo.ts`, the host file's `clones`), and lives on the queue like `allowance`, so a restart does not forget it. A run already running is not stopped.
  */
-import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
 import { mergedPullOf } from "./merged-pull.ts";

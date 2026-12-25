@@ -11,7 +11,7 @@ import { boardLogOf } from "../board-log/board-log-capture.ts";
 import { PRIVATE_ADDRESS } from "../fixtures/pane/pane-fixtures.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { logOf } from "../queue/run-log.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
@@ -59,7 +59,7 @@ test("A11-496: a dialog the board cannot classify, seen on two passes, gets the 
   const starts = made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create"));
   assert.equal(starts.length, 2);
   assert.ok(!starts[1].join(" ").includes("--resume"), "the fresh agent resumes no session");
-  const brief = readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, KEY), BRIEF_FILE), "utf8");
   assert.ok(brief.includes(replacedLine(WHY)), "its brief says why, with the dialog's first line");
   assert.deepEqual(keysSent(made.herdr.calls), [], "nothing is pressed in the dialog");
 });

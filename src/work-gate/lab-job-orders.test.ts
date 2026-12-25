@@ -11,14 +11,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { readLabJobRecords } from "./lab-job-orders.ts";
 import { record, writeRecords } from "./lab-job-orders.test.support.ts";
 
 test("HEY-213: the same invocation in two directories is one record", () => {
-  const first = tmpDir("lab-job-first-");
-  const second = tmpDir("lab-job-second-");
+  const first = temporaryDirectory("lab-job-first-");
+  const second = temporaryDirectory("lab-job-second-");
   writeRecords(first, [record("inv-a"), record("inv-b")]);
   writeRecords(second, [record("inv-a"), record("inv-c")]);
   const read = readLabJobRecords({ dirs: [first, second] });
@@ -26,7 +26,7 @@ test("HEY-213: the same invocation in two directories is one record", () => {
 });
 
 test("HEY-213: no directory at all is nothing ended", () => {
-  const missing = join(tmpDir("lab-job-none-"), "absent");
+  const missing = join(temporaryDirectory("lab-job-none-"), "absent");
   assert.deepEqual(readLabJobRecords({ dirs: [missing, `${missing}-too`] }), []);
 });
 

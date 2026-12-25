@@ -1,4 +1,4 @@
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { githubRepositoriesOfAsync } from "../checks/checks.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";

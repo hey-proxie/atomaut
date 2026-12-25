@@ -15,10 +15,10 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.types.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { HandedVars as HandedVariables } from "../handed-env.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { HandedVariables } from "../handed-env.test.support.ts";
 
-const SCRATCH = tmpDirForFile("tick-snapshot-events-");
+const SCRATCH = temporaryDirectoryForFile("tick-snapshot-events-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -58,7 +58,7 @@ const heldTags = (directory: string) => JSON.parse(readFileSync(join(directory, 
 
 /** A cache directory that has had one poll refresh at `T0`, so every repository holds a generation (counter 1) and tags. Returns the directory. */
 function polled() {
-  const directory = tmpDir("tick-snapshot-events-cfg-");
+  const directory = temporaryDirectory("tick-snapshot-events-cfg-");
   recordingGh();
   refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 });
   return directory;
@@ -149,7 +149,7 @@ test("a reconcile interval that is not a positive number is refused rather than 
  * @param source whether the host is set to webhook events or to polling
  */
 function webhookHost(source: "webhook" | "poll" = "webhook") {
-  const stateDirectory = tmpDir("tick-snapshot-events-state-");
+  const stateDirectory = temporaryDirectory("tick-snapshot-events-state-");
   mkdirSync(join(stateDirectory, "events"), { recursive: true });
   const events = source === "webhook"
     ? { source, receiver: { port: 8787, secretPath: "/abs/path/to/webhook-secret", tunnel: "cloudflare" }, reconcileMinutes: RECONCILE_MINUTES }
@@ -225,7 +225,7 @@ test("the cursor is acked after the generations are written, and not when the wr
   const environment = new HandedVariables();
   const seenDuringRefresh: Array<string | null> = [];
 
-  const broken = join(tmpDir("tick-snapshot-events-broken-"), "not-a-directory");
+  const broken = join(temporaryDirectory("tick-snapshot-events-broken-"), "not-a-directory");
   writeFileSync(broken, "x");
   const failed = refreshSnapshotOrSay({ declaration: () => project, configDir: broken, env: environment, host: () => fixture.host, nowMs: T0 + 30 * SEC });
   assert.match(failed, /^SNAPSHOT NOT REFRESHED/);

@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of the board's log reader: its lines, what a read asks and answers, and what it reads through. */
-import type { Env as Environment } from "../../install/paths.types.ts";
+import type { Environment } from "../../install/paths.types.ts";
 import type { LogKind } from "./board-log-kinds.ts";
 import type { LogUnit } from "./board-log-kinds.types.ts";
 

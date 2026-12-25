@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Holder, Waiting } from "../../suite-slots/suite-slot-record.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -64,7 +64,7 @@ test("no holder, no item: a slot that is not locked is not a holder", () => {
 });
 
 test("the sweep writes the items, goes on listing them while the wait lasts, and drops them when it is over; needs_attention lists one keyed to the holder", () => {
-  const stateDirectory = tmpDir("slot-waits-");
+  const stateDirectory = temporaryDirectory("slot-waits-");
   const entries = [entry("HEY-227", { phase: "finished" })];
   let waiting: Waiting[] = [waiter("HEY-235", 90)];
   const context = { settings: { stateDir: stateDirectory }, store: { get: () => ({ entries }) }, now: () => NOW } as unknown as PoolContext;

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { argvOf, projectCheckoutPass } from "./mover.ts";
 import type { MoverFixture, MoverOverrides, ScriptedRun } from "./mover.types.ts";
@@ -24,7 +24,7 @@ const originMainOf = (checkout: string) => ask(checkout, "rev-parse", "origin/ma
 
 /** A project's `checkout`, detached at origin's `main`, and a function that pushes a file to that `main` and answers its commit's time in ms. */
 function checkoutFixture() {
-  const checkout = join(tmpDir("project-checkout-clone-"), "project");
+  const checkout = join(temporaryDirectory("project-checkout-clone-"), "project");
   memory.clone(checkout, { first: "first" });
   ask(checkout, "checkout", "--quiet", "--detach", "origin/main");
   const remote = memory.remote(checkout);

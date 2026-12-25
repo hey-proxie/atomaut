@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { parseHostConfig, HostConfigRefusal } from "./host/host-config.ts";
 import { identityProofFile, identityProofs, recordIdentityProof, widenIdentity, isProof } from "./host-units/gh-wrapper-and-notes.ts";
 import type { IdentityProofReading } from "./host-units/gh-wrapper-and-notes.ts";
@@ -51,7 +51,7 @@ const recorded = (root: string, readings: IdentityProofReading[] = []) => {
 };
 
 test("#1247 NEGATIVE: a new github-apps identity with no proof reading stays on the canary repository and widening names the missing proof", () => {
-  const root = tmpDir("identity-canary-1247-none-");
+  const root = temporaryDirectory("identity-canary-1247-none-");
   const { host, file } = recorded(root);
   assert.equal(existsSync(file), false, "nothing has been recorded, so the file does not exist");
   const decision = widenIdentity("reviewer", { host, canary: CANARY, file });
@@ -62,7 +62,7 @@ test("#1247 NEGATIVE: a new github-apps identity with no proof reading stays on 
 });
 
 test("#1247 NEGATIVE: a reading that ends at REVIEW_REQUIRED after the approval does not count, and says it did not move the PR", () => {
-  const root = tmpDir("identity-canary-1247-review-");
+  const root = temporaryDirectory("identity-canary-1247-review-");
   const { host, file } = recorded(root, [reading({ reviewDecisionAfter: "REVIEW_REQUIRED" })]);
   const decision = widenIdentity("reviewer", { host, canary: CANARY, file });
   assert.ok(!decision.widen, "REVIEW_REQUIRED after the approval is not an effect");
@@ -79,13 +79,13 @@ test("#1247 NEGATIVE: a reading that is not this role's approval on the canary d
 });
 
 test("#1247 POSITIVE: with a reading that counts for that role, the identity widens", () => {
-  const root = tmpDir("identity-canary-1247-proof-");
+  const root = temporaryDirectory("identity-canary-1247-proof-");
   const { host, file } = recorded(root, [reading()]);
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file }), { widen: true });
 });
 
 test("#1247 POSITIVE: the reading counts for the role it was written for, and no other role widens on it", () => {
-  const root = tmpDir("identity-canary-1247-other-");
+  const root = temporaryDirectory("identity-canary-1247-other-");
   const host = parseHostConfig(JSON.stringify({
     ...readHostFile(),
     binDir: join(root, "bin"),
@@ -103,14 +103,14 @@ test("#1247 POSITIVE: the reading counts for the role it was written for, and no
 });
 
 test("#1247 POSITIVE: a user-accounts role is not a new identity and widens with no proof", () => {
-  const root = tmpDir("identity-canary-1247-user-");
+  const root = temporaryDirectory("identity-canary-1247-user-");
   const host = parseHostConfig(JSON.stringify({ ...readHostFile(),
     binDir: join(root, "bin") }), "scratch host.json");
   assert.deepEqual(widenIdentity("reviewer", { host, canary: CANARY, file: join(root, "none.json") }), { widen: true });
 });
 
 test("#1247 RECORD: a reading is written once; the same reading again is refused and the file keeps one entry", () => {
-  const root = tmpDir("identity-canary-1247-once-");
+  const root = temporaryDirectory("identity-canary-1247-once-");
   const { file } = recorded(root, [reading()]);
   assert.throws(() => recordIdentityProof("reviewer", reading(), { file }), /already on record, and a proof is written once/);
   assert.equal(identityProofs(file)["reviewer"]?.length, 1);
@@ -122,7 +122,7 @@ test("#1247 RECORD: a reading is written once; the same reading again is refused
  * @param prefix the prefix of the scratch directory's name
  */
 function recordedProof(prefix: string) {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const host = hostWithReviewerApp(root);
   const file = identityProofFile({ host, home: root, env: {} });
   recordIdentityProof("reviewer", reading(), { file });

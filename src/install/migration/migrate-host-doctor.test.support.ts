@@ -6,13 +6,13 @@ import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 export const DOCTOR = fileURLToPath(new URL("../doctor.ts", import.meta.url));
 
 /** `doctor --fix`, then `doctor`, on a copy of the host file `file`, called `name`: the move is made and no alias row is left. */
 export function assertFixLeavesNoAlias(name: string, file: object): void {
-  const host = join(tmpDir("doctor-copy-"), "host.json");
+  const host = join(temporaryDirectory("doctor-copy-"), "host.json");
   writeFileSync(host, JSON.stringify(file, null, 2));
   const environment = plainDoctorEnvironment(host);
   const fix = spawnSync(process.execPath, [DOCTOR, "--fix"], { env: environment, encoding: "utf8", timeout: 120_000 });

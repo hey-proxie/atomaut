@@ -4,7 +4,7 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { batchDirectory, herdrName } from "./pool.ts";
@@ -21,7 +21,7 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
@@ -53,7 +53,7 @@ const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(n
  * @param given.batch whether the run plans NBF-1 and OTHER together
  */
 async function planned(plan: string, { batch = false, ...tracking }: PlannedOptions = {}) {
-  const root = tmpDir("ticket-after-merge-move-");
+  const root = temporaryDirectory("ticket-after-merge-move-");
   const run = batch ? "plan {keys} into {dir}" : "plan {key} into {dir}";
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const { tracker, source, writes, attached, reads } = trackerOf(tracking);
@@ -67,7 +67,7 @@ async function planned(plan: string, { batch = false, ...tracking }: PlannedOpti
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, KEY);
   const planOf = (key: string): string => join(directory, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   for (const key of keys) {
     mkdirSync(join(planOf(key), ".."), { recursive: true });

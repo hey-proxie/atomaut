@@ -15,10 +15,10 @@
 import { test } from "node:test";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "./pool.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -50,7 +50,7 @@ const EM_DASH = "\u{2014}";
 test("A11-152: a worker that writes its outcome and ends its turn while the watcher runs is never told to write it again", async () => {
   await eachCaseAsync(([{ kind: "needs-human", reason: "which colour?", escalation: "reserved" }, { kind: "needs-human", reason: "which shade?", escalation: "reserved" }]), async (written) => {
     const { pool, status, settings } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-    const directory = ticketDir(settings, "NBF-1");
+    const directory = ticketDirectory(settings, "NBF-1");
     status.set(herdrName("NBF-1"), "working");
     writeFileSync(join(directory, "outcome.json"), JSON.stringify(written));
     await pool.tick();
@@ -61,7 +61,7 @@ test("A11-152: a worker that writes its outcome and ends its turn while the watc
 
 test("A11-152: a resumed run whose worker ends its turn with no new outcome ends with no outcome, not on the one it parked on", async () => {
   const { pool, status, entry, settings } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
   utimesSync(join(directory, "outcome.json"), 0.05, 0.05);
@@ -81,7 +81,7 @@ test("A11-152: a talk session seen idle before it answers does not settle on the
 
 test("A11-152: an outcome the board marked stale is no outcome for the stop hook, and the watcher keeps the worker's file where it is", async () => {
   const { pool, status, settings } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
   assert.ok(existsSync(join(directory, STALE_OUTCOME_FILE)), "answered: the run is marked stale");
@@ -185,7 +185,7 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").batch, entry("NBF-2").workspace], ["running", undefined, "w2"]);
   assert.ok(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!.includes(herdrName("NBF-2")), "its own run, named after it");
-  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.match(readFileSync(nbf2BriefPath, "utf8"), /^# Plan NBF-2: NBF-2\n/);
 });
 
@@ -278,7 +278,7 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   const broken = setup(1, ["NBF-1", "NBF-2"], { tickets: BATCH_PLANNER, source: failing, planFirst: ["NBF-1", "NBF-2"], batch: true });
   await broken.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array.from({ length: 2 }, () => ({ kind: "crashed", reason: "Linear answered 500" })));
-  const root = tmpDir("ticket-batch-race-");
+  const root = temporaryDirectory("ticket-batch-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root, tickets: BATCH_PLANNER });
   const queuedRuns = enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true } });
   const racing = stopDuringStart(resumeQueue(queuedRuns), "NBF-2", {

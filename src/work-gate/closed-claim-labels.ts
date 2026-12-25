@@ -2,7 +2,7 @@
  * The act that takes the claim labels off closed rows whose holder is no longer listed, and says on stderr what it kept, read or could not read.
  */
 import { closedClaimDebris, closedClaimLabelsWhenListed } from "./causes/rows-claims-closed.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { stripClaimLabelsVia } from "../claims/claim-label-strip.ts";
 import type { ClosedClaimStripSeams } from "./closed-claim-labels.types.ts";
 
@@ -24,7 +24,7 @@ import type { ClosedClaimStripSeams } from "./closed-claim-labels.types.ts";
  * @param given.nowMs the clock reading in milliseconds
  * @returns how many rows had their labels taken off
  */
-export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhenListed>, { gh = defaultRun, say = (line) => process.stderr.write(`${line}\n`), repo: repository = repoNow(), nowMs = Date.now() }: ClosedClaimStripSeams = {}): number {
+export function stripClosedClaims(asked: ReturnType<typeof closedClaimLabelsWhenListed>, { gh = defaultRun, say = (line) => process.stderr.write(`${line}\n`), repo: repository = repositoryNow(), nowMs = Date.now() }: ClosedClaimStripSeams = {}): number {
   if (asked === null) { say("GATE: closed rows' claim labels were NOT read this tick: herdr's listing was missing or incomplete, so no holder can be called unlisted."); return 0; }
   for (const unread of asked.unread) say(`GATE: the closed rows of ${unread} still carrying a claim label were NOT read this tick (the read was refused) -- none of its was stripped.`);
   if (asked.rows === null) return 0;

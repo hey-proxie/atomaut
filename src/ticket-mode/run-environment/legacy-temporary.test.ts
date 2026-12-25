@@ -5,11 +5,10 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-// eslint-disable-next-line no-restricted-syntax -- a named pipe is made by mkfifo, which Node has no call for, and no shared helper makes one
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTemporary } from "./legacy-temporary.ts";
@@ -30,7 +29,7 @@ const contextOver = (legacyTmp: LegacyTemporary | undefined, now = NOW): PoolCon
 
 /** A `/proc` of the processes `held` describes: each `[pid, kind, target]` is a link of that process, `cwd` or `fd/<n>`. */
 function fakeProc(held: readonly (readonly [number, string, string])[] = []): string {
-  const proc = tmpDir("legacy-proc-");
+  const proc = temporaryDirectory("legacy-proc-");
   for (const link of held) addProcessLink(proc, link);
   return proc;
 }
@@ -55,7 +54,7 @@ const budgetOf = (left = MAX_REMOVALS_PER_PASS): Budget => new Budget(left);
 const DAY = LEGACY_MIN_AGE_MS;
 
 test("A11-303: an entry the agent owns is taken once it is a day old and not before", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   writeFileSync(join(root, "ae-edge"), "");
   writeFileSync(join(root, "ae-young"), "");
@@ -70,7 +69,7 @@ test("A11-303: an entry the agent owns is taken once it is a day old and not bef
 });
 
 test("A11-303: an entry another user owns is left, however old", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-theirs"), "");
   writeFileSync(join(root, "ae-ours"), "");
   age(join(root, "ae-theirs"), 5 * DAY);
@@ -82,14 +81,14 @@ test("A11-303: an entry another user owns is left, however old", () => {
 });
 
 test("A11-303: an entry a process has open or stands in is left, whatever it is called; one it cannot see is not guessed at", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   for (const name of ["held-file", "held-cwd", "held-nested", "free"]) makeAgedTree(root, name, 4 * DAY);
   mkdirSync(join(root, "held-nested", "deep"));
   const proc = fakeProc([[101, "3", join(root, "held-file", "inner")], [102, "cwd", join(root, "held-cwd")], [103, "7", join(root, "held-nested", "deep", "x.log (deleted)")]]);
   assert.deepEqual([...openEntriesOf(root, proc)!].toSorted(compareCodeUnits), ["held-cwd", "held-file", "held-nested"], "the first path segment under the directory, from an fd, a cwd and a deleted file");
   sweepLegacyTemporary(contextOver({ root, procRoot: proc }), budgetOf());
   assert.deepEqual(names(root), ["held-cwd", "held-file", "held-nested"], "only the one nothing holds is taken");
-  const blind = tmpDir("legacy-tmp-");
+  const blind = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(blind, "ae-old"), "");
   age(join(blind, "ae-old"), 4 * DAY);
   sweepLegacyTemporary(contextOver({ root: blind, procRoot: join(blind, "no-proc-here") }), budgetOf());
@@ -97,7 +96,7 @@ test("A11-303: an entry a process has open or stands in is left, whatever it is 
 });
 
 test("A11-303: a pass takes at most the budget, and the next pass takes more", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   const total = MAX_REMOVALS_PER_PASS + 120;
   for (let at = 0; at < total; at++) { writeFileSync(join(root, `ae-${at}`), ""); age(join(root, `ae-${at}`), 2 * DAY); }
   const context = contextOver({ root, procRoot: fakeProc() });
@@ -108,7 +107,7 @@ test("A11-303: a pass takes at most the budget, and the next pass takes more", (
 });
 
 test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and the cursor moves on so the old entries behind the young are reached", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   const total = LEGACY_EXAMINED_PER_PASS * 2 + 300;
   const old = new Set<string>();
   const entries = Array.from({ length: total }, (_, at) => `ae-${at}`);
@@ -129,7 +128,7 @@ test("A11-303: a pass looks at no more than LEGACY_EXAMINED_PER_PASS names, and 
 });
 
 test("A11-303: a directory the budget stopped in is finished by the next pass, though removing its children made it young", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   mkdirSync(join(root, "tmp.Big"));
   for (let at = 0; at < 30; at++) writeFileSync(join(root, "tmp.Big", `f${at}`), "");
   ageTree(join(root, "tmp.Big"), 2 * DAY);
@@ -146,8 +145,8 @@ test("A11-303: a directory the budget stopped in is finished by the next pass, t
 });
 
 test("A11-303: a link is removed as itself, its target left; a name a session keeps alive is left; only a file, a directory or a link is ever taken", () => {
-  const root = tmpDir("legacy-tmp-");
-  const target = tmpDir("legacy-tmp-target-");
+  const root = temporaryDirectory("legacy-tmp-");
+  const target = temporaryDirectory("legacy-tmp-target-");
   writeFileSync(join(target, "keep.txt"), "not the sweep's");
   symlinkSync(target, join(root, "link"));
   for (const kept of [".X11-unix", "claude-1000", "tmux-1000", "ssh-AbCd", "systemd-private-1234-x", "snap-private-tmp"]) { mkdirSync(join(root, kept)); age(join(root, kept), 9 * DAY); }
@@ -164,7 +163,7 @@ test("A11-303: a link is removed as itself, its target left; a name a session ke
 });
 
 test("A11-303: the board's own sweep clears /tmp as well as the run directories, and does nothing in /tmp when the pool names no directory", async () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   age(join(root, "ae-old"), 2 * DAY);
   sweepRunTemporary(contextOver(undefined));
@@ -179,9 +178,9 @@ test("A11-303: the board's own sweep clears /tmp as well as the run directories,
 });
 
 test("A11-303: a directory that is not there is nothing to sweep, and a sweep that fails says so and does not throw", () => {
-  const missing = contextOver({ root: join(tmpDir("legacy-tmp-"), "missing"), procRoot: fakeProc() });
+  const missing = contextOver({ root: join(temporaryDirectory("legacy-tmp-"), "missing"), procRoot: fakeProc() });
   assert.doesNotThrow(() => sweepLegacyTemporary(missing, budgetOf()));
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   writeFileSync(join(root, "ae-old"), "");
   age(join(root, "ae-old"), 2 * DAY);
   assert.doesNotThrow(() => sweepLegacyTemporary(contextOver({ root, procRoot: fakeProc() }), budgetOf(0)));
@@ -189,7 +188,7 @@ test("A11-303: a directory that is not there is nothing to sweep, and a sweep th
 });
 
 test("A11-303: a half-removed tree that a process holds is left, and is still the next pass's to finish once the process lets go", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   const doomed = `${DOOMED_PREFIX}tmp.Held`;
   mkdirSync(join(root, doomed));
   writeFileSync(join(root, doomed, "f"), "");
@@ -204,7 +203,7 @@ test("A11-303: a half-removed tree that a process holds is left, and is still th
 });
 
 test("A11-303: a directory is not idle because its own mtime is old: a child modified inside the day, a pipe or socket in it, or a unix socket a process listens on keeps it", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   for (const name of ["rewritten", "has-pipe", "listening", "idle"]) { mkdirSync(join(root, name)); writeFileSync(join(root, name, "state"), ""); }
   execFileSync("mkfifo", [join(root, "has-pipe", "ipc")]);
   age(join(root, "rewritten", "state"), DAY - 60_000);
@@ -219,7 +218,7 @@ test("A11-303: a directory is not idle because its own mtime is old: a child mod
 });
 
 test("A11-303: the entry that holds the pool's private base is left, whatever its age", () => {
-  const root = tmpDir("legacy-tmp-");
+  const root = temporaryDirectory("legacy-tmp-");
   mkdirSync(join(root, "boards", "run-t-NBF-1"), { recursive: true });
   mkdirSync(join(root, "other"));
   age(join(root, "boards", "run-t-NBF-1"), 4 * DAY);

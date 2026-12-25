@@ -12,7 +12,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { prepareReviewCheckout } from "../../reviewer/reviewer-gate-sync.ts";
 import { prepareReviewCheckoutAsync } from "./reviewer-start-async.ts";
 import type { Form, CheckoutPair, FormBody, FormSessionBody, Restore, StubLog, WorkspaceManifest } from "./review-dependency-shape.types.ts";
@@ -52,7 +52,7 @@ const git = (_command: string, arguments_: string[]): string => (arguments_.incl
 
 /** A clone and the review tree of `session`, both empty, with a stub `pnpm`; `link` runs the whole checkout in `form`. */
 function world(session = "reviewer-7") {
-  const directory = tmpDir("review-shape-");
+  const directory = temporaryDirectory("review-shape-");
   const clone = join(directory, "clone");
   const root = join(directory, "reviews");
   const tree = join(root, session);

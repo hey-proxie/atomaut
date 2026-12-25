@@ -35,7 +35,7 @@ import { CODEX_AUTH_FAILURE_TEXT, CODEX_LOGGED_OUT_SCREEN, REVIEWER_SILENCE_MS, 
 import { REVIEWER_REGISTRY_FILE } from "../work-gate/vocabulary.ts";
 import { profileFor } from "../worker-profile.ts";
 import { testEach } from "../lib/test-each.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "../host/disk-headroom.test.support.ts";
 import type { GateRun, GateRunCache, LedgerLine, WithDirectory } from "./reviewer-auth-detector.types.ts";
 
@@ -306,7 +306,7 @@ function gateIn(home: string): GateRun {
   stubsIn(bin);
   stateIn(home);
   const ran = spawnSync(process.execPath, ["--require", fullDiskIn(bin), GATE_ENTRY], { encoding: "utf8",
-    env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${bin}:${process.env.PATH ?? ""}` } });
   const orders = String(ran.stdout).split("\n").filter(Boolean).map((line) => JSON.parse(line));
   const ledger = readFileSync(join(home, ".cache/atomaut", REVIEWER_REFRESH_LEDGER_FILE), "utf8");
   const calls = join(bin, "herdr-calls");

@@ -8,7 +8,7 @@ import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
 import { proxy } from "./remote-proxy.ts";
 import { Unreachable } from "./remote.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Connection, Target } from "./connections.types.ts";
 import type { Forward, TerminalConfig } from "./remote-proxy.types.ts";
 import type { SentRequest, SocketTarget } from "./remote-proxy-tunnel-restart.types.ts";
@@ -118,7 +118,7 @@ test("A11-270: each way a tunnel's socket is found dead restarts it, and a slow 
 });
 
 test("A11-270: a GET whose second try fails too, or whose tunnel cannot be opened again, is answered as today with its last known read", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-25T10:00:00.000Z") });
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")), { now: () => Date.parse("2026-10-25T10:00:00.000Z") });
   const request = { method: "GET", path: "/api/tickets", body: null };
   const kept = { value: [{ key: "A11-1" }], readAt: "2026-10-25T10:00:00.000Z" };
   await proxy(fixed(overSsh("/s")).remotes, "personal", { request, forward: flaky(kept.value).forward, lastKnown: store });

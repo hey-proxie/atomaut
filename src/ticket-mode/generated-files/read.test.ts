@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { followOverlaps } from "../pool-start/pool-overlap.ts";
@@ -20,7 +20,7 @@ import type { InTemporaryBody } from "./read.types.ts";
 const REPO = "agent-org";
 const SUPPRESSIONS = `${REPO}:eslint-suppressions.json`;
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** A clone, under `root`, of a bare remote whose default branch holds the `declaration` as `.agent-org/generated.json` (none when null). */
 function cloneWith(root: string, declaration: string | null): string {

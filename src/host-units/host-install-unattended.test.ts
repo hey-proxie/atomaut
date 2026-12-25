@@ -33,7 +33,7 @@ import { hostInstallPending, hostInstallUnattended, hostUnitsInstall, hostUnitsU
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
 import { didUpdate as update } from "../install/update.ts";
@@ -51,7 +51,7 @@ const hostWith = () => parseHostConfig(JSON.stringify(hostJson()), "host-install
 
 /** A shipped directory holding the tmp-prune pair's templates, an installed directory, and a `systemctl` that remembers what it was told. */
 function hostFixture() {
-  const root = realpathSync(tmpDir("host-install-354-"));
+  const root = realpathSync(temporaryDirectory("host-install-354-"));
   const [shippedDirectory, installedDirectory] = [join(root, "host"), join(root, ".config/systemd/user")];
   mkdirSync(shippedDirectory, { recursive: true });
   mkdirSync(installedDirectory, { recursive: true });
@@ -127,7 +127,7 @@ test("A11-354: a person's `host:install` keeps a replaced unit beside the new co
 
 /** A host with a scratch home and a bin directory holding the launcher a person edited by hand, and a workers directory holding the README they edited. */
 function identityFixture() {
-  const root = realpathSync(tmpDir("identity-354-"));
+  const root = realpathSync(temporaryDirectory("identity-354-"));
   const [binDirectory, workersDirectory, leadsDirectory] = [join(root, "bin"), join(root, "workers"), join(root, "leads")];
   for (const directory of [binDirectory, workersDirectory, leadsDirectory]) mkdirSync(directory, { recursive: true });
   const host = { ...hostWith(), home: join(root, "home"), binDir: binDirectory, tool: join(root, "checkout") };
@@ -178,7 +178,7 @@ test("A11-354: a copy of the same text is not kept twice, and a file that is alr
  * @param given.installedTool whether the installed tool's `current` link is under the home
  */
 function pendingFixture({ installedTool }: PendingFixtureOptions) {
-  const home = realpathSync(tmpDir("pending-354-"));
+  const home = realpathSync(temporaryDirectory("pending-354-"));
   if (installedTool) {
     mkdirSync(join(home, ".atomaut/tool/current/src"), { recursive: true });
     writeFileSync(join(home, ".atomaut/tool/current/src/bin.ts"), "");

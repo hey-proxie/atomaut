@@ -172,7 +172,7 @@ function writeThrowawayFiles(directory: string, port: number, uiPort: number): s
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   mkdirSync(join(directory, "stub"), { recursive: true });
   const hostPath = join(directory, "host.json");
-  const host = captureHost({ checkout: CHECKOUT, stateDirectory, binDir: join(directory, "bin"), port, uiPort, keyPath: join(directory, "linear-key") });
+  const host = captureHost({ checkout: CHECKOUT, stateDir: stateDirectory, binDir: join(directory, "bin"), port, uiPort, keyPath: join(directory, "linear-key") });
   writeFileSync(hostPath, JSON.stringify(host), { mode: 0o600 });
   writeFileSync(join(directory, "linear-key"), "placeholder\n", { mode: 0o600 });
   writeFileSync(join(stateDirectory, "tickets", "board.key"), `${BOARD_KEY}\n`, { mode: 0o600 });

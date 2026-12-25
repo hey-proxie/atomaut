@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { assetName } from "../../../scripts/ui-asset.ts";
 import { bsdtarLikeExec, tarFailure } from "../fixtures/release-server.ts";
 import type { ReleaseServer } from "../fixtures/release-server.types.ts";
@@ -46,7 +46,7 @@ const from = (server: ReleaseServer): UiSource => ({ releases: () => server.url,
  * @param options.shipsUiBuild whether the version folder declares a UI build
  */
 async function setUp(name: string, { shipsUiBuild = true }: SetUpOptions = {}) {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   const server = await serve(root);
   return { root, server, folder: versionFolder(root, name, { shipsUiBuild }) };
 }
@@ -71,7 +71,7 @@ test("the asset's name is the one scripts/ui-asset.ts packs and release.yml uplo
 });
 
 test("a release declares its UI build with atomaut.shipsUiBuild, and nothing else says so", () => {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   assert.equal(doesDeclareUiBuild(versionFolder(root, "v0.1.0", { shipsUiBuild: true })), true);
   assert.equal(doesDeclareUiBuild(versionFolder(root, "v0.2.0", { shipsUiBuild: false })), false, "a release before the marker");
   assert.equal(doesDeclareUiBuild(join(root, "versions", "none")), false, "no package.json");
@@ -213,7 +213,7 @@ test("a checksum file that holds no digest is a mismatch, and so is a tarball ch
 });
 
 test("a server error, and no server at all, fail naming the status or curl's own words", () => {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   const folder = versionFolder(root, "v0.5.0", { shipsUiBuild: true });
   const failing: UiSource = { releases: () => "http://127.0.0.1:1/dl", exec: memoryExec };
   const refused = ensureUiBuild({ folder, name: "v0.5.0", source: failing });
@@ -236,7 +236,7 @@ test("a tarball with no index.html is refused even when its checksum is right", 
 });
 
 test("a repository that is not on GitHub, with no override, fails and names ATOMAUT_RELEASES_URL", () => {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   const folder = versionFolder(root, "v0.5.0", { shipsUiBuild: true });
   const step = ensureUiBuild({ folder, name: "v0.5.0", source: { releases: () => null, exec: () => { throw new Error("no request is made"); } } });
   assert.equal(step.state, "failed");
@@ -305,7 +305,7 @@ function assertFailedRename(step: ReturnType<typeof ensureUiBuild>, folder: stri
 }
 
 test("A11-266: current does not move to a release that declares a UI build and has none", () => {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   const tool = join(root, "tool");
   for (const [name, ships] of [["v0.4.0", false], ["v0.5.0", true]] as const) {
     const folder = versionFolder(tool, name, { shipsUiBuild: ships });
@@ -321,7 +321,7 @@ test("A11-266: current does not move to a release that declares a UI build and h
 });
 
 test("A11-266: the main channel's folder, which has no Release to fetch from, may become current without a build", () => {
-  const root = tmpDir("ui-asset-");
+  const root = temporaryDirectory("ui-asset-");
   const tool = join(root, "tool");
   const folder = versionFolder(tool, "main-1a2b3c4d", { shipsUiBuild: true });
   mkdirSync(join(folder, "src"), { recursive: true });

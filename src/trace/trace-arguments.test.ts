@@ -6,7 +6,7 @@ import { weekStart } from "./aggregate.ts";
 import { type TraceEvent } from "./store.ts";
 import { ACTION, wakeCache } from "./wake-cache.ts";
 import { isAggregate, isMap, isWakeCache, parseAggregateArguments, parseArguments, parseMapArguments, parseWakeCacheArguments, parseWeek, writeSwimlanes } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { at, block, linesPrintedBy, read, usage, wake } from "./trace-fixture.ts";
 
 test("ARGS: the row is required and `--` is tolerated", () => {
@@ -26,7 +26,7 @@ test("ARGS --html: the flag takes no value, needs --out, and leaves the other fl
 });
 
 test("--html writes the swimlane to the path, one file per row when a number names several, and prints where (#3512)", () => {
-  const directory = tmpDir("trace-swimlane-");
+  const directory = temporaryDirectory("trace-swimlane-");
   const subject = (title: string) => ({ title, found: [{ id: "gh:a:filed", kind: "filed", source: "github", session: "github", at: at("2026-10-04T10:00:00Z"), row: 9001, pr: null, repo: null, cause: null, causeKey: null, wakeId: null, actor: "product-manager" } as TraceEvent] });
   const now = at("2026-10-04T12:00:00Z");
   const lines = linesPrintedBy("log", () => {

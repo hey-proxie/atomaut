@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { GATE_SPANS_ENV, endGateSpan, largestSpans, readGateSpans } from "../lib/spawn-census.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { EXIT, gateSpansOf } from "../work-tick.ts";
-import { withTempDir } from "./tick-run-fixture.ts";
+import { withTemporaryDirectory } from "./tick-run-fixture.ts";
 import { tickHere } from "./tick-in-process.test.support.ts";
 import type { TickAnswers } from "./tick-in-process.types.ts";
 import type { NamedSpan, OrdersValue, TickPreparer, TimedSpan } from "./gate-spans.types.ts";
@@ -33,7 +33,7 @@ const writing = (lines: string[]) => (path: string) => {
 const reporting = (steps: [string, number][]) => writing(steps.map(([name, ms]) => JSON.stringify(span(name, ms))));
 
 function runTick(answers: TickAnswers = {}, prepare: TickPreparer = () => undefined) {
-  return withTempDir("gate-spans-tick-", (directory) => {
+  return withTemporaryDirectory("gate-spans-tick-", (directory) => {
     prepare(directory);
     const { status, stdout, stderr, lines, delivered } = tickHere(directory, answers);
     return { ran: { status, stdout, stderr }, lines, delivered };
@@ -117,7 +117,7 @@ function restoreVariable(name: string, before: string | undefined): void {
 function assertSpanWrittenOnlyWhenNamed(): void {
   const value = { orders: [1, 2] };
   assert.equal(endGateSpan("anything", value), value, "no file named: the value, and no side effect");
-  withTempDir("gate-spans-", (directory) => assertSpanWrittenToFile(directory, value));
+  withTemporaryDirectory("gate-spans-", (directory) => assertSpanWrittenToFile(directory, value));
 }
 
 function assertSpanWrittenToFile(directory: string, value: OrdersValue): void {

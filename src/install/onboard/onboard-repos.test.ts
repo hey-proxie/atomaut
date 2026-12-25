@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard-output.ts";
 import { pickRepositories } from "./onboard-repos.ts";
@@ -41,8 +41,8 @@ async function cloneCommandsShown(output: CloneCommandsOptions): Promise<ShownCl
 
 /** A folder like `~/repos` on a laptop: three checkouts of the code host's repositories, and four things the scan must leave out. */
 function repos(): FolderAndHome {
-  const home = tmpDir("onboard-repos-home-");
-  const cwd = tmpDir("onboard-repos-cwd-");
+  const home = temporaryDirectory("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-cwd-");
   checkout(join(cwd, "agent-org"), "https://github.com/a11ign/agent-org.git");
   checkout(join(cwd, "lab"), "git@github.com:a11ign/lab.git");
   checkout(join(cwd, "docs-site"), "https://github.com/a11ign/documents");
@@ -74,9 +74,9 @@ function checkout(path: string, url: string, extraRemotes: Record<string, string
  * @param remotes the checkouts to make, each keyed by its path inside the folder and valued by its remote URL
  */
 function folderOf(remotes: Record<string, string>): FolderAndHome {
-  const cwd = tmpDir("onboard-repos-folder-");
+  const cwd = temporaryDirectory("onboard-repos-folder-");
   for (const [path, url] of Object.entries(remotes)) checkout(join(cwd, path), url);
-  return { cwd, home: tmpDir("onboard-repos-home-") };
+  return { cwd, home: temporaryDirectory("onboard-repos-home-") };
 }
 
 function pickerOver({ cwd, home, answers, verbose = false }: PickerOverOptions) {
@@ -148,7 +148,7 @@ test("onboard run in a folder with three checkouts lists exactly those three, pr
 });
 
 test("the folder is shown with ~ for the home folder: Found 6 repositories in ~/repos", async () => {
-  const home = tmpDir("onboard-repos-home-");
+  const home = temporaryDirectory("onboard-repos-home-");
   const cwd = join(home, "repos");
   for (const name of ["a", "b", "c", "d", "e", "f"]) checkout(join(cwd, name), `https://github.com/a11ign/${name}.git`);
   const { dependencies, asked } = pickerOver({ cwd: cwd, home: home, answers: [accept, no] });
@@ -181,8 +181,8 @@ test("a remote other than origin names the checkout when origin is another host'
 });
 
 test("a folder with no checkouts says so and goes straight to the organisation list, asking nothing first", async () => {
-  const cwd = tmpDir("onboard-repos-empty-");
-  const home = tmpDir("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-empty-");
+  const home = temporaryDirectory("onboard-repos-home-");
   mkdirSync(join(cwd, "notes"));
   checkout(join(cwd, "other"), "https://gitlab.com/a11ign/other.git");
   const { host, dependencies, asked, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), accept] });
@@ -220,7 +220,7 @@ test("a No to adding more asks neither the organisations nor the repositories an
 
 test("the host file's repositories are pre-ticked: their owners in the organisation list, and the repositories in the repository list, with the hint saying where they are", async () => {
   const { cwd, home } = repos();
-  const elsewhere = tmpDir("onboard-repos-elsewhere-");
+  const elsewhere = temporaryDirectory("onboard-repos-elsewhere-");
   checkout(elsewhere, "https://github.com/acme/plugin.git");
   const { host, dependencies, asked } = pickerOver({ cwd: cwd, home: home, answers: [accept, yes, accept, pick()] });
   host.seedOwners([{ login: "octo", kind: "account" }, { login: "a11ign", kind: "organisation" }, { login: "acme", kind: "organisation" }]);
@@ -256,7 +256,7 @@ test("a checkout the host file holds under another key is kept under that key, a
 
 test("a repository the host file holds under its name at another path keeps that path, and step 1 says so", async () => {
   const { cwd, home } = repos();
-  const old = tmpDir("onboard-repos-old-");
+  const old = temporaryDirectory("onboard-repos-old-");
   const { dependencies, asked, printed } = pickerOver({ cwd: cwd, home: home, answers: [accept, no] });
   const picked = await pickRepositories({ lab: old }, dependencies);
   assert.equal(asked[0].choices.find(({ label }) => label === "lab")?.hint, `a11ign/lab  in the host file at ${old}: kept there`);
@@ -290,7 +290,7 @@ test("a found checkout is used as it is and a repository without one is cloned, 
 });
 
 test("the clone folder is asked once, in ~ form, and a relative answer is asked again", async () => {
-  const home = tmpDir("onboard-repos-home-");
+  const home = temporaryDirectory("onboard-repos-home-");
   const cwd = join(home, "repos");
   mkdirSync(cwd, { recursive: true });
   const { host, dependencies, asked, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), pick("octo/dotfiles"), line("repos/elsewhere"), line("~/code"), accept] });
@@ -306,7 +306,7 @@ test("the clone folder is asked once, in ~ form, and a relative answer is asked 
 
 test("a destination that is already a checkout of the repository is used, and one that is anything else is not cloned over", async () => {
   const { cwd, home } = repos();
-  const taken = tmpDir("onboard-repos-taken-");
+  const taken = temporaryDirectory("onboard-repos-taken-");
   checkout(join(taken, "widgets"), "git@github.com:a11ign/widgets.git");
   mkdirSync(join(taken, "plugin"));
   writeFileSync(join(taken, "plugin", "keep.txt"), "mine");
@@ -324,8 +324,8 @@ test("a destination that is already a checkout of the repository is used, and on
 });
 
 test("an existing empty directory is cloned into, as git does", async () => {
-  const cwd = tmpDir("onboard-repos-emptydir-");
-  const home = tmpDir("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-emptydir-");
+  const home = temporaryDirectory("onboard-repos-home-");
   mkdirSync(join(cwd, "dotfiles"));
   const { host, dependencies } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), pick("octo/dotfiles"), keep, accept] });
   host.seedRepositories("octo", ["octo/dotfiles"]);
@@ -344,8 +344,8 @@ test("a found checkout that is unticked is left out when the host file does not 
 });
 
 test("two ticked repositories with one name are asked again with the ticks kept, and the message names both", async () => {
-  const cwd = tmpDir("onboard-repos-clash-");
-  const home = tmpDir("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-clash-");
+  const home = temporaryDirectory("onboard-repos-home-");
   const { host, dependencies, asked, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), pick("a11ign/plugin", "acme/plugin"), pick("acme/plugin"), keep, accept] });
   host.seedOwners([{ login: "octo", kind: "account" }]);
   host.seedRepositories("octo", ["a11ign/plugin", "acme/plugin"]);
@@ -357,9 +357,9 @@ test("two ticked repositories with one name are asked again with the ticks kept,
 });
 
 test("a ticked repository whose name the host file already holds for another repository is asked again", async () => {
-  const cwd = tmpDir("onboard-repos-held-clash-");
-  const home = tmpDir("onboard-repos-home-");
-  const held = tmpDir("onboard-repos-held-");
+  const cwd = temporaryDirectory("onboard-repos-held-clash-");
+  const home = temporaryDirectory("onboard-repos-home-");
+  const held = temporaryDirectory("onboard-repos-held-");
   checkout(held, "https://github.com/a11ign/plugin.git");
   const { host, dependencies, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("a11ign"), pick("acme/plugin"), pick()] });
   host.seedOwners([{ login: "a11ign", kind: "account" }]);
@@ -370,8 +370,8 @@ test("a ticked repository whose name the host file already holds for another rep
 });
 
 test("an unticked clone and a failing clone are left out and said with ✗, and the clone that works goes on", async () => {
-  const cwd = tmpDir("onboard-repos-fail-");
-  const home = tmpDir("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-fail-");
+  const home = temporaryDirectory("onboard-repos-home-");
   const { host, dependencies, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), pick("octo/a", "octo/b", "octo/c"), keep, pick("octo/a", "octo/c")] });
   host.seedOwners([{ login: "octo", kind: "account" }]);
   host.seedRepositories("octo", ["octo/a", "octo/b", "octo/c"]);
@@ -397,7 +397,7 @@ test("the code host that cannot list owners says to run gh auth login: with chec
   assert.equal(picked?.length, 3);
   assert.match(withFound.printed.at(-1)!, /3 repositories go into the host file\./);
 
-  const empty = tmpDir("onboard-repos-nothing-");
+  const empty = temporaryDirectory("onboard-repos-nothing-");
   const none = pickerOver({ cwd: empty, home: home, answers: [] });
   none.host.seedOwners(null);
   assert.equal(await pickRepositories({}, none.dependencies), null);
@@ -406,8 +406,8 @@ test("the code host that cannot list owners says to run gh auth login: with chec
 });
 
 test("when every owner's repositories cannot be listed it is the same as when the owners cannot", async () => {
-  const empty = tmpDir("onboard-repos-nolist-");
-  const home = tmpDir("onboard-repos-home-");
+  const empty = temporaryDirectory("onboard-repos-nolist-");
+  const home = temporaryDirectory("onboard-repos-home-");
   const { host, dependencies, printed } = pickerOver({ cwd: empty, home: home, answers: [pick("octo")] });
   host.seedOwners([{ login: "octo", kind: "account" }]);
   assert.equal(await pickRepositories({}, dependencies), null);
@@ -436,8 +436,8 @@ test("a checkout whose config cannot be read is said and left out, and the other
 });
 
 test("a destination directory that cannot be read is not called empty and is not cloned into", async () => {
-  const cwd = tmpDir("onboard-repos-unreadable-");
-  const home = tmpDir("onboard-repos-home-");
+  const cwd = temporaryDirectory("onboard-repos-unreadable-");
+  const home = temporaryDirectory("onboard-repos-home-");
   mkdirSync(join(cwd, "dotfiles"));
   const { host, dependencies, printed } = pickerOver({ cwd: cwd, home: home, answers: [pick("octo"), pick("octo/dotfiles"), keep] });
   host.seedRepositories("octo", ["octo/dotfiles"]);

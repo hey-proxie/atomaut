@@ -18,7 +18,7 @@ import { servicePath } from "../install/service.ts";
 import { herdrConfigDirectory, localTerminalPort, pluginRoot, terminalPairProgram } from "../install/terminal.ts";
 import type { TerminalProgram } from "../install/terminal.types.ts";
 import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readTicketSettings } from "./settings/settings.ts";
@@ -42,7 +42,7 @@ async function runFromCommandLine(): Promise<void> {
 
 async function runPairFromCli(mode: PairMode): Promise<number> {
   const settings = readTicketSettings();
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
   return runPair(mode, settings, defaultPairDependencies(settings, active.exposure()));
 }
 

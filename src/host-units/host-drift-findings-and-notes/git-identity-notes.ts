@@ -2,7 +2,7 @@
  * The git credential helper and the user identity of the global gitconfig: the helper must be the routing wrapper, and a person's identity is a note, never a failure.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { binDirectory } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding } from "./index.types.ts";
 import type { CredentialHelperDependencies, DivergedHelperInput, GitExitFailure, HelperFindingsInput } from "./git-identity-notes.types.ts";
@@ -72,7 +72,7 @@ function divergedHelperFinding({ gitConfigPath, effective, scriptDirectory, reme
  */
 export function defaultGitConfig(path: string, key: string): string[] | null {
   try {
-    return execFileSync("git", ["config", "--file", path, "--get-all", key], { encoding: "utf8", env: sandboxGitEnv() })
+    return execFileSync("git", ["config", "--file", path, "--get-all", key], { encoding: "utf8", env: sandboxGitEnvironment() })
       .split("\n").slice(0, -1);
   } catch (error) {
     return (error as GitExitFailure).status === 1 ? [] : null;

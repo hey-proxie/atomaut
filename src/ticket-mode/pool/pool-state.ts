@@ -4,7 +4,7 @@ import type { Entry, Outcome, PublishRun, RunChoice, WriterRun } from "../queue/
 import { batchDirectory, batchFolder, publishDirectory, publishFolder } from "./pool-paths.ts";
 import type { RunPlace } from "./pool-paths.types.ts";
 import { herdrName } from "./pool-herdr.ts";
-import { ticketDir, ticketFolder, writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder, writerDirectory, writerFolder } from "../ticket-source/ticket-paths.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import { causeCodeOf } from "../outside-calls/crash-retry.ts";
@@ -115,7 +115,7 @@ const paneOf = (given: PaneRecord): Pick<RunPlace, "pane"> => (given.pane === un
 export const runPlace = (context: PoolContext, entry: Entry): RunPlace => {
   const { settings } = context;
   return entry.batch === undefined
-    ? { name: herdrName(entry.ticket.key), dir: ticketDir(settings, entry.ticket.key), folder: ticketFolder(settings, entry.ticket.key), ...paneOf(entry) }
+    ? { name: herdrName(entry.ticket.key), dir: ticketDirectory(settings, entry.ticket.key), folder: ticketFolder(settings, entry.ticket.key), ...paneOf(entry) }
     : { name: herdrName(entry.batch), dir: batchDirectory(settings, entry.batch), folder: batchFolder(settings, entry.batch), ...paneOf(entry) };
 };
 

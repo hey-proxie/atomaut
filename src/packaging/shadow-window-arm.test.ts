@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HARD_STOP_MS, WINDOW_TICKS, armWindow, readRecordRows, readWindowMarker, ticksRecorded, windowTick } from "../shadow-window.ts";
 import { SHADOW_WINDOW_MARKER, tapShadowReads } from "../readings/shadow-reads.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 const RUNNER = fileURLToPath(new URL("../shadow-window.ts", import.meta.url));
 const REPO_SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -381,7 +381,7 @@ test("the command line: --arm over the REAL gate's closure prints T0, T-end, the
     const tool = join(fixture.root, "tool");
     mkdirSync(tool);
     cpSync(join(REPO_SRC), join(tool, "src"), { recursive: true });
-    const git = (...args: string[]) => execFileSync("git", ["-C", tool, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { env: sandboxGitEnv(), encoding: "utf8" });
+    const git = (...args: string[]) => execFileSync("git", ["-C", tool, "-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { env: sandboxGitEnvironment(), encoding: "utf8" });
     git("init", "-q");
     git("commit", "-q", "--allow-empty", "-m", "snapshot");
     const gate = join(tool, "src", "work-gate.ts");

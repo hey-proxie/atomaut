@@ -2,7 +2,7 @@
 // @ts-check
 import { execFileSync } from "node:child_process";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { delegates, rows } from "../plugins/rows.ts";
 import { approvalFactsOf, type ApprovalFacts } from "../ticket-port/approval-reads.ts";
@@ -50,13 +50,13 @@ export function lookup<T>(function_: LookupRead<T>): T | null {
 /**
  * The real, current tip of a branch on `origin` right now. Never GitHub's `headRefOid`, which can lag a push.
  * An unparseable or empty `ls-remote` line is `null` too, since neither means "the branch has no tip".
- * It runs git under `sandboxGitEnv()`, because a leaked `GIT_DIR` sends a spawned git call to the wrong repository, and `git-spawn-classification.test.ts` requires every git-spawning file to do the same.
+ * It runs git under `sandboxGitEnvironment()`, because a leaked `GIT_DIR` sends a spawned git call to the wrong repository, and `git-spawn-classification.test.ts` requires every git-spawning file to do the same.
  * @param branchName the branch whose tip is read
  */
 export function lookupBranchTip(branchName: string): string | null {
   return lookup(() => {
     const line = execFileSync("git", ["ls-remote", "origin", branchName],
-      { encoding: "utf8", env: sandboxGitEnv() }).trim();
+      { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
     const sha = line.split(/\s+/, 1)[0];
     return sha || null;
   });

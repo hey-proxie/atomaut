@@ -15,7 +15,7 @@ import { renderWrapper, wrapperRoles } from "../../plugins/github/wrapper.ts";
 import { wrapperInputsOf } from "../plugins/host-place.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 import { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } from "../host/host-config.ts";
 import { SUPPORTED_SCHEMA } from "../project/project-config.ts";
@@ -91,7 +91,7 @@ test("#955: the reviewer App owns no review-only lane, and its token is cached i
  * @param identity the github.identity entries the host declares
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
-  const rendered = join(tmpDirForFile("reviewer-app-role-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("reviewer-app-role-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse(Object.keys(identity).length === 0 ? {} : { github: { identity } })), { mode: 0o755 });
   return rendered;
 };
@@ -118,7 +118,7 @@ function assertValueIsNotTheSwitch(value: string): void {
  * @param wrapper the path of the rendered wrapper script to run
  */
 function host(wrapper: string) {
-  const root = tmpDir("reviewer-app-role-host-");
+  const root = temporaryDirectory("reviewer-app-role-host-");
   for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"], ["reviewer", BOT]]) {
     mkdirSync(join(root, dir, "gh"), { recursive: true });
     writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);

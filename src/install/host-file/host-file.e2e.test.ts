@@ -6,9 +6,9 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { programEnv as programEnvironment } from "../../bin.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { withoutStateDir as withoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
+import { programEnvironment } from "../../bin.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { withoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { boardKey, boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { TOOL_ROOT } from "../paths.ts";
 import { launcherText } from "../shell-command/launcher.ts";
@@ -31,7 +31,7 @@ for (const [way, atomaut] of Object.entries(WAYS)) {
 }
 
 test("HEY-383: the launcher exports <home>/host.json for every command but the ones programEnv resolves a host file for", () => {
-  const home = tmpDir("host-file-launcher-");
+  const home = temporaryDirectory("host-file-launcher-");
   const current = join(home, "current");
   write(join(current, "src", "bin.ts"), 'process.stdout.write(process.env.ATOMAUT_HOST ?? "unset");\n');
   write(join(home, ".atomaut", "host.json"), "{}");
@@ -50,7 +50,7 @@ function assertUnitsHostFileRead(atomaut: RunAtomaut, { leftover }: LeftoverChoi
 
 /** A home where only a `host:install` unit names the project's host file, beside the `<home>/.atomaut/host.json` of an earlier setup when `leftover`. */
 function installedHome({ leftover }: LeftoverChoice) {
-  const home = tmpDir("host-file-units-");
+  const home = temporaryDirectory("host-file-units-");
   const project = join(home, "project", ".agent-org", "host.json");
   writeHostFile(project, { stateDir: join(home, "unit-state"), port: UNIT_PORT });
   write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);

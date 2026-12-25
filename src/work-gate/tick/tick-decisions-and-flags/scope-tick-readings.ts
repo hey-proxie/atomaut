@@ -12,7 +12,7 @@ import { withWaitingEdges } from "../../pr-waits.ts";
 import { withScopedPrOwners, resolverDefectsOf } from "../../pr-owners.ts";
 import { baseTipWhenRed } from "../../causes/pr-checks.ts";
 import { withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "../../causes/pr-reviews.ts";
-import { conditionalFor, defaultRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor, inRepo as inRepository, inRepo } from "../../reads/read-memo-and-exit.ts";
+import { conditionalFor, defaultRun, isGhRun, readPrs, readWithFirstWaveTogether, standingFor, inRepository } from "../../reads/read-memo-and-exit.ts";
 import { readOpenRows, readPromotableRows, readReadyRows } from "../../reads.ts";
 import { endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers } from "../../causes/rows-answers.ts";
 import { readChairmanBlocked } from "../../causes/rows-chairman.ts";

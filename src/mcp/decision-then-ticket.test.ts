@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { enqueue, type Outcome } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -31,7 +31,7 @@ const noop = (): void => {};
 
 /** A board with A11-1 queued, its run changed by `over`, over a tracker holding the same text, and the two tools over its API. */
 function boardOf(over: RunOverride = () => ({})) {
-  const directory = tmpDir("decision-then-ticket-");
+  const directory = temporaryDirectory("decision-then-ticket-");
   const ticket = fakeTicket("A11-1", { description: DESCRIPTION });
   const tracker = createFakeTracker([ticket]);
   const queuePath = join(directory, "queue.json");

@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { diagnose } from "./diagnose.ts";
 import { dependencies, KEY, byName, execOf, HOST_WITH_PROJECT } from "./fake-machine-fixture.ts";
@@ -13,7 +13,7 @@ import { realExecAsync } from "../../plugins/active.ts";
 import { report } from "./report.ts";
 
 /** The doctor's own asynchronous exec, which the test hands the plugins. */
-const execAsync: NonNullable<DoctorDeps["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
+const execAsync: NonNullable<DoctorDependencies["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
 
 test("doctor hands the plugins its own execAsync, not a wrapped synchronous exec, so a plugin check run on the board thread does not hold its loop (A11-376)", async () => {
   const handed: unknown[] = [];

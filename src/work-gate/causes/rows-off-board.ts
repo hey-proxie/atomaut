@@ -4,7 +4,7 @@ import { BACKLOG_LABEL, OUT_OF_RELEASE_LABEL } from "../../project/project-vocab
 import { PROJECT_NUMBER } from "../../board/board-snapshot-scope.ts";
 import type { OpenItemsReader } from "../../ticket-port/port.types.ts";
 import { githubTicketAdapter } from "../../ticket-port/github-adapter.ts";
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import type { GhRun } from "../index.types.ts";
 import type { BlockingOrder } from "../../blocking-impact/gate-orders.types.ts";
 import type { BoardFacts, OffBoardCandidate } from "../rows-off-board.types.ts";

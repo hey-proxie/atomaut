@@ -12,7 +12,7 @@ import { dirs, RETIRED_HERE, NEVER_SHIPPED_HERE } from "./host-units-fixture.ts"
 import { testEach } from "../../lib/test-each.ts";
 import { type Finding, orphanedUnits, retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitsInstall } from "../../host-units.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
 testEach("#1951: a unit the repository RETIRED is ORPHANED, and the message says why it matters", [
@@ -186,7 +186,7 @@ test("#1951: the installer REMOVES an orphan, disabling the timer before deletin
     "and the shipped timer is still enabled afterwards -- removal must not skip the install");
 });
 
-const historyDeps = (history: Parameters<typeof memoryUnitHistory>[0]) => ({ shippedDir: join(tmpDir("host-units-history-"), "packages/agent-org/host"), git: memoryUnitHistory(history) });
+const historyDeps = (history: Parameters<typeof memoryUnitHistory>[0]) => ({ shippedDir: join(temporaryDirectory("host-units-history-"), "packages/agent-org/host"), git: memoryUnitHistory(history) });
 
 test("a deletion decides over an addition: a retired unit that a commit also added is retired, not pending", () => {
   const deps = historyDeps({ deleted: ["a11ign-gone.timer"], added: { "a11ign-gone.timer": "a".repeat(40) } });

@@ -6,7 +6,7 @@
  */
 import { cpSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir, tmpDirForFile } from "./tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./tmp-fixture.ts";
 import type { BuildRepository, CopyOfRepository, Move, Template } from "./copied-repository-fixture.types.ts";
 
 /**
@@ -24,12 +24,12 @@ export function copiedRepository<T>(prefix: string, build: BuildRepository<T>): 
 }
 
 function makeTemplate<T>(prefix: string, build: BuildRepository<T>): Template<T> {
-  const root = realpathSync(tmpDirForFile(`${prefix}template-`));
+  const root = realpathSync(temporaryDirectoryForFile(`${prefix}template-`));
   return { root, built: build(root) };
 }
 
 function copyOf<T>({ root, built }: Template<T>, prefix: string): T {
-  const copy = realpathSync(tmpDir(prefix));
+  const copy = realpathSync(temporaryDirectory(prefix));
   cpSync(root, copy, { recursive: true, verbatimSymlinks: true });
   const move = { from: root, to: copy };
   repoint(copy, move);

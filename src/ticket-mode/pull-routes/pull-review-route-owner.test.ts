@@ -10,8 +10,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { layFixtureProject } from "../../test-host/test-host.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
@@ -22,7 +22,7 @@ const RUN_LIMIT_MS = 240_000;
 
 /** A checkout of the fixture project whose repositories are all `owner`'s. */
 function projectOwnedBy(owner: string): string {
-  const tree = tmpDir("route-owner-");
+  const tree = temporaryDirectory("route-owner-");
   layFixtureProject(ROOT, tree);
   const declaration = join(tree, ".agent-org", "project.json");
   writeFileSync(declaration, readFileSync(declaration, "utf8").replaceAll("a11ign", () => owner));

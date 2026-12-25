@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { GH_CREDENTIAL_ENV, hasRunGh, layRunGh, preloadRunGh, readLedger, summaryLines, summaryOf, TEST_GH_GUARD_ENV } from "./test-run-gh.ts";
 import type { GuardBody, RecordingGh } from "./test-run-gh.types.ts";
 
@@ -17,7 +17,7 @@ const SYSTEM_PATH = "/usr/bin:/bin";
 
 /** A directory holding a `gh` that appends `<GH_CONFIG_DIR>|<GH_TOKEN or none>|<args>` to `calls` and exits 0: the "next `gh`" the shim passes on to. */
 function recordingGh(): RecordingGh {
-  const directory = tmpDir("test-run-gh-next-");
+  const directory = temporaryDirectory("test-run-gh-next-");
   const log = join(directory, "calls");
   writeFileSync(join(directory, "gh"), `#!/bin/sh\necho "$GH_CONFIG_DIR|\${GH_TOKEN:-none}|$*" >> '${log}'\n`);
   chmodSync(join(directory, "gh"), 0o755);
@@ -26,7 +26,7 @@ function recordingGh(): RecordingGh {
 
 /** Run `body` with the guard laid over a `PATH` whose next `gh` is in `next`, and `extra` in the environment; the guard is removed after it. */
 function withGuard(next: string, extra: NodeJS.ProcessEnv, body: GuardBody): void {
-  const environment: NodeJS.ProcessEnv = { PATH: `${next}${delimiter}${SYSTEM_PATH}`, TMPDIR: tmpDir("test-run-gh-tmp-"), ...extra };
+  const environment: NodeJS.ProcessEnv = { PATH: `${next}${delimiter}${SYSTEM_PATH}`, TMPDIR: temporaryDirectory("test-run-gh-tmp-"), ...extra };
   const guard = layRunGh(environment);
   try {
     body(environment, guard);
@@ -71,9 +71,9 @@ test("`--version`, `version`, `help` and `extension list` reach the next gh, who
 });
 
 test("a call that is passed on says so when no gh follows the shim", () => {
-  const onlyTr = tmpDir("test-run-gh-tools-");
+  const onlyTr = temporaryDirectory("test-run-gh-tools-");
   symlinkSync("/usr/bin/tr", join(onlyTr, "tr"));
-  withGuard(tmpDir("test-run-gh-empty-"), {}, (environment, guard) => {
+  withGuard(temporaryDirectory("test-run-gh-empty-"), {}, (environment, guard) => {
     const result = sh("gh --version", { ...environment, PATH: `${guard.directory}${delimiter}${onlyTr}` });
     assert.equal(result.status, 127);
     assert.match(result.stderr, /no gh after the test run's shim/);
@@ -150,7 +150,7 @@ test("the ledger names each test file by its TMPDIR, and the summary counts its 
 });
 
 test("the summary of a laid guard reads what the shim recorded, from the run's private TMPDIR", () => {
-  const runRoot = tmpDir("test-run-gh-run-");
+  const runRoot = temporaryDirectory("test-run-gh-run-");
   const fileDirectory = join(runRoot, "src@-x.test.ts");
   mkdirSync(fileDirectory);
   withGuard(recordingGh().directory, { TMPDIR: fileDirectory, A11Y_PRIVATE_TMP_RUN: runRoot }, (environment, guard) => {

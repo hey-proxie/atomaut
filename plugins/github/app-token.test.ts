@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../src/lib/tmp-fixture.ts";
 import { AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, tokenPath, rateLimitedUntilIn } from "./app-token.ts";
 import type { AnswerRun, AppIdentity, FakeGithubOptions, Fetch, GhHostRoot, InstallationFakeOptions, RecordedCall } from "./app-token.types.ts";
 import { createWrapper, wrapperRoles } from "./wrapper.ts";
@@ -108,7 +108,7 @@ test("#4900: every failure names its stage and none puts a token or key byte in 
 });
 
 test("#4900: a cached token with more than the margin left is served without a mint; with less it is replaced; both are the file's bytes", async () => {
-  const directory = tmpDir("app-token-4900-");
+  const directory = temporaryDirectory("app-token-4900-");
   const api = fakeGithub({ token: "ghs_fresh" });
   const dependencies = { now: () => NOW, fetch: api.fetch, readKey: () => privateKey };
   const first = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: dependencies });
@@ -129,7 +129,7 @@ test("#4900: a cached token with more than the margin left is served without a m
 test("#4900: a torn, foreign or absent cache file is a miss and never a token; one role's refresh does not touch another's file", async () => {
   assert.equal(parseTokenFile(formatTokenFile({ token: "ghs_x", expiresAt: 5 }))?.token, "ghs_x");
   for (const text of ["", "garbage", "123", "abc ghs_x\n", "123 ghs_x extra\n"]) assert.equal(parseTokenFile(text), null, JSON.stringify(text));
-  const directory = tmpDir("app-token-4900-");
+  const directory = temporaryDirectory("app-token-4900-");
   writeFileSync(tokenPath(directory, "workers"), formatTokenFile({ token: "ghs_workers", expiresAt: NOW + HOUR }));
   writeFileSync(tokenPath(directory, "scheduler"), "torn");
   const api = fakeGithub({ token: "ghs_sched" });
@@ -139,7 +139,7 @@ test("#4900: a torn, foreign or absent cache file is a miss and never a token; o
 });
 
 test("#4900: an unreadable key is a failure at the `key` stage, and nothing is written", async () => {
-  const directory = tmpDir("app-token-4900-");
+  const directory = temporaryDirectory("app-token-4900-");
   await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
     (error: unknown) => error instanceof AppTokenFailure && error.stage === "key" && error.message.includes(APP.keyPath));
   assert.equal(existsSync(tokenPath(directory, "scheduler")), false);
@@ -180,7 +180,7 @@ test("#4900: the shipped wrapper renders with the host's values, and `APP_ROLES`
  * @param identity the app each role declares, keyed by role
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
-  const rendered = join(tmpDirForFile("app-token-4900-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("app-token-4900-wrapper-"), "gh");
   writeFileSync(rendered, textFor(identity), { mode: 0o755 });
   return rendered;
 };
@@ -206,7 +206,7 @@ function seededHost(...seeds: [string, string][]) {
  * @param wrapper the wrapper script the host runs, by default the rendered one
  */
 function host(wrapper = WRAPPER) {
-  const root = tmpDir("app-token-4900-host-");
+  const root = temporaryDirectory("app-token-4900-host-");
   for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
     mkdirSync(join(root, directory, "gh"), { recursive: true });
     writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
@@ -448,7 +448,7 @@ test("A11-172: an App with one installation, declared nowhere, is found and read
 });
 
 test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for the doctor row, and says why on stderr when it cannot", async () => {
-  const directory = tmpDir("app-token-permissions-");
+  const directory = temporaryDirectory("app-token-permissions-");
   const keyPath = join(directory, "reviewer.pem");
   writeFileSync(keyPath, privateKey);
   const environment = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };

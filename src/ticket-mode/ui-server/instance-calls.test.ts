@@ -2,7 +2,7 @@
 // no-token: gh -- the instance is a real `createBoard` on 127.0.0.1 with Linear and the pool injected; ssh is a fake runner
 import { test } from "node:test";
 import { request as httpRequest } from "node:http";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { readConnections } from "../remote-access/connections.ts";
 import { LABELS, PERSONAL, pairedCookie, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
 import type { Served } from "./ui-server-fixture.ts";
@@ -105,7 +105,7 @@ async function assertSshKeyStaysRemote(served: Served) {
 
 test("A11-195: an SSH connection read once and then not reachable answers 502 with its sentence and the last read, and this machine's own failure carries none", async () => {
   const down = { value: false };
-  await using served = disposable(await ui([WORK, PERSONAL], { remembering: { stateDir: tmpDir("ticket-ui-last-known-"), down } }));
+  await using served = disposable(await ui([WORK, PERSONAL], { remembering: { stateDir: temporaryDirectory("ticket-ui-last-known-"), down } }));
   await assertLastKnownAnswers(served, down);
 });
 
@@ -159,7 +159,7 @@ async function assertConnectionsNamedOnly(served: Served) {
 }
 
 async function assertLocalWithoutConnectionsFile() {
-  const empty = readConnections(tmpDir("ticket-ui-no-connections-"));
+  const empty = readConnections(temporaryDirectory("ticket-ui-no-connections-"));
   await using implicit = disposable(await ui(empty.connections, { refusal: "connections.json is refused, so only this machine's instance is shown: it is not valid JSON" }));
   await assertLocalOnlyWhenFileRefused(implicit);
 }

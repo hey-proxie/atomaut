@@ -18,6 +18,6 @@ export function refuses(command: string): RefusalMatch {
 
 export const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
-export function errLine(error: unknown): string {
+export function errorLine(error: unknown): string {
   return String((error as Error)?.message ?? error).split("\n", 1)[0];
 }

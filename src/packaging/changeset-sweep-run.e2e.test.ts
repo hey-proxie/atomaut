@@ -16,7 +16,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-sandbox.ts";
+import { sandboxGitEnvironment } from "../lib/git-sandbox.ts";
 
 const ROOT = resolve(fileURLToPath(import.meta.url), "..", "..", "..");
 const GONE_SCRIPT = join(ROOT, "scripts", "changeset-sweep-gone.ts");
@@ -92,7 +92,7 @@ function streamOf({ ref, from, mark, message, files }: Commit, at: number): stri
  * @returns what git printed
  */
 function git(cwd: string, args: string[], input?: string): string {
-  return execFileSync("git", args, { cwd, input, encoding: "utf8", env: { ...sandboxGitEnv(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
+  return execFileSync("git", args, { cwd, input, encoding: "utf8", env: { ...sandboxGitEnvironment(), PATH: process.env.PATH, HOME: cwd, ...IDENTITY } });
 }
 
 /**
@@ -108,7 +108,7 @@ function sweep(fx: Fixture, openPullRequest = ""): { status: number | null; outp
   chmodSync(join(bin, "gh"), 0o755);
   writeFileSync(join(fx.scratch, "sweep.sh"), SWEEP_STEP);
   const log = join(fx.scratch, "gh.log");
-  const env = { ...sandboxGitEnv(), ...IDENTITY, PATH: `${bin}:${process.env.PATH}`, HOME: fx.scratch, GH_TOKEN: "token", TMPDIR: fx.scratch, REPO: "o/r", GH_LOG: log, OPEN_PR: openPullRequest,
+  const env = { ...sandboxGitEnvironment(), ...IDENTITY, PATH: `${bin}:${process.env.PATH}`, HOME: fx.scratch, GH_TOKEN: "token", TMPDIR: fx.scratch, REPO: "o/r", GH_LOG: log, OPEN_PR: openPullRequest,
     GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${join(fx.scratch, "host")}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/" };
   const ran = spawnSync("bash", [join(fx.scratch, "sweep.sh")], { cwd: fx.checkout, env, encoding: "utf8" });
   return { status: ran.status, output: ran.stdout + ran.stderr, ghCalls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [] };

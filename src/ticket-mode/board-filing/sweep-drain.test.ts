@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { changeUpkeep, loadUpkeep, NO_UPKEEP, saveUpkeep } from "../tracker-upkeep/state.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld, saveHeld } from "./held.ts";
@@ -56,7 +56,7 @@ function limitedBoard(active: number, limit: number | null) {
  * @param over what of the tracker a test replaces
  */
 function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
-  const stateDirectory = tmpDir("sweep-drain-");
+  const stateDirectory = temporaryDirectory("sweep-drain-");
   const tracker = createFakeTracker(RUNS.map((key) => fakeTicket(key, { team: "A11", title: `Run ${key}` })));
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const searches: string[] = [];
@@ -70,7 +70,7 @@ function boardOf(dailyCap: number, over: Partial<TicketSource> = {}) {
   const said: string[] = [];
   const context = { source, store: { get: () => queue.value, set: (next: Queue) => { queue.value = next; } }, settings, now: () => clock.ms, wake: { run: () => {} }, codeHost: {}, hook: { bin: join(stateDirectory, "src", "bin.ts") } } as unknown as PoolContext;
   const pathOf = (run: string, file: string): string => {
-    const directory = ticketDir(settings as never, run);
+    const directory = ticketDirectory(settings as never, run);
     mkdirSync(directory, { recursive: true });
     return join(directory, file);
   };
@@ -353,7 +353,7 @@ test("HEY-265: a file that cannot be read for one pass loses nothing of a run th
   board.found("A11-1", [finding(LEAK), finding("rotate the key", { escalation: "access" })]);
   await board.pass();
   board.leave();
-  await passWhileShut(board.pass, ticketDir(board.settings as never, "A11-1"));
+  await passWhileShut(board.pass, ticketDirectory(board.settings as never, "A11-1"));
   assert.deepEqual(board.held().map(({ title, why }) => [title, why]).toSorted(byPair), [["rotate the key", "escalation"], [LEAK, "cap"]].toSorted(byPair));
   board.settings.filing.dailyCap = 5;
   await board.pass();

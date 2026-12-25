@@ -183,8 +183,8 @@ async function homeCheckout(): Promise<string> {
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const config = await readConfigOrCannot(checkout);
-  const { trackerRepo, defaultLedgerPath } = await import("../messaging/ledger/state.ts");
-  if (!config.enabled) return { via: "tracker", repo: trackerRepo(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
+  const { trackerRepository, defaultLedgerPath } = await import("../messaging/ledger/state.ts");
+  if (!config.enabled) return { via: "tracker", repo: trackerRepository(checkout), run: rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS, maxBuffer: EXEC_FILE_BUFFER }) };
   return messengerDelivery({ config, now, defaultLedgerPath });
 }
 

@@ -19,7 +19,7 @@ import { dirname, join } from "node:path";
 import { saveChecks } from "../after-merge/store.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { finish, markResumed, park } from "../queue/queue-transitions.ts";
 import { enqueue, talkRound, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -41,7 +41,7 @@ async function talkUntilWaiting(made: Awaited<ReturnType<typeof plannerToTalkTo>
   made.pool.talk("NBF-1");
   await made.pool.tick();
   whileRunning();
-  await endWith(made, { dir: ticketDir(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
+  await endWith(made, { dir: ticketDirectory(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "waiting for the person in the terminal" } });
 }
 
 /** A planner whose question parked it, its pane then closed by the person, with its saved session on disk: a run Talk can open. */
@@ -304,7 +304,7 @@ test("A11-173: step 2 of a nine-step plan merges as Partial: step 2 of the plan,
   assert.ok(logged.some((line) => line.includes("NBF-1: the Partial line named no step; counted as step 2 of 9; step 3 queued")), logged.join("\n"));
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "the next pass starts it with no person");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes("This run does step 3 of 9") && brief.includes(`- step 2 of 9: ${STEP_2_PR} (counted by the board: the Partial line named no step)`), "its brief names the step it does and the one the board counted");
   assert.match(brief, /named no step, so the board counted it as step 2 of 9\. Check the merged pull requests above against the plan before you start, do the first step none of them did, and name it `step <N> of <M>`/);
   assert.equal(tracker.ticketOf("NBF-1")?.status, "Backlog", "and no one moved the ticket in the tracker");

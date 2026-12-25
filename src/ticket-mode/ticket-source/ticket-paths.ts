@@ -9,7 +9,7 @@ import type { TicketSettings } from "../settings/index.types.ts";
  * @param settings the settings whose state folder holds the tickets
  * @param key the ticket's key
  */
-export const ticketDir = (settings: TicketSettings, key: string): string => join(settings.stateDir, "tickets", key);
+export const ticketDirectory = (settings: TicketSettings, key: string): string => join(settings.stateDir, "tickets", key);
 
 /**
  * The folder a ticket's worker starts in, and makes its worktrees in: `<worktreeRoot>/<key>`.

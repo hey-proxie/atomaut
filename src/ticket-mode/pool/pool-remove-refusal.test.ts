@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { QueueRead } from "../../mcp/board-reads.types.ts";
@@ -21,7 +21,7 @@ const FINISHED_REFUSAL = { message: "NBF-1 is finished, not queued: Remove takes
 
 /** The board's own routes over the pool of `made`, whose queue the tests read: the board's own store stays empty, so only what the pool does to the fixture's queue is read. */
 function boardOver(made: ReturnType<typeof answerFixture>) {
-  const directory = tmpDir("ticket-remove-refusal-");
+  const directory = temporaryDirectory("ticket-remove-refusal-");
   return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: made.pool, now: () => 100 });
 }
 

@@ -29,7 +29,7 @@ import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } f
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { browsersPath, namedFolder } from "../lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
@@ -328,7 +328,7 @@ export function layFixtureProject(root: string, into: string, git: Git = machine
  * @param commandArguments the arguments to run git with
  */
 function machineGit(root: string, commandArguments: readonly string[]): string {
-  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
+  const result = spawnSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${commandArguments.join(" ")} failed: ${result.stderr.trim()}`);
   return result.stdout;
 }

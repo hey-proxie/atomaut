@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { fakeHost } from "../run-scope/scope-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { readoptNote } from "../board-view/readopt-note.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -56,7 +56,7 @@ test("a restart during `starting` with the pane alive re-adopts the run, sends i
   await next.tick();
   assert.deepEqual(touched(made), [], "only listings and reads reach herdr: no key, no prompt, no second start, no new workspace, no close");
   made.status.set(NAME, "idle");
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   await next.tick();
   assert.equal(made.entry("NBF-1").outcome?.kind, "checked", "the watch took over: the worker's outcome is recorded");
 });
@@ -312,7 +312,7 @@ test("A11-363: every live run is kept by one restart, whatever the pool's other 
 
 test("HEY-292: a restarted board ends a finished ticket's left scope in `reconcile`, without waiting for the minute pass", async () => {
   const made = poolFixture({ keys: [] });
-  mkdirSync(ticketDir(made.settings, "NBF-9"), { recursive: true });
+  mkdirSync(ticketDirectory(made.settings, "NBF-9"), { recursive: true });
   const calls: (readonly string[])[] = [];
   const left = "agent-org-run-NBF_9-1797800000000.scope";
   const runScopes = { ...fakeHost({}).seams, busctl: async (arguments_: readonly string[]) => { calls.push(arguments_); }, scopes: async () => [{ name: left, processes: 1 }] };

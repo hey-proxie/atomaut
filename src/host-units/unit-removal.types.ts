@@ -1,8 +1,8 @@
 import type { lstatSync, rmSync } from "node:fs";
 import type { KeepDependencies } from "./keep-previous.types.ts";
-import type { ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 /** What the removal is given: the host, the installed directory, and the seams that read it, change it and change the manager. */
-export type RemovalDependencies = ShippedDeps & Pick<KeepDependencies, "write"> & {
+export type RemovalDependencies = ShippedDependencies & Pick<KeepDependencies, "write"> & {
   installedDir?: string;
   systemctl: (commandArguments: string[]) => string;
   rm?: typeof rmSync;

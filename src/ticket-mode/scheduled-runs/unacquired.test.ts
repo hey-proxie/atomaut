@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -33,7 +33,7 @@ function boardOver() {
   const host = createFakeCodeHost();
   const declare = (text: string): void => { host.readRepoPath = async (repository, path) => ({ kind: "file", repository, path, ref: null, sha: "a", size: text.length, text }); };
   declare("on:\n  schedule:\n    - cron: '0 * * * *'\n");
-  const directory = tmpDir("unacquired-scheduled-");
+  const directory = temporaryDirectory("unacquired-scheduled-");
   const clock = { ms: ENDED };
   const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
   const seed = (runId: number, attempt = 1, jobs = [macJob(REPOSITORY, { detailsUrl: `https://github.com/${REPOSITORY}/actions/runs/${runId}/job/1` })]): void => {

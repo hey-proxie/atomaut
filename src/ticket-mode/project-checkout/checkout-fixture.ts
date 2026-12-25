@@ -6,7 +6,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import type { CheckoutFixture, CommitPusher } from "./checkout-fixture.types.ts";
 
@@ -15,12 +15,12 @@ import type { CheckoutFixture, CommitPusher } from "./checkout-fixture.types.ts"
  * @returns the folders, and the committing function
  */
 export function checkoutFixture(): CheckoutFixture {
-  const origin = tmpDir("project-checkout-origin-");
+  const origin = temporaryDirectory("project-checkout-origin-");
   fixtureGit(origin, "init", "--quiet", "--bare", "-b", "main");
   const pushCommit = committerTo(origin);
   pushCommit("first");
-  const checkout = join(tmpDir("project-checkout-clone-"), "project");
-  fixtureGit(tmpDir("project-checkout-cwd-"), "clone", "--quiet", origin, checkout);
+  const checkout = join(temporaryDirectory("project-checkout-clone-"), "project");
+  fixtureGit(temporaryDirectory("project-checkout-cwd-"), "clone", "--quiet", origin, checkout);
   fixtureGit(checkout, "checkout", "--quiet", "--detach", "origin/main");
   return { origin, checkout, pushCommit };
 }
@@ -31,7 +31,7 @@ export function checkoutFixture(): CheckoutFixture {
  * @returns the function: it answers the commit's time in ms
  */
 function committerTo(origin: string): CommitPusher {
-  const work = tmpDir("project-checkout-work-");
+  const work = temporaryDirectory("project-checkout-work-");
   fixtureGit(work, "init", "--quiet", "-b", "main");
   fixtureGit(work, "remote", "add", "origin", origin);
   return (name) => {

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { ProgramFailure } from "./index.types.ts";
 import type { DownloadWorld } from "./release-server-memory.types.ts";
@@ -47,7 +47,7 @@ function contractCases(name: string, world: DownloadWorld): void {
 /** A server holding v0.5.0's build, made and served by `world`, and how to ask it: `curl` as the update calls it, answering what it prints. */
 async function serving(world: DownloadWorld) {
   const { publish, serve, exec } = world;
-  const root = tmpDir("release-contract-");
+  const root = temporaryDirectory("release-contract-");
   const distribution = join(root, "dist");
   mkdirSync(distribution);
   writeFileSync(join(distribution, "index.html"), "<title>five</title>\n");

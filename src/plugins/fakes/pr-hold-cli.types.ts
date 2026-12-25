@@ -8,7 +8,7 @@ export type HoldPull = { labels?: string[]; comments?: string[]; armed?: boolean
 export type HoldRow = { state?: "OPEN" | "CLOSED"; labels?: string[]; body?: string; comments?: string[] };
 
 /** The fake world of one repository the command may be aimed at: its pulls, rows, labels, refusals and the closing pulls it cannot read. */
-export type HoldRepoSpec = {
+export type HoldRepositorySpec = {
   pulls?: Record<string | number, HoldPull>;
   rows?: Record<string | number, HoldRow>;
   /** The labels the repository holds: a label added that is not among them is refused as `not found` unless the caller asked for it to be made. Absent: the repository holds every label. */
@@ -20,7 +20,7 @@ export type HoldRepoSpec = {
 };
 
 /** `home` is the repository a call that names none is aimed at; `repos` is one fake world for each repository the command may be aimed at. */
-export type HoldSpec = { home: string; repos: Record<string, HoldRepoSpec> };
+export type HoldSpec = { home: string; repos: Record<string, HoldRepositorySpec> };
 
 /** The project the command reads its declared repositories from: the first, and each other repository by its key. */
 export type HoldProject = { first: string; keyed: Record<string, string> };

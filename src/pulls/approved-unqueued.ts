@@ -6,7 +6,7 @@ import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { holdersOf } from "./pr-hold-state.ts";
-import { armedFromApi, armedQueryArgs as armedQueryArguments } from "./pr-armed-state.ts";
+import { armedFromApi, armedQueryArguments } from "./pr-armed-state.ts";
 import { UNQUEUED_MINUTES } from "../org-health.ts";
 export {UNQUEUED_MINUTES} from "../org-health.ts";
 import { isBrokenRed } from "./red-pr.ts";

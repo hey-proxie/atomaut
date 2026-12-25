@@ -17,7 +17,7 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { Ticket } from "../../plugins/contracts/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -28,7 +28,7 @@ import { pullWorld } from "./fault-pulls.ts";
 import type { FaultSwitch } from "./fault-tracker.types.ts";
 import type { CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, Clock, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 
 /** When every scenario's clock starts: a fixed instant, so two runs of a scenario log the same times. */
@@ -143,7 +143,7 @@ function fixtureRuntime({ files, clock, switches, fakes, queueFile }: {
 
 function poolDependenciesOf({ files, clock, switches, fakes }: {
   files: ReturnType<typeof fixtureFiles>; clock: ReturnType<typeof fixtureClock>; switches: ReturnType<typeof fixtureSwitches>; fakes: ReturnType<typeof fixtureFakes>;
-}): PoolDeps {
+}): PoolDependencies {
   return {
     settings: files.settings, source: faultyTracker(fakes.source, switches.linearDown, clock.calls), codeHost: fakes.codeHost, hook: { node: "/fixture/node", bin: join(files.dir, "tool", "src", "bin.ts") }, herdr: fakes.herdr.run, hostFile: files.hostPath, now: clock.now,
     load: () => ({ load: 1, cores: 8 }), transcriptsRoot: join(files.dir, "transcripts"), pluginRecord: join(files.dir, "no-plugin-record.json"), wait: async () => {},
@@ -212,8 +212,8 @@ function workersOf(input: WorkersInput) {
 }
 
 function finishRun({ settings, herdr, clock }: WorkersInput, key: string, outcome: Readonly<Record<string, unknown>>): void {
-  const file = join(ticketDir(settings, key), "outcome.json");
-  mkdirSync(ticketDir(settings, key), { recursive: true });
+  const file = join(ticketDirectory(settings, key), "outcome.json");
+  mkdirSync(ticketDirectory(settings, key), { recursive: true });
   writeFileSync(file, JSON.stringify(outcome));
   utimesSync(file, new Date(clock.now), new Date(clock.now));
   herdr.status.set(herdrName(key), "idle");

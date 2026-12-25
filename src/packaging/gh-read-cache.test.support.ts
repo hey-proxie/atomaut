@@ -4,7 +4,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { renderedWrapper, runSh } from "./gh-wrapper-run.test.support.ts";
 
 const WORKERS = "a11ign-ai-workers";
@@ -15,7 +15,7 @@ const WRAPPER = renderedWrapper("gh-read-cache-render-");
 
 /** A stub `gh-real` that numbers its calls, so the SECOND answer of an uncached read differs from the first and a cache hit is the first one repeated. */
 export const host = () => {
-  const root = tmpDir("gh-read-cache-4148-");
+  const root = temporaryDirectory("gh-read-cache-4148-");
   const cfg = configured(root);
   const log = join(root, "calls.log");
   const stub = numberingStub(root, log);

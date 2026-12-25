@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { PROJECT, HOST_FILE, GH_BIN, wakeRecord, blockRecord } from "./freshness-cli.test.support.ts";
 
@@ -16,7 +16,7 @@ const TRACE = fileURLToPath(new URL("./trace.ts", import.meta.url));
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const dir = tmpDir("freshness-cli-home-");
+  const dir = temporaryDirectory("freshness-cli-home-");
   mkdirSync(join(dir, ".cache", "atomaut"), { recursive: true });
   writeFileSync(join(dir, ".cache", "atomaut", "wake-ledger"), "");
   mkdirSync(join(dir, ".claude", "projects", "-proj"), { recursive: true });

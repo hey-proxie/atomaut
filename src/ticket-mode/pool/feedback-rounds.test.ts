@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, feedbackSince, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, feedbackSince, herdrName, ticketDirectory } from "./pool.ts";
 import { finish, recordPullStates, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { ghFor, feedbackPull, readyRun, watchRound, roundStarted, briefWithoutAdvice, readyPrRun, draftRun, planFiles } from "./pull-and-reviewer-fixture.test.support.ts";
 import { at, approvedPr, captureStderr, setup, closes, settled, BATCH_PLANNER, BATCH, put } from "./run-setup-fixture.test.support.ts";
@@ -211,7 +211,7 @@ test("A11-82: a run waits on a path a live run holds and starts once that run's 
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits on NBF-1: both touch src/a.ts; a folder claim, not a shared file: narrow NBF-2's `src/` in its plan");
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(planned.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(planned.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
   status.delete(herdrName("NBF-1"));
   await pool.tick();
@@ -247,7 +247,7 @@ test("A11-125: a run that has just finished with an open pull request holds that
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "queued", "one slot: NBF-2 waits for it");
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
   await settled();
   assert.equal(entry("NBF-1").phase, "finished", "NBF-1 ended");
@@ -263,7 +263,7 @@ test("A11-125: when a run's pull request files cannot be read at its end, the ru
   }) });
   await pool.tick();
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await pool.tick();
   assert.equal(entry("NBF-1").pullFiles, undefined, "its files could not be read at its end, so none are recorded");
   assert.equal(entry("NBF-2").phase, "queued", "NBF-2 shares a repository with the unread pull request, so it waits");

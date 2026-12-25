@@ -36,7 +36,7 @@ const deliver = (...[orders, { agents: present, roster }, deps]: Parameters<type
  * @param body what runs in the folder
  * @param body.dir the folder's path
  */
-function inTempDir(prefix: string, body: (dir: string) => void): void {
+function inTemporaryDirectory(prefix: string, body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
     body(dir);
@@ -132,7 +132,7 @@ test("#2323 (1): the marks are READ from sessions.json -- every worker-<n> from 
   const present = agents({ "worker-tooling": "idle", "worker-4": "idle", "worker-11": "idle", "worker-3": "idle" });
   assert.deepEqual(spareInstances(present), ["worker-4", "worker-11"],
     "a family member is a candidate, whatever its number; the standing three and a number below `from` never are");
-  inTempDir("wake-spare-", (dir) => {
+  inTemporaryDirectory("wake-spare-", (dir) => {
     const path = join(dir, "sessions.json");
     writeFileSync(path, JSON.stringify({ live: [
       { name: "zed", role: "engineer", spare: true }, { name: "worker-4", role: "engineer" },
@@ -328,7 +328,7 @@ test("#2323: deliver tells `registerSpawn` about a process it STARTED, and about
 });
 
 test("#2323: registering a spawn over a live entry writes the FAILED cycle the missing teardown left", () => {
-  inTempDir("wake-register-", (dir) => {
+  inTemporaryDirectory("wake-register-", (dir) => {
     const paths = sparePathsFrom(join(dir, "wake-ledger"));
     registerSpawn(paths, "worker-4", T0);
     assert.deepEqual(readSpareCycles(paths.cycles), [], "a first spawn leaves nothing behind it");
@@ -355,7 +355,7 @@ test("a spare whose workspace is gone is settled only when EVERY row it held is 
 });
 
 test("a spare's worktrees are the ones ITS role stamped, never another role's tree for the same row", () => {
-  inTempDir("spare-trees-", (dir) => {
+  inTemporaryDirectory("spare-trees-", (dir) => {
     const memory = memoryClaimGit();
     const checkout = join(dir, "checkout");
     memory.clone(checkout, { "f.txt": "one\n" });

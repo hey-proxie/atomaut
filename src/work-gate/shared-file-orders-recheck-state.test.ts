@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 
 type Pr = { number: number; files: { path: string }[]; changedFiles: number; labels: { name: string }[]; body: string; comments: unknown[]; headRefName: string;
@@ -23,7 +23,7 @@ const prOf = (number: number, paths: string[], over: Partial<Pr> = {}): Pr => ({
 const HELD = (): Pr[] => [prOf(148, ["src/a.ts"]), prOf(149, ["src/shared.ts"], { labels: [{ name: "session:worker-149" }, { name: "hold:worker-149" }], body: "Waiting-for: merged #148" })];
 
 /** The gate reads its state directory as it loads, so this file names its own before the load: the shadow runner's way (`SHADOW_STATE_DIR_ENV`), the only one `decide` has. */
-const STATE_DIR = tmpDir("recheck-switch-state-");
+const STATE_DIR = temporaryDirectory("recheck-switch-state-");
 writeFileSync(join(STATE_DIR, SHADOW_COPY_MARKER), "");
 process.env[SHADOW_STATE_DIR_ENV] = STATE_DIR;
 const { decide } = await import("./tick/tick-decisions-and-flags.ts");

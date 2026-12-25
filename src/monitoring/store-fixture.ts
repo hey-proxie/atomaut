@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { writeStoreFiles } from "./install.ts";
 import { expectedRuns, missedRunRules } from "./render.ts";
@@ -33,7 +33,7 @@ function removeByProjectName(): void {
 }
 
 export async function startStore(): Promise<Store> {
-  const directory = tmpDir("monitoring-replay-");
+  const directory = temporaryDirectory("monitoring-replay-");
   writeStoreFilesAfterARemoval(directory);
   const [grafana, logs, metrics] = [await freePort(), await freePort(), await freePort()];
   state.isStarted = true;

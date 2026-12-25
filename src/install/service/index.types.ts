@@ -2,7 +2,7 @@
 /** The types that the modules under `service/` share: the machine they read, the programs and units they write, and the calls they make. */
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import type { PortHost } from "../terminal-holder/index.types.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { PluginRelease } from "../terminal-holder/index.types.ts";
 import type { ServiceName } from "./service-types.ts";
 
@@ -25,7 +25,7 @@ export type PathCheck = (path: string) => boolean;
 export type WarnLine = (line: string) => void;
 
 /** The machine a service is installed on: its seams, and the paths and identity it acts for. */
-export type ServiceDeps = Readonly<{
+export type ServiceDependencies = Readonly<{
   platform: NodeJS.Platform;
   env: Environment;
   home: string;
@@ -81,7 +81,7 @@ export type Program = Readonly<BeforeWrite & {
 export type UnitSource = Program & { log: string };
 
 /** The service a launchctl step acts on: its name, its plist, and the machine's seams. */
-export type LaunchdAgent = Readonly<{ name: ServiceName; unit: Unit; deps: ServiceDeps }>;
+export type LaunchdAgent = Readonly<{ name: ServiceName; unit: Unit; deps: ServiceDependencies }>;
 
 /** What schedules a service: its timer under systemd, and its job's label under launchd. */
 export type ScheduleNames = Readonly<{ timer: string; launchd: string }>;

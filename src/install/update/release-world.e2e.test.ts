@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { ProgramFailure } from "./index.types.ts";
 import type { ReleaseWorld, Scene, WorldMaker } from "./release-world.types.ts";
 import { realWorld } from "./release-world-real.ts";
@@ -37,10 +37,10 @@ function sceneOf(world: ReleaseWorld): Scene {
   world.init(work);
   release(world, work, "1.0.0");
   const mirror = join(root, "repo.git");
-  world.exec("git", ["clone", "--bare", "--quiet", "--", work, mirror], { env: sandboxGitEnv() });
+  world.exec("git", ["clone", "--bare", "--quiet", "--", work, mirror], { env: sandboxGitEnvironment() });
   world.clone(work, join(root, "tool"));
   release(world, work, "2.0.0");
-  const git = (commandArguments: string[]): string => String(world.exec("git", ["-C", mirror, ...commandArguments], { encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" }));
+  const git = (commandArguments: string[]): string => String(world.exec("git", ["-C", mirror, ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" }));
   return { world, root, work, mirror, tool: join(root, "tool"), git };
 }
 

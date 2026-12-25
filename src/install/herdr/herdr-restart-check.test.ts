@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { ExecOptions, ExecResult } from "../../plugins/manifest.ts";
 import { RESUME_PROMPT } from "../../ticket-mode/pool-resume/resume-prompt.ts";
 import { main } from "./herdr-restart-check.ts";
@@ -31,7 +31,7 @@ const environmentOf = (words: readonly string[]): Record<string, string> => Obje
 
 /** A command run on the machine of `faults`, writing into a directory that does not exist yet, with a herdr on its PATH and the host's `HERDR_*` variables set. `replaced` takes the place of seams. `left` is what its temporary directory's parent still holds. */
 async function check({ faults = {}, replaced = {} }: CheckOptions = {}) {
-  const work = tmpDir("herdr-restart-check-test-");
+  const work = temporaryDirectory("herdr-restart-check-test-");
   const bin = herdrOnPath(work);
   const made = machine(faults);
   const out = join(work, "out");
@@ -397,7 +397,7 @@ test("HEY-32: a command asked to end while it works stops its unit and removes i
 });
 
 test("HEY-32: an empty directory that cannot be written is refused before anything is started", async () => {
-  const readOnly = join(tmpDir("herdr-restart-check-test-"), "out");
+  const readOnly = join(temporaryDirectory("herdr-restart-check-test-"), "out");
   mkdirSync(readOnly, { mode: 0o500 });
   const result = await main([readOnly], { exec: refuseAnyRun });
   assert.equal(result.code, 2);
@@ -405,7 +405,7 @@ test("HEY-32: an empty directory that cannot be written is refused before anythi
 });
 
 test("HEY-32: no directory, two, a flag, a file and a directory with something in it are refused before anything is started", async () => {
-  const work = tmpDir("herdr-restart-check-test-");
+  const work = temporaryDirectory("herdr-restart-check-test-");
   const file = join(work, "file");
   writeFileSync(file, "");
   for (const argv of [[], ["a", "b"], ["--force"], [""], [file], [work]]) {
@@ -420,7 +420,7 @@ test("HEY-32: the temporary directory is /tmp where the run's own is too long fo
 });
 
 test("HEY-32: the stand-in shows an interrupted session, numbers each start, and keeps each line it is sent", () => {
-  const folder = tmpDir("herdr-restart-stand-in-");
+  const folder = temporaryDirectory("herdr-restart-stand-in-");
   const script = join(folder, "claude");
   writeFileSync(script, STAND_IN);
   const start = (input: string) => spawnSync("sh", [script], { cwd: folder, input, encoding: "utf8" }).stdout;

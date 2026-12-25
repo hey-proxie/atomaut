@@ -14,7 +14,7 @@ import { shippedUnits, SHIPPED_DIR } from "../../host-units/shipped-unit-texts-a
 import { unitState, unitDrift, identityDrift, unitsSpendingGh, humanLoginOnHost, HUMAN_LOGIN_ON_HOST, HUMAN_ACCOUNT_ALLOWED } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitDrift } from "../../host-units.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 /**
  * A one-unit shipped directory and the deps `identityDrift` takes for it.
@@ -151,7 +151,7 @@ const writeHostsYml = (dir: string, text: string) => {
  * @param files.leads the text of the leads' bot config
  */
 const ghHost = (files: { person: string | null, workers?: string | null, leads?: string | null }) => {
-  const root = tmpDir("host-units-3643-");
+  const root = temporaryDirectory("host-units-3643-");
   const dirs = { person: join(root, "home", ".config", "gh"), workers: join(root, "workers", "gh"), leads: join(root, "leads", "gh") };
   for (const [name, text] of Object.entries({ workers: "user: workers-bot\n", leads: "user: leads-bot\n", ...files })) {
     if (text === null) continue;

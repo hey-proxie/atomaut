@@ -1,7 +1,7 @@
 /**
  * The end-to-end half of `region-paths-checkout.test.ts`: git really is run in the checkout it is asked about.
  *
- * #3366: `trackedTopLevelDirs()` ASKS ABOUT THE PROJECT, WHICHEVER DIRECTORY THE PROCESS IS IN. It ran `git ls-files` with no `cwd`, and the
+ * #3366: `trackedTopLevelDirectories()` ASKS ABOUT THE PROJECT, WHICHEVER DIRECTORY THE PROCESS IS IN. It ran `git ls-files` with no `cwd`, and the
  * tick's `WorkingDirectory` is the TOOL's checkout, so a Region path such as `packages/...` was not recognised as a path (`pathInProse`) and
  * the gate's claim/blocked decisions were made on a Region that declared less than it said. The effect on those decisions was not measured.
  *
@@ -18,7 +18,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 /**
  * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-tmp.ts`) is
@@ -67,9 +67,9 @@ test("contract: git lists the directories of the checkout asked about, from anot
   withGitSandbox((tool) => withGitSandbox((project) => {
     seed(tool, TOOL_FILES);
     seed(project, PROJECT_FILES);
-    assert.deepEqual(inDirectory(tool.dir, () => trackedTopLevelDirs({ checkout: project.dir })), ["onlyProject", "packages", "scripts"]);
+    assert.deepEqual(inDirectory(tool.dir, () => trackedTopLevelDirectories({ checkout: project.dir })), ["onlyProject", "packages", "scripts"]);
   }));
-  assert.throws(() => trackedTopLevelDirs({ checkout: ownTmp }), /not a git repository/);
+  assert.throws(() => trackedTopLevelDirectories({ checkout: ownTmp }), /not a git repository/);
 });
 
 test("#1400 CONTROL: this file's git sandboxes are made in the directory the file owns, so its `after` removes them", () => {

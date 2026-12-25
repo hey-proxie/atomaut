@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { closedNote, closedNoteAsync, herdrRun, herdrRunAsync, openPane, openPaneAsync, readAgents, readAgentsAsync } from "./herdr-agents.ts";
 import type { Call, HerdrRun, ListingWorkspace, OnTick, PaneReadFaults, StringAnswer, StubHerdr, Undo } from "./herdr-agents.types.ts";
 
@@ -17,7 +17,7 @@ afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
  * @param body the shell script the stub runs after logging its arguments
  */
 function stubHerdr(body: string): StubHerdr {
-  const directory = tmpDir("herdr-async-");
+  const directory = temporaryDirectory("herdr-async-");
   const log = join(directory, "calls.log");
   writeFileSync(join(directory, "herdr"), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\n${body}\n`);
   chmodSync(join(directory, "herdr"), 0o755);
@@ -76,7 +76,7 @@ test("herdrRunAsync keeps the answers of an ended seat out of stderr, as herdrRu
 });
 
 test("herdrRunAsync rejects with no status when herdr cannot start", async () => {
-  const directory = tmpDir("herdr-none-");
+  const directory = temporaryDirectory("herdr-none-");
   const before = process.env.PATH;
   process.env.PATH = directory;
   cleanups.push(() => { process.env.PATH = before; });

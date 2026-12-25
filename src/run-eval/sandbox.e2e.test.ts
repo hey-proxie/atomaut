@@ -6,12 +6,12 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { ATTEMPTS_FILE, cloneAt, EVAL_PULL_URL, offlineEnvironment, PULL_BODY_FILE, shellWord, writeStandIns } from "./sandbox.ts";
 import type { Git } from "./sandbox.types.ts";
 
-const git: Git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git: Git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 const commit = (repository: string, file: string, text: string): string => {
   writeFileSync(join(repository, file), text);
   git(["add", file], repository);
@@ -62,7 +62,7 @@ function recordedPull(command: string, body?: string) {
 /** A source repository with a base commit and the merged answer after it, and the eval's clone of the base: built once, and copied for each test. */
 const sources = copiedRepository("run-eval-sandbox-", (root) => {
   const source = join(root, "source");
-  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source], { env: sandboxGitEnv() });
+  execFileSync("git", ["init", "--quiet", "--initial-branch=main", source], { env: sandboxGitEnvironment() });
   const base = commit(source, "a.txt", "base\n");
   const answer = commit(source, "b.txt", "the merged answer\n");
   cloneAt(git, { source, sha: base, origin: join(root, "origin.git"), clone: join(root, "clone") });

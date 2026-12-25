@@ -18,7 +18,7 @@ import { talkRound, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { standoffRound } from "../queue/queue-standoff.ts";
 import { STANDOFF_DECISION_FILE } from "../round-limits/standoff-files.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PlannerRoundKind } from "./pool-planner-round-plan.types.ts";
 
 const MOVED_LINE = "A real release is installed.";
@@ -40,7 +40,7 @@ async function briefedRun(kind: PlannerRoundKind) {
   tracker.attachPlan = async (key, files, state) => { attached.push(key); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN, descriptions: { "NBF-1": BEFORE } });
   const { store } = run.fixture;
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   const setEntry = (over: Partial<Entry>): void => store.set({ ...store.get(), entries: [{ ...run.entry(), ...over }] });
   setEntry({ briefedAgainst: ticketReadOf({ description: BEFORE }, 0) });
 

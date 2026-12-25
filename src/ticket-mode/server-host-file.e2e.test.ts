@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../lib/attempt.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { startThrowawayInstance, waitFor } from "../../scripts/loop-load.ts";
 import type { Throwaway } from "../../scripts/loop-load.types.ts";
 import { afterMergeChecksPath, saveChecks } from "./after-merge/store.ts";
@@ -47,7 +47,7 @@ async function refusedOnceHostFileGone(instance: Throwaway, { queuePath, refusal
 }
 
 test("ticket:serve refuses to start a run once its host file cannot be read", async () => {
-  const directory = tmpDir("ticket-serve-host-file-");
+  const directory = temporaryDirectory("ticket-serve-host-file-");
   const queuePath = seededState(directory);
   loggedInClaude(directory);
   const instance = await startThrowawayInstance(directory, { gated: true });

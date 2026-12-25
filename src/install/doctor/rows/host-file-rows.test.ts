@@ -6,11 +6,11 @@ import { TERMINAL, byName, dependencies, recordingSeams, CODEX_HOME } from "../f
 import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import { tmpDirForFile } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 import { writeFileSync, readFileSync } from "node:fs";
 import { repairAll } from "../doctor-repair.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 
@@ -38,7 +38,7 @@ test("A11-144: a provider row says where its settings came from, and a block a h
 });
 
 test("A11-500: a host file the reader refuses for another reason, with no old key, is not said to be repaired", async () => {
-  const directory = tmpDirForFile("doctor-host-nothing-");
+  const directory = temporaryDirectoryForFile("doctor-host-nothing-");
   const path = join(directory, "host.json");
   writeFileSync(path, "{}\n");
   const { seams } = recordingSeams();

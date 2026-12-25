@@ -4,11 +4,11 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, herdrName, ticketDir } from "../pool/pool.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
 import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
@@ -59,7 +59,7 @@ async function working() {
   await pool.tick();
   made.status.set(herdrName(KEY), "working");
   await pool.tick();
-  const directory = ticketDir(made.settings, KEY);
+  const directory = ticketDirectory(made.settings, KEY);
   let written = Date.now() + 1000;
   const ends = async (outcome: Outcome) => {
     const file = join(directory, "outcome.json");
@@ -91,7 +91,7 @@ async function working() {
  * and fails for a repository named in `refuses`. The host file is a real file in the scratch folder, so what the board records in it is read back.
  */
 function machine() {
-  const root = tmpDir("pool-org-repos-");
+  const root = temporaryDirectory("pool-org-repos-");
   const clones = { "main-app": checkout(join(root, "repos", "web"), "acme/web"), tools: checkout(join(root, "repos", "tools"), "acme/tools") };
   const codeHost = createFakeCodeHost("worker");
   codeHost.seedRepositories("acme", ["acme/web", "acme/tools", "acme/corpus", "acme/.github"]);

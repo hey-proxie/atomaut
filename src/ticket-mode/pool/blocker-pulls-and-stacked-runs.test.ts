@@ -17,13 +17,13 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { rebaseNote, runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { ticketDir } from "./pool.ts";
+import { ticketDirectory } from "./pool.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import { source, setup, closes } from "./run-setup-fixture.test.support.ts";
 import { stackedRunOverStandIn, FINISHED_WATCHED, PULL } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepoStandIn as stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Release } from "./index.types.ts";
 
 test("HEY-184: a run whose blocker has an open pull request in its planned repository waits for it to merge instead of stacking on it, as one with no planned repository does", async () => {
@@ -41,20 +41,20 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   }
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
   assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
-  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.equal(existsSync(nbf2BriefPath), false, "no brief names a stack");
   pulls[draft] = "merged";
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "once the blocker's pull request has merged, the run starts on the default branch");
   assert.equal(entry("NBF-2").stackBase, undefined);
-  const nbf2BriefPathAfter = join(ticketDir(settings, "NBF-2"), "brief.md");
+  const nbf2BriefPathAfter = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.equal(readFileSync(nbf2BriefPathAfter, "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
 });
 
 test("HEY-184: a ticket in a project that names a repository is planned for it, and still waits for its blocker once that branch is pushed, with no pull request: it does not start on it", async () => {
   const repository = stackedRepositoryStandIn();
-  const clone = tmpDir("ticket-pool-stacked-branch-");
+  const clone = temporaryDirectory("ticket-pool-stacked-branch-");
   repository.forget("nbf-1-fit");
   const tracker: TicketSource = { ...source,
     blockers: async (keys) => new Map(keys.map((key) => [key, [{ key: "NBF-1", state: "started", status: "In Progress", branch: "nbf-1-fit", pulls: {} }]])),
@@ -72,7 +72,7 @@ test("HEY-184: a ticket in a project that names a repository is planned for it, 
   assert.equal(entry("NBF-2").stackBase, undefined);
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
-  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  const nbf2BriefPath = join(ticketDirectory(settings, "NBF-2"), "brief.md");
   assert.equal(existsSync(nbf2BriefPath), false, "no brief is written for it");
 });
 

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { answerPrompt, decide, canAutoAnswer, messageOf, replyOf, resultOf, SOURCE_CHARS, sourcesFor, UnreadableSource } from "./auto-answer.ts";
 import type { Source } from "./auto-answer.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -45,7 +45,7 @@ test("A11-438: the answerer takes only a question on a live run, off the list or
 });
 
 test("A11-438: the sources are the ticket, its parent, both tickets' files, the run's repositories' docs and the other tickets' Decisions, in that order, empty ones left out", () => {
-  const directory = tmpDir("auto-answer-");
+  const directory = temporaryDirectory("auto-answer-");
   const ticketDir = join(directory, "ticket");
   mkdirSync(join(ticketDir, "parent"), { recursive: true });
   writeFileSync(join(ticketDir, "attachment-1-plan.md"), "The plan: step 1.");
@@ -107,7 +107,7 @@ test("A11-438: the run's message says the answer is automatic, quotes the questi
 });
 
 test("A11-438: a source that is there and cannot be read throws, naming it, rather than being left out; a folder or doc that is not there is no source", () => {
-  const directory = tmpDir("auto-answer-unreadable-");
+  const directory = temporaryDirectory("auto-answer-unreadable-");
   mkdirSync(join(directory, "ticket", "attachment-1-plan.md"), { recursive: true });
   assert.throws(readsFrom(join(directory, "ticket"), join(directory, "none")), (error: unknown) => error instanceof UnreadableSource && error.message.includes("attachment-1-plan.md could not be read"), "an attached file");
   writeFileSync(join(directory, "not-a-folder"), "x");

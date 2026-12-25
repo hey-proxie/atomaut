@@ -10,14 +10,14 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, utimesSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { assetName, checksumLine, pack } from "../../scripts/ui-asset.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { gitHistory, releaseOnTopOf } from "./ui-asset-releases.test.support.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../scripts/ui-asset.ts", import.meta.url));
-const GIT_ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+const GIT_ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 
 test("released-tag run as the workflow runs it prints the tag, prints nothing and succeeds for a push that released none, and fails on a sha git does not know", () => {
   const repo = gitHistory();
@@ -33,7 +33,7 @@ test("released-tag run as the workflow runs it prints the tag, prints nothing an
 });
 
 test("pack writes atomaut-ui-<tag>.tar.gz with the build at the archive root, and its checksum in sha256sum format", () => {
-  const root = tmpDir("ui-asset-pack-");
+  const root = temporaryDirectory("ui-asset-pack-");
   const out = join(root, "out");
   const files = pack(builtUi(root), "v0.5.0", out);
   assert.equal(files.tarball, join(out, "atomaut-ui-v0.5.0.tar.gz"));
@@ -48,7 +48,7 @@ test("pack writes atomaut-ui-<tag>.tar.gz with the build at the archive root, an
 });
 
 test("pack's tarball has owner 0 and mtime 0 and is the same bytes for the same build, whatever the files' times and the second it is made", () => {
-  const root = tmpDir("ui-asset-pack-");
+  const root = temporaryDirectory("ui-asset-pack-");
   const dist = builtUi(root);
   const first = pack(dist, "v0.5.0", join(root, "first"));
   const listing = execFileSync("tar", ["-tvzf", first.tarball], { encoding: "utf8", env: { ...process.env, TZ: "UTC" } });
@@ -63,7 +63,7 @@ test("pack's tarball has owner 0 and mtime 0 and is the same bytes for the same 
 });
 
 test("pack refuses a folder with no index.html, a tag that is not a release, and says so; `dry-run` is the one other name", () => {
-  const root = tmpDir("ui-asset-pack-");
+  const root = temporaryDirectory("ui-asset-pack-");
   const empty = join(root, "empty");
   mkdirSync(empty);
   assert.throws(() => pack(empty, "v0.5.0", join(root, "out")), /holds no index\.html, so it is not a build of the board UI/);

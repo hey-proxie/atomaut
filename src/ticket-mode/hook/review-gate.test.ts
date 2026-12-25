@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main, prReviewEvent } from "../hook.ts";
 
 /**
@@ -31,7 +31,7 @@ function reviewedDirectory(): string {
 /** A ticket directory whose copy of `tickets.prReview` names `skill`, as the pool writes it beside the outcome file. */
 function reviewDirectory(): string {
   const skill = "a11ign:clean-code-review";
-  const directory = tmpDir("ticket-hook-pr-review-");
+  const directory = temporaryDirectory("ticket-hook-pr-review-");
   writeFileSync(join(directory, "pr-review.json"), `${JSON.stringify(skill)}\n`);
   return directory;
 }
@@ -91,7 +91,7 @@ test("A11-86: only the configured skill counts as the review, and a call another
 });
 
 test("A11-86: with no copy of tickets.prReview, nothing is gated and no log is made, as before", () => {
-  const directory = tmpDir("ticket-hook-no-pr-review-");
+  const directory = temporaryDirectory("ticket-hook-no-pr-review-");
   assert.equal(gateBash(directory, "git push -u origin b").code, 0);
   assert.equal(gateBash(directory, "gh pr create --draft --title t --body b").code, 0);
   assert.equal(gateBash(directory, "node bin.ts pr:open create --draft --body-file f").code, 0);
@@ -100,7 +100,7 @@ test("A11-86: with no copy of tickets.prReview, nothing is gated and no log is m
 });
 
 function assertBrokenReviewFailsClosed(content: string): void {
-  const directory = tmpDir("ticket-hook-pr-review-broken-");
+  const directory = temporaryDirectory("ticket-hook-pr-review-broken-");
   writeFileSync(join(directory, "pr-review.json"), `${content}\n`);
   const pushed = gateBash(directory, "git push -u origin b");
   assert.equal(pushed.code, 2, `${content}: fails closed, since the gate cannot tell what the machine asked for`);
@@ -132,7 +132,7 @@ test("A11-86: with tickets.prReview named, no worker may write or name the pre-P
   assert.equal(gateCall(directory, "Write", { file_path: "/state/tickets/NBF-1/pr-review.json", content: "\"x\"" }).code, 2);
   assert.equal(gateCall(directory, "Edit", { file_path: "/state/tickets/NBF-1/pr-review-log" }).code, 2);
   assert.equal(gateCall(directory, "Write", { file_path: "/state/tickets/NBF-1/outcome.json", content: "{}" }).code, 0, "POSITIVE CONTROL: the outcome file is the worker's");
-  const plain = tmpDir("ticket-hook-no-pr-review-marks-");
+  const plain = temporaryDirectory("ticket-hook-no-pr-review-marks-");
   assert.equal(gateBash(plain, "echo x > /state/tickets/NBF-1/pr-review-log").code, 0, "with no setting, the files are not the gate's, so nothing is refused for them");
 });
 

@@ -19,13 +19,13 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { OwnerInstallation, RepositoryInstallations } from "../app-token.types.ts";
 import { asyncGhRunner, GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
 import { workerAccount } from "../stack/stack-extension.ts";
 import { NOT_SIGNED_IN } from "./doctor-gh.ts";
-import { attemptAsync } from "../../../src/lib/attempt.ts";
+import type { AttemptAsyncWork, Attempted } from "../../../src/lib/attempt.types.ts";
 import { appsOfSettings, identityOfRole, MINTER } from "../wrapper.ts";
 import type { AbsentRowContext, Access, App, AppInstallation, Asking, Attempt, Board, BoardAnswer, BoardRepairContext, ListedProject, MinterQuestion, Numbered, OwnedRepos, Owner, Reach, Refusal, RoleApp, TrackerEntry, UninstalledApp } from "./preflight-checks.types.ts";
 import type { Repair, PluginSettings, PluginRepairs, PluginCheck } from "../../../src/plugins/manifest.types.ts";
@@ -150,7 +150,7 @@ async function graphql(gh: AsyncGh, query: string, variables: Readonly<Record<st
 async function reachOf(login: string, asking: Asking): Promise<Reach> {
   const identity = identityOfRole(asking.settings, SCHEDULER);
   if (identity.mode !== "github-apps") return accountReach(login, asking);
-  const asked = await attemptAsync(() => installationOn(login, identity, asking.deps));
+  const asked = await attempted(() => installationOn(login, identity, asking.deps));
   if (!asked.ok) return personsReach(login, asking, () => asked.error);
   const { appSlug, installation } = asked.value;
   if (installation !== null) return appReach(login, { app: identity, installation }, asking);
@@ -177,10 +177,19 @@ async function ownerNamed(gh: AsyncGh, login: string): Promise<Owner> {
  * (given why it could not).
  */
 async function personsReach(login: string, asking: Asking, why: Refusal): Promise<Reach> {
-  const reach = await attemptAsync(() => accountReach(login, asking));
+  const reach = await attempted(() => accountReach(login, asking));
   if (!reach.ok) throw why(reach.error);
   if (reach.value.owner.kind === "User") return reach.value;
   throw why(null);
+}
+
+/** Awaits `work` and returns its value, or what it was refused with. A plugin imports none of core's code, so this is its own copy of core's `attemptAsync`. */
+async function attempted<T>(work: AttemptAsyncWork<T>): Promise<Attempted<T>> {
+  try {
+    return { ok: true, value: await work() };
+  } catch (error) {
+    return { ok: false, error };
+  }
 }
 
 /** Why the boards of `login` are not read with the App `slug`, which is not installed there: the `accountError`, unless the account the `settings` and `deps` name is signed out, which is a person's to mend either way. */

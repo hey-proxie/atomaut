@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { STARTING_POLL_MS, STARTING_WAIT_MS, didUpdate } from "./update.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../plugins/fakes/deps.ts";
-import type { PluginDeps as PluginDependencies } from "../plugins/manifest.ts";
+import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
+import type { PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { installed } from "./update/installed-rig-fixture.ts";
 import type { GhRun, PluginsKeptCase, ProgramRun, StartingAfter } from "./update.types.ts";
@@ -103,7 +103,7 @@ const entry = (key: string, phase: string, batch?: string) => ({ ticket: { key }
  * @param prefix the prefix of the temporary folder's name
  */
 function queueDirectory(prefix: string) {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const host = join(root, "host.json");
   const stateDirectory = join(root, "state");
   writeFileSync(host, JSON.stringify({ clones: { a: "/r/a" }, stateDir: stateDirectory }));

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../src/plugins/fakes/code-host.ts";
 import { readDialogLines } from "../../src/sessions/pane-dialog-read.ts";
 import { reviewingHelpers } from "../../src/plugins/reviewing-helpers.ts";
@@ -12,7 +12,7 @@ import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-p
 import { codexTrustSeam } from "./codex-trust.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { DIALOG_TEXT_CHARS, MAX_TRUST_ANSWERS, answerDialog, readPaneDialog } from "./reviewer-dialog.ts";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { BlockedPortOptions } from "./reviewer-dialog.types.ts";
 import assert from "node:assert/strict";
 
@@ -93,7 +93,7 @@ type BlockedPort = Awaited<ReturnType<typeof blockedPort>>;
 
 /** A machine: a CODEX_HOME, two clones the host file names, and a directory it does not. */
 function machine() {
-  const root = tmpDir("reviewer-dialog-");
+  const root = temporaryDirectory("reviewer-dialog-");
   const codexHome = join(root, "codex");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta") };
   const stranger = join(root, "repos", "stranger");

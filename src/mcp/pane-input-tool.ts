@@ -9,7 +9,7 @@ import { MAX_PANE_KEYS, MAX_PANE_TEXT, PANE_KEYS } from "../ticket-mode/pane-scr
 import { actionTool, DESTROYS } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { newestLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { PaneTyped } from "../ticket-mode/pane-screen/pool-pane-input.types.ts";
@@ -41,7 +41,7 @@ export function paneInputTools(dependencies: ActionDependencies): Tool[] {
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function paneInput(dependencies: ActionDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function paneInput(dependencies: ActionDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(commandArguments);
   const given = INPUTS.filter((name) => commandArguments[name] !== undefined);
   if (given.length !== 1) return { text: `refused: give exactly one of ${INPUTS.join(", ")}`, isError: true };

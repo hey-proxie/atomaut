@@ -14,7 +14,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crossRepoRedMarker as crossRepositoryRedMarker } from "../../../src/pulls/cross-repo-red.ts";
+import { crossRepositoryRedMarker } from "../../../src/pulls/cross-repo-red.ts";
 import type { SweepDriveOptions, SweepRunOptions } from "./cross-repository-red-refusal-process.types.ts";
 import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repo-red-world.ts";
 

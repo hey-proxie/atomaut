@@ -35,7 +35,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { StashEntry, StashOwner } from "./stash-whose.types.ts";
 
 const EXIT = { DONE: 0, CANNOT_ASK: 2 };

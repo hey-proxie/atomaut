@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { PRICES } from "./prices.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "./outcome-record.ts";
 import type { OutcomeRecord, OutcomeReview, OutcomeRound } from "./index.types.ts";
@@ -97,7 +97,7 @@ test("A11-430: the prices default to the trace's published table, and a row the 
  * @param prices the `tickets.prices` list the host file names, or none for the default prices
  */
 function board(prices?: unknown) {
-  const stateDirectory = tmpDir("outcomes-route-");
+  const stateDirectory = temporaryDirectory("outcomes-route-");
   for (const each of WEEK) appendOutcome(outcomesPath(stateDirectory), each);
   const hostPath = join(stateDirectory, "host.json");
   writeFileSync(hostPath, JSON.stringify({ schema: 1, tickets: prices === undefined ? {} : { prices } }));

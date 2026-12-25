@@ -4,7 +4,7 @@
  * @module
  */
 
-import { profileFor, agentArgs as agentArguments } from "../../worker-profile.ts";
+import { profileFor, agentArguments } from "../../worker-profile.ts";
 import { herdrStartRefusal, herdrReason, agentStartArguments } from "../../agents/herdr-agents.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { OUTSIDE, outsideReviewerEnvironment, INSIDE, outsideReviewArguments, outsideReviewArguments as outsideReviewArgs } from "../../review/review-trust.ts";

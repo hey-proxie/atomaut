@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { chmodSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { firstLogTime, hangDifference, HOST_ALERTS_EVERY_MS, prefixOf, softLockupInJournal, TMP_ENTRY_LIMIT, liveHostAlertReads, TMP_WRITERS_NAMED, TMP_WRITERS_WINDOW_MS, topPrefixes, withinMs, temporaryWritersIn } from "./host-alerts.ts";
 import type { HostReads } from "../../host/hang-settings.types.ts";
 import type { HostAlertReads, HostFixture, WatchedOptions, HostAnswer, PoolWithAlerts } from "./host-alerts.types.ts";
@@ -57,7 +57,7 @@ test("A11-348: the /tmp alert names the pruning job, and says what it removes, a
 });
 
 test("HEY-35: the live reads name the job under the primary project's own unit prefix, the one the install writes the timer under", () => {
-  const root = tmpDir("host-alerts-prefix-");
+  const root = temporaryDirectory("host-alerts-prefix-");
   const settings = join(root, "settings");
   mkdirSync(join(settings, ".agent-org"), { recursive: true });
   writeFileSync(join(settings, ".agent-org/project.json"), JSON.stringify({ units: { prefix: "widgets-" } }));
@@ -166,7 +166,7 @@ test("A11-279: firstLogTime reads the first line's time out of journalctl's shor
 
 /** An environment whose PATH holds a stand-in for `journalctl` alone: a script that prints `stdout`, then `stderr`, and exits with `code`. */
 function journalctl(stdout: string, code: number, stderr = ""): NodeJS.ProcessEnv {
-  const directory = tmpDir("host-alerts-journal-");
+  const directory = temporaryDirectory("host-alerts-journal-");
   const path = join(directory, "journalctl");
   writeFileSync(path, `#!/bin/sh\nprintf '%s' '${stdout}'\nprintf '%s' '${stderr}' >&2\nexit ${code}\n`);
   chmodSync(path, 0o755);
@@ -178,7 +178,7 @@ test("A11-279: the kernel log read answers the first soft lockup's time, none wh
   assert.equal(await softLockupInJournal(journalctl("", 1)), undefined, "journalctl exits 1 with nothing printed when no entry matches");
   await assert.rejects(softLockupInJournal(journalctl("", 1, "Failed to open journal")), "an exit 1 that says something is a failure, not 'none'");
   await assert.rejects(softLockupInJournal(journalctl("", 2)));
-  await assert.rejects(softLockupInJournal({ ...process.env, PATH: tmpDir("host-alerts-none-") }), "no journalctl on the PATH is an error");
+  await assert.rejects(softLockupInJournal({ ...process.env, PATH: temporaryDirectory("host-alerts-none-") }), "no journalctl on the PATH is an error");
 });
 
 test("A11-279: a read of the host that does not answer is given up on, so the tick does not wait for a stalled listing; its alert keeps the last answer", async () => {
@@ -265,7 +265,7 @@ test("A11-303: topPrefixes counts a prefix once for every name that carries it a
 });
 
 test("A11-303: tmpWritersIn reads a real directory: the entries modified since the time given, by prefix, and none that are older", async () => {
-  const root = tmpDir("host-alerts-writers-");
+  const root = temporaryDirectory("host-alerts-writers-");
   const since = Date.now() - TMP_WRITERS_WINDOW_MS;
   const stamp = (path: string, at: number): void => { utimesSync(path, new Date(at), new Date(at)); };
   for (const name of ["ae-pw-aaa111", "ae-pw-bbb222", "tmp.ccc333"]) { writeFileSync(join(root, name), ""); stamp(join(root, name), since + 60_000); }
@@ -321,7 +321,7 @@ test("HEY-247: a read of the project checkouts that fails keeps the last answer 
 });
 
 test("HEY-247: the live reads take the project checkouts of the host file", async () => {
-  const root = tmpDir("host-alerts-checkouts-");
+  const root = temporaryDirectory("host-alerts-checkouts-");
   mkdirSync(join(root, "checkout"), { recursive: true });
   writeFileSync(join(root, "host.json"), JSON.stringify({ primary: "widgets", projects: [{ id: "widgets", checkout: join(root, "checkout") }] }));
   assert.deepEqual(await liveHostAlertReads(join(root, "host.json")).projectCheckouts?.(), [], "a checkout that is not a repository says nothing");

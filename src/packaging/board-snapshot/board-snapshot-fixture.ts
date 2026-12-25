@@ -66,7 +66,7 @@ export function sweepOnce(io: Partial<typeof quiet>) {
 }
 
 /**
- * A filesystem of directories and files (path to text), in the shapes git writes, for `commonGitDirOf` and the refusal.
+ * A filesystem of directories and files (path to text), in the shapes git writes, for `commonGitDirectoryOf` and the refusal.
  * @param given the directories and files the fake holds
  * @param given.dirs the directory paths that exist
  * @param given.files the text of each file, by its path

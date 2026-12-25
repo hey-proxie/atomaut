@@ -11,7 +11,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { moveRequestedPrimary, primaryToUpdate } from "../update-primary.ts";
 import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE, type MemoryPrimary } from "./update-primary-git-memory.test.support.ts";
 
@@ -24,7 +24,7 @@ function move({ witness, control }: ReturnType<typeof twoPrimaries>, { cwd, argv
 
 /** Two primaries on one host, each behind its origin, a worktree of each, and the host file naming both (`witness` is its primary project). The folders are real, since the move reads them. */
 function twoPrimaries() {
-  const base = realpathSync(tmpDir("primary-update-repo-"));
+  const base = realpathSync(temporaryDirectory("primary-update-repo-"));
   const [witness, control] = ["witness", "control"].map((name) => {
     const primary = join(base, "repos", name);
     mkdirSync(join(primary, ".git"), { recursive: true });

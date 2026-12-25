@@ -3,7 +3,7 @@
 /** HEY-33: a wait still held on a pull request that merged without the board reading it is recorded as on merged files. */
 import { test } from "node:test";
 import { setImmediate as settled } from "node:timers/promises";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWaitDays, noteWaitDay, waitDaysPath } from "./file.ts";
@@ -16,7 +16,7 @@ const held = () => holderAndWaiter({ merged: false, since: at("13:25") });
 
 /** A11-229 waiting since 13:25 on #18, which the board reads open: the passes at each of `clocks` over the queue `queueAt` it, the host answering `states` in turn. */
 async function passes(clocks: readonly string[], states: readonly (string | null)[], queueAt: QueueAt = held) {
-  const stateDirectory = tmpDir("wait-days-confirm-");
+  const stateDirectory = temporaryDirectory("wait-days-confirm-");
   const asked: string[] = [];
   const answers = [...states];
   const context = { settings: { stateDir: stateDirectory }, codeHost: { readPullState: async (url: string) => { asked.push(url); return answers.shift() ?? null; } } } as unknown as PoolContext;

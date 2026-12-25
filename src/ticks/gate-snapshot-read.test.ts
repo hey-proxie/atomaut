@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { KEPT_READS_STORE, ageText, main, readBoard, readOpenPrs, readOpenRows, renderRead, renderRowsJson } from "./gate-snapshot-read.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
@@ -37,7 +37,7 @@ test("(f) a missing, unreadable or unnamed store is said with its reason and is 
 });
 
 test("(f) the board is the newest snapshot by its file's time, named by path", () => {
-  const root = tmpDir("gate-snapshot-read-board-");
+  const root = temporaryDirectory("gate-snapshot-read-board-");
   assert.equal(readBoard({ dir: join(root, "runs", "board-snapshots") }).ok, false);
   const directory = join(root, "runs", "board-snapshots");
   mkdirSync(directory, { recursive: true });
@@ -51,7 +51,7 @@ test("(f) the board is the newest snapshot by its file's time, named by path", (
 });
 
 test("(f) the command names what it cannot read, and refuses a missing repository or subcommand with usage", async () => {
-  const state = tmpDir("gate-snapshot-read-empty-");
+  const state = temporaryDirectory("gate-snapshot-read-empty-");
   const missing = await run(["prs", "--repo", REPO, "--state", state]);
   assert.equal(missing.status, 1);
   assert.match(missing.stderr, /no snapshot \(missing: no memory file\)/);
@@ -65,7 +65,7 @@ const run = (arguments_: string[]) => inProcess(() => main(arguments_, { env: {}
 
 /** The kept open rows as the gate writes them: `gh issue list` labels as `{ name }`, and a body only where the row had one. */
 const rowsState = () => {
-  const state = tmpDir("gate-snapshot-read-rows-");
+  const state = temporaryDirectory("gate-snapshot-read-rows-");
   mkdirSync(join(state, GATE_VALIDATORS_DIR));
   writeFileSync(join(state, GATE_VALIDATORS_DIR, KEPT_READS_STORE), JSON.stringify({ [REPO]: { rows: { signature: "s", readAt: NOW - 30_000, rows: [
     { number: 5155, title: "Fleet hold", labels: [{ name: "fleet-gated" }, { name: "lane:orchestrator" }], body: "Fleet-hold-until: 2026-10-20" },
@@ -109,7 +109,7 @@ test("(a)-(d) the command: rows --json writes one JSON object to stdout and exit
   assert.equal(parsed.rows.length, 3);
   assert.equal(parsed.rows[1].body, null);
 
-  const empty = tmpDir("gate-snapshot-read-json-empty-");
+  const empty = temporaryDirectory("gate-snapshot-read-json-empty-");
   const missing = await run(["rows", "--repo", REPO, "--state", empty, "--json"]);
   assert.equal(missing.status, 1);
   assert.equal(missing.stdout, "");

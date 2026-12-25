@@ -7,7 +7,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { isPrimaryWorktree } from "./lib/primary-worktree.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { pathToFileURL } from "node:url";
 import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -49,7 +49,7 @@ export async function moveRequestedPrimary({ moves = () => ({}), ...seams }: Mov
 function processSeams(): MoveSeams {
   return {
     argv: process.argv.slice(2), env: process.env, cwd: process.cwd(),
-    git: (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
+    git: (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }),
   };
 }
 
@@ -81,7 +81,7 @@ export const LOCKFILE = "pnpm-lock.yaml";
  * @param options.changed the paths a range touched
  */
 export function updatePrimary(root: string, options: UpdatePrimaryOptions = {}) {
-  const { run = (commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
+  const { run = (commandArguments: string[]) => execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" }), runAt = runTool, changed = (range: string[], pathspec: string[]) => changedFiles(range, { repoRoot: root, pathspec }) } = options;
   projectRootOrRefuse(root, "`primary:update` (the primary checkout)");
   refuseWhenNotPrimary(root);
   const { before, sha } = detachAtOriginMain(run);
@@ -202,7 +202,7 @@ function warnUnlessMainIsAncestor(run: GitRunner, sha: string): boolean {
  * @param run runs a git command and returns its output
  */
 export function readPrimaryDrift(root: string, run: GitRunner = (commandArguments) =>
-  execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
+  execFileSync("git", commandArguments, { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] })): PrimaryDrift | null {
   if (root === "" || !isPrimaryWorktree(root)) return null;
   return driftOrNullWhenUnaskable(run);
 }

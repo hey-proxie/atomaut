@@ -1,4 +1,4 @@
-import type { ServiceDeps as ServiceDependencies, ServiceName } from "../service.ts";
+import type { ServiceDependencies, ServiceName } from "../service.ts";
 import type { Reading } from "./reading.types.ts";
 import type { Sample } from "./samples.types.ts";
 

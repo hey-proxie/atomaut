@@ -3,7 +3,7 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../../queue-store/queue.ts";
@@ -41,7 +41,7 @@ export function board(over: Overrides = {}) {
   const host = createFakeCodeHost("fake-worker");
   host.seedRepository(REPO);
   const world = worldOf(over);
-  const dependencies: Dependencies = { host, world, store: world.queue, statePath: join(tmpDir("dependency-updates-"), "dependency-tickets.json"), queued: [], logs: [], clock: clockOf() };
+  const dependencies: Dependencies = { host, world, store: world.queue, statePath: join(temporaryDirectory("dependency-updates-"), "dependency-tickets.json"), queued: [], logs: [], clock: clockOf() };
   const make = () => dependencyUpdateSweep(sweepOptions(over, dependencies));
   const sweep = make();
   return { ...dependencies, sweep, again: make, ...timeOf(dependencies), ...writersOf(dependencies), ...pullsOf(host), ...flowsOf(dependencies, sweep) };

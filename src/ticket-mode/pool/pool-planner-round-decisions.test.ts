@@ -20,7 +20,7 @@ import { type Entry, type Outcome, type Queue } from "../queue/queue-entries-and
 import { plannerDecided, standoffRound } from "../queue/queue-standoff.ts";
 import { respond } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { QueueChange } from "./pool-state.types.ts";
 import type { RoundMark, WorkerRoundBrief } from "./pool-planner-round-decisions.types.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -53,7 +53,7 @@ function finishedRun() {
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MIN, outcome, rounds: 1, briefedAgainst: ticketReadOf({ description: BEFORE }, 0) }] });
   const pool = fixture.restart({ codeHost: host });
   const entry = (): Entry => fixture.store.get().entries[0];
-  return { fixture, pool, entry, text, dir: ticketDir(fixture.settings, "NBF-1") };
+  return { fixture, pool, entry, text, dir: ticketDirectory(fixture.settings, "NBF-1") };
 }
 
 type Run = ReturnType<typeof finishedRun>;

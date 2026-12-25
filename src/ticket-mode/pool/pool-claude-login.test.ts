@@ -7,7 +7,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { loadSignals, boardSignalsPath, setSignals } from "../board-signals/store.ts";
 import { deliberateHold } from "../pool-start/pool-start.ts";
 import { loginAct, loginSentence, LOGIN_CHECK_EVERY_MS, LOGIN_PROBE_EVERY_MS } from "../claude-account/claude-login.ts";
@@ -186,7 +186,7 @@ test("HEY-120: a worker that wrote its outcome and went idle settles, whatever i
   await run.advance(0);
   run.status.set(herdrName("NBF-1"), "working");
   await run.advance(MIN);
-  writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] }));
+  writeFileSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "done", reason: "every Done-when line holds on main", evidence: ["npm test: 12 pass"] }));
   run.herdr.screens.set(String(run.entry("NBF-1").pane), LOGIN_PANE);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(MIN);

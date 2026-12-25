@@ -9,10 +9,10 @@ import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
 
 export const KEY = "NBF-1";
@@ -99,7 +99,7 @@ function finish({ made, fake, clock }: World): void {
 function seenBy({ made }: World) {
   const asked = (noun: string, verb: string) => () => made.herdr.calls.filter((arguments_) => arguments_.includes(noun) && arguments_.includes(verb));
   const record = () => made.store.get().ciSpend?.[KEY];
-  const brief = () => readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8");
+  const brief = () => readFileSync(join(ticketDirectory(made.settings, KEY), BRIEF_FILE), "utf8");
   return { prompts: asked("agent", "prompt"), closes: asked("workspace", "close"), starts: asked("agent", "start"), record, brief };
 }
 

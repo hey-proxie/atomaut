@@ -18,7 +18,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { buildImporterMap, filesReaching, type ImporterMap, loadSources, readImportsOf, type SourceText } from "../../scripts/rstest/import-graph.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chainToRowMode, mixedCycles, rowModeEdges, seamDrift, type MixedCycle } from "../lib/import-cycles.ts";
 
 /** The modules ADR 0019 names as row mode, which it retires (`docs/adr/0019-row-mode-is-retired-its-useful-parts-move-into-ticket-mode-and-plugins.md`), by the start of their paths. */
@@ -63,7 +63,7 @@ const graphs = readGraph();
 const { sources, importers, forward } = graphs;
 
 function readGraph(): Graphs & { sources: SourceText[] } {
-  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 1 << 26 });
+  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: 1 << 26 });
   const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
   const forward = new Map(sources.map((source) => [source.path, readImportsOf(ROOT, source)]));
   return { sources, importers: buildImporterMap(ROOT, sources), forward };

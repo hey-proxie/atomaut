@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -40,7 +40,7 @@ function board({ record = QUEUED, pull = {}, entries = [], holds }: World = {}) 
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
   host.seedPull("a11ign/lab", 7, { head: HEAD, record, ...pull });
-  const stateDirectory = tmpDir("disarm-");
+  const stateDirectory = temporaryDirectory("disarm-");
   if (holds !== undefined) writeHolds(stateDirectory, holds);
   const dependencies: PullDisarmDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
   const disarm = async (body: Record<string, unknown> = DISARM) => (await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }))!;

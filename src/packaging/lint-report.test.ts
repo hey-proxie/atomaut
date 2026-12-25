@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { buildReport, main, parseOptions, type Suppressions } from "../../scripts/lint-report.ts";
 
 /** A synthetic suppression tree: `rule/x` spans two files and `rule/y` and `rule/z` one each -- nineteen instances across three files and three rules. */
@@ -20,7 +20,7 @@ const DATA: Suppressions = {
 
 /** A checkout `root` holding the `data` as its `eslint-suppressions.json`, for `main` to read. */
 function rootWithData(data: Suppressions): string {
-  const root = tmpDir("lint-report-root-");
+  const root = temporaryDirectory("lint-report-root-");
   writeFileSync(join(root, "eslint-suppressions.json"), JSON.stringify(data));
   return root;
 }

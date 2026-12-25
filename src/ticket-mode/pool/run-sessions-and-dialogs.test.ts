@@ -17,8 +17,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDir, ticketFolder } from "./pool.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { findFolderSession, findTranscript, herdrName, herdrServerCommand, isStartDialog, parseOutcome, ticketDirectory, ticketFolder } from "./pool.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { replacedLine } from "../outside-calls/fallback-once.ts";
@@ -29,7 +29,7 @@ import { programStandIns } from "./program-stand-ins.test.support.ts";
 import type { SessionStart } from "./run-sessions-and-dialogs.types.ts";
 
 test("a ticket folder's newest session is found in that folder's own project, by the folder its transcript records", () => {
-  const root = tmpDir("ticket-sessions-");
+  const root = temporaryDirectory("ticket-sessions-");
   const folder = "/Users/me/work/.tickets/NBF-1";
   const own = "-Users-me-work--tickets-NBF-1";
   const write = (project: string, id: string, given: SessionStart) => {
@@ -64,7 +64,7 @@ test("A11-490: working then idle with no outcome gets the run one fresh agent on
   const fresh = entry("NBF-1");
   assert.deepEqual([fresh.phase, fresh.fallbacks, fresh.freshAgent?.why, fresh.session], ["running", ["no-outcome"], "it stopped without writing an outcome", undefined]);
   assert.notEqual(fresh.workspace, stopped, "a fresh agent, in a workspace of its own");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes(replacedLine("it stopped without writing an outcome")), "its brief says why");
   status.set(herdrName("NBF-1"), "working");
   status.delete(herdrName("NBF-2"));
@@ -120,7 +120,7 @@ test("an outcome file that cannot be read is `needs-human`, saying so", () => {
 });
 
 test("a session's own transcript is found by its id in whichever project Claude Code filed it", () => {
-  const root = tmpDir("ticket-tokens-");
+  const root = temporaryDirectory("ticket-tokens-");
   mkdirSync(join(root, "-Users-me-work"), { recursive: true });
   const file = join(root, "-Users-me-work", "u-123.jsonl");
   writeFileSync(file, "");
@@ -129,7 +129,7 @@ test("a session's own transcript is found by its id in whichever project Claude 
 });
 
 test("a session whose herdr server does not answer is started once, and waited for", async () => {
-  const root = tmpDir("ticket-session-");
+  const root = temporaryDirectory("ticket-session-");
   const settings = parseTicketSettings({ clones: { a: "/r/a" }, stateDir: root });
   let isUp = false;
   const started: string[] = [];
@@ -167,7 +167,7 @@ test("an instance that starts up sends a live worker's pane nothing: no key, no 
   assert.deepEqual(touched, [], "only listings and reads reach herdr");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").workspace, entry("NBF-1").waiting], ["running", "w1", true], "adopted, and shown waiting on the person");
   status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
   await next.tick();
   assert.equal(entry("NBF-1").outcome?.kind, "draft-pr", "the restarted pool carries on watching it, and records how it ends");
 });

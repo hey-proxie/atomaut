@@ -13,7 +13,7 @@ import path from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { REPO, ROOT, gh, REPORTED_KINDS } from "./board-data.ts";
 import { rows } from "../plugins/rows.ts";
-import { dirOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
+import { directoryOnOriginMain, summaryOnOriginMain } from "./board-origin-main-reads.ts";
 import { editionDay } from "./board-discussion.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { AbsenceFinish, AbsenceNotice, AbsencePosting, InstantDriftInput, LondonWallClock, RecordReader, ReportedRecordInput, StatedWritingTime, SummaryOnMainInput, SummaryVerdictInput, Verdict } from "./board-summary-check.types.ts";
@@ -131,7 +131,7 @@ function summaryVerdictFor(day: string): Verdict {
 function reportedRecordVerdict(): Verdict {
   const localDirectory = path.join(ROOT, REPORTED);
   const localPaths = localReportedPaths(localDirectory);
-  const remoteDirectory = dirOnOriginMain(REPORTED);
+  const remoteDirectory = directoryOnOriginMain(REPORTED);
   return reportedVerdict({
     localText: localRecordText(localDirectory, localPaths),
     remote: { asked: remoteDirectory.asked, why: remoteDirectory.why, text: remoteRecordText(remoteDirectory.files) },

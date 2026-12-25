@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -15,7 +15,7 @@ import { emptyQueue, keptSlots, nextStarts, queueWriter } from "../queue-store/q
 import { enqueue, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, pauseQueue, planDone, resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { startPlaces } from "./start-place.ts";
 import type { Gate } from "./kept-slot.types.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
@@ -28,7 +28,7 @@ const settle = async (): Promise<void> => { for (let turn = 0; turn < 5; turn +=
 
 /** A pool on one slot whose planner for HEY-1, of `priority`, has just left its plan. The tracker answers no read of blockers until `answer` is called, with an error to have it fail. */
 async function planning(priority = URGENT) {
-  const root = tmpDir("ticket-kept-slot-");
+  const root = temporaryDirectory("ticket-kept-slot-");
   const settings = parseTicketSettings({ clones: { atomaut: "/repos/atomaut" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(PLANNED, { priority }), fakeTicket(OTHER, { priority: HIGH })]);
   const gate: Gate = { open: () => {} };
@@ -41,7 +41,7 @@ async function planning(priority = URGENT) {
     load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost(), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" } });
   await pool.tick();
   held.queue = changed(held.queue, OTHER, { phase: "queued" });
-  const directory = ticketDir(settings, PLANNED);
+  const directory = ticketDirectory(settings, PLANNED);
   mkdirSync(join(directory, "plan"), { recursive: true });
   writeFileSync(join(directory, "plan", `${PLANNED}-0001-plan-fit.md`), PLAN);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));

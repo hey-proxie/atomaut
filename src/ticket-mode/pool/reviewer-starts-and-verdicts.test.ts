@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, parseOutcome, ticketDir } from "./pool.ts";
+import { herdrName, parseOutcome, ticketDirectory } from "./pool.ts";
 import { REVIEWER_LOGIN, readReviewerMemory, reviewerMemoryPath, type ReviewerPort, type ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { fakeReviewer, feedbackPull, ghFor, readyRun, REVIEWING, roundStarted, idleTeardown, idleVerdict, finishRound, reviewedRun } from "./pull-and-reviewer-fixture.test.support.ts";
 import { approvedPr, captureStderr, at, endedOn, closes, settled, setup, PLANNER } from "./run-setup-fixture.test.support.ts";
@@ -164,7 +164,7 @@ test("a parked run whose worker then writes checked or planned has its workspace
   assert.equal(closes(fakeHerdr, "w1"), 0, "POSITIVE CONTROL: a needs-human run stays open for the person's answer");
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "the person said it is fixed already" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "the person said it is fixed already" }));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.deepEqual([entry("NBF-1").outcome?.kind, entry("NBF-1").workspace], ["checked", undefined]);

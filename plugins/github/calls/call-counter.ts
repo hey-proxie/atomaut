@@ -1,6 +1,6 @@
 import type { CallKind, CallCounter, CallCounterDependencies, CommandRunner, Log } from "./call-counter.types.ts";
 import type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.types.ts";
-import type { PluginDeps, ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies, ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
 export type { GithubCallCounts } from "../../../src/plugins/contracts/call-counts.types.ts";
 
 /**
@@ -105,7 +105,7 @@ export function kindOf(arguments_: readonly string[]): CallKind {
  * @param dependencies the plugin's own dependencies, which still run each call
  * @param counter the counter each `gh` call is recorded in
  */
-export function countingDependencies(dependencies: PluginDeps, counter: CallCounter): PluginDeps {
+export function countingDependencies(dependencies: PluginDependencies, counter: CallCounter): PluginDependencies {
   return {
     ...dependencies,
     exec: countingGh(counter, (file: string, arguments_: readonly string[], options?: ExecOptions): ExecResult => dependencies.exec(file, arguments_, options)),

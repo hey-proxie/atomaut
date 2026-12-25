@@ -12,14 +12,14 @@
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Connections } from "../remote-access/connections.ts";
 import { createConnections, readConnections, via } from "../remote-access/connections.ts";
-import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote-access/remote.ts";
 import { httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import { heldRepositoryOf, reposOfEntry } from "./holds.ts";
 import type { Connection, ConnectionsRead, Target } from "../remote-access/connections.types.ts";
-import type { ElsewhereFiling, LocalInstance, MovedRepository, NotFiled, Owner, OwnerAnswer, OwningBoardDeps } from "./owning-board.types.ts";
-export type { OwningBoardDeps } from "./owning-board.types.ts";
+import type { ElsewhereFiling, LocalInstance, MovedRepository, NotFiled, Owner, OwnerAnswer, OwningBoardDependencies } from "./owning-board.types.ts";
+export type { OwningBoardDependencies } from "./owning-board.types.ts";
 
 /** The types a test or another board imports from here, kept where they were before they moved to `owning-board.types.ts`. */
 
@@ -34,11 +34,11 @@ export const hasMaybeFiled = (answer: OwnerAnswer): boolean => "refused" in answ
 const SERVER_ERROR = 500;
 
 /**
- * The real {@link OwningBoardDeps} of the board whose port and key file are `local`.
+ * The real {@link OwningBoardDependencies} of the board whose port and key file are `local`.
  *
  * @param local this machine's instance, which `createConnections` is given as the page's service gives it
  */
-export const owningBoardDependencies = (local: LocalInstance): OwningBoardDeps =>
+export const owningBoardDependencies = (local: LocalInstance): OwningBoardDependencies =>
   ({ read: () => readConnections(), connect: (connections) => createConnections(connections, { local }), forward: httpForward });
 
 /**
@@ -114,7 +114,7 @@ const doesSayWhere = (hold: RepositoryHold): boolean => hold.kind === "transfer"
  * @param movedTo the repository that moved, as `owner/name`
  * @param filing what to file
  */
-export async function fileOnOwningBoard(dependencies: OwningBoardDeps, movedTo: string, filing: ElsewhereFiling): Promise<OwnerAnswer> {
+export async function fileOnOwningBoard(dependencies: OwningBoardDependencies, movedTo: string, filing: ElsewhereFiling): Promise<OwnerAnswer> {
   const read = dependencies.read();
   const owner = owningConnection(movedTo, read);
   if (owner === undefined) return { refused: `no connection owns ${movedTo}: ${ownerWanted(movedTo, read.refusal)}`, unowned: true };

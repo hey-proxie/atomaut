@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { untieredReadyRows, untieredLines, ghReadyReader, hasTierDecision, ROW_LIST_LIMIT, LISTED_ROWS, untieredOffer, untieredSweepKey, parseUntieredMemory,
   UNTIERED_MEMORY_FILE } from "./untiered-ready-rows.ts";
 import { buildReport } from "./org-retro/journal-stats-and-verdicts.ts";
@@ -194,7 +194,7 @@ test("the retrospective prints the line, and a refused or unmade read prints `un
   assert.match(renderReport(unread), /Ready rows with no tier decision[^\n]*: unknown \(the trackers were not read\)/);
 });
 
-const stateDirectory = () => tmpDir("untiered-sweep-");
+const stateDirectory = () => temporaryDirectory("untiered-sweep-");
 const keptCount = (directory: string) => JSON.parse(readFileSync(join(directory, UNTIERED_MEMORY_FILE), "utf8")).count;
 /**
  * One gate tick over `rows` (an Error is a refused tracker, `null` a reader that answered nothing); a ledger that cannot be read holds the daily retrospective off, so only the sweep answers.

@@ -6,14 +6,14 @@ import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { LS_REMOTE_ARGS, rowBranchesInListing } from "../row-claim/row-branch-rule.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { webhookMode } from "./event-gate.ts";
-import { armedFromApi, openPullRequestsQueryArguments } from "../pulls/auto-arm-sweep.ts";
+import { armedFromApi, openPullRequestsQueryArgs } from "../pulls/auto-arm-sweep.ts";
 import { rows } from "../plugins/rows.ts";
 import { herdrRun as herdrProbe } from "../agents/herdr-agents.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { BACKLOG_LABEL, NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../project/project-vocabulary.ts";
 import { recordDueInstants } from "./due-index-write.ts";
 import { NOT_STARTABLE, PARKED_LABEL, ROW_BLOCKED_BY, ROW_LABELS, type Scope, type ScopeRepository, labelledRows, labelsOf, scopesOf, sessionOf, tagged } from "./vocabulary.ts";
-import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repoNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
+import { OPEN_ROWS_LIMIT, conditionalFor, conditionalOpenRows, defaultRun, defaultSpawn, holdReadMemo, isAmbientRun, isGateProcess, isGhRun, readMemo, readMemoReading, readOpenRowsAsListed, readPrs, readWithFirstWaveTogether, releaseReadMemo, repositoryNow, runBatch, type ConditionalReads } from "./reads/read-memo-and-exit.ts";
 export { eventGateOf, eventUnreadForTick, otherScopesForTick, otherScopesToRead, primaryDue, primaryLanes, rememberOtherScopesRead, unreadScopes, webhookMode } from "./event-gate.ts";
 export type { EventGate, GateFacts } from "./event-gate.types.ts";
 
@@ -249,7 +249,7 @@ export function readOpenRows(run: RunCommand = defaultRun, conditional: Conditio
   const rows = conditional === null ? readOpenRowsAsListed(run) : conditionalOpenRows({ run, conditional });
   const isWebhookRows = webhook && rows !== null && rows.length > 0 && rows.length < OPEN_ROWS_LIMIT;
   if (isWebhookRows) {
-    recordDueInstantsOrSay({ path: dueIndexPath ?? stateEntryPath(DUE_INDEX_ENTRY), repo: repoNow(), rows });
+    recordDueInstantsOrSay({ path: dueIndexPath ?? stateEntryPath(DUE_INDEX_ENTRY), repo: repositoryNow(), rows });
   }
   return rows;
 }
@@ -296,7 +296,7 @@ function recordDueInstantsOrSay(dueIndex: DueIndexArguments): void {
  * @param repository the tracker the claimed rows are of, defaulted to the repository of this run
  * @returns `null` when refused, never `[]`
  */
-export function readClaimedRowComments(run: RunCommand = defaultRun, repository: string = repoNow()): any[] | null {
+export function readClaimedRowComments(run: RunCommand = defaultRun, repository: string = repositoryNow()): any[] | null {
   try {
     const parsed = labelledRows({ label: CLAIM_LABEL, state: "OPEN", newest: 200, run,
       select: `number comments(first:${ISSUE_LIST_COMMENT_CAP}){nodes{id body createdAt author{login}}}` });
@@ -438,7 +438,7 @@ export function readArming(candidates: number[], run: RunCommand = defaultRun): 
 
 function readArmingAnswer(candidates: number[], run: RunCommand): ArmingAnswer | null {
   try {
-    const listing = run(openPullRequestsQueryArguments(repoNow()));
+    const listing = run(openPullRequestsQueryArgs(repositoryNow()));
     return armingFromNodes(candidates, JSON.parse(listing));
   } catch {
     return null;

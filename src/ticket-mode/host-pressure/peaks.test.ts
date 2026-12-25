@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { expectedPeak, expectedPerJob, isUnknownKind, loadPeaks, peakLearner, PEAKS_FILE, savePeaks, withPeak } from "./peaks.ts";
 import type { Peak, Peaks } from "./peaks.types.ts";
 import { hostSample, scopeSample } from "./samples.test.support.ts";
@@ -82,7 +82,7 @@ test("HEY-143: several keys give the largest, and keys with no history give noth
 });
 
 test("HEY-143: the peaks are written to the state directory and read back; a missing or torn file is no history", () => {
-  const directory = tmpDir("peaks-");
+  const directory = temporaryDirectory("peaks-");
   assert.deepEqual(loadPeaks(directory), {});
   const peaks = withPeak({}, "cmd:suite", peak(1));
   savePeaks(join(directory, "state"), peaks);
@@ -142,7 +142,7 @@ test("HEY-246: what one job took is the largest of the newest five peaks that na
 });
 
 test("HEY-246: a peaks file written before jobs were kept still loads, and keeps the jobs it has", () => {
-  const stateDirectory = tmpDir("peaks-jobs-");
+  const stateDirectory = temporaryDirectory("peaks-jobs-");
   writeFileSync(join(stateDirectory, PEAKS_FILE), JSON.stringify({ "cmd:a": [{ memoryBytes: 1, cores: 1, at: 1 }, { memoryBytes: 2, cores: 1, at: 2, jobs: 3 }, { memoryBytes: 2, cores: 1, at: 2, jobs: "x" }] }));
   assert.deepEqual(loadPeaks(stateDirectory)["cmd:a"], [{ memoryBytes: 1, cores: 1, at: 1 }, { memoryBytes: 2, cores: 1, at: 2, jobs: 3 }]);
 });
@@ -170,7 +170,7 @@ test("HEY-290: two keys that share one heavy run do not count it twice", () => {
 });
 
 test("HEY-290: the peaks learnt from memory.peak are not read, and are removed once the new file is saved", () => {
-  const directory = tmpDir("peaks-old-");
+  const directory = temporaryDirectory("peaks-old-");
   writeFileSync(join(directory, "resource-peaks.json"), JSON.stringify({ "cmd:a": [peak(1)] }));
   assert.deepEqual(loadPeaks(directory), {});
   savePeaks(directory, {});

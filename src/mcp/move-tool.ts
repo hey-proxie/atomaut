@@ -8,7 +8,7 @@
 import { actionTool } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { MoveAnswer } from "./move-tool.types.ts";
 
@@ -40,7 +40,7 @@ export function moveTools(dependencies: ActionDependencies): Tool[] {
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function moveTicket(dependencies: ActionDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function moveTicket(dependencies: ActionDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(commandArguments);
   const state = optionalText(commandArguments, "state");
   const who = optionalText(commandArguments, "who");

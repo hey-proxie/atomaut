@@ -5,7 +5,7 @@ import { loadDefault, loadEnabled } from "./loader.ts";
 import { messagingHelpers } from "../messaging/providers/plugin-helpers.ts";
 import { publishingHelpers } from "./publishing-helpers.ts";
 import { activatedHost, forgetSlot, lightPluginDependencies, PluginActivationRefusal, setActivated, substituteHost, substitutedHost } from "./code-host-slot.ts";
-import type { PluginDeps as PluginDependencies, LoadedPlugin, Catalog } from "./manifest.types.ts";
+import type { PluginDependencies, LoadedPlugin, Catalog } from "./manifest.types.ts";
 import type { Active, ActivationMemo, ActivationOptions, ExposureDefaultInput, ImplementationInput, LoadedForBlocks, OptionalImplementationInput, RealPluginDependenciesOptions } from "./active.types.ts";
 import type { RefusalOptions } from "./index.types.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
@@ -155,6 +155,6 @@ export function substituteCodeHost(host: CodeHost | null): void {
  * @param options.reviewing the reviewer's helpers
  * @param options.recordCalls whether the deps record the calls they make
  */
-export function realPluginDeps({ env, stateDir, pick, clones = {}, review, reviewing, recordCalls }: RealPluginDependenciesOptions): PluginDependencies {
+export function realPluginDependencies({ env, stateDir, pick, clones = {}, review, reviewing, recordCalls }: RealPluginDependenciesOptions): PluginDependencies {
   return { ...lightPluginDependencies({ env, stateDir, pick, clones, recordCalls, ...(review === undefined ? {} : { review }) }), messaging: messagingHelpers(), publishing: publishingHelpers(), reviewing };
 }

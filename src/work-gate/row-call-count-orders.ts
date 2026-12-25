@@ -5,7 +5,7 @@
  */
 import { labelsOf, PARKED_LABEL } from "./vocabulary.ts";
 import { holderWaitingOn } from "./causes/rows-blocker-cleared.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { rows } from "../plugins/rows.ts";
 import { claimRecordOf } from "../claims/claim-record.ts";
 import { holdersOf, HOLD_PREFIX } from "../pulls/pr-hold-state.ts";
@@ -48,7 +48,7 @@ export function readWaitClearedAt(row: any, run: RunCommand = defaultRun): numbe
 }
 
 function latestWaitClearedAt(row: any, run: RunCommand): number {
-  const lifted = rows().unlabeledEventsOf({ repo: repoNow(), number: Number(row.number), run })
+  const lifted = rows().unlabeledEventsOf({ repo: repositoryNow(), number: Number(row.number), run })
     .filter((event) => isWaitLabel(String(event.name))).map((event) => Date.parse(event.at));
   const declared = notBeforeDate(row?.body);
   const held = fleetHoldUntil(row?.body);

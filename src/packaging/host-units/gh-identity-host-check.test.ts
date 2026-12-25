@@ -10,15 +10,15 @@ import { readFileSync, readdirSync, mkdirSync, rmSync, writeFileSync, statSync, 
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { PROJECT_ROOT, TOOL_ROOT } from "../host-units-project.ts";
-import { identityHost, EXECUTABLE, helperFile, hostWithOneUnit, NO_SYSTEMD, PERMISSION_BITS, RWX_R_X_R_X, inTempDir } from "./host-units-fixture.ts";
+import { identityHost, EXECUTABLE, helperFile, hostWithOneUnit, NO_SYSTEMD, PERMISSION_BITS, RWX_R_X_R_X, inTemporaryDirectory } from "./host-units-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { hostIdentityDrift, hostIdentityNotes, ownedIdentityFiles, WORKERS_README } from "../../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitDrift } from "../../host-units.ts";
 import { hostIdentityInstall, ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 const identityDeps = () => {
-  const root = tmpDir("host-identity-2332-");
+  const root = temporaryDirectory("host-identity-2332-");
   const where = { shippedDir: join(root, "shipped"), scriptDir: join(root, "bin"),
     workersDir: join(root, "workers"), leadsDir: join(root, "leads"), gitConfigPath: join(root, "gitconfig") };
   mkdirSync(where.shippedDir);
@@ -157,7 +157,7 @@ test("#2332: a person's global user.name/user.email is a NOTE -- reported, never
 });
 
 test("#2332: END TO END -- `host:install` then `host:check --json` on a temp HOME: files match, notes are NOT findings", () => {
-  inTempDir(() => tmpDir("host-e2e-2332-"), (home) => {
+  inTemporaryDirectory(() => temporaryDirectory("host-e2e-2332-"), (home) => {
     const bin = join(home, "stub-bin");
     mkdirSync(bin);
     writeFileSync(join(bin, "systemctl"), '#!/bin/sh\ncase "$*" in *is-enabled*) echo enabled;; *is-active*) echo active;; *) echo LANG=C;; esac\n',

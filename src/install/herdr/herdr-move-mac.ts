@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import type { HerdrPlace } from "./herdr-place.types.ts";
-import { unitFor, type Run, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { unitFor, type Run, type RunResult, type ServiceDependencies } from "../service.ts";
 import type { MacStandIn, ProgramCall } from "./herdr-move-mac.types.ts";
 
 export const IN_UNIT = { kind: "unit", where: "process group of io.github.atomaut.herdr" } as const satisfies HerdrPlace;

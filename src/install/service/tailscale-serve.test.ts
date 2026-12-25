@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
 import { done, ROOT, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
@@ -197,7 +197,7 @@ test("A11-162: an exposure handed in serves the port it names, with the readines
 });
 
 test("A11-279: the service's own run refuses `tailscale` under the test runner, so a stand-in first on PATH is never started", () => {
-  const directory = tmpDir("run-within-");
+  const directory = temporaryDirectory("run-within-");
   const log = join(directory, "calls.log");
   writeFileSync(join(directory, "tailscale"), `#!/bin/sh\necho "$*" >> "${log}"\n`);
   chmodSync(join(directory, "tailscale"), 0o755);

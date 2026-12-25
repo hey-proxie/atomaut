@@ -164,7 +164,7 @@ export interface RowsMergeGuardReads {
    * The `gh` arguments that list the open pull requests against `main` with the armed rule's fields.
    * @param repo the repository, as `owner/name`
    */
-  openPullRequestsQueryArguments(repo: string): string[];
+  openPullRequestsQueryArgs(repo: string): string[];
   /**
    * Those pull requests as nodes. Throws when the read is refused.
    * @param request the repository to read

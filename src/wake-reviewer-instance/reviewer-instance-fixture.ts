@@ -9,10 +9,10 @@ import { join } from "node:path";
 import { INSIDE } from "../review/review-trust.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import type { CheckoutFailures, CheckoutLinkRequest, CheckoutState, Events, FakeCheckoutOptions } from "./reviewer-instance-fixture.types.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("review-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("review-removal-log-"), "worktree-removals");
 
 /**
  * The door's spelling as the INSTALLER writes it (`${A11Y_REVIEWER_BIN:-$HOME/reviewer/bin}/pr-review-verdict`), read from the script and not

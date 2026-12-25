@@ -1,8 +1,8 @@
 // @ts-check
 /** The exposure's serves of the page and the terminal: whether each is served, put back when its port is free, and removed when its service stops. */
 import { join } from "node:path";
-import { loadActive, realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
-import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import { loadActive, realPluginDependencies } from "../../plugins/active.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { uiPortOf } from "../../ticket-mode/settings/settings.ts";
@@ -12,7 +12,7 @@ import { terminalTarget } from "../terminal.ts";
 import { hostObject } from "./host-file-reads.ts";
 import { serviceState } from "./service-state.ts";
 import type { ServiceName } from "./service-types.ts";
-import type { ServiceDeps as ServiceDependencies } from "./index.types.ts";
+import type { ServiceDependencies } from "./index.types.ts";
 import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { resolveKnownProviders } from "../../ticket-mode/providers/providers.ts";

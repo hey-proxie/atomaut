@@ -38,7 +38,7 @@ import {
   ATTRIBUTION_CONTEXT_PREFIX, PARITY, PER_PR_REVIEWERS_FROM, RETIRED_REVIEWERS, attributionContext, attributedSession, parityOfReview,
   parityOwner, parityViolationsOnCommit, reviewingSession,
 } from "../review/review-attribution.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 /** The tool's own door script, not the project's copy of it. */
 const DOOR = fileURLToPath(new URL("../../plugins/github/reviewer/pr-review-verdict.sh", import.meta.url));
@@ -194,7 +194,7 @@ function assertPostedUnattributed(cwd: string): void {
  * @param options.cwd the directory the door runs in; a restored pane may lose its session, so the door derives the name from this directory
  */
 function runDoor(session: string | null, tsvLine: string, options: { failStatus?: boolean; cwd?: string } = {}) {
-  const dir = tmpDir("pr-review-verdict-");
+  const dir = temporaryDirectory("pr-review-verdict-");
   const cwd = join(dir, options.cwd ?? "elsewhere");
   mkdirSync(cwd, { recursive: true });
   const bin = join(dir, "bin");
@@ -280,7 +280,7 @@ test("#3030 (1): the attribution read-back proves the newest review is ours by e
 });
 
 test("#3030 (1): the first line is STILL validated as the verdict opener, and nothing is posted when it is not", () => {
-  const dir = tmpDir("pr-review-verdict-");
+  const dir = temporaryDirectory("pr-review-verdict-");
   const bin = join(dir, "bin");
   const log = fakeGh(bin, TSV);
   const file = join(dir, "verdict.md");

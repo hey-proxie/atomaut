@@ -7,10 +7,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 test("run as a program, it ends with exit 2 without a --file", () => {
-  const home = tmpDir("reading-put-program-");
+  const home = temporaryDirectory("reading-put-program-");
   const host = join(home, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { a11ign: home }, stateDir: join(home, "state") }));
   const ran = spawnSync(process.execPath, [fileURLToPath(new URL("./put-command.ts", import.meta.url))], { encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: host, ATOMAUT_TICKET_HOST: host } });

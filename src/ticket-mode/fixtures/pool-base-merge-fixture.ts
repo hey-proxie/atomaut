@@ -3,7 +3,7 @@
  * and the worlds the watch runs over. Every test of this folder reads them from here.
  */
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -96,7 +96,7 @@ export async function until(isDone: IsDone, what: string): Promise<void> {
  * `listing` is the git the pool runs (the stand-in over the conflicting clone by default), and `listingMs` how long a listing takes, when either is given.
  */
 export function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: WorldOptions = {}) {
-  const clone = tmpDir("base-merge-");
+  const clone = temporaryDirectory("base-merge-");
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: pull });
   const clock = { at: NOW };

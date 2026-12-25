@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { existsSync } from "node:fs";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { rowMention } from "../exit-and-limits.ts";
 import { rowRefOfOrder, type ClaimedRow, type SpawnClaimer } from "../pull-request-spawn-orders.ts";
 import { HOST_REPOS, PRIMARY_CHECKOUT } from "../fyi-queue.ts";

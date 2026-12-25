@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { forgetMissing, GONE, isGone, postOnTicket, writeOnTicket } from "./post.ts";
 import type { Guard, PostOptions } from "./post.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -10,7 +10,7 @@ import { loadMissing, missingTicketsPath } from "./record.ts";
 
 function world() {
   const lines: string[] = [];
-  const path = missingTicketsPath(tmpDir("missing-tickets-"));
+  const path = missingTicketsPath(temporaryDirectory("missing-tickets-"));
   const guard: Guard = { path, now: () => Date.UTC(2026, 11, 22), log: (line) => void lines.push(line) };
   const gone = refusingWrite();
   const post = async ({ key = "HEY-1", guard: over = guard }: PostOptions = {}) => {

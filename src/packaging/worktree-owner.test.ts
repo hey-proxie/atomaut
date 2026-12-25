@@ -16,7 +16,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../worktree/worktree-owner.ts";
 
@@ -26,7 +26,7 @@ import { stampWorktree, worktreeOwner, whoseWorktree, OWNER_FILE } from "../work
  */
 const REPO = HOME_CHECKOUT;
 const git = (...args: string[]) =>
-  execFileSync("git", args, { cwd: REPO, env: sandboxGitEnv(), encoding: "utf8" });
+  execFileSync("git", args, { cwd: REPO, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 test("#1128: two worktrees stamped differently, and the answer names the right one", () => {
   const base = mkdtempSync(join(tmpdir(), "owner-"));
@@ -125,11 +125,11 @@ function assertStampRefusesWithoutSession(base: string) {
 
 function assertStampLeavesWorktreeClean(worktree: string) {
   assert.equal(execFileSync("git", ["status", "--porcelain"],
-    { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
+    { cwd: worktree, env: sandboxGitEnvironment(), encoding: "utf8" }).trim(), "",
     "control: a fresh worktree is clean, so a dirty reading below is the stamp and not the checkout");
   stampWorktree(worktree, "worker-capture");
   assert.equal(execFileSync("git", ["status", "--porcelain"],
-    { cwd: worktree, env: sandboxGitEnv(), encoding: "utf8" }).trim(), "",
+    { cwd: worktree, env: sandboxGitEnvironment(), encoding: "utf8" }).trim(), "",
     "the stamp must be invisible to the clean check -- if this fails, `.a11y-owner` is missing from "
     + ".gitignore and every worktree prune now reports work that does not exist");
 }
@@ -142,7 +142,7 @@ function assertStampLeavesWorktreeClean(worktree: string) {
  */
 function cli(args: string[], env: Record<string, string | undefined>) {
   const result = spawnSync(process.execPath, [fileURLToPath(new URL("../worktree/worktree-owner.ts", import.meta.url)), ...args],
-    { encoding: "utf8", env: { ...process.env, ...sandboxGitEnv(), ...env } });
+    { encoding: "utf8", env: { ...process.env, ...sandboxGitEnvironment(), ...env } });
   return { status: result.status, out: result.stdout, err: result.stderr };
 }
 

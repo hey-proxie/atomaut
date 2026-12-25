@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardKeyPath } from "../../ticket-mode/remote-access/board-key.ts";
 import { saveWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts";
 import { emptyWaitDays, heldWaits, recordDay, type WaitDays } from "../../ticket-mode/wait-days/record.ts";
@@ -69,8 +69,8 @@ test("HEY-33: the run doctor cannot find a record for says so, and one that cann
 });
 
 test("HEY-33: the real reader prints the record with no board key file, opening nothing but the record and calling nothing over HTTP", () => {
-  const stateDirectory = tmpDir("wait-days-doctor-");
-  const host = join(tmpDir("wait-days-host-"), "host.json");
+  const stateDirectory = temporaryDirectory("wait-days-doctor-");
+  const host = join(temporaryDirectory("wait-days-host-"), "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "nbl-ui-netbox": "/repos/x" }, stateDir: stateDirectory, tickets: {} }));
   saveWaitDays(waitDaysPath(stateDirectory), recordOf(WEEK, 13));
   assert.equal(existsSync(boardKeyPath(stateDirectory)), false);

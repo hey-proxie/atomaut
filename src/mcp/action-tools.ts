@@ -7,7 +7,7 @@ import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, keysArgument, objectSchema, optionalFlag, optionalText, textArgument } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { ActionDependencies, ListedAsk, ModelAndEffort, NamedModelAndEffort, PausedBody, PauseWording, QueueAnswerChoices, RunActionSpec, ToolRun } from "./action-tools.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { entryOf, readAsks, readConfig, readEntry, readQueue } from "./board-reads.ts";
@@ -160,7 +160,7 @@ export function actionTool(spec: Omit<Tool, "call">, run: ToolRun): Tool {
  * @param dependencies the board the tools call
  * @param toolArguments the call's arguments
  */
-async function addDecision(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function addDecision(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(toolArguments);
   const text = textArgument(toolArguments, "text");
   const who = optionalText(toolArguments, "who");
@@ -199,7 +199,7 @@ export function phaseAfter(queue: unknown, key: string): string {
  * @param dependencies the board the tools call
  * @param toolArguments the call's arguments
  */
-async function remove(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function remove(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(toolArguments);
   const unconfirmed = confirmRefusal(toolArguments, `removing ${key}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -221,7 +221,7 @@ function openPullRefusal(entry: ViewEntry, doing: string, instead: string): Tool
  * @param dependencies the board
  * @param toolArguments the call's arguments
  */
-async function dismiss(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function dismiss(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const requests = await requestIds(dependencies, toolArguments);
   if (requests !== null) return dismissRequests(dependencies, toolArguments, requests);
   const key = keyArgument(toolArguments);
@@ -242,7 +242,7 @@ async function dismiss(dependencies: ActionDependencies, toolArguments: Args): P
  * @param toolArguments.key the ticket's key or one request's id
  * @param toolArguments.requests the requests' ids
  */
-async function requestIds(dependencies: ActionDependencies, { key, requests }: Args): Promise<readonly string[] | null> {
+async function requestIds(dependencies: ActionDependencies, { key, requests }: Arguments): Promise<readonly string[] | null> {
   if (requests === undefined) return keyAsRequest(dependencies, key);
   if (key !== undefined) throw new Error("give key or requests, not both");
   if (!Array.isArray(requests) || requests.length === 0 || !requests.every((id): id is string => typeof id === "string" && /^[A-Za-z0-9_-]+$/.test(id))) throw new Error("requests must be a list of new-ticket request ids");
@@ -268,7 +268,7 @@ const isListedBy = (queue: QueueRead, key: string): boolean => queue.entries.som
  * @param toolArguments the call's arguments
  * @param ids the requests' ids
  */
-async function dismissRequests(dependencies: ActionDependencies, toolArguments: Args, ids: readonly string[]): Promise<ToolAnswer> {
+async function dismissRequests(dependencies: ActionDependencies, toolArguments: Arguments, ids: readonly string[]): Promise<ToolAnswer> {
   const unconfirmed = confirmRefusal(toolArguments, `dismissing ${ids.join(", ")}`);
   if (unconfirmed !== null) return unconfirmed;
   const failures: (string | null)[] = [];
@@ -328,7 +328,7 @@ async function takenOff(dependencies: ActionDependencies, before: ViewEntry, ver
  * @param dependencies the board
  * @param toolArguments the call's arguments
  */
-async function close(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function close(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(toolArguments);
   const unconfirmed = confirmRefusal(toolArguments, `closing ${key}'s workspace`);
   if (unconfirmed !== null) return unconfirmed;
@@ -343,7 +343,7 @@ async function close(dependencies: ActionDependencies, toolArguments: Args): Pro
  * @param dependencies the board the tools call
  * @param toolArguments the call's arguments
  */
-async function queueTickets(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function queueTickets(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const keys = keysArgument(toolArguments);
   const named = { model: optionalText(toolArguments, "model"), effort: optionalText(toolArguments, "effort") };
   const choice = await choiceFor(dependencies, named);
@@ -416,7 +416,7 @@ async function choiceFor(dependencies: ActionDependencies, named: NamedModelAndE
  * @param dependencies the board the tools call
  * @param toolArguments the call's arguments
  */
-async function answerSessionAsk(dependencies: ActionDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function answerSessionAsk(dependencies: ActionDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(toolArguments);
   const result = textArgument(toolArguments, "result");
   const named = optionalText(toolArguments, "ask");

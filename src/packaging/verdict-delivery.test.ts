@@ -4,7 +4,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -73,7 +73,7 @@ test("#1649 (2) THE FLAG: OFF does not post a bulleted block; ON posts it once, 
 });
 
 test("#1649 (3) THE RECORD: a written verdict keeps its first time, is undelivered while GitHub shows no verdict at its head, and leaves when delivered or done with", () => {
-  const dir = tmpDir("verdict-delivery-");
+  const dir = temporaryDirectory("verdict-delivery-");
   const file = join(dir, VERDICT_LEDGER_FILE);
   const written = [{ session: "reviewer-1651", pr: 1651, head: HEAD, verdict: "convinced" as const }];
   assert.equal(recordWrittenVerdicts({ dir, written, now: T0 }), null);
@@ -97,7 +97,7 @@ test("#1649 (3) THE RECORD: a written verdict keeps its first time, is undeliver
 });
 
 test("#1649 (3) THE RECORD refuses a file that does not parse: THROWS, and the gate reads it as unread", () => {
-  const dir = tmpDir("verdict-ledger-bad-");
+  const dir = temporaryDirectory("verdict-ledger-bad-");
   writeFileSync(join(dir, VERDICT_LEDGER_FILE), "[]");
   assert.throws(() => parseVerdictLedger("[]"), /not an object of written verdicts/);
   assert.equal(reconcileLedgerNow({ dir, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
@@ -175,7 +175,7 @@ function switchDeliveryOn(dir: string): void {
 }
 
 test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and posts nothing; ON it records the bulleted verdict and posts it once", () => {
-  const dir = tmpDir("verdict-wake-");
+  const dir = temporaryDirectory("verdict-wake-");
   const registry = { "reviewer-1654": { spawnedAt: T0, trust: OUTSIDE } };
   const calls: string[][] = [];
   const door: DoorRun = (_file, args) => { calls.push(args); };
@@ -195,14 +195,14 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
   assert.equal(ledger[`reviewer-1654@${HEAD}`]?.verdict, "convinced");
   assert.equal(ledger[`reviewer-1654@${HEAD}`]?.pr, 1654);
 
-  const quiet = tmpDir("verdict-wake-quiet-");
+  const quiet = temporaryDirectory("verdict-wake-quiet-");
   switchDeliveryOn(quiet);
   assert.deepEqual(postOutsideVerdictsOf(registry, () => "no verdict in this pane", { doorRun: door, dir: quiet }), []);
   assert.throws(() => readFileSync(join(quiet, VERDICT_LEDGER_FILE), "utf8"), "a pane with no block writes no record");
 });
 
 test("#1649 (7) THE FLAG GATE: with the flag OFF neither signal reads anything (the pull requests are never asked); ON, each answers from its read", () => {
-  const dir = tmpDir("verdict-gate-");
+  const dir = temporaryDirectory("verdict-gate-");
   const prs = [{ number: 3, mergeable: "CONFLICTING" }];
   const agents = [{ label: "worker-idle", status: "idle" }];
   const ownerOf = () => ({ session: "worker-idle" });

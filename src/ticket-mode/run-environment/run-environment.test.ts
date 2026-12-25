@@ -2,7 +2,7 @@
 // no-token: gh -- herdr and /proc are injected; nothing is spawned and no process is read
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { claudePidOf, livePaneEnvironment, lostKeys, parseEnviron, runEnvOf } from "./run-environment.ts";
+import { claudePidOf, livePaneEnvironment, lostKeys, parseEnviron, runEnvironmentOf } from "./run-environment.ts";
 
 /**
  * What `herdr pane process-info` answers for a pane whose foreground is `processes`.
@@ -35,7 +35,7 @@ test("A11-279: livePaneEnv asks herdr for the pane's claude process and reads th
 });
 
 test("A11-279: lostKeys lists the keys the pane lacks or holds with another value, except the host file's path, which only has to be there", () => {
-  const wanted = runEnvOf({ hostFile: "/h.json" }, { ticket: { key: "A11-1", branch: "a11-1" } } as never);
+  const wanted = runEnvironmentOf({ hostFile: "/h.json" }, { ticket: { key: "A11-1", branch: "a11-1" } } as never);
   assert.deepEqual(wanted, { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json" });
   assert.deepEqual(lostKeys(wanted, { ...wanted, PATH: "/bin" }), []);
   assert.deepEqual(lostKeys(wanted, { PATH: "/bin" }), ["ATOMAUT_TICKET", "ATOMAUT_TICKET_BRANCH", "ATOMAUT_TICKET_HOST"]);
@@ -45,7 +45,7 @@ test("A11-279: lostKeys lists the keys the pane lacks or holds with another valu
 });
 
 test("A11-279: lostKeys never counts TMPDIR: a run started before runs had a private one is healthy, and a pane that lost everything lists the ticket's keys alone", () => {
-  const wanted = runEnvOf({ hostFile: "/h.json", runTmpBase: "/base" }, { ticket: { key: "A11-1", branch: "a11-1" } } as never);
+  const wanted = runEnvironmentOf({ hostFile: "/h.json", runTmpBase: "/base" }, { ticket: { key: "A11-1", branch: "a11-1" } } as never);
   assert.equal(wanted.TMPDIR, "/base/run-t-A11-1");
   assert.deepEqual(lostKeys(wanted, { ATOMAUT_TICKET: "A11-1", ATOMAUT_TICKET_BRANCH: "a11-1", ATOMAUT_TICKET_HOST: "/h.json" }), []);
   assert.deepEqual(lostKeys(wanted, { ...wanted, TMPDIR: "/tmp/other" }), []);

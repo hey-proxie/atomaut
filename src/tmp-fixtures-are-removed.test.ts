@@ -199,7 +199,7 @@ test("a shell `mktemp -d` is a directory too, and a file that makes none is out 
 });
 
 test("a file that takes its directory from the shared helper no longer calls mkdtemp, so it is out of the population", () => {
-  assert.equal(unremovedReason(`import { tmpDir } from "./lib/tmp-fixture.ts";\ntest("a", () => { tmpDir("x-"); });\n`), undefined);
+  assert.equal(unremovedReason(`import { temporaryDirectory } from "./lib/tmp-fixture.ts";\ntest("a", () => { temporaryDirectory("x-"); });\n`), undefined);
 });
 
 test("POPULATION CONTROL: the walk reads many test files, the support files, and the ones that make a directory", () => {
@@ -217,7 +217,7 @@ test("every test and support file that makes a temporary directory removes it fr
       return reason === undefined ? undefined : `${path}: ${reason}`;
     })
     .filter((offender) => offender !== undefined);
-  assert.deepEqual(offenders, [], `use lib/tmp-fixture.ts's tmpDir, or register the removal with the runner's own teardown:\n${offenders.join("\n")}`);
+  assert.deepEqual(offenders, [], `use lib/tmp-fixture.ts's temporaryDirectory, or register the removal with the runner's own teardown:\n${offenders.join("\n")}`);
 });
 
 /** tsx's own transform cache (`--import tsx` makes `tsx-<uid>` under `TMPDIR`): one directory per user, reused by every run, and not a test's. */

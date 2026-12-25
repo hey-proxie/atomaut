@@ -9,7 +9,7 @@ import { createStackSettleReader, MAX_LIST_PAGES, pullsArguments, timelineArgume
 import type { Event, StackSettleReader, Who } from "./stack-settles.types.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/agent-org";
 const SINCE = Date.parse("2026-11-02T10:00:00Z");
@@ -184,7 +184,7 @@ test("HEY-23: the GitHub code host serves the read through its own gh, as the on
     [pullsArguments(REPOSITORY, 1)[1]]: [pull(2001)],
     [timelineArguments(REPOSITORY, 2001, 1)[1]]: [stacked(), by("added_to_merge_queue", ARM, "12:10")],
   };
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: JSON.stringify(answers[arguments_.at(-1) ?? ""] ?? []), stderr: "" }; } }));
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: JSON.stringify(answers[arguments_.at(-1) ?? ""] ?? []), stderr: "" }; } }));
   const settles = await host.readStackSettles!(REPOSITORY, SINCE);
   assert.deepEqual(settles?.map(({ number, actor, bot }) => [number, actor, bot]), [[2001, "arm-bot[bot]", true]]);
   assert.deepEqual(asked.map((arguments_) => arguments_.at(-1)), [pullsArguments(REPOSITORY, 1)[1], timelineArguments(REPOSITORY, 2001, 1)[1]]);

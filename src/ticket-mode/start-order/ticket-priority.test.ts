@@ -10,7 +10,7 @@ import { PLANNER, settled } from "../pool/standoff/pool-standoff-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import type { TicketSource } from "../../plugins/contracts/tracker.types.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { startPlaces } from "./start-place.ts";
 import { withTicketPriorities } from "./ticket-priority.ts";
@@ -92,7 +92,7 @@ test("HEY-312: a run raised during its planning keeps its planner's slot", async
   made.tracker.setPriority("NBF-2", HIGH);
   await made.pool.refreshTracker();
   assert.equal(priorityOf(made), URGENT);
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set("t-nbf-1", "idle");

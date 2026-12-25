@@ -9,9 +9,9 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { restoreTruncated } from "./git-repair.ts";
 import type { Git } from "./git-repair.types.ts";
 import type { CheckoutWorld, CheckoutWorldMaker } from "./repair-git.types.ts";
@@ -42,7 +42,7 @@ const clones = copiedRepository("repair-git-contract-", (root) => {
 const worlds: [string, CheckoutWorldMaker][] = [
   ["git", () => ({ git: real, clone: clones().clone })],
   ["memory", () => {
-    const clone = tmpDir("repair-git-memory-");
+    const clone = temporaryDirectory("repair-git-memory-");
     layCheckout(clone, FILES);
     return { git: memoryRepairGit({ [clone]: FILES }).git, clone };
   }],
@@ -63,7 +63,7 @@ function casesFor(name: string, world: CheckoutWorldMaker): void {
   test(`${name}: a sound clone fetches and passes fsck, and a folder that is no checkout does not list`, () => {
     const { git, clone } = world();
     assert.deepEqual([git(clone, ["fetch", "--quiet", "--refetch", "--tags", "--force", "origin"]).ok, git(clone, ["fsck", "--connectivity-only", "--no-progress"]).ok], [true, true]);
-    assert.equal(git(tmpDir("repair-git-plain-"), ["ls-files", "-z"]).ok, false);
+    assert.equal(git(temporaryDirectory("repair-git-plain-"), ["ls-files", "-z"]).ok, false);
   });
 }
 

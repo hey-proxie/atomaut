@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { groupHeld, heldPath, loadHeld, saveHeld, tokensOf } from "./held.ts";
 import type { HeldEntry } from "./held.types.ts";
 import { REAL_HELD } from "./held-titles.test.support.ts";
@@ -60,7 +60,7 @@ test("HEY-160: tokens drop a commit prefix, stop words, punctuation at their end
 });
 
 test("HEY-160: held filings are written beside the file and read back, and a file that is not a list THROWS", () => {
-  const directory = tmpDir("held-filings-");
+  const directory = temporaryDirectory("held-filings-");
   assert.deepEqual(loadHeld(directory), []);
   saveHeld(directory, REAL_HELD.slice(0, 3));
   assert.deepEqual(loadHeld(directory), REAL_HELD.slice(0, 3));

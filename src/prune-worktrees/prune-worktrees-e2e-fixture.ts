@@ -8,13 +8,13 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit as git } from "../lib/git-fixture.ts";
 export { fixtureGit as git } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("prune-e2e-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("prune-e2e-removal-log-"), "worktree-removals");
 
 
 export const PRUNE_CLI = fileURLToPath(new URL("../prune-worktrees.ts", import.meta.url));

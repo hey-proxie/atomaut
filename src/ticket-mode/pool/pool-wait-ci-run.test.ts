@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CiJob, CiRun } from "../../plugins/contracts/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -42,7 +42,7 @@ async function waitingRun(waitingOn: unknown, first: CiRun) {
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const declare = async () => {
     writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting on CI", waitingOn }));
     utimesSync(file, new Date(clock), new Date(clock));

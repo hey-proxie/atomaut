@@ -12,8 +12,8 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { AsyncAct, Undo, NoSettings } from "./pool-reviewers.types.ts";
 import assert from "node:assert/strict";
@@ -59,7 +59,7 @@ test("A11-161: where the gate does not load, a sweep with reviews required and t
 
 const HELD_PR = "https://github.com/o/r/pull/7";
 const DESCRIPTION = "## Problem\n\nThe policy must reach the second repository.\n\nThis step widens the policy by the chairman's decision on 2026-10-24.\n\n## Done-when\n\n### Before merge\n\n- applied";
-const holding = (description: string): PoolContext => ({ settings: { plan: null, stateDir: tmpDir("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry] }) } }) as unknown as PoolContext;
+const holding = (description: string): PoolContext => ({ settings: { plan: null, stateDir: temporaryDirectory("brief-held-") }, store: { get: () => ({ entries: [{ ticket: { key: "A11-203", description }, review: [{ repo: "r", url: HELD_PR }] } as unknown as Entry] }) } }) as unknown as PoolContext;
 const state = { view: { body: "" } } as unknown as ReviewState;
 
 test("A11-213: a brief carries the decisions of the ticket whose run holds the pull request, with its Done-when", async () => {
@@ -83,7 +83,7 @@ const CLOSED_COMMIT = "a".repeat(40);
 /** A context whose run holds the pull request, with a record of closed pull request #14 that held one commit and one file in the ticket's folder, and a record of #15 that held nothing. */
 function holdingWithClosedWork(): PoolContext {
   const context = holding(DESCRIPTION);
-  const directory = join(ticketDir(context.settings, "A11-203"), "closed-pulls");
+  const directory = join(ticketDirectory(context.settings, "A11-203"), "closed-pulls");
   mkdirSync(directory, { recursive: true });
   const base = { url: "https://github.com/o/r/pull/14", base: "main", branch: "admin/a11-229-x", head: CLOSED_COMMIT };
   writeFileSync(join(directory, "o-r-14.json"), JSON.stringify({ kind: "unique", number: 14, ...base, commits: [{ sha: CLOSED_COMMIT, subject: "feat: refuse unknown options" }], files: ["src/check-report.ts"], filesComplete: true }));
@@ -110,8 +110,8 @@ const PLAN = "# Plan\n\n## Approach\n\nDo it.\n\n## Decisions made without a per
  * @param plans the plan files, by file name, with each one's text
  */
 function holdingWithPlan(description: string, plans: Record<string, string>): PoolContext {
-  const settings = { plan: "plan", stateDir: tmpDir("brief-plan-") };
-  const directory = join(ticketDir(settings as never, "A11-203"), "paths");
+  const settings = { plan: "plan", stateDir: temporaryDirectory("brief-plan-") };
+  const directory = join(ticketDirectory(settings as never, "A11-203"), "paths");
   mkdirSync(directory, { recursive: true });
   for (const [name, text] of Object.entries(plans)) writeFileSync(join(directory, name), text);
   return { ...holding(description), settings } as unknown as PoolContext;
@@ -133,7 +133,7 @@ test("A11-257: a plan that records no decision, no plan file, and a pull request
 
 test("A11-257: a plan the board cannot read is not a plan with no decisions: the brief says so, and the reviewer is not left to re-raise what the plan may have decided", async () => {
   const context = holdingWithPlan(DESCRIPTION, {});
-  mkdirSync(join(ticketDir((context as unknown as NoSettings).settings, "A11-203"), "paths", "A11-203-0001-plan-x.md"));
+  mkdirSync(join(ticketDirectory((context as unknown as NoSettings).settings, "A11-203"), "paths", "A11-203-0001-plan-x.md"));
   const written: string[] = [];
   const brief = await briefWithStderrRedirected(context, written);
   assert.match(brief.planDecisions ?? "", /^The board could not read this ticket's plan \(its plan file A11-203-0001-plan-x\.md could not be read/);
@@ -180,7 +180,7 @@ test("HEY-341: the second head a seat reviews is remembered, in the pool and in 
 
 /** The parts of a pool that taking in and writing the reviewers' memory touch, over a file of its own. */
 function remembering() {
-  const context = { reviewerOn: true, reviewerFile: join(tmpDir("heads-"), "reviewers.json"), reviewerFileHeads: new Map<string, string>(), reviewerDropped: new Set<string>(), reviewerStarted: new Set<string>(), reviewerRereviewed: new Set<string>(),
+  const context = { reviewerOn: true, reviewerFile: join(temporaryDirectory("heads-"), "reviewers.json"), reviewerFileHeads: new Map<string, string>(), reviewerDropped: new Set<string>(), reviewerStarted: new Set<string>(), reviewerRereviewed: new Set<string>(),
     reviewerMemory: readReviewerMemory("/nonexistent/reviewers.json").memory, now: () => 0 } as unknown as PoolContext;
   context.reviewerMemory.heads.set(SEAT, "h1");
   rememberReviewers(context);

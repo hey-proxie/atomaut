@@ -13,7 +13,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "./plugins/fakes/code-host-health.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 
@@ -156,7 +156,7 @@ test("the read pages past 200 and says so when it hits its limit: a full page is
 });
 
 test("the first reading after the change prints the old (primary only) and the new total once, then stops", () => {
-  const stateDirectory = tmpDir("retro-3593-");
+  const stateDirectory = temporaryDirectory("retro-3593-");
   const yesterday = { date: "2026-10-04", numbers: { prsMerged: 47 } };
   const before = { status: "read" as const, entries: [yesterday], ioError: false, text: "" };
 

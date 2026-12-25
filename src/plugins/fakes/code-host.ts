@@ -16,8 +16,8 @@ import { actionsOf, branchUpdatesOf, closesOf, commentsOf, queuesOf, stackMerges
 import type { CodeHostEvent, CodeHostWrapper, WrapperInputs } from "../contracts/code-host.ts";
 import type { FakeBranchCi, FakeWorkflowRuns, FakeWorkflowStandings } from "./code-host-ci.types.ts";
 import type { FakeStackSettles } from "./code-host-stack-settles.types.ts";
-import type { FakeRepoPaths } from "./code-host-repository-path.ts";
-import { repoPathsOf } from "./code-host-repository-path.ts";
+import type { FakeRepositoryPaths } from "./code-host-repository-path.ts";
+import { repositoryPathsOf } from "./code-host-repository-path.ts";
 import type { FakeBranchUpdates, FakeChecksAndClaims, FakeCiRuns, FakeCloses, FakeComments, FakePull, FakeQueues, FakeRepositories, FakeStackMerges, FakeWrapperState, Pulls, Subscriber } from "./code-host-fake-state.types.ts";
 import type { CodeHost, DefaultBranchRed, HostRepository, MergeFlow, PullListener, RepositoryOwner, RetargetRequest, VerdictDoor } from "../contracts/code-host.types.ts";
 import type { NoteRetargetScope, PushAccessSeat, Retarget, ReviewRequest, SweepPullArguments } from "./code-host.types.ts";
@@ -143,7 +143,7 @@ function ciWorldOf() {
   const workflowStandings: FakeWorkflowStandings = { standings: new Map() };
   const stackSettles: FakeStackSettles = { settles: new Map(), asked: [], refusal: null };
   const queues: FakeQueues = { failures: new Map(), holdRefusal: null, held: new Set(), holds: [] };
-  const repositoryPaths: FakeRepoPaths = { answers: new Map(), asked: [] };
+  const repositoryPaths: FakeRepositoryPaths = { answers: new Map(), asked: [] };
   return { ciRuns, branchCi, workflowRuns, workflowStandings, stackSettles, queues, repoPaths: repositoryPaths, rowsWorld: emptyRowsWorld() };
 }
 
@@ -183,7 +183,7 @@ function ciHostOf(world: FakeWorld) {
     ...ciRunsOf(world.ciRuns, world.calls), ...runArtifactsOf(world.ciRuns, world.calls), ...branchCiOf(world.branchCi, world.calls),
     ...workflowRunsOf(world.workflowRuns, world.calls),
     ...workflowStandingsOf(world.workflowStandings, (repository) => world.repositories.has(repository) || world.pulls.values().some((pull) => pull.repository === repository), world.calls),
-    ...stackSettlesOf(world.stackSettles, world.calls), ...repoPathsOf(world.repoPaths, world.calls),
+    ...stackSettlesOf(world.stackSettles, world.calls), ...repositoryPathsOf(world.repoPaths, world.calls),
   };
 }
 

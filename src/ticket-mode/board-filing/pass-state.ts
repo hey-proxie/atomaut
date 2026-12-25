@@ -2,7 +2,7 @@
 /** What one filing pass knows and writes (`sweep.ts`): the board's signals, the ledger as it stands, the person's marks, the room left under the tracker's issue limit, and what the pass holds so far. Every change to the ledger goes through it. */
 import { loadSignals } from "../board-signals/store.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";
 import { loadUpkeep } from "../tracker-upkeep/state.ts";

@@ -27,7 +27,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { readTrunkRed, trunkOfCodeRepository } from "../trunk/trunk-red.ts";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
 import { refusalBeforeArming } from "../pulls/auto-arm-sweep.ts";
-import { CROSS_REPO_LEG, crossRepoRedMarker, crossRepoRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../pulls/cross-repo-red.ts";
+import { CROSS_REPO_LEG, crossRepositoryRedMarker, crossRepositoryRedVerdict, declaredTickets, failingFilesFromRstestLog } from "../pulls/cross-repo-red.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
@@ -40,7 +40,7 @@ const DECLARED = [{ key: "", repo: PRIMARY }, { key: "lab", repo: LAB }];
 
 
 
-/** The run `crossRepoRedVerdict` is handed: the fake code host acts on its own state, so one that is reached is a mistake. */
+/** The run `crossRepositoryRedVerdict` is handed: the fake code host acts on its own state, so one that is reached is a mistake. */
 const NO_RUN = (): string => { throw new Error("the fake code host answers from its world, never through the run it is handed"); };
 
 /** Operations of the code host's rows the verdict reads (CI), so a case can say "and nothing else was asked". */
@@ -139,7 +139,7 @@ function assertDeclaredTicketClears(key: string): void {
 }
 
 /**
- * Lab#81 on the fake code host's world, its rows WATCHED, for one `crossRepoRedVerdict`. `calls` are the operations of the code host's rows the verdict asked, with the request each was given;
+ * Lab#81 on the fake code host's world, its rows WATCHED, for one `crossRepositoryRedVerdict`. `calls` are the operations of the code host's rows the verdict asked, with the request each was given;
  * a read that cannot be made is the world's (`LabOptions`: an `Error` for a log, `refuse` for an operation).
  * @param options the world's faults for this case, as `LabOptions` describes them
  * @param prBody the pull request's body, or null when it was not read
@@ -149,7 +149,7 @@ function ask(options: LabOptions = {}, prBody: string | null = BODY, repo = LAB)
   const { host } = labWorld({ prLog: LAB81_LEG_LOG, ...options });
   const watched = watchedRows(host);
   substituteCodeHost(watched.host);
-  return { calls: watched.calls, verdict: crossRepoRedVerdict({ number: 81, repo, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
+  return { calls: watched.calls, verdict: crossRepositoryRedVerdict({ number: 81, repo, prBody, run: NO_RUN, codeRepositories: DECLARED }) };
 }
 /**
  * A GitHub row named as the declaration is refused, with a `why` that says the form is not a ticket key.
@@ -307,7 +307,7 @@ test("#992 (5) arm-pr: the refusal is COMMENTED once -- its marker holds the fil
   const first = driveArm();
   assert.equal(first.commented.length, 1, first.said);
   const text = first.commented[0];
-  assert.ok(text.includes(crossRepoRedMarker(FILES)), "the marker names the files");
+  assert.ok(text.includes(crossRepositoryRedMarker(FILES)), "the marker names the files");
   assert.match(text, /arm-refused: cross-repo-red packages\/lab\/src\/packaging\/every-test-file-is-run\.test\.ts,packages\/lab\/src\/packaging\/layer-edges\.test\.ts/);
   assert.match(text, /Not armed: the cross-repo leg of #81 fails on 2 test files/);
   assert.doesNotMatch(text, /nothing needs doing here/, "something DOES need doing: the line to add");
@@ -317,7 +317,7 @@ test("#992 (5) arm-pr: the refusal is COMMENTED once -- its marker holds the fil
   assert.equal(again.commented.length, 0, "ONE comment for one file set");
   assert.equal(again.merged, false);
 
-  const changed = driveArm({ comments: [crossRepoRedMarker([FILES[0]])] });
+  const changed = driveArm({ comments: [crossRepositoryRedMarker([FILES[0]])] });
   assert.equal(changed.commented.length, 1, "a comment about a different file set does not stand in for this one");
 });
 

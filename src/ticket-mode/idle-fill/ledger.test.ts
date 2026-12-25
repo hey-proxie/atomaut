@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { fileLedger, queuedToday, withQueued } from "./ledger.ts";
 import { idleFillQueueView } from "./figures.ts";
 import { idleFillText } from "../board-view/idle-fill-text.ts";
@@ -24,7 +24,7 @@ test("A11-559: queuing adds to today's keys and starts again on a new UTC day", 
 });
 
 test("A11-559: the file ledger is empty with no file, keeps what it is given, and refuses a file that is not a ledger rather than reading it as empty", () => {
-  const directory = tmpDir("idle-fill-");
+  const directory = temporaryDirectory("idle-fill-");
   const store = fileLedger(directory);
   assert.deepEqual(store.read(), { day: "", keys: [] });
   store.write({ day: "2026-12-06", keys: ["A11-1"] });
@@ -38,7 +38,7 @@ test("A11-559: the file ledger is empty with no file, keeps what it is given, an
 });
 
 test("A11-559: the queue view carries the count and the cap, and nothing at all when the ledger cannot be read", () => {
-  const directory = tmpDir("idle-fill-view-");
+  const directory = temporaryDirectory("idle-fill-view-");
   const settings = { stateDir: directory, idleFill: { enabled: true, perDay: 10 } };
   assert.deepEqual(idleFillQueueView(settings, NOON), { idleFill: { on: true, count: 0, cap: 10 } });
   writeFileSync(join(directory, "idle-fill.json"), "{ not json");

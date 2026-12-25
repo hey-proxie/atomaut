@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- the code host and the reviewer are fakes over a fixture board; nothing here asks which gh account acts
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
@@ -283,7 +283,7 @@ async function signalsOver(data: Board) {
 
 /** A board over `data`, with a state directory of its own. */
 function boardOf(data: Board): TestBoard {
-  const stateDirectory = tmpDir("approval-coverage-");
+  const stateDirectory = temporaryDirectory("approval-coverage-");
   const codeHost = { openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? data.urls : []), readReviewState: async (url: string) => data.states[url] ?? null };
   const context = {
     settings: { stateDir: stateDirectory }, get reviewer() { return data.reviewerOn ? {} : undefined; }, codeHost, store: { get: () => ({ entries: data.entries, ...(data.moves === undefined ? {} : { repoMoves: data.moves }) }) }, now: () => NOW,

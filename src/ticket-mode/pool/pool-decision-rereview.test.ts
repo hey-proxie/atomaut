@@ -11,7 +11,7 @@ import { APP_LOGIN, clock, HEAD, MINUTE, PLANNER, settled, standoffRun, trackerW
 import { MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TimedAnswer } from "./pool-decision-rereview.types.ts";
 
 // eslint-disable-next-line clean-code/ts-types-in-types-file -- the type reads standoffRun's return, and a types file that imports the standoff fixture would make the no-project-names scan count the fixture as product code
@@ -163,7 +163,7 @@ test("HEY-100: only the replies a re-review quotes are held up as unsupported cl
 test("HEY-100: a blocked head whose worker is working is left alone before its plan is read", async () => {
   const run = await standoffRun({ plan: "# Plan\n\n## Decisions made without a person\n\n- Technical: keep the limit.\n", tickets: { plan: PLANNER.plan } });
   run.fixture.store.set({ ...run.fixture.store.get(), entries: [{ ...run.entry(), phase: "running" }] });
-  mkdirSync(join(ticketDir(run.fixture.settings, "NBF-1"), "paths", "NBF-1-0002-plan-broken.md"));
+  mkdirSync(join(ticketDirectory(run.fixture.settings, "NBF-1"), "paths", "NBF-1-0002-plan-broken.md"));
   const lines = await boardLogOf(() => run.pool.reviewNewHeads());
   assert.deepEqual(lines.filter((line) => line.includes("plan's decisions are unknown")), []);
 });

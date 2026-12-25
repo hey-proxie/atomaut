@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Held, LoopbackPorts, RemovalRefusal } from "./onboard.types.ts";
 import { DEFAULT_TERMINAL_PORT, loopbackPort } from "./checks.ts";
 import { createExposure, tailnetPortsOf } from "./exposure.ts";

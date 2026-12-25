@@ -6,12 +6,12 @@ import { writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { GitSandbox } from "../lib/git-sandbox.ts";
 import { pinGitCli } from "../lib/pin-git.ts";
 import type { PinGit } from "../lib/pin-git.types.ts";
 import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 /** The checkout `ATOMAUT_TOOL_REPO` names where it is set, else this tree. `gh-call-inventory.ts` reads it the same way but is not imported, since it walks the tree. */
 export const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../", import.meta.url));
@@ -20,7 +20,7 @@ export const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../"
 const REPORT_BUFFER_BYTES = 16 * 1024 * 1024;
 
 /** ESLint loads `eslint.config.ts` through jiti, which caches the compiled config under TMPDIR: each run gets a directory the test removes. */
-export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: tmpDir("shrinking-list-jiti-") });
+export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: temporaryDirectory("shrinking-list-jiti-") });
 
 /**
  * The text of `file` at `ref` in `repo`, null where that commit has no such file.
@@ -29,7 +29,7 @@ export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: tmp
  * @param file the path from the root
  */
 function textAt(repo: string, ref: string, file: string): string | null {
-  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
   if (git(["ls-tree", "--name-only", ref, "--", file]).trim() === "") return null;
   return git(["show", `${ref}:${file}`]);
 }

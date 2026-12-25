@@ -10,7 +10,7 @@ import { paneFixture } from "../fixtures/pane/pane-fixtures.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import { herdrName } from "../pool/pool.ts";
 import { logOf } from "../queue/run-log.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { answerResumeMenu } from "./resume-menu.ts";
@@ -87,7 +87,7 @@ testEach("HEY-398: after the summary, a run on a dead shell gets its wake once",
 
 test("HEY-398: after the summary, a run with no outcome file is prompted rather than ended", async () => {
   const run = await bootedOntoMenu("idle");
-  rmSync(join(ticketDir(run.settings, KEY), "outcome.json"));
+  rmSync(join(ticketDirectory(run.settings, KEY), "outcome.json"));
   await run.advance(30_000);
   await summarised(run);
   assert.deepEqual([run.entry(KEY).phase, run.entry(KEY).freshAgent], ["running", undefined]);

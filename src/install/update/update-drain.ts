@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { agentOrgHome } from "../paths.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { attempt } from "../../lib/attempt.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { Drain, DrainRecord } from "./update-drain.types.ts";
 
 /**

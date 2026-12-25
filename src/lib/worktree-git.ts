@@ -7,11 +7,11 @@
  */
 import { execFileSync } from "node:child_process";
 
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import type { Cleanliness, ErrorWithStderr, ExitStatusCarrier, GitRunner, IgnoreCheck, MergeStatus, StatusEntry, WorktreeEntry, WorktreeRegistration } from "./worktree-git.types.ts";
 
 export const defaultRun: GitRunner = (command, arguments_, options): string =>
-  execFileSync(command, arguments_, { ...options, env: sandboxGitEnv(), encoding: "utf8" });
+  execFileSync(command, arguments_, { ...options, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /**
  * Whether `directory` is in a git repository. Any other failure of git is thrown: a repository that cannot be read must not pass for none.
@@ -19,7 +19,7 @@ export const defaultRun: GitRunner = (command, arguments_, options): string =>
  */
 export function isInRepository(directory: string): boolean {
   try {
-    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+    execFileSync("git", ["rev-parse", "--git-dir"], { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", stdio: "pipe" });
     return true;
   } catch (error) {
     if (String((error as ErrorWithStderr).stderr).includes("not a git repository")) return false;

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { allowClearing, readCompileCache, statusPath } from "../../compile-cache/status.ts";
 import { SERVICE_NAMES, type ServiceName } from "../../install/service.ts";
 import { readUpdateStatus } from "../../install/update/update-safety.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hostRoute, pressureRead, readHost } from "./host-route.ts";
 import type { HostDependencies, LeaseFigures } from "./host-route.types.ts";
 import { GB, hostSample } from "../host-pressure/samples.test.support.ts";
@@ -93,7 +93,7 @@ test("HEY-156: the pressure read names what holds the tokens: each lease and its
 });
 
 test("HEY-320: the compile cache's status file is served as read: none, unreadable with why, or its figures, with whether the pile may go", async () => {
-  const home = tmpDir("compile-cache-route-");
+  const home = temporaryDirectory("compile-cache-route-");
   const served = async () => {
     const host = await readHost({ ...DEPS, compileCache: () => readCompileCache({}, home) });
     return host.compileCache;

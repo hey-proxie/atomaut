@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName } from "../service.ts";
 import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
@@ -24,14 +24,14 @@ function textOf(name: ServiceName, services: Parameters<typeof unitFor>[1]): str
 
 /** A `platform` host with `names` registered, as an earlier release left it: units with no memory setting. */
 function installed(names: readonly string[], platform: "linux" | "darwin" = "linux") {
-  const home = tmpDir("service-oom-");
+  const home = temporaryDirectory("service-oom-");
   const stub = stubServices(home, {}, platform);
   for (const name of names) stub.files.set(serviceFile(home, `atomaut-${name}.service`), "[Service]\n");
   return { ...stub, home };
 }
 
 test("HEY-141: herdr, the instance and the ui run at OOMScoreAdjust=100, herdr alone outlives a killed process, and no other service has either", () => {
-  const { services } = stubServices(tmpDir("service-oom-"));
+  const { services } = stubServices(temporaryDirectory("service-oom-"));
   const scored = ALL.filter((name) => /^OOMScoreAdjust=100$/m.test(textOf(name, services)));
   assert.deepEqual(scored, ["herdr", "instance", "ui"]);
   assert.deepEqual(ALL.filter((name) => /^OOMPolicy=continue$/m.test(textOf(name, services))), ["herdr"]);
@@ -41,7 +41,7 @@ test("HEY-141: herdr, the instance and the ui run at OOMScoreAdjust=100, herdr a
 });
 
 test("HEY-249: the instance and the ui alone are kept out of swap, and an update writes it on an installed host", () => {
-  const { services } = stubServices(tmpDir("service-oom-"));
+  const { services } = stubServices(temporaryDirectory("service-oom-"));
   assert.deepEqual(ALL.filter((name) => /^MemorySwapMax=0$/m.test(textOf(name, services))), ["instance", "ui"]);
   const made = installed(["herdr", "instance", "ui"]);
   const rewired = { ...made.services, toolRoot: join(made.home, "tool", "current") };
@@ -50,7 +50,7 @@ test("HEY-249: the instance and the ui alone are kept out of swap, and an update
 });
 
 test("HEY-141: the launchd agents are unchanged", () => {
-  const { services } = stubServices(tmpDir("service-oom-"), {}, "darwin");
+  const { services } = stubServices(temporaryDirectory("service-oom-"), {}, "darwin");
   for (const name of ["herdr", "instance", "ui"] as const) assert.doesNotMatch(unitFor(name, services).text, /OOM|Memory/);
 });
 
@@ -65,7 +65,7 @@ const LIFT = "systemctl --user set-property --runtime agent-org-runs.slice Memor
 const WEIGH = "systemctl --user set-property --runtime agent.slice CPUWeight=25 IOWeight=25";
 
 test("HEY-141: starting herdr writes the runs slice before the reload, and starting another service writes none", async () => {
-  const made = stubServices(tmpDir("service-oom-"));
+  const made = stubServices(temporaryDirectory("service-oom-"));
   const slice = serviceFile(made.services.home, "agent-org-runs.slice");
   await startService("instance", made.services);
   assert.equal(made.files.has(slice), false);
@@ -80,7 +80,7 @@ test("HEY-141: starting herdr writes the runs slice before the reload, and start
 });
 
 test("HEY-143: herdr starts though a running slice's caps cannot be lifted", async () => {
-  const made = stubServices(tmpDir("service-oom-"));
+  const made = stubServices(temporaryDirectory("service-oom-"));
   const run = (file: string, arguments_: string[]) => (arguments_.includes("set-property") ? { status: 1, stdout: "", stderr: "Access denied" } : made.services.run(file, arguments_));
   await startService("herdr", { ...made.services, run });
   assert.deepEqual(made.calls.slice(-1), ["systemctl --user start atomaut-herdr.service"]);

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { recordPullStates } from "../queue/queue-transitions.ts";
 import { hintedBoard, line, settled, T0 } from "./fixture.ts";
 import { hintOf } from "./hint.ts";
@@ -64,7 +64,7 @@ test("HEY-287: hints that could not be taken are reported again by the next look
 
 /** A queue and a cursor in a folder of their own, and `append`, which stores a delivery. */
 function sourceFiles() {
-  const folder = tmpDir("change-hints-source-");
+  const folder = temporaryDirectory("change-hints-source-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   return { paths, append: (delivery: ReturnType<typeof line>): void => appendFileSync(paths.queuePath, `${JSON.stringify(delivery)}\n`) };
 }
@@ -151,7 +151,7 @@ test("HEY-287: with an old heartbeat the source says so once, the stored deliver
 
 /** A file declaring `host` in a temporary folder, and the source the board takes from it. */
 async function sourceFor(host: Record<string, unknown>) {
-  const home = tmpDir("change-hints-host-");
+  const home = temporaryDirectory("change-hints-host-");
   const path = join(home, "host.json");
   writeFileSync(path, JSON.stringify(host));
   const logged: string[] = [];

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { CHANGES_MAX, runChangesRoute } from "./run-changes-route.ts";
@@ -76,7 +76,7 @@ test("a board that serves no queue serves no changes", () => {
 });
 
 test("HEY-375: the send-backs since `since` are counted by kind, with the heads held back beside them, whether or not a run holds the pull request", () => {
-  const stateDirectory = tmpDir("run-changes-send-backs-");
+  const stateDirectory = temporaryDirectory("run-changes-send-backs-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const record = (kind: string, minutes: number, isUnnamed?: true) => JSON.stringify({ at: NOW - minutes * MINUTE, url: `https://github.com/o/r/pull/${minutes}`, head: "h", kind, unnamed: isUnnamed });
   writeFileSync(join(stateDirectory, "tickets", "send-backs.jsonl"), `${[record("code", 1), record("code", 2, true), record("paperwork", 3), record("held", 4), record("held", 90), "half a li"].join("\n")}\n`);
@@ -85,7 +85,7 @@ test("HEY-375: the send-backs since `since` are counted by kind, with the heads 
 });
 
 test("HEY-393: the pull requests held for paperwork now are answered whatever `since` is, none for no record and null for one that cannot be read", () => {
-  const stateDirectory = tmpDir("run-changes-holds-");
+  const stateDirectory = temporaryDirectory("run-changes-holds-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const holds = () => (runChangesRoute({ now: () => NOW, queue: () => QUEUE, stateDir: stateDirectory }, { method: "GET", path: "/api/run-changes", query: new URLSearchParams({ since: String(NOW) }) })![1] as RunChangesRead).paperworkHolds;
   assert.deepEqual(holds(), []);

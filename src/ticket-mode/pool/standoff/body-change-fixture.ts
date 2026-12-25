@@ -7,7 +7,7 @@ import { logEvent, logOf } from "../../queue/run-log.ts";
 import { settled } from "./pool-standoff-fixture.ts";
 import { wokenPassFinished } from "../../pool-settle/pool-settled-fixture.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import type { PoolDeps as PoolDependencies } from "../pool-seams.types.ts";
+import type { PoolDependencies } from "../pool-seams.types.ts";
 
 export const KEY = "NBF-1";
 export const EDITED = "Closes NBF-1\n\n## After merge: how and by whom\n\nThe next step reads the log.\n";

@@ -1,6 +1,6 @@
 import type { Call } from "./fake-board.test.support.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 
 /** What the tracker tools need: the board. */
 export type TrackerToolDependencies = Readonly<{ board: BoardClient }>;
@@ -22,7 +22,7 @@ export type Linked = Readonly<{ added: boolean; heading?: string }>;
 export type Moved = Readonly<{ from: string; to: string; heading?: string }>;
 
 /** The spec of a choice among named words: the arguments it reads, the argument's name, the words it accepts and the word it falls back to. */
-export type ChoiceSpec<T extends string> = Readonly<{ args: Args; name: string; names: readonly T[]; fallback?: T }>;
+export type ChoiceSpec<T extends string> = Readonly<{ args: Arguments; name: string; names: readonly T[]; fallback?: T }>;
 
 /** What a tracker tool answers when the test calls it: the text, whether it is an error, and the calls the board received. */
 export type CalledTool = Readonly<{ text: string; isError?: boolean; calls: Call[] }>;

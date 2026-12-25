@@ -24,7 +24,7 @@ import { fileURLToPath } from "node:url";
 import { claimRow, CLAIM_LABEL } from "./row-claim.ts";
 import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtures.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
-import { fakePluginDeps } from "./plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "./plugins/fakes/deps.ts";
 import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { GhAnswer, GhCall, Act, SaidAloud } from "./row-claim.types.ts";
@@ -90,7 +90,7 @@ function assertOnlyPullRequestExtras(all: string[], today: string[]): void {
  * @param options what the fake `gh` answers, as `ghAnswer` takes it
  */
 function sequentialRun(seen: GhCall[], options: RowFakeOptions = {}) {
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, arguments_) => {
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, arguments_) => {
     seen.push({ args: [...arguments_], repo: undefined });
     return execOutcome([...arguments_], options);
   } })));

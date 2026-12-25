@@ -10,10 +10,10 @@ import { test } from "node:test";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import assert from "node:assert/strict";
 
-const SETUP = tmpDirForFile("ready-region-repo-855-");
+const SETUP = temporaryDirectoryForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
 const HOST_FIXTURE = fileURLToPath(new URL("./packaging/fixtures/host-units/host.json", import.meta.url));
 const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));

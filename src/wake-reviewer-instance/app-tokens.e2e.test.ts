@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ensureReviewerToken } from "../wake/reviewer-tokens-and-checkouts.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { APP, APP_KEY, NOW_MS } from "./app-tokens.test.support.ts";
 
 /**
@@ -27,7 +27,7 @@ writeFileSync(join(process.env.A11Y_APP_TOKEN_DIR, "reviewer.token"), \`\${Math.
 }
 
 test("#1348 (2): `ensureReviewerToken` MINTS into the tree's token directory through the minter, with the KEY PATH given to the minter alone", () => {
-  const dir = tmpDirForFile("reviewer-token-mint-");
+  const dir = temporaryDirectoryForFile("reviewer-token-mint-");
   const tree = join(dir, "tree");
   const stub = stubMinter(dir);
   assert.equal(ensureReviewerToken(tree, APP, { now: NOW_MS, script: stub.script }), null);

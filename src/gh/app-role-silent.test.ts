@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { APP_ROLE_SILENT, APP_ROLE_SILENT_MS, appRoleSilent, appRoleSilentEvents } from "./app-role-silent.ts";
 import type { FiledTick, LedgerFiles, LedgerSource, TemplateReader } from "./app-role-silent.types.ts";
 import { parseHostConfig } from "../host/host-config.ts";
@@ -175,7 +175,7 @@ function writeLedger(ghDirectory: string, lines: string[]): void {
 }
 
 test("#790 tick: a declared role that made calls and none as its app is FILED once, through the ledger writer, with the event its episode names", () => {
-  const root = tmpDir("app-role-silent-790-tick-");
+  const root = temporaryDirectory("app-role-silent-790-tick-");
   ledgerFiles(root, { workers: [line(ago(MIN), WORKER_LOGIN)], leads: [line(ago(MIN), "app:managers", { workspace: "w6" })] });
   const filed: FiledTick[] = [];
   const said: string[] = [];
@@ -187,14 +187,14 @@ test("#790 tick: a declared role that made calls and none as its app is FILED on
 });
 
 test("#790 tick NEGATIVE: a host that declares no app role reads no ledger and files nothing", () => {
-  const root = tmpDir("app-role-silent-790-none-");
+  const root = temporaryDirectory("app-role-silent-790-none-");
   const read = (() => { throw new Error("a host with no app role must not read a ledger"); }) as never;
   const record = (() => { throw new Error("and must not file"); }) as never;
   assert.deepEqual(tickAppRoleSilent({ host: hostOf(root, []), now: NOW, read, record, err: () => {} }), []);
 });
 
 test("#790 tick: a ledger that does not exist is no call, one that cannot be read is SAID and files nothing", () => {
-  const root = tmpDir("app-role-silent-790-unread-");
+  const root = temporaryDirectory("app-role-silent-790-unread-");
   const host = hostOf(root, ["workers"]);
   const record = (() => { throw new Error("nothing was seen, so nothing is filed"); }) as never;
   const said: string[] = [];
@@ -219,7 +219,7 @@ const refOf = (workerLines: string[]) => appRoleSilentEvents(appRoleSilent([work
  * @param workerLines the ledger lines of the workers account
  */
 const reportOf = (workerLines: string[]) => {
-  const root = tmpDir("app-role-silent-mint-reason-");
+  const root = temporaryDirectory("app-role-silent-mint-reason-");
   ledgerFiles(root, { workers: workerLines });
   const said: string[] = [];
   const silent = tickAppRoleSilent({ host: hostOf(root, ["workers"]), now: NOW, logPath: "/ledger/failure-ledger", err: (message) => { said.push(message); },
@@ -258,7 +258,7 @@ test("a silent role's report carries the mint's reason", () => {
  * @param roles the app roles the installed wrapper declares
  */
 function installed(roles: string[]) {
-  const root = tmpDir("app-role-silent-790-wrapper-");
+  const root = temporaryDirectory("app-role-silent-790-wrapper-");
   const host = (declared: string[]) => hostOf(root, declared);
   mkdirSync(join(root, "bin"), { recursive: true });
   mkdirSync(join(root, "workers"), { recursive: true });
@@ -334,7 +334,7 @@ test("#790 + A11-84: SWITCHING A ROLE TO `user-accounts` AND BACK: the tick REFU
 test("#790 NOT WRITTEN: no wrapper installed, an unreadable shipped copy, and a pre-#4900 wrapper on a host that declares no app", () => {
   const scratch = installed([]);
   const noWrite = (() => { throw new Error("must not write"); }) as never;
-  const missing = tmpDir("app-role-silent-790-nowrapper-");
+  const missing = temporaryDirectory("app-role-silent-790-nowrapper-");
   assert.equal(rerenderGhWrapper({ host: hostOf(missing, ["workers"]), write: noWrite, rename: noWrite }), null);
   assert.equal(existsSync(join(missing, "bin", "gh")), false, "a tick does not create the file every agent's PATH resolves");
   const unreadable = githubWrapper(() => { throw new Error("ENOENT: the plugin's shipped copy"); });

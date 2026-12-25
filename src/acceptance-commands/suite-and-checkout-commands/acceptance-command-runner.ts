@@ -3,7 +3,7 @@
  */
 import { execFileSync, execSync } from "node:child_process";
 import { basename, dirname } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { CommandWhere, ExecFailure, LeadingCdRequest, LeadingCdRewrite, QuotedCdTarget, RunOptions, RunnerActs, RunnerTree } from "./acceptance-command-runner.types.ts";
 
 /**
@@ -108,5 +108,5 @@ function treeOf([worktree, common]: readonly string[]): RunnerTree | null {
 
 function gitDirectoriesOf(cwd: string): string[] {
   return execFileSync("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"],
-    { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "ignore"] }).split("\n");
+    { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "ignore"] }).split("\n");
 }

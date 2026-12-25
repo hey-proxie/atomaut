@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 export type Ran = { status: number | null; stdout: string; stderr: string };
 
@@ -16,7 +16,7 @@ export type Ran = { status: number | null; stdout: string; stderr: string };
  */
 export function renderedWrapper(prefix: string): string {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(tmpDirForFile(prefix), "gh");
+  const rendered = join(temporaryDirectoryForFile(prefix), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 }

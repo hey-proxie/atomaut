@@ -2,7 +2,7 @@
 import { dirname } from "node:path";
 import { hostHerdrPlace } from "./herdr-place.ts";
 import type { HerdrPlace } from "./herdr-place.types.ts";
-import { herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { herdrSessionOfHost, ServiceRefusal, startService, unitFor, type Started, type ServiceDependencies } from "../service.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { readLiveRuns } from "../instance-queue.ts";
 import { MS_PER_SECOND, TimeLimitError, withinTime } from "../time-limit.ts";

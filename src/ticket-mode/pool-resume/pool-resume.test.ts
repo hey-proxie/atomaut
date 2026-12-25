@@ -11,7 +11,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { reasonOf, resumeLine } from "../board-view/run-reason.ts";
 import { clockOf } from "../board-view/update-banner.ts";
@@ -87,7 +87,7 @@ test("A11-279: on a new boot a run whose workspace is gone is queued again at th
   await next.tick();
   assert.equal(made.entry("NBF-1").phase, "running", "it takes the free slot before NBF-3");
   assert.equal(made.entry("NBF-3").phase, "queued");
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), BRIEF_FILE), "utf8");
   assert.ok(brief.includes(lostText(clock)), "the brief opens with the restart section");
   assert.ok(brief.includes("carry on from the earlier run's work rather than starting again"));
 });
@@ -118,7 +118,7 @@ test("A11-279, A11-490: an idle run with no outcome is resumed once after ten mi
   const fresh = run.entry("NBF-1");
   assert.deepEqual([fresh.phase, fresh.fallbacks, fresh.freshAgent, fresh.session], ["running", ["idle-after-resume"], { why: "it sat idle at a prompt after the board's resume prompt", at: replacedAt }, undefined]);
   assert.notEqual(fresh.workspace, "w1", "a fresh agent, in a workspace of its own");
-  const brief = readFileSync(join(ticketDir(run.settings, "NBF-1"), BRIEF_FILE), "utf8");
+  const brief = readFileSync(join(ticketDirectory(run.settings, "NBF-1"), BRIEF_FILE), "utf8");
   assert.ok(brief.includes(replacedLine("it sat idle at a prompt after the board's resume prompt")), "its brief says why the agent before it was replaced");
   run.status.set(herdrName("NBF-1"), "working");
   await run.advance(MIN);

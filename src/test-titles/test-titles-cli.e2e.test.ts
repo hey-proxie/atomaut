@@ -8,9 +8,9 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { titlesGitOf } from "./test-titles-cli.ts";
 import type { TitlesGit } from "./test-titles-cli.types.ts";
 import { memoryTitles, type Files } from "../packaging/titles-git-memory.test.support.ts";
@@ -21,7 +21,7 @@ const CLI = fileURLToPath(new URL("./test-titles-cli.ts", import.meta.url));
 
 /** A repository whose `main` holds `base` and whose branch `change` holds `head` on top of it. */
 function repository(base: Files, head: Files): string {
-  const directory = tmpDir("test-titles-");
+  const directory = temporaryDirectory("test-titles-");
   fixtureGit(directory, "init", "-q", "-b", "main");
   commit(directory, base);
   fixtureGit(directory, "checkout", "-q", "-b", "change");
@@ -47,7 +47,7 @@ function put(file: string, text: string | null): void {
 }
 
 function check(directory: string): CheckResult {
-  const environment = sandboxGitEnv();
+  const environment = sandboxGitEnvironment();
   delete environment.PR_BODY;
   const ran = spawnSync(process.execPath, [CLI, "--base", "main", "--head", "change", "--checkout", directory], { env: environment, encoding: "utf8" });
   return { status: ran.status, out: `${ran.stdout}${ran.stderr}`.trimEnd() };
@@ -118,7 +118,7 @@ function assertFiles(git: TitlesGit): void {
 }
 
 test("git: a symbolic link and an executable are told apart from a plain file by their mode", () => {
-  const directory = tmpDir("titles-git-modes-");
+  const directory = temporaryDirectory("titles-git-modes-");
   fixtureGit(directory, "init", "-q", "-b", "main");
   writeFileSync(join(directory, "run.ts"), "run\n", { mode: 0o755 });
   symlinkSync("run.ts", join(directory, "link.ts"));

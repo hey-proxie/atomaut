@@ -37,14 +37,14 @@ import type { ScopeSeams } from "../run-scope/scope.types.ts";
 import type { UnitsDownSeams } from "../units-down/own-host.types.ts";
 import type { WaitSeams } from "../wait-on/wait-read.types.ts";
 
-/** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
+/** What {@link PoolDependencies.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;
 
 /** Where a planning run's plan attach stands after a failure worth trying again: the tries that failed, and the time (the pool's clock) the next may start. */
 export type AttachRetry = Readonly<{ failures: number; nextAt: number }>;
 
 /** The pool's injected dependencies: the seams a host passes to `newPoolContext`, with the value types they name. */
-export type PoolDeps = Readonly<{
+export type PoolDependencies = Readonly<{
   settings: TicketSettings;
   source: TicketSource;
   /** The code host: the enabled code host plugin's, which every read of a pull request goes through (A11-160). */

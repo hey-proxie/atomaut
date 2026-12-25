@@ -11,10 +11,10 @@ import type { CodeHost } from "../contracts/code-host.types.ts";
 import { createFakeCodeHost } from "./code-host.ts";
 import { fakePull } from "./code-host-pulls.ts";
 import { fakeRow } from "./code-host-rows.ts";
-import type { ClosedRow, EnteredWorld, FakeHost, HoldProject, HoldRepoSpec, HoldRepositoryAfter, HoldRun, HoldSpec, RoutedRowsInput, RowRequest } from "./pr-hold-cli.types.ts";
+import type { ClosedRow, EnteredWorld, FakeHost, HoldProject, HoldRepositorySpec, HoldRepositoryAfter, HoldRun, HoldSpec, RoutedRowsInput, RowRequest } from "./pr-hold-cli.types.ts";
 import type { RowOperation } from "./watched-rows.types.ts";
 
-export type { HoldPull, HoldRepoSpec } from "./pr-hold-cli.types.ts";
+export type { HoldPull, HoldRepositorySpec } from "./pr-hold-cli.types.ts";
 
 const CLI = new URL("../../pulls/pr-hold.ts", import.meta.url);
 
@@ -99,7 +99,7 @@ const noted = (operation: string, request: any): string =>
  * @param repo the repository the host stands for, as `owner/name`
  * @param seed the pull requests, rows and labels the spec gives that repository
  */
-function hostOf(repo: string, seed: HoldRepoSpec): ReturnType<typeof createFakeCodeHost> {
+function hostOf(repo: string, seed: HoldRepositorySpec): ReturnType<typeof createFakeCodeHost> {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = repo;
@@ -112,14 +112,14 @@ function hostOf(repo: string, seed: HoldRepoSpec): ReturnType<typeof createFakeC
   return host;
 }
 
-function seedPulls(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], pulls: NonNullable<HoldRepoSpec["pulls"]>): void {
+function seedPulls(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], pulls: NonNullable<HoldRepositorySpec["pulls"]>): void {
   for (const [number, pull] of Object.entries(pulls)) {
     fakePull(world, Number(number), { labels: pull.labels ?? [], comments: pull.comments ?? [], armed: pull.armed ?? false, body: pull.body ?? "",
       closes: (pull.closes ?? []).map((closed) => closedRow(closed)) });
   }
 }
 
-function writeRefusalOf(refuse: HoldRepoSpec["refuse"]) {
+function writeRefusalOf(refuse: HoldRepositorySpec["refuse"]) {
   return (line: string) => {
     const refusal = refuse?.[line];
     if (refusal !== undefined) throw new Error(refusal);
@@ -132,7 +132,7 @@ function writeRefusalOf(refuse: HoldRepoSpec["refuse"]) {
  * @param key the row's number, or `owner/repo#number` for a row of another repository
  * @param row the row's seed from the spec
  */
-function seedRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], key: string, row: NonNullable<HoldRepoSpec["rows"]>[string]): void {
+function seedRow(world: ReturnType<typeof createFakeCodeHost>["rowsWorld"], key: string, row: NonNullable<HoldRepositorySpec["rows"]>[string]): void {
   const [other, number] = key.includes("#") ? key.split("#") : [world.repo, key];
   const comments = (row.comments ?? []).map((body, id) => ({ id, body, createdAt: "2026-10-13T08:00:00Z" }));
   const made = fakeRow(world, Number(number), { state: row.state ?? "OPEN", labels: row.labels ?? [], body: row.body ?? "", comments });

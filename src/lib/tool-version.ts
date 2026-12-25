@@ -4,11 +4,11 @@
 import { execFileSync } from "node:child_process";
 import { basename, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import { compareReleaseTags, isReleaseTag } from "./release-tag.ts";
 import type { GitCall } from "./tool-version.types.ts";
 
-export const gitIn = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
+export const gitIn = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /** The tool's own `src` directory, which is inside whatever checkout it was run from. */
 const TOOL_SRC = fileURLToPath(new URL("..", import.meta.url));

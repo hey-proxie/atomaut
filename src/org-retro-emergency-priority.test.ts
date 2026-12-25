@@ -8,7 +8,7 @@ import * as journalStats from "./org-retro/journal-stats-and-verdicts.ts";
 import * as orgRetro from "./org-retro.ts";
 import { EMERGENCY_PRIORITY_NOT_HONOURED_KIND, EMERGENCY_PRIORITY_USED_KIND, FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "./failures/failure-ledger.ts";
 import { underspecifiedReading } from "./specs/spec-lint.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
 const HOUR = 3_600_000;
@@ -25,7 +25,7 @@ const linesOf = (failureLedger: string | null | undefined) => {
 
 /** The ledger the gate's own writer produces, so the reader is tested against the real bytes. */
 function fixtureLedger(): string {
-  const logPath = join(tmpDir("emergency-priority-retro-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("emergency-priority-retro-"), FAILURE_LEDGER_FILE);
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_USED_KIND, ref: "agent-org#300:INC-1", now: NOW - HOUR });
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_USED_KIND, ref: "agent-org#301:INC-1", now: NOW - 2 * HOUR });
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_USED_KIND, ref: "agent-org#300:INC-1", now: NOW - 3 * HOUR });
@@ -40,7 +40,7 @@ test("the retro prints the distinct honoured uses and the misuses of the 24 hour
 });
 
 test("a use at exactly 24 hours counts, and one a second older does not", () => {
-  const logPath = join(tmpDir("emergency-priority-retro-edge-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("emergency-priority-retro-edge-"), FAILURE_LEDGER_FILE);
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_USED_KIND, ref: "agent-org#400:INC-2", now: NOW - 24 * HOUR });
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_USED_KIND, ref: "agent-org#401:INC-2", now: NOW - 24 * HOUR - 1000 });
   assert.deepEqual(linesOf(readFileSync(logPath, "utf8")), [`${USES}: 1`, `${MISUSES}: 0`]);
@@ -61,7 +61,7 @@ test("a ledger nobody read, or one that does not parse, prints `unknown` on both
 });
 
 test("a misuse is not a use, and a use is not a misuse", () => {
-  const logPath = join(tmpDir("emergency-priority-retro-kinds-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("emergency-priority-retro-kinds-"), FAILURE_LEDGER_FILE);
   recordFailure({ logPath, classKey: EMERGENCY_PRIORITY_NOT_HONOURED_KIND, ref: "agent-org#500:ceo:why", now: NOW - HOUR });
   assert.deepEqual(linesOf(readFileSync(logPath, "utf8")), [`${USES}: 0`, `${MISUSES}: 1`], "only a misuse in the window");
 });

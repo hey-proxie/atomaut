@@ -19,7 +19,7 @@ import { escalationList } from "../decisions/escalation.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { ReviewBrief, ReviewClosing, ReviewStep } from "../../plugins/contracts/reviewer.types.ts";
 import type { PullState } from "../ticket-source/source.ts";
-import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { BriefClosing, ClosingRequest, PullAndHold, PullBody, TicketPart } from "./review-brief.types.ts";
 
 

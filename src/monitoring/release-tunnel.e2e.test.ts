@@ -5,7 +5,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
 
 const skip = existsSync("/proc/self/stat") ? false : "the script reads /proc";
@@ -15,7 +15,7 @@ const startedAt = (pid: number): string => readFileSync(`/proc/${pid}/stat`, "ut
 
 /** A shipping host in a folder of its own: the installed script, and one recorded session, a process named like sshd that waits. */
 function shipper(): { dir: string; session: ChildProcess; login: (command?: string) => { status: number | null; stdout: string; stderr: string } } {
-  const dir = tmpDir("release-tunnel-");
+  const dir = temporaryDirectory("release-tunnel-");
   installReleaseScript(dir);
   writeFileSync(join(dir, "sshd-stand-in"), "#!/bin/sh\nread -r line\n", { mode: 0o755 });
   const session = spawn("./sshd-stand-in", { cwd: dir, stdio: ["pipe", "ignore", "ignore"] });

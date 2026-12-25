@@ -14,8 +14,8 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
-import { withEnv } from "../lib/env-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { withEnvironment } from "../lib/env-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 
@@ -142,9 +142,9 @@ test("#3880: a tick that ends with CRASH makes NO write -- the gate throwing, an
  * test below wrote heartbeat `1` there. A refusing `gh` is the condition that test means, a code host the tick cannot reach.
  */
 function withRefusingGh(body: () => void): void {
-  const bin = tmpDir("tick-heartbeat-refusing-gh-");
+  const bin = temporaryDirectory("tick-heartbeat-refusing-gh-");
   writeFileSync(join(bin, "gh"), "#!/bin/sh\necho 'gh: refused by the test' >&2\nexit 1\n", { mode: 0o755 });
-  withEnv({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
+  withEnvironment({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
 }
 
 function captureStderr(body: () => void): string[] {

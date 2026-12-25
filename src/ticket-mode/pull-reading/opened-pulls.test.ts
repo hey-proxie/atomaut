@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -38,7 +38,7 @@ async function hostOf(made: Fixture): Promise<HostWithRepository> {
   return { host, repo: repository };
 }
 
-const briefOf = (made: Fixture, key = "NBF-1"): string => readFileSync(join(ticketDir(made.settings, key), "brief.md"), "utf8");
+const briefOf = (made: Fixture, key = "NBF-1"): string => readFileSync(join(ticketDirectory(made.settings, key), "brief.md"), "utf8");
 
 /**
  * NBF-1's run, started over `host`: its brief is written, and its record holds no pull request.

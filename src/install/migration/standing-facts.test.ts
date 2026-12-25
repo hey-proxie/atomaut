@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { migrateStateDirectories } from "./state-dir-migration.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
 
 /** A home where both state directories stand under both names, and what an update says of it. */
 function bothStanding() {
-  const home = tmpDir("standing-facts-");
+  const home = temporaryDirectory("standing-facts-");
   for (const directory of [".local/state/agent-org/kept", ".local/state/atomaut", ".atomaut"]) mkdirSync(join(home, directory), { recursive: true });
   const update = () => {
     const warned: string[] = [];
@@ -29,13 +29,13 @@ test("HEY-364: two folders that both stand are said at the first update, and not
 
 test("HEY-364: a fact that stopped holding is said again when it comes back", () => {
   const said: string[] = [];
-  const standing = standingFacts(join(tmpDir("standing-facts-"), "facts.json"));
+  const standing = standingFacts(join(temporaryDirectory("standing-facts-"), "facts.json"));
   for (const line of ["held", "held", null, "held"]) standing("key", line, (words) => void said.push(words));
   assert.deepEqual(said, ["held", "held"]);
 });
 
 test("HEY-364: a record that cannot be read or written means the fact is said, and no tool home is made for it", () => {
-  const home = tmpDir("standing-facts-");
+  const home = temporaryDirectory("standing-facts-");
   const said: string[] = [];
   const standing = standingFacts(standingFactsPath(home));
   for (let update = 0; update < 2; update += 1) standing("key", "held", (words) => void said.push(words));

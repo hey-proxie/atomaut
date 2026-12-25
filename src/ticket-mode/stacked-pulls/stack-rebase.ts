@@ -5,7 +5,7 @@ import { leftAlone } from "../board-view/pull-status-and-notes.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
@@ -81,7 +81,7 @@ export function isMergeDue(record: Pick<StackBaseRecord, "sha" | "conflict">, he
  * @param settings the ticket settings
  * @param key the ticket's key
  */
-export const stackBaseFile = (settings: TicketSettings, key: string): string => join(ticketDir(settings, key), STACK_BASE_FILE);
+export const stackBaseFile = (settings: TicketSettings, key: string): string => join(ticketDirectory(settings, key), STACK_BASE_FILE);
 
 /**
  * Write a ticket's `stack-base.json`, creating its folder.

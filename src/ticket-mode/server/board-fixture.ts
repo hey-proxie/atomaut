@@ -3,7 +3,7 @@
  */
 import { createServer, type Server } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { respond as respondQueued } from "../queue/queue-transitions.ts";
 import { remove as removeQueued, retry as retryQueued } from "../queue/queue-entries-and-outcomes.ts";
@@ -39,7 +39,7 @@ export async function queueFinished(served: ReturnType<typeof board>, outcome: O
  */
 export function board(options: BoardFixtureOptions = {}) {
   const { port = 4747, ticketSettings = {}, extra = {}, tracker } = options;
-  const directory = tmpDir("ticket-server-");
+  const directory = temporaryDirectory("ticket-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox", "platform-monorepo": "/r/pm" }, stateDir: directory, tickets: { port, ...ticketSettings } });
   const source: TicketSource = tracker ?? createFakeTracker([ticket("NBF-1"), ticket("NBF-2"), { ...ticket("VE-9"), statusType: "completed" }]);
   const ticks: string[] = [];
@@ -83,7 +83,7 @@ function quietPool() {
  * @param run the planner's command, naming {key} or {keys}, and {dir}
  */
 export function planningBoard(attachPlan: TicketSource["attachPlan"] | null = async () => null, run = "plan {key} into {dir}") {
-  const directory = tmpDir("ticket-server-planning-");
+  const directory = temporaryDirectory("ticket-server-planning-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory,
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const planned = { ...ticket("NBF-1"), uploads: ["NBF-1-0001-plan-x.md"] };

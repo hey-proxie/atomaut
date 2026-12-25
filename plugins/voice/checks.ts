@@ -8,7 +8,7 @@
  * - `voice listener microphone` reads what the running listener wrote about its own microphone (`microphone-state.ts`), so it tests the grant of the node the service runs.
  */
 import { join } from "node:path";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { captureArguments, NO_SOUND_DEVICE } from "./capture.ts";
 import { HELPER_PROTOCOL_VERSION } from "./helper-client.ts";
 import type { HelperClient } from "./helper-client.ts";

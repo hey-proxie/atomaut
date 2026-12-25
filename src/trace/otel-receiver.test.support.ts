@@ -13,7 +13,7 @@ export const REQUEST = {"resourceLogs":[{"resource":{"attributes":[{"key":"org.r
  * Plain `node --test` is the acceptance command and cannot import `lib/tmp-fixture.ts`, so the temp directories are made and removed here.
  */
 export const made: string[] = [];
-export const tmpDir = (prefix: string) => { const dir = mkdtempSync(join(tmpdir(), prefix)); made.push(dir); return dir; };
+export const temporaryDirectory = (prefix: string) => { const dir = mkdtempSync(join(tmpdir(), prefix)); made.push(dir); return dir; };
 after(() => { for (const dir of made) rmSync(dir, { recursive: true, force: true }); });
 
 export const lines = (path: string) => (existsSync(path) ? readFileSync(path, "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line)) : []);

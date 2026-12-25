@@ -3,7 +3,7 @@
  */
 import { readFileSync } from "node:fs";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { execCommands, shippedUnitText, textOf, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import { execCommands, shippedUnitText, textOf, type ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import type { WindowEnd } from "./index.types.ts";
 import type { WindowEndDependencies } from "./unit-window-end.types.ts";
 
@@ -63,7 +63,7 @@ function lastStopRow(text: string): WindowEnd | null {
  * @param unit the timer's unit name
  * @param dependencies the shipped units, from which the service's text is read
  */
-function windowRecordPath(unit: string, dependencies: ShippedDeps): string | null {
+function windowRecordPath(unit: string, dependencies: ShippedDependencies): string | null {
   if (!unit.endsWith(".timer")) return null;
   const service = /^Requires\s*=\s*(\S+\.service)\s*$/m.exec(String(shippedUnitText(unit, dependencies) ?? ""))?.[1];
   if (service === undefined) return null;

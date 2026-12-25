@@ -7,7 +7,7 @@
  */
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
@@ -18,7 +18,7 @@ const PULL_URL = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
 
 async function printPullNow(url: string): Promise<void> {
   const settings = hostSettingsOf(process.env);
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["codeHost"] });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["codeHost"] });
   const read = PULL_URL.test(url) ? await active.codeHost().readPullFeedback(url, "") : null;
   const { code, out } = pullNowOf(url, read);
   (code === 0 ? process.stdout : process.stderr).write(`${out}\n`);

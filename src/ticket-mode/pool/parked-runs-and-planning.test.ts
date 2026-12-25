@@ -16,9 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { stopVerdict } from "../hook.ts";
-import { herdrName, parseOutcome, ticketDir, ticketFolder } from "./pool.ts";
+import { herdrName, parseOutcome, ticketDirectory, ticketFolder } from "./pool.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
@@ -40,7 +40,7 @@ test("a run that hands its ticket back is parked: its workspace and pane stay, a
 
 test("a parked run whose agent works again is resumed: its outcome is marked stale and left in place, its stop count cleared, and it ends again on a new one", async () => {
   const { pool, status, entry, settings, fakeHerdr } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   writeFileSync(join(directory, "stop-refusals"), "2");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "finished", "an idle parked agent stays parked");
@@ -116,7 +116,7 @@ test("a planning run that writes planned has its plan attached, and its ticket i
   const { tracker, attached } = planTracker();
   const { pool, fakeHerdr, status, entry, settings } = setup(1, ["NBF-1"], { tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
   await pool.tick();
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName("NBF-1"), "idle");
@@ -155,7 +155,7 @@ test("a plan the tracker will not take, a planning run that wrote no plan, and a
     const { pool, status, entry, settings, store } = setup(1, ["NBF-1"], { tickets: PLANNER, source: scenario.tracker, planFirst: scenario.planFirst });
     await pool.tick();
     spendFreshPlanner(store);
-    const directory = ticketDir(settings, "NBF-1");
+    const directory = ticketDirectory(settings, "NBF-1");
     spendSendBack(directory);
     if (scenario.files) writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
     await endWith({ pool, status }, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
@@ -185,12 +185,12 @@ test("a planning outcome is read as planned, and nothing else is", () => {
 test("a planning run starts with an empty plan folder, so an earlier attempt's files are never attached as its own", async () => {
   const { tracker, attached } = planTracker();
   const { pool, status, settings } = setup(1, ["NBF-1"], { tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
-  const planDirectory = join(ticketDir(settings, "NBF-1"), "plan");
+  const planDirectory = join(ticketDirectory(settings, "NBF-1"), "plan");
   mkdirSync(planDirectory, { recursive: true });
   writeFileSync(join(planDirectory, "NBF-1-0001-plan-old.md"), "# An earlier attempt\n");
   await pool.tick();
   writeFileSync(join(planDirectory, "NBF-1-0001-plan-new.md"), "# This run\n");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   await settled();
@@ -211,8 +211,8 @@ async function heldPlanning() {
  */
 async function plannedRun(made: ReturnType<typeof setup>) {
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "plan", "NBF-1-0001-plan-fit.md"), "# Fit\n");
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set(herdrName("NBF-1"), "idle");
   await made.pool.tick();
 }
@@ -249,7 +249,7 @@ test("a run stopped while its plan was attached stays stopped when the attach th
 
 test("a plan folder holding a link or a file too big to be a plan attaches nothing, and the run ends for a person", async () => {
   await eachCaseAsync(([
-    (directory: string) => { const secret = join(tmpDir("ticket-secret-"), "board.key"); writeFileSync(secret, "a".repeat(48)); symlinkSync(secret, join(directory, "NBF-1-0001-plan-fit.md")); },
+    (directory: string) => { const secret = join(temporaryDirectory("ticket-secret-"), "board.key"); writeFileSync(secret, "a".repeat(48)); symlinkSync(secret, join(directory, "NBF-1-0001-plan-fit.md")); },
     (directory: string) => writeFileSync(join(directory, "NBF-1-0001-plan-fit.md"), "x".repeat(1_000_001)),
     (directory: string) => writeFileSync(join(directory, "diagram.png"), "png"),
   ]), async (write) => {
@@ -257,8 +257,8 @@ test("a plan folder holding a link or a file too big to be a plan attaches nothi
     const { pool, status, entry, settings, store } = setup(1, ["NBF-1"], { tickets: PLANNER, source: tracker, planFirst: ["NBF-1"] });
     await pool.tick();
     spendFreshPlanner(store);
-    write(join(ticketDir(settings, "NBF-1"), "plan"));
-    await endWith({ pool, status }, { dir: ticketDir(settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "planned" } });
+    write(join(ticketDirectory(settings, "NBF-1"), "plan"));
+    await endWith({ pool, status }, { dir: ticketDirectory(settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "planned" } });
     await settled();
     assert.deepEqual(attached, []);
     const outcome = entry("NBF-1").outcome;
@@ -273,7 +273,7 @@ test("a ticket whose plan reached it after it was queued is worked from that pla
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").plan, entry("NBF-1").planned], ["queued", undefined, undefined], "not marked as a plan nobody agreed");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
-  const nbf1BriefPath = join(ticketDir(settings, "NBF-1"), "brief.md");
+  const nbf1BriefPath = join(ticketDirectory(settings, "NBF-1"), "brief.md");
   assert.match(readFileSync(nbf1BriefPath, "utf8"), /^# NBF-1: NBF-1\n/);
 });
 
@@ -289,7 +289,7 @@ test("a plan attached without the planner's state still sends the ticket to be w
 });
 
 test("a run whose plugin is installed only for another folder is not started, and says how to install it for every folder", async () => {
-  const record = join(tmpDir("ticket-plugins-"), "installed_plugins.json");
+  const record = join(temporaryDirectory("ticket-plugins-"), "installed_plugins.json");
   writeFileSync(record, JSON.stringify({ version: 2, plugins: { "nbl-ui@applied-ai": [{ scope: "project", projectPath: "/work", installPath: "/cache/nbl-ui/0.17.0" }] } }));
   const { fakeHerdr, entry } = await startedRun({ plugins: ["nbl-ui@applied-ai"] }, { pluginRecord: record });
   const outcome = entry("NBF-1").outcome;
@@ -300,7 +300,7 @@ test("a run whose plugin is installed only for another folder is not started, an
 
 /** A plugin installed for the user, whose files hold `manifest` when it is given one, and the record that names those files. */
 function installedPlugin(manifest: unknown = null): string {
-  const root = tmpDir("ticket-plugin-contract-");
+  const root = temporaryDirectory("ticket-plugin-contract-");
   const install = join(root, "cache", "a11ign", "1.0.0");
   mkdirSync(join(install, ".claude-plugin"), { recursive: true });
   if (manifest !== null) writeFileSync(join(install, ".claude-plugin", "plugin.json"), JSON.stringify(manifest));

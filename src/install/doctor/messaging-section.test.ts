@@ -7,7 +7,7 @@ import { byName, dependencies, linesOf, assertRow } from "./fake-machine-fixture
 import { diagnose } from "./diagnose.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import assert from "node:assert/strict";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
 

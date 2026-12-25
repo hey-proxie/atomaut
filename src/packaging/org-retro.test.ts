@@ -17,10 +17,10 @@ import { isBrokenRed, isHeldRed, HOLD_OWN_JOBS } from "../pulls/red-pr.ts";
 import { readLedger as readHandFixLedger, ledgerLine as handFixLine } from "../failures/hand-fix-ledger.ts";
 import { HOLD_RED_JOBS } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { blankComments } from "../lib/blank-comments.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HAND_FIXES_ONE, HOUR_MS, NOW, SKIP_FIXTURE } from "./org-retro-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -384,7 +384,7 @@ test("verdictFor is decided by the declared direction alone: the same pair reads
 });
 
 test("no previous line, or a readings file that cannot be read, prints `no baseline` / `unknown`: never `same`, never a delta against 0", () => {
-  const dir = tmpDir("org-retro-");
+  const dir = temporaryDirectory("org-retro-");
   const unreadable = [
     ["an absent file is a first day", readReadings(join(dir, "absent.jsonl")), "no baseline"],
     ["an empty file is a first day", parseReadings(""), "no baseline"],
@@ -406,7 +406,7 @@ test("the baseline is the latest line BEFORE today, however old, and a corrupt l
 });
 
 test("delivering the offer appends exactly one line per UTC date, and a manual run appends none", () => {
-  const dir = tmpDir("org-retro-");
+  const dir = temporaryDirectory("org-retro-");
   const path = join(dir, READINGS_FILE);
   const read = ({ now, stateDir }: { now: number; stateDir: string }) => ({ ...fixtureRead(), readings: readReadings(join(stateDir, READINGS_FILE)), now });
   const tickAt = (now: number) => retrospectiveTick({ now, stateDir: dir, read: read as never, log: () => undefined, readLedger: () => "", readUntiered: () => null });
@@ -423,13 +423,13 @@ test("delivering the offer appends exactly one line per UTC date, and a manual r
     "and the order the model reads carries the comparison with the line just written");
   assert.equal(readReadings(path).entries.length, 2);
   assert.equal(recordReading({ stateDir: dir, date: "2026-10-03", numbers: {} }), "already recorded");
-  const blocked = tmpDir("org-retro-");
+  const blocked = temporaryDirectory("org-retro-");
   mkdirSync(join(blocked, READINGS_FILE));
   assert.equal(recordReading({ stateDir: blocked, date: "2026-10-09", numbers: {} }), "not recorded");
 });
 
 test("a readings file with no line that parses is left as it is, not appended to (#2985)", () => {
-  const dir = tmpDir("org-retro-");
+  const dir = temporaryDirectory("org-retro-");
   const path = join(dir, READINGS_FILE);
   writeFileSync(path, "not json\n");
   assert.equal(recordReading({ stateDir: dir, date: "2026-10-09", numbers: { prsMerged: 1 } }), "not recorded");
@@ -457,13 +457,13 @@ test("a readings file that could not be read does not stop the offer, and says s
 });
 
 test("a manual run of the CLI reads the previous line and writes nothing", () => {
-  const home = tmpDir("org-retro-home-");
+  const home = temporaryDirectory("org-retro-home-");
   const stateDir = join(home, ".cache", "atomaut");
   mkdirSync(stateDir, { recursive: true });
   const path = join(stateDir, READINGS_FILE);
   writeFileSync(path, readingsText(YESTERDAY));
   const out = execFileSync(process.execPath, [new URL("../org-retro.ts", import.meta.url).pathname, "--now=2026-10-02T00:00:00Z"],
-    { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDir() } });
+    { encoding: "utf8", env: { HOME: home, PATH: "", ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
   assert.match(out, /Against the previous reading, 2026-10-01:/, "it compared against the line");
   assert.equal(readFileSync(path, "utf8"), readingsText(YESTERDAY), "and wrote nothing");
   assert.deepEqual(readdirSync(stateDir), [READINGS_FILE], "not even another file");

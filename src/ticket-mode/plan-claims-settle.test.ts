@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { herdrName, type QueueStore } from "./pool/pool.ts";
@@ -15,7 +15,7 @@ import { pauseQueue, resumeQueue } from "./queue/queue-transitions.ts";
 import { emptyQueue } from "./queue-store/queue.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource } from "./ticket-source/source.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
 import type { AttachedPlan, GivenClaim, PlanningOptions } from "./plan-claims-settle.types.ts";
@@ -31,7 +31,7 @@ const planOf = (...paths: string[]): string => `# Plan\n\n## Approach\n\nSetting
 
 /** A pool with A11-196 holding folders (its plan, `heldPlan`, is read for its paths) and A11-212 planning; the tracker records what it is asked to attach. With `spent`, the tickets have used their fresh planners (A11-492), so a refused plan parks. */
 async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningOptions = {}) {
-  const root = tmpDir("ticket-claims-settle-");
+  const root = temporaryDirectory("ticket-claims-settle-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   const attached: AttachedPlan[] = [];
@@ -52,7 +52,7 @@ async function planning({ spent = false, held: heldPlan = HELD_PLAN }: PlanningO
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const directory = ticketDir(settings, "A11-212");
+  const directory = ticketDirectory(settings, "A11-212");
   const entry = (key: string) => queue.entries.find((each) => each.ticket.key === key)!;
   const end = async (plan: string) => {
     writeFileSync(join(directory, "plan", "A11-212-0001-plan-settings.md"), plan);

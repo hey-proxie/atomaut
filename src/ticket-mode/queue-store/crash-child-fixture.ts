@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { saveQueue } from "./queue.ts";
-import { createBoard, type BoardDeps } from "../server.ts";
+import { createBoard, type BoardDependencies } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { queueOf, ticketOf, withFields } from "./queue-fixture.ts";
 import { flushAtExit } from "./store.ts";
@@ -15,7 +15,7 @@ import { flushAtExit } from "./store.ts";
 const [directory, mode] = process.argv.slice(2);
 const queuePath = join(directory, "queue.json");
 saveQueue(queuePath, queueOf("NBF-1"));
-const pool = { tick: async () => undefined } as unknown as NonNullable<BoardDeps["pool"]>;
+const pool = { tick: async () => undefined } as unknown as NonNullable<BoardDependencies["pool"]>;
 const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/demo" }, stateDir: directory, tickets: {} }), source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48),
   queuePath, choicePath: join(directory, "choice.json"), pool, version: null, next: () => null });
 flushAtExit(board.store, (line) => void process.stderr.write(`${line}\n`));

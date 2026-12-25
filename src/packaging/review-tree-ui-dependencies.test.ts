@@ -8,7 +8,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { uiSteps } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { linkReviewTreeAsync } from "../ticket-mode/reviewer-gate/reviewer-start-async.ts";
 
@@ -24,7 +24,7 @@ afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
  * @param given.lock whether that package has a lockfile of its own
  */
 function world({ ui = true, lock = true } = {}) {
-  const dir = tmpDir("review-tree-ui-");
+  const dir = temporaryDirectory("review-tree-ui-");
   const primary = join(dir, "primary");
   const tree = join(dir, "tree");
   mkdirSync(join(primary, "node_modules", "yaml"), { recursive: true });

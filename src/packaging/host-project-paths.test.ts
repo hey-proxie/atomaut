@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
-import type { ShippedDeps, UnitsDeclaration } from "../host-units/shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies, UnitsDeclaration } from "../host-units/shipped-unit-texts-and-declarations.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "host-project-paths-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
@@ -183,7 +183,7 @@ function classifiedFixture() {
   return { root, tool, project, deps: { shippedDir: tool, projectUnitsDir: project, units, host: plainHost } };
 }
 
-type FixtureDeps = ShippedDeps & { units: UnitsDeclaration };
+type FixtureDeps = ShippedDependencies & { units: UnitsDeclaration };
 
 function assertUnclassifiedEntriesRefused({ tool, project, deps }: { tool: string; project: string; deps: FixtureDeps }) {
   assert.deepEqual(unclassifiedEntries(deps), [], "MATCHED PAIR: exactly the classified entries read clean, so the refusal below is not a check that always fires");

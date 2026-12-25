@@ -12,7 +12,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { armAfterCreate, checkRegion, draftRefusal, EXIT_NOTHING_SENT, EXIT_QUEUED, labelAfterCreate, main, readQueuedEntry, sendToGitHub } from "./pr-open.ts";
 import { REPO } from "../project/project-identity.ts";
 import { QUEUED_EXIT } from "../gh-ledger/retry-queue.ts";
@@ -107,7 +107,7 @@ function assertOtherFailureSendsNothing(status: number | undefined): void {
 }
 
 test("#4898: the queued entry the wrapper leaves is read back; no file, or a torn one, is 'not held' and never a guess", () => {
-  const directory = tmpDir("pr-open-queued-");
+  const directory = temporaryDirectory("pr-open-queued-");
   const good = join(directory, "good");
   writeFileSync(good, "/home/agent/workers/gh/refused-queue\t1790000000-42\t1790003600\n");
   assert.deepEqual(readQueuedEntry(good), { dir: "/home/agent/workers/gh/refused-queue", id: "1790000000-42", resetAt: 1790003600 });
@@ -122,7 +122,7 @@ test("#4898: the queued entry the wrapper leaves is read back; no file, or a tor
 test("#4898 THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the two variables the wrapper reads, and a held call is reported held with the entry the wrapper left", () => {
   const asked: AskedRun[] = [];
   const base = createFakeCodeHost();
-  const directory = tmpDir("pr-open-queued-run-");
+  const directory = temporaryDirectory("pr-open-queued-run-");
   const host = { ...base, rows: { ...base.rows!, runnerWith: (request: any) => (arguments_: readonly string[]) => {
     asked.push({ request, args: arguments_ });
     writeFileSync(request.env.A11Y_GH_QUEUED_TO, `${directory}\t9-9\t1790003600\n`);

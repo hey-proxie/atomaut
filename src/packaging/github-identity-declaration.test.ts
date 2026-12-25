@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "./../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./../lib/tmp-fixture.ts";
 
-const SETUP = tmpDirForFile("github-identity-declaration-setup-");
+const SETUP = temporaryDirectoryForFile("github-identity-declaration-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { GITHUB_ROLES, HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");

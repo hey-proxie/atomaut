@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard, type QueueEntryView, type QueueView } from "../server.ts";
@@ -48,7 +48,7 @@ async function assertVerifierClosesCheck(result: "passed" | "superseded") {
  * @param now the time the board reads as now, in milliseconds
  */
 function board(now = 9_000) {
-  const directory = tmpDir("after-merge-route-");
+  const directory = temporaryDirectory("after-merge-route-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: noop,
     releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop };

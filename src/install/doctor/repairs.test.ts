@@ -5,7 +5,7 @@
 import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
 import { byName, dependencies, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";

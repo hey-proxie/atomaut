@@ -7,7 +7,7 @@ import { testEach } from "../../lib/test-each.ts";
 import { kindsOf } from "./board-log-kinds.ts";
 import { JOURNAL_LINES, LogReadFailure, readBoardLog, defaultLogDependencies, journalArguments } from "./board-log.ts";
 import type { LogDependencies } from "./board-log.types.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { KindCase, RecordedOptions } from "./board-log.types.ts";
 
 const fixture = (name: string): string => readFileSync(new URL(`../fixtures/board-log/${name}`, import.meta.url), "utf8");
@@ -169,7 +169,7 @@ test("a machine with neither systemd nor launchd is refused by name", async () =
 });
 
 test("a launchd log file that is not there has no lines, and one that cannot be read is a failure naming it, never an empty log", async () => {
-  const directory = tmpDir("board-log-read-");
+  const directory = temporaryDirectory("board-log-read-");
   const { read } = defaultLogDependencies();
   assert.equal(read(`${directory}/instance.log`), null);
   assert.throws(() => read(directory), (error: unknown) => error instanceof LogReadFailure && error.message.startsWith(`${directory}: `) && /EISDIR/.test(error.message));

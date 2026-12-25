@@ -1,8 +1,8 @@
 // @ts-check
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
 import type { UntrustedRepository } from "./codex-trust.types.ts";
-import type { PluginSettings, PluginDeps, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
 import { namesClaude } from "./engine/engine-choice.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });

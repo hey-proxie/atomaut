@@ -18,7 +18,7 @@ import {
   processStrings, removePath, selfSessions, sweepablePaths,
 } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -38,7 +38,7 @@ function listingOf(open: number[]) {
   return { run, host };
 }
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("removal-log-"), "worktree-removals");
 
 const CLI = fileURLToPath(new URL("../prune-tmp.ts", import.meta.url));
 
@@ -310,7 +310,7 @@ test("a removal that fails is reported as still-there, never counted as removed"
 
 test("the delete re-checks containment itself, because no walk can hand it a path to refuse", () => {
   const root = makeRoot();
-  const outside = tmpDir("prune-tmp-elsewhere-");
+  const outside = temporaryDirectory("prune-tmp-elsewhere-");
   try {
     assertOutsideRefused(root, outside);
     assertInsideRemoved(root);

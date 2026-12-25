@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostInstallHostFile } from "./host-file/host-install-units.ts";
-import type { DeclaredGhSettings, Env, ReadOrNull } from "./paths.types.ts";
+import type { DeclaredGhSettings, Environment, ReadOrNull } from "./paths.types.ts";
 import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 
 /**
@@ -20,7 +20,7 @@ export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))
  * @param environment the environment, which may name the home
  * @param home the home folder, used when the environment names no absolute home
  */
-export const hostPointerPath = (environment: Env = process.env, home: string = homedir()) => join(agentOrgHome(environment, home), "host-file");
+export const hostPointerPath = (environment: Environment = process.env, home: string = homedir()) => join(agentOrgHome(environment, home), "host-file");
 
 /**
  * `$ATOMAUT_HOME` when it is an absolute path, `~/.atomaut` otherwise.
@@ -28,7 +28,7 @@ export const hostPointerPath = (environment: Env = process.env, home: string = h
  * @param environment the environment, which may name the home
  * @param home the home folder, used when the environment names no absolute home
  */
-export function agentOrgHome(environment: Env = process.env, home: string = homedir()): string {
+export function agentOrgHome(environment: Environment = process.env, home: string = homedir()): string {
   const named = environment.ATOMAUT_HOME;
   return named !== undefined && isAbsolute(named) ? named : join(home, ".atomaut");
 }
@@ -63,7 +63,7 @@ const unescapeXml = (text: string) => text.replaceAll('&quot;', "\"").replaceAll
  * @param home the home folder the pointer, the units and `host.json` are looked for in
  * @param read the reader for the pointer and the units, which returns null for a file that cannot be read
  */
-export function hostFilePath(environment: Env = process.env, home: string = homedir(), read: ReadOrNull = readOrNull): string {
+export function hostFilePath(environment: Environment = process.env, home: string = homedir(), read: ReadOrNull = readOrNull): string {
   const named = environment.ATOMAUT_HOST;
   if (named !== undefined && named !== "") return named;
   return instanceRecordedHostFile(environment, home, read) ?? hostInstallHostFile(home, read) ?? homeHostFile(environment, home);
@@ -76,7 +76,7 @@ export function hostFilePath(environment: Env = process.env, home: string = home
  * @param home the home folder the pointer, the unit and `host.json` are looked for in
  * @param read the reader for the pointer and the unit, which returns null for a file that cannot be read
  */
-export function instanceHostFilePath(environment: Env = process.env, home: string = homedir(), read: ReadOrNull = readOrNull): string {
+export function instanceHostFilePath(environment: Environment = process.env, home: string = homedir(), read: ReadOrNull = readOrNull): string {
   return instanceRecordedHostFile(environment, home, read) ?? homeHostFile(environment, home);
 }
 
@@ -84,7 +84,7 @@ export function instanceHostFilePath(environment: Env = process.env, home: strin
  * The path onboard recorded, else the instance service's unit's under `home`, each through `read`, or null when neither names an absolute one. `env` may name the home of the record.
  * @param environment the environment, which may name the home
  */
-function instanceRecordedHostFile(environment: Env, home: string, read: ReadOrNull): string | null {
+function instanceRecordedHostFile(environment: Environment, home: string, read: ReadOrNull): string | null {
   const recorded = read(hostPointerPath(environment, home))?.trim();
   if (recorded && isAbsolute(recorded)) return recorded;
   for (const unit of instanceUnitPaths(home)) {
@@ -94,7 +94,7 @@ function instanceRecordedHostFile(environment: Env, home: string, read: ReadOrNu
   return null;
 }
 
-const homeHostFile = (environment: Env, home: string): string => join(agentOrgHome(environment, home), "host.json");
+const homeHostFile = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "host.json");
 
 function unitHostFileAt(unit: string, read: ReadOrNull): string | null {
   const text = read(unit);
@@ -119,7 +119,7 @@ export function unitHostFile(text: string): string | null {
  * the pull request). A laptop's host file declares no `gh`, and its `gh` is the person's own.
  * @param hostText the host file's text, or null when it cannot be read
  */
-export function hostGhConfigDir(hostText: string | null): string | null {
+export function hostGhConfigDirectory(hostText: string | null): string | null {
   return hostText === null ? null : declaredGhConfigDirectory(hostText);
 }
 

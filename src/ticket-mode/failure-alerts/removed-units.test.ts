@@ -7,7 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { parseHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import type { Alert } from "./grafana.types.ts";
 import { removalPattern } from "../units-down/store.ts";
@@ -85,7 +85,7 @@ test("the line the install prints, as the update logs it, matches what the store
   const said: string[] = [];
   const hostJson = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
   const host = parseHostConfig(JSON.stringify(hostJson), "removed-units test host.json");
-  const installedDirectory = tmpDir("removed-units-");
+  const installedDirectory = temporaryDirectory("removed-units-");
   writeFileSync(join(installedDirectory, TUNNEL), "[Service]\n");
 
   removeUnaskedUnits({

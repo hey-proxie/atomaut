@@ -1,7 +1,7 @@
 import type { Connection, Connections } from "../remote-access/connections.ts";
 import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
-import type { RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Priority } from "../ticket-source/source.ts";
 
 /** A clone whose repository moved: its key, the hold that says so, and where it went. */
@@ -23,7 +23,7 @@ export type OwnerAnswer = Readonly<{ filed: FiledElsewhere }> | Readonly<{ cover
 export type NotFiled = Extract<OwnerAnswer, { refused: string }>;
 
 /** How the owning board is found and reached: the connections file as read, what reaches each connection, and how a request is sent to it. */
-export type OwningBoardDeps = Readonly<{
+export type OwningBoardDependencies = Readonly<{
   read: () => ConnectionsRead;
   connect: (connections: readonly Connection[]) => Pick<Connections, "reach" | "close">;
   forward: Forward;

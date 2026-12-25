@@ -23,7 +23,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { toolNodeModules } from "./tool-node-modules.ts";
 import { PROJECT_ROOT, TOOL_ROOT } from "./host-units-project.ts";
 
@@ -87,7 +87,7 @@ function hostWith(binDir: string, tool?: string) {
  * @param args the command-line arguments to pass it
  */
 function runFromElsewhere(launcher: string, args: string[]) {
-  const env = { ...sandboxGitEnv(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
+  const env = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin` } as NodeJS.ProcessEnv;
   delete env[HOST_ENV];
   const ran = spawnSync(launcher, args, { cwd: scratch(), env, encoding: "utf8" });
   return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
@@ -172,7 +172,7 @@ if (!program.endsWith("bin.ts")) {
  */
 function resolvedRoot(project: ReturnType<typeof projectWithLinkedWorktree>, argv: string[], env: Record<string, string> = {}): string {
   const out = join(scratch(), "probe.out");
-  const clean = { ...sandboxGitEnv(), PATH: `${NODE_DIR}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${project.probe}`, PROBE_OUT: out } as NodeJS.ProcessEnv;
+  const clean = { ...sandboxGitEnvironment(), PATH: `${NODE_DIR}:/usr/bin:/bin`, NODE_OPTIONS: `--import ${project.probe}`, PROBE_OUT: out } as NodeJS.ProcessEnv;
   delete clean[HOST_ENV];
   Object.assign(clean, env);
   const [command, ...args] = argv;
@@ -212,7 +212,7 @@ function projectWithLinkedWorktree() {
 }
 
 function git(cwd: string, ...args: string[]): string {
-  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+  return execFileSync("git", ["-c", "user.email=t@example.test", "-c", "user.name=t", ...args], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 test("4. from a linked worktree the launcher and the project's own bin resolve the same project root, by the working directory's repository", () => {

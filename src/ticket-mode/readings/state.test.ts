@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ACT, loadReadings, PERIODS_KEPT, readingsStatePath, recordReading, repeatedMisses, saveReadings, LATE_GRACE_DAYS, STALE_AFTER_CADENCES } from "./state.ts";
 import type { ReadingsRecord } from "./state.types.ts";
 import { PASS_RATE, QUEUE_FAILURES, readingOf } from "./reading.test.support.ts";
@@ -92,7 +92,7 @@ test("A11-548: a week with no reading breaks the run: the signal stands until th
 });
 
 test("A11-548: the record is written whole and read back, a missing file is no record, and one that is not a record throws", () => {
-  const directory = tmpDir("readings-state-");
+  const directory = temporaryDirectory("readings-state-");
   assert.deepEqual(loadReadings(directory), {});
   const record = seen(readingOf("2026-11-23"), readingOf("2026-11-30"));
   saveReadings(directory, record);

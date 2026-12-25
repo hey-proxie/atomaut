@@ -4,7 +4,7 @@
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log } from "../pool/pool-state.ts";
-import { lostKeys, runEnvOf } from "../run-environment/run-environment.ts";
+import { lostKeys, runEnvironmentOf } from "../run-environment/run-environment.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentTargetAsync } from "./agent-pane.ts";
 
@@ -29,13 +29,13 @@ export async function noteLostEnvironment(context: PoolContext, entry: Entry, pl
  * @param place The run's place.
  */
 export async function lostEnvironment(context: PoolContext, entry: Entry, place: RunPlace): Promise<readonly string[]> {
-  const held = await readPaneEnv(context, place);
+  const held = await readPaneEnvironment(context, place);
   if (held === null) log(`${entry.batch ?? entry.ticket.key}: the environment of its Claude process could not be read, so it was not checked`);
-  return held === null ? [] : lostKeys(runEnvOf(context, entry), held);
+  return held === null ? [] : lostKeys(runEnvironmentOf(context, entry), held);
 }
 
 /** The environment of the Claude process in the pane of the run at `place`, asked through `context`, or null when it cannot be read. */
-export async function readPaneEnv(context: PoolContext, place: RunPlace) {
+export async function readPaneEnvironment(context: PoolContext, place: RunPlace) {
   try {
     return await context.paneEnv(await agentTargetAsync(context, place));
   } catch {

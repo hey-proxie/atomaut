@@ -4,14 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { portWhereGateLoads } from "../port.ts";
 import { PR_URL, verdictFileIn, H1, H2, verdictLine, verdictPort } from "./port-fixture.ts";
 
 test("a verdict file is found by what it says, in the checkout or one folder down, for the head it names, and the newest one wins", async () => {
   await loadReviewerGate();
-  const tree = tmpDir("reviewer-tree-");
+  const tree = temporaryDirectory("reviewer-tree-");
   mkdirSync(join(tree, "sub"));
   mkdirSync(join(tree, "node_modules"));
   writeFileSync(join(tree, "notes.md"), "not a verdict\n");
@@ -28,7 +28,7 @@ test("a verdict file is found by what it says, in the checkout or one folder dow
 
 test("HEY-275: why a reviewer could give no verdict is read from its seat's checkout, for the head it names, and a pull request with no seat has none", async () => {
   await loadReviewerGate();
-  const tree = tmpDir("reviewer-blocked-");
+  const tree = temporaryDirectory("reviewer-blocked-");
   writeFileSync(join(tree, "review-blocked.json"), JSON.stringify({ head: H1, fault: "environment", command: "pnpm test", reason: "read-only" }));
   const { port } = verdictPort(tree);
   const read = port.blockedOf!({ pr: PR_URL, head: H1 });
@@ -40,7 +40,7 @@ test("HEY-275: why a reviewer could give no verdict is read from its seat's chec
 
 test("A11-290: the copy the door keeps of a refused verdict is found where the reviewer's own file is, so the result survives the reviewer deleting its file", async () => {
   await loadReviewerGate();
-  const tree = tmpDir("reviewer-refused-");
+  const tree = temporaryDirectory("reviewer-refused-");
   const text = `${verdictLine(H1, "not convinced")}\n\nThe limit is still exceeded.\n`;
   writeFileSync(join(tree, "refused-verdict.md"), text);
   assert.equal(verdictFileIn(tree, 7, H1), join(tree, "refused-verdict.md"), "the reviewer deleted verdict.md; the door's copy is what is left");

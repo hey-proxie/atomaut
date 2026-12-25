@@ -13,7 +13,7 @@
  *
  * THE CHECK IS "DOES THIS ROW'S SUBJECT EXIST ON `main` YET", not "is anyone else in these files", and
  * #186 is the case that forces the distinction: nobody is editing `board-summary-check.ts`, and the row
- * is unstartable anyway because `dirOnOriginMain` — the function it is entirely about — exists on one
+ * is unstartable anyway because `directoryOnOriginMain` — the function it is entirely about — exists on one
  * unmerged branch and nowhere else. A region check alone scores that CLEAR.
  *
  * Driven against the pure verdict: the states worth testing are combinations of lookup results, and

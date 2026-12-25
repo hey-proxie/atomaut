@@ -1,6 +1,6 @@
 import type { MoveDependencies } from "./herdr/herdr-move.types.ts";
 import type { ServiceName } from "./service/service-types.ts";
-import type { ServiceDeps } from "./service/index.types.ts";
+import type { ServiceDependencies } from "./service/index.types.ts";
 
 /** Where a warning line goes. */
 export type WarnLine = (line: string) => void;
@@ -18,7 +18,7 @@ export type RenameSeams = { liveRuns: () => number | null; warn: WarnLine };
 export type MainOptions = { out?: ConsoleOut; moveDeps?: MoveDependencies };
 
 /** What an action runs with: the machine's seams, where its lines go, and a test's seams for the move of herdr. */
-export type Cli = Readonly<{ deps: ServiceDeps; out: ConsoleOut; moveDeps?: MoveDependencies }>;
+export type Cli = Readonly<{ deps: ServiceDependencies; out: ConsoleOut; moveDeps?: MoveDependencies }>;
 
 /** Whether the herdr service is to be moved as well as started. */
 export type HerdrStart = Readonly<{ move: boolean }>;

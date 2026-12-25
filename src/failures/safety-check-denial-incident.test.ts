@@ -158,7 +158,7 @@ test("null is not zero: a line that is not JSON in a transcript that holds the s
 test("events are keyed `safety-check-denied`, which is an event kind and not one of FAILURE_KINDS; a standing session-day is one ledger line", () => {
   assert.equal(SAFETY_CHECK_DENIED, "safety-check-denied");
   assert.ok(!FAILURE_KINDS.includes(SAFETY_CHECK_DENIED));
-  withTempDir("safety-denial-ledger-", (directory) => {
+  withTemporaryDirectory("safety-denial-ledger-", (directory) => {
     const logPath = join(directory, "failure-ledger");
     const denial = transcript(use("a", NESTED), result("a", DENIAL));
     const events = safetyCheckDenialEvents(found(denial) ?? []);
@@ -179,7 +179,7 @@ test("the summary: denials, session-days, the first three refs and the unreadabl
 });
 
 test("readSafetyCheckDenials: reads each transcript touched in the window, counts an unparseable one apart, skips a stale one, and is null for a root that cannot be listed", () => {
-  withTempDir("safety-denial-root-", (root) => {
+  withTemporaryDirectory("safety-denial-root-", (root) => {
     const put = ({ project, name, text, mtime }: TranscriptFile) => {
       mkdirSync(join(root, project), { recursive: true });
       const file = join(root, project, name);
@@ -199,7 +199,7 @@ test("readSafetyCheckDenials: reads each transcript touched in the window, count
   });
 });
 
-function withTempDir(prefix: string, check: TemporaryDirectoryCheck): void {
+function withTemporaryDirectory(prefix: string, check: TemporaryDirectoryCheck): void {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
     check(directory);
@@ -221,7 +221,7 @@ test("the report prints the denials, the session-days and the first refs; unknow
 });
 
 test("the daily tick records each denied session-day once in the failure ledger", () => {
-  withTempDir("safety-denial-tick-", (directory) => {
+  withTemporaryDirectory("safety-denial-tick-", (directory) => {
     const incidents = found(transcript(use("a", NESTED), result("a", DENIAL))) ?? [];
     const inputs = { ...emptyReads, safetyDenials: { incidents, unreadable: 0 } };
     const tick = (now: number) => retrospectiveTick({ now, stateDir: directory, log: () => {}, read: () => inputs, readLedger: () => "", readUntiered: () => null, record: () => "recorded" });

@@ -1,4 +1,4 @@
-import type { ExecOptions, PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, PluginDependencies } from "../../../src/plugins/manifest.ts";
 
 /** The seams a runner of `gh` goes through: `exec` or `execAsync` (so a test injects the answer), `log`, and the process's `env`. Core's real seams are the ones that spawn. */
 export type Seams = Pick<PluginDependencies, "exec" | "execAsync" | "log" | "env">;

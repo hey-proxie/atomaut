@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -50,7 +50,7 @@ async function breachAfterClose(harness: ReturnType<typeof world>): Promise<void
 function world(options: WorldOptions = {}) {
   const keys = options.keys ?? ["A11-900"];
   const over = options.over ?? LABELLED;
-  const stateDirectory = tmpDir("reliability-sweep-");
+  const stateDirectory = temporaryDirectory("reliability-sweep-");
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
   const clock = { at: 1_000_000 };
   const served: ServedHolder = { figures: figures(0) };
@@ -239,7 +239,7 @@ async function closedAgainWithNoMerge() {
  */
 function toolFolder(key = "A11-900"): ToolFolder {
   const version = "1.0.0";
-  const root = tmpDir("reliability-tool-");
+  const root = temporaryDirectory("reliability-tool-");
   const release = (next: string) => writeFileSync(join(root, "package.json"), JSON.stringify({ version: next, repository: "https://github.com/a11ign/agent-org" }));
   release(version);
   mkdirSync(join(root, ".acceptance"));

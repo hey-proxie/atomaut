@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -22,7 +22,7 @@ const HELD = { id: "A11-253", label: "A11-253 (queuing it), holding back A11-254
 
 /** A pool context whose state folder holds its tickets directory. */
 function pool(): TestPool {
-  const stateDirectory = tmpDir("span-note-");
+  const stateDirectory = temporaryDirectory("span-note-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   return { ctx: { settings: { stateDir: stateDirectory } } as PoolContext, stateDir: stateDirectory };
 }
@@ -99,7 +99,7 @@ test("HEY-48: a record that cannot be read is moved aside, said once, and a new 
 });
 
 test("HEY-48: a state folder that is not there is not made by a pass", async () => {
-  const stateDirectory = join(tmpDir("span-none-"), "state");
+  const stateDirectory = join(temporaryDirectory("span-none-"), "state");
   const context = { settings: { stateDir: stateDirectory } } as PoolContext;
   noteSpans(context, { queue: emptyQueue(1), at: AT }, [check("one.json", () => [HELD])]);
   await flushSpans(context);

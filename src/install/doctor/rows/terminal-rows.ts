@@ -3,7 +3,7 @@
  * CHECK THE WEB TERMINAL (A11-66).
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import type { TerminalAnsweringInput } from "./terminal-rows.types.ts";
 import { ok, withRepair, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";

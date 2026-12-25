@@ -20,10 +20,10 @@
  * A guard that catches two independent authors in an hour has earned the sentence, and the second case is
  * not the one it looks like.
  *
- * The FIRST is the case this test was written for: a new `gitCommonDir()` spawn (#201) that simply did not
+ * The FIRST is the case this test was written for: a new `gitCommonDirectory()` spawn (#201) that simply did not
  * route through the helper. Caught, fixed by routing it, done.
  *
- * The SECOND (#204) was not a careless author. `sandboxGitEnv` HAD been written on all three of that
+ * The SECOND (#204) was not a careless author. `sandboxGitEnvironment` HAD been written on all three of that
  * change's spawns and verified by a green full suite — **it never reached the commit.** `git add` had run
  * before those edits, and `git commit` with no path arguments commits the INDEX, so the older staged
  * version went in while the working tree's fixes stayed behind. **This test caught a commit that did not
@@ -185,7 +185,7 @@ test("MUTATION: an import with no actual call is NOT classified SAFE -- 'importe
 
 test("MUTATION: a call with no import of the helper is NOT classified SAFE -- a local `sandboxGitEnv` is not the canonical one", () => {
   const fixture = 'import { execFileSync } from "node:child_process";\n'
-    + 'const sandboxGitEnv = () => ({ ...process.env });\n'
+    + 'const sandboxGitEnvironment = () => ({ ...process.env });\n'
     + 'execFileSync("git", ["status"], { cwd: "/tmp", env: sandboxGitEnv() });\n';
   assert.ok(spawnsGit(stripComments(fixture)));
   assert.ok(!usesCanonicalHelper(stripComments(fixture)), "calling a function by the helper's name is not importing the helper");

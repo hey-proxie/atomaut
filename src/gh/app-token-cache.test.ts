@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { REFUSE_AUTHOR_FALLBACK_FLAG } from "./gh-author-fallback.ts";
 import { CANARY_STATE_NAME, GITHUB_ROLES } from "../host/host-config.ts";
 import { appJwt as signedByTheFeed } from "../event-tunnel.ts";
@@ -32,7 +32,7 @@ test("the cache's path, margin and file format are the minter's: a file it write
 });
 
 test("a token with no more than the margin left, a torn file and a missing one need a refresh; one with more does not, and a margin of the caller's is the caller's", () => {
-  const directory = tmpDir("app-token-cache-");
+  const directory = temporaryDirectory("app-token-cache-");
   mkdirSync(directory, { recursive: true });
   const ask = (marginSeconds?: number) => isTokenRefreshNeeded({ cacheDir: directory, role: "reviewer", now: NOW, ...(marginSeconds === undefined ? {} : { marginSeconds }) });
   assert.equal(ask(), true, "no file: a miss");

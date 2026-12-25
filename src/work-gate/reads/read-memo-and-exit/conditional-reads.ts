@@ -2,9 +2,9 @@
 import { parseReply, readValidators, saveValidators } from "../../../trace/publish.ts";
 import { conditionalGate, GATE_VALIDATORS_DIR, isRestConditionalOn } from "../../../gh/gh-conditional.ts";
 import { stateEntryPath } from "../../../host/host-config.ts";
-import { GH_READ_TIMEOUT_MS, ghWithin, repoNow as repositoryNow } from "./gh-spawn.ts";
+import { GH_READ_TIMEOUT_MS, ghWithin, repositoryNow } from "./gh-spawn.ts";
 import { OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT } from "./open-pr-listing.ts";
-import { conditionalGetArgs as conditionalGetArguments, conditionalGetArgs } from "../../../ticket-port/conditional-reads.ts";
+import { conditionalGetArguments } from "../../../ticket-port/conditional-reads.ts";
 import type { ConditionalReads, ConditionalSource, ConditionalSourceHolder, FailedCall, Listed, PagesReader } from "./conditional-reads.types.ts";
 import type { Ask } from "../../../trace/conditional-github-reads.types.ts";
 

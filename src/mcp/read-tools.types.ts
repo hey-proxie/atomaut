@@ -3,7 +3,7 @@ import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import type { QueueRead } from "./board-reads.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 
 /** What the read tools need: the board, and the clock their "ago" and "since" are read against. */
 export type ReadDependencies = Readonly<{ board: BoardClient; now: () => number }>;
@@ -12,7 +12,7 @@ export type ReadDependencies = Readonly<{ board: BoardClient; now: () => number 
 export type FinishedAsk = Readonly<{ finished: boolean; page: number }>;
 
 /** The read a `readTool` answers with: the dependencies, and the arguments of the call. */
-export type ReadRun = (dependencies: ReadDependencies, commandArguments: Args) => Promise<ToolAnswer>;
+export type ReadRun = (dependencies: ReadDependencies, commandArguments: Arguments) => Promise<ToolAnswer>;
 
 /** A read that may have failed: its value, or null with why it failed. */
 export type Settled<T> = Readonly<{ value: T | null; failure: string | null }>;

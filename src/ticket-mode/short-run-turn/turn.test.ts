@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import { startPlaces } from "../start-order/start-place.ts";
@@ -69,7 +69,7 @@ test("HEY-284: a worker's round of a stand-off is no short run", () => {
 const places = (ago: number) => {
   const entry = { ...deciding(ago), ticket: { key: "HEY-290", title: "t", url: "u", branch: "b", labels: [] } } as unknown as Entry;
   const queue = queueOf([writer("c1", MINUTE, { mode: "verify", checks: ["HEY-279#1"] })], { entries: [entry] });
-  const view = queueView({ store: { get: () => queue }, pool: {}, now: () => NOW, update: () => ({ version: null, note: null, next: null }), settings: { ciBudgetMinutes: 0, stateDir: tmpDir("short-run-view-") } } as unknown as Parameters<typeof queueView>[0]);
+  const view = queueView({ store: { get: () => queue }, pool: {}, now: () => NOW, update: () => ({ version: null, note: null, next: null }), settings: { ciBudgetMinutes: 0, stateDir: temporaryDirectory("short-run-view-") } } as unknown as Parameters<typeof queueView>[0]);
   return { writers: view.writers, served: view.shortRuns.map(({ id }) => id), place: view.entries[0].startPlace };
 };
 

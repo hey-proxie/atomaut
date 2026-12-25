@@ -1,6 +1,6 @@
 /** Types of messaging. */
 
-import type { PluginDeps as PluginDependencies } from "../manifest.types.ts";
+import type { PluginDependencies } from "../manifest.types.ts";
 
 /**
  * What the pairing command asks of the plugin: the files the project's `messaging` key resolves to, and where its words and the one-time code go. Resolves to the exit code: 0 paired, 1 not.

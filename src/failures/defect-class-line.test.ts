@@ -5,7 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { afterEach, test, beforeEach } from "node:test";
-import { CI_BODY_REPORTS, rowLabelsFromEnv, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { CI_BODY_REPORTS, rowLabelsFromEnvironment, runCiBodyReports } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { DEFECT_LABEL, classLinesIn, defectClassReport } from "./defect-class-line.ts";
 import type { OpenPrReaders, Restore } from "./defect-class-line.types.ts";
 import { main as prOpen, EXIT_NOTHING_SENT } from "../pulls/pr-open.ts";
@@ -152,8 +152,8 @@ test("no reader at all is printed as NOT CHECKED, and a well-formed line passes 
 });
 
 test("CI's acceptance step is GIVEN the labels (it is tracker-less on purpose): a named map is the reader, an unset one is none, a missing key throws", () => {
-  assert.equal(rowLabelsFromEnv({}), undefined, "the step has no token and no map: NOT CHECKED, not a pass");
-  const reader = rowLabelsFromEnv({ ACCEPTANCE_ROW_LABELS: JSON.stringify({ "a11ign/a11ign#4107": ["defect"] }), GITHUB_REPOSITORY: "a11ign/a11ign" });
+  assert.equal(rowLabelsFromEnvironment({}), undefined, "the step has no token and no map: NOT CHECKED, not a pass");
+  const reader = rowLabelsFromEnvironment({ ACCEPTANCE_ROW_LABELS: JSON.stringify({ "a11ign/a11ign#4107": ["defect"] }), GITHUB_REPOSITORY: "a11ign/a11ign" });
   assert.deepEqual(reader?.({ repo: null, number: 4107 }), ["defect"], "a bare #N is the running repository's");
   assert.throws(() => reader?.({ repo: "a11ign/other", number: 1 }), /names no labels for a11ign\/other#1/);
   assert.equal(ciParse(bodyWith(), reader).ok, false, "and the map reaches the same refusal");

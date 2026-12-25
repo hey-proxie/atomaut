@@ -1,5 +1,5 @@
 import type { ServedPorts } from "../../src/plugins/contracts/exposure.types.ts";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { ProbeRequest } from "../../src/plugins/manifest.types.ts";
 import type { PortState, ServeStatus } from "./tailnet.types.ts";
 

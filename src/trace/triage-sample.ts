@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { defaultStore } from "./otel-receiver.ts";
 import { readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-import type { Args, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
+import type { Arguments, Bar, BarVerdict, ClassCounts, CostText, FlagsAndCauses, Figures, KeyOf, LabelRow, LabelSheet, ProvenanceOptions, RandomStep, SampleInput, ScoredInput, TriageSample, WakeCost, WakeWindow, WindowTimes } from "./triage-sample.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { allocate } from "./triage-allocation.ts";
 export { allocate } from "./triage-allocation.ts";
@@ -202,7 +202,7 @@ function describeBar(bar: Bar): string {
  * @param commandArguments the parsed command line
  * @returns the sampler's output: it is the only mode that reads the store
  */
-function sampled(commandArguments: Args): string {
+function sampled(commandArguments: Arguments): string {
   const sample = drawTriageSample({ events: readStore(commandArguments.store), seed: commandArguments.seed, size: commandArguments.size, from: commandArguments.from, to: commandArguments.to, causes: commandArguments.causes });
   return commandArguments.json ? `${JSON.stringify(sample, null, 2)}\n` : `${renderProvenance(sample, commandArguments)}\n\n${renderSheet(sample)}`;
 }
@@ -366,7 +366,7 @@ export function renderProvenance(sample: ReturnType<typeof drawTriageSample>, { 
   ].join("\n");
 }
 
-export function parseArguments(argv: string[]): Args {
+export function parseArguments(argv: string[]): Arguments {
   const { flags, causes } = flagsAndCausesOf(argv);
   const { from, to } = timesOf(flags);
   validFlags(flags, causes);

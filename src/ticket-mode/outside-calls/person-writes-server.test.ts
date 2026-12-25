@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardWrites } from "./person-writes.ts";
@@ -24,7 +24,7 @@ const failureOf = async (call: Promise<unknown> | undefined): Promise<unknown> =
 };
 
 test("HEY-272: the board's own queue route runs as a person's write, so the tracker calls it makes go ahead", async () => {
-  const directory = tmpDir("person-writes-server-");
+  const directory = temporaryDirectory("person-writes-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747 } });
   const seen: boolean[] = [];
   const source = { ...createFakeTracker(), read: async () => { seen.push(boardWrites.ahead()); return null; } };

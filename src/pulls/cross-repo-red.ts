@@ -47,7 +47,7 @@ const firstLine = (cause: unknown) => String((cause as Error)?.message ?? cause)
  * @param pr.run the Run
  * @param pr.codeRepositories `codeRepositories` is the project's declared set, read from its declaration when omitted
  */
-export function crossRepoRedVerdict({ number, repo, prBody, run, codeRepositories }: CrossRepositoryRedInput): CrossRepositoryRedVerdict {
+export function crossRepositoryRedVerdict({ number, repo, prBody, run, codeRepositories }: CrossRepositoryRedInput): CrossRepositoryRedVerdict {
   const failed = failedLegAtHead({ repo, number, run, codeRepositories });
   if ("verdict" in failed) return failed.verdict;
   const ownRead = legOwnFiles({ repo, number, leg: failed.leg, run });
@@ -236,4 +236,4 @@ export function declaredTickets(body: string): DeclaredTickets {
  * The line that makes a once-only comment findable again; the files are in it, so a CHANGED set is said afresh.
  * @param files the test files the refusal names
  */
-export const crossRepoRedMarker = (files: readonly string[]) => `<!-- arm-refused: cross-repo-red ${[...files].toSorted(byText).join(",")} -->`;
+export const crossRepositoryRedMarker = (files: readonly string[]) => `<!-- arm-refused: cross-repo-red ${[...files].toSorted(byText).join(",")} -->`;

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  agentArgs, AUTOCOMPACT_WINDOW_TOKENS, clampWindow, EFFORTS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS,
+  agentArguments, AUTOCOMPACT_WINDOW_TOKENS, clampWindow, EFFORTS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID, LARGE_WINDOW_TOKENS, LARGEST_WINDOW_TOKENS,
   ordinaryTierProfile, profileFor, SONNET_WINDOW_RUNGS, windowCeiling,
 } from "./worker-profile.ts";
 import { agentTierProfile } from "./agents/agent-label.ts";
@@ -34,8 +34,8 @@ test("ordinaryTierProfile is the ordinary worker's model and effort at the windo
   assert.ok(!("refusal" in ordinary));
   const profile = ordinaryTierProfile({ autocompactWindow: LARGE_WINDOW_TOKENS, why: "x" });
   assert.deepEqual([profile.kind, profile.model, profile.effort, profile.autocompactWindow], ["claude", ordinary.model, ordinary.effort, LARGE_WINDOW_TOKENS]);
-  assert.equal(AT(agentArgs(profile)), LARGE_WINDOW_TOKENS);
-  assert.equal(AT(agentArgs(ordinary)), AUTOCOMPACT_WINDOW_TOKENS, "the control: a profile with no window still starts at the ordinary one");
+  assert.equal(AT(agentArguments(profile)), LARGE_WINDOW_TOKENS);
+  assert.equal(AT(agentArguments(ordinary)), AUTOCOMPACT_WINDOW_TOKENS, "the control: a profile with no window still starts at the ordinary one");
 });
 
 test("the effort vocabularies are per product, and opencode's is the one entry 'none': thinking is the model's, in its #variant", () => {
@@ -44,8 +44,8 @@ test("the effort vocabularies are per product, and opencode's is the one entry '
 });
 
 test("an opencode worker is started with --auto and nothing else -- the one documented, measured never-stop-to-ask flag", () => {
-  assert.deepEqual(agentArgs({ kind: "opencode", model: "local/qwen3-coder-30b", effort: "none" }), ["--auto"]);
-  assert.notDeepEqual(agentArgs({ kind: "codex", model: "gpt-5.6-luna", effort: "high" }), ["--auto"], "the control: codex keeps its own spelling");
+  assert.deepEqual(agentArguments({ kind: "opencode", model: "local/qwen3-coder-30b", effort: "none" }), ["--auto"]);
+  assert.notDeepEqual(agentArguments({ kind: "codex", model: "gpt-5.6-luna", effort: "high" }), ["--auto"], "the control: codex keeps its own spelling");
 });
 
 test("modelRefusal: an opencode model is provider/model[#variant] as `opencode models` prints them, and a claude alias is refused for it", () => {
@@ -123,12 +123,12 @@ test("an agent: label carries the model ids `opencode models` really prints -- f
 test("a codex reviewer keeps its workspace-write bytes byte for byte; a codex ENGINEER -- a spawn with a claimed tree -- gets danger-full-access, the measured posture that commits and reaches the network", () => {
   const codex = { kind: "codex", model: "gpt-5.6-luna", effort: "high" };
   const reviewer = ["-m", "gpt-5.6-luna", "-c", 'model_reasoning_effort="high"', "-c", 'approval_policy="never"', "-c", 'sandbox_mode="workspace-write"'];
-  assert.deepEqual(agentArgs(codex), reviewer, "no launch: today's bytes");
-  assert.deepEqual(agentArgs(codex, {}), reviewer, "an empty launch: the same bytes");
-  assert.deepEqual(agentArgs(codex, { claimedWorktree: "/clone/wt" }),
+  assert.deepEqual(agentArguments(codex), reviewer, "no launch: today's bytes");
+  assert.deepEqual(agentArguments(codex, {}), reviewer, "an empty launch: the same bytes");
+  assert.deepEqual(agentArguments(codex, { claimedWorktree: "/clone/wt" }),
     ["-m", "gpt-5.6-luna", "-c", 'model_reasoning_effort="high"', "-c", 'approval_policy="never"', "-c", 'sandbox_mode="danger-full-access"'],
     "a claimed tree is what marks the engineer: workspace-write cannot git add ANYWHERE on codex-cli 0.163.0 (measured 2026-12-06, see the branch's comment)");
   const claude = { kind: "claude", model: "sonnet", effort: "high" };
-  assert.deepEqual(agentArgs(claude, { claimedWorktree: "/clone/wt" }), agentArgs(claude), "claude ignores it");
-  assert.deepEqual(agentArgs({ kind: "opencode", model: "local/x", effort: "none" }, { claimedWorktree: "/clone/wt" }), ["--auto"], "opencode ignores it");
+  assert.deepEqual(agentArguments(claude, { claimedWorktree: "/clone/wt" }), agentArguments(claude), "claude ignores it");
+  assert.deepEqual(agentArguments({ kind: "opencode", model: "local/x", effort: "none" }, { claimedWorktree: "/clone/wt" }), ["--auto"], "opencode ignores it");
 });

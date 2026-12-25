@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { baseOf } from "../ticket-mode/settings-view/settings-edit.ts";
 import type { PluginCliDependencies } from "./cli.types.ts";
 import { actionRequestOf, runAction } from "./page-actions.ts";
@@ -19,7 +19,7 @@ const STALE = "the file changed since you looked: read it again";
  * @param providers the providers the host file's tickets hold
  */
 async function opened(providers: Record<string, unknown> = BLOCKS) {
-  const directory = tmpDir("page-actions-");
+  const directory = temporaryDirectory("page-actions-");
   const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers } }, null, 2)}\n`);
   const released: string[] = [];
@@ -171,7 +171,7 @@ test("HEY-239: settings sent to a plugin that asks for none are refused", async 
 
 /** A host with a project that holds `messaging` (or, with `ticketOnly`, a host file whose `tickets.messaging` holds it), and the deps and the `base` of the file a messaging change is checked against. */
 async function openedMessaging(messaging: Record<string, unknown> | undefined, { ticketOnly = false }: OpenedMessagingOptions = {}) {
-  const directory = tmpDir("page-actions-messaging-");
+  const directory = temporaryDirectory("page-actions-messaging-");
   const hostPath = join(directory, "host.json");
   const projectPath = join(directory, "project.json");
   const host = { clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...(ticketOnly && messaging !== undefined ? { messaging } : {}) } };

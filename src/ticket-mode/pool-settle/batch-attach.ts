@@ -26,7 +26,7 @@ import type { Order } from "../plan-claims/batch-order.types.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
-import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { GivenUp, HandBack, HandedBackOutcome } from "./plan-attach.types.ts";
 import type { Settling, BatchFailure, FreshChoice, MemberHandBack, BatchGivenUp, GivenUpSettling, GivenUpMember, Placing, AttachMembersRequest, MemberEndedRequest, SendBackIfAskedRequest, PlanOneRequest, PlaceNamedRequest, BlockingAdder } from "./batch-attach.types.ts";
 

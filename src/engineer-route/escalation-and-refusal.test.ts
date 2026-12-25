@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { escalationsNow, isInstanceRefused } from "../wake.ts";
 import { isInstanceRefused as instanceRefused } from "../wake/haiku-escalation.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
@@ -35,7 +35,7 @@ test("#5110 DONE-WHEN 1: with the flag, a refusal moves a Haiku start at once, o
 const turn = (stop: string) => JSON.stringify({ type: "assistant", message: { id: "m1", role: "assistant", stop_reason: stop, usage: { input_tokens: 1, output_tokens: 1 } } });
 
 test("#5110 instanceRefused reads the named session's stop_reason: a refusal is true, an ordinary end is false, and another session's refusal is not this one's", () => {
-  const directory = tmpDir("refused-");
+  const directory = temporaryDirectory("refused-");
   const project = join(directory, "p");
   mkdirSync(project);
   const transcript = (who: string, stop: string) => `${JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${who}\`` } })}\n${turn(stop)}\n`;

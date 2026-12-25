@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./opened-record.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 
@@ -14,20 +14,20 @@ const TOOLCHAIN = { repo: "a11ign/toolchain", url: "https://github.com/a11ign/to
 const line = (pull: object) => `${JSON.stringify(pull)}\n`;
 
 test("A11-358: no record yet is no problem, and a whole one reads whole", () => {
-  const directory = tmpDir("ticket-record-");
+  const directory = temporaryDirectory("ticket-record-");
   assert.deepEqual(readOpenedRecord(directory), { pulls: [], problem: null });
   writeFileSync(join(directory, OPENED_FILE), line(LAB) + line(TOOLCHAIN));
   assert.deepEqual(readOpenedRecord(directory), { pulls: [LAB, TOOLCHAIN], problem: null });
 });
 
 test("A11-358: a line that is not a pull request is reported and the others are kept", () => {
-  const directory = tmpDir("ticket-record-");
+  const directory = temporaryDirectory("ticket-record-");
   writeFileSync(join(directory, OPENED_FILE), `${line(LAB)}{not json\n${line({ repo: 1 })}${line(TOOLCHAIN)}`);
   assert.deepEqual(readOpenedRecord(directory), { pulls: [LAB, TOOLCHAIN], problem: "2 of 4 lines of opened-pulls.jsonl are not a pull request" });
 });
 
 test("A11-358: a record that cannot be read at all is reported with the reason, not read as empty", () => {
-  const directory = tmpDir("ticket-record-");
+  const directory = temporaryDirectory("ticket-record-");
   mkdirSync(join(directory, OPENED_FILE));
   const record = readOpenedRecord(directory);
   assert.deepEqual(record.pulls, []);
@@ -67,7 +67,7 @@ test("A11-550: while a test runs, the record in the board's live state directory
   assert.throws(() => recordOpenedPull(live, { repo: "x/nbl-ui-netbox", url: FIXTURE }), /live state directory/);
   assert.equal(existsSync(live), false, "nothing is created");
   assert.throws(() => recordOpenedPull(join(userInfo().homedir, ".local", "state", "atomaut", "tickets", "..", "tickets", "A11-550-never-exists"), { repo: "x/nbl-ui-netbox", url: FIXTURE }), /live state directory/, "a path that climbs back in is the same place");
-  const directory = tmpDir("ticket-record-");
+  const directory = temporaryDirectory("ticket-record-");
   recordOpenedPull(directory, { repo: "x/nbl-ui-netbox", url: FIXTURE });
   assert.deepEqual(readOpenedRecord(directory).pulls, [{ repo: "x/nbl-ui-netbox", url: FIXTURE }], "the tripwire holds the live directory alone");
 });

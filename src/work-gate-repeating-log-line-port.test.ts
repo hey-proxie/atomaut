@@ -14,7 +14,7 @@
 import { test } from "node:test";
 import { repeatingLinesTick } from "./ticks/repeating-lines.ts";
 import { CITE_MIN_CHARS, REPEATING_LINE_SWITCH_ENV, isCountMilestone, settleCitedRepeatingLines } from "./work-gate/tick.ts";
-import { repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
+import { repositoryNow } from "./work-gate/reads/read-memo-and-exit.ts";
 import type { Held, HeldItem, ItemOptions, LinesOfJournal, Row, TickOptions, WrittenDecision } from "./work-gate-repeating-log-line-port.types.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import type { ItemRef, TicketItem, TicketPort } from "./ticket-port/port.types.ts";
@@ -144,10 +144,10 @@ test("the lookup goes through a fake port, not a direct gh spawn", () => {
   const keyed = tick({ count: 30, rows: [{ ...CITING[0], number: 4003, repo: KEYED }], held: new Map([heldRow(4003, {}, KEYED)]) });
   assert.deepEqual(keyed.orders, []);
   assert.deepEqual(keyed.reads, [{ tracker: "github", scope: KEYED, id: 4003 }]);
-  const bareHeld = new Map([heldRow(4004, {}, repoNow())]);
+  const bareHeld = new Map([heldRow(4004, {}, repositoryNow())]);
   const bare = tick({ count: 30, rows: [{ number: 4004, title: "t", body: CITING_BODY }], held: bareHeld });
   assert.deepEqual(bare.orders, []);
-  assert.equal(bare.reads[0].scope, repoNow());
+  assert.equal(bare.reads[0].scope, repositoryNow());
 });
 
 test("the function that looks up a cite spawns nothing, and the scan that says so sees a spawn when there is one (its positive control)", () => {

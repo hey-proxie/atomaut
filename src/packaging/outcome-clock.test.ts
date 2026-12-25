@@ -11,7 +11,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));
@@ -22,7 +22,7 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: PROJECT_SCRATCH, binD
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(PROJECT_SCRATCH, "workers"), leads: join(PROJECT_SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
+execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
 process.chdir(PROJECT);
 
 const orgHealth = await import("../org-health.ts");

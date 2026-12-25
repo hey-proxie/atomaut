@@ -6,14 +6,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { editRowLabels, ensureLabelArgs, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
+import { editRowLabels, ensureLabelArguments, readRestComments, readRestRow, setRowLabels } from "./claim-ops.ts";
 import { recording } from "../recording-run.test.support.ts";
 import type { CommentsReading, RowOptionalStateRead, RowStateRead, Unreadable } from "./claim-ops.types.ts";
 
 const REPO = "a11ign/agent-org";
 
 test("a label is created in the tracker's repository with --force, so a second claim's create is harmless", () => {
-  assert.deepEqual(ensureLabelArgs("session:worker-1", REPO), ["label", "create", "session:worker-1", "--repo", REPO, "--force"]);
+  assert.deepEqual(ensureLabelArguments("session:worker-1", REPO), ["label", "create", "session:worker-1", "--repo", REPO, "--force"]);
 });
 
 test("(agent-org#1302) a row is read over REST, its labels by name and its state upper-cased; a state REST does not state is absent", () => {

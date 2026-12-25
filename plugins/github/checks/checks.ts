@@ -4,7 +4,7 @@ import { asyncAccountRunner } from "../gh.ts";
 import { ensured } from "../onboard.ts";
 import { githubRepositoryOf, installCommand, STACK_EXTENSION, stackExtensionIn, isStackRequired, stacksOf, workerAccount } from "../stack/stack-extension.ts";
 import type { Account } from "../stack/stack-extension.types.ts";
-import type { Repair, PluginSettings, PluginRepairs, PluginDeps, PluginCheck } from "../../../src/plugins/manifest.types.ts";
+import type { Repair, PluginSettings, PluginRepairs, PluginDependencies, PluginCheck } from "../../../src/plugins/manifest.types.ts";
 
 const STACK_DOCS = "https://github.github.com/gh-stack/";
 const STACK_CHECK = "gh stack";
@@ -17,7 +17,7 @@ const failed = (name: string, detail: string, fix: string): PluginCheck => ({ na
  * Each GitHub repository a clone of this host names, once, as `owner/name`: the repositories the board opens pull requests in. A host with no GitHub clone names none.
  * @param dependencies the host's clones, and the `exec` that asks git for each one's origin
  */
-export function githubRepositoriesOf(dependencies: Pick<PluginDeps, "clones" | "exec">): string[] {
+export function githubRepositoriesOf(dependencies: Pick<PluginDependencies, "clones" | "exec">): string[] {
   return [...new Set(Object.values(dependencies.clones).flatMap((path) => {
     const remote = originOf(path, dependencies);
     const repository = remote === null ? null : githubRepositoryOf(remote);
@@ -30,7 +30,7 @@ export function githubRepositoriesOf(dependencies: Pick<PluginDeps, "clones" | "
  * @param path the clone's folder
  * @param dependencies the `exec` that asks git
  */
-function originOf(path: string, dependencies: Pick<PluginDeps, "exec">): string | null {
+function originOf(path: string, dependencies: Pick<PluginDependencies, "exec">): string | null {
   const result = dependencies.exec("git", ["-C", path, "remote", "get-url", "origin"]);
   return result.status === 0 ? result.stdout.trim() : null;
 }
@@ -41,7 +41,7 @@ function originOf(path: string, dependencies: Pick<PluginDeps, "exec">): string 
  * @param settings the plugin's settings: the code host's `gh` block and its `stack` flag
  * @param dependencies the host's dependencies, for the environment, the clones and `exec`
  */
-export async function stackChecks(settings: PluginSettings, dependencies: PluginDeps): Promise<PluginCheck[]> {
+export async function stackChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck[]> {
   if (!isStackRequired(settings)) return [];
   const account = workerAccount(settings.gh, dependencies.env);
   const listing = await asyncAccountRunner(dependencies, account)(["extension", "list"]);
@@ -57,7 +57,7 @@ function unlistedExtensions(listing: ExtensionListing): PluginCheck {
     "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`");
 }
 
-function missingExtension(settings: PluginSettings, dependencies: PluginDeps, account: Account): PluginCheck {
+function missingExtension(settings: PluginSettings, dependencies: PluginDependencies, account: Account): PluginCheck {
   const missing = failed(STACK_CHECK, "`gh stack` is not installed, so a worker cannot link a stacked pull request", `${installCommand(account)}, or run \`atomaut onboard\``);
   return dependencies.repairs === undefined ? missing : { ...missing, repair: stackRepair(settings, dependencies, dependencies.repairs) };
 }
@@ -73,7 +73,7 @@ function installedExtension(account: Account, version: string): PluginCheck {
  * @param dependencies the host's dependencies, for the environment and `ensured`
  * @param repairs the repair helpers that guard the install
  */
-function stackRepair(settings: PluginSettings, dependencies: PluginDeps, repairs: PluginRepairs): Repair {
+function stackRepair(settings: PluginSettings, dependencies: PluginDependencies, repairs: PluginRepairs): Repair {
   return repairs.guarded(`run \`${installCommand(workerAccount(settings.gh, dependencies.env))}\``, () => {
     const { stack } = ensured(settings, dependencies);
     if (stack.state === "failed") throw new Error(`could not install the ${STACK_EXTENSION} extension: ${stack.reason}`);
@@ -86,7 +86,7 @@ function stackRepair(settings: PluginSettings, dependencies: PluginDeps, repairs
  * @param account the workers' account that the `gh` calls run as
  * @param dependencies the host's dependencies, for the clones and `execAsync`
  */
-async function stacksChecks(account: Account, dependencies: PluginDeps): Promise<PluginCheck[]> {
+async function stacksChecks(account: Account, dependencies: PluginDependencies): Promise<PluginCheck[]> {
   const repos = await githubRepositoriesOfAsync(dependencies);
   if (repos.length === 0) return [];
   const run = asyncAccountRunner(dependencies, account);
@@ -118,7 +118,7 @@ function unreadOf(readings: Parameters<typeof availabilityOf>[1]): string[] {
  * {@link githubRepositoriesOf} without holding the process still.
  * @param dependencies the host's clones, and the `execAsync` that asks git for each one's origin
  */
-export async function githubRepositoriesOfAsync(dependencies: Pick<PluginDeps, "clones" | "execAsync">): Promise<string[]> {
+export async function githubRepositoriesOfAsync(dependencies: Pick<PluginDependencies, "clones" | "execAsync">): Promise<string[]> {
   const remotes = await Promise.all(Object.values(dependencies.clones).map((path) => originOfAsync(path, dependencies)));
   return [...new Set(remotes.flatMap((remote) => {
     const repository = remote === null ? null : githubRepositoryOf(remote);
@@ -131,7 +131,7 @@ export async function githubRepositoriesOfAsync(dependencies: Pick<PluginDeps, "
  * @param path the clone's folder
  * @param dependencies the `execAsync` that asks git
  */
-async function originOfAsync(path: string, dependencies: Pick<PluginDeps, "execAsync">): Promise<string | null> {
+async function originOfAsync(path: string, dependencies: Pick<PluginDependencies, "execAsync">): Promise<string | null> {
   const result = await dependencies.execAsync("git", ["-C", path, "remote", "get-url", "origin"]);
   return result.status === 0 ? result.stdout.trim() : null;
 }

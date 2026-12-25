@@ -6,7 +6,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { queueEjectionOf, ejectionQueryArgs, armedFromApi } from "../pulls/pr-armed-state.ts";
+import { queueEjectionOf, ejectionQueryArguments, armedFromApi } from "../pulls/pr-armed-state.ts";
 import { readEjections } from "../work-gate/causes/pr-ejected.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { stallReasonOf, greenUnarmedOrders, STALL_REASON } from "../work-gate/pr-orders/pr-gate-readings.ts";
@@ -102,7 +102,7 @@ test("#3019 the order says so when the run or the subtests could not be read, an
 });
 
 test("#3019 the query names the three things the reading depends on", () => {
-  const query = ejectionQueryArgs({ number: 16, repo: "a11ign/agent-org" }).join(" ");
+  const query = ejectionQueryArguments({ number: 16, repo: "a11ign/agent-org" }).join(" ");
   for (const needle of ["REMOVED_FROM_MERGE_QUEUE_EVENT", "PULL_REQUEST_COMMIT", "HEAD_REF_FORCE_PUSHED_EVENT", "reason"]) {
     assert.ok(query.includes(needle), `without ${needle} the reading cannot tell an ejection from a push or a manual dequeue`);
   }

@@ -9,7 +9,7 @@ import { createCodeHost } from "../code-host/code-host.ts";
 import { artifactDownloadArguments, artifactListArguments, ARTIFACTS_READ, createArtifactFilesReader, defaultBranchArguments, MAX_FILE_BYTES, readArtifactFile, realArtifactFiles } from "./artifacts.ts";
 import type { ArtifactAsk, ArtifactFiles, MemoryArtifactFiles, RecordedGh } from "./artifacts.types.ts";
 import type { AsyncGh } from "../index.types.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/a11ign";
 const ASK: ArtifactAsk = { repository: REPOSITORY, artifactName: "board-reading", fileName: "reading.json" };
@@ -158,7 +158,7 @@ test("A11-548: the real files read a small plain file, and nothing else, and rem
 
 test("A11-548: the GitHub code host answers readArtifactFile through its gh, and a failing gh is null", async () => {
   const calls: string[][] = [];
-  const host = createCodeHost(fakePluginDeps({
+  const host = createCodeHost(fakePluginDependencies({
     execAsync: async (_program, arguments_) => {
       calls.push([...arguments_]);
       if (arguments_.includes("--jq")) return { status: 0, stdout: "main\n", stderr: "" };
@@ -169,7 +169,7 @@ test("A11-548: the GitHub code host answers readArtifactFile through its gh, and
   }));
   assert.deepEqual(await host.readArtifactFile?.(REPOSITORY, "board-reading", "reading.json"), { text: "{\"schema\":1}", createdAt: "2026-12-07T08:00:00Z" });
   assert.equal(calls.length, 3);
-  const failing = createCodeHost(fakePluginDeps({ execAsync: async () => ({ status: 1, stdout: "", stderr: "HTTP 404" }) }));
+  const failing = createCodeHost(fakePluginDependencies({ execAsync: async () => ({ status: 1, stdout: "", stderr: "HTTP 404" }) }));
   assert.equal(await failing.readArtifactFile?.(REPOSITORY, "board-reading", "reading.json"), null);
 });
 
@@ -244,7 +244,7 @@ test("HEY-388: a refused or unreadable listing and a default branch that cannot 
 
 test("HEY-388: the GitHub code host answers readArtifactFiles through its gh, and downloads each artifact once", async () => {
   let downloads = 0;
-  const host = createCodeHost(fakePluginDeps({
+  const host = createCodeHost(fakePluginDependencies({
     execAsync: async (_program, arguments_) => {
       if (arguments_.includes("--jq")) return { status: 0, stdout: "main\n", stderr: "" };
       if (arguments_[0] === "api") return { status: 0, stdout: listing(artifact(7, "2026-12-07T08:00:00Z")), stderr: "" };

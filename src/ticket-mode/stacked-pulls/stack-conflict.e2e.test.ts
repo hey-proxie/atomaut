@@ -9,11 +9,11 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { mergeBaseIn } from "./stack-rebase.ts";
 
-const root = tmpDirForFile("stack-conflict-e2e-");
+const root = temporaryDirectoryForFile("stack-conflict-e2e-");
 after(() => rmSync(root, { recursive: true, force: true }));
 const clone = join(root, "clone");
 const run = (cwd: string, ...commandArguments: string[]) => fixtureGit(cwd, ...commandArguments).trim();

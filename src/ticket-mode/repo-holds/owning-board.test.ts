@@ -5,12 +5,12 @@
  */
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { Unreachable } from "../remote-access/remote.ts";
 import { fileOnOwningBoard, movedRunOf, owningConnection, movedRepositoryNamed, movedRepositoryOfRepository } from "./owning-board.ts";
 import type { Connection, ConnectionsRead } from "../remote-access/connections.types.ts";
 import type { Forward } from "../remote-access/remote-proxy.types.ts";
-import type { OwningBoardBehaviour, OwningBoardDeps } from "./owning-board.types.ts";
+import type { OwningBoardBehaviour, OwningBoardDependencies } from "./owning-board.types.ts";
 import assert from "node:assert/strict";
 
 const MOVED_TO = "hey-proxie/atomaut";
@@ -28,7 +28,7 @@ const readOf = (connections: readonly Connection[], refusal: string | null = nul
  */
 function dependenciesOf({ reach = async () => {}, forward }: OwningBoardBehaviour) {
   const closed: boolean[] = [];
-  const dependencies: OwningBoardDeps = {
+  const dependencies: OwningBoardDependencies = {
     read: () => readOf([OWNER]),
     connect: () => ({ reach: async () => { await reach(); return { key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }; }, close: () => { closed.push(true); } }),
     forward,
@@ -43,7 +43,7 @@ test("HEY-138: a repository is owned by the connection whose repos lists it, wha
 });
 
 test("HEY-138: with no connection that owns it nothing is sent, and the refusal says what to add, and why a refused file may be the reason", async () => {
-  const dependencies: OwningBoardDeps = { read: () => readOf([{ name: "local", kind: "local" }], "connections.json is refused: it is not valid JSON"), connect: () => assert.fail("nothing is reached"), forward: () => assert.fail("nothing is sent") };
+  const dependencies: OwningBoardDependencies = { read: () => readOf([{ name: "local", kind: "local" }], "connections.json is refused: it is not valid JSON"), connect: () => assert.fail("nothing is reached"), forward: () => assert.fail("nothing is sent") };
   assert.deepEqual(await fileOnOwningBoard(dependencies, MOVED_TO, FILING), { unowned: true, refused: `no connection owns ${MOVED_TO}: file it on the board that owns ${MOVED_TO}, or add "${MOVED_TO}" to the repos of that board's connection in connections.json (connections.json is refused: it is not valid JSON)` });
 });
 

@@ -6,7 +6,7 @@ import type { RepeatingGroup } from "../ticks/repeating-lines.types.ts";
 import type { CitedItem, CitedLineCheck, CitedRowSearch, CountWrite, OpenRowForCitation } from "./repeating-line-citations.types.ts";
 import type { TicketPort } from "../ticket-port/port.types.ts";
 import { TRACKER } from "../ticket-port/github-adapter.ts";
-import { repoNow } from "./reads/read-memo-and-exit.ts";
+import { repositoryNow } from "./reads/read-memo-and-exit.ts";
 
 /**
  * agent-org#492 (Phase 1 of a11ign/a11ign#4505): A REPEATING LOG LINE THAT AN OPEN ROW ALREADY CITES DOES NOT WAKE `orchestrator` AGAIN.
@@ -95,7 +95,7 @@ function isCitedByAnOpenRow({ group, searchable, portFor, log, now }: CitedRowSe
 }
 
 function isCitingThisLine({ row, needle, group, portFor, log, now }: CitedLineCheck): boolean {
-  const ref = { tracker: TRACKER, scope: row.repo ?? repoNow(), id: row.number };
+  const ref = { tracker: TRACKER, scope: row.repo ?? repositoryNow(), id: row.number };
   const port = portFor(ref.scope);
   const item = port.readItem(ref);
   if (item === null || item.state === "done" || !citeText(item).includes(needle)) return false;

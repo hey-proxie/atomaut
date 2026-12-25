@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { moveBlockerOn, stackedRepository } from "./pull-and-reviewer-fixture.test.support.ts";
-import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import type { StackSide, Step } from "./stacked-repo-stand-in.e2e.types.ts";
 
 
@@ -57,7 +57,7 @@ async function said(running: ReturnType<Git>, kind: "read" | "run"): Promise<str
 
 test("the stacked repository stand-in answers a stack's commands as real git does", async () => {
   const { clone, worktree } = stackedRepository("stack-contract-");
-  const repository = stackedRepoStandIn();
+  const repository = stackedRepositoryStandIn();
   const real = await answers({ git: defaultGit, cwd: worktree, moveBlocker: moveBlockerOn(clone) });
   assert.deepEqual(await answers({ git: repository.git, cwd: worktree, moveBlocker: repository.moveBlocker }), real);
 });

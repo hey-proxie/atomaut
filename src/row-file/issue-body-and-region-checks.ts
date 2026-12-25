@@ -14,7 +14,7 @@ import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
 import { specBlockRefusal, isSpecBlockFlagSet } from "./issue-body-and-region-checks/spec-block-reading.ts";
 import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
 import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
 export { SpecUnreadable } from "./issue-body-and-region-checks/spec-unreadable.ts";
 export { parseSpecYaml } from "./issue-body-and-region-checks/spec-yaml-reading.ts";

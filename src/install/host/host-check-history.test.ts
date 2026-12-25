@@ -5,14 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { appendHistory, hostCheckHistoryPath, parseHistory, readingOf, recordHostCheck, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./host-check-history.ts";
 import type { HistoryEntry } from "./host-check-history.types.ts";
 
 const report = (value: unknown, status: number | null = 0) => ({ status, stdout: `${JSON.stringify(value)}\n`, stderr: "" });
 const NOT_ENABLED = { unit: "a11ign-work-tick.timer", problem: "NOT ENABLED", detail: "long prose", manualFix: true };
 const entry = (at: number, over: Partial<HistoryEntry> = {}): HistoryEntry => ({ at, from: "v0.1.0", to: "v0.2.0", reading: { ok: true, findings: [] }, ...over });
-const historyIn = (prefix: string) => join(tmpDir(prefix), "home", "host-check-history.jsonl");
+const historyIn = (prefix: string) => join(temporaryDirectory(prefix), "home", "host-check-history.jsonl");
 const kept = (path: string) => parseHistory(readFileSync(path, "utf8"));
 
 test("a reading keeps every finding's unit and problem, and nothing else of it, whatever the exit status", () => {
@@ -70,7 +70,7 @@ test("a file past the limit is cut to its newest lines, and one at the limit is 
 
 test("a release with no host:check to run is kept as a failed reading", () => {
   const path = historyIn("history-nothing-");
-  const tool = join(tmpDir("history-no-tool-"), "tool");
+  const tool = join(temporaryDirectory("history-no-tool-"), "tool");
   const ran: unknown[] = [];
   const said = recordHostCheck({ tool, path, move: { from: null, to: "v0.2.0" } }, { run: (_node, args) => {
     ran.push(args);
@@ -82,7 +82,7 @@ test("a release with no host:check to run is kept as a failed reading", () => {
 });
 
 test("a history that cannot be written is one failed line, and nothing is thrown", () => {
-  const path = tmpDir("history-unwritable-");
+  const path = temporaryDirectory("history-unwritable-");
   const said = recordHostCheck({ tool: "/nowhere", path, move: { from: "v0.1.0", to: "v0.2.0" } }, { run: () => ({ status: 0, stdout: "", stderr: "" }) });
   assert.deepEqual(said.said, []);
   assert.equal(said.failed.length, 1);

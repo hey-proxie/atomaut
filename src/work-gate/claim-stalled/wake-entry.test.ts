@@ -62,7 +62,7 @@ import { unknownFlags } from "../../lib/cli-flags.ts";
 
 
 
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 
 
@@ -92,7 +92,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 
 
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import type { ArgvRecord, ReleaseOptions, StallRecord } from "./wake-entry.test.types.ts";
 
 const recordOf = (branch: string, worktree: string): StallRecord => ({ worktree, branch, from: "worker-1", at: NOW, why: "merged", dirty: 0, unpushed: 0 });
@@ -135,7 +135,7 @@ echo '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}'
     causeKey: "worker-7/claim-stalled/row-2407/release-stalled",
     release: { row: 2407, session: "worker-7", why: "stalled", branch: null, worktree: null, idleMinutes: 250, nudgedAt: 1 } };
   const tick = (stdin: string) => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(directory, "wake-ledger")}`, `--worktrees-dir=${directory}`], {
-    input: stdin, encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
+    input: stdin, encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
   const ran = tick(`${JSON.stringify(release)}\n`);
   assert.match(ran.stdout, /NOT RELEASED worker-7's workspace could not be closed/, ran.stdout + ran.stderr);
   assert.match(ran.stderr, /UNDELIVERED claim release not done -- worker-7's workspace could not be closed -- nothing was changed/);
@@ -333,7 +333,7 @@ function assertQuietTickPrunesGoneRecord(directory: string) {
   const records = { 9: recordOf("agent/merged-9", join(directory, "gone")), 7: recordOf("agent/live-7", live) };
   writeFileSync(keptPath, JSON.stringify(records));
   const tick = () => spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(directory, "wake-ledger")}`, `--worktrees-dir=${directory}`], {
-    input: "", encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: process.env.PATH ?? "" } });
+    input: "", encoding: "utf8", env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: process.env.PATH ?? "" } });
   const ran = tick();
   assert.equal(ran.status, 0, ran.stdout + ran.stderr);
   assert.match(ran.stdout, /DROPPED the kept record .*deleted its merged branch agent\/merged-9 \(#9\)/);

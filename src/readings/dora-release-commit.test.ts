@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { commitFromAttestations, isNameReservation, measureRepository, npmReleasesFrom } from "./dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { UntypedFixture } from "./index.types.ts";
 import type { ReleaseCommitFakes } from "./dora-release-commit.types.ts";
 

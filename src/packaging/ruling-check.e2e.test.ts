@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRulings, main as recordMain, RULINGS_FILE } from "../decisions/ruling-record.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
 
@@ -37,7 +37,7 @@ async function scratch<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 }
 
 test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch(async (home) => {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() };
+  const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() };
   const state = join(home, ".cache", "atomaut");
   const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
   assert.equal(refused.status, 1);

@@ -5,17 +5,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
 import type { Check } from "./rows/check-row.types.ts";
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { TokenFile } from "./doctor-claude-login.types.ts";
 
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
 const DAY = 86_400_000;
 const SECRET = "sk-ant-oat01-THE-SECRET-TOKEN";
-const status = (over: object): DoctorDeps["exec"] => (file, arguments_) => {
+const status = (over: object): DoctorDependencies["exec"] => (file, arguments_) => {
   assert.deepEqual([file, ...arguments_], ["claude", "auth", "status", "--json"], "the row asks the CLI's own status and nothing else");
   return { status: 0, stdout: JSON.stringify({ email: "someone@example.com", orgName: "Secret Org", ...over }), stderr: "" };
 };
-const login = (exec: DoctorDeps["exec"]) => claudeLoginCheck({ exec, now: () => NOW });
+const login = (exec: DoctorDependencies["exec"]) => claudeLoginCheck({ exec, now: () => NOW });
 
 test("HEY-120: a login that works is a pass that says how it is held and when it expires", () => {
   const row = login(status({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: new Date(NOW + 30 * DAY).toISOString() }));
@@ -40,7 +40,7 @@ test("HEY-120: a login that ends within 72 hours is a warning with the same fix,
 
 test("HEY-120: a status that cannot be read, or a claude that cannot start, is a warning that says so, and never a failure", () => {
   const unreadable = [() => ({ status: 0, stdout: "not json", stderr: "" }), () => ({ status: null, stdout: "", stderr: "claude: command not found", spawnError: "ENOENT" }), () => ({ status: 0, stdout: "", stderr: "" })];
-  for (const exec of unreadable) assertUnreadableWarning(login(exec as DoctorDeps["exec"]));
+  for (const exec of unreadable) assertUnreadableWarning(login(exec as DoctorDependencies["exec"]));
 });
 
 function assertExpiredFailure(row: Check): void {

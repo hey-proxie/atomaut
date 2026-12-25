@@ -11,7 +11,7 @@ import { canAutoAnswer } from "../decisions/auto-answer.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
 import { logEvent, hasLogEvent } from "../queue/run-log.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";
 import { unmovedOutcome } from "../worktree-ready/clone-organisation.ts";
@@ -291,7 +291,7 @@ function settleCyclePlanner(context: PoolContext, entry: Entry): void {
  */
 async function attachAmendedPlan(context: PoolContext, entry: Entry): Promise<string | null> {
   const key = entry.ticket.key;
-  const planDirectory = join(ticketDir(context.settings, key), PLAN_DIR);
+  const planDirectory = join(ticketDirectory(context.settings, key), PLAN_DIR);
   const refusal = await attachAmendedFiles(context, key, planDirectory);
   if (refusal !== null) return refusal;
   await readPlanBack(context, entry, planDirectory);
@@ -325,7 +325,7 @@ async function readPlanBack(context: PoolContext, entry: Entry, planDirectory: s
 }
 
 function keepPlannerFiles(context: PoolContext, key: string, planDirectory: string): void {
-  const pathsDirectory = join(ticketDir(context.settings, key), "paths");
+  const pathsDirectory = join(ticketDirectory(context.settings, key), "paths");
   mkdirSync(pathsDirectory, { recursive: true });
   for (const name of readdirSync(planDirectory)) copyFileSync(join(planDirectory, name), join(pathsDirectory, name));
 }

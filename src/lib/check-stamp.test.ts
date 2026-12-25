@@ -13,11 +13,11 @@ import { main } from "../../scripts/check-changed.ts";
 import type { RunActs } from "../../scripts/check-changed.types.ts";
 import { filesOfTree } from "./memory-repository.test.support.ts";
 import { readStamp, stampPathOf, stampRefusal } from "./check-stamp.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 
 /** A folder holding a note. */
 function repository(): string {
-  const root = tmpDir("check-stamp-repo-");
+  const root = temporaryDirectory("check-stamp-repo-");
   writeFileSync(join(root, "NOTES.md"), "one\n");
   return root;
 }

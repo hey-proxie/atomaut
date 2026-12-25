@@ -9,7 +9,7 @@
 import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../ticket-mode/pull-routes/pull-disarm-route.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { DisarmToolDependencies } from "./disarm-tool.types.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -39,7 +39,7 @@ export function disarmTools(dependencies: DisarmToolDependencies): Tool[] {
  * @param dependencies the board the tool calls
  * @param toolArguments the tool arguments: pull, why, who and confirm
  */
-async function disarmPull(dependencies: DisarmToolDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function disarmPull(dependencies: DisarmToolDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(toolArguments, "pull").trim();
   const why = optionalText(toolArguments, "why");
   const who = optionalText(toolArguments, "who");

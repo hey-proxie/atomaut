@@ -16,14 +16,14 @@ import { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy } from "../ticket-mode/seat-prompt/seat-allowance.ts";
-import type { LimitTickDeps as LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import type { LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 export { LIMIT_UNREADABLE_HOLD_MS, lastSaidIn, limitResetAt } from "../accounts/account-limit-message.ts";
 export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
 export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason } from "../ticket-mode/seat-prompt/seat-allowance.ts";
-export type { LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+export type { LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 export type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.types.ts";
 
 /** The message and its reset are read in one leaf, which ticket mode reads too (A11-434); re-exported here so the gate's importers keep their names. */

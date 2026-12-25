@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation } from "./active.ts";
 import { hostExposure } from "./host-exposure.ts";
 
@@ -18,7 +18,7 @@ const hostText = (tickets: Record<string, unknown>): string => JSON.stringify({ 
  * @param instance the tickets of the instance host file, where null writes none
  */
 function machine(project: Record<string, unknown> | null, instance: Record<string, unknown> | null) {
-  const home = tmpDir("host-exposure-");
+  const home = temporaryDirectory("host-exposure-");
   const projectFile = join(home, "project", ".agent-org", "host.json");
   mkdirSync(join(home, "project", ".agent-org"), { recursive: true });
   mkdirSync(join(home, ".atomaut"), { recursive: true });

@@ -6,7 +6,7 @@ import type { KeySource } from "./index.types.ts";
 import { rowCalls } from "./linear.ts";
 import { linearSetup } from "./setup.ts";
 import type { CodedError, CallsFile, CallsText, CreationWords, EpicOutcome, EpicRepairSeams, EpicSeams, FilingLabels, HostEpicSetting, HostTickets, Making, RepairedSetup, RepairWork, StatesJudgment, TrackerBlockShape, TrackerPreflight, WantedState } from "./checks.types.ts";
-import type { Repair, PluginSettings, PluginRepairs, PluginDeps, PluginCheck } from "../../src/plugins/manifest.types.ts";
+import type { Repair, PluginSettings, PluginRepairs, PluginDependencies, PluginCheck } from "../../src/plugins/manifest.types.ts";
 import type { TrackerSetup } from "../../src/plugins/contracts/tracker.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
@@ -18,7 +18,7 @@ const failed = (name: string, detail: string, fix: string): PluginCheck => ({ na
  * @param settings the tracker block's settings, as the host file holds them
  * @param dependencies the seams core gives the plugin: the file reader, exec and file modes
  */
-export function keyCheck(settings: PluginSettings, dependencies: PluginDeps): PluginCheck {
+export function keyCheck(settings: PluginSettings, dependencies: PluginDependencies): PluginCheck {
   const source = sourceOrFailure(settings);
   if ("ok" in source) return source;
   return unreadableKeyCheck(source, dependencies) ?? keyModeCheck(source, dependencies);
@@ -39,7 +39,7 @@ function sourceOrFailure(settings: PluginSettings): KeySource | PluginCheck {
  * @param source where the key is kept
  * @param dependencies the seams the key is read through
  */
-function unreadableKeyCheck(source: KeySource, dependencies: PluginDeps): PluginCheck | null {
+function unreadableKeyCheck(source: KeySource, dependencies: PluginDependencies): PluginCheck | null {
   try {
     keyOf(source, dependencies);
     return null;
@@ -56,7 +56,7 @@ function unreadableKeyCheck(source: KeySource, dependencies: PluginDeps): Plugin
  * @param source where the key is kept
  * @param dependencies the seams the key file's mode is read through
  */
-function keyModeCheck(source: KeySource, dependencies: PluginDeps): PluginCheck {
+function keyModeCheck(source: KeySource, dependencies: PluginDependencies): PluginCheck {
   const mode = "path" in source ? dependencies.mode(source.path) : null;
   if (mode !== null && (mode & 0o077) !== 0 && "path" in source) {
     return failed("tracker key", `${source.path} can be read by other users (mode ${(mode & 0o777).toString(8)})`, `chmod 600 ${source.path}`);
@@ -69,7 +69,7 @@ function keyModeCheck(source: KeySource, dependencies: PluginDeps): PluginCheck 
  * @param source where the key is kept, as the block names it
  * @param dependencies the exec and readFile the key is read through
  */
-export function keyOf(source: KeySource, dependencies: Pick<PluginDeps, "exec" | "readFile">): string {
+export function keyOf(source: KeySource, dependencies: Pick<PluginDependencies, "exec" | "readFile">): string {
   const security = (arguments_: string[]): string => {
     const result = dependencies.exec("security", arguments_);
     if (result.status !== 0) throw Object.assign(new Error(result.stderr), { status: result.status });
@@ -86,7 +86,7 @@ const MCP_LIST_MS = 60_000;
  *
  * @param dependencies the exec that runs `claude`
  */
-export function mcpCheck(dependencies: PluginDeps): PluginCheck {
+export function mcpCheck(dependencies: PluginDependencies): PluginCheck {
   const listed = mcpList(dependencies);
   if (listed === null) return failed("linear mcp", "`claude mcp list` could not run", "install Claude Code and put `claude` on PATH, then run `atomaut onboard`");
   const add = "run `atomaut onboard`, which registers it with the Linear key, or `claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp --header \"Authorization: Bearer <key>\"`";
@@ -101,7 +101,7 @@ export function mcpCheck(dependencies: PluginDeps): PluginCheck {
  *
  * @param dependencies the exec that runs `claude`
  */
-function mcpList(dependencies: Pick<PluginDeps, "exec">): string | null {
+function mcpList(dependencies: Pick<PluginDependencies, "exec">): string | null {
   const result = dependencies.exec("claude", ["mcp", "list"], { timeoutMs: MCP_LIST_MS });
   return result.status === 0 ? result.stdout : null;
 }
@@ -123,7 +123,7 @@ const isMissing = (error: unknown): boolean =>
  * @param dependencies the board's state directory, its file reader and its repairs
  * @param now the time the count is read at, in milliseconds
  */
-export function callsCheck(dependencies: Pick<PluginDeps, "readFile" | "stateDir" | "repairs">, now: number = Date.now()): PluginCheck {
+export function callsCheck(dependencies: Pick<PluginDependencies, "readFile" | "stateDir" | "repairs">, now: number = Date.now()): PluginCheck {
   const path = join(dependencies.stateDir, CALLS_FILE);
   const read = readCallsFile(path, dependencies);
   return "ok" in read ? read : countsCheck(read.text, now, { path, repairs: dependencies.repairs });
@@ -137,7 +137,7 @@ const CALLS_ROW = "linear calls";
  * @param path the calls count's file
  * @param dependencies the reader and the repairs the row is answered with
  */
-function readCallsFile(path: string, dependencies: Pick<PluginDeps, "readFile" | "repairs">): CallsText | PluginCheck {
+function readCallsFile(path: string, dependencies: Pick<PluginDependencies, "readFile" | "repairs">): CallsText | PluginCheck {
   try {
     return { text: dependencies.readFile(path) };
   } catch (error) {
@@ -177,7 +177,7 @@ function unknownCalls(detail: string, { path, repairs }: CallsFile): PluginCheck
  * @param dependencies the seams core gives the plugin, and the epic it names
  * @param tracker what the rows are read from and repaired through
  */
-export async function trackerRows(settings: PluginSettings, dependencies: PluginDeps, tracker: TrackerPreflight = linearPreflight(settings, dependencies)): Promise<PluginCheck[]> {
+export async function trackerRows(settings: PluginSettings, dependencies: PluginDependencies, tracker: TrackerPreflight = linearPreflight(settings, dependencies)): Promise<PluginCheck[]> {
   let team: Promise<string> | undefined;
   const asked: TrackerPreflight = { ...tracker, filingTeam: () => (team ??= tracker.filingTeam()) };
   return Promise.all([statesCheck(settings, dependencies, asked), labelCheck(settings, dependencies, asked), epicCheck(dependencies, asked)]);
@@ -192,7 +192,7 @@ const WRITE_CALL_MS = 30_000;
  * @param settings the tracker block's settings, as the host file holds them
  * @param dependencies the seams the calls are made through
  */
-function linearPreflight(settings: PluginSettings, dependencies: PluginDeps): TrackerPreflight {
+function linearPreflight(settings: PluginSettings, dependencies: PluginDependencies): TrackerPreflight {
   let key: string | undefined;
   const callsCutAt = (cutMs?: number) => rowCalls({ key: (key ??= keyOf(keySource(settings.key), dependencies)), request: dependencies.freshFetch ?? dependencies.fetch, cutMs });
   const setup = linearSetup({ query: async (text, variables) => callsCutAt(text.startsWith("mutation") ? WRITE_CALL_MS : undefined).query(text, variables), create: async (creation) => callsCutAt(WRITE_CALL_MS).create(creation) }, dependencies.pick);
@@ -210,7 +210,7 @@ const messageOf = (error: unknown): string => (Error.isError(error) ? error.mess
  * @param dependencies the seams the repair is made with
  * @param tracker the tracker the states are read from
  */
-async function statesCheck(settings: PluginSettings, dependencies: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+async function statesCheck(settings: PluginSettings, dependencies: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   const wanted = wantedStates(settings);
   return wanted.length === 0 ? ok(STATES_ROW, "no planned or working state is set, so none is checked") : statesRow(wanted, dependencies, tracker);
 }
@@ -231,7 +231,7 @@ function wantedStates(settings: PluginSettings): WantedState[] {
  * @param dependencies the seams the repair is made with
  * @param tracker the tracker the states are read from
  */
-async function statesRow(wanted: readonly WantedState[], dependencies: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+async function statesRow(wanted: readonly WantedState[], dependencies: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   try {
     return await readStates(wanted, dependencies, tracker);
   } catch (error) {
@@ -240,7 +240,7 @@ async function statesRow(wanted: readonly WantedState[], dependencies: PluginDep
 }
 
 /** The `wanted` states judged against those `tracker` lists, repaired with the deps' `repairs`. THROWS when it cannot be asked. */
-async function readStates(wanted: readonly WantedState[], { repairs }: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+async function readStates(wanted: readonly WantedState[], { repairs }: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   const team = await tracker.filingTeam();
   const states = await tracker.setup.states(team);
   const held = states.map(({ name }) => name);
@@ -291,7 +291,7 @@ const SET_LABEL_FIX = `set ${LABEL_SETTING} to the label tickets are filed with`
  * @param dependencies the seams the repair is made with
  * @param tracker the tracker the labels are read from
  */
-async function labelCheck(settings: PluginSettings, dependencies: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+async function labelCheck(settings: PluginSettings, dependencies: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   const label = ticketLabelOf(settings);
   try {
     return await readLabels(label, dependencies, tracker);
@@ -307,7 +307,7 @@ const textOf = (value: unknown): string | null => (typeof value === "string" && 
 export const ticketLabelOf = (settings: PluginSettings): string | null => textOf(settings.ticketLabel);
 
 /** The row for `label` against the labels `tracker` lists, repaired with the deps' `repairs`. THROWS when it cannot be asked. */
-async function readLabels(label: string | null, { repairs }: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+async function readLabels(label: string | null, { repairs }: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   const team = await tracker.filingTeam();
   return judgeLabel(label, { team, labels: await tracker.setup.labels(team) }, { repairs, setup: tracker.setup });
 }
@@ -398,7 +398,7 @@ const DEPENDENCY_EPIC = Object.freeze({
  * @param dependencies the seams core gives the plugin, and the epic it names
  * @param tracker the tracker the epic is read from
  */
-function epicCheck(dependencies: PluginDeps, tracker: TrackerPreflight): Promise<PluginCheck> {
+function epicCheck(dependencies: PluginDependencies, tracker: TrackerPreflight): Promise<PluginCheck> {
   const epic = dependencies.dependencyEpic ?? null;
   const making = { repairs: dependencies.repairs, setup: tracker.setup };
   return epic === null ? unsetEpic(tracker, making) : namedEpic(epic, tracker, making);

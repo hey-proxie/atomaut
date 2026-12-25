@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { migrateRenamedUnits, hasOldUnit, oldUnitNames, prepareUnit, didReloadRewrittenLaunchd, resetFailed, SERVICE_NAMES, ServiceRefusal, unitFor, UPDATER } from "../service.ts";
-import type { Unit, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { Unit, ServiceDependencies } from "../service.ts";
 import { finishMove, isWaitingToMove, linkBackToOld, isMovedAndPresent } from "../migration/folder-move.ts";
 import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
@@ -19,7 +19,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { CheckoutSeams, FileRewrite, Install, LaunchdReloading, MigrateOptions, Rewriting, Rewritten } from "./tool-migrate.types.ts";
 
 /** The services an update renames before its own, which is last: an update that fails or is killed on the way then leaves the one that finishes it. */

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { MergeRecord } from "./pool-settle-lost-push.types.ts";
@@ -53,7 +53,7 @@ async function handedBack(refusal: string | undefined, { merged = false }: Merge
   const queue = made.store.get();
   const opened = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === KEY ? { ...entry, opened: [{ repo: "hey-proxie/atomaut", url: PULL }] } : entry)) };
   made.store.set(merged ? logEvent(opened, KEY, { at: 1, body: { kind: "merged", url: PULL } }) : opened);
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(CLAIM));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(CLAIM));
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();
@@ -81,7 +81,7 @@ test("a run whose pull request the board knows merged is not sent for: no hold, 
 
 test("a worker handing back again after it was told its pull request is queued keeps its card, with no second wake", async () => {
   const run = await handedBack(QUEUED);
-  writeFileSync(join(ticketDir(run.settings, KEY), "outcome.json"), JSON.stringify({ ...CLAIM, reason: `${CLAIM.reason}\nagain` }));
+  writeFileSync(join(ticketDirectory(run.settings, KEY), "outcome.json"), JSON.stringify({ ...CLAIM, reason: `${CLAIM.reason}\nagain` }));
   run.status.set(herdrName(KEY), "idle");
   await run.pool.tick();
   await settled();

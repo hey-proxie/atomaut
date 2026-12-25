@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { tailnetPortsOf } from "./exposure.ts";
 import { parseServeStatus, parseStatus, portState, serveStatusArgv, statusArgv, TAILSCALE_MS, tailnetHosts } from "./tailnet.ts";
 import type { PortState, Self } from "./tailnet.types.ts";

@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { migrateRenamedUnits, startService, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { migrateRenamedUnits, startService, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
 import { herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
@@ -63,7 +63,7 @@ function launchdDomain(): Answer {
  * @param answer how the service manager answers
  */
 function machine(platform: "linux" | "darwin" = "linux", answer: Answer = SUCCEEDED) {
-  const home = tmpDir("rename-migration-");
+  const home = temporaryDirectory("rename-migration-");
   const binDirectory = join(home, "bin");
   const hostFile = join(home, ".atomaut", "host.json");
   mkdirSync(binDirectory, { recursive: true });

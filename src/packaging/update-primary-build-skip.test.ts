@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { updatePrimary } from "../update-primary.ts";
 import { buildablePrimary } from "./update-primary-fixture.ts";
 
@@ -132,10 +132,10 @@ test("#3566 CONTROL: an unreadable or unusable stamp builds, and is replaced by 
 
 test("#3566 the stamp lives inside .git: it is not a tracked file and `git status` cannot report it", () => {
   inPrimaryWithDist((root) => {
-    execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnv() });
+    execFileSync("git", ["init", "-q"], { cwd: root, env: sandboxGitEnvironment() });
     tick(root);
     assert.ok(existsSync(join(root, STAMP)));
-    assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" })
+    assert.equal(execFileSync("git", ["status", "--porcelain", "--untracked-files=all"], { cwd: root, env: sandboxGitEnvironment(), encoding: "utf8" })
       .split("\n").filter((line) => line.includes("primary-build-stamp")).length, 0);
   });
 });

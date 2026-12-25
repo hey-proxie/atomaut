@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 export { EXIT, DRAIN_MARKER, draining, isGateProcess } from "./read-memo-and-exit/tick-exit-and-drain.ts";
-export { GH_READ_TIMEOUT_MS, ghCallName, ghWithin, holdTickBudget, inRepo, repoNow } from "./read-memo-and-exit/gh-spawn.ts";
+export { GH_READ_TIMEOUT_MS, ghCallName, ghWithin, holdTickBudget, inRepository, repositoryNow } from "./read-memo-and-exit/gh-spawn.ts";
 export { readMemo, READ_MEMO_MAX_BYTES, holdReadMemo, releaseReadMemo, readMemoReading, forgetReads, readOnlyGh } from "./read-memo-and-exit/read-memo.ts";
 export { defaultRun, isGhRun, isAmbientRun, capturingStderr, standingFor } from "./read-memo-and-exit/gh-runs.ts";
 export { releaseBehindNow } from "./read-memo-and-exit/release-behind-reads.ts";

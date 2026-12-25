@@ -2,7 +2,7 @@
  * Reads the files this pull request adds or changes from the merge commit the checkout builds, so the reports read the PR's own diff and not what its base did since.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { changedFiles } from "../../lib/changed-files.ts";
 import type { DiffReading } from "./mutation-measured-and-first-flow-records.types.ts";
 import type { PullRequestGit } from "./pull-request-changed-files.types.ts";
@@ -35,7 +35,7 @@ export function changedFilesOfThisPullRequest(cwd: string = process.cwd(), git: 
  */
 export function pullRequestGitIn(cwd: string): PullRequestGit {
   const git = (...gitArguments: string[]) =>
-    execFileSync("git", gitArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+    execFileSync("git", gitArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
   return {
     parentCount: () => git("rev-list", "--parents", "-n", "1", "HEAD").trim().split(/\s+/).length - 1,
     deepen: () => void git("fetch", "--deepen=1", "origin"),

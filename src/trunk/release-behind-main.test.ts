@@ -27,7 +27,7 @@ process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { SIGNALS } = await import("../org-health/thresholds.ts");
 const { releaseBehindReadings, orgHealthReadings, orgHealthOrders, orgHealthTick } = await import("../org-health/fleet-build-readings.ts");
-const { BEHIND_AFTER_MS, CACHE_FILE, READ_INTERVAL_MS, cachedReleaseBehind, isShipped, noReleaseReason, readReleaseBehind, readRepoFact } = await import("./release-behind-main.ts");
+const { BEHIND_AFTER_MS, CACHE_FILE, READ_INTERVAL_MS, cachedReleaseBehind, isShipped, noReleaseReason, readReleaseBehind, readRepositoryFact: readRepositoryFact } = await import("./release-behind-main.ts");
 const { orgHealthNow } = await import("../work-gate/org-health.ts");
 
 const SIGNAL = "release-behind-main";
@@ -51,7 +51,7 @@ const GH_OPERATIONS = ["publishedReleasesOf", "pathCommitsPageOf", "commitFilesO
 
 const WORKER_REPOSITORY = { repo: WORKER, release: { kind: "npm" as const, package: PACKAGE }, releasablePaths: WORKER_PATHS };
 const replayWorld = (over: Partial<World> = {}): World => ({ commits: REPLAY_COMMITS, time: NPM_TIMES, ...over });
-const factOf = (world: World, repository: any = WORKER_REPOSITORY) => readRepoFact(fakes({ [repository.repo]: world }), repository);
+const factOf = (world: World, repository: any = WORKER_REPOSITORY) => readRepositoryFact(fakes({ [repository.repo]: world }), repository);
 
 /**
  * The fake code host holding `worlds` (one history per repository: its releases and the commits of `main` with their files and pull requests), installed as the active one, and a fake registry. `refuse` repositories
@@ -208,7 +208,7 @@ test("a `tag` repository reads the latest GitHub Release and never the registry"
   const world: World = { commits: [{ sha: sha("abc123456"), at: "2026-10-08T09:00:00Z", files: [{ filename: "src/a.ts" }], pr: 9, body: "" }],
     releases: [{ tag: "v0.80.0", at: "2026-10-05T00:00:00Z" }, { tag: "v0.82.0", at: "2026-10-07T00:00:00Z" }, { tag: "v0.81.0", at: "2026-10-06T00:00:00Z" }] };
   const io = fakes({ [repository.repo]: world });
-  const fact = readRepoFact(io, repository) as any;
+  const fact = readRepositoryFact(io, repository) as any;
   assert.deepEqual([fact.release.name, fact.release.version, fact.release.at], ["a11ign/agent-org", "v0.82.0", at("2026-10-07T00:00:00Z")], "the newest by time, whatever order the list came in");
   assert.deepEqual(io.registryCalls, []);
   assert.ok(io.calls.some((call) => call.startsWith("publishedReleasesOf")), "CONTROL: the Releases were read");
@@ -217,7 +217,7 @@ test("a `tag` repository reads the latest GitHub Release and never the registry"
 
 test("an `npm` repository reads the registry and never the Releases; a registry that answers 500 is unknown", () => {
   const io = fakes({ [WORKER]: replayWorld() });
-  const fact = readRepoFact(io, WORKER_REPOSITORY) as any;
+  const fact = readRepositoryFact(io, WORKER_REPOSITORY) as any;
   assert.equal(fact.release.version, "0.3.0");
   assert.deepEqual(io.registryCalls, [PACKAGE]);
   assert.ok(io.calls.every((call) => !call.startsWith("publishedReleasesOf")));
@@ -243,7 +243,7 @@ test("an answer that is not a list is a stated gap, and so is a listing that can
   const world = replayWorld();
   const io = fakes({ [WORKER]: world });
   io.world.failures.set("pathCommitsPageOf", new SyntaxError(`Unexpected token '<', "<html>rate "... is not valid JSON`));
-  const broken = readRepoFact({ gh: io.gh, registry: io.registry }, WORKER_REPOSITORY) as any;
+  const broken = readRepositoryFact({ gh: io.gh, registry: io.registry }, WORKER_REPOSITORY) as any;
   assert.match(broken.unreadable, /could not be read/);
   assert.equal(releaseBehindReadings({ now: at("2026-10-10T00:00:00Z"), behind: [broken] })[0].status, "unknown");
   assert.equal(releaseBehindReadings({ now: at("2026-10-10T00:00:00Z"), behind: null })[0].status, "unknown");
@@ -291,7 +291,7 @@ test("a cache that is unreadable, from the future, or unwritable is a miss and n
 
 test("the calls one read spends: a release, one listing per releasable path, and two per unreleased commit", () => {
   const io = fakes({ [WORKER]: replayWorld() });
-  readRepoFact(io, WORKER_REPOSITORY);
+  readRepositoryFact(io, WORKER_REPOSITORY);
   const named = (operation: string) => io.calls.filter((call) => call.startsWith(operation)).length;
   assert.equal(io.registryCalls.length, 1, "npm: the registry, no read of the Releases");
   assert.equal(named("publishedReleasesOf"), 0);

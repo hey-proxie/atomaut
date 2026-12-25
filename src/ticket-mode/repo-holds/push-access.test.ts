@@ -5,17 +5,17 @@
  */
 import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createPool } from "../pool/pool.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { heldRepositoryOf, holdWords, holdRepository } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
 import { isAwaitingPushAnswer, isRefusalFresh, PUSH_CHECK_EVERY_MS, PUSH_CHECK_RETRY_MS, repositoriesDueForPushCheck } from "./push-access.ts";
 import { checkTransfers } from "./transfer-check.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { repositoryHoldRoute } from "./release-route.ts";
 import { movedRepositoryNamed } from "./owning-board.ts";
@@ -162,7 +162,7 @@ test("HEY-392: release_repo refuses an access hold, which the board clears itsel
 
 /** A pool that starts runs, over one queued run of the clone, whose host answers the push question as `canPushTo` does. */
 function startingPool(canPushTo: PushQuestionAnswer) {
-  const clone = tmpDir("push-access-clone-");
+  const clone = temporaryDirectory("push-access-clone-");
   const host = createFakeCodeHost();
   host.seedRepositoryName(OLD, OLD);
   host.seedPushAccess(OLD, true);

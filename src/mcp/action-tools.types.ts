@@ -1,5 +1,5 @@
 import type { BoardClient } from "./board-client.types.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 
 /** What the action tools need: the board. */
@@ -12,7 +12,7 @@ export type PausedBody = Readonly<{ paused: boolean }>;
 export type PauseWording = (queued: number) => string;
 
 /** One tool's run: what it does with the arguments of its call. */
-export type ToolRun = (toolArguments: Args) => Promise<ToolAnswer>;
+export type ToolRun = (toolArguments: Arguments) => Promise<ToolAnswer>;
 
 /** One run action: the ticket's key, the route's verb, and the words its answer starts with. */
 export type RunActionSpec = Readonly<{ key: string; verb: string; done: string }>;

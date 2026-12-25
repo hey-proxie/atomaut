@@ -17,7 +17,7 @@ export type { GraphqlError } from "../board-snapshot/graphql-error-reading.types
 export { graphqlErrorFromFailedRun, describeGraphqlErrors, graphqlErrors } from "../board-snapshot/graphql-error-reading.ts";
 
 /**
- * #1352: the filesystem reads `commonGitDirOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
+ * #1352: the filesystem reads `commonGitDirectoryOf` and `primaryLaunchRefusal` make, injectable so a test drives them with the shapes git writes. No spawn: git's worktree files are plain text, and reading them keeps this module free of every command, not only `gh`.
  */
 const LIVE_FS: GitFs = {
   exists: existsSync,
@@ -31,8 +31,8 @@ const LIVE_FS: GitFs = {
  * @param root the checkout's directory
  * @param fs the filesystem reads, live unless a test passes its own
  */
-export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
-  const common = commonGitDirOf(root, fs);
+export function snapshotDirectoryFor(root: string, fs: GitFs = LIVE_FS): string {
+  const common = commonGitDirectoryOf(root, fs);
   return join(common === null ? root : dirname(common), "runs", "board-snapshots");
 }
 
@@ -42,7 +42,7 @@ export function snapshotDirFor(root: string, fs: GitFs = LIVE_FS): string {
  * @param root the checkout's directory
  * @param fs the filesystem reads, live unless a test passes its own
  */
-export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null {
+export function commonGitDirectoryOf(root: string, fs: GitFs = LIVE_FS): string | null {
   const dotGit = join(root, ".git");
   if (!fs.exists(dotGit)) return null;
   if (fs.isDirectory(dotGit)) return dotGit;
@@ -54,7 +54,7 @@ export function commonGitDirOf(root: string, fs: GitFs = LIVE_FS): string | null
 }
 
 /** Resolved once, from the PROJECT's checkout (`HOME_CHECKOUT`) -- never from the directory a caller happened to launch in. */
-export const SNAPSHOT_DIR = snapshotDirFor(HOME_CHECKOUT);
+export const SNAPSHOT_DIR = snapshotDirectoryFor(HOME_CHECKOUT);
 
 /** #1352: the local git config key `pnpm run primary:mark` sets on the fleet-driving checkout. */
 export const PRIMARY_MARK_KEY = "a11y.primaryCheckout";

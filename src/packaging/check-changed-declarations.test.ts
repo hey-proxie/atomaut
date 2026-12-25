@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { buildImporterMap, loadSources } from "../../scripts/rstest/import-graph.ts";
 import { selectTests, suiteTestFiles, type TestSelection } from "../../scripts/rstest/select-tests.ts";
 import { builtUsers } from "../../scripts/rstest/built-paths.ts";
@@ -25,7 +25,7 @@ const selected = (files: Tree, before: Record<string, string | null>): string[] 
 
 /** The selection over `files` for the paths of `before`, which holds what each changed file held, null for a new one. A changed path that is not in `files` is deleted. */
 function select(files: Tree, before: Record<string, string | null>): TestSelection {
-  const root = tmpDir("check-changed-declarations-");
+  const root = temporaryDirectory("check-changed-declarations-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
@@ -160,13 +160,13 @@ testEach("a tree reader is selected inside what it lists and not outside it", [
 });
 
 testEach("a listing of a temporary directory is no tree reader, however it is reached", [
-  { name: "through a local helper's property", body: 'const scratch = () => ({ tmp: join(tmpDir("x"), "tmp"), at: SRC });\nreaddirSync(scratch().tmp);\n' },
-  { name: "through names mapped under it", body: 'const root = tmpDir("x");\nconst [home] = ["home"].map((name) => join(root, name));\nSRC;\nreaddirSync(home);\n' },
-  { name: "through a callback a local helper calls", body: 'const within = (body: (dir: string) => void) => body(tmpDir("x"));\nSRC;\nwithin((dir) => readdirSync(dir));\n' },
+  { name: "through a local helper's property", body: 'const scratch = () => ({ tmp: join(temporaryDirectory("x"), "tmp"), at: SRC });\nreaddirSync(scratch().tmp);\n' },
+  { name: "through names mapped under it", body: 'const root = temporaryDirectory("x");\nconst [home] = ["home"].map((name) => join(root, name));\nSRC;\nreaddirSync(home);\n' },
+  { name: "through a callback a local helper calls", body: 'const within = (body: (dir: string) => void) => body(temporaryDirectory("x"));\nSRC;\nwithin((dir) => readdirSync(dir));\n' },
   { name: "through an imported fixture", body: 'import { fixture } from "./fixture.ts";\nSRC;\nreaddirSync(fixture().tmp);\n' },
 ], ({ body }) => {
-  const extra = { "src/fixture.ts": 'import { tmpDir } from "./lib/tmp-fixture.ts";\nexport function fixture() { return { tmp: tmpDir("x") }; }\n' };
-  assert.equal(readerRuns(`import { tmpDir } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
+  const extra = { "src/fixture.ts": 'import { temporaryDirectory } from "./lib/tmp-fixture.ts";\nexport function fixture() { return { tmp: temporaryDirectory("x") }; }\n' };
+  assert.equal(readerRuns(`import { temporaryDirectory } from "./lib/tmp-fixture.ts";\n${body}`, "src/a/new.ts", extra), false);
 });
 
 test("a string that only mentions a tree-walking helper reads nothing, and an import of the toolchain's does", () => {
@@ -249,7 +249,7 @@ testEach("a path built from parts leads to the test that uses it", [
 
 test("without old texts, as reuse asks, a path built from parts still leads to its test", () => {
   const files = { "src/cli.ts": "export const run = () => 2;\n", "src/cli.test.ts": 'run(join(import.meta.dirname, "cli.ts"));\n' };
-  const root = tmpDir("check-changed-declarations-");
+  const root = temporaryDirectory("check-changed-declarations-");
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);

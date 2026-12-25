@@ -9,7 +9,7 @@ import { dependencies } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import type { ShellReading } from "../../shell-command/shell-command.types.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 
 /**
  * The doctor's checks on the given readings, by name.

@@ -10,7 +10,7 @@ import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { handoffQueuePath } from "../../wake/seat-reset.ts";
 import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { backlogOf, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
 
 afterEach(() => forgetActivation());
@@ -103,7 +103,7 @@ function runTickIn(dir: string, { queued, stdin, herdr }: { queued: { id: string
   writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
   return spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
     input: stdin, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
   });
 }
 

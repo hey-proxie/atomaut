@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "./settings-read.ts";
 import type { SettingsReadOptions } from "./settings-read.types.ts";
@@ -16,7 +16,7 @@ const inUse = (view: View) => Object.fromEntries(rowsIn(view).filter((row) => /^
 const NO_PROJECT = /declares no project/;
 
 test("a project the readers cannot resolve is a refusal of the project, not the note that no project is declared", async () => {
-  const directory = tmpDir("settings-read-unresolved-");
+  const directory = temporaryDirectory("settings-read-unresolved-");
   const view = await readSettingsView(options(directory, primaryHost(directory), {
     loadProject: async () => { throw new Error("ticket mode: `ATOMAUT_HOST` REFUSED: the project cannot be resolved"); },
   }));
@@ -25,7 +25,7 @@ test("a project the readers cannot resolve is a refusal of the project, not the 
 });
 
 test("a project declaration that is read and refused names its field, and the rest of the page still draws", async () => {
-  const directory = tmpDir("settings-read-refused-");
+  const directory = temporaryDirectory("settings-read-refused-");
   const project = join(directory, "project.json");
   writeFileSync(project, JSON.stringify({ schema: 1, tracker: [], code: [{ key: "", repo: "owner/app" }] }));
   const view = await readSettingsView(options(directory, primaryHost(directory), { projectPath: project }));
@@ -34,7 +34,7 @@ test("a project declaration that is read and refused names its field, and the re
 });
 
 test("a valid project declaration draws its keys from the file as it is", async () => {
-  const directory = tmpDir("settings-read-valid-");
+  const directory = temporaryDirectory("settings-read-valid-");
   const project = join(directory, "project.json");
   writeFileSync(project, JSON.stringify({ schema: 1, tracker: [{ key: "", repo: "owner/app", board: { owner: "owner", number: 1 } }], code: [{ key: "", repo: "owner/app" }] }));
   const view = await readSettingsView(options(directory, primaryHost(directory), { projectPath: project }));
@@ -44,7 +44,7 @@ test("a valid project declaration draws its keys from the file as it is", async 
 });
 
 test("a ticket-only host, which names no primary, is a note that it declares no project, and no refusal", async () => {
-  const directory = tmpDir("settings-read-ticket-only-");
+  const directory = temporaryDirectory("settings-read-ticket-only-");
   const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify({ clones: { r: "/r" }, stateDir: directory, tickets: { max: 2 } }));
   const view = await readSettingsView(options(directory, path));
@@ -99,7 +99,7 @@ function options(directory: string, hostPath: string, extra: Partial<SettingsRea
 }
 
 test("the Settings page reads the same contract rows a run start refuses on, and the plugin's line says it loads", async () => {
-  const directory = tmpDir("settings-read-contract-");
+  const directory = temporaryDirectory("settings-read-contract-");
   const record = pluginWithContract(directory, { contract: "2.0", agentOrg: ">=0.0.0 <1.0.0", provides: {}, needs: {} });
   const settings = parseTicketSettings({ clones: { r: "/r" }, stateDir: directory, tickets: { plugins: ["a11ign@m"] } });
   const view = await readSettingsView(options(directory, primaryHost(directory), { settings, pluginRecord: record }));
@@ -109,23 +109,23 @@ test("the Settings page reads the same contract rows a run start refuses on, and
 
 
 test("a plugin's connector need that tickets.connectors does not allow is one row, naming the plugin and the key", async () => {
-  const view = await viewOfPlugin(tmpDir("settings-read-connector-"), { contract: "1.0", agentOrg: ">=0.0.0 <999.0.0", provides: {}, needs: { connectors: ["^mcp__linear__get_"] } }, { connectors: ["^mcp__other__"] });
+  const view = await viewOfPlugin(temporaryDirectory("settings-read-connector-"), { contract: "1.0", agentOrg: ">=0.0.0 <999.0.0", provides: {}, needs: { connectors: ["^mcp__linear__get_"] } }, { connectors: ["^mcp__other__"] });
   assert.deepEqual(view.contract.map(({ plugin, kind }) => [plugin, kind]), [["a11ign@m", "connector-need"]]);
   assert.match(view.contract[0].why, /^a11ign@m needs the connector tools matched by \^mcp__linear__get_, which tickets\.connectors does not allow/);
 });
 
 test("a connector need that tickets.connectors already allows is no row", async () => {
-  const view = await viewOfPlugin(tmpDir("settings-read-allowed-"), { contract: "1.0", agentOrg: ">=0.0.0 <999.0.0", provides: {}, needs: { connectors: ["^mcp__linear__get_"] } }, { connectors: ["^mcp__linear__get_"] });
+  const view = await viewOfPlugin(temporaryDirectory("settings-read-allowed-"), { contract: "1.0", agentOrg: ">=0.0.0 <999.0.0", provides: {}, needs: { connectors: ["^mcp__linear__get_"] } }, { connectors: ["^mcp__linear__get_"] });
   assert.deepEqual(view.contract, [], "the host allows the connector");
 });
 
 test("a plugin with no contract has no rows", async () => {
-  const view = await viewOfPlugin(tmpDir("settings-read-no-contract-"), undefined);
+  const view = await viewOfPlugin(temporaryDirectory("settings-read-no-contract-"), undefined);
   assert.deepEqual(view.contract, [], "a plugin with no contract declares none");
 });
 
 test("A11-447: a Linear host's Settings page draws the GitHub Issues tracker's own rows as not in use, and Linear's key and the shared rows as in use; a GitHub Issues host the other way round", async () => {
-  const directory = tmpDir("settings-read-two-trackers-");
+  const directory = temporaryDirectory("settings-read-two-trackers-");
   const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify({ clones: { r: "/r" }, stateDir: directory, tickets: {} }));
   const view = await readSettingsView(options(directory, path));
@@ -135,7 +135,7 @@ test("A11-447: a Linear host's Settings page draws the GitHub Issues tracker's o
 });
 
 test("A11-447: a GitHub Issues host that still holds Linear's tickets.linearKey draws it as not in use, and sends no one to a doctor --fix that has nothing to move", async () => {
-  const directory = tmpDir("settings-read-stale-linear-key-");
+  const directory = temporaryDirectory("settings-read-stale-linear-key-");
   const path = join(directory, "host.json");
   const host = { clones: { r: "/r" }, stateDir: directory, tickets: { linearKey: { path: "/k/linear.key" }, providers: { tracker: { provider: "github-issues", repo: "acme/tracker" } } } };
   writeFileSync(path, JSON.stringify(host));

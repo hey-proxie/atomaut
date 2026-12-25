@@ -12,7 +12,7 @@ import { afterGate, GATE, EXIT as TICK_EXIT } from "../../work-tick.ts";
 import { SETTLE_TEST_CLOCK_ENV } from "../../wake/fyi-delivery-and-limits.ts";
 import { sparePathsFrom } from "../../wake/session-endings.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { ROW_ORDER, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
 
 test("work-tick: a gate that COULD NOT ASK stops the tick -- its silence is never fed forward as quiet", () => {
@@ -83,7 +83,7 @@ function runPoolTickIn(dir: string, { cycles, drainedRoster }: { cycles: string 
   const order = JSON.stringify({ ...ROW_ORDER, session: "engineers" });
   const ran = spawnSync(process.execPath, [entry, `--ledger=${ledger}`, "--roster=worker-judge"], {
     input: `${order}\n`, encoding: "utf8",
-    env: { ...process.env, ATOMAUT_HOST: hostFileWithoutStateDir(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+    env: { ...process.env, ATOMAUT_HOST: hostFileWithoutStateDirectory(), ...copyEnv, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
   });
   return { ran, written: readLedgerOrEmpty(ledger) };
 }

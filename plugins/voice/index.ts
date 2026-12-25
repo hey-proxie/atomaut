@@ -10,7 +10,7 @@
 import { homedir, tmpdir } from "node:os";
 import { delimiter, join } from "node:path";
 import type { ListenOptions, MessagingProvider } from "../../src/plugins/contracts/messaging.ts";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { captureFrames } from "./capture.ts";
 import { Front } from "./front.ts";
 import type { FrontAnswer } from "./front.types.ts";

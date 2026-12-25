@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
@@ -40,7 +40,7 @@ const GREEN = { head: HEAD, failing: [], failedAt: null } as unknown as PullFeed
 const holding = (url: string): Entry => ({ ticket: { key: "A11-9" }, phase: "finished", outcome: { kind: "ready-pr", prs: [{ repo: "a11ign", url }] } }) as unknown as Entry;
 /** A board over `world`, with a state directory of its own. */
 function boardOf(world: World): TestBoard {
-  const stateDirectory = tmpDir("ticketless-pulls-");
+  const stateDirectory = temporaryDirectory("ticketless-pulls-");
   const codeHost = {
     readOwnLogin: async () => "a11ign-worker[bot]",
     openPullUrlsOf: async (repository: string) => (repository === REPOSITORY ? world.urls : []),

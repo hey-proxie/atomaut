@@ -3,7 +3,7 @@
 /** A board for the tests of the merged-pull-request pass (HEY-171): finished runs that hold pull requests, the fake code host, and a clock. */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, PullRequest, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -37,7 +37,7 @@ export const ticketOf = (key: string, over: Partial<Ticket> = {}): Ticket => ({ 
  * @param extra the fields of the queue to set beside its entries
  */
 export function board(runs: readonly FinishedRun[], extra: Partial<Queue> = {}) {
-  const stateDirectory = tmpDir("pull-merges-");
+  const stateDirectory = temporaryDirectory("pull-merges-");
   const codeHost = createFakeCodeHost();
   let queue: Queue = { ...emptyQueue(3), entries: runs.map(entryOf), ...extra };
   const clock = { now: T0 };

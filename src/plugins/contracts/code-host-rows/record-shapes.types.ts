@@ -14,7 +14,7 @@ export type RowsRun = (arguments_: string[]) => string;
 export type RowsTracker = Readonly<{ repo: string; board: Readonly<{ number: number; owner: string }> }>;
 
 /**
- * What the plugin takes of core to build row mode's GitHub operations, since it imports core's types only (ADR 0001). It is asked when an operation needs it (`PluginDeps.rows` is a function), in two
+ * What the plugin takes of core to build row mode's GitHub operations, since it imports core's types only (ADR 0001). It is asked when an operation needs it (`PluginDependencies.rows` is a function), in two
  * parts: what any row read needs (how GitHub's rate-limit answers are read, the claim label, the error a window read throws), and what needs the project's declaration (its vocabulary and board, how a
  * row's body is read for the waits it declares). A host with no project declaration builds a code host that is never asked for the second.
  */

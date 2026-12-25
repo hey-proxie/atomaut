@@ -12,7 +12,7 @@ import { addressed, deliver } from "../wake/fyi-queue.ts";
 import { engineerRoles } from "../wake/pull-request-spawn-orders.ts";
 import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { startedPanes } from "./started-pane.ts";
 
 const ROOT = HOME_CHECKOUT;
@@ -28,7 +28,7 @@ const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`" };
 const BRIEF_LINE = new RegExp(engineerBrief().replaceAll(".", "\\."));
 
 /** These subtests read the project's own engineer brief, nested CLAUDE.md files and live roster, which the fixture project lacks, so they skip there. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture project has no engineer brief, no packages/lab or packages/judge CLAUDE.md, and a roster of its own: these assert a11ign's own briefs and live roster, which only the a11ign checkout carries";
 
 test("an engineer label's first message names the engineer brief", { skip: SKIP_FIXTURE }, () => {

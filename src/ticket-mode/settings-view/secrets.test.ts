@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync, chmodSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { secretPlace } from "../../plugins/secret-place.ts";
 import { resolveProviders } from "../providers/providers.ts";
@@ -30,7 +30,7 @@ async function assertRefusedPlace(path: string, why: RegExp): Promise<void> {
  * @param over the dependencies that replace the defaults
  */
 function machine(tracker: Record<string, unknown>, over: Partial<SecretDependencies> = {}) {
-  const home = tmpDir("secrets-home-");
+  const home = temporaryDirectory("secrets-home-");
   const agentOrgHome = join(home, ".atomaut");
   mkdirSync(agentOrgHome, { recursive: true });
   const hostPath = join(agentOrgHome, "host.json");
@@ -101,7 +101,7 @@ test("A11-445: a host file changed since the page read it is refused, and nothin
 });
 
 test("A11-445: the page writes only a secret-named file directly in the secret folders, and never another of agent-org's files", async () => {
-  const outside = tmpDir("secrets-outside-");
+  const outside = temporaryDirectory("secrets-outside-");
   const cases: Readonly<Record<string, RegExp>> = {
     [join(outside, "linear.key")]: /is not directly in .* the only folders this page writes a secret to/,
     "~/.config/agent-org/apps/reviewer.key": /is not directly in/,
@@ -118,7 +118,7 @@ test("A11-445: the page writes only a secret-named file directly in the secret f
 test("A11-445: a file already there is replaced only when it is this user's mode-600 regular file, never through a symbolic link", async () => {
   const { agentOrgHome, deps } = machine({ key: { path: "~/.atomaut/linear.key" } });
   const file = join(agentOrgHome, "linear.key");
-  const elsewhere = join(tmpDir("secrets-target-"), "victim");
+  const elsewhere = join(temporaryDirectory("secrets-target-"), "victim");
   writeFileSync(elsewhere, "keep me");
   symlinkSync(elsewhere, file);
   const symlinkRefusal = await refusalOf(storeSecret(requestOf({}), deps));

@@ -12,7 +12,7 @@
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { holdWords, isExemptFromHolds, reposOfEntry, transferHold, holdRepository, releaseRepository } from "./holds.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";

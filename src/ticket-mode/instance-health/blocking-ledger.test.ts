@@ -6,7 +6,7 @@ import childProcess, { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { callSiteOf, createBlockingLedger, HOLD_MS, programOf } from "./blocking-ledger.ts";
 import type { AnyCall, BlockingLedger, InstalledCheck, ProbeAnswer, Restore } from "./blocking-ledger.types.ts";
 import { HOLD_MS as COUNTED_AT } from "./health-figures.ts";
@@ -153,7 +153,7 @@ test("install puts the wrappers on node:child_process once, and what it answers 
 });
 
 test("installed at start, the ledger times a spawn made through a named import a module took before it, as every module of the instance holds one", () => {
-  const directory = tmpDir("blocking-ledger-");
+  const directory = temporaryDirectory("blocking-ledger-");
   const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
     "import { execFileSync } from \"node:child_process\";",

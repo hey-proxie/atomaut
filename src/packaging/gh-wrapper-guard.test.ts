@@ -13,7 +13,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./host-units-project.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import * as core from "../host-units/gh-wrapper-and-notes.ts";
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
@@ -57,7 +57,7 @@ const APPS = (roles: string[]) => ({ identity: Object.fromEntries(roles.map((rol
 
 /** A bin directory holding the wrapper as `host:install` renders it for `roles`, and the host declaration for any other set of roles. */
 function installed(roles: string[]) {
-  const root = tmpDir("gh-wrapper-guard-");
+  const root = temporaryDirectory("gh-wrapper-guard-");
   mkdirSync(join(root, "bin"), { recursive: true });
   const target = join(root, "bin", "gh");
   writeFileSync(target, wrapperText(hostOf(root, roles)), { mode: 0o755 });
@@ -98,7 +98,7 @@ const noWrites = { write: noWrite, rename: noWrite, chmod: noWrite, mkdir: noWri
 const dirsOf = (root: string) => ({ scriptDir: join(root, "bin"), workersDir: join(root, "workers"), leadsDir: join(root, "leads"), out: () => {} });
 
 test("A11-84 POSITIVE: a host that declares roles renders them, and the one writer writes exactly the rendered text", () => {
-  const root = tmpDir("gh-wrapper-guard-write-");
+  const root = temporaryDirectory("gh-wrapper-guard-write-");
   const host = hostOf(root, ["workers"]);
   const target = join(root, "bin", "gh");
   const text = rendered(root, ["workers"]);
@@ -108,7 +108,7 @@ test("A11-84 POSITIVE: a host that declares roles renders them, and the one writ
 });
 
 test("A11-84 REFUSAL 1: an empty table while host.json declares github-apps roles is refused, and nothing is written", () => {
-  const root = tmpDir("gh-wrapper-guard-empty-");
+  const root = temporaryDirectory("gh-wrapper-guard-empty-");
   const host = hostOf(root, ["workers"]);
   const target = join(root, "bin", "gh");
   assert.throws(() => writeGhWrapper({ target, mode: 0o755, text: rendered(root, []), host, realBin: join(root, "elsewhere"), under: true, ...noWrites }),
@@ -143,7 +143,7 @@ test("A11-84 DOWNGRADE, ASKED FOR: `host:install --allow-no-apps` writes the no-
 });
 
 test("A11-84 REFUSAL 3: in production, a wrapper whose minter runs from /tmp is refused, as a scratch checkout's; a path elsewhere is the control", () => {
-  const root = tmpDir("gh-wrapper-guard-tmp-");
+  const root = temporaryDirectory("gh-wrapper-guard-tmp-");
   const host = hostOf(root, ["workers"]);
   const target = join(root, "bin", "gh");
   const scratch = rendered(root, ["workers"]).replace(/(app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-)[^}\n]*\}/, "$1/tmp/claude-1000/scratch/project/plugins/github/app-token.ts}");
@@ -157,7 +157,7 @@ test("A11-84 REFUSAL 3: in production, a wrapper whose minter runs from /tmp is 
 });
 
 test("A11-84 REFUSAL 3 IS NOT A TEST RUN'S: under a test run a fixture's checkout in a temporary directory renders and is written, and the real bin is still refused", () => {
-  const root = tmpDir("gh-wrapper-guard-fixture-tmp-");
+  const root = temporaryDirectory("gh-wrapper-guard-fixture-tmp-");
   const host = hostOf(root, ["workers"]);
   const scratch = rendered(root, ["workers"]).replace(/(app_script=\$\{A11Y_APP_TOKEN_SCRIPT:-)[^}\n]*\}/, "$1/tmp/claude-1000/scratch/project/plugins/github/app-token.ts}");
   const target = join(root, "bin", "gh");
@@ -179,7 +179,7 @@ function assertRealBinRefusedWithHomeMoved({ host, text, realTarget, root }: { h
 }
 
 test("A11-84 TRIPWIRE: under a test run, the real home's bin directory is refused, found by the account and not by $HOME; a fixture's bin directory is allowed", () => {
-  const root = tmpDir("gh-wrapper-guard-tripwire-");
+  const root = temporaryDirectory("gh-wrapper-guard-tripwire-");
   const host = hostOf(root, ["workers"]);
   const text = shippedCheckout(rendered(root, ["workers"]));
   const realTarget = join(userInfo().homedir, ".local", "bin", "gh");
@@ -205,7 +205,7 @@ test("A11-84: the detector says what is wrong with the installed wrapper, and no
 });
 
 test("A11-84: `wrapperRoles` reads the role table of a rendered wrapper, empty as [], and text with no table as null", () => {
-  const root = tmpDir("gh-wrapper-guard-roles-");
+  const root = temporaryDirectory("gh-wrapper-guard-roles-");
   assert.deepEqual(wrapperRoles(rendered(root, ["scheduler", "workers"])), ["scheduler", "workers"]);
   assert.deepEqual(wrapperRoles(rendered(root, [])), []);
   assert.equal(wrapperRoles("#!/bin/sh\nexec /usr/bin/gh \"$@\"\n"), null, "a copy from before #4900 names no table");
@@ -214,7 +214,7 @@ test("A11-84: `wrapperRoles` reads the role table of a rendered wrapper, empty a
 const ok: MintRun = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" });
 
 test("A11-84: `mintFailure` runs the wrapper's own minter with the declared app and a token directory of its own, and names the first line the minter printed", () => {
-  const root = tmpDir("gh-wrapper-guard-mint-");
+  const root = temporaryDirectory("gh-wrapper-guard-mint-");
   const host = hostOf(root, ["workers"]);
   const calls: { script: string, role: string, env: Record<string, string> }[] = [];
   assert.equal(mintFailure("workers", { host, run: (script, role, env) => { calls.push({ script, role, env }); return ok(script, role, env); } }), null, "POSITIVE: it mints");
@@ -277,7 +277,7 @@ test("A11-84 START-UP: the mint probe takes the run it is given, and makes one m
 });
 
 test("A11-84 START-UP: a start never CREATES a missing wrapper, as the tick never has, and says how to install it", () => {
-  const root = tmpDir("gh-wrapper-guard-missing-");
+  const root = temporaryDirectory("gh-wrapper-guard-missing-");
   const host = hostOf(root, ["workers"]);
   const target = join(root, "bin", "gh");
   const said: string[] = [];

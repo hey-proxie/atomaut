@@ -9,14 +9,14 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parseDeferralLog } from "./deferral-log.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { T0, KEY, inTmp, logOf } from "./deferral-log.test.support.ts";
 
 test("the QUIET tick (nothing offered, nothing queued) ends a deferral that went away: `finishTick` is never reached from there, so the entry itself must", () => {
   inTmp((dir) => {
     const wake = join(dirname(fileURLToPath(import.meta.url)), "..", "wake.ts");
     writeFileSync(join(dir, "wake-deferred"), `${KEY}\t${T0}\n`);
-    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
+    const ran = spawnSync(process.execPath, [wake, `--ledger=${join(dir, "wake-ledger")}`], { input: "", encoding: "utf8", env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
     assert.equal(ran.status, 0, ran.stderr);
     const [span, ...rest] = parseDeferralLog(logOf(dir));
     assert.deepEqual([span.key, span.startMs, span.how, rest.length], [KEY, T0, "gone", 0]);

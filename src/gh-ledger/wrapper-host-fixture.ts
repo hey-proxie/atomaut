@@ -5,14 +5,14 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { tmpDirForFile, tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile, temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { spawnSync } from "node:child_process";
 import { QUEUE_DIR } from "./retry-queue.ts";
 import type { StubAnswer } from "./wrapper-host-fixture.types.ts";
 
 export const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 export const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-ledger-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-ledger-render-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
@@ -39,7 +39,7 @@ export const host = ({ reply = "", status = 0, headers = "" }: Partial<StubAnswe
 };
 
 function hostFiles({ reply, status, headers }: StubAnswer) {
-  const root = tmpDir("gh-ledger-4898-");
+  const root = temporaryDirectory("gh-ledger-4898-");
   const paths = { root, cfg: join(root, "cfg"), calls: join(root, "calls"), mode: join(root, "mode"), stub: join(root, "gh-real") };
   mkdirSync(paths.cfg);
   writeFileSync(join(paths.cfg, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");

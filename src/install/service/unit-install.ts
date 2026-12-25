@@ -14,7 +14,7 @@ import { hasOldUnit, oldUnitFiles, oldUnitNames } from "./service-state.ts";
 import { deleteSystemdUnits, freeAndRestart, didFreePort, installSystemd, restartUnit, startJob } from "./systemd-control.ts";
 import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
 import { UPDATER, type ServiceName } from "./service-types.ts";
-import type { LaunchdAgent, ServiceDeps as ServiceDependencies, Started, Unit, WarnLine } from "./index.types.ts";
+import type { LaunchdAgent, ServiceDependencies, Started, Unit, WarnLine } from "./index.types.ts";
 import type { UnitInstall } from "./unit-install.types.ts";
 
 /**

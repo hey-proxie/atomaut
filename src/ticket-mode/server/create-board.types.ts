@@ -2,7 +2,7 @@ import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
-import type { Board, BoardDeps } from "./board-types.types.ts";
+import type { Board, BoardDependencies } from "./board-types.types.ts";
 
 /** Queues the tickets of one request, once they are checked: the board's queued write, which the pool is given. */
 export type QueueWritten = (keys: readonly string[], after: QueueAfter, isStillWanted: () => boolean) => Promise<QueuedWritten>;
@@ -14,7 +14,7 @@ export type QueueTicketsGiven = Readonly<{ settings: TicketSettings; store: Boar
 export type PlanFirstGiven = Readonly<{ plans: boolean; settings: TicketSettings; choicePath: string }>;
 
 /** What `keeperOf` is made from: the queue file, the write limits, the clock and the route to run. */
-export type KeeperGiven = Readonly<{ queuePath: string; limits: BoardDeps["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>;
+export type KeeperGiven = Readonly<{ queuePath: string; limits: BoardDependencies["writeLimits"]; now: () => number; run: (path: string, body: Json) => Promise<[number, unknown]> }>;
 
 /** What `queueWrittenOf` is made from: the board, the keys, the choice and the check that the request is still wanted. */
 export type QueueWrittenGiven = Readonly<{ board: Board; keys: readonly string[]; after: QueueAfter; isStillWanted: () => boolean }>;

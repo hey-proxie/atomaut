@@ -1,4 +1,4 @@
-import type { ServiceDeps as ServiceDependencies, Started, Unit } from "../service.ts";
+import type { ServiceDependencies, Started, Unit } from "../service.ts";
 import type { HerdrPlace } from "./herdr-place.types.ts";
 
 /** The seams of the herdr start: the services, the live-run count, where the server runs, the waits and the time limit. */

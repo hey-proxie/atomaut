@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { refusal } from "../board-routes/local-http.ts";
 import { createBoard } from "../server.ts";
@@ -77,7 +77,7 @@ test("A11-543: a ticket queued again while it runs answers that the change appli
 const child = (key: string, parent: string | null) => ({ ...ticket(key), parent });
 
 test("/api/parents reads the parents of the person's tickets that are not the person's own, and leaves out one it cannot read", async () => {
-  const directory = tmpDir("ticket-server-parents-");
+  const directory = temporaryDirectory("ticket-server-parents-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const reads: string[] = [];
   const source: TicketSource = {

@@ -3,7 +3,7 @@
  * `red-pr-one-decider.test.ts` lists the exemptions from the one-decider rule; this family reads no red state, so none of its files is in that list, and `work-gate.ts` re-exports every name this file exports.
  */
 import { REVIEWER_STATE_DIR } from "./vocabulary.ts";
-import { defaultRun, repoNow, readWithFirstWaveTogether } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow, readWithFirstWaveTogether } from "./reads/read-memo-and-exit.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
 import { readLatestMerge, readTeamAccess, readReleaseRuns, readReleaseFailures } from "../org-health/sweep-readings.ts";
 import { readFleetBuildIncidents } from "../org-health/fleet-build-readings.ts";
@@ -134,9 +134,9 @@ function readFirstWave(run: RunCommand, { gh, openRowsRead, herdr }: FirstWaveSe
  */
 export function releaseRepositories(): string[] {
   try {
-    return [...new Set([repoNow(), ...homeProjectDeclaration().dora.map(({ repo }) => repo)])];
+    return [...new Set([repositoryNow(), ...homeProjectDeclaration().dora.map(({ repo }) => repo)])];
   } catch {
-    return [repoNow()];
+    return [repositoryNow()];
   }
 }
 

@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import * as retro_0 from "./org-retro.ts";
 import { readRepository } from "./readings/dora.ts";
 import { parseProjectDeclaration } from "./project/project-config.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { DoraAsk } from "./org-retro-dora-resumes.types.ts";
@@ -70,7 +70,7 @@ function counting() {
   return { asked, dora: { repositories: REPOSITORIES, readOne, budgetMs: 2_500, clock: () => fakeNow } };
 }
 const cacheOf = (directory: string) => JSON.parse(readFileSync(join(directory, retro_0.DORA_CACHE_FILE), "utf8"));
-const temporary = () => tmpDir("dora-resumes-");
+const temporary = () => temporaryDirectory("dora-resumes-");
 
 test("THE CONTROL: a repository whose reads are refused ends its own reading, the others are kept, nothing is offered; the next call resumes and offers with it unknown", () => {
   assert.ok(REPOSITORIES.length >= 3, `the population is derived from the declaration and must be at least three, got ${REPOSITORIES.length}`);

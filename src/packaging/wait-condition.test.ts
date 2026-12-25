@@ -30,7 +30,7 @@ import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { withPrOwners } from "../work-gate/pr-owners.ts";
 import { redPrFacts } from "../work-gate/tick.ts";
 import { staleWaitOrders, waitTickFacts, refFactOf, readWaitFacts, orgHealthNow } from "../work-gate/org-health.ts";
-import { repoNow } from "../work-gate/reads/read-memo-and-exit.ts";
+import { repositoryNow } from "../work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -286,14 +286,14 @@ test("stale-wait is offered to ceo only after 30 minutes of a true condition, an
 });
 
 /**
- * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repoNow()`): `issues` maps a number to what GitHub
+ * The fake code host (A11-160, step 6; a stub `gh` answering `issues/<n>` before) holding the items a wait names, as items of the repository the gate reads (`repositoryNow()`): `issues` maps a number to what GitHub
  * states of it. `asked` records the numbers the gate read, and `run` is one that throws: nothing reaches `gh`. An item not in the table is a read that is refused.
  */
 function fakeGh(issues: Record<number, typeof ISSUE_2867>) {
   const host = createFakeCodeHost();
   const asked: number[] = [];
   for (const [number, issue] of Object.entries(issues)) {
-    host.rowsWorld.foreignRows.set(`${repoNow()}#${number}`, fakeRow(host.rowsWorld, Number(number), { state: issue.state === "open" ? "OPEN" : "CLOSED", closedAt: issue.closed_at, labels: issue.labels, createdAt: issue.updated_at }));
+    host.rowsWorld.foreignRows.set(`${repositoryNow()}#${number}`, fakeRow(host.rowsWorld, Number(number), { state: issue.state === "open" ? "OPEN" : "CLOSED", closedAt: issue.closed_at, labels: issue.labels, createdAt: issue.updated_at }));
   }
   const read = host.rows!.waitRefOf;
   host.rows!.waitRefOf = (request) => { asked.push(request.number); return read(request); };

@@ -51,7 +51,7 @@ import { reviewerAuthTick } from "./work-gate/causes/org-health-reviewer-auth.ts
 import { baseTipWhenRed } from "./work-gate/causes/pr-checks.ts";
 import { readReenqueueState } from "./work-gate/causes/pr-ejected.ts";
 import { stampLookup, withEvidenceLabelAges, withPatchIds, withCheckMarkers } from "./work-gate/causes/pr-reviews.ts";
-import { EXIT, defaultRun, draining, readPrs, releaseBehindNow, repoNow } from "./work-gate/reads/read-memo-and-exit.ts";
+import { EXIT, defaultRun, draining, readPrs, releaseBehindNow, repositoryNow } from "./work-gate/reads/read-memo-and-exit.ts";
 import { claimedCommentsForClock, readBranchPrsOfUnclaimed, readReadyRows, readRowBranches, eventUnreadForTick, rememberOtherScopesRead, primaryDue } from "./work-gate/reads.ts";
 import { orgHealthSkipped, pacedUnread, primaryRefusedLanes, primaryUnread } from "./work-gate/pacing.ts";
 import { answerGivenOrders, bareAnswerLabelOrders, closedAnswerRows, endedSessionLabels, liveWorkspaceLabels, rowsOwingAnswers, withAnswerLabel } from "./work-gate/causes/rows-answers.ts";
@@ -340,7 +340,7 @@ function emitTick(tick: ReturnType<typeof readGateTick>) {
   const holder = holderOrdersOf(tick);
   tick.orders.push(...holder.orders);
   const lanes = tickLanesOf(tick, holder);
-  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(tick.prs, tick.otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repoNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun }));
+  endGateSpan("approvedUnqueued", approvedUnqueuedNow({ prs: prsPlusOthers(tick.prs, tick.otherScopes), repos: homeProjectDeclaration().tracker.map((t) => t.repo), repo: repositoryNow(), stateDir: REVIEWER_STATE_DIR, run: defaultRun }));
   tick.orders.unshift(...tick.diskOrders);
   tick.orders.push(...endGateSpan("repeatedOrders", repeatedOrdersTick()));
   emitOrders(tick, lanes, shelvedHere);
@@ -357,9 +357,9 @@ function rowOrdersOf(tick: ReturnType<typeof readGateTick>, shelvedHere: ReturnT
   return [
     ...endGateSpan("blockingImpact", blockingImpactOrders({ shelved: [...shelvedHere, ...shelvedElsewhere], openRows: allOpen, trackers: Object.fromEntries(keyedTrackers), prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], stateDir: REVIEWER_STATE_DIR })),
     ...endGateSpan("chainWait", chainWaitOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], rows: allOpen, stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), now: Date.now(), log: (line) => process.stderr.write(line) })),
-    ...endGateSpan("closedUnderHalf", closedUnderHalfOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], homeRepo: repoNow(), stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), log: (line) => process.stderr.write(line),
-      trackers: [{ repo: repoNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : { repo: scope.tracker.repo, rows: read.openRows }))] })),
-    ...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repoNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) })),
+    ...endGateSpan("closedUnderHalf", closedUnderHalfOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], homeRepo: repositoryNow(), stateDir: REVIEWER_STATE_DIR, state: readReenqueueState(), log: (line) => process.stderr.write(line),
+      trackers: [{ repo: repositoryNow(), rows: openRowsRead }, ...otherScopes.flatMap(({ scope, read }) => (scope.tracker === null ? [] : { repo: scope.tracker.repo, rows: read.openRows }))] })),
+    ...endGateSpan("queueEntryNoRun", queueEntryNoRunOrders({ prs: [...openPrs, ...pullRequestsOfOthers(otherScopes)], scope: repositoryNow(), run: defaultRun, state: readReenqueueState(), stateDir: REVIEWER_STATE_DIR, now: Date.now(), log: (line) => process.stderr.write(line) })),
   ];
 }
 
@@ -387,15 +387,15 @@ function holderSidesOf(tick: ReturnType<typeof readGateTick>) {
 function orgHealthOrdersOf(tick: ReturnType<typeof readGateTick>, sides: ReturnType<typeof holderSidesOf>) {
   const { prs, otherScopes, readyRows, openRowsRead, allOpen, claimedComments, decideArgs, decided, incident, pools } = tick;
   return endGateSpan("orgHealth", orgHealthSkipped(tick.pacing, { primaryRead: tick.primaryRead }) ? [] : orgHealthTogether({ prsRead: prs, keyedPrsRead: pullRequestsOfOthers(otherScopes), readyRead: readyRows, openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), decideArgs, decided, held: incident.held, pools }, { readToolAgreement, readNodeStrips,
-    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repoNow() }); },
-    readClassRepeat: () => readClassRepeat(defaultRun, repoNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
+    raiseReleaseIncidents: (reads) => { fileReleaseIncidents(reads, { run: defaultRun, tracker: repositoryNow() }); },
+    readClassRepeat: () => readClassRepeat(defaultRun, repositoryNow(), liveClassRepeatIo()), readReleaseBehind: releaseBehindNow, readFlagSwitches: readFlagSwitchesFor(tick.openRowsRead), readTickRecord: () => readTickRecordState(stateEntryPath(TICK_RECORD_FILE)), readTickHealth: tickHealthNow, readSweeps: readSweepFact, readWaits: unparkingWaits(() => tick.waitReads, { run: defaultRun }), readSessionPrOutside: () => ({ enabled: sides.sessionPrOutsideOn, prs: sides.sessionPrNamed === null ? null : sides.sessionPrNamed.map((pr) => ({ ...pr, since: tick.reenqueueState.memo[`outside:${pr.number}`] ?? Date.now() })) }) },
     orgHealthClockOf(sides, tick)));
 }
 
 function orgHealthClockOf(sides: ReturnType<typeof holderSidesOf>, { openRowsRead, allOpen, claimedComments }: ReturnType<typeof readGateTick>): Parameters<typeof orgHealthTogether>[2] {
   const { releaseSeen, boardSeen } = sides;
   return {
-    repo: repoNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(),
+    repo: repositoryNow(), openRowsRead, claimedComments: claimedCommentsForClock(allOpen, claimedComments), now: Date.now(),
     onReleaseRuns: (runs) => {
       releaseSeen.runs = runs;
     },
@@ -407,7 +407,7 @@ function orgHealthClockOf(sides: ReturnType<typeof holderSidesOf>, { openRowsRea
 
 function tickLanesOf(tick: ReturnType<typeof readGateTick>, holder: ReturnType<typeof holderOrdersOf>) {
   const verdictDeliveryOn = machineryFlagOn(tick.reenqueueState, VERDICT_DELIVERY_FLAG);
-  const repository = repoNow();
+  const repository = repositoryNow();
   const lanes = tickLanes({ prs: tick.prs, readyRows: tick.readyRows, others: tick.others, pacedSkips: tick.pacedSkips, primaryRefused: primaryRefusedLanes({ promotableRows: tick.promotableRows, chairmanBlocked: tick.chairmanBlocked, openRowsRead: tick.openRowsRead }, { primaryRead: tick.primaryRead }), unarmed: tick.armingSplit === null ? null : tick.armingSplit.unarmed, releaseRuns: holder.releaseSeen.runs ?? null, boardTruthOffers: holder.boardSeen.offers ?? null, suppressions: tick.incident.suppressions, stranded: tick.armingSplit?.stranded ?? [], ownerless: ownerlessUnreached(tick.prs, tick.required), authorFallbacks: authorFallbackTimes(), sessionPrOutside: holder.sessionPrNamed === null ? null : holder.sessionPrNamed.map((pr) => pr.number), conflictingIdle: conflictingIdleNow({ on: verdictDeliveryOn, prs: tick.prs, agents: tick.herdrListing, ownerOf: ownerOfPr }), verdictUndelivered: verdictUndeliveredNow({ on: verdictDeliveryOn, dir: REVIEWER_STATE_DIR, pull: pullReadOf(defaultRun, repository) }), ejectedNetwork: tick.armingSplit === null ? null : tick.armingSplit.networkNotRequeued.flatMap((ejection) => (ejection.at === null ? [] : [ejection.at])) });
   tick.orders.push(...lanes.orders);
   endGateSpan("machineryCanary");

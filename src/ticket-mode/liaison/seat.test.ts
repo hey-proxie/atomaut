@@ -15,7 +15,7 @@ import { RECIPIENT } from "../../messaging/converse.ts";
 import { SPOKEN_PERSONA } from "../../messaging/answers/spoken.ts";
 import { startRefusal } from "../../mcp/server.ts";
 import { MCP_SERVER_NAME, MCP_TOOL_NAMES } from "../../mcp/tool-names.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSeat, createOf, logged, SESSION, startOf, VOICE, writesOf } from "./seat.test.support.ts";
 import { ASSISTANT_TOOLS_FIRST, ASSISTANT_WRITES_ASK_FIRST, TERMINAL_LINE_BYTES, isLiaisonAssistant, keepLiaisonSeat, LIAISON_ASSISTANT_BRIEF, liaisonMcpConfig, liaisonTierOf, liaisonPaneEnvironment, liaisonSeatSettled, LIAISON_EVERY_MS, LIAISON_ROSTER, LIAISON_SEAT } from "./seat.ts";
 import type { AsyncBody, BriefTools, HostShape, ShippedRoster } from "./seat.types.ts";
@@ -116,7 +116,7 @@ test("scenario 1: a seat that died is closed and started again at the next sweep
 });
 
 test("a seat started again after its first conversation continues that conversation, and one with a style skill has the style note in its folder", async () => {
-  const config = tmpDir("seat-config-");
+  const config = temporaryDirectory("seat-config-");
   await withConfigDirectory(config, async () => {
     const board = boardSeat();
     const host = JSON.parse(readFileSync(board.hostFile, "utf8"));

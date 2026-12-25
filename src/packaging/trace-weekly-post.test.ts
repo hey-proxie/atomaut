@@ -15,7 +15,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { join } from "node:path";
 
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../../host/", import.meta.url));
 const PLUGIN_HOST_DIR = fileURLToPath(new URL("../../plugins/github/host/", import.meta.url));
@@ -61,7 +61,7 @@ type Setup = {
  * @param given.resource the rate-limit pool the reply names
  */
 function run({ declaration = DECLARED, reports, remaining = ["4000"], ghFails = false, traceFails = false, env = {}, resource = "core" }: Setup): Run {
-  const dir = tmpDir("trace-weekly-");
+  const dir = temporaryDirectory("trace-weekly-");
   const bin = join(dir, "bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));

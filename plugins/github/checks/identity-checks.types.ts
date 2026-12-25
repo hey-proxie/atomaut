@@ -1,4 +1,4 @@
-import type { ExecResult, PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { ExecResult, PluginDependencies } from "../../../src/plugins/manifest.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { CodeHostWrapper, RoleIdentity, WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
 
@@ -21,7 +21,7 @@ export type Minter = (role: string) => MintAnswer;
 export type ScriptLookup = (role: string) => string | undefined;
 
 /** What the row of an App's commit status is built from. */
-export type AppStatusRowInputs = { deps: PluginDeps; script: string | undefined; claim: ClaimIdentity; app: Extract<RoleIdentity, { mode: "github-apps" }> };
+export type AppStatusRowInputs = { deps: PluginDependencies; script: string | undefined; claim: ClaimIdentity; app: Extract<RoleIdentity, { mode: "github-apps" }> };
 
 /** The inputs of the row for an account that could not be read: its name, role, environment, repository and read result. */
 export type UnreadableAccount = { name: string; role: string; env: ClaimIdentity["env"]; repo: string; result: ExecResult };

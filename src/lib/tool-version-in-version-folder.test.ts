@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 import { versionFolderOf } from "./tool-version.ts";
 
 test("HEY-110: a checkout is not a version folder", () => {
@@ -22,7 +22,7 @@ const MODULES = ["tool-version.ts", "git-env.ts", "release-tag.ts"];
 
 /** What `liveToolVersion()` and `toolVersionLine()` answer for the tool copied into a version folder named `folder`, `<root>/tool/versions/<folder>/src/lib`, which is no git repository. */
 async function readFrom(folder: string): Promise<[string | null, string]> {
-  const root = tmpDir("tool-version-folder-");
+  const root = temporaryDirectory("tool-version-folder-");
   const library = join(root, "tool", "versions", folder, "src", "lib");
   mkdirSync(library, { recursive: true });
   for (const name of MODULES) copyFileSync(new URL(`./${name}`, import.meta.url), join(library, name));

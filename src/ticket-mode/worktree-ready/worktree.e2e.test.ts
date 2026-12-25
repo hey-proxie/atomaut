@@ -8,10 +8,10 @@ import assert from "node:assert/strict";
 import { readFileSync, realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { addWorktree, defaultGit, excludeFromGit, worktreePath } from "./worktree.ts";
 
-const scratch = realpathSync(tmpDirForFile("ticket-worktree-e2e-"));
+const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const run = (cwd: string, ...arguments_: string[]) => fixtureGit(cwd, ...arguments_).trim();
 

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { isEndToEnd, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, withMargin, type SpawnList } from "../test-host/test-spawn-limit.ts";
 import { grownEntries, renamedSince, type ListChange } from "./moved-entries-fixture.ts";
 import { branchOffList, ROOT, textAtBase } from "./shrinking-list-fixture.ts";
@@ -68,7 +68,7 @@ test("ACCEPTANCE: both keys together are never larger than they were when `light
 });
 
 /** What a change from `base` to `current` may not list, in an empty checkout where git named no rename. */
-const grownFrom = (base: SpawnList, current: SpawnList): string[] => grownSince({ base, current, repo: tmpDir("spawn-light-") });
+const grownFrom = (base: SpawnList, current: SpawnList): string[] => grownSince({ base, current, repo: temporaryDirectory("spawn-light-") });
 
 test("NEGATIVE CONTROL: an entry added to `light`, or raised in it, is refused against a base that has the key", () => {
   const base = { files: {}, light: { "src/a.test.ts": 3 } };
@@ -86,7 +86,7 @@ test("the first appearance of `light` is not growth, while `files` is still held
 });
 
 test("a moved file takes its `light` entry along", () => {
-  const change = { base: { files: {}, light: { "src/a.test.ts": 3 } }, current: { files: {}, light: { "src/sub/b.test.ts": 3 } }, repo: tmpDir("spawn-light-") };
+  const change = { base: { files: {}, light: { "src/a.test.ts": 3 } }, current: { files: {}, light: { "src/sub/b.test.ts": 3 } }, repo: temporaryDirectory("spawn-light-") };
   assert.deepEqual(grownSince({ ...change, renamed: new Map([["src/sub/b.test.ts", "src/a.test.ts"]]) }), []);
   assert.deepEqual(grownSince(change), ["src/sub/b.test.ts"]);
 });

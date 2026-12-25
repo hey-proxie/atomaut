@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { herdrName } from "./pool/pool.ts";
@@ -12,7 +12,7 @@ import type { PoolContext } from "./pool/pool-context.types.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
 import { runTemporaryName } from "../test-host/session-tmp.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
@@ -35,7 +35,7 @@ function asyncOnly(made: ReturnType<typeof poolFixture>) {
 }
 
 test("A11-282: a pass over a running, then idle run, and the sweep of the run directories ask herdr only through the asynchronous seam", async () => {
-  const base = tmpDir("herdr-async-base-");
+  const base = temporaryDirectory("herdr-async-base-");
   const made = poolFixture({ keys: [KEY], max: 1, privateTmpBase: base, now: () => Date.now() });
   const stray = join(base, runTemporaryName("reviewer-gone"));
   mkdirSync(stray);
@@ -45,7 +45,7 @@ test("A11-282: a pass over a running, then idle run, and the sweep of the run di
   made.status.set(herdrName(KEY), "working");
   await pool.tick();
   assert.equal(made.entry(KEY).phase, "running");
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "working", reason: "waits for CI", waitingOn: "a build" }));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "working", reason: "waits for CI", waitingOn: "a build" }));
   made.status.set(herdrName(KEY), "idle");
   made.herdr.calls.length = 0;
   await pool.tick();

@@ -16,7 +16,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { parseTicketSettings, TicketSettingsRefusal } from "../settings/settings.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";
 
@@ -153,7 +153,7 @@ test("A11-440: the reviewer is given the review method, the ticket as the spec, 
 async function startRun(tickets: Record<string, unknown>): Promise<RunStart> {
   const made = poolFixture({ keys: ["NBF-1"], tickets });
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   return { brief: readFileSync(join(directory, BRIEF_FILE), "utf8"), marked: existsSync(join(directory, LOCAL_REVIEW_FILE)) };
 }
 
@@ -213,7 +213,7 @@ test("A11-440: a feedback round, whose brief does not ask for the local review, 
   const { url } = host.seedPull("a11ign/toolchain", 60, { feedback: { feedbackAt: T0 + MIN, authors: ["alice"] } });
   const queue = fixture.store.get();
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/toolchain", url }] } as Outcome, pullStates: { [url]: "open" } }] });
-  const directory = ticketDir(fixture.settings, "NBF-1");
+  const directory = ticketDirectory(fixture.settings, "NBF-1");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, LOCAL_REVIEW_FILE), "\n");
   const pool = fixture.restart({ codeHost: host });

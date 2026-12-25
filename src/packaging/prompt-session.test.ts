@@ -77,7 +77,7 @@ function captureStderr(): { text: () => string; restore: () => void } {
  *
  * @param body the code to run inside the directory, given its path
  */
-function inTempDir(body: (dir: string) => void): void {
+function inTemporaryDirectory(body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "prompt-session-"));
   try {
     body(dir);
@@ -142,7 +142,7 @@ test("the exit codes distinguish a LOST order from a QUEUED one", () => {
 });
 
 test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake reads", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "nested", "prompt-session-handoffs");
     const { value, err } = withStderr(() => queueOrLose({
       label: "reviewer", text: "Draft #1963 (odd) is ready for review.",
@@ -163,7 +163,7 @@ test("A REFUSED PROMPT IS WRITTEN TO THE QUEUE, and the file is the one wake rea
 });
 
 test("the same order queued twice is ONE order, not two prompts for one draft", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     const send = () => withStderr(() => queueOrLose({
       label: "reviewer", text: "Draft #1963 (odd)", why: "is working", agents, path,
@@ -175,7 +175,7 @@ test("the same order queued twice is ONE order, not two prompts for one draft", 
 });
 
 test("a session the org does not know is NOT queued -- nothing would ever deliver it", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     const { value, err } = withStderr(() => queueOrLose({
       label: "reviewr", text: "Draft #1963", why: 'no session named "reviewr"', agents, path,
@@ -188,7 +188,7 @@ test("a session the org does not know is NOT queued -- nothing would ever delive
 });
 
 test("a queue that cannot be written says the order is LOST, and exits so", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const blocker = join(dir, "blocked");
     writeFileSync(blocker, "not a directory");
     const { value, err } = withStderr(() => queueOrLose({
@@ -210,7 +210,7 @@ test("a failed ROSTER READ queues, because 'could not ask' is not 'no such sessi
 });
 
 test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     const now = Date.now();
     writeFileSync(path, Array.from({ length: 9 }, (_, index) => JSON.stringify({
@@ -233,7 +233,7 @@ test("A DEEP QUEUE IS SAID TO THE AUTHOR, with the count and the oldest wait", (
 });
 
 test("THE CONTROL: the FIRST order for a session gets no depth note", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     const { err } = withStderr(() => queueOrLose({
       label: "reviewer", text: "Draft #1963 (odd)", why: "is working",
@@ -248,7 +248,7 @@ test("THE CONTROL: the FIRST order for a session gets no depth note", () => {
 test("a queue that cannot be read back is a DIAGNOSTIC, never a lost order", () => {
   assert.match(queueDepthNote("reviewer", "/dev/null/nope/q"), /could not read/);
   assert.match(queueDepthNote("reviewer", "/dev/null/nope/q"), /Your order is written; this note is not/);
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     writeFileSync(path, '{"session":"reviewer"}\n');
     assert.match(queueDepthNote("reviewer", path), /could not read/,
@@ -274,7 +274,7 @@ function queueOf({ path, session, count, oldestHours }: { path: string; session:
 }
 
 test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest wait and the remedy", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     queueOf({ path, session: "product-manager", count: DEEP_QUEUE, oldestHours: 8 });
 
@@ -294,7 +294,7 @@ test("AT THE THRESHOLD the order is REFUSED, and the refusal names depth, oldest
 });
 
 test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, because stdin holds no copy", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     queueOf({ path, session: "product-manager", count: DEEP_QUEUE + 5, oldestHours: 3 });
     const text = "Claimed #2167 on branch agent/queue-depth-refusal-2167.";
@@ -307,7 +307,7 @@ test("AND THE REFUSAL DOES NOT SWALLOW THE REPORT -- the text comes back, becaus
 });
 
 test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the same depth", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     queueOf({ path, session: "product-manager", count: DEEP_QUEUE, oldestHours: 8 });
 
@@ -326,7 +326,7 @@ test("THE SECOND DIRECTION: an order DECLARING a decision still queues at the sa
 });
 
 test("ONE ORDER BELOW THE THRESHOLD still queues, so the boundary is pinned on both sides", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     queueOf({ path, session: "product-manager", count: DEEP_QUEUE - 1, oldestHours: 8 });
     const { value, err } = withStderr(() => queueOrLose({
@@ -354,7 +354,7 @@ test("the threshold decision is PURE, and it is the measurement that picked 10",
 });
 
 test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too deep'", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     writeFileSync(path, '{"session":"product-manager"}\n');
     const { mine, unreadable } = queueDepth("product-manager", path);
@@ -363,7 +363,7 @@ test("A DEPTH THAT CANNOT BE READ NEVER REFUSES -- 'could not ask' is not 'too d
     assert.equal(deepQueueRefusal(mine, { label: "product-manager", text: "r", decision: false }), null,
       "an unmeasurable queue must not refuse an order");
   });
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     queueOf({ path, session: "product-manager", count: 3, oldestHours: 1 });
     const { mine, unreadable } = queueDepth("product-manager", path);
@@ -387,7 +387,7 @@ test("the flag the rules file tells an author to type is the flag this command a
 
 test("the loaded rules are the host project's, and an absent or empty rule set is refused rather than read as \"\"", () => {
   assert.ok(readLoadedRules().length > 0, "the host project's rules directory is found and not empty");
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     assert.throws(() => readLoadedRules(dir), /no rules files under/, "an empty directory is refused");
     assert.throws(() => readLoadedRules(join(dir, "absent")), /ENOENT/, "a missing directory is refused");
   });
@@ -466,7 +466,7 @@ test("the sender is resolved from herdr's workspace list, and a failed read is u
 });
 
 test("THE QUEUED PATH carries the sender, and the entry the gate delivers names who asked", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     withStderr(() => queueOrLose({ label: "reviewer", text: "Draft #9 (odd)", why: "is working", agents,
       path, sender: "worker-5" }));

@@ -9,7 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 const MIN = 60_000;
@@ -66,7 +66,7 @@ async function waitingRuns(service: ReturnType<typeof jobService>, waits: Readon
 }
 
 function writeWaiting(made: ReturnType<typeof poolFixture>, key: string, { jobs: waited, at }: { jobs: readonly string[]; at: number }): void {
-  const file = join(ticketDir(made.settings, key), "outcome.json");
+  const file = join(ticketDirectory(made.settings, key), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the comparison", waitingOn: waited.map((fleetJob) => ({ fleetJob })) }));
   utimesSync(file, new Date(at), new Date(at));
   made.status.set(herdrName(key), "idle");

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync } from "node:fs";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { reasonKind } from "./reason-kind.ts";
 import type { ReconcileInput, Reconciliation, ReconciliationRecord, Unreconciled, LoggedVerdict } from "./reconciliation.types.ts";
 import type { GuardVerdict } from "./index.types.ts";
@@ -12,17 +12,17 @@ const EXIT = { READY: 0, CANNOT_ASK: 2 };
  * The log lives in the git common dir, never `runs/`: `runs/` exists only in the primary checkout, so a worktree that wrote there would lose its verdicts silently.
  */
 export function verdictLogPath() {
-  return `${gitCommonDir()}/merge-guard-log.jsonl`;
+  return `${gitCommonDirectory()}/merge-guard-log.jsonl`;
 }
 
 /** @returns the `.git` directory shared by the primary checkout and every worktree. */
-export function gitCommonDir(): string {
+export function gitCommonDirectory(): string {
   return execFileSync("git", ["rev-parse", "--git-common-dir"],
-    { encoding: "utf8", env: sandboxGitEnv() }).trim();
+    { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 }
 
 export function agreementLogPath() {
-  return `${gitCommonDir()}/merge-guard-agreement-log.jsonl`;
+  return `${gitCommonDirectory()}/merge-guard-agreement-log.jsonl`;
 }
 
 /**

@@ -6,11 +6,11 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { readRepository, githubReaders } from "../../../../src/readings/dora.ts";
 import { forgetActivation, substituteCodeHost } from "../../../../src/plugins/active.ts";
-import { fakePluginDeps } from "../../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../../src/plugins/fakes/deps.ts";
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import type { ExecResult } from "../../../../src/plugins/manifest.types.ts";
 import type { ExecOptions } from "../../../../src/plugins/manifest.types.ts";
-import { tmpDirForFile } from "../../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../../../src/lib/tmp-fixture.ts";
 import { createCodeHost } from "../../code-host/code-host.ts";
 import { compareRangeOf, commitAndParentsTextOf, hasIssuesEnabled, pullMergeOf, releasesOf } from "./dora-rows.ts";
 import { recording } from "../recording-run.test.support.ts";
@@ -98,7 +98,7 @@ function readWith({ tags, budgetMs, timeoutMs, prSleepMs = 0 }: ReadWithArgument
     if (line.startsWith("repo view")) return { status: 0, stdout: JSON.stringify({ hasIssuesEnabled: false }), stderr: "" };
     return { status: 1, stdout: "", stderr: `unexpected: ${line}` };
   };
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec })));
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec })));
   const commitCalls = () => calls.filter(({ line }) => line.includes("/commits/")).length;
   Date.now = () => NOW + COMMIT_MS * commitCalls();
   const reading = readRepository({ repository: REPOSITORY as UncheckedValue, readers: githubReaders, now: NOW, limits: { timeoutMs, repositoryMs: budgetMs }, clones: { clones: {} } }) as UncheckedValue;
@@ -156,7 +156,7 @@ const TIGHT = { timeoutMs: 400, repositoryMs: 2_000 };
  * The runner is the real one over a script in a temp directory, so the real timeout ends the child and not a stub that answers "timed out".
  */
 function installHangingGh() {
-  const bin = tmpDirForFile("fake-gh-");
+  const bin = temporaryDirectoryForFile("fake-gh-");
   const script = join(bin, "gh");
   writeFileSync(script, `#!/bin/sh
 case "$*" in *${HUNG}*) exec sleep 30;; esac
@@ -168,7 +168,7 @@ esac
 `);
   chmodSync(script, 0o755);
   const started: string[] = [];
-  substituteCodeHost(createCodeHost(fakePluginDeps({ exec: (_file, commandArguments, options) => { started.push(commandArguments.join(" ")); return realExec(script, commandArguments, options); } })));
+  substituteCodeHost(createCodeHost(fakePluginDependencies({ exec: (_file, commandArguments, options) => { started.push(commandArguments.join(" ")); return realExec(script, commandArguments, options); } })));
   return { started };
 }
 const declared = (repository: string) => ({ repo: repository, release: { kind: "tag" as const }, releasablePaths: ["src/"] });

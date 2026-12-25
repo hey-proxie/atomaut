@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { chromiumProblems } from "../install/programs/chromium.ts";
 import type { ChromiumReport } from "../install/programs/chromium.types.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
@@ -45,8 +45,8 @@ async function assertCaptures(running: string, working: string | null): Promise<
  * @param start makes each child the capture starts
  */
 function harness(over: Partial<CaptureDependencies> = {}, start: ChildStart = () => childThat()): Harness {
-  const directory = tmpDir("capture-tmp-");
-  const outDirectory = tmpDir("capture-out-");
+  const directory = temporaryDirectory("capture-tmp-");
+  const outDirectory = temporaryDirectory("capture-out-");
   const spawned: Spawned[] = [];
   const children: Child[] = [];
   const shots: Shot[] = [];
@@ -171,7 +171,7 @@ test("a --queue file is copied into the throwaway state folder, where the board 
 });
 
 test("HEY-274: the copied queue is whole, whether the board keeps it in a database or in one file, and a file that is not there is refused", () => {
-  const directory = tmpDir("capture-queue-");
+  const directory = temporaryDirectory("capture-queue-");
   const [from, to] = [join(directory, "queue.json"), join(directory, "copy", "queue.json")];
   const queue = { ...emptyQueue(2), runLog: { "NBF-1": [{ at: 1, kind: "dismissed" as const }] } };
   openQueueFiles({ path: from, max: 2, log: assert.fail }).save(queue);
@@ -210,7 +210,7 @@ test("HEY-349: a capture run in another checkout is refused before anything star
 
 test("HEY-349: a capture run in its own checkout, through a symlink too, or outside any checkout, goes ahead and says which checkout it captured", async () => {
   const running = checkoutFolder();
-  const link = join(tmpDir("capture-link-"), "current");
+  const link = join(temporaryDirectory("capture-link-"), "current");
   symlinkSync(running, link);
   for (const working of [running, link, null]) await assertCaptures(running, working);
 });
@@ -229,7 +229,7 @@ test("HEY-349: the checkout around a folder is found from a nested one, past a p
   assert.equal(checkoutAround(nested), root);
   const other = checkoutFolder("something-else", join(root, "vendor", "other"));
   assert.equal(checkoutAround(other), root, "a folder with the source and another name is passed over");
-  assert.equal(checkoutAround(tmpDir("capture-outside-")), null);
+  assert.equal(checkoutAround(temporaryDirectory("capture-outside-")), null);
 });
 
 test("HEY-349: a checkout whose package.json cannot be parsed is an error, never passed over", () => {

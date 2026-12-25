@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";

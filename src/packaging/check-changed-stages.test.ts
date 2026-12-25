@@ -13,7 +13,7 @@ import { join } from "node:path";
 import { checkChangesets, checkLeaks, main, type RunActs } from "../../scripts/check-changed.ts";
 import type { CheckPlan } from "../../scripts/check-plan.ts";
 import { CHECK_LOG, describeRun, failedStages, recordRun, runStages, type Stage } from "../../scripts/check-stages.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /** A plan for a change that selects no test and lints no file. */
@@ -41,13 +41,13 @@ const planOnly = (): RunActs => {
 
 /** A checkout: a package named `fixture`, and nothing else the run reads. */
 function repository(): string {
-  const root = tmpDir("check-stages-repo-");
+  const root = temporaryDirectory("check-stages-repo-");
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture" }));
   return root;
 }
 
 test("a run that executes appends one line of nine tab-separated fields to check-changed.log in the slot directory", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   const root = repository();
   const { printed, answer } = await capture(() => main([], root, { acts: standIns(), record: { dir: slotDir, label: "ticket HEY-1 · check:changed (x)" } }));
   assert.equal(answer, 0);
@@ -65,7 +65,7 @@ test("a run that executes appends one line of nine tab-separated fields to check
 });
 
 test("a failed run is recorded as failed, with its exit code unchanged", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   const { answer } = await capture(() => main([], repository(), { acts: standIns(1), record: { dir: slotDir, label: "l" } }));
   assert.equal(answer, 1);
   assert.equal(readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "failed");
@@ -108,20 +108,20 @@ test("the plan says the changesets are checked", async () => {
 });
 
 test("a --plan run runs nothing and appends nothing", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   const { answer } = await capture(() => main(["--plan"], repository(), { acts: planOnly(), record: { dir: slotDir, label: "l" } }));
   assert.equal(answer, 0);
   assert.equal(existsSync(join(slotDir, CHECK_LOG)), false);
 });
 
 test("a caller that names no record leaves none", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   assert.equal((await capture(() => main([], repository(), { acts: standIns() }))).answer, 0);
   assert.equal(existsSync(join(slotDir, CHECK_LOG)), false);
 });
 
 test("a record that cannot be written is said on stderr and changes neither the exit code nor the stamp's result", async () => {
-  const notADirectory = join(tmpDir("check-stages-slots-"), "file");
+  const notADirectory = join(temporaryDirectory("check-stages-slots-"), "file");
   writeFileSync(notADirectory, "a file, not a directory\n");
   const said: string[] = [];
   recordRun(notADirectory, { at: 0, label: "l", run: { stages: [], wallMs: 1 }, testFiles: 0, mode: "selected" }, (text) => void said.push(text));
@@ -132,7 +132,7 @@ test("a record that cannot be written is said on stderr and changes neither the 
 
 test("a machine with no slot directory records nothing and says nothing", () => {
   const said: string[] = [];
-  const missing = join(tmpDir("check-stages-slots-"), "absent");
+  const missing = join(temporaryDirectory("check-stages-slots-"), "absent");
   recordRun(missing, { at: 0, label: "l", run: { stages: [], wallMs: 1 }, testFiles: 0, mode: "selected" }, (text) => void said.push(text));
   assert.deepEqual(said, []);
   assert.equal(existsSync(join(missing, CHECK_LOG)), false);
@@ -147,7 +147,7 @@ test("stages in this process: each failure is named in the stages' order, a stag
 });
 
 test("a run whose selection fell back is recorded as `fallback`", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   const acts: RunActs = { ...standIns(), plan: () => ({ ...PLAN, tests: { kind: "fallback", fallbacks: [{ path: "package.json", why: "why" }] } }) };
   await capture(() => main([], repository(), { acts, record: { dir: slotDir, label: "l" } }));
   assert.equal(readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\t").at(-2), "fallback");

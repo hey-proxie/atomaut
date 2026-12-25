@@ -7,7 +7,7 @@ import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/co
 import { queueNote } from "../board-view/run-reason.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { registryCause } from "../pool-checks/pool-checks.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { UnarmedReason, UnarmedRoundCase } from "./arm-bot-rearms.types.ts";
@@ -186,7 +186,7 @@ test("A11-295: a round handed back at the cap, and one that ended asking a perso
 test("A11-295: a code host that cannot ask the arm bot keeps the round for a registry error, and a brief promises a re-arm only when the board will make one", async () => {
   const plain = world({ logs: { [MIDDLEWARE]: ETARGET }, runs: [lost()] });
   const host = { ...plain.host, requestStackMerge: undefined } as unknown as PoolContext["codeHost"];
-  const answer = await answerQueue({ codeHost: host, now: () => 0, settings: { stateDir: tmpDir("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
+  const answer = await answerQueue({ codeHost: host, now: () => 0, settings: { stateDir: temporaryDirectory("merge-queue-") } } as unknown as PoolContext, entryWith(), [{ url: URL, read: removedRead(removal(0)) }]);
   assert.match(answer.feedback ?? "", /^middleware failed at step "The Dependabot config is what the toolchain generates":\n  npm error code ETARGET$/m, "as before A11-295: the code's round");
   assert.doesNotMatch(answer.feedback ?? "", /push nothing/, "and it is not told the board will arm the pull request again");
   const asks = world();

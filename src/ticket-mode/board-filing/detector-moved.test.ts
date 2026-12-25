@@ -5,14 +5,14 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
@@ -53,7 +53,7 @@ async function sentAndFiled(holds: Queue["repoHolds"]): Promise<number[]> {
  * @param options what the test changes
  */
 function boardOf(signals: readonly BoardSignal[], options: Options = {}) {
-  const stateDirectory = tmpDir("detector-moved-");
+  const stateDirectory = temporaryDirectory("detector-moved-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "A ticket" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const queue = { entries: [], repoHolds: "holds" in options ? options.holds : { "agent-org": TRANSFER } };

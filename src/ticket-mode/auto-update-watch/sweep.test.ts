@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
@@ -26,7 +26,7 @@ const checkedAgo = (ms: number): StatusFile => ({ kind: "status", status: { chec
 function board(over: Partial<World> = {}) {
   const world: World = { state: "running", status: checkedAgo(5 * MINUTE), startedAt: NOW - DAY, failure: null, now: NOW, ...over };
   const starts: number[] = [];
-  const stateDirectory = tmpDir("auto-update-watch-");
+  const stateDirectory = temporaryDirectory("auto-update-watch-");
   const autoUpdate = { startedAt: world.startedAt, state: async () => world.state, status: () => world.status, start: async () => { starts.push(world.now); return world.failure; } };
   const context = { settings: { stateDir: stateDirectory }, now: () => world.now, deps: { autoUpdate } } as unknown as PoolContext;
   const items = () => attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDirectory) }, world.now);
@@ -111,7 +111,7 @@ test("HEY-280: a start that failed leaves the item, with the reason, until the n
 
 test("HEY-280: the auto-update is one of the board's sources, and a board that does not watch it writes nothing", async () => {
   assert.ok(SOURCES.some(({ sync }) => sync === syncAutoUpdate));
-  const stateDirectory = tmpDir("auto-update-watch-");
+  const stateDirectory = temporaryDirectory("auto-update-watch-");
   await syncAutoUpdate({ settings: { stateDir: stateDirectory }, now: () => NOW, deps: {} } as unknown as PoolContext);
   assert.equal(existsSync(boardSignalsPath(stateDirectory)), false);
 });

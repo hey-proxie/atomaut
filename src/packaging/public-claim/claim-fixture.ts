@@ -4,7 +4,7 @@
 import { readFileSync, readdirSync, existsSync } from "node:fs";
 import path from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import assert from "node:assert/strict";
 
 export const REPO = HOME_CHECKOUT;
@@ -84,5 +84,5 @@ export function figuresIn(text: string): string[] {
 }
 
 /** #1604: these subtests read a11ign's own public claim block, README, CLAUDE.md and docs/board/reported records (docs/project-tree-dependency.md, row 1604). The fixture project carries none of them, so they skip there and run wherever the tracked `packages/` tree is present. */
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture has no public claim block, README claim or recorded gate entries: these assert a11ign's own published measurements, which only the a11ign checkout carries";

@@ -5,10 +5,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 test("a real process whose body never settles exits 13, as Node does, and names the command on stderr", () => {
-  const dir = tmpDir("command-exit-");
+  const dir = temporaryDirectory("command-exit-");
   const fixture = join(dir, "never.ts");
   const wrapper = new URL("./command-exit.ts", import.meta.url).href;
   writeFileSync(fixture, `import { runCommand } from ${JSON.stringify(wrapper)};\nawait runCommand("fixture", () => new Promise<number>(() => {}));\n`);

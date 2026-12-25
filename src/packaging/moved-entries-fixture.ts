@@ -5,7 +5,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 /** A list's entries, each path with its number. A list of paths alone gives every path the same one. */
 export type Entries = Readonly<Record<string, number>>;
@@ -23,7 +23,7 @@ export const entriesOf = (files: readonly string[]): Entries => Object.fromEntri
  */
 export function renamedSince(repo: string, ref: string): Map<string, string> {
   const args = ["-C", repo, "diff", "--name-status", "--find-renames", "--diff-filter=R", "-z", ref, "--"];
-  const words = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
+  const words = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).split("\0").filter(Boolean);
   return new Map(words.flatMap((word, at) => (at % 3 === 0 ? [[words[at + 2]!, words[at + 1]!] as const] : [])));
 }
 

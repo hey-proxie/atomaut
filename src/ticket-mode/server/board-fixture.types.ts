@@ -1,8 +1,8 @@
-import type { BoardDeps, createBoard } from "../server.ts";
+import type { BoardDependencies, createBoard } from "../server.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
 /** The options the fixture board is built with: its port, its tickets settings, its dependencies beside the fakes, and its tracker. */
-export type BoardFixtureOptions = { port?: number; ticketSettings?: Record<string, unknown>; extra?: Partial<BoardDeps>; tracker?: TicketSource };
+export type BoardFixtureOptions = { port?: number; ticketSettings?: Record<string, unknown>; extra?: Partial<BoardDependencies>; tracker?: TicketSource };
 
 /** A run the fake pool holds: its name, why it is held, and when it was taken. */
 export type HeldRun = { name: string; reason: string; since: number; };

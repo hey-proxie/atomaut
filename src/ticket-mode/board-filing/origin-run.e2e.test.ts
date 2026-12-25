@@ -4,11 +4,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 
 test("a clone's origin URL is printed with status 0, and a repository with no origin ends with another status", async () => {
-  const directory = tmpDir("origin-run-");
+  const directory = temporaryDirectory("origin-run-");
   fixtureGit(directory, "init", "-q");
   const refused = await realOriginRun(directory);
   assert.notEqual(refused.status, 0);

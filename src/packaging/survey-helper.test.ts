@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 
 import { survey, render, DEFAULT_READ_LIMIT } from "../readings/survey.ts";
 import type { Result } from "../readings/survey.types.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
@@ -28,7 +28,7 @@ const SURVEY_CLI = fileURLToPath(new URL("../readings/survey.ts", import.meta.ur
  */
 function fixtureRepo(files: Record<string, string>): string {
   const root = mkdtempSync(join(tmpdir(), "a11y-survey-fixture-"));
-  const env = sandboxGitEnv();
+  const env = sandboxGitEnvironment();
   execFileSync("git", ["init", "--quiet", "-b", "main"], { cwd: root, env, stdio: "pipe" });
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });

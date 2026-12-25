@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { NODE_FS, PROJECT_NOTE, previewEdit, restoreBackup, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { EditOptions, FileSystem, SeamOverrides, SetupOptions } from "./settings-edit.types.ts";
 import { readSettingsView } from "./settings-read.ts";
@@ -47,7 +47,7 @@ async function previewOrError(options: EditOptions): Promise<unknown> {
  */
 function setup(setupOptions: SetupOptions = {}) {
   const { host = (directory: string) => hostWith(directory) } = setupOptions;
-  const directory = tmpDir("settings-edit-");
+  const directory = temporaryDirectory("settings-edit-");
   const hostPath = join(directory, "host.json");
   const projectPath = join(directory, "project.json");
   writeFileSync(hostPath, host(directory), { mode: 0o600 });

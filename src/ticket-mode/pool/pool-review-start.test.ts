@@ -13,7 +13,7 @@ import { REVIEW_START_LIMIT_MS } from "../pool-reviewers/pool-reviewers.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath } from "../reviewer-port/reviewer-port.ts";
 import { REVIEW_START_MS } from "../server.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { EndedRunGiven } from "./pool-review-start.types.ts";
 import type { Release, StderrAct } from "./index.types.ts";
 
@@ -121,7 +121,7 @@ test("A11-306: a required check that goes red after the run ended starts a round
   assert.match(woken.feedback ?? "", new RegExp(String.raw`^suite \(1\) failed on the head commit of ${run.url.replaceAll(/[./]/g, String.raw`\$&`)}:$`, "m"));
   assert.match(woken.feedback ?? "", /^  not ok 3 - the push is the end of the round$/m, "the failing test");
   assert.match(woken.feedback ?? "", /^  AssertionError: expected 1 to equal 2$/m, "and its error line");
-  const briefText = readFileSync(join(ticketDir(run.fixture.settings, "NBF-1"), "brief.md"), "utf8");
+  const briefText = readFileSync(join(ticketDirectory(run.fixture.settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(briefText, /^>   AssertionError: expected 1 to equal 2$/m, "the round's brief quotes the log");
 });
 

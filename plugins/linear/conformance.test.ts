@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { create } from "./index.ts";
 import type { SentOperation } from "./index.types.ts";
@@ -117,7 +117,7 @@ function workspace(...identifiers: string[]) {
 }
 
 const KEY_FILE = "/k/linear.key";
-const dependenciesOver = (fetch: typeof globalThis.fetch) => fakePluginDeps({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
+const dependenciesOver = (fetch: typeof globalThis.fetch) => fakePluginDependencies({ fetch, readFile: (path) => (path === KEY_FILE ? "lin_api_x\n" : (() => { throw new Error("ENOENT"); })()) });
 
 /**
  * What `setup` reads of the team TST for the query and the title it asks for, over what was `made` and the tickets `held`, or undefined for any other query.

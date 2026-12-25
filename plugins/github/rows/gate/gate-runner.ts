@@ -1,7 +1,7 @@
 import type { BatchAnswer, GateRunOptions } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import { GhFailure } from "../../gh.ts";
 import type { BatchWorkerResult, GateRunner, GhTogetherOptions } from "./gate-runner.types.ts";
-import type { PluginDeps, ExecResult } from "../../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies, ExecResult } from "../../../../src/plugins/manifest.types.ts";
 
 /** The most one `gh` call may print before it is refused: 32 MiB, as the gate has always allowed. */
 const GATE_MAX_BUFFER = 32 * 1024 * 1024;
@@ -24,7 +24,7 @@ export const isPrintedByGh = (result: ExecResult): boolean => result.spawnError 
  * @param options.timeoutMs the most a call may run, in milliseconds
  * @param options.capture true when a refusal is an answer the caller handles, so gh's stderr is not logged
  */
-export function gateRunner(dependencies: Pick<PluginDeps, "exec" | "log">, { timeoutMs, capture }: GateRunOptions): GateRunner {
+export function gateRunner(dependencies: Pick<PluginDependencies, "exec" | "log">, { timeoutMs, capture }: GateRunOptions): GateRunner {
   return (commandArguments, repository) => {
     if (repository === "") throw blankRepositoryInGate(commandArguments);
     const result = dependencies.exec("gh", commandArguments, { timeoutMs, killSignal: "SIGKILL", maxBuffer: GATE_MAX_BUFFER, ...(repository === undefined ? {} : { env: { GH_REPO: repository } }) });
@@ -80,7 +80,7 @@ Promise.all(JSON.parse(process.argv[1]).map(one)).then((answers) => process.stdo
  * @param options.graceMs how much longer the worker may wait than one call, so it reports a cut call
  * @param options.maxBuffer the most the worker may print, in bytes
  */
-export function runGhTogether(dependencies: Pick<PluginDeps, "exec" | "log">, { calls, env, callMs, graceMs, maxBuffer }: GhTogetherOptions): BatchAnswer[] {
+export function runGhTogether(dependencies: Pick<PluginDependencies, "exec" | "log">, { calls, env, callMs, graceMs, maxBuffer }: GhTogetherOptions): BatchAnswer[] {
   const blank = calls.find((call) => call.repo === "");
   if (blank !== undefined) throw blankRepositoryInGate(blank.args);
   const result = dependencies.exec(process.execPath, ["-e", batchWorker(maxBuffer), JSON.stringify(calls), String(callMs)], { timeoutMs: callMs + graceMs, killSignal: "SIGKILL", maxBuffer, env: definedOnly(env) });

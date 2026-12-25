@@ -1,4 +1,4 @@
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { RunResult } from "../service.ts";
 
 /** herdr's own newest version, as `herdr.dev` publishes it, or why it is not known. */

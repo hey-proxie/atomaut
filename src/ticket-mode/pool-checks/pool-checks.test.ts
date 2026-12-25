@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
 import { foreignRedsOf } from "./pool-foreign-checks.ts";
@@ -215,7 +215,7 @@ function world(logs: Record<string, string> = {}) {
   for (const [url, text] of Object.entries(logs)) host.checksAndClaims.logs.set(url, text);
   const flakes = memoryFlakes();
   const clock = { at: NOW };
-  const context = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS }, settings: { stateDir: tmpDir("pool-checks-") } } as unknown as PoolContext;
+  const context = { codeHost: host, now: () => clock.at, flakes: flakes.log, repliesRead: new Set<string>(), ownLogin: { value: WORKERS }, settings: { stateDir: temporaryDirectory("pool-checks-") } } as unknown as PoolContext;
   return { host, ctx: context, flakes: flakes.recorded, clock };
 }
 

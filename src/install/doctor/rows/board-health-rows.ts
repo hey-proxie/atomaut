@@ -1,7 +1,7 @@
 // @ts-check
 
 import type { ServiceState } from "../../service.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, warned, withRepair, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { flakesPath } from "../../../ticket-mode/pull-reading/flakes.ts";

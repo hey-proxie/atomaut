@@ -4,7 +4,7 @@ import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { BOARD_LINES_2026_10_25 } from "./board-lines-fixture.ts";
 import { closeCheck } from "./checks.ts";
@@ -12,7 +12,7 @@ import { afterMergeChecksPath, loadChecks, saveChecks } from "./store.ts";
 import { OVERDUE_MS } from "./dispatch.ts";
 import { syncAfterMergeChecks } from "./sweep.ts";
 import { AFTER_MERGE_CHECKS_HEADING } from "./plan-section.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 import type { CommentSource, Entries, PostedComment, RunLogHolder, WorkStep } from "./sweep.test.types.ts";
@@ -38,7 +38,7 @@ const mergedBoard = (toolRoot: string, commits: readonly string[]) =>
  * @param options.runLog the run log of the queue
  */
 function world(entries: Entries, { comments = true, reviews = new Map<string, ReviewState>(), toolRoot = "/tool", runLog = {} as NonNullable<Queue["runLog"]> } = {}) {
-  const stateDirectory = tmpDir("after-merge-sweep-");
+  const stateDirectory = temporaryDirectory("after-merge-sweep-");
   const queue = { entries, runLog };
   const posted: PostedComment[] = [];
   const refuse = { on: false };
@@ -53,7 +53,7 @@ function world(entries: Entries, { comments = true, reviews = new Map<string, Re
   const context = { settings: { stateDir: stateDirectory, plan: PLAN, writer: null }, store, source, codeHost, now: () => clock.at, hook: { bin: join(toolRoot, "src", "bin.ts") } } as never;
   const path = afterMergeChecksPath(stateDirectory);
   const plan = (key: string, text: string) => {
-    const directory = join(ticketDir({ stateDir: stateDirectory } as never, key), "paths");
+    const directory = join(ticketDirectory({ stateDir: stateDirectory } as never, key), "paths");
     mkdirSync(directory, { recursive: true });
     writeFileSync(join(directory, `${key}-0001-plan-fit.md`), text);
   };

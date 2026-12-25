@@ -3,7 +3,7 @@
 /** HEY-75: no `gh` call of a doctor row goes out with no token, and a rate-limited refusal says when to ask again. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { rateLimitedUntilIn } from "../app-token.ts";
 import { doctorGhDeps, rateLimitsAsWarnings } from "./doctor-gh.ts";
@@ -37,7 +37,7 @@ function guarded(answer: (said: string, options: ExecOptions) => ExecResult) {
     asked.push(`${file} ${args.join(" ")}`);
     return answer(args.join(" "), options);
   };
-  return { asked, deps: doctorGhDeps(fakePluginDeps({ exec, execAsync: async (...call) => exec(...call), env: { GH_CONFIG_DIR: "/own" } })) };
+  return { asked, deps: doctorGhDeps(fakePluginDependencies({ exec, execAsync: async (...call) => exec(...call), env: { GH_CONFIG_DIR: "/own" } })) };
 }
 
 test("a wrapper's refusal and a gh that cannot start keep their own words, and the call is not made", async () => {

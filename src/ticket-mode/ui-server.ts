@@ -37,7 +37,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./remote-access/browser-sessions.ts";
 import { createConnections, readConnections } from "./remote-access/connections.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readJson, refusal, sendJson, isSameSecret } from "./board-routes/local-http.ts";
@@ -100,7 +100,7 @@ async function serve(): Promise<void> {
   refuseUnknownFlags(["--no-open"], { entry: import.meta.url, command: "atomaut ticket:ui" });
   const loop = startLoopMonitor();
   const settings = readTicketSettings();
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones }), blocks: ["exposure"] });
   const board = openBoard({ settings, loop, active, log });
   process.on("exit", () => board.connections.close());
   for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, () => process.exit(128 + constants.signals[signal]));

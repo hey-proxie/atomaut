@@ -18,7 +18,7 @@ import { classAndKeyOf as orgHealthClassAndKey } from "./org-health-suppression.
 import { TABLE_ROW as STANDING_ROW } from "../board/board-truth-audit.ts";
 import { claimStallsNow, closedClaimsNow } from "./claim-stall-tick.ts";
 import { familyMember, undeclaredFamilyKey } from "../pulls/arm-pr.ts";
-import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repoNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, holdTickBudget, isGateProcess, readWithFirstWaveTogether, repositoryNow, restReadsOfTick, runBatch } from "./reads/read-memo-and-exit.ts";
 import { readClaimedRowComments, readElsewherePrs, readOpenRows, readPromotableRows } from "./reads.ts";
 import { readChairmanBlocked } from "./causes/rows-chairman.ts";
 import { readClosedClaimedRows } from "./causes/rows-claims-closed.ts";
@@ -34,7 +34,7 @@ import type { AgentListing, GhRun, GhRunInRepository, LineSink } from "./index.t
 import type { ClaimStallsWithFactsInput, ClaimStallsWithFactsResult, ClosedClaimsRead, ClosedRowsOfTracker, DecidedOrderRef, KeyedTrackerRows, OfferHierarchyOptions, OverdueListWrite, OverdueListWriteOrKeep, OverdueSettleOptions, QueueTick, RedPrOptions, RefusedOverdueOrder, SplitClosedClaims, TrackerMember, UnreadTrackerInput, WriteChangedListsInput } from "./tick.types.ts";
 export { CITE_MIN_CHARS, CITE_PREFIX_CHARS, CITE_VERIFY_MAX, REPEATING_LINE_SWITCH_ENV, citeNeedle, isCountMilestone, settleCitedRepeatingLines } from "./repeating-line-citations.ts";
 export { boardingPortOf, ROW_OFF_BOARD_SWITCH_ENV, settleOffBoardRows } from "./off-board-row-boarding.ts";
-// eslint-disable-next-line unicorn/name-replacements -- the name `repoNow` is asserted by the held test src/packaging/closed-row-ends-instance.test.ts
+// eslint-disable-next-line unicorn/name-replacements -- the name `repositoryNow` is asserted by the held test src/packaging/closed-row-ends-instance.test.ts
 
 /**
  * EACH TICK IS ITS OWN PROCESS, so import time is the start of the tick and `exit` is its end (`process.exit` paths included). Held at import and not in
@@ -70,7 +70,7 @@ export function reportClearingDrops({ openRows, prs, closings, claimFacts }: Par
  */
 export function withClosedClaims(stalls: ReturnType<typeof claimStallsWithFacts>, read: ReturnType<typeof closedClaimsWhenWorkerListed>): ReturnType<typeof claimStallsWithFacts> {
   const { home: closedClaims, keyed } = splitClosedClaimsByTracker(read);
-  return { ...stalls, claimStalls: [...stalls.claimStalls, ...closedClaimsNow(closedClaims, { trackerRepo: repoNow(), stateDir: REVIEWER_STATE_DIR }), ...keyedClosedClaimOrders(keyed)] };
+  return { ...stalls, claimStalls: [...stalls.claimStalls, ...closedClaimsNow(closedClaims, { trackerRepo: repositoryNow(), stateDir: REVIEWER_STATE_DIR }), ...keyedClosedClaimOrders(keyed)] };
 }
 
 /**
@@ -284,7 +284,7 @@ function closedRowsOf({ key, numbers, many, run, log }: ClosedRowsOfTracker): Ke
 }
 
 function sayUnreadTracker({ key, tracker, many, log }: UnreadTrackerInput): void {
-  const named = key === "" ? repoNow() : tracker?.repo;
+  const named = key === "" ? repositoryNow() : tracker?.repo;
   if (many) log(`closed-claim: the closed rows of ${key === "" ? "the home tracker" : `tracker \`${key}\``} were NOT read this tick (UNREAD, which is not "no closed claim"${named === undefined ? "" : `; the cause is the \`closed-claim: the read of ${named}\` line`}).\n`);
 }
 
@@ -377,7 +377,7 @@ const overdueKeyOf = (order: any): string | null => {
  * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the orders to deliver: every one that is not an `overdue` list, and an `overdue` one only when its list could not be written
  */
-export function settleOverdueLists(orders: any[], { portFor, dir: directory = REVIEWER_STATE_DIR, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: OverdueSettleOptions): any[] {
+export function settleOverdueLists(orders: any[], { portFor, dir: directory = REVIEWER_STATE_DIR, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repositoryNow() }: OverdueSettleOptions): any[] {
   if (environment[OVERDUE_LIST_SWITCH_ENV] === "off") return orders;
   const lists = orders.filter((order) => overdueKeyOf(order) !== null);
   if (lists.length === 0) return orders;

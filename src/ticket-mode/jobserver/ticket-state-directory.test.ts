@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir as temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ticketStateDirectoryOf } from "./ticket-state-directory.ts";
 
 test("HEY-249: the state directory is the host file's, a run's file first, else the default under the home", () => {

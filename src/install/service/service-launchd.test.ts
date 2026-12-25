@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { main, reloadService, restartService, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
 import type { LaunchdStandIn } from "./service-launchd.types.ts";
 
 const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
@@ -37,7 +37,7 @@ function unitsOf(platform: NodeJS.Platform) {
  * @param platform the platform the Mac's services are set up for
  */
 function mac({ loaded = false, lag = 0, answers = {} }: LaunchdStandIn = {}, platform: NodeJS.Platform = "darwin") {
-  const home = tmpDir("service-launchd-");
+  const home = temporaryDirectory("service-launchd-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const calls: string[] = [];
   const pauses: number[] = [];

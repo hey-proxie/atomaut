@@ -8,16 +8,16 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
-import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardRequest } from "../remote-access/remote-proxy.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
@@ -38,7 +38,7 @@ const idOf = (title: string) => `found:X-1:${findingHash(title)}`;
  * @param connections the connections it starts with
  */
 function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
-  const stateDirectory = tmpDir("other-board-");
+  const stateDirectory = temporaryDirectory("other-board-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "The run's ticket" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const entry = { ticket: { key: "X-1" }, phase: "finished", repos: ["plugin", "agent-org"] } as unknown as Entry;
@@ -56,8 +56,8 @@ function boardOf(found: unknown, connections: readonly Connection[] = [OWNER]) {
       return { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tracker.example.invalid/B-9" }) };
     },
   };
-  mkdirSync(ticketDir(settings as never, "X-1"), { recursive: true });
-  writeFileSync(join(ticketDir(settings as never, "X-1"), FOUND_FILE), JSON.stringify([found]));
+  mkdirSync(ticketDirectory(settings as never, "X-1"), { recursive: true });
+  writeFileSync(join(ticketDirectory(settings as never, "X-1"), FOUND_FILE), JSON.stringify([found]));
   const said: string[] = [];
   return {
     sent, said,
@@ -84,7 +84,7 @@ const originRun: OriginRun = async (path) => {
  * @param slug the `owner/name`
  */
 function cloneOf(slug: string): string {
-  const directory = tmpDir("other-board-clone-");
+  const directory = temporaryDirectory("other-board-clone-");
   origins.set(directory, `https://github.com/${slug}.git`);
   return directory;
 }

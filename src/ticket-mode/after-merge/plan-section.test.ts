@@ -9,7 +9,7 @@ import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { withMoves } from "../pool-ticket-text/after-merge-move.ts";
 import { doesNameLine, seedChecks } from "./checks.ts";
@@ -168,7 +168,7 @@ async function settledPlan(text: string) {
   const made = poolFixture({ keys: ["A11-277"], max: 1, source, planFirst: ["A11-277"], descriptions: { "A11-277": TICKET },
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "A11-277");
+  const directory = ticketDirectory(made.settings, "A11-277");
   writeFileSync(join(directory, "plan", "A11-277-0001-plan-checks.md"), text);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set(herdrName("A11-277"), "idle");

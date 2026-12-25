@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
@@ -95,12 +95,12 @@ function world(options: WorldOptions = {}) {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(job(1), LOG);
   for (const number of [1800, 1801]) host.seedPull(REPO, number, { head: HEAD });
-  const path = join(tmpDir("main-red-"), "dependency-tickets.json");
+  const path = join(temporaryDirectory("main-red-"), "dependency-tickets.json");
   saveState(path, { tickets: options.records ?? {}, reruns: {} });
   const box: QueueBox = { queue: emptyQueue(2) };
   const said: string[] = [];
   const context = {
-    codeHost: host, now: () => Date.parse("2026-11-10T12:00:00Z"), flakes: { record: () => {}, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "a11ign-workers" }, settings: { stateDir: tmpDir("main-red-state-") },
+    codeHost: host, now: () => Date.parse("2026-11-10T12:00:00Z"), flakes: { record: () => {}, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "a11ign-workers" }, settings: { stateDir: temporaryDirectory("main-red-state-") },
     ...(options.fixes === false ? {} : { fixes: fixReadsOf(path, () => box.queue, (line) => { said.push(line); }) }),
   } as unknown as PoolContext;
   return { host, ctx: context, box, path, said, set: (records: Record<string, DependencyEntry>) => saveState(path, { tickets: records, reruns: {} }) };

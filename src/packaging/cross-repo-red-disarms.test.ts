@@ -6,7 +6,7 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { runArmPr, EXIT } from "../pulls/arm-pr.ts";
-import { crossRepoRedMarker } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedMarker } from "../pulls/cross-repo-red.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { BODY, DECLARED_BODY, FILES, LAB, labWorld } from "./fixtures/cross-repo-red-world.ts";
 
@@ -101,7 +101,7 @@ test("#1278 (6) the disarm runs on a cross-repo-red verdict ONLY: a declared PR 
   assert.equal(out.armCalls.length, 1, "the declared PR arms, so it is armed as usual");
 });
 
-const BEFORE_THIS_CHANGE = `${crossRepoRedMarker(FILES)}\n**Not armed: a red leg.** Nothing about the disarm.`;
+const BEFORE_THIS_CHANGE = `${crossRepositoryRedMarker(FILES)}\n**Not armed: a red leg.** Nothing about the disarm.`;
 
 test("#1278 (7) a PR already refused BEFORE this change (its marker, no disarm line) is disarmed, and the disarm's outcome is posted on a new comment", () => {
   const out = drive({ armed: true, queued: false, merged: false }, { seeded: [BEFORE_THIS_CHANGE] });
@@ -112,7 +112,7 @@ test("#1278 (7) a PR already refused BEFORE this change (its marker, no disarm l
 });
 
 test("#1278 (8) a refusal whose outcome is already on the PR (same marker AND same lead) posts nothing more, on a repeat tick", () => {
-  const out = drive({ armed: true, queued: false, merged: false }, { seeded: [`${crossRepoRedMarker(FILES)}\n**Disarmed: yes (disarmed).**\n**Not armed: a red leg.**`] });
+  const out = drive({ armed: true, queued: false, merged: false }, { seeded: [`${crossRepositoryRedMarker(FILES)}\n**Disarmed: yes (disarmed).**\n**Not armed: a red leg.**`] });
   assert.equal(out.allComments.length, 1, "the seeded comment already says this outcome, so nothing is posted");
   assert.equal(out.code, EXIT.DONE, out.said);
 });

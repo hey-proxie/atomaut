@@ -25,8 +25,8 @@ import { dirname, join } from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const run = promisify(execFile);
@@ -91,7 +91,7 @@ export function skipReason(hostClone: string, refs: readonly string[]): string |
   for (const ref of refs) {
     const known = (() => {
       try {
-        execFileSync("git", ["cat-file", "-e", `${ref}^{commit}`], { cwd: hostClone, env: sandboxGitEnv(), stdio: "ignore" });
+        execFileSync("git", ["cat-file", "-e", `${ref}^{commit}`], { cwd: hostClone, env: sandboxGitEnvironment(), stdio: "ignore" });
         return true;
       } catch {
         return false;
@@ -223,7 +223,7 @@ function layOutTool(project: string): void {
   if (existsSync(siblings)) cpSync(siblings, join(tool, "src/packaging"), { recursive: true, force: false, filter: (path) => !isTest(path) });
   keepOldLeafNames(tool);
   linkDependencies(project);
-  execFileSync("git", ["add", "--force", "--intent-to-add", "packages/agent-org"], { cwd: project, env: sandboxGitEnv(), stdio: "ignore" });
+  execFileSync("git", ["add", "--force", "--intent-to-add", "packages/agent-org"], { cwd: project, env: sandboxGitEnvironment(), stdio: "ignore" });
 }
 
 /**
@@ -248,13 +248,13 @@ function keepOldLeafNames(tool: string): void {
 function cloneAt(ref: string): string {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "live-tree-independence-")));
   scratchDirs.push(dir);
-  const git = (...args: string[]): void => void execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), stdio: "ignore" });
-  execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", HOST_CLONE, dir], { env: sandboxGitEnv(), stdio: "ignore" });
+  const git = (...args: string[]): void => void execFileSync("git", args, { cwd: dir, env: sandboxGitEnvironment(), stdio: "ignore" });
+  execFileSync("git", ["clone", "--quiet", "--shared", "--no-checkout", HOST_CLONE, dir], { env: sandboxGitEnvironment(), stdio: "ignore" });
   git("checkout", "--quiet", ref);
   return dir;
 }
 
-const SKIP = trackedTopLevelDirs().includes("packages") ? skipReason(HOST_CLONE, [FIRST_REF, SECOND_REF])
+const SKIP = trackedTopLevelDirectories().includes("packages") ? skipReason(HOST_CLONE, [FIRST_REF, SECOND_REF])
   : "the fixture project has no packages/ tree: this pair asserts a11ign's own two commits, and this checkout's tool is laid into clones of them";
 const RUN_MS = 30 * 60_000;
 
@@ -289,7 +289,7 @@ test("#3233: the pair is skipped only for a stated reason, and runs when the clo
   assert.match(String(missing), /no a11ign clone at .*no-such-a11ign-clone/);
   const repo = realpathSync(mkdtempSync(join(tmpdir(), "live-tree-independence-skip-")));
   scratchDirs.push(repo);
-  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repo, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  const git = (...args: string[]): string => execFileSync("git", args, { cwd: repo, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
   git("init", "--quiet");
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "--allow-empty", "-m", "one");
   assert.match(String(skipReason(repo, [FIRST_REF])), /does not hold fa359250/, "a clone without the commit is refused by name, not run");

@@ -10,7 +10,7 @@ import { readClaimRefusals } from "../../org-health/claim-and-tick-readings.ts";
 import type { UnarmedFacts } from "../pr-orders/pr-gate-readings.ts";
 import { hungCheckOf } from "../pr-orders/pr-gate-readings.ts";
 import { blockingChecks, checksSettledGreen } from "../pr-state.ts";
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { REVIEWER_STATE_DIR } from "../vocabulary.ts";
 import { accountAuthoringTimes } from "../../gh/gh-author-fallback.ts";

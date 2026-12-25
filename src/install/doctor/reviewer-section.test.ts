@@ -6,8 +6,8 @@ import { test } from "node:test";
 import { byName, dependencies, execOf, gateLoads, hostWithProviders, assertRow } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { writeReviewerMemory, reviewerMemoryPath, noReviewerMemory } from "../../ticket-mode/reviewer-port/reviewer-port.ts";
 import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { join } from "node:path";
@@ -90,7 +90,7 @@ test("A11-241: `reviewer starts` passes while herdr refuses nothing, and a machi
 });
 
 test("A11-241: the refusals doctor reads are the ones the pool wrote to its reviewer memory file, split into pull request and head", () => {
-  const stateDirectory = tmpDirForFile("doctor-refusals-");
+  const stateDirectory = temporaryDirectoryForFile("doctor-refusals-");
   const key = "https://github.com/a11ign/announcement-emulator/pull/11@1a2b3c4d5e6f";
   writeReviewerMemory(reviewerMemoryPath(stateDirectory), { ...noReviewerMemory(), refusals: new Map([[key, { reason: "herdr refused to start \"r\" (no)", count: 2 }]]) });
   assert.deepEqual(defaultDoctorDependencies().reviewerRefusals(stateDirectory), [{ url: "https://github.com/a11ign/announcement-emulator/pull/11", head: "1a2b3c4d5e6f", count: 2, reason: "herdr refused to start \"r\" (no)" }]);

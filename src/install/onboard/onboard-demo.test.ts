@@ -8,9 +8,9 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
-import { createBoard, type BoardDeps as BoardDependencies } from "../../ticket-mode/server.ts";
+import { createBoard, type BoardDependencies } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
@@ -117,7 +117,7 @@ async function readPlugins(board: ReturnType<typeof createBoard>, port: number):
  * `bin.ts` starts the command as a process of its own, so the Linear stub reaches it through NODE_OPTIONS, not as an argument.
  */
 function scratchMachine() {
-  const home = tmpDir("onboard-demo-");
+  const home = temporaryDirectory("onboard-demo-");
   const bin = join(home, "stubs");
   mkdirSync(bin, { recursive: true });
   const log = join(home, "machine-wide-calls.log");

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Calls, Options, Passes, RunPass } from "./sweep.types.ts";
@@ -11,7 +11,7 @@ import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { logAgentRequest } from "./agent-requests.ts";
 import { QUIET_MS, syncBoardFiling } from "./sweep.ts";
@@ -44,7 +44,7 @@ async function seenThenAfter(board: Passes, hours: number): Promise<void> {
  * @param options the filing settings, the keys of the runs on the queue, and a change to the tracker's source
  */
 function boardOf(options: Options = {}) {
-  const stateDirectory = tmpDir("board-filing-");
+  const stateDirectory = temporaryDirectory("board-filing-");
   const tracker = createFakeTracker([fakeTicket("A11-9", { team: "A11", title: "The run's own ticket" }), fakeTicket("A11-8", { team: "A11", title: "An open defect" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const calls: Calls = { created: [], moved: [], links: [] };
@@ -68,8 +68,8 @@ function boardOf(options: Options = {}) {
   const pass = (): Promise<void> => syncBoardFiling(context, (line) => { said.push(line); });
   const signal = (...signals: BoardSignal[]): void => setSignals(stateDirectory, "stalls", signals);
   const found = (key: string, findings: unknown): void => {
-    mkdirSync(ticketDir(settings as never, key), { recursive: true });
-    writeFileSync(join(ticketDir(settings as never, key), FOUND_FILE), JSON.stringify(findings));
+    mkdirSync(ticketDirectory(settings as never, key), { recursive: true });
+    writeFileSync(join(ticketDirectory(settings as never, key), FOUND_FILE), JSON.stringify(findings));
   };
   return { stateDir: stateDirectory, tracker, calls, unreadable, advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms, pass, signal, found, said, sets, queueFile, filed: () => calls.created, held: () => loadSignals(stateDirectory).filter(({ kind }) => kind === "filing-held") };
 }

@@ -8,16 +8,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 import type { UntilDone, UntilStep } from "./fleet-exec-seam.e2e.types.ts";
 
 const NAME = herdrName("NBF-1");
@@ -42,7 +42,7 @@ async function waitingRun(waitingOn: unknown, waitSeams: PoolDependencies["waitS
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");
@@ -56,7 +56,7 @@ async function waitingRun(waitingOn: unknown, waitSeams: PoolDependencies["waitS
 }
 
 test("A11-245: the real exec seam: a stub `fleet` on the PATH answers `job status fj-1 --json`, and one that outlives its timeout is unreadable without holding a tick", async () => {
-  const bin = tmpDir("fleet-stub-");
+  const bin = temporaryDirectory("fleet-stub-");
   const script = join(bin, "fleet");
   writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "job status fj-1 --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/slow" ] && exec sleep 5\ncat "${bin}/status.json"\n`);
   chmodSync(script, 0o755);
@@ -78,7 +78,7 @@ test("A11-245: the real exec seam: a stub `fleet` on the PATH answers `job statu
 });
 
 test("HEY-248: the real exec seam: a stub `fleet` runs `lease list --json` through the command prefix, and a failing one is unreadable", async () => {
-  const bin = tmpDir("fleet-lease-stub-");
+  const bin = temporaryDirectory("fleet-lease-stub-");
   const script = join(bin, "fleet");
   writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "--prefix lease list --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/broken" ] && { echo "control plane unreachable" >&2; exit 1; }\ncat "${bin}/leases.json"\n`);
   chmodSync(script, 0o755);

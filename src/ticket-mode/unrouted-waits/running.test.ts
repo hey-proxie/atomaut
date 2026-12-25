@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { commitsHeld as heldBy, fixRunning as runningBy, pullOf } from "./running.ts";
 import type { ExitError, Git, GitAnswer } from "./running.types.ts";
 
@@ -49,7 +49,7 @@ const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${
 
 /** A tool install whose mirror has `v0.372.2` without #2145's merge, and `v0.372.3` with it; and a `main-<sha>` folder at the merge. */
 function install() {
-  const work = tmpDir("running-work-");
+  const work = temporaryDirectory("running-work-");
   memory.clone(work, {});
   const commit = (message: string): string => {
     writeFileSync(join(work, "file"), message);
@@ -62,7 +62,7 @@ function install() {
   const merge = commit("Merge pull request #2145 from a11ign/admin/a11-510\n\nfix(ticket-mode): a Waiting holder");
   commit("chore(release): v0.372.3");
   git(work, "tag", "v0.372.3");
-  const tool = tmpDir("running-tool-");
+  const tool = temporaryDirectory("running-tool-");
   memory.mirror(work, join(tool, "repo.git"), "https://github.com/a11ign/agent-org.git");
   const folder = (name: string): string => {
     const path = join(tool, "versions", name);

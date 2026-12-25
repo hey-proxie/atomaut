@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnits } from "./shipped-unit-texts-and-declarations.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import type { DeclaredHostConfig } from "./unit-asks.types.ts";
@@ -28,7 +28,7 @@ const exposureNamed = (provider: string) => ({ clones: { a: "/src/a" }, tickets:
  * `named` is whose file `ATOMAUT_HOST` names: an update names the instance's.
  */
 function funnelUnits(project: unknown, instance: unknown, named: "project" | "instance" = "project"): string[] {
-  const home = tmpDir("unit-asks-");
+  const home = temporaryDirectory("unit-asks-");
   const checkout = join(home, "project");
   const projectFile = join(checkout, ".agent-org", "host.json");
   const instanceFile = join(home, ".atomaut", "host.json");

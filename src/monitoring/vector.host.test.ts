@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { secretPatterns } from "./journal.ts";
 import { EVENT_CASES, NOT_ERRORS, STILL_ERRORS, TERMINAL_FAILED, TERMINAL_RECOVERED, WARNINGS } from "./line-cases.test.support.ts";
 import { vectorConfig } from "./render.ts";
@@ -29,7 +29,7 @@ function outputOf(name: string, fields: Record<string, string>, assertion: strin
 }
 
 test("vector test: a line with a secret of each pattern reaches no output, and ordinary lines and units' events do", { skip }, () => {
-  const directory = tmpDir("vector-test-");
+  const directory = temporaryDirectory("vector-test-");
   const secretLines = [...Object.entries(MADE_UP_SECRETS).map(([name, secret]) => [name, lineWith(name, secret)]), ...MORE_SECRET_LINES.map((line, index) => [`another shape ${index}`, line])];
   const dropped = secretLines.map(([name, message]) => ({ name, inputs: logInput({ message }), no_outputs_from: ["drop_secrets", "shape"] }));
   const kept = ORDINARY_LINES.map((line, index) => outputOf(`ordinary ${index}`, { message: line, _SYSTEMD_USER_UNIT: "a.service" }, `.message == ${JSON.stringify(line)} && .unit == "a.service"`));
@@ -59,7 +59,7 @@ test("a terminal failure is an error of its own only when no recovery of its epi
 
 /** What the rendered transforms make of the terminal's `lines`, with the minute of an episode cut to `windowMs`, its input held open for `openMs`. */
 function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = windowMs + 3000): ConsoleLine[] {
-  const directory = tmpDir("vector-terminal-");
+  const directory = temporaryDirectory("vector-terminal-");
   const { transforms } = numbersConfig(directory);
   const episodes = { ...(transforms.terminal_episodes as object), expire_after_ms: windowMs, end_every_period_ms: windowMs };
   const judged = transforms.terminal_unrecovered as SourcedTransform;
@@ -77,7 +77,7 @@ function linesOfTerminal(lines: readonly string[], windowMs: number, openMs = wi
 }
 
 test("vector validate: the configuration is accepted where journalctl is of systemd 255", { skip }, () => {
-  const directory = tmpDir("vector-validate-");
+  const directory = temporaryDirectory("vector-validate-");
   const journalctl = join(directory, "journalctl");
   writeFileSync(journalctl, '#!/bin/sh\necho "systemd 255 (255.4)"\n');
   chmodSync(journalctl, 0o755);
@@ -93,7 +93,7 @@ const numbersConfig = (directory: string): RenderedConfig => parse(vectorConfig(
 const sensor = (component: string) => ({ insert_at: "processor_sensor", type: "metric", metric: { name: "temperature_celsius", namespace: "host", kind: "absolute", tags: { component }, gauge: { value: 40 } } });
 
 test("vector test: a processor's sensor is kept, a drive's is dropped, and a pressure line becomes seconds", { skip }, () => {
-  const directory = tmpDir("vector-numbers-");
+  const directory = temporaryDirectory("vector-numbers-");
   const kept = ["k10temp Tctl", "zenpower Tdie", "coretemp Package id 0", "cpu_thermal temp1"].map((component) =>
     ({ name: component, inputs: [sensor(component)], outputs: [{ extract_from: "processor_sensor", conditions: [{ type: "vrl", source: `.tags.component == "${component}"` }] }] }));
   const dropped = ["nvme Composite", "coretemp Core 0"].map((component) => ({ name: component, inputs: [sensor(component)], no_outputs_from: ["processor_sensor"] }));
@@ -107,7 +107,7 @@ test("vector test: a processor's sensor is kept, a drive's is dropped, and a pre
 });
 
 test("a host with no temperature sensor sends processor figures, no temperature and no error", { skip }, () => {
-  const directory = tmpDir("vector-no-sensor-");
+  const directory = temporaryDirectory("vector-no-sensor-");
   const full = numbersConfig(directory);
   const { host, pressure } = full.sources;
   const transforms = Object.fromEntries(["processor_sensor", "pressure_lines", "pressure_metrics"].map((name) => [name, full.transforms[name]]));

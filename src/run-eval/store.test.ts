@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { loadRun, parseRef, runFileName, setNameOf, storeRun } from "./store.ts";
 import type { RunOptions, StoredRun } from "./store.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
@@ -22,7 +22,7 @@ test("a set's results folder is named by the set, without its path or .json, and
 });
 
 test("a stored run is read back by its sha's start, and a key's run only by naming its key", () => {
-  const directory = tmpDir("run-eval-store-");
+  const directory = temporaryDirectory("run-eval-store-");
   const path = storeRun(directory, run(SHA_A));
   storeRun(directory, run(SHA_A, { key: { name: "tickets.drafts", on: true } }));
   assert.equal(path, join(directory, "first", `${SHA_A}.json`));
@@ -33,7 +33,7 @@ test("a stored run is read back by its sha's start, and a key's run only by nami
 });
 
 test("a ref that matches two runs, none, or is not a ref is refused naming what it found", () => {
-  const directory = tmpDir("run-eval-store-");
+  const directory = temporaryDirectory("run-eval-store-");
   storeRun(directory, run(SHA_A));
   storeRun(directory, run(SHA_B));
   assert.throws(() => loadRun(directory, "first", "0d450e"), /0d450e names 2 stored runs of first: .*; give more of the sha/);
@@ -47,7 +47,7 @@ test("a ref that matches two runs, none, or is not a ref is refused naming what 
 });
 
 test("a run with uncommitted changes is stored apart from the clean run at its sha, and read only as -dirty", () => {
-  const directory = tmpDir("run-eval-store-");
+  const directory = temporaryDirectory("run-eval-store-");
   const clean = storeRun(directory, run(SHA_A));
   const dirty = storeRun(directory, run(SHA_A, { dirty: true }));
   assert.notEqual(dirty, clean);

@@ -2,7 +2,7 @@
 import { isLogKind, LOG_KINDS } from "../ticket-mode/board-log/board-log-kinds.ts";
 import type { LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { readBoardLog } from "./board-reads.ts";
 import { CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
 import type { TrimmableList } from "./cap.types.ts";
@@ -52,7 +52,7 @@ export function logTools(dependencies: ReadDependencies): Tool[] {
  * @param dependencies the board and clock the read uses
  * @param commandArguments the arguments the caller sent
  */
-async function boardLog(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function boardLog(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const now = dependencies.now();
   const since = timeArgument(commandArguments, "since", now) ?? now - HOUR_MS;
   const kind = kindArgument(commandArguments);
@@ -65,7 +65,7 @@ async function boardLog(dependencies: ReadDependencies, commandArguments: Args):
  * `commandArguments.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
  * @param commandArguments the arguments the caller sent
  */
-function kindArgument(commandArguments: Args): LogKind | undefined {
+function kindArgument(commandArguments: Arguments): LogKind | undefined {
   const kind = optionalText(commandArguments, "kind");
   if (kind === undefined || isLogKind(kind)) return kind;
   throw new Error(`kind must be one of ${LOG_KINDS.join(", ")}`);

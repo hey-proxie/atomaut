@@ -18,7 +18,7 @@ import * as retroPatterns from "../org-retro/retro-window-and-journal-patterns.t
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads, type FakeForeignPull } from "../plugins/fakes/code-host-health.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
 
 const MIN = 60_000;
@@ -32,10 +32,10 @@ const ACCEPTANCE_TEXT = "option: on\n";
 
 /** `gh` and `journalctl` answer nothing, so every other read the tick makes is refused (a reading that says so), and HOME is empty. */
 function installRefusingTools() {
-  const bin = tmpDirForFile("retro-kept-tools-");
+  const bin = temporaryDirectoryForFile("retro-kept-tools-");
   for (const name of ["gh", "journalctl"]) writeRefusingTool(bin, name);
   process.env.PATH = `${bin}:${process.env.PATH}`;
-  process.env.HOME = tmpDirForFile("retro-kept-home-");
+  process.env.HOME = temporaryDirectoryForFile("retro-kept-home-");
 }
 
 /**
@@ -69,7 +69,7 @@ const keptContents = (dir: string) => Object.keys(JSON.parse(readFileSync(join(d
 
 test("THE CONTROL: a read that never fails reads each of the forty files once, and a second run reads none", () => {
   forge();
-  const dir = tmpDir("retro-kept-control-");
+  const dir = temporaryDirectory("retro-kept-control-");
   const first = acceptanceFile();
   const inert = retroPatterns.readInertOptions({ now: NOW, declaration: DECLARATION, readFile: first.readFile, recorded: [], memory: orgRetro.readRetroReads(dir) });
   assert.notEqual(inert, null);
@@ -83,7 +83,7 @@ test("THE CONTROL: a read that never fails reads each of the forty files once, a
 
 test("THE CUT: a read that dies on the 21st file keeps the twenty it read, and the next run reads only the other twenty", () => {
   forge();
-  const dir = tmpDir("retro-kept-cut-");
+  const dir = temporaryDirectory("retro-kept-cut-");
   const dying = acceptanceFile((count) => {
     if (count === 21) throw new Error("SIGTERM: the gate's tick was cut");
   });
@@ -148,7 +148,7 @@ function forge() {
 }
 
 test("A CLASS PAST THE BUDGET STOPS INSIDE ITSELF: six files are read, the class is named with its count, and nothing is offered", () => {
-  const dir = tmpDir("retro-kept-budget-");
+  const dir = temporaryDirectory("retro-kept-budget-");
   const clock = new FakeClock(NOW);
   const files = acceptanceFile();
   const first = tickWith({ stateDir: dir, now: NOW, clock, costMs: 10 * 1000, readFile: files.readFile });
@@ -161,7 +161,7 @@ test("A CLASS PAST THE BUDGET STOPS INSIDE ITSELF: six files are read, the class
 });
 
 test("THE RESUME: the next tick reads the thirty-four files the first did not reach, and offers the order", () => {
-  const dir = tmpDir("retro-kept-resume-");
+  const dir = temporaryDirectory("retro-kept-resume-");
   const clock = new FakeClock(NOW);
   tickWith({ stateDir: dir, now: NOW, clock, costMs: 10 * 1000, readFile: acceptanceFile().readFile });
 

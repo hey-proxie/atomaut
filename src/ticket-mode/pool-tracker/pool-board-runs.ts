@@ -22,7 +22,7 @@ import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import type { AddTicketsRequest, AskPerson, EndWithTickets, FiledOf, FiledTickets, FoundTicket, GrillAnswers, GrillSettle, Made, MadeTicket, PublishResult, QueueAfterWritingRequest, QueueKeysRequest, WriterFinish, WriterOutcome } from "./pool-board-runs.types.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import { isInPickScope } from "../ticket-picking/pick-scope.ts";
 
 /**

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { board } from "./board-fixture.ts";
 import type { ErrorBody } from "./http-access.types.ts";
 import type { Acted, PluginRef, PluginsView } from "./plugins.types.ts";
@@ -24,7 +24,7 @@ const readPlugins = async (served: ReturnType<typeof pluginsBoard>) => {
  * @param providers the blocks the scratch host file declares under tickets.providers
  */
 function pluginsBoard(providers: Record<string, unknown>) {
-  const directory = tmpDir("ticket-server-plugins-");
+  const directory = temporaryDirectory("ticket-server-plugins-");
   const hostPath = join(directory, "host.json");
   const text = (blocks: Record<string, unknown>) => `${JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: blocks } }, null, 2)}\n`;
   writeFileSync(hostPath, text(providers));

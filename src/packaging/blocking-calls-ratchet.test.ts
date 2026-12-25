@@ -10,7 +10,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineText, grownFrom, growthAgainstBase, type GrowthReads } from "./blocking-calls-growth-fixture.ts";
 
 /** A branch whose `main` lists `files` in its baseline, and what rewrites that list on the branch. */
@@ -21,7 +21,7 @@ function branchOffBaseline(files: readonly string[]) {
 
 /** A repository whose `origin/main` holds what `seed` wrote, with a branch off it checked out: how it is read, and how a file of it is written. */
 function branchOffMain(seed: { file: string; text: string }) {
-  const dir = tmpDir("blocking-calls-");
+  const dir = temporaryDirectory("blocking-calls-");
   const repository = new MemoryRepository(dir);
   const write = (file: string, text: string): void => writeFileSync(join(dir, file), text);
   write(seed.file, seed.text);

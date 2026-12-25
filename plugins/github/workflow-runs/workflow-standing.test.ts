@@ -2,7 +2,7 @@
 // no-token: none -- `gh` is a stub that answers from a table of runs and records each call: no network, and no run is touched
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import { GhFailure } from "../gh.ts";
 import type { AsyncGh } from "../index.types.ts";
@@ -100,7 +100,7 @@ test("HEY-303: a 404 for the workflow is none, and a refused read or an answer o
 });
 
 test("HEY-303: the GitHub code host serves the read through its own gh", async () => {
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => {
+  const host = createCodeHost(fakePluginDependencies({ execAsync: async (_file, arguments_) => {
     const body = await ghOver([run(2, "success")])([...arguments_]);
     return { status: 0, stdout: `HTTP/2.0 200 OK\r\n\r\n${body}`, stderr: "" };
   } }));

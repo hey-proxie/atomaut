@@ -2,7 +2,7 @@
 // no-token: gh -- the instance is a real `createBoard` on 127.0.0.1 with Linear and the pool injected; ssh is a fake runner
 import { test } from "node:test";
 import { request as httpRequest } from "node:http";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
@@ -24,7 +24,7 @@ async function tailnetPage(name: MachineNameRead) {
 
 /** The page in front of no connections, served by `exposure`. */
 async function pageOver(exposure: ReturnType<typeof createFakeExposure>) {
-  const stateDirectory = tmpDir("ticket-ui-exposed-");
+  const stateDirectory = temporaryDirectory("ticket-ui-exposed-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const sessions = browserSessions(browserSessionsPath(stateDirectory), () => 7);
   const read: ConnectionsRead = { connections: [], refusal: null, migrated: null };

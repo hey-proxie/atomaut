@@ -74,7 +74,7 @@
  */
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
-import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
+import { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment as prAuthorFromEnvironment } from "./acceptance-commands/acceptance-report-and-closure.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
 import { sourceLine } from "./specs/acceptance-file.ts";
 import { REPO } from "./project/project-identity.ts";
@@ -330,7 +330,7 @@ export function recentClosesSiblings(recentPrs: RecentClosesPr[] | null, prNumbe
 
 /**
  * Pure. What a mismatch prints and exits with (#2822). PASSES, with the warning, ONLY when
- * `isRepoWideResolutionFault` holds: this PR declares a number, GitHub resolved none for it, and all
+ * `isRepositoryWideResolutionFault` holds: this PR declares a number, GitHub resolved none for it, and all
  * `REPO_WIDE_SIBLINGS` recent siblings resolved none either. Every other mismatch -- an accidental closure even
  * while the condition is repo-wide, a lone mismatch, too few siblings, an unreadable sibling lookup, a partial
  * resolution -- is `refusal`, byte for byte. Absence of evidence never passes: `siblings: null` is refused.
@@ -343,7 +343,7 @@ export function recentClosesSiblings(recentPrs: RecentClosesPr[] | null, prNumbe
  * @param siblings the recent siblings, or `null` when they could not be read
  */
 export function mismatchVerdict(report: RefusedMismatch, underTest: UnderTest, siblings: ClosesSibling[] | null): VerdictResult {
-  if (isRepoWideResolutionFault(underTest, siblings)) return { exit: 0, lines: [...REPO_WIDE_WARNING] };
+  if (isRepositoryWideResolutionFault(underTest, siblings)) return { exit: 0, lines: [...REPO_WIDE_WARNING] };
   return refusal(report);
 }
 
@@ -371,7 +371,7 @@ export function refusal(report: RefusedMismatch): RefusalVerdict {
  * @param underTest.resolved the numbers GitHub resolved for it
  * @param siblings the recent siblings, or `null` when they could not be read
  */
-export function isRepoWideResolutionFault(underTest: UnderTest, siblings: ClosesSibling[] | null): boolean {
+export function isRepositoryWideResolutionFault(underTest: UnderTest, siblings: ClosesSibling[] | null): boolean {
   const isUnresolvedDeclaration = underTest.declared.length > 0 && underTest.resolved.length === 0;
   if (!isUnresolvedDeclaration || siblings === null || siblings.length < REPO_WIDE_SIBLINGS) return false;
   return siblings.every((sibling) => sibling.resolved.length === 0);

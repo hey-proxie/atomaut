@@ -21,7 +21,7 @@
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
+import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
 import { GATE_VALIDATORS_DIR } from "../gh/gh-conditional.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { readPrList } from "../pulls/pr-list-memory.ts";
@@ -58,7 +58,7 @@ export function main(argv: readonly string[], { nowMs = Date.now(), env: environ
   if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
   const repository = flagValue(rest, "--repo") ?? environment.GH_REPO;
   if (isRepositoryMissing(what, repository)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
-  const read = what === "board" ? readBoard({ dir: snapshotDirFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repository!, nowMs });
+  const read = what === "board" ? readBoard({ dir: snapshotDirectoryFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repository!, nowMs });
   return printRead({ what, read, json: rest.includes("--json"), nowMs });
 }
 

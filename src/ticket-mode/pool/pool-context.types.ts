@@ -38,7 +38,7 @@ import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import type { FixReads } from "../main-red/fix-owners.types.ts";
 import type { AttachRetry } from "./pool-seams.types.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 /** A run the board will start again where it is, because its pane lacks the environment the board set at start (A11-279): by ticket key, with the resume note its card will carry. */

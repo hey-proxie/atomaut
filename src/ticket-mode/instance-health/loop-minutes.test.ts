@@ -7,7 +7,7 @@ import { createServer } from "node:net";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { captureHost } from "../ui-server/capture.ts";
 import { createLoopRecorder, loopMinutesPath, parseMinutes, READS_A_ROUTE, TRIM_ABOVE_LINES, TRIM_TO_LINES } from "./loop-minutes.ts";
 import { serveRequests } from "../request-thread.ts";
@@ -39,7 +39,7 @@ async function recordMinute(recorder: LoopRecorder, at: number): Promise<void> {
 }
 
 test("a restart keeps the hour: a second recorder appends to the first one's file, and the doctor counts them all", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const first = createLoopRecorder({ path, live: () => 1 });
   await recordFortyMinutes(first);
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START + 41 * MINUTE, p99Ms: 1 });
@@ -49,7 +49,7 @@ test("a restart keeps the hour: a second recorder appends to the first one's fil
 });
 
 test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   let live = 2;
   const recorder = createLoopRecorder({ path, live: () => live });
   recorder.read("/api/config", 12.345);
@@ -61,7 +61,7 @@ test("a minute holds its own reads, to 0.1 ms, and the runs live as it ends", as
 });
 
 test("HEY-42: a minute holds the board's hour figure and the forwarded reads, apart from the reads the doctor judges", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1, boardHourP99Ms: () => 62 });
   recorder.forwarded("/api/lessons", 500);
   await recorder.minute({ at: START, p99Ms: 1 });
@@ -76,7 +76,7 @@ test("HEY-42: a line written before the two fields still reads, and one whose fi
 });
 
 test("HEY-402: a minute holds each read's own time and each wait on the tracker above zero, by path", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   recorder.read("/api/search", 4235, 10);
   recorder.read("/api/config", 4);
@@ -112,7 +112,7 @@ async function assertRecordsTheWaitApart({ port, path, endMinute }: Awaited<Retu
 }
 
 test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`, async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   Array.from({ length: READS_A_ROUTE + 10 }, (_, index) => recorder.read("/api/queue", index + 1));
   await recorder.minute({ at: START, p99Ms: 1 });
@@ -121,7 +121,7 @@ test(`a minute keeps at most ${READS_A_ROUTE} durations of a route, the longest`
 });
 
 test(`a file past ${TRIM_ABOVE_LINES} lines is cut to its newest ${TRIM_TO_LINES}`, async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   writeFileSync(path, Array.from({ length: TRIM_ABOVE_LINES - 1 }, (_, at) => `${JSON.stringify({ at, p99Ms: 1, live: 0, reads: {} })}\n`).join(""));
   const recorder = createLoopRecorder({ path, live: () => 0 });
   await recorder.minute({ at: 1000, p99Ms: 1 });
@@ -132,14 +132,14 @@ test(`a file past ${TRIM_ABOVE_LINES} lines is cut to its newest ${TRIM_TO_LINES
 });
 
 test("a line a stopped instance cut short does not take the next minute with it", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   appendFileSync(path, "{\"at\":1,\"p99");
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START, p99Ms: 1 });
   assert.deepEqual(read(path).map(({ at }) => at), [START]);
 });
 
 test("a write that fails is said once, never thrown, and the next minute is written when it can be", async () => {
-  const path = loopMinutesPath(tmpDir("loop-minutes-"));
+  const path = loopMinutesPath(temporaryDirectory("loop-minutes-"));
   mkdirSync(path, { recursive: true });
   const said: string[] = [];
   const recorder = createLoopRecorder({ path, live: () => 1, err: (line) => { said.push(line); } });
@@ -153,7 +153,7 @@ test("a write that fails is said once, never thrown, and the next minute is writ
 });
 
 test("a state folder that is not there yet is made", async () => {
-  const path = loopMinutesPath(join(tmpDir("loop-minutes-"), "state"));
+  const path = loopMinutesPath(join(temporaryDirectory("loop-minutes-"), "state"));
   await createLoopRecorder({ path, live: () => 1 }).minute({ at: START, p99Ms: 1 });
   assert.equal(read(path).length, 1);
 });
@@ -263,7 +263,7 @@ async function startedThread(figures: unknown = null, plugins = { read: async ()
 
 /** What the request thread starts with over a throwaway host on `port`: one run running and one queued, and the board thread's `figures`. */
 function requestData(port: number, figures: unknown): RequestThreadData {
-  const directory = tmpDir("request-minutes-");
+  const directory = temporaryDirectory("request-minutes-");
   const keyPath = join(directory, "linear-key");
   writeFileSync(keyPath, "placeholder\n", { mode: 0o600 });
   const settings = parseTicketSettings(captureHost({ checkout: directory, stateDir: join(directory, "state"), binDir: join(directory, "bin"), port, uiPort: port + 1, keyPath }));

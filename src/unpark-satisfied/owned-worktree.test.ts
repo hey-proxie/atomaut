@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { commandProgram } from "../command-program.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import * as unpark from "../queue/unpark-satisfied.ts";
 import { githubIo } from "../queue/unpark-satisfied.ts";
 import type { PromotionFixture, PromotionSeams, ProcessRedirect, WorktreeFixture, WorktreeFixtureBody } from "./owned-worktree.types.ts";
@@ -19,7 +19,7 @@ import type { PromotionFixture, PromotionSeams, ProcessRedirect, WorktreeFixture
  * @param commandArguments the `git` arguments
  * @param cwd the directory to run in
  */
-const git = (commandArguments: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...commandArguments], { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
+const git = (commandArguments: string[], cwd: string) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...commandArguments], { cwd, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 function withFixture(body: WorktreeFixtureBody): void {
   const fx = fixture();

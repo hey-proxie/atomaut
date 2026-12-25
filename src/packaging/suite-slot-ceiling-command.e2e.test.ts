@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { MAX_HOLD_MS, runUnderSlot } from "../suite-slots/suite-slots.ts";
 import { env, freed, freshIn, gone, killAll, LOOP, overruns, pause, pidIn, procText, slotLock, until } from "./slot-ceiling.test.support.ts";
@@ -22,7 +22,7 @@ const SLOTS = fileURLToPath(new URL("../suite-slots/suite-slots.ts", import.meta
 const LONG_GRACE_MS = 30_000;
 const CEILING = { maxHoldMs: 1500, graceMs: 1000 };
 
-const scratch = tmpDirForFile("suite-ceiling-command-");
+const scratch = temporaryDirectoryForFile("suite-ceiling-command-");
 const fresh = freshIn(scratch);
 const started: ChildProcess[] = [];
 after(() => killAll(started, scratch));

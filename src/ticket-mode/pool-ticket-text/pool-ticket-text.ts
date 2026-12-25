@@ -25,7 +25,7 @@ import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { diffText, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -489,7 +489,7 @@ function isDescriptionStale(entry: Entry, now: string): boolean {
  */
 async function copyPreviousPlan(context: PoolContext, ticket: Ticket, titles: readonly string[]): Promise<string[]> {
   const downloaded = await planFiles(context, ticket);
-  const directory = join(ticketDir(context.settings, ticket.key), PREVIOUS_PLAN_DIR);
+  const directory = join(ticketDirectory(context.settings, ticket.key), PREVIOUS_PLAN_DIR);
   rmSync(directory, { recursive: true, force: true });
   mkdirSync(directory, { recursive: true });
   return downloaded.filter((path) => titles.includes(titleOfDownload(path))).map((path) => {

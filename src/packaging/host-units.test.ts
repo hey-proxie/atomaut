@@ -12,7 +12,7 @@ import { shippedUnits, SHIPPED_DIR } from "../host-units/shipped-unit-texts-and-
 import { unitState, unitDrift, systemdUserAvailable } from "../host-units/host-drift-findings-and-notes.ts";
 import { driftReport, hostUnitsNotChecked, hostUnitsInstall, hostUnitDrift, permissionModeDrift } from "../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 test("#1858: a shipped unit that was never installed is the finding", () => {
   const state = unitState("a11ign-fleet-gated-nightly.timer", {
@@ -92,7 +92,7 @@ test("#1858: the installer uses `enable --now`, never a bare `enable`", () => {
   const calls: string[][] = [];
   const copied: string[] = [];
   hostUnitsInstall({
-    installedDir: tmpDir("host-units-enable-now-"),
+    installedDir: temporaryDirectory("host-units-enable-now-"),
     declaredKeys: WITHOUT_MESSAGING,
     systemctl: ((args: string[]) => { calls.push(args); return ""; }) as never,
     write: ((to: string) => { copied.push(String(to)); }) as never,

@@ -18,8 +18,8 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "./host-units.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import type { CheckoutFixture } from "./host-units-project-checkout.types.ts";
 
 /** The fixture project's own units: two files, a timer and the service it starts. */
@@ -30,7 +30,7 @@ const ON_NO_REF = (() => "") as never;
 
 /** A checkout with one commit, and that commit's short sha. */
 function checkout(): CheckoutFixture {
-  const directory = tmpDir("project-checkout-");
+  const directory = temporaryDirectory("project-checkout-");
   git(directory, ["init", "-q"]);
   git(directory, ["-c", "user.name=test", "-c", "user.email=test@example.invalid", "commit", "-q", "--allow-empty", "-m", "init"]);
   return { directory, sha: git(directory, ["rev-parse", "--short", "HEAD"]) };
@@ -45,7 +45,7 @@ function git(directory: string, arguments_: string[]): string {
  * @param extra the names of empty files to add beside them
  */
 function installedWith(extra: string[] = []): string {
-  const installed = tmpDir("installed-units-");
+  const installed = temporaryDirectory("installed-units-");
   for (const name of PROJECT_FILES) copyFileSync(join(PROJECT_UNITS, name), join(installed, name));
   for (const name of extra) writeFileSync(join(installed, name), "");
   return installed;
@@ -59,7 +59,7 @@ test("#1505: the first line of the project-units reading names the checkout and 
   mkdirSync(units, { recursive: true });
   for (const name of PROJECT_FILES) writeFileSync(join(units, name), "");
   assert.equal(projectUnitsLine(units), `project units read from ${realpathSync(directory)} @ ${sha}, ${PROJECT_FILES.length} files\n`);
-  const bare = tmpDir("no-checkout-");
+  const bare = temporaryDirectory("no-checkout-");
   assert.equal(projectUnitsLine(bare), `project units read from ${bare} @ no HEAD (not a git checkout), 0 files\n`);
   assert.equal(projectUnitsLine(null), "project units: none read -- this run reads no project units directory.\n");
 });
@@ -90,12 +90,12 @@ test("#1505: host:install prints the project reading as its first line, and list
 
 test("#1505: a project units directory that holds none of its units, with units installed, is a PROBLEM line", () => {
   const installed = installedWith();
-  const empty = tmpDir("empty-project-units-");
+  const empty = temporaryDirectory("empty-project-units-");
   const findings = emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: installed });
   assert.equal(findings.length, 1);
   assert.match(driftReport(findings), /host units: 1 problem\(s\)\.\n {2}\S+: PROJECT UNITS EMPTY/);
   assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: PROJECT_UNITS, installedDir: installed }), []);
-  assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: tmpDir("nothing-installed-") }), []);
+  assert.deepEqual(emptyProjectUnitsFinding({ projectUnitsDir: empty, installedDir: temporaryDirectory("nothing-installed-") }), []);
 });
 
 test("#1505: a project units directory that exists and cannot be read is a PROBLEM line, never silence; a missing one is silence", () => {
@@ -110,7 +110,7 @@ test("#1505: a project units directory that exists and cannot be read is a PROBL
 });
 
 test("#1505: an unreadable installed directory is unknown, not an empty install; an unreadable project directory withholds the install remedy", () => {
-  const empty = tmpDir("empty-project-units-");
+  const empty = temporaryDirectory("empty-project-units-");
   const installed = installedWith();
   const denied = Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" });
   const onlyInstalledDenied = (path: unknown) => { if (String(path) === installed) throw denied; return readdirSync(String(path)); };

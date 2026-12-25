@@ -68,7 +68,7 @@ function turnOf(group: MessageGroup, read: TurnRead): TraceEvent {
     causeKey: own.causeKey, wakeId: own.id, model: record.message.model, tokens, costUsd: costOf(record.message.model, tokens), toolRead,
     wallClockMs, toolMs, toolCall: toolMs === null ? null : toolCall,
     sidechain: record.isSidechain === true, ...effortOf(record),
-    ...touchesOf(blocks, read.rowRepository), repoWrite: repoWriteOf(blocks), ghCommands: ghCommandsOf(blocks),
+    ...touchesOf(blocks, read.rowRepository), repoWrite: repositoryWriteOf(blocks), ghCommands: ghCommandsOf(blocks),
   };
 }
 
@@ -114,7 +114,7 @@ function commandMatchesOf(block: any): number {
  * (the field ABSENT) is told from one that wrote nothing, which `wakeOutcomes` needs to refuse `no-op`.
  * @param blocks the records of one API message
  */
-export function repoWriteOf(blocks: Rec[]): boolean {
+export function repositoryWriteOf(blocks: Rec[]): boolean {
   return blocks.some(({ record }) => (Array.isArray(record?.message?.content) ? record.message.content : []).some((block: any) => {
     if (block?.type !== "tool_use") return false;
     if (FILE_TOOLS.has(block.name)) return !SCRATCH_PATH.test(String(block.input?.file_path ?? block.input?.notebook_path ?? ""));

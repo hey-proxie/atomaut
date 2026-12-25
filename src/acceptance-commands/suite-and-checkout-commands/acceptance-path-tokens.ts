@@ -1,7 +1,7 @@
 /**
  * Pulls the repo-relative file paths out of an Acceptance command line, keeping only those whose first segment is a real top-level directory.
  */
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import type { PathTokenOptions } from "./acceptance-path-tokens.types.ts";
 
 /**
@@ -42,7 +42,7 @@ const FILE_EXTENSION = /\.[A-Za-z0-9]{1,10}$/;
  *   TOP-LEVEL DIR   the two commands above it, and `runs/` is gitignored -- so it can never exist in a
  *                   fresh checkout and can never be declared in a `## Region`, which declares tracked
  *                   files a PR will touch. A refusal whose two remedies are both unavailable is the shape
- *                   #741 ruled against. `trackedTopLevelDirs()` is the repo's own derived answer to which
+ *                   #741 ruled against. `trackedTopLevelDirectories()` is the repo's own derived answer to which
  *                   roots are real (#1158), not a second hand-written list.
  *
  * WHAT THIS THEREFORE DOES NOT CATCH, and it is a silent miss rather than a wrong answer: a typo in the
@@ -57,7 +57,7 @@ const FILE_EXTENSION = /\.[A-Za-z0-9]{1,10}$/;
  *   so the rule can be checked without reading the repository it runs in
  * @returns deduplicated, in the order the command names them
  */
-export function acceptancePathTokens(command: string, { trackedDirs: trackedDirectories = trackedTopLevelDirs() }: PathTokenOptions = {}): string[] {
+export function acceptancePathTokens(command: string, { trackedDirs: trackedDirectories = trackedTopLevelDirectories() }: PathTokenOptions = {}): string[] {
   const tracked = new Set(trackedDirectories);
   return commandPathTokens(command)
     .filter((token) => tracked.has(token.slice(0, token.indexOf("/"))));

@@ -12,9 +12,9 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { subjectAndRegionFacts, symbolOnMain, refsCarryingSymbol } from "../../row-reachability.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { ABSENT_FIXTURE_SYMBOLS } from "@hey-proxie/toolchain/lib/fixture-symbols";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { skipsWithoutOriginMain } from "./row-reachability-fixture.ts";
 import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
 import { refFloorSkipped, refPopulationVerdict, remoteRefsBesidesMain } from "./ref-floor.ts";
@@ -131,7 +131,7 @@ function recordedGhCalls(): string {
 
 /** A `PATH` whose first entry holds a `gh` that records being run and fails, as the refusing shim does. */
 function pathWithRecordingGh(): string {
-  const dir = tmpDir("a11y-1566-");
+  const dir = temporaryDirectory("a11y-1566-");
   writeFileSync(join(dir, "gh"), `#!/bin/sh\necho "$*" >> ${GH_MARKER}\nexit 97\n`);
   chmodSync(join(dir, "gh"), EXECUTABLE);
   return `${dir}:${process.env.PATH ?? ""}`;
@@ -143,7 +143,7 @@ test("#719: a branch is a named carrier only when it actually contains the symbo
 });
 
 function assertCarrierOnItsOwnRef(): void {
-  const env = sandboxGitEnv();
+  const env = sandboxGitEnvironment();
   const FIXTURE_SYMBOL =
     ABSENT_FIXTURE_SYMBOLS["row-reachability.test.ts #719: the carrier fixture's symbol"];
   const REF = "refs/remotes/origin/row-reachability-fixture-719";
@@ -167,7 +167,7 @@ function assertCarrierOnItsOwnRef(): void {
   }
 }
 
-type GitEnv = ReturnType<typeof sandboxGitEnv>;
+type GitEnv = ReturnType<typeof sandboxGitEnvironment>;
 type CarrierCommit = { env: GitEnv; tmpIndex: string; symbol: string; ref: string };
 
 function commitCarrierFixture({ env, tmpIndex, symbol, ref }: CarrierCommit): void {

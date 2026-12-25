@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { STUB_MODE, fullDiskIn } from "./disk-headroom.test.support.ts";
 
 const GATE_ENTRY = fileURLToPath(new URL("../work-gate.ts", import.meta.url));
@@ -28,7 +28,7 @@ function gateWithoutGitHub() {
       chmodSync(join(directory, stub), STUB_MODE);
     }
     return spawnSync(process.execPath, ["--require", fullDiskIn(directory), GATE_ENTRY], { encoding: "utf8",
-      env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
+      env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
@@ -70,7 +70,7 @@ function runWakeIn(directory: string, lock: "none" | "wake-emitted" | "wake-ledg
   }
   writeFileSync(herdrLog, "");
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(directory, "wake-ledger")}`], { encoding: "utf8",
-    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+    input: `${JSON.stringify(ORDER)}\n`, env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   const prompts = readFileSync(herdrLog, "utf8").split("\n").filter((line) => line.includes("agent prompt ceo") && !line.includes("/clear"));
   return { ran, prompts: prompts.length };
 }

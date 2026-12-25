@@ -19,7 +19,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 const TOOL_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 /** The two paths every case uses: the installed dependency a release must not carry, and the source it must. */
@@ -48,7 +48,7 @@ function fillScratchProject(dir: string): void {
   writeFileSync(join(dir, INSTALLED), "module.exports = () => {};\n");
   mkdirSync(join(dir, "src"));
   writeFileSync(join(dir, SOURCE), "export const x = 1;\n");
-  execFileSync("git", [...GIT, "init", "-q"], { cwd: dir, env: sandboxGitEnv() });
+  execFileSync("git", [...GIT, "init", "-q"], { cwd: dir, env: sandboxGitEnvironment() });
 }
 
 /**
@@ -57,7 +57,7 @@ function fillScratchProject(dir: string): void {
  * @param path the path to ask about, relative to `dir`
  */
 function ignoreStatus(dir: string, path: string): number {
-  const result = spawnSync("git", [...GIT, "check-ignore", "-q", path], { cwd: dir, env: sandboxGitEnv() });
+  const result = spawnSync("git", [...GIT, "check-ignore", "-q", path], { cwd: dir, env: sandboxGitEnvironment() });
   assert.ok(result.status === 0 || result.status === 1, `git check-ignore ${path} failed: ${result.stderr?.toString()}`);
   return result.status;
 }
@@ -76,8 +76,8 @@ test("NEGATIVE CONTROL: the same .gitignore does not ignore a source file under 
 
 test("a release-style `git add -A` in the scratch project stages the source and not node_modules/", () => {
   withScratchProject((dir) => {
-    execFileSync("git", [...GIT, "add", "-A"], { cwd: dir, env: sandboxGitEnv() });
-    const staged = execFileSync("git", [...GIT, "ls-files"], { cwd: dir, encoding: "utf8", env: sandboxGitEnv() })
+    execFileSync("git", [...GIT, "add", "-A"], { cwd: dir, env: sandboxGitEnvironment() });
+    const staged = execFileSync("git", [...GIT, "ls-files"], { cwd: dir, encoding: "utf8", env: sandboxGitEnvironment() })
       .split("\n")
       .filter(Boolean)
       .sort();

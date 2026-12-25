@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { GOOD } from "./reading.test.support.ts";
 import { parseReadingText } from "./reading.ts";
 import { putReading, main } from "./put-command.ts";
@@ -65,7 +65,7 @@ test("A11-548: a newer reading of the same name replaces the older, and a readin
 
 
 test("A11-548: run as `atomaut reading:put`, a good file lands in the host's state directory, and a bad one exits 2 naming the reason", async () => {
-  const home = tmpDir("reading-put-home-");
+  const home = temporaryDirectory("reading-put-home-");
   const stateDirectory = join(home, "state");
   const hostFile = join(home, "host.json");
   writeFileSync(hostFile, JSON.stringify({ clones: { "a11ign": home }, stateDir: stateDirectory }));

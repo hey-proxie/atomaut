@@ -9,7 +9,7 @@ import type { WorkerReply } from "./pool-feedback-round-fixture.types.ts";
 import { feedbackRound } from "../../queue/queue-transitions.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 
 export const NAME = herdrName("NBF-1");
 export const FINDING = "Blocker: the round-one fleet records are missing (`docs/evidence.md:12`).";
@@ -43,7 +43,7 @@ export async function startQueuedRound(run: Run): Promise<void> {
 
 /** A tick of the `run`'s pool that sees the `outcome` its worker has written and left. */
 export async function workerStops(run: Run, outcome: Record<string, unknown>): Promise<void> {
-  const file = join(ticketDir(run.fixture.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(run.fixture.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify(outcome));
   utimesSync(file, new Date(clock.ms), new Date(clock.ms));
   run.fixture.status.set(NAME, "idle");

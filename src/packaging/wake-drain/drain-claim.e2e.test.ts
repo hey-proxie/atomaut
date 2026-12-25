@@ -65,10 +65,10 @@ function claimOnHost(dir: string, session: string, ledger: string | null): { std
   writeStubGh(dir);
   if (ledger !== null) writeCycleLedger(dir, ledger);
   readyRow(session, { alreadyMine: false });
-  return withEnv({ HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` }, () => outcomeOf(["claim", "2324", `--session=${session}`]));
+  return withEnvironment({ HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}` }, () => outcomeOf(["claim", "2324", `--session=${session}`]));
 }
 
-function withEnv<Result>(over: { HOME: string; PATH: string }, run: () => Result): Result {
+function withEnvironment<Result>(over: { HOME: string; PATH: string }, run: () => Result): Result {
   const before = { HOME: process.env.HOME, PATH: process.env.PATH };
   try {
     Object.assign(process.env, over);

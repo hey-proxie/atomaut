@@ -10,7 +10,7 @@ import { copyFileSync, existsSync, readFileSync, renameSync, writeFileSync } fro
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BOARD_THREAD_ROUTES, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, waitFor } from "../../scripts/loop-load.ts";
 import type { Health, Throwaway } from "../../scripts/loop-load.types.ts";
 import type { RequestHealthView } from "./health-route.types.ts";
@@ -76,7 +76,7 @@ async function assertSecondInstancesRefused(environment: NodeJS.ProcessEnv): Pro
 }
 
 test("while a synchronous call holds the board thread, every read the request thread answers is answered before that call returns, a write lands once it does, and the request thread spawns nothing synchronously", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(tmpDir("request-thread-load-"), { gated: true, holdsBoardThread: true });
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-load-"), { gated: true, holdsBoardThread: true });
   try {
     await assertHeldBoardThreadAnswers(instance);
     await assertSecondInstancesRefused(instance.env);
@@ -113,7 +113,7 @@ async function assertBoardThreadFreeWhileListingHeld(instance: Throwaway): Promi
 }
 
 test("A11-282: while the tick's herdr listing is held, the board thread goes on: a synchronous listing would have held it, and its snapshot would not move", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(tmpDir("request-thread-listing-"), { gated: true });
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-listing-"), { gated: true });
   try {
     await assertBoardThreadFreeWhileListingHeld(instance);
   } finally {
@@ -157,7 +157,7 @@ function placeLateWriter(directory: string): string {
 
 
 test("A11-449: once stop() resolves, no process the instance started is left to write under its directory", { timeout: 240_000 }, async () => {
-  const instance = await startThrowawayInstance(tmpDir("request-thread-stop-"));
+  const instance = await startThrowawayInstance(temporaryDirectory("request-thread-stop-"));
   const writer = await stopAfterWriterStarts(instance);
   writeFileSync(join(instance.dir, "stopped"), "");
   assert.equal(isRunning(writer), false, `the instance's process ${writer} outlived stop(), and writes to ${join(instance.dir, "state")} after it`);

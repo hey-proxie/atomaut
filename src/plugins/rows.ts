@@ -56,7 +56,7 @@ export function trimmedRunOrOwn(run?: RowsRun): RowsRun {
 }
 
 /**
- * `run`, or the code host's own runner when the caller hands none. For a moved caller that passes a runner on to a verdict that has not moved yet and so needs one (`authorshipVerdict`, `crossRepoRedVerdict`,
+ * `run`, or the code host's own runner when the caller hands none. For a moved caller that passes a runner on to a verdict that has not moved yet and so needs one (`authorshipVerdict`, `crossRepositoryRedVerdict`,
  * `deliberateRefusalVerdict`): the code host's `ownRun` is TRANSITIONAL, and goes with the last of them (A11-160). It asks the code host when it is CALLED, not when it is made.
  */
 export function runOrOwn(run?: RowsRun): RowsRun {

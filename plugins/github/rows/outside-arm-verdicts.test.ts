@@ -3,7 +3,7 @@
 /**
  * A11-160 (step 5): THE TWO OUTSIDE-PASS REFUSALS THAT READ GITHUB THROUGH A VERDICT THAT HAS NOT MOVED, moved from `src/packaging/outside-arm-refusals.test.ts` (agent-org#1622 (6) and (7)).
  *
- * The pass, `arm-pr`'s own reads and its refusals are core's, and the rest of #1622's refusals run in core over the fake code host. These two are refused by `crossRepoRedVerdict` (a check run, a failed log, a
+ * The pass, `arm-pr`'s own reads and its refusals are core's, and the rest of #1622's refusals run in core over the fake code host. These two are refused by `crossRepositoryRedVerdict` (a check run, a failed log, a
  * trunk run's jobs) and `deliberateRefusalVerdict` (a pull request's text, a branch ref): their reads are GitHub's own shape, which the fake does not model and which move into the code host's operations with
  * those verdicts. Until they do, the whole of GitHub's side is a stub `run` under the plugin's rows, here and nowhere in core.
  *
@@ -11,9 +11,9 @@
  * them is an armable pull request, which IS armed once its read-back says so, so the refusals are not a pass that never arms.
  */
 import { test } from "node:test";
-import { outsideArmPass, openPullRequestsQueryArguments } from "../../../src/pulls/auto-arm-sweep.ts";
+import { outsideArmPass, openPullRequestsQueryArgs } from "../../../src/pulls/auto-arm-sweep.ts";
 import type { OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
-import { armedQueryArgs as armedQueryArguments } from "../../../src/pulls/pr-armed-state.ts";
+import { armedQueryArguments } from "../../../src/pulls/pr-armed-state.ts";
 import { outsideArmListArgs as outsideArmListArguments } from "../../../src/ticket-port/outside-arm-calls.ts";
 import type { Lane } from "../../../src/ownership/lane-ownership.ts";
 import type { View, World } from "./outside-arm-verdicts.types.ts";
@@ -88,7 +88,7 @@ function world(scenario: World = {}) {
 
   function listReads(line: string): string | undefined {
     if (line === outsideArmListArguments(repository, 100).join(" ")) return JSON.stringify([list]);
-    if (line === openPullRequestsQueryArguments(repository).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
+    if (line === openPullRequestsQueryArgs(repository).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
     if (line === armedQueryArguments({ number: 7, repo: repository }).join(" ")) {
       return JSON.stringify({ merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }

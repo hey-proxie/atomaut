@@ -6,7 +6,7 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { herdrName, type Herdr } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
 import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
 import type { Writes } from "./pool-answer-fixture.types.ts";
@@ -37,7 +37,7 @@ export function answerFixture({ description = "Fix the toast.", viewer = "Dana B
   const made = poolFixture({ keys: ["NBF-1"], max: 1, now: () => NOON, source: tracker, descriptions: { "NBF-1": description }, tickets });
   const pool = made.restart({ herdr: herdrOf(made, control), ...(answerer === undefined ? {} : { answerer }) });
   control.calls = () => made.herdr.calls.length;
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   return { ...made, pool, held, writes, control, endsOn: (outcome: Record<string, unknown>, beforeSettle?: BeforeSettle) => endsOnRun({ pool, made, directory }, outcome, beforeSettle), dir: directory, prompts: () => promptsOf(made) };
 }
 

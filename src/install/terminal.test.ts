@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions over strings; nothing is read or run
 import { test } from "node:test";
-import { effectiveTerminal, herdrConfigDirectory, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDir, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
+import { effectiveTerminal, herdrConfigDirectory, herdrSocket, localTerminalPort, loopbackPort, PAIRING_STEPS, pluginConfigDirectory, pluginRoot, terminalAddress, terminalPairProgram, terminalProgram, terminalTarget } from "./terminal.ts";
 import type { DatedRoot } from "./terminal.types.ts";
 import assert from "node:assert/strict";
 
@@ -107,7 +107,7 @@ test("ticket:pair's plugin command runs under the service's own environment, so 
   assert.deepEqual(pair.argv, ["/h/.bun/bin/bun", "/r/scripts/plugin.ts", "pair"]);
   assert.equal(pair.workingDirectory, "/r");
   assert.deepEqual(pair.environment, terminalProgram(options).environment, "the same environment the service is started with, so the two cannot drift");
-  assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, pluginConfigDir("/h", "work"));
+  assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, pluginConfigDirectory("/h", "work"));
   assert.equal(pair.environment.HERDR_PLUGIN_CONFIG_DIR, "/h/.config/herdr-web-ui-work");
 });
 

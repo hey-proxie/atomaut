@@ -4,15 +4,15 @@ import { join } from "node:path";
 import { findBun } from "../programs/bun.ts";
 import { TOOL_HERDR_VERSION } from "../herdr/herdr-install.ts";
 import { stableNode } from "./listener-service.ts";
-import { agentOrgHome, hostFilePath, hostGhConfigDir } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import { agentOrgHome, hostFilePath, hostGhConfigDirectory } from "../paths.ts";
+import type { Environment } from "../paths.types.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { herdrConfigDirectory, pluginRoot, terminalProgram, terminalTarget } from "../terminal.ts";
 import { missingSourceBuild, pluginRelease, stagedReleaseDirectory } from "../terminal-holder/terminal-release.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../tool-copy/tool-versions.ts";
 import { herdrSessionOfHost, hostJson } from "./host-file-reads.ts";
 import type { ServiceName } from "./service-types.ts";
-import type { PathCheck, Program, ServiceDeps as ServiceDependencies, UpdateChannel } from "./index.types.ts";
+import type { PathCheck, Program, ServiceDependencies, UpdateChannel } from "./index.types.ts";
 import type { TerminalPlace } from "./unit-programs.types.ts";
 import type { PluginRelease } from "../terminal-holder/index.types.ts";
 
@@ -163,7 +163,7 @@ function toolArgv(dependencies: ServiceDependencies, arguments_: readonly string
  */
 function toolEnvironment(dependencies: ServiceDependencies): Record<string, string> {
   const host = hostFilePath(dependencies.env, dependencies.home, dependencies.read);
-  const gh = hostGhConfigDir(dependencies.read(host)) ?? (dependencies.env.GH_CONFIG_DIR || null);
+  const gh = hostGhConfigDirectory(dependencies.read(host)) ?? (dependencies.env.GH_CONFIG_DIR || null);
   return {
     ATOMAUT_HOST: host,
     ATOMAUT_HOME: agentOrgHome(dependencies.env, dependencies.home),

@@ -6,9 +6,9 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import { unitFor, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { unitFor, type ServiceDependencies } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import { migrateToolHome } from "./tool-home-migration.ts";
 
@@ -17,7 +17,7 @@ import { migrateToolHome } from "./tool-home-migration.ts";
  * marker file, so a move has something to carry and a test can read it back at the new home.
  */
 function machine() {
-  const home = tmpDir("tool-home-migration-");
+  const home = temporaryDirectory("tool-home-migration-");
   const binDirectory = join(home, "bin");
   mkdirSync(binDirectory, { recursive: true });
   const warned: string[] = [];
@@ -33,7 +33,7 @@ function machine() {
 
 /**
  * The machine `migrateInstall` runs over: a service manager whose every call succeeds and reads the real filesystem, and the host file at
- * `hostPath`. `migrateInstall` needs a full `ServiceDeps` even to reach the tool-home move, so the choke-point test stands one up.
+ * `hostPath`. `migrateInstall` needs a full `ServiceDependencies` even to reach the tool-home move, so the choke-point test stands one up.
  * @param home the fixture's home
  * @param hostPath the host file the migration reads
  */

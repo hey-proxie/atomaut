@@ -4,7 +4,7 @@
 import type { UnitReadDependencies } from "./unit-install-types.types.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { HOST_ENV, INSTALLED_DIR, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, textOf, type ShippedDeps, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { HOST_ENV, INSTALLED_DIR, shippedContext, runningToolOf, shippedUnitNames, shippedUnitText, textOf, type ShippedDependencies, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
 import { hostVariableAsRun } from "./host-variable-as-run.ts";
 import type { DropInSeams, HostVariableSeams, NamedUnitText, UnitHostVariableCheck } from "./unit-host-variable.types.ts";
@@ -33,7 +33,7 @@ export function shippedUnitsWithoutHostVariable(dependencies: HostVariableSeams)
  * The directories a unit of this host runs the tool from, for the `dependencies` that place the host: where it runs now (`runningToolOf`: the installed `current` link, else host.json's `tool`) and
  * host.json's `tool` itself, which a unit installed before HEY-110 still names. None for a host that names no `tool`, whose units run the project's checkout.
  */
-function unitToolDirectories(dependencies: ShippedDeps): string[] {
+function unitToolDirectories(dependencies: ShippedDependencies): string[] {
   const host = shippedContext(dependencies).host();
   if (host.tool === undefined) return [];
   return [...new Set([runningToolOf(host, dependencies.env ?? process.env), host.tool])].filter((directory): directory is string => directory !== undefined);
@@ -112,7 +112,7 @@ function dropInNames(directory: string, readDirectory: typeof readdirSync): stri
  * `unitDrift`'s finding and is skipped here, and a host that names no `tool` has no unit this applies to.
  * @param [dependencies] @returns {Finding[]}
  */
-export function unitsWithoutHostEnv(dependencies: HostVariableSeams = {}): Finding[] {
+export function unitsWithoutHostEnvironment(dependencies: HostVariableSeams = {}): Finding[] {
   const { installedDir: installedDirectory = INSTALLED_DIR, readDir: readDirectory = readdirSync, read = readFileSync } = dependencies;
   const tools = unitToolDirectories(dependencies);
   return installedOrgUnits(installedDirectory, readDirectory, unitPrefix(dependencies)).flatMap((unit) => {

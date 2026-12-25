@@ -9,14 +9,14 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runDrill } from "../readings/reconstitution-drill.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 /** The project the tool serves, not the working directory: the roster, first messages and memory index live in the project's `.agent-org/roles/`, and the tool's own checkout holds none. */
 const REAL_CHECKOUT = HOME_CHECKOUT;
 
 /** #1650: these subtests run the reconstitution drill against the real checkout, which must carry .agent-org/roles/README.md. The fixture project has no roles/README.md, so the drill refuses there by design. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture project has no .agent-org/roles/README.md, so the drill refuses against it by design; these subtests need a11ign's roles README";
 
 test("the drill runs against this checkout and produces a message for every roster agent", { skip: SKIP_FIXTURE }, () => {
@@ -50,7 +50,7 @@ test("a roster agent with no role file is reported as a gap, not silently droppe
 });
 
 test("MUTATION: a missing README, a missing message block, and a missing memory index are each caught", () => {
-  const dir = tmpDir("reconstitution-drill-mutation-");
+  const dir = temporaryDirectory("reconstitution-drill-mutation-");
 
   const emptyReport = runDrill(dir);
   assert.equal(emptyReport.ok, false, "a checkout with no .agent-org/roles/README.md must be reported as a gap, not silently pass");
@@ -92,7 +92,7 @@ test("MUTATION: a missing README, a missing message block, and a missing memory 
 });
 
 test("the worker template block substitutes <name> per agent, not a literal placeholder", () => {
-  const dir = tmpDir("reconstitution-drill-worker-template-");
+  const dir = temporaryDirectory("reconstitution-drill-worker-template-");
   mkdirSync(join(dir, ".agent-org", "roles"), { recursive: true });
   writeFileSync(join(dir, ".agent-org", "roles", "README.md"),
     "# If this machine is lost\n\n## The roster\n\n"

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { cardOf, main, runCommand } from "./card-command.ts";
 import type { Card, ReviewedHead, InstanceFiles } from "./card-command.types.ts";
 import { openQueueFiles } from "./queue-store/files.ts";
@@ -138,7 +138,7 @@ test("HEY-15: a key the board holds no run of has no card, and of two runs of on
 
 /** A host file in a temporary directory whose state directory holds `queue` (none when undefined), beside an answers file and a publish file. */
 function instance(queue: Queue | string | undefined): InstanceFiles {
-  const directory = tmpDir("ticket-card-");
+  const directory = temporaryDirectory("ticket-card-");
   const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
   writeFileSync(join(state, "tickets", "answers.json"), "{\"answers\":[]}\n");

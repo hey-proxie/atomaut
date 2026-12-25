@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { hostConfigPath } from "../host/host-config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { providersOfText } from "../ticket-mode/providers/providers.ts";
-import { activatePlugins, realPluginDeps } from "./active.ts";
+import { activatePlugins, realPluginDependencies } from "./active.ts";
 import { defaultCatalog } from "./registry.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 
@@ -14,5 +14,5 @@ import { gateHelpers } from "./reviewing-gate.ts";
  */
 export async function activateCodeHost(environment: NodeJS.ProcessEnv = process.env): Promise<void> {
   const read = attempt(() => readFileSync(hostConfigPath({ env: environment }), "utf8"));
-  await activatePlugins(providersOfText(read.ok ? read.value : null), defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: environment, stateDir: "", pick: "assigned" }), blocks: ["codeHost"] });
+  await activatePlugins(providersOfText(read.ok ? read.value : null), defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: environment, stateDir: "", pick: "assigned" }), blocks: ["codeHost"] });
 }

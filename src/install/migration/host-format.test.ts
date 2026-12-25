@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { installedHome } from "../tool-copy/host-tool.test.support.ts";
 import { FORMAT_VERSION, formatOf, HOST_MIGRATIONS, migrateHostFormat, type HostFormatMove, type HostMigration } from "./host-format.ts";
 import { planHostFix } from "./migrate-host.ts";
@@ -22,7 +22,7 @@ async function ran(content: unknown, move: Partial<HostFormatMove> = {}): Promis
 
 /** A host file of `content` in a folder of its own, and a run of the migrations on it, with `move` replacing what the run is given. */
 function hostOf(content: unknown, move: Partial<HostFormatMove> = {}) {
-  const folder = tmpDir("host-format-");
+  const folder = temporaryDirectory("host-format-");
   const path = join(folder, "host.json");
   const text = typeof content === "string" ? content : `${JSON.stringify(content, null, 2)}\n`;
   writeFileSync(path, text);

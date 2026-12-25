@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runPublisherConformance } from "../../src/plugins/conformance/publisher.ts";
 import { ContractError } from "../../src/plugins/conformance/suite.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { create } from "./index.ts";
 

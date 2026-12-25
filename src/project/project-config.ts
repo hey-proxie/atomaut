@@ -8,7 +8,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { folderOf, projectRootOrRefuse } from "../lib/settings-root.ts";
 import { hasBareShape, hasTicketOnlyShape, TICKET_ONLY_CHECKOUT } from "../ticket-mode/settings/ticket-only-shape.ts";
 import { ProjectDeclarationRefusal, describe, isObject, requiredField, requiredString, checkRepository } from "../project-config/declaration-field-reads.ts";
@@ -144,7 +144,7 @@ function hostDeclaringClone(cwd: string): string | null {
 
 function cloneDirectory(cwd: string): string | null {
   try {
-    const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
+    const common = execFileSync("git", ["rev-parse", "--git-common-dir"], { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).trim();
     return dirname(resolve(cwd, common));
   } catch {
     return null;
@@ -178,7 +178,7 @@ function doesDeclareClone(clones: unknown, clone: string): boolean {
  */
 function gitToplevel(cwd: string): string | null {
   try {
-    return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
+    return execFileSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).trim();
   } catch (error) {
     if (isNotARepository(error)) return null;
     throw new ProjectDeclarationRefusal({ field: "(cwd)", reason: `\`git rev-parse --show-toplevel\` could not run in \`${cwd}\``, source: "the tool's checkout resolution", options: { cause: error } });

@@ -17,9 +17,9 @@ import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { SHIPPED_DIR, execCommands } from "./shipped-unit-texts-and-declarations.ts";
 import { hostInstallUnattended, hostUnitDrift, hostUnitsInstallWithNode, missingUnitNodes, upkeepSteps } from "../host-units.ts";
 import { installUnitNode } from "./unit-node.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { defaultPlace } from "../monitoring/install.ts";
 import { secretPatterns } from "../monitoring/journal.ts";
 import { serviceText, vectorConfig } from "../monitoring/render.ts";
@@ -30,7 +30,7 @@ const SERVICE = "a11ign-tmp-prune.service";
 
 /** A host of temp directories with the tmp-prune pair to install and no `node` anywhere under it; `binDir` declares one outside the home. */
 function bareHost({ binDir }: BareHostOptions = {}) {
-  const home = realpathSync(tmpDir("unit-node-"));
+  const home = realpathSync(temporaryDirectory("unit-node-"));
   const [shippedDirectory, installedDirectory] = [join(home, "host"), join(home, ".config/systemd/user")];
   mkdirSync(shippedDirectory, { recursive: true });
   for (const template of ["tmp-prune.service.in", "tmp-prune.timer.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDirectory, template));
@@ -49,7 +49,7 @@ function bareHost({ binDir }: BareHostOptions = {}) {
 const janitorsNode = (home: string, installedDirectory: string): string =>
   execCommands(readFileSync(join(installedDirectory, SERVICE), "utf8"))[0].split(" ", 1)[0].replace("%h", () => home);
 
-const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
+const typeSupportOf = (node: string): string => execFileSync(node, ["-p", "process.features.typescript"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 test("HEY-35: a person's install leaves a node, which strips types, where the janitor's ExecStart looks for one", () => {
   const staged = bareHost();
@@ -71,7 +71,7 @@ test("HEY-35: the install an update runs does the same, before it writes and sta
 });
 
 test("HEY-35: a host that declares its binDir elsewhere gets one there too, for the scripts' bare `node`", () => {
-  const binDirectory = join(realpathSync(tmpDir("unit-node-bin-")), "bin");
+  const binDirectory = join(realpathSync(temporaryDirectory("unit-node-bin-")), "bin");
   const staged = bareHost({ binDir: binDirectory });
   assert.deepEqual(installUnitNode(staged.deps), [staged.node, join(binDirectory, "node")]);
   assert.equal(readlinkSync(join(binDirectory, "node")), process.execPath);
@@ -169,7 +169,7 @@ test("HEY-35: `host:check` names a service whose last run failed, which its acti
 });
 
 test("an update's upkeep step replaces the installed tunnel's old release script", () => {
-  const place = defaultPlace(tmpDir("unit-node-tunnel-"));
+  const place = defaultPlace(temporaryDirectory("unit-node-tunnel-"));
   mkdirSync(place.dir, { recursive: true });
   const script = join(place.dir, "release-tunnel.sh");
   writeFileSync(script, "old");
@@ -180,7 +180,7 @@ test("an update's upkeep step replaces the installed tunnel's old release script
 });
 
 test("an update's upkeep step replaces the installed collector's old rules (HEY-372)", () => {
-  const place = defaultPlace(tmpDir("unit-node-monitoring-"));
+  const place = defaultPlace(temporaryDirectory("unit-node-monitoring-"));
   mkdirSync(place.dir, { recursive: true });
   mkdirSync(place.unitDir, { recursive: true });
   writeFileSync(join(place.unitDir, "monitoring-vector.service"), serviceText("monitoring-vector.service", { DIR: place.dir, RECEIVE: "", TARGET: "" }));

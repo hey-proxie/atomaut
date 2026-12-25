@@ -1,9 +1,9 @@
 import type { readdirSync } from "node:fs";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import type { GitRunner } from "./orphan-origin-git.types.ts";
 
 /** The options of `orphanedUnits`: the shipped and installed folders, the readers, and the `git` runner, for tests. */
-export type OrphanedUnitsDependencies = ShippedDeps & {
+export type OrphanedUnitsDependencies = ShippedDependencies & {
     shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync;
     git?: GitRunner;
 };

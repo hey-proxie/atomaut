@@ -14,7 +14,7 @@ import { rowReviewSkillInstall } from "../../host-units.ts";
 import { hostIdentityInstall, reviewerDoorInstall } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS } from "../../worker-profile.ts";
 import { homeHostConfig, parseHostConfig } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 /**
  * The keys of a project that has not turned the chairman-messaging units on. The tests that pin the units the tool ships pass this as `declaredKeys`, so a fixture that later declares `messaging` does not turn them red.
@@ -101,7 +101,7 @@ export const rosterSeats = (declared: Record<string, string> | null) => () => de
 export const keys = { trackerKeys: () => ["agent-org"] };
 
 export const sessionsDir = (files: Record<string, string>) => {
-  const root = tmpDir("host-units-2783-");
+  const root = temporaryDirectory("host-units-2783-");
   for (const [rel, text] of Object.entries(files)) {
     mkdirSync(join(root, rel, ".."), { recursive: true });
     writeFileSync(join(root, rel), text);
@@ -115,7 +115,7 @@ export const sessionsDir = (files: Record<string, string>) => {
  * @param makeDir makes the directory
  * @param body the steps that use it, given the directory
  */
-export const inTempDir = (makeDir: () => string, body: (dir: string) => void): void => {
+export const inTemporaryDirectory = (makeDir: () => string, body: (dir: string) => void): void => {
   const dir = makeDir();
   try {
     body(dir);
@@ -221,7 +221,7 @@ const hostReaders = () => {
  * @returns the deps bag, and the installed unit's path so a test can rewrite it
  */
 export const hostWithOneUnit = (installedSuffix: string) => {
-  const root = tmpDir("host-units-2184-");
+  const root = temporaryDirectory("host-units-2184-");
   const dirs = makeHostDirs(root);
   const settingsPath = writeSatisfiedSettings(root);
   writeUnitPair(dirs, installedSuffix);

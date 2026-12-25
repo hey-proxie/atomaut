@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import type { BoardLoadView, LoadMinute } from "./board-load.types.ts";
 import type { LoadCase, LoadState } from "./sweep.types.ts";
@@ -50,7 +50,7 @@ test("each item says the figure, its limit or its share, and what to read", () =
 /** A board in a directory of its own, whose load and clock a test moves. */
 function board() {
   const state: LoadState = { load: blocked(), now: 1_000 };
-  const stateDirectory = tmpDir("board-load-");
+  const stateDirectory = temporaryDirectory("board-load-");
   const context = { settings: { stateDir: stateDirectory }, now: () => state.now, deps: { boardLoad: () => state.load } } as unknown as PoolContext;
   return { state, stateDirectory, sync: () => { syncBoardLoad(context); return loadSignals(stateDirectory); } };
 }

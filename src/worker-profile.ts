@@ -341,7 +341,7 @@ function main() {
     process.stderr.write(`worker-profile: ${got.refusal}\n`);
     process.exit(1);
   }
-  process.stdout.write(`${agentArgs(got).join(" ")}\n`);
+  process.stdout.write(`${agentArguments(got).join(" ")}\n`);
 }
 
 function checkMainFlags() {
@@ -391,7 +391,7 @@ function profileFromFlags(cause: string) {
  * @param profile.autocompactWindow the number
  * @param launch the headless caps and claimed worktree, optional
  */
-export function agentArgs(profile: AgentProfile, launch: AgentLaunch = {}): string[] {
+export function agentArguments(profile: AgentProfile, launch: AgentLaunch = {}): string[] {
   if (launch.headless) return headlessClaudeArguments(profile, launch.headless);
   if (profile.kind === "codex") return codexArguments(profile, launch);
   if (profile.kind === "opencode") return opencodeArguments();

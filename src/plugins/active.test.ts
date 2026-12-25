@@ -7,11 +7,11 @@ import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { attempt } from "../lib/attempt.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDeps as realPluginDependencies } from "./active.ts";
+import { activatePlugins, activeCodeHost, forgetActivation, loadActive, PluginActivationRefusal, realExec, realMode, realPluginDependencies } from "./active.ts";
 import { NO_MESSAGING_HELPERS, NO_PUBLISHING_HELPERS } from "./code-host-slot.ts";
-import { fakePluginDeps as fakePluginDependencies } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/deps.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "./fakes/tracker.ts";
 import type { PluginModule } from "./manifest.types.ts";
@@ -89,7 +89,7 @@ test("the real seams: a program that runs answers its status and output, one tha
   const absent = realExec("agent-org-no-such-program", []);
   assert.equal(absent.status, null);
   assert.match(absent.stderr, /ENOENT/, "a program that cannot start says why, as the runner onboard used to");
-  const directory = tmpDir("active-");
+  const directory = temporaryDirectory("active-");
   const file = join(directory, "k");
   writeFileSync(file, "secret");
   chmodSync(file, 0o600);
@@ -101,7 +101,7 @@ test("the real seams: a program that runs answers its status and output, one tha
 });
 
 test("HEY-237: realPluginDeps hands working messaging and publishing helpers", () => {
-  const directory = tmpDir("active-");
+  const directory = temporaryDirectory("active-");
   const { messaging, publishing } = realPluginDependencies({ reviewing: fakePluginDependencies().reviewing, env: {}, stateDir: directory, pick: "assigned" });
   assert.match(messaging.secretFileProblem(join(directory, "absent-token")) ?? "", /absent-token/, "the real check answers a problem with a file that is not there");
   assert.equal(messaging.readAnnouncementsChatId(null), undefined);

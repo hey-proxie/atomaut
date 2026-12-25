@@ -10,7 +10,7 @@ import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BlockedBoardOptions, Said } from "./pull-review-route-fixture.types.ts";
 
 

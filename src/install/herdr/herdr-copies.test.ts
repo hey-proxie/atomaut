@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { formatBytes, herdrCopiesChecks, readHerdrCopies, realHerdrCopiesDependencies } from "./herdr-copies.ts";
 import type { Folders, GenerationOptions, HerdrCopies, HerdrCopiesDependencies } from "./herdr-copies.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -22,7 +22,7 @@ const MIB = 1024 ** 2;
  * the checkout. Its `read` runs `readHerdrCopies` with a `plugins.json` that lists each of `roots`, through `dependencies`.
  */
 function herdrConfig() {
-  const config = tmpDir("herdr-copies-");
+  const config = temporaryDirectory("herdr-copies-");
   const installations = join(config, "plugins", "github-installations");
   return {
     config,
@@ -113,7 +113,7 @@ test("HEY-87: every entry's root counts, whatever else it holds: one with no plu
 });
 
 test("HEY-87: no github-installations folder (herdr up to 0.9.4) gives null, and so does a missing, unparseable or non-list plugins.json", () => {
-  const none = tmpDir("herdr-copies-none-");
+  const none = temporaryDirectory("herdr-copies-none-");
   assert.equal(readHerdrCopies(none, "[]"), null, "no github-installations");
   const herdr = herdrConfig();
   herdr.generation("100-0");

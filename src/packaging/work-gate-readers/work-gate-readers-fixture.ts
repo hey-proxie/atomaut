@@ -2,7 +2,7 @@
  * What the work-gate readers' tests share: the `decide` they call, with the logins a test org declares, and the skip reason that keeps the tests reading a11ign's own checkout off the fixture project.
  */
 import { decide as decideOnHost } from "../../work-gate/tick/tick-decisions-and-flags.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
 
 /**
@@ -15,7 +15,7 @@ import { PROJECT_TREE_ENV } from "../../test-host/test-host-project-tree.ts";
  */
 export const NOT_A11IGN = "the fixture project is not a11ign's checkout: these read a11ign's roster (worker-capture, worker-5, worker-2879), its fleet-batch-due cause, its ci.yml, its shipped host units or a role brief, none of which the fixture tree carries"
   + `: run these with ${PROJECT_TREE_ENV}=<a checkout of the project> (docs/project-tree-dependency.md)`;
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : NOT_A11IGN;
+export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false : NOT_A11IGN;
 
 /**
  * The logins the drafts below are written by, given to every `decide` here so no test reads the host to learn who the org declares.

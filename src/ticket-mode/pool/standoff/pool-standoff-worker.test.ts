@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
 import { isStaleBlockNote, STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { StandoffRoundRecord, StandoffRun, WorkerRoundOptions } from "./pool-standoff-worker.types.ts";
 import { STANDOFF_ROUND_FILE } from "../../round-limits/standoff-files.ts";
 
@@ -28,7 +28,7 @@ async function workerRound({ start = true }: WorkerRoundOptions = {}) {
   if (!start) run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
   await run.pool.watchFeedback();
   if (start) await tickAMinuteLater(run);
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   return { ...run, dir: directory };
 }
 

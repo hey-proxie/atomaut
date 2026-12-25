@@ -11,7 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import type { TickOrder } from "./tick-order.types.ts";
 
 const SCRATCH = mkdtempSync(join(tmpdir(), "idle-with-open-rows-"));

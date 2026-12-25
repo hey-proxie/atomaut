@@ -3,7 +3,7 @@ import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { RepostAnswer, ReviewerRef, ReviewerSettled } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { PoolDeps } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 
 /** A call the fake tracker recorded: the operation, and the arguments it was given. */
 export type TrackerCall = { op: string; args: unknown[] };
@@ -56,7 +56,7 @@ export type WriterRequest = {
 };
 
 /** The options of a writing run: its tickets, its tracker, its clock and the board's callback that queues them. */
-export type WritingGiven = { tickets?: Record<string, unknown>; tracker?: TicketSource; now?: () => number; queueWritten?: PoolDeps["queueWritten"] };
+export type WritingGiven = { tickets?: Record<string, unknown>; tracker?: TicketSource; now?: () => number; queueWritten?: PoolDependencies["queueWritten"] };
 
 /** How a run's agent ends: the record it files, the outcome it writes, and the state it goes to. */
 export type FilesThenEnds = { record: string; outcome: Record<string, unknown>; end: string };

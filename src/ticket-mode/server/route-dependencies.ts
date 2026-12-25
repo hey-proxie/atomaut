@@ -16,10 +16,10 @@ import { noteFiled, noteRefused } from "../tracker-upkeep/sweep.ts";
 import { recentlyArchivedIn } from "../tracker-upkeep/state.ts";
 import { readRoute } from "../read-routes.ts";
 import type { MoveRouteDependencies } from "../repo-holds/move-route.types.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.types.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
-import type { Board, BoardDeps } from "./board-types.types.ts";
+import type { Board, BoardDependencies } from "./board-types.types.ts";
 import { heldRuns } from "../queue/queue-pins.ts";
 import { hostTreeOf } from "../settings/unknown-settings.ts";
 import { runKnowledge } from "../settings-view/run-knowledge.ts";
@@ -56,7 +56,7 @@ function releaseUnlinked(board: Board, blocker: string, waiter: string): void {
 }
 
 /** The host's health as this board reads it, with its `pressure` when the board has a jobserver (HEY-143), and its reviewer's Codex limits when the reviewer its `settings` name is the atomic one (HEY-397). */
-function hostReaderOf({ pressure, settings }: BoardDeps): Pick<McpRouteDependencies, "host"> {
+function hostReaderOf({ pressure, settings }: BoardDependencies): Pick<McpRouteDependencies, "host"> {
   const limits = reviewLimitsReaderOf(settings.providers.blocks.reviewer);
   return pressure === undefined && limits === undefined ? {} : { host: () => readHost(defaultHostDependencies(pressure, limits)) };
 }

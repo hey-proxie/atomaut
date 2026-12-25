@@ -1,6 +1,6 @@
 /** The open pull requests read through the kept details, so that only the ones that changed are asked of GraphQL. */
 import { partitionUnchanged, seenOf } from "../../../gh/gh-conditional.ts";
-import { pullViewArgs as pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
+import { pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
 import { listOpenPrs, listPoints } from "./conditional-reads.ts";
 import type { Listed } from "./conditional-reads.types.ts";
 import type { GhRun } from "../../index.types.ts";

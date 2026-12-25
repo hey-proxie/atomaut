@@ -1,6 +1,6 @@
 import type { OnboardDependencies } from "../onboard.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
 import type { RepairSeams } from "../doctor/doctor-repair.types.ts";
 import type { newTeam } from "../../../plugins/linear/stub.ts";
 

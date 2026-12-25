@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { listenUntilReplaced, NOTE_FRESH_MS, RESTART_NOTE_FILE, restartsItself } from "../../messaging/watch/release-watch.ts";
 import type { ListenOptions } from "../../messaging/providers/provider-contract.ts";
 import type { Queue } from "../../ticket-mode/queue/queue-entries-and-outcomes.ts";
@@ -18,7 +18,7 @@ const prune = (tool: PrunedTool, now: number): string[] =>
 
 /** A tool folder with releases v1 and v2, `current` on v2: an update has just moved it off v1. Its state folder, for the listener's note. */
 function movedTool() {
-  const root = tmpDir("keep-listener-");
+  const root = temporaryDirectory("keep-listener-");
   for (const name of ["v1", "v2"]) mkdirSync(join(root, "versions", name, "src"), { recursive: true });
   symlinkSync(join(root, "versions", "v2"), join(root, "current"));
   const state = join(root, "state");

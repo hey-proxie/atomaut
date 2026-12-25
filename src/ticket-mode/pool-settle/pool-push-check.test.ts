@@ -9,12 +9,12 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { ACCESS_EVIDENCE_SENTENCE, ESCALATION_RULE } from "../decisions/escalation.ts";
 import { gitErrorText, isAccessRefusal, isPullQueuedRefusal, pullSettledPrompt, PUSH_ERROR_CHARS, PUSH_TRIES, isLostPushClaim } from "./pool-push-check.ts";
 import { logOf } from "../queue/run-log.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { briefText } from "../worker-files/worker-files.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { HandedBackOutcome } from "./plan-attach.types.ts";
 import type { FakeHead, GitCall, HandBackOptions, PushScript } from "./pool-push-check.types.ts";
 import assert from "node:assert/strict";
@@ -54,8 +54,8 @@ async function handedBack({ push, outcome = CLAIM, checkout = true, branch, brok
     mkdirSync(join(ticketFolder(made.settings, KEY), REPO), { recursive: true });
     writeFileSync(join(ticketFolder(made.settings, KEY), REPO, ".git"), "gitdir: elsewhere\n");
   }
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
-  utimesSync(join(ticketDir(made.settings, KEY), "outcome.json"), OLDER_THAN_THE_FIXTURE_CLOCK, OLDER_THAN_THE_FIXTURE_CLOCK);
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
+  utimesSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), OLDER_THAN_THE_FIXTURE_CLOCK, OLDER_THAN_THE_FIXTURE_CLOCK);
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();
@@ -178,7 +178,7 @@ test("a hand-back that only mentions a credential or permission in passing is no
 test("a worker told access is fine that hands back on it again gets its card: the board wakes it once", async () => {
   const run = await handedBack();
   assert.equal(run.entry(KEY).phase, "running");
-  writeFileSync(join(ticketDir(run.settings, KEY), "outcome.json"), JSON.stringify({ ...CLAIM, reason: `${CLAIM.reason} Still.` }));
+  writeFileSync(join(ticketDirectory(run.settings, KEY), "outcome.json"), JSON.stringify({ ...CLAIM, reason: `${CLAIM.reason} Still.` }));
   run.status.set(herdrName(KEY), "idle");
   await new Promise((resolve) => setTimeout(resolve, 20));
   await run.pool.tick();

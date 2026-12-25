@@ -15,7 +15,7 @@ import { memoryPinGit } from "./pin-git-memory.test.support.ts";
 import { pinGitCli } from "./pin-git.ts";
 import type { World, WorldFactory } from "./pin-git.types.ts";
 import { judgePin, TOOL_REPO_ENV } from "./pin-ratchet.ts";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 
 const write = (directory: string, path: string, text: string): void => {
   mkdirSync(join(directory, path, ".."), { recursive: true });
@@ -42,7 +42,7 @@ const real = copiedRepository("pin-git-contract-", (directory) => {
 });
 
 function memory(): World {
-  const directory = tmpDir("pin-git-memory-");
+  const directory = temporaryDirectory("pin-git-memory-");
   const repository = new MemoryRepository(directory);
   const tracked = BASE.filter(([path]) => path !== ".gitignore");
   for (const [path, text] of tracked) write(directory, path, text);
@@ -75,7 +75,7 @@ function casesFor(name: string, world: WorldFactory): void {
     const { directory, git } = world();
     assert.deepEqual([git.topLevelOf(directory), git.topLevelOf(join(directory, "pop"))].map((top) => realpathSync(top)), [realpathSync(directory), realpathSync(directory)]);
   });
-  test(`${name}: a folder that is no repository throws`, () => assert.throws(() => world().git.topLevelOf(tmpDir("pin-git-outside-")), /not a git repository/));
+  test(`${name}: a folder that is no repository throws`, () => assert.throws(() => world().git.topLevelOf(temporaryDirectory("pin-git-outside-")), /not a git repository/));
   test(`${name}: a commit is named by HEAD, by its first parent, and an unknown ref throws`, () => {
     const { directory, base, head, git } = world();
     assert.deepEqual([git.commitOf(directory, "HEAD"), git.commitOf(directory, "HEAD^1"), git.commitOf(directory, base)], [head, base, base]);
@@ -98,7 +98,7 @@ function casesFor(name: string, world: WorldFactory): void {
 }
 
 function assertExtracts({ directory, base, git }: World): void {
-  const into = tmpDir("pin-git-extract-");
+  const into = temporaryDirectory("pin-git-extract-");
   git.extract(into, { repo: directory, ref: base, paths: ["pop"] });
   assert.equal(readFileSync(join(into, "pop/a"), "utf8"), "a\n");
   assert.equal(readFileSync(join(into, "pop/gone"), "utf8"), "gone\n");

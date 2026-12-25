@@ -9,7 +9,7 @@ import { withBoardSnapshot } from "../board/board-snapshot.ts";
 import type { TicketPort, TicketState } from "../ticket-port/port.types.ts";
 import { githubTicketAdapter, TRACKER } from "../ticket-port/github-adapter.ts";
 import { rows } from "../plugins/rows.ts";
-import { defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { EPIC_LABEL } from "./causes/rows-epics.ts";
 import { rowsOffBoard } from "./causes/rows-off-board.ts";
 import type { BoardFacts } from "./rows-off-board.types.ts";
@@ -68,7 +68,7 @@ const declaresRelease = (row: any): boolean => Boolean(row?.milestone) || labels
  * @param seams.scope the tracker scope the port and the record are asked for
  * @returns the facts the order is made from: every one not boarded, and each boarded row that declares no release
  */
-export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: OffBoardSeams): BoardFacts[] | null {
+export function settleOffBoardRows(facts: BoardFacts[] | null, { openRows, portFor, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repositoryNow() }: OffBoardSeams): BoardFacts[] | null {
   if (facts === null || environment[ROW_OFF_BOARD_SWITCH_ENV] === "off") return facts;
   const absent = new Set(rowsOffBoard(facts, now).map((row) => row.number));
   if (absent.size === 0) return facts;

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { checkKindOf } from "./check-kind.ts";
 import { checkTime, renderCheckTime, main } from "./check-time.ts";
 import type { TraceEvent } from "./store.ts";
@@ -68,7 +68,7 @@ test("with no run measured, no median and no total is given", () => {
 const command = (...flags: string[]) => inProcess(() => main(flags));
 
 test("run as a command it reads `--store`, prints the figures as text or `--json`, and names the unmeasured run", async () => {
-  const store = join(tmpDir("check-time-"), "events.ndjson");
+  const store = join(temporaryDirectory("check-time-"), "events.ndjson");
   writeFileSync(store, STORE.map((event) => `${JSON.stringify(event)}\n`).join(""));
   assert.deepEqual(JSON.parse((await command("--store", store, "--json")).stdout), checkTime(STORE));
   const text = (await command("--store", store)).stdout;
@@ -77,6 +77,6 @@ test("run as a command it reads `--store`, prints the figures as text or `--json
 });
 
 test("run as a command it refuses a store that is not there and a time it cannot read", async () => {
-  await assert.rejects(command("--store", join(tmpDir("check-time-"), "none.ndjson")), /no trace store at/);
+  await assert.rejects(command("--store", join(temporaryDirectory("check-time-"), "none.ndjson")), /no trace store at/);
   await assert.rejects(command("--store", import.meta.filename, "--since", "tuesday"), /--since is not an ISO time/);
 });

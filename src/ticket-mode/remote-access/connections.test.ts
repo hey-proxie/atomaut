@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { configDirectory, createConnections, parseConnections, readConnections, via } from "./connections.ts";
 import type { Remotes } from "./remote.ts";
 import type { Connection, HttpsConnection } from "./connections.types.ts";
@@ -78,18 +78,18 @@ test("a connections file is refused by the rule it breaks", () => {
 });
 
 test("no connections file reads as this machine's instance alone, and no refusal", () => {
-  assert.deepEqual(readConnections(tmpDir("connections-none-")), { connections: ON_THIS_MACHINE, refusal: null, migrated: null });
+  assert.deepEqual(readConnections(temporaryDirectory("connections-none-")), { connections: ON_THIS_MACHINE, refusal: null, migrated: null });
 });
 
 test("a connections file that is not JSON, breaks a rule or cannot be read is refused naming why, and leaves this machine's instance alone", () => {
-  const directory = tmpDir("connections-bad-");
+  const directory = temporaryDirectory("connections-bad-");
   const path = join(directory, "connections.json");
   writeFileSync(path, "{ work: ");
   assert.deepEqual(readConnections(directory), { connections: ON_THIS_MACHINE, refusal: `${path} is refused, so only this machine's instance is shown: it is not valid JSON`, migrated: null });
   // eslint-disable-next-line unicorn/prefer-https -- the file holds plain http on purpose: the test checks that it is refused
   writeFileSync(path, JSON.stringify({ lab: { https: "http://agents.example.ts.net", keyFile: "/k" } }));
   assert.match(String(readConnections(directory).refusal), /is refused, so only this machine's instance is shown: connection lab: plain http/);
-  const unreadable = tmpDir("connections-dir-");
+  const unreadable = temporaryDirectory("connections-dir-");
   mkdirSync(join(unreadable, "connections.json"));
   const read = readConnections(unreadable);
   assert.deepEqual(read.connections, ON_THIS_MACHINE);
@@ -97,7 +97,7 @@ test("a connections file that is not JSON, breaks a rule or cannot be read is re
 });
 
 test("a profiles.json with no connections.json beside it is read as the connections file, and says so; a connections.json wins", () => {
-  const directory = tmpDir("connections-migrate-");
+  const directory = temporaryDirectory("connections-migrate-");
   writeFileSync(join(directory, "profiles.json"), JSON.stringify({ work: { local: true }, personal: { ssh: "agents" } }));
   const read = readConnections(directory);
   assert.deepEqual(read.connections, [{ name: "work", kind: "local" }, { name: "personal", kind: "ssh", ssh: "agents", agentOrg: "atomaut" }]);
@@ -109,7 +109,7 @@ test("a profiles.json with no connections.json beside it is read as the connecti
 
 /** A key file holding `KEY` with `mode`, in a directory of its own. */
 function keyFile(mode: number): string {
-  const path = join(tmpDir("connections-key-"), "lab.key");
+  const path = join(temporaryDirectory("connections-key-"), "lab.key");
   writeFileSync(path, `${KEY}\n`);
   chmodSync(path, mode);
   return path;

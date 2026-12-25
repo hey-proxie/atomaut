@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { gitStandIn } from "./git-stand-in.test.support.ts";
@@ -54,7 +54,7 @@ const CASES: readonly Case[] = [
 
 
 test("the git stand-in answers each command the pool asks as real git does in the same repository", async () => {
-  const built = build(tmpDir("git-stand-in-contract-"));
+  const built = build(temporaryDirectory("git-stand-in-contract-"));
   for (const each of CASES) await assertAgrees(built, each);
 });
 

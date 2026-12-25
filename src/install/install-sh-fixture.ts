@@ -5,8 +5,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { CommitReleaseInput, FixtureOptions, InstallInput, PushReleaseInput, StubInput, TerminalInstallInput } from "./install-sh-fixture.types.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
@@ -116,7 +116,7 @@ export const uiRelease = (root: string, repository: string): void => pushRelease
  * @param options.herdr whether a herdr is on the PATH, true unless a case turns it off
  */
 export function fixture({ herdr = true }: FixtureOptions = {}) {
-  const root = tmpDir("install-sh-");
+  const root = temporaryDirectory("install-sh-");
   const home = join(root, "home");
   mkdirSync(home);
   const bare = `${nodeDirectory(root)}:${toolsDirectory(root)}${herdr ? `:${herdrDirectory(root)}` : ""}`;

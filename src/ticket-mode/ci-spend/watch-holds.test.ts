@@ -9,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, startedAt, T0 } from "./watch.test.support.ts";
@@ -140,7 +140,7 @@ test("HEY-122: a run working in a public and a private repository is held", asyn
 
 /** A host file holding `tickets`, in a folder of the test's own, and the write that replaces them. */
 function hostFileWith(tickets: Record<string, unknown>) {
-  const path = join(tmpDir("ci-host-"), "host.json");
+  const path = join(temporaryDirectory("ci-host-"), "host.json");
   const write = (next: Record<string, unknown>) => writeFileSync(path, JSON.stringify({ tickets: next }));
   write(tickets);
   return { path, write };

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { onboard } from "./onboard.ts";
 import { onboardWorld, KEY, options } from "./onboard/onboard-world-fixture.ts";
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
@@ -23,7 +23,7 @@ const VOICE = { clones: { app: "/tmp/app" }, tickets: { messaging: { provider: "
 
 /** A machine of `platform` with the listener's plist, its host file holding `host`, and a `launchctl` that says the job is `loaded`. */
 function machine(host: unknown, { loaded = true, platform = "darwin" as "darwin" | "linux" } = {}) {
-  const home = tmpDir("listener-upkeep-");
+  const home = temporaryDirectory("listener-upkeep-");
   const stub = stubServices(home, {}, platform);
   stub.files.set(join(home, ".atomaut", "host.json"), JSON.stringify(host));
   if (platform === "darwin") stub.files.set(unitFor("listener", stub.services).path, "<plist/>");
@@ -53,7 +53,7 @@ test("a listener is left as it is with messaging on, unreadable, not loaded, or 
 });
 
 test("listenerWanted reads the primary project's messaging key on a project host, from its settings folder", () => {
-  const home = tmpDir("listener-wanted-");
+  const home = temporaryDirectory("listener-wanted-");
   const hostPath = join(home, "host.json");
   const wanted = (declaration: object | null) => {
     const settings = join(home, "settings");

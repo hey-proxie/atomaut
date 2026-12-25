@@ -1,6 +1,6 @@
 // @ts-check
 import { isAbsolute } from "node:path";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { IssuesSettings } from "./index.types.ts";
 import type { FileSource, KeychainSource, TokenSource } from "./settings.types.ts";
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";

@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
 import type { Release, StderrAct } from "./index.types.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const NAME = herdrName("NBF-1");
 const PANE = "w1:p1";
@@ -24,7 +24,7 @@ const JOB = "fj-20261218T120413Z-3e6598";
  * running at its first read and done from its second. It lives in a directory that is NOT on PATH.
  */
 function stubClient(): string {
-  const directory = tmpDir("fleet-client-");
+  const directory = temporaryDirectory("fleet-client-");
   const script = join(directory, "client.sh");
   writeFileSync(script, `#!/bin/sh
 [ "$1" = "--client" ] || { echo "the command's own argument was lost: $*" >&2; exit 2; }
@@ -49,7 +49,7 @@ async function waitingRun(fleetCommand: string[], untilMinutes: number) {
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the smoke job", waitingOn: [{ fleetJob: JOB }], until: new Date(T0 + untilMinutes * MIN).toISOString() }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");

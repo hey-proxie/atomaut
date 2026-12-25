@@ -3,7 +3,7 @@
  * `pin-git-memory.test.support.ts` answers the same questions from memory, and `pin-git.e2e.test.ts` holds the two to one list of cases.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import type { ChangedPath, PinGit } from "./pin-git.types.ts";
 
 export type { ChangedPath, PinGit } from "./pin-git.types.ts";
@@ -16,7 +16,7 @@ const ARCHIVE_BUFFER_BYTES = 256 * 1024 * 1024;
  * @param commandArguments the git arguments
  */
 function git(repository: string, commandArguments: string[]): string {
-  return execFileSync("git", commandArguments, { cwd: repository, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
+  return execFileSync("git", commandArguments, { cwd: repository, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 const rowsOf = (text: string): string[] => text.split("\n").filter(Boolean);
@@ -33,7 +33,7 @@ export const pinGitCli: PinGit = {
   changedPaths: (repository, ref) => rowsOf(git(repository, ["diff", "--name-status", "--no-renames", ref])).map(changedPathOf),
   untracked: (repository) => rowsOf(git(repository, ["ls-files", "--others", "--exclude-standard"])),
   extract: (into, { repo, ref, paths }) => {
-    const archive = execFileSync("git", ["archive", ref, ...paths], { cwd: repo, env: sandboxGitEnv(), maxBuffer: ARCHIVE_BUFFER_BYTES });
+    const archive = execFileSync("git", ["archive", ref, ...paths], { cwd: repo, env: sandboxGitEnvironment(), maxBuffer: ARCHIVE_BUFFER_BYTES });
     execFileSync("tar", ["-x", "-C", into], { input: archive });
   },
 };

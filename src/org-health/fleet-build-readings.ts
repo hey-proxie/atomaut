@@ -1,5 +1,5 @@
 import { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import { repoVerdict as repositoryVerdict } from "../trunk/release-behind-main.ts";
+import { repositoryVerdict } from "../trunk/release-behind-main.ts";
 import { FIRST_READERS, FLEET_BUILD_INCIDENT_LINE, FLEET_BUILD_MIXED_HOURS, MAX_NAMED, MAX_REASON_CHARS, MILESTONE_CLOCK_MINUTES, MS_PER_HOUR, MS_PER_MINUTE, OFFERED_TO, SIGNALS, ageText, clear, isoOf, noMergeReading, unknown } from "./thresholds.ts";
 import type { Reading } from "./index.types.ts";
 import type { DatedIncident, FleetBuildIncident, FleetBuildMixedInput, IdleClockInput, MilestoneClockInput, OpenRowsClockInput, OrgHealthFacts, OrgHealthOrder, OverdueIncidentsInput, ReleaseBehindInput, TickIo, FleetIncidentRunner } from "./fleet-build-readings.types.ts";

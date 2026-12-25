@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -22,7 +22,7 @@ const FILING = "/api/tracker/tickets";
 
 /** A board over a fake tracker whose create is `create`, with its state in a fresh directory, and its signals as `GET /api/board-signals` answers them. */
 function boardFiling(create: NonNullable<TicketSource["createTicket"]>) {
-  const directory = tmpDir("create-refused-");
+  const directory = temporaryDirectory("create-refused-");
   const tracker = createFakeTracker([fakeTicket("A11-1", { team: "A11" })]);
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: { port: 4747 } });
   const board = createBoard({ settings, source: { ...tracker, createTicket: create }, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), now: () => NOW, poolDeps: { ...programStandIns() } });

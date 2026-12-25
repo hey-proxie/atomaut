@@ -6,7 +6,7 @@ import { realpathSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
 import { memoryRepository } from "./worktree-git-memory.ts";
 import { BASE_FILES, MAIN } from "./worktree-git-memory-state.ts";
@@ -21,7 +21,7 @@ import type { Arrangement, CaseCheck } from "./worktree-git-contract-fixture.typ
  * @param cases each case's name, and what it asserts of the repository and of what `arrange` returned
  */
 export function contract<Facts>(arrange: Arrangement<Facts>, cases: [string, CaseCheck<Facts>][]): void {
-  const worlds: [string, Scene][] = [["git", gitScene()], ["memory", memoryRepository(tmpDirForFile("prune-contract-memory-"))]];
+  const worlds: [string, Scene][] = [["git", gitScene()], ["memory", memoryRepository(temporaryDirectoryForFile("prune-contract-memory-"))]];
   for (const [world, scene] of worlds) {
     const facts = arrange(scene);
     for (const [name, check] of cases) test(`${world}: ${name}`, () => check(scene, facts));
@@ -29,7 +29,7 @@ export function contract<Facts>(arrange: Arrangement<Facts>, cases: [string, Cas
 }
 
 function gitScene(): Scene {
-  const root = realpathSync(tmpDirForFile("prune-contract-git-"));
+  const root = realpathSync(temporaryDirectoryForFile("prune-contract-git-"));
   fixtureGit(root, "init", "--quiet", "-b", "main");
   for (const [file, content] of Object.entries(BASE_FILES)) writeFileSync(join(root, file), content);
   fixtureGit(root, "add", ...Object.keys(BASE_FILES));

@@ -13,7 +13,7 @@ import { existsSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { staleRuleReason as guardReason, rulePathspec, ruleDirOf, ruleFiles }
+import { staleRuleReason as guardReason, rulePathspec, ruleDirectoryOf, ruleFiles }
   from "../row-claim/stale-rule-guard.ts";
 import { testEach } from "../lib/test-each.ts";
 import { memoryRuleRepository, type RuleRepository } from "./row-claim-stale-rule-memory.ts";
@@ -287,8 +287,8 @@ test("#1014: a BLINDED closure walker still refuses -- the one tree this guard i
 });
 
 test("#3041: the rule directory is the one BESIDE the entry, whatever the layout", () => {
-  assert.equal(ruleDirOf("/r/src/row-claim.ts", "/r"), "src/row-claim/");
-  assert.equal(ruleDirOf("/r/packages/agent-org/src/row-claim.ts", "/r"), "packages/agent-org/src/row-claim/");
+  assert.equal(ruleDirectoryOf("/r/src/row-claim.ts", "/r"), "src/row-claim/");
+  assert.equal(ruleDirectoryOf("/r/packages/agent-org/src/row-claim.ts", "/r"), "packages/agent-org/src/row-claim/");
 });
 
 test("#3041: a pathspec that matches NO tracked file is CANNOT ASK by name, never 'up to date' -- an empty list and a list of untracked paths alike", () => {

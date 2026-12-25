@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { batchShare, inputOutputOf, readTurns, roundTokens } from "./round-tokens.ts";
 import type { Turn } from "./index.types.ts";
 import type { RecordedUsage } from "./round-tokens.types.ts";
@@ -11,7 +11,7 @@ const record = (id: string, at: number, { usage, model = "claude-opus-5-5" }: Re
   JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, model, usage } });
 
 function transcript(lines: readonly string[]): string {
-  const file = join(tmpDir("round-tokens-"), "s.jsonl");
+  const file = join(temporaryDirectory("round-tokens-"), "s.jsonl");
   writeFileSync(file, lines.join("\n"));
   return file;
 }

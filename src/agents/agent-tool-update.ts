@@ -128,7 +128,7 @@ function launchArgumentsOf(product: "codex" | "claude", worker: typeof import(".
   if (cause === undefined) throw new Error(`no cause declares a ${product} profile, so there is no launch to smoke-start`);
   const profile = worker.profileFor(cause);
   if ("refusal" in profile) throw new Error(profile.refusal);
-  return worker.agentArgs(profile);
+  return worker.agentArguments(profile);
 }
 
 /**

@@ -167,7 +167,7 @@
     "src/ticket-mode/request-thread-load.test.ts",
     "src/ticket-mode/reviewer-gate/own-packages.test.ts",
     "src/ticket-mode/reviewer-port/reviewer-port.test.ts",
-    "src/ticket-mode/run-environment/legacy-tmp.test.ts",
+    "src/ticket-mode/run-environment/legacy-temporary.test.ts",
     "src/ticket-mode/serve-ticket-only-host.test.ts",
     "src/ticket-mode/server/search-ignore.test.ts",
     "src/ticket-mode/ticket-process/process.host.test.ts",

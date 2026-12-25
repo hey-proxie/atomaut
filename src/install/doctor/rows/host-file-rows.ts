@@ -4,7 +4,7 @@
  */
 
 import { parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { withRepair, failed, ok } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { AliasMoveRun, HostFixOptions, HostFixReport, HostReading, UnplannedHostFix } from "./host-file-rows.types.ts";

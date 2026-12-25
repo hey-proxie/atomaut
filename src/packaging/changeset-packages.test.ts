@@ -9,7 +9,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changesetPackageProblems } from "../lib/changeset-packages.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const REPOSITORY = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -26,7 +26,7 @@ const problemsOf = (text: string): string[] => changesetPackageProblems(checkout
  * @returns the checkout's root
  */
 function checkout(files: Record<string, string>): string {
-  const root = tmpDir("changeset-packages-");
+  const root = temporaryDirectory("changeset-packages-");
   for (const [path, text] of Object.entries({ "package.json": '{ "name": "atomaut" }', ...files })) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);

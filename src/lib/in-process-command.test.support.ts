@@ -6,7 +6,7 @@ import { format } from "node:util";
 export type Ran = { status: number; stdout: string; stderr: string };
 
 type Said = { stdout: string[]; stderr: string[] };
-type Env = Readonly<Record<string, string | undefined>>;
+type Environment = Readonly<Record<string, string | undefined>>;
 
 /**
  * Runs `run` with `env` laid over this process's environment, and puts the environment, the streams and the exit code back afterwards.
@@ -14,7 +14,7 @@ type Env = Readonly<Record<string, string | undefined>>;
  * @param env variables to set for the run, where `undefined` unsets one
  * @param cwd the working directory of the run, else this process's
  */
-export async function inProcess(run: () => unknown, env: Env = {}, cwd: string = process.cwd()): Promise<Ran> {
+export async function inProcess(run: () => unknown, env: Environment = {}, cwd: string = process.cwd()): Promise<Ran> {
   const said: Said = { stdout: [], stderr: [] };
   const restore = [capture(said), overlaid(env), exitCodeKept(), exitThrown(), directory(cwd)];
   try {
@@ -116,13 +116,13 @@ function capture(said: Said): () => void {
 }
 
 /** Sets each variable of `env`, and returns what puts the old values back. */
-function overlaid(env: Env): () => void {
+function overlaid(env: Environment): () => void {
   const before = Object.fromEntries(Object.keys(env).map((name) => [name, process.env[name]]));
   setAll(env);
   return () => setAll(before);
 }
 
-function setAll(env: Env): void {
+function setAll(env: Environment): void {
   for (const [name, value] of Object.entries(env)) {
     if (value === undefined) delete process.env[name];
     else process.env[name] = value;

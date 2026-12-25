@@ -23,7 +23,7 @@ const { HOST_OPTIONAL_UNITS, SHIPPED_DIR, TOOL_ENTRIES, shippedUnitText, shipped
 const { LONG_RUNNING_TEMPLATES } = await import("./host/host-config.ts");
 const { hostUnitsInstall, hostUnitsUpkeep, unclassifiedEntries } = await import("./host-units.ts");
 const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host/host-config.ts");
-const { tmpDir } = await import("./lib/tmp-fixture.ts");
+const { temporaryDirectory: temporaryDirectory } = await import("./lib/tmp-fixture.ts");
 const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, isPathServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
 const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");
@@ -134,7 +134,7 @@ test("#5197: a host that opens no funnel has the unit left out, and the unit ren
 });
 
 test("#5197: the secret file is created once at mode 600 in a 700 directory, and a second call neither reads nor changes it", () => {
-  const directory = join(tmpDir("event-tunnel-secret-"), "agent-org");
+  const directory = join(temporaryDirectory("event-tunnel-secret-"), "agent-org");
   const path = join(directory, "webhook-secret");
   assert.equal(ensureSecretFile(path, { random: () => "first-secret-value" }), "created");
   assert.equal(statSync(path).mode & 0o777, 0o600);
@@ -219,7 +219,7 @@ test("#5197: `declaredTunnel` reads the scheduler App, the URL and the secret pa
  * @param body the test's body, given the home it made
  */
 function withHome(body: HomeBody) {
-  const root = tmpDir("event-tunnel-5197-");
+  const root = temporaryDirectory("event-tunnel-5197-");
   const shippedDirectory = join(root, "host");
   const installedDirectory = join(root, ".config/systemd/user");
   mkdirSync(shippedDirectory, { recursive: true });
@@ -282,7 +282,7 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
  * @param exposure the exposure `up` asks, or a function that throws in its place
  */
 async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | ThrowingExposure): Promise<number> {
-  const hostFile = join(tmpDir("tunnel-up-"), "host.json");
+  const hostFile = join(temporaryDirectory("tunnel-up-"), "host.json");
   const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events === undefined ? {} : { events }) };
   writeFileSync(hostFile, typeof events === "string" ? events : JSON.stringify(host));
   return main(["up"], { out: () => undefined, sleep: async () => {}, readHost: () => readHostConfig(hostFile), exposure: async () => (typeof exposure === "function" ? exposure() : exposure) });
@@ -466,7 +466,7 @@ test("A11-279: `down` does not wait for the exposure: a stop at shutdown is not 
 });
 
 test("A11-279: a host whose exposure serves nothing to the internet is refused before any wait, naming the host files read", async () => {
-  const home = tmpDir("tunnel-home-");
+  const home = temporaryDirectory("tunnel-home-");
   const local = createFakeExposure();
   const { slept, sleep } = noSleep();
   const refusal = (environment: NodeJS.ProcessEnv) => changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: local, env: environment, home });

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { emptyGitFiles, repairGit, wakeCeoThrough } from "./crash-recover.ts";
 import type { ExitStatusError } from "./crash-recover.types.ts";
 

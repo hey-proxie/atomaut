@@ -18,7 +18,7 @@ export const isGhRun = (run: object): boolean => standsForGh.has(run);
 /**
  * WHICH `run` READS THE CHECKOUT'S OWN REPOSITORY, with no repository aimed (a11ign/a11ign#5043, agent-org#1093). The narrowing and the due-index are keyed by the
  * repository a read is of, and a lane's `aimed` wrapper (`readLanes`) is a `run` that stands for `gh` and is aimed at another one, so `isGhRun` cannot say
- * it: the gate's `defaultRun`, and the first wave's wrappers made of an ambient `run`, are the ones that take `repoNow()`.
+ * it: the gate's `defaultRun`, and the first wave's wrappers made of an ambient `run`, are the ones that take `repositoryNow()`.
  */
 const ambientRuns = new WeakSet<object>([defaultRun]);
 export const isAmbientRun = (run: object): boolean => ambientRuns.has(run);

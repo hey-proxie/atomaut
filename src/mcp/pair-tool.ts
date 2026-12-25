@@ -1,6 +1,6 @@
 // @ts-check
 import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { actionTool, CHANGES } from "./action-tools.ts";
 import { detailText } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -28,7 +28,7 @@ export function pairTools(dependencies: PairDependencies): Tool[] {
  * @param dependencies the board and the page
  * @param commandArguments the tool arguments: detail
  */
-async function pairCode(dependencies: PairDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function pairCode(dependencies: PairDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const address = (await dependencies.board.read("/api/page-address")) as PageAddress;
   if (address.page === null) return { text: `no code was made: ${address.why ?? "the board cannot name its page"}`, isError: true };
   const minted = (await dependencies.page.send("/api/pair-code", {})) as PairCode;

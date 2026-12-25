@@ -4,7 +4,7 @@ import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { readingsDeclared, readingsPosted } from "./reading-schedule.ts";
 import type { Declaration, Measured, Measurement, MeasureAndPostArguments, ReadingCommentInput, ReadingRun, RefusedDeclaration, RunCommand, ScheduledRow, TakeDueReadingDependencies, ExpectVerdict, OwedReading } from "./scheduled-reading.types.ts";
 

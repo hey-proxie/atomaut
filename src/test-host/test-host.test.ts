@@ -11,7 +11,7 @@ import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { hostFilePath } from "../install/paths.ts";
 import { browsersPath } from "../lib/playwright-browsers-path.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { TEST_RUN_HOME_ENV } from "../lib/test-run-state.ts";
 import { layTestHost, preloadTestHost, TEST_HOST_LAID_ENV, watchLiveHost } from "./test-host.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
@@ -57,7 +57,7 @@ test("layTestHost points the environment at a fixture under the temp directory a
 });
 
 test("A11-587: the run's HOME is an empty directory of its own, which goes with the scratch directory, so no reader of `~/` finds the machine's state", () => {
-  const machine = tmpDir("test-host-machine-home-");
+  const machine = temporaryDirectory("test-host-machine-home-");
   const environment: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(environment.HOME, machine, "the control: the machine's home is what the run starts with");
   const remove = layTestHost(environment, git);
@@ -72,7 +72,7 @@ test("A11-587: the run's HOME is an empty directory of its own, which goes with 
 });
 
 test("A11-587: what the run reads from the machine's home that is not its state stays under the machine's home, unless the caller named it", () => {
-  const machine = tmpDir("test-host-machine-caches-");
+  const machine = temporaryDirectory("test-host-machine-caches-");
   const names = ["A11Y_PRIVATE_TMP_BASE", "COREPACK_HOME", "npm_config_store_dir", "npm_config_cache_dir"];
   const environment: NodeJS.ProcessEnv = { HOME: machine, COREPACK_HOME: "/named/corepack" };
   assert.deepEqual(names.filter((name) => environment[name] === undefined), [...names.slice(0, 1), ...names.slice(2)], "the control: three of the four are unset, one is named");
@@ -99,7 +99,7 @@ function layTestHostWith(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 }
 
 test("HEY-111: Playwright's browsers are looked for under the machine's home, not the run's empty one", () => {
-  const machine = tmpDir("test-host-machine-browsers-");
+  const machine = temporaryDirectory("test-host-machine-browsers-");
   const environment: NodeJS.ProcessEnv = { HOME: machine };
   assert.equal(environment.PLAYWRIGHT_BROWSERS_PATH, undefined, "the control: nothing names a folder before the call");
   layTestHost(environment, git)();
@@ -109,18 +109,18 @@ test("HEY-111: Playwright's browsers are looked for under the machine's home, no
 
 test("HEY-111: a folder the caller named for Playwright's browsers is not replaced, `0` included", () => {
   const named = ["/named/browsers", "0"];
-  const laid = named.map((PLAYWRIGHT_BROWSERS_PATH) => layTestHostWith({ HOME: tmpDir("test-host-named-browsers-"), PLAYWRIGHT_BROWSERS_PATH }));
+  const laid = named.map((PLAYWRIGHT_BROWSERS_PATH) => layTestHostWith({ HOME: temporaryDirectory("test-host-named-browsers-"), PLAYWRIGHT_BROWSERS_PATH }));
   assert.deepEqual(laid.map((environment) => environment.PLAYWRIGHT_BROWSERS_PATH), named, "`0` is Playwright's folder inside its own package, which the run's HOME does not hide");
 });
 
 test("HEY-111: a variable that already says where Playwright looks is not covered by a folder of the run's", () => {
   const decidedElsewhere = process.platform === "linux" ? ["XDG_CACHE_HOME", "npm_config_playwright_browsers_path"] : ["npm_config_playwright_browsers_path"];
-  const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: tmpDir("test-host-decided-browsers-"), [other]: "/elsewhere" }));
+  const laid = decidedElsewhere.map((other) => layTestHostWith({ HOME: temporaryDirectory("test-host-decided-browsers-"), [other]: "/elsewhere" }));
   assert.deepEqual(laid.map((environment) => environment.PLAYWRIGHT_BROWSERS_PATH), decidedElsewhere.map(() => undefined), "the run's HOME does not hide what these name");
 });
 
 test("HEY-177: an empty PLAYWRIGHT_BROWSERS_PATH stops the chain, so an npm spelling after it does not stop the machine's folder being named", () => {
-  const machine = tmpDir("test-host-empty-primary-");
+  const machine = temporaryDirectory("test-host-empty-primary-");
   const environment = layTestHostWith({ HOME: machine, PLAYWRIGHT_BROWSERS_PATH: "", npm_config_playwright_browsers_path: "/cfg" });
   assert.equal(environment.PLAYWRIGHT_BROWSERS_PATH, browsersPath({}, { home: machine, platform: process.platform, playwrightCore: join(TOOL_ROOT, "node_modules", "playwright-core") }), "Playwright reads the empty value and takes its default, which the run's HOME would otherwise move");
 });
@@ -151,7 +151,7 @@ test("HEY-96: the laid host declares a state directory of the run's own, which i
 });
 
 test("code that drops ATOMAUT_HOST finds the laid host, not the one the machine's instance service names", () => {
-  const machine = tmpDir("test-host-unit-");
+  const machine = temporaryDirectory("test-host-unit-");
   write(join(machine, ".config", "systemd", "user", "atomaut-instance.service"), "[Service]\nEnvironment=\"ATOMAUT_HOST=/live/host.json\"\n");
   assert.equal(hostFilePath({}, machine), "/live/host.json", "the premise: with no variable, the unit names the live file");
   const environment: NodeJS.ProcessEnv = {};
@@ -167,7 +167,7 @@ test("a preload that finds the laid host named lays nothing, and still drops the
 });
 
 test("the sentinel watches the settings folder's project.json when a project names one, and the checkout's when it does not", async () => {
-  const directory = tmpDir("test-host-watch-");
+  const directory = temporaryDirectory("test-host-watch-");
   const settings = join(directory, "settings");
   const checkout = join(directory, "checkout");
   const inCheckout = join(directory, "only-checkout");
@@ -183,7 +183,7 @@ test("the sentinel watches the settings folder's project.json when a project nam
 });
 
 test("the sentinel names a changed host file, a declaration that appears, one that goes, and one written through a symlink", async () => {
-  const directory = tmpDir("test-host-states-");
+  const directory = temporaryDirectory("test-host-states-");
   const appears = join(directory, "appears");
   const goes = join(directory, "goes");
   const linked = join(directory, "linked");
@@ -201,7 +201,7 @@ test("the sentinel names a changed host file, a declaration that appears, one th
 });
 
 test("a host file that cannot be read as one names no declaration to watch", async () => {
-  const directory = tmpDir("test-host-unreadable-");
+  const directory = temporaryDirectory("test-host-unreadable-");
   const host = write(join(directory, "host.json"), "not json");
   const changed = await watchLiveHost({ ATOMAUT_HOST: host }, directory);
   write(declarationIn(directory), "{}");
@@ -209,7 +209,7 @@ test("a host file that cannot be read as one names no declaration to watch", asy
 });
 
 test("the sentinel follows the ticket run's host, and the tool's fallback when ATOMAUT_HOST is unset, but never the host a run laid", async () => {
-  const directory = tmpDir("test-host-sources-");
+  const directory = temporaryDirectory("test-host-sources-");
   const ticket = hostNaming(join(directory, "ticket"), []);
   const fallback = hostNaming(join(directory, "home", ".atomaut"), []);
   const laid = hostNaming(join(directory, "laid"), []);
@@ -221,7 +221,7 @@ test("the sentinel follows the ticket run's host, and the tool's fallback when A
 });
 
 test("HEY-383: when a host:install unit names the fallback host file, the sentinel still follows <home>/host.json, which the launcher exports", async () => {
-  const home = tmpDir("test-host-units-");
+  const home = temporaryDirectory("test-host-units-");
   const own = hostNaming(join(home, ".atomaut"), []);
   const project = hostNaming(join(home, "project"), []);
   write(join(home, ".config", "systemd", "user", "acme-work-tick.service"), `[Service]\nEnvironment=ATOMAUT_HOST=${project}\n`);

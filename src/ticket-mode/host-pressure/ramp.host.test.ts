@@ -18,7 +18,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { withSessionBus } from "../../lib/session-bus.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor, gigabytes, reserveOf } from "../jobserver/budget.ts";
 import { connectJobserver } from "../jobserver/client.ts";
@@ -162,7 +162,7 @@ function cgroupOf(pid: number): string {
 
 /** The branch's jobserver and relief, reading only the slice at `sliceDirectory`, with what they saw and said; their log goes to `context`. */
 function controller(context: TestContext, sliceDirectory: string) {
-  const stateDirectory = tmpDir("ramp-");
+  const stateDirectory = temporaryDirectory("ramp-");
   const states: Pressure[] = [];
   const told: string[] = [];
   const log = (line: string): void => context.diagnostic(line);

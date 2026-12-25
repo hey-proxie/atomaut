@@ -4,14 +4,14 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 
 /** `code` between a string that opens a block comment for a reader that cannot tell, and the comment whose closer ends it. */
 export const afterGlobString = (code: string): string => `const glob = "agent/*";\n${code}\n/* the closer */\n`;
 
 /** A temporary tree holding `files`, and its root. */
 export function tree(files: Record<string, string>): string {
-  const root = tmpDir("blank-comments-");
+  const root = temporaryDirectory("blank-comments-");
   for (const [path, text] of Object.entries(files)) write(join(root, path), text);
   return root;
 }

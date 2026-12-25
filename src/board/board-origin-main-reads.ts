@@ -4,7 +4,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { ROOT, git } from "./board-data.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { DirectoryReading, FetchMemory, FetchState, FileReading } from "./board-origin-main-reads.types.ts";
 
 /**
@@ -67,7 +67,7 @@ function attemptFetchOriginMain(): FetchState {
  * A file present on one side only is the point, not an edge case: an entry recorded locally and never pushed is a real state. An empty listing is absence, since `ls-tree` reports an empty or missing directory with exit 0, and git cannot track an empty directory.
  * @param relativeDirectory the directory's path in the repository
  */
-export function dirOnOriginMain(relativeDirectory: string): DirectoryReading {
+export function directoryOnOriginMain(relativeDirectory: string): DirectoryReading {
   const fetch = fetchOriginMain();
   if (!fetch.ok) return { files: null, asked: false, why: fetch.why };
   const files = filesOnOriginMain(relativeDirectory);

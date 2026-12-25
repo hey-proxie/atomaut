@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isParked, terminalLink, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -142,7 +142,7 @@ test("a plan the stamp would push past the size every reader skips beyond is att
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const body = `${PLAN_BODY}\n${"y".repeat(999_950 - PLAN_BODY.length)}\n`;
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), body);
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });

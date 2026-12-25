@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { waitCycles } from "../../board-view/wait-cycles.ts";
 import type { BlockersOptions, IncidentOptions, ToldCycles } from "./pool-wait-cycles.types.ts";
 import { releasedNote, runStatus } from "../../board-view/pull-status-and-notes.ts";
@@ -49,7 +49,7 @@ async function incident({ paths = FILES, max = 3, source = createFakeTracker([fa
     await flush();
   };
   const write = async (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDir(made.settings, key), "outcome.json");
+    const file = join(ticketDirectory(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
     made.status.set(herdrName(key), "idle");
@@ -223,7 +223,7 @@ function blockersOnly({ max = 0, tickets = {} }: BlockersOptions = {}) {
  * @param decision the decision the planner wrote
  */
 async function plannerDecides(run: ReturnType<typeof blockersOnly>, decision: object): Promise<void> {
-  const directory = ticketDir(run.settings, WAITER);
+  const directory = ticketDirectory(run.settings, WAITER);
   writeFileSync(join(directory, CYCLE_DECISION_FILE), JSON.stringify(decision));
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   run.status.set(herdrName(WAITER), "idle");
@@ -239,7 +239,7 @@ test("A11-497: a named cycle is broken: a cycle of blockers alone goes to a plan
   assert.doesNotMatch(run.source.comments[0].text, /a person must/);
   const round = run.entry(WAITER);
   assert.deepEqual([round.cycleRound?.edges, ["starting", "running"].includes(round.phase)], [[{ from: WAITER, to: BLOCKER }, { from: BLOCKER, to: WAITER }], true], "the planner's round is under way on the smallest key");
-  const directory = ticketDir(run.settings, WAITER);
+  const directory = ticketDirectory(run.settings, WAITER);
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   for (const named of ["wait-cycle round (planner)", "NBF-2 blocks NBF-1", "NBF-1 blocks NBF-2", CYCLE_DECISION_FILE, "`contradicts`"]) assert.ok(brief.includes(named), `the planner is told: ${named}`);
   const planned = readFileSync(join(directory, CYCLE_PLANNER_FILE), "utf8");

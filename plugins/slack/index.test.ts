@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { publishingHelpers } from "../../src/plugins/publishing-helpers.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import type { RecordedStepDependencies, StepFlags } from "./index.types.ts";

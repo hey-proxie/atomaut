@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { declaredRegionFiles, trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { declaredRegionFiles, trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 
 const GUIDANCE = join(HOME_CHECKOUT, "docs/row-filing.md");
@@ -61,7 +61,7 @@ test("moving the exclusion under its own heading is what actually removes the de
 /**
  * These subtests read a11ign's own `docs/row-filing.md`. The fixture project's copy is a one-line stub, so they skip there and run wherever the tracked `packages/` tree is present.
  */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's docs/row-filing.md is a one-line stub: these assert a11ign's own filing guidance text, which only the a11ign checkout carries";
 
 test("the guidance states both rules, each with the mechanism rather than only the instruction", { skip: SKIP_FIXTURE }, () => {

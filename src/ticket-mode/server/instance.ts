@@ -4,7 +4,7 @@
 import { paperworkViaCommand } from "../paperwork/command-read.ts";
 import { availableParallelism, loadavg } from "node:os";
 import { join } from "node:path";
-import { activatePlugins, realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { reviewingBeforeActivation } from "../../plugins/reviewing-helpers.ts";
 import { privateBase } from "../../test-host/private-tmp.ts";
@@ -36,7 +36,7 @@ import { isHostFileReadable as hostFileReadable } from "../run-environment/host-
 import { LEGACY_TMP_ROOT } from "../run-environment/legacy-temporary.ts";
 import { doesStartReviewers } from "../reviewer-port/concern-states.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { BoardDeps, PoolDependenciesRest } from "./board-types.types.ts";
+import type { BoardDependencies, PoolDependenciesRest } from "./board-types.types.ts";
 import type { Around, Board, BoardPaths, GuardedBoard, Instance, InstanceMonitors, Live, MadeBoardDependencies, PoolInputs } from "./instance.types.ts";
 
 type Plugins = Awaited<ReturnType<typeof activateForBoard>>;
@@ -98,7 +98,7 @@ function boardDependenciesOf(settings: TicketSettings, plugins: Plugins, around:
   const key = boardKey(boardKeyPath(settings.stateDir));
   const paths = boardPaths(settings.stateDir);
   const { jobserver, pressure } = guardedBy(settings, around);
-  const boardDependencies: BoardDeps = {
+  const boardDependencies: BoardDependencies = {
     settings, source, codeHost, key, ...paths, exposure: active.exposure(), queueChanged: () => around.live.thread?.queueChanged(), budget: () => jobserver.view(), pressure,
     poolDeps: poolDependenciesOf(plugins, { jobserver, around, choicePath: paths.choicePath, fleetCommand: settings.fleetCommand }),
   };

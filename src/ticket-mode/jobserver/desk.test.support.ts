@@ -1,7 +1,7 @@
 /** A desk over a host that is made up: processes in runs the test names, and a clock and a state it moves. */
 import assert from "node:assert/strict";
 import { afterEach } from "node:test";
-import { tmpDir as temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hostSample } from "../host-pressure/samples.test.support.ts";
 import { Desk } from "./desk.ts";
 import type { DeskSeams } from "./desk.types.ts";

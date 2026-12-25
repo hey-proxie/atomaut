@@ -6,7 +6,7 @@ import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { budgetFor } from "../jobserver/budget.ts";
@@ -23,7 +23,7 @@ const RUNS = `${MANAGER}/agent.slice/agent-org.slice/agent-org-runs.slice`;
 
 /** A user manager's cgroup tree holding the files of `units`, each a path under it with what it uses, and the runs' slice. */
 function manager(units: Readonly<Record<string, number>>) {
-  const root = tmpDir("host-services-");
+  const root = temporaryDirectory("host-services-");
   mkdirSync(join(root, RUNS), { recursive: true });
   writeFileSync(join(root, "meminfo"), MEMINFO);
   const usage = Object.entries(units).map(([path, bytes]) => ({ file: join(root, MANAGER, path, "memory.current"), bytes }));

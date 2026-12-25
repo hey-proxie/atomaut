@@ -17,7 +17,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { eslintEntryOf, isEntryScript, lintCacheDirectory, lintCacheKey, runKeyedEslint } from "../../scripts/lint-cache.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
@@ -35,7 +35,7 @@ const configWith = (rule: string): string => `export default [{ files: ["**/*.ts
  * @param config the text of the `eslint.config.ts` the project lints with
  */
 function lintProject(config: string): string {
-  const root = tmpDir("check-changed-lint-");
+  const root = temporaryDirectory("check-changed-lint-");
   write(root, {
     "eslint.config.ts": config,
     "package.json": JSON.stringify({ name: "fixture", type: "module", devDependencies: { "eslint-plugin-fake": "1.0.0", "left-pad": "1.0.0" } }),
@@ -68,7 +68,7 @@ const lintAndExpectFailure = (root: string, message: RegExp): void => {
  *
  * @param root the project directory to lint
  */
-const lint = (root: string) => runKeyedEslint({ root, eslintEntry: ESLINT_ENTRY, targets: ["src/a.ts"], output: "captured", env: { ...process.env, TMPDIR: tmpDir("check-changed-jiti-") } });
+const lint = (root: string) => runKeyedEslint({ root, eslintEntry: ESLINT_ENTRY, targets: ["src/a.ts"], output: "captured", env: { ...process.env, TMPDIR: temporaryDirectory("check-changed-jiti-") } });
 
 test("a file that passes is served from the cache, and the cache is written under node_modules/.cache/eslint", { timeout: ESLINT_TIMEOUT_MS }, () => {
   const root = lintProject(configWith("off"));
@@ -144,7 +144,7 @@ test("a change to the lockfile removes the cache of the old key and lints the fi
 });
 
 function typecheckProject(files: Tree): string {
-  const root = tmpDir("check-changed-tsc-");
+  const root = temporaryDirectory("check-changed-tsc-");
   write(root, { "tsconfig.json": JSON.stringify({ compilerOptions: { strict: true, module: "NodeNext", moduleResolution: "NodeNext", allowImportingTsExtensions: true, skipLibCheck: true }, include: ["*.ts"] }), ...files });
   return root;
 }
@@ -198,7 +198,7 @@ test("the typecheck is whole-program: changing one file fails a file that did no
 });
 
 function assertEntryOnlyWhenStartedOn(): void {
-  const directory = tmpDir("check-changed-entry-");
+  const directory = temporaryDirectory("check-changed-entry-");
   const spaced = join(directory, "a b#c.ts");
   writeFileSync(spaced, "");
   process.argv[1] = spaced;

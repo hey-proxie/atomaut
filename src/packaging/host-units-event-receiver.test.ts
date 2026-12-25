@@ -13,7 +13,7 @@ import { LONG_RUNNING_TEMPLATES } from "../host/host-config.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../host-units.ts";
 import { orphanedUnits } from "../host-units/host-drift-findings-and-notes.ts";
 import { HostConfigRefusal, parseHostConfig, renderTemplate, stateEntryPath, templateValues } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
 const TEMPLATE = "event-receiver.service.in";
@@ -104,7 +104,7 @@ test("agent-org#980: a path that would change what the unit line runs is refused
  * @param body the test, given the install function, the installed directory and the recorded `systemctl` calls
  */
 function withHome(body: (home: { install: (host: ReturnType<typeof hostWith>) => { units: string[], out: string[] }, installedDir: string, calls: string[][] }) => void) {
-  const root = tmpDir("event-receiver-980-");
+  const root = temporaryDirectory("event-receiver-980-");
   const shippedDir = join(root, "host");
   const installedDir = join(root, ".config/systemd/user");
   mkdirSync(shippedDir, { recursive: true });

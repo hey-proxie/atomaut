@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { type OnboardDependencies } from "../onboard.ts";
 import type { Check } from "../doctor/rows/check-row.types.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor/doctor-dependencies.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { editHostFile } from "../doctor/doctor-repair.ts";

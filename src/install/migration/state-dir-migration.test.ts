@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, readlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { type ServiceDependencies } from "../service.ts";
 import { migrateStateDirectories } from "./state-dir-migration.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
@@ -34,7 +34,7 @@ function recreatedByARun(path: string) {
  * @param host the host file's content, or null for no host file at all
  */
 function machine(host: Record<string, unknown> | null = {}) {
-  const home = tmpDir("state-dir-migration-");
+  const home = temporaryDirectory("state-dir-migration-");
   const hostPath = join(home, "host.json");
   if (host !== null) writeFileSync(hostPath, `${JSON.stringify(host)}\n`);
   const warned: string[] = [];
@@ -61,7 +61,7 @@ function machine(host: Record<string, unknown> | null = {}) {
 
 /**
  * The machine `migrateInstall` runs over: the fixture's real home, a service manager whose every call succeeds and is recorded, and the host
- * file at `hostPath`. `migrateInstall` needs a full `ServiceDeps` even to reach the state-dir move, so the choke-point tests stand one up.
+ * file at `hostPath`. `migrateInstall` needs a full `ServiceDependencies` even to reach the state-dir move, so the choke-point tests stand one up.
  * @param home the fixture's home
  * @param hostPath the host file the migration's gate reads
  */

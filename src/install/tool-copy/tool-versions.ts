@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { agentOrgHome, TOOL_ROOT } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import { toolVersionAt, versionNameOf } from "../../lib/version-folder-name.ts";
 
 export { toolVersionAt, versionNameOf };
@@ -17,8 +17,8 @@ export const UPDATE_INTERVAL_SECONDS = 600;
  */
 export const toolDirectory = (environment: Environment, home: string): string => join(agentOrgHome(environment, home), "tool");
 export const mirrorPath = (tool: string): string => join(tool, "repo.git");
-export const versionsDir = (tool: string): string => join(tool, "versions");
-export const versionFolder = (tool: string, name: string): string => join(versionsDir(tool), name);
+export const versionsDirectory = (tool: string): string => join(tool, "versions");
+export const versionFolder = (tool: string, name: string): string => join(versionsDirectory(tool), name);
 /**
  * The symlink to the newest version folder, which every unit and the launcher run through.
  * @param tool the install directory

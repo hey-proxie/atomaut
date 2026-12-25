@@ -3,13 +3,13 @@ import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, delimiter, dirname, join, resolve } from "node:path";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pinnedPnpm } from "../programs/pnpm.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { doesDeclareUiBuild, ensureUiBuild, hasUiBuild, releasesUrl, uiBuildAttached } from "../update/ui-asset.ts";
 import type { UiAttached, UiSource } from "../update/ui-asset.types.ts";
 import { pathAfterHomeMove } from "./tool-home-migration.ts";
-import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDir } from "./tool-versions.ts";
+import { currentLink, mirrorPath, versionFolder, versionNameOf, versionsDirectory } from "./tool-versions.ts";
 import type { Build, BuildRequest, CompleteUiBuildRequest, ErrorWithStderr, Exec, FolderBuild, Git, LockTake, ManifestDependencies, ProcessCheck, PruneRequest, ReleaseUiCheck, TextRead, UiBuildOutcome, Work } from "./tool-install.types.ts";
 
  
@@ -330,7 +330,7 @@ function renameOver(link: string, next: string): void {
  * @param prune.self the folder of the process pruning
  */
 export function pruneVersions({ tool, inUse, self }: PruneRequest): string[] {
-  const directory = versionsDir(tool);
+  const directory = versionsDirectory(tool);
   if (!existsSync(directory)) return [];
   const keep = foldersToKeep(tool, inUse, self);
   const removed: string[] = [];
@@ -385,7 +385,7 @@ export function currentVersionName(tool: string): string | null {
  */
 function fallbackBuildOf(tool: string, current: string | null): string | null {
   if (current === null || !isReleaseTag(current)) return null;
-  const older = readdirSync(versionsDir(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, current) < 0).toSorted((a, b) => compareReleaseTags(b, a));
+  const older = readdirSync(versionsDirectory(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, current) < 0).toSorted((a, b) => compareReleaseTags(b, a));
   return older.find((name) => hasUiBuild(versionFolder(tool, name))) ?? null;
 }
 

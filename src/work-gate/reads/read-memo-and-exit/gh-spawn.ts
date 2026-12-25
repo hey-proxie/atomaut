@@ -23,7 +23,7 @@ const activeScope: AimedRepository = { repository: undefined };
  * @param repository the repository to aim at, or `undefined` for the checkout's own
  * @param read the reads to make, aimed at that repository while they run
  */
-export function inRepo<T>(repository: string | undefined, read: RepositoryRead<T>): T {
+export function inRepository<T>(repository: string | undefined, read: RepositoryRead<T>): T {
   const outer = aimAt(repository);
   try {
     return read();
@@ -39,7 +39,7 @@ function aimAt(repository: string | undefined): string | undefined {
 }
 
 /** The repository a literal-path read (`repos/<repo>/...`) asks about: the scoped one, else the checkout's own. */
-export const repoNow = () => activeScope.repository ?? REPO;
+export const repositoryNow = () => activeScope.repository ?? REPO;
 
 /**
  * THE MOST ONE `gh` MAY TAKE before the gate cuts it (#3737). Without a bound a `gh` that never returned held the whole tick until `TimeoutStartSec=600`
@@ -95,7 +95,7 @@ function launcherWithin(timeoutMs: number, stdio: "pipe" | undefined) {
 
 function noteCut({ error, commandArguments, timeoutMs, log }: CutCall): void {
   if ((error as CodedError)?.code === "ETIMEDOUT") {
-    log(`GH CUT in ${repoNow()}: \`gh ${ghCallName(commandArguments)}\` ran past ${timeoutMs / 1000} s and was killed. That read is refused (null); the other reads go on.\n`);
+    log(`GH CUT in ${repositoryNow()}: \`gh ${ghCallName(commandArguments)}\` ran past ${timeoutMs / 1000} s and was killed. That read is refused (null); the other reads go on.\n`);
   }
 }
 

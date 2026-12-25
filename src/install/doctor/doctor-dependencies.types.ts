@@ -1,7 +1,7 @@
 import type { GitRead } from "../settings-uncommitted.types.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
-import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
@@ -39,7 +39,7 @@ import type { InstalledSettings } from "../tool-copy/version-settings.ts";
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;
 
-export type DoctorDeps = Readonly<{
+export type DoctorDependencies = Readonly<{
   /** Runs one `tickets.preflight` command; a shell when absent. A test injects one so no process runs. */
   preflight?: PreflightExec;
   /** Reads a project's settings folder with `git` (HEY-74); `git` itself when absent. */

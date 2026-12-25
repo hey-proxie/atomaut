@@ -17,7 +17,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { withSessionBus } from "../../lib/session-bus.ts";
 import { attempt } from "../../lib/attempt.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
@@ -147,7 +147,7 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   const stopped: StopTold[] = [];
   const told: string[] = [];
   const sent: string[] = [];
-  const stateDirectory = tmpDir("watch-host-");
+  const stateDirectory = temporaryDirectory("watch-host-");
   const isReading = (): boolean => isAlive(reader);
   const watch = new PressureWatch({
     stateDir: stateDirectory,

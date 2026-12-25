@@ -31,11 +31,11 @@ export const READER = `const { existsSync, writeFileSync } = await import("node:
   const { join } = await import("node:path");
   const { HOME_CHECKOUT } = await import(${JSON.stringify(join(REPO, "src/project/project-config.ts"))});
   const { homeHostConfig } = await import(${JSON.stringify(join(REPO, "src/host/host-config.ts"))});
-  const { trackedTopLevelDirs } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
+  const { trackedTopLevelDirectories } = await import(${JSON.stringify(join(REPO, "src/specs/region-paths.ts"))});
   const host = homeHostConfig();
   writeFileSync(process.env.HEY76_OUT, JSON.stringify({
     checkouts: [HOME_CHECKOUT, host.projects.find((project) => project.id === host.primary).checkout],
-    dirs: trackedTopLevelDirs(),
+    dirs: trackedTopLevelDirectories(),
     uncommitted: existsSync(join(HOME_CHECKOUT, "uncommitted.txt")),
   }));`;
 

@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
 import { wrapperChecks } from "./checks/identity-checks.ts";

@@ -8,7 +8,7 @@ import { mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from
 import { isAbsolute, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { main, writeHerdrMoveTranscripts } from "./herdr-move-transcript.ts";
 import type { MainRun } from "./herdr-move-transcript.types.ts";
@@ -36,7 +36,7 @@ function assertSpiesRecord(machine: ReturnType<typeof scratchMachine>): void {
 
 /** A scratch machine for the command's own process: a host HOME with a file in it, a TMPDIR, and a PATH whose first folder holds a spy for each machine-wide program. */
 function scratchMachine() {
-  const root = tmpDir("herdr-move-transcript-");
+  const root = temporaryDirectory("herdr-move-transcript-");
   const [home, temporary, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
   const spyLog = join(root, "spy-calls.log");
   for (const directory of [home, temporary, spies]) mkdirSync(directory);

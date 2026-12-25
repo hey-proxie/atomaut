@@ -22,7 +22,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { ghQueueTick } from "./gh-ledger/queue-tick.ts";
@@ -34,7 +34,7 @@ import assert from "node:assert/strict";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-secondary-1518-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-secondary-1518-"), "gh");
   writeFileSync(rendered, WRAPPER_TEXT.replaceAll(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
@@ -80,7 +80,7 @@ function wrapperEnvironment(root: string, config: string, stub: string): Record<
  * @param prefix the start of the scratch directory's name
  */
 function accountConfig(prefix: string) {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const config = join(root, "cfg");
   mkdirSync(config);
   writeFileSync(join(config, "hosts.yml"), "github.com:\n    user: a11ign-ai-workers\n    oauth_token: not-a-token\n");
@@ -227,7 +227,7 @@ test("(b) 40 calls from three producers at once never exceed the in-flight bound
  * @param kind which `date` to imitate: `gnu`, `uutils` or `bsd`
  */
 function fixedDate(kind: "gnu" | "uutils" | "bsd"): string {
-  const bin = tmpDir("gh-pace-date-");
+  const bin = temporaryDirectory("gh-pace-date-");
   const real = spawnSync("sh", ["-c", "command -v date"], { encoding: "utf8" }).stdout.trim();
   const answers = {
     gnu: { n: "1794218400005000000", ms: "1794218400005" },
@@ -239,7 +239,7 @@ function fixedDate(kind: "gnu" | "uutils" | "bsd"): string {
 }
 
 /** A directory with no `date` in it, to put first on PATH when the real `date` is the one under test. */
-const realDateBin = () => tmpDir("gh-pace-nodate-");
+const realDateBin = () => temporaryDirectory("gh-pace-nodate-");
 
 /**
  * The `starts` file after one call run under `date`, with the file as it was before the call (`seed`, lines of starts) and the pacing bound in `extra`. The call
@@ -300,7 +300,7 @@ for (const [name, stderr, left, kind, reads] of [
   ["(d) a secondary phrase on a retry is SECONDARY, and the pool is not read for it", SECONDARY_REFUSAL, 4560, "secondary", 0],
 ] as const) {
   test(name, () => {
-    const directory = join(tmpDirForFile("gh-secondary-retry-"), QUEUE_DIR);
+    const directory = join(temporaryDirectoryForFile("gh-secondary-retry-"), QUEUE_DIR);
     queuedCall(directory);
     const asked: string[] = [];
     const outcomes = retryDue(directory, {
@@ -319,7 +319,7 @@ for (const [name, left, kind] of [
   ["(f) POSITIVE CONTROL: the same tick with the pool at zero stays PRIMARY", 0, "primary"],
 ] as const) {
   test(name, () => {
-    const home = tmpDir("gh-secondary-tick-");
+    const home = temporaryDirectory("gh-secondary-tick-");
     const directory = join(home, "workers", "gh", QUEUE_DIR);
     queuedCall(directory);
     const probes: string[] = [];
@@ -380,7 +380,7 @@ function assertPoolReadings({ reading, call, cfg, log, answer }: PoolReadingsInp
 }
 
 test("(e) the gate's pool reader sends the wrapper's probe as the entry's account, and reads the pool it answers, or nothing", () => {
-  const root = tmpDir("gh-secondary-reader-");
+  const root = temporaryDirectory("gh-secondary-reader-");
   const bin = join(root, "bin");
   const log = join(root, "calls.log");
   const answer = join(root, "answer");
@@ -407,7 +407,7 @@ function assertNoReadingWithoutHost({ reading, call, asked }: NoReadingInput): v
 }
 
 test("(g) A11-160: both pools' probes are the code host's, so a code host that cannot be loaded gives no reading for either, and nothing is sent", () => {
-  const call = queuedCall(join(tmpDir("gh-secondary-no-host-"), QUEUE_DIR));
+  const call = queuedCall(join(temporaryDirectory("gh-secondary-no-host-"), QUEUE_DIR));
   const asked: string[][] = [];
   const reading = poolLeftOfQueued((_call, argv) => {
     asked.push(argv);

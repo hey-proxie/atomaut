@@ -10,11 +10,11 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { withEnv } from "../lib/env-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { withEnvironment } from "../lib/env-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { PROJECT_TREE_ENV } from "./test-host-project-tree.ts";
 import { layFixtureProject, layTestHost, TEST_HOST_LAID_ENV } from "./test-host.ts";
 import type { LaidHost, LaidProjects, ReviewerStateReport } from "./test-host.types.ts";
@@ -24,18 +24,18 @@ const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const stateDirectoryOf = (hostFile: string): string => (JSON.parse(readFileSync(hostFile, "utf8")) as Pick<LaidHost, "stateDir">).stateDir ?? "";
 
 test("layFixtureProject's host file names the copy, which is a committed repository", () => {
-  const into = join(tmpDir("test-host-lay-"), "project");
+  const into = join(temporaryDirectory("test-host-lay-"), "project");
   const hostFile = layFixtureProject(TOOL_ROOT, into);
   assert.equal(hostFile, join(into, ".agent-org", "host.json"));
   assert.equal(JSON.parse(readFileSync(hostFile, "utf8")).projects[0].checkout, into);
   assert.equal(readFileSync(hostFile, "utf8").includes("@@PROJECT@@"), false);
   assert.ok(existsSync(join(into, "package.json")));
-  const log = spawnSync("git", ["log", "--format=%s"], { cwd: into, env: sandboxGitEnv(), encoding: "utf8" });
+  const log = spawnSync("git", ["log", "--format=%s"], { cwd: into, env: sandboxGitEnvironment(), encoding: "utf8" });
   assert.equal(log.stdout.trim(), "the fixture project");
 });
 
 test("HEY-96: under the preload the default reviewer state is the laid host's state directory, not the live one under HOME", () => {
-  const home = tmpDir("test-host-state-home-");
+  const home = temporaryDirectory("test-host-state-home-");
   const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `const { REVIEWER_STATE_DIR } = await import(${vocabulary});
     const { homeHostConfig } = await import(${JSON.stringify(new URL("../host/host-config.ts", import.meta.url).href)});
@@ -53,22 +53,22 @@ test("HEY-96: under the preload the default reviewer state is the laid host's st
 test("HEY-96: a host of a test's own, with no `stateDir`, resolves to the run's state directory on the run's HOME and to HOME on a made-up one", () => {
   const vocabulary = JSON.stringify(new URL("../work-gate/vocabulary.ts", import.meta.url).href);
   const reader = `process.stdout.write((await import(${vocabulary})).REVIEWER_STATE_DIR);`;
-  const ownHost = hostFileWithoutStateDir();
+  const ownHost = hostFileWithoutStateDirectory();
   const reviewerStateWith = (environment: NodeJS.ProcessEnv): string => {
     const run = spawnSync(process.execPath, ["--input-type=module", "-e", reader], { env: { ...process.env, ...environment, ATOMAUT_HOST: ownHost }, encoding: "utf8" });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout;
   };
-  const madeUp = tmpDir("test-host-made-up-home-");
+  const madeUp = temporaryDirectory("test-host-made-up-home-");
   assert.equal(reviewerStateWith({}), stateDirectoryOf(process.env.ATOMAUT_HOST ?? ""));
   assert.equal(reviewerStateWith({ HOME: madeUp }), join(madeUp, ".cache", "atomaut"));
 });
 
 test("a machine that signs every commit, with a signer that fails, still lays the fixture", () => {
-  const home = tmpDir("test-host-signing-");
+  const home = temporaryDirectory("test-host-signing-");
   write(join(home, ".gitconfig"), "[commit]\n\tgpgsign = true\n[gpg]\n\tprogram = false\n");
-  withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => {
-    const signed = spawnSync("git", ["config", "--get", "commit.gpgsign"], { cwd: home, env: sandboxGitEnv(), encoding: "utf8" });
+  withEnvironment({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => {
+    const signed = spawnSync("git", ["config", "--get", "commit.gpgsign"], { cwd: home, env: sandboxGitEnvironment(), encoding: "utf8" });
     assert.equal(signed.stdout.trim(), "true", "the premise: git reads this machine's signing");
     const laid = layFixtureProject(TOOL_ROOT, join(home, "project"));
     assert.ok(existsSync(laid));
@@ -76,10 +76,10 @@ test("a machine that signs every commit, with a signer that fails, still lays th
 });
 
 test("the fixture's commit starts no detached `git maintenance`, which would write into a project its caller is removing", () => {
-  const home = tmpDir("test-host-maintenance-");
+  const home = temporaryDirectory("test-host-maintenance-");
   const trace = join(home, "trace.jsonl");
   write(join(home, ".gitconfig"), `[trace2]\n\teventTarget = ${trace}\n`);
-  withEnv({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => layFixtureProject(TOOL_ROOT, join(home, "project")));
+  withEnvironment({ HOME: home, XDG_CONFIG_HOME: join(home, "none") }, () => layFixtureProject(TOOL_ROOT, join(home, "project")));
   const started = readFileSync(trace, "utf8");
   assert.match(started, /"commit"/, "the control: the trace saw the fixture's commit");
   assert.doesNotMatch(started, /"maintenance"/);
@@ -104,7 +104,7 @@ const headOf = (checkout: string) => fixtureGit(checkout, "rev-parse", "HEAD").t
 
 /** A checkout with one committed file and one that is not committed. */
 function checkoutWithOneCommit(): string {
-  const checkout = join(tmpDir("named-tree-"), "checkout");
+  const checkout = join(temporaryDirectory("named-tree-"), "checkout");
   write(join(checkout, "committed.txt"), "first");
   fixtureGit(checkout, "init", "-q");
   fixtureGit(checkout, "add", "-A");

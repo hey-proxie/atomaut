@@ -1,4 +1,4 @@
-import type { CheckedResult } from "../src/ticket-mode/readiness/readiness-check.ts";
+import type { CheckedResult } from "../src/ticket-mode/readiness/readiness-check.types.ts";
 /** A ticket of the set the readiness check reads: its key, its title, its project when it has one, and its description. The set is read from the state directory, never the repository, because atomaut is public and the tickets are the organisation's own text. */
 export type SetTicket = Readonly<{ key: string; title: string; project?: string; description: string }>;
 

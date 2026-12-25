@@ -8,8 +8,8 @@ import { createServer, type AddressInfo } from "node:net";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { programEnv } from "./bin.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { programEnvironment } from "./bin.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { stateDirectory } from "./messaging/listen.ts";
 
 const BIN = fileURLToPath(new URL("./bin.ts", import.meta.url));
@@ -20,7 +20,7 @@ const UNDER_LAUNCHD = { ATOMAUT_REFUSED_EXIT: "0" };
 
 /** A home and a host file holding `host`, in a temporary directory. */
 function installation(host: string) {
-  const home = tmpDir("bin-exit-");
+  const home = temporaryDirectory("bin-exit-");
   const hostPath = join(home, "host.json");
   writeFileSync(hostPath, host);
   return { home, hostPath };
@@ -86,7 +86,7 @@ test("a failure that is not a refusal exits 1 with or without the variable, so l
 test("the variable never reaches the program: a command a worker runs under the instance keeps its own exit 2", () => {
   const given = { ...UNDER_LAUNCHD, PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" };
   for (const command of ["ticket:serve", "messaging:listen"]) {
-    assert.deepEqual(programEnv(command, given, { hostFile: () => "/unused.json" }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+    assert.deepEqual(programEnvironment(command, given, { hostFile: () => "/unused.json" }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
   }
 });
 
@@ -94,8 +94,8 @@ const account = (): string => "/gh/workers";
 
 test("HEY-267: state:path is handed the host file and no gh account", () => {
   const given = { PATH: "/usr/bin" };
-  assert.deepEqual(programEnv("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
-  assert.deepEqual(programEnv("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
-  assert.deepEqual(programEnv("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
-  assert.deepEqual(programEnv("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
+  assert.deepEqual(programEnvironment("state:path", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json" });
+  assert.deepEqual(programEnvironment("state:path", { ATOMAUT_HOST: "/own.json" }, { hostFile: () => "/unused.json", ghConfigDir: account }), { ATOMAUT_HOST: "/own.json" });
+  assert.deepEqual(programEnvironment("ticket:serve", given, { hostFile: () => "/h.json", ghConfigDir: account }), { PATH: "/usr/bin", ATOMAUT_HOST: "/h.json", GH_CONFIG_DIR: "/gh/workers" });
+  assert.deepEqual(programEnvironment("doctor", given, { hostFile: () => "/h.json", ghConfigDir: account }), given);
 });

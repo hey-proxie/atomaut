@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { pruneVersions } from "../tool-copy/tool-install.ts";
 import { fixUiBuild } from "../doctor/rows/ui-build-row.ts";
 import { healBuildOf } from "../../ticket-mode/ui-server.ts";
@@ -16,7 +16,7 @@ import type { DeferredWork, MissingBuildBody, ReleaseSource, SourceMaker } from 
 
 /** A built UI as `astro build` leaves it, published as v0.2.0's release asset on a local server: the stand-in for GitHub. */
 async function released(): Promise<ReleaseSource> {
-  const root = tmpDir("ui-fallback-releases-");
+  const root = temporaryDirectory("ui-fallback-releases-");
   const server = await startReleaseServer(join(root, "releases"));
   const distribution = join(root, "dist");
   mkdirSync(distribution);
@@ -27,7 +27,7 @@ async function released(): Promise<ReleaseSource> {
 
 /** A source that has no release at all: every download is refused. */
 const nothingReleased = async (): Promise<ReleaseSource> => {
-  const server = await startReleaseServer(join(tmpDir("ui-fallback-empty-"), "releases"));
+  const server = await startReleaseServer(join(temporaryDirectory("ui-fallback-empty-"), "releases"));
   return { ui: { releases: () => server.url, exec: execFileSync }, stop: server.stop };
 };
 
@@ -52,7 +52,7 @@ test("POSITIVE CONTROL: with current holding its own build, an older release is 
 test("doctor --fix: a release whose build is in place says so and fetches nothing; a folder that is not a release has nothing to fetch", () => {
   const directory = tool(["v0.2.0"], ["v0.2.0"], "v0.2.0");
   assert.deepEqual(fixUiBuild(join(directory, "versions", "v0.2.0")), { line: "ui build: the UI build of v0.2.0 is in place", failed: false });
-  assert.deepEqual(fixUiBuild(tmpDir("not-a-release-")), { line: "ui build: not a release folder, so there is no build to fetch", failed: false });
+  assert.deepEqual(fixUiBuild(temporaryDirectory("not-a-release-")), { line: "ui build: not a release folder, so there is no build to fetch", failed: false });
 });
 
 test("the ui server's heal runs after the request, at most once a minute, and does nothing outside a release folder", () => {
@@ -67,7 +67,7 @@ test("the ui server's heal runs after the request, at most once a minute, and do
   heal();
   assert.equal(scheduled.length, 2, "a minute later it tries again");
   const none: DeferredWork[] = [];
-  healBuildOf(tmpDir("not-a-release-"), { later: (work) => { none.push(work); } })();
+  healBuildOf(temporaryDirectory("not-a-release-"), { later: (work) => { none.push(work); } })();
   assert.equal(none.length, 0);
 });
 
@@ -84,7 +84,7 @@ async function withMissingBuild(source: SourceMaker, body: MissingBuildBody): Pr
 
 /** A tool directory whose `versions/` holds `names`, each declaring a UI build, those in `built` holding one, with `current` naming `current`. */
 function tool(names: readonly string[], built: readonly string[], current: string): string {
-  const directory = tmpDir("ui-fallback-");
+  const directory = temporaryDirectory("ui-fallback-");
   for (const name of names) addRelease(join(directory, "versions", name));
   const withBuild = names.filter((each) => built.includes(each));
   for (const name of withBuild) addUiBuild(join(directory, "versions", name), name);

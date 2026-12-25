@@ -12,7 +12,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const SLEEP_MS = 1000;
 
@@ -107,7 +107,7 @@ test("what an inline stage prints through console goes to its own section, not a
 });
 
 test("the child stages run while the inline one does: it sees what a child wrote before it ends", async () => {
-  const marker = join(tmpDir("check-stages-beside-"), "started");
+  const marker = join(temporaryDirectory("check-stages-beside-"), "started");
   const lint = child("lint", `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "x")`);
   const waits: Stage = { kind: "inline", name: "tests", run: () => (appears(marker) ? 0 : 1) };
   const { answer } = await capture(() => runStages([lint, waits]));

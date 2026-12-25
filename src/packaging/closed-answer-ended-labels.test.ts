@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { readClosedAnswerRows, withoutEndedAnswerSessions } from "../work-gate/causes/rows-answers.ts";
 import { readOpenRowFollowUps } from "../work-gate.ts";
 import { KEPT_ANSWERS_MAX_AGE_MS, type ConditionalReads } from "../work-gate/reads/read-memo-and-exit.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -90,7 +90,7 @@ function keptOn(dir: string, now: number): ConditionalReads {
 }
 
 test("#1636: the closed answer read is kept for the same labels, asked again after the age, and a refusal is never kept", () => {
-  const dir = tmpDir("kept-answers-");
+  const dir = temporaryDirectory("kept-answers-");
   const row = { number: 7, title: "t", state: "CLOSED", labels: ["answer:ceo"] };
   const { run, asked } = fakeRun([row]);
   const t0 = 1_000_000;
@@ -106,7 +106,7 @@ test("#1636: the closed answer read is kept for the same labels, asked again aft
 });
 
 test("#1636: a refused closed answer read is not kept, and no conditional (a test's run, the rehearsal) keeps nothing", () => {
-  const dir = tmpDir("kept-answers-");
+  const dir = temporaryDirectory("kept-answers-");
   const { run, all, world } = fakeRun();
   const garbled = new SyntaxError("Unexpected token 'o', \"not json\" is not valid JSON");
   world.failures.set("closedRowsCarryingLabels issues", garbled);

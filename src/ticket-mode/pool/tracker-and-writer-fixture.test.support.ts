@@ -1,7 +1,7 @@
 /** The tracker states, writer runs, review rounds and blocker fixtures the ticket tests share. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.types.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
@@ -410,12 +410,12 @@ export async function draftOfNbf1(options: DraftOptions = {}) {
   if (options.transcript !== false) writeDraftTranscript(context.root);
   await context.pool.tick();
   clearAfterDraft(context);
-  return { ...context, dir: ticketDir(context.settings, "NBF-1") };
+  return { ...context, dir: ticketDirectory(context.settings, "NBF-1") };
 }
 
 function writeDraftOutcome(context: ReturnType<typeof setup>) {
   context.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
 }
 
 function writeDraftTranscript(root: string) {

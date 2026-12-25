@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { layTestHost } from "./test-host.ts";
 
 const TEMPLATE = readFileSync(new URL("../../plugins/github/wrapper/gh", import.meta.url), "utf8");
@@ -26,7 +26,7 @@ const written = (path: string) => (existsSync(path) ? readFileSync(path, "utf8")
  * through a shell, so `gh` is whatever `PATH` finds first, as it is for a child of a test.
  */
 function agentsHost() {
-  const root = tmpDir("test-host-gh-");
+  const root = temporaryDirectory("test-host-gh-");
   const bin = join(root, "bin");
   const workers = join(root, "workers");
   const tokens = join(root, "tokens");

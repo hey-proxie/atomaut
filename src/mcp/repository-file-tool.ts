@@ -14,7 +14,7 @@
 import type { RepositoryPathEntry, RepositoryPathRead } from "../plugins/contracts/code-host-repository-path.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -62,7 +62,7 @@ export function repositoryFileTools(dependencies: RepositoryFileToolDependencies
 }
 
 /** `repo_file(repo, path, ref?, lines?, detail?)`, as `arguments_` gives it: one path read through the board `dependencies` names. */
-async function readRepositoryFile(dependencies: RepositoryFileToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function readRepositoryFile(dependencies: RepositoryFileToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const range = rangeOf(optionalText(arguments_, "lines"));
   const ref = optionalText(arguments_, "ref")?.trim() ?? "";
   const query = new URLSearchParams({ repo: textArgument(arguments_, "repo").trim(), path: pathArgument(arguments_), ...(ref === "" ? {} : { ref }) });
@@ -71,7 +71,7 @@ async function readRepositoryFile(dependencies: RepositoryFileToolDependencies, 
 }
 
 /** The `path` of `arguments_`, trimmed, "" for the root. THROWS when it is not a string. */
-function pathArgument(arguments_: Args): string {
+function pathArgument(arguments_: Arguments): string {
   const { path } = arguments_;
   if (typeof path !== "string") throw new TypeError("path must be a path in the repository, such as docs/human-waits.md, or \"\" for its root");
   return path.trim();

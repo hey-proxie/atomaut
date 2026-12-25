@@ -17,7 +17,7 @@ const TOOL_ROOT = dirname(SRC);
 /** The writers of the host's identity files, each of which takes its directories from the host it is given. */
 const WRITERS = ["hostIdentityInstall", "rerenderGhWrapper", "tickRerenderGhWrapper", "writeGhWrapper", "ownedIdentityFiles", "hostUnitsInstall", "startupGhWrapper"];
 /** Something that makes a temporary directory a fixture can live in. */
-const MAKES_A_FIXTURE = /\btmpDir(?:ForFile)?\s*\(|\bmkdtemp(?:Sync)?\s*\(|\bscratch\s*\(/;
+const MAKES_A_FIXTURE = /\btemporaryDirectory(?:ForFile)?\s*\(|\bmkdtemp(?:Sync)?\s*\(|\bscratch\s*\(/;
 
 /**
  * The calls in one test file's code that take no fixture: an identity writer called with no arguments, or with arguments in a file that makes no temporary
@@ -86,8 +86,8 @@ test("A11-84 POSITIVE CONTROL: a fixture that calls the writer with no directori
 });
 
 test("A11-84 CONTROL: a test that passes its own host and makes a fixture directory is not flagged, and a comment that names a writer is not a call", () => {
-  const fixture = "import { hostIdentityInstall } from \"../host-units.ts\";\nimport { tmpDir } from \"../lib/tmp-fixture.ts\";\n"
-    + "test(\"x\", () => { const root = tmpDir(\"x-\"); hostIdentityInstall({ host: h, scriptDir: join(root, \"bin\"), out: () => {} }); });\n";
+  const fixture = "import { hostIdentityInstall } from \"../host-units.ts\";\nimport { temporaryDirectory } from \"../lib/tmp-fixture.ts\";\n"
+    + "test(\"x\", () => { const root = temporaryDirectory(\"x-\"); hostIdentityInstall({ host: h, scriptDir: join(root, \"bin\"), out: () => {} }); });\n";
   assert.deepEqual(unfixturedWriters(fixture), []);
   const commented = "// tickRerenderGhWrapper() takes the real bin directory, which a test must not do\ntest(\"x\", () => {});\n";
   assert.deepEqual(unfixturedWriters(commented), []);

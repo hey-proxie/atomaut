@@ -16,7 +16,7 @@ import { INSTALLED_DIR, REPO_ROOT, isUnit, shippedUnitNames, unitPrefix } from "
 import { reviewerDoorDrift } from "./gh-wrapper-and-notes.ts";
 import { codexTrustDrift, defaultSystemctl, failedUnits, hostIdentityDrift, humanLoginOnHost, identityDrift, orphanedUnits, supersededHostScripts, systemdUserAvailable, unitDrift, unitState } from "./host-drift-findings-and-notes.ts";
 import type { Finding } from "./host-drift-findings-and-notes.ts";
-import { unitsWithoutHostEnv as unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
+import { unitsWithoutHostEnvironment } from "./unit-host-variable.ts";
 import type { EmptyProjectUnitsSeams, HostInstallPendingSeams, HostUnitDriftOptions, NamesOrError, UnitNamePredicate } from "./installed-unit-drift.types.ts";
 
 /**

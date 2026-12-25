@@ -5,10 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { stableNode } from "./listener-service.ts";
 import { onboardServices } from "../onboard.ts";
-import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { main, SERVICE_NAMES, ServiceRefusal, serviceName, startService, stopService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 
 const CELLAR_NODE = "/opt/homebrew/Cellar/node/25.1.0/bin/node";
 const STABLE_NODE = "/opt/homebrew/opt/node/bin/node";
@@ -17,7 +17,7 @@ const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
 
 /** A Mac (`platform`) whose `node` is in Homebrew's Cellar, with `existing` files on disk besides the host file and `commands` in its command table. */
 function mac({ node = CELLAR_NODE, existing = [STABLE_NODE], platform = "darwin" as NodeJS.Platform, commands = COMMANDS as Readonly<Record<string, string>> } = {}) {
-  const home = tmpDir("listener-");
+  const home = temporaryDirectory("listener-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ...existing.map((path): [string, string] => [path, ""])]);
   const calls: string[] = [];
   let isLoaded = false;

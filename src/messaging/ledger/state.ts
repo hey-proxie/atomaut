@@ -12,7 +12,7 @@ export { defaultLedgerPath } from "./ledger-path.ts";
 const CHAT_ID = /^-?[1-9]\d*$/;
 
 /** Returns the first tracker's repository: the rows the chairman is asked about are filed there. `root` is the project's checkout; its declaration is under its settings root (HEY-2). */
-export function trackerRepo(root: string): string {
+export function trackerRepository(root: string): string {
   const path = join(settingsRootOf(root), PROJECT_FILE);
   const declared = JSON.parse(readFileSync(path, "utf8"))?.tracker?.[0]?.repo;
   if (typeof declared !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(declared)) throw new Error(`${path}: tracker[0].repo is not an owner/name`);

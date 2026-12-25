@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import type { CountedReader, HarnessOptions } from "./reply-fixture.types.ts";
 import type { SendOutcome } from "./reply.types.ts";
 
@@ -17,7 +17,7 @@ export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
 export const PLACEHOLDERS_ONLY = "#{{pr:2881.number}} is {{pr:2881.state}}, review {{pr:2881.review}}; {{ready.count}} ready.";
 
-export const scratch = tmpDirForFile("messaging-reply-");
+export const scratch = temporaryDirectoryForFile("messaging-reply-");
 const ledgerNumbers = (function* countFrom() {
   let count = 1;
   while (true) yield count++;

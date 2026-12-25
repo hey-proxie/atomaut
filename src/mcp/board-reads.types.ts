@@ -1,6 +1,6 @@
 import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.types.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
+import type { RepositoryHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import type { LiveRun } from "../ticket-mode/queue/live-runs.types.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.types.ts";
 import type { EventSourceRow } from "../ticket-mode/change-hints/event-source.types.ts";
@@ -27,7 +27,7 @@ export type QueueRead = Readonly<{
   /** The idle fill's count of the day beside its cap, or whether it is off (A11-559): absent from a board older than it, and from one whose ledger cannot be read. */
   idleFill?: IdleFillFigure;
   /** The repositories the board holds, by clone key (HEY-109): the queue's own field, which `/api/queue` serves with the entries. Absent when none is held, and from a board older than the hold. */
-  repoHolds?: Readonly<Record<string, RepoHold>>;
+  repoHolds?: Readonly<Record<string, RepositoryHold>>;
   /** The new-ticket runs (HEY-285), each without a Grill run's ticket text: the queue's own field. Absent from a board older than it. */
   writers?: readonly Omit<WriterRun, "startedFrom">[];
 }>;

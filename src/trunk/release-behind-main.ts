@@ -72,7 +72,7 @@ const limitsText = (fact: ReadableFact): string => [
  * @param now the time of this tick, epoch ms
  * @returns the repository's verdict, with what it rests on
  */
-export function repoVerdict(fact: RepositoryFact, now: number): Verdict {
+export function repositoryVerdict(fact: RepositoryFact, now: number): Verdict {
   const { repo } = fact;
   if ("unreadable" in fact) return { repo, verdict: "unknown", detail: `${repo}: ${fact.unreadable}` };
   const counting = fact.commits.filter((c) => c.touches);
@@ -108,7 +108,7 @@ const firstLine = (error: unknown): string => String((error as any)?.message ?? 
  * @param input.repositories the declared repositories
  */
 export function readReleaseBehind({ gh, registry, repositories }: ReleaseBehindInput): RepositoryFact[] {
-  return repositories.map((repository) => readRepoFact({ gh, registry }, repository));
+  return repositories.map((repository) => readRepositoryFact({ gh, registry }, repository));
 }
 
 /**
@@ -119,7 +119,7 @@ export function readReleaseBehind({ gh, registry, repositories }: ReleaseBehindI
  * @param repository the repository to read, and where its release is found
  * @returns the repository's fact, or `unreadable` when its read failed
  */
-export function readRepoFact({ gh, registry }: ReleaseReaders, repository: Repository): RepositoryFact {
+export function readRepositoryFact({ gh, registry }: ReleaseReaders, repository: Repository): RepositoryFact {
   try {
     const release = repository.release.kind === "npm" ? npmRelease(registry, repository.release.package) : tagRelease(gh, repository.repo);
     return readCommits(gh, repository, release);

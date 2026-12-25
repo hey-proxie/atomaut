@@ -48,7 +48,7 @@ export { closingClaimReasons, claimedCloseCoveredBy } from "../merge-guard/claim
 export { prHoldReasons } from "../merge-guard/pr-hold-rule.ts";
 export { approvalHeadReasons } from "../merge-guard/approval-head-rule.ts";
 export { racesAnArmedMerge, lookupArmedPrStatus } from "../merge-guard/armed-race-rule.ts";
-export { appendJsonl, gitCommonDir, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor, realOutcomeFor, reconcile } from "../merge-guard/reconciliation.ts";
+export { appendJsonl, gitCommonDirectory, verdictLogPath, agreementLogPath, recordVerdict, latestVerdictFor, realOutcomeFor, reconcile } from "../merge-guard/reconciliation.ts";
 
 import {
   EXIT, testsFirstEditReasons, lookupTestsFirstFacts, mergeSafetyVerdict,

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { setRef, syntheticRepo } from "./row-claim-stale-rule-fixture.ts";
 import { memoryRuleRepository, type RuleRepository } from "./row-claim-stale-rule-memory.ts";
 
@@ -56,7 +56,7 @@ const QUESTIONS = [
 
 const real = syntheticRepo();
 after(() => rmSync(real.root, { recursive: true, force: true }));
-const git = (args: string[]) => execFileSync("git", args, { cwd: real.root, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const git = (args: string[]) => execFileSync("git", args, { cwd: real.root, encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 history({ commit: real.commit, setRef: (ref, sha) => setRef(real.root, ref, sha),
   detach: (sha) => void git(["checkout", "--quiet", "--detach", sha]), tag: (sha, name) => void git(["tag", name, sha]) });
 const memory = memoryRuleRepository();

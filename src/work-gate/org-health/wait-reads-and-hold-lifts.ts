@@ -2,7 +2,7 @@
  * The wait reads of the org-health tick (the states of the items a wait names, and the stale waits) and the lifts the gate makes on a hold whose wait is now true.
  */
 import { MAX_ROW_ORDERS_PER_TICK } from "../vocabulary.ts";
-import { defaultRun, forgetReads, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, forgetReads, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { holdExcused } from "../../pulls/pr-hold-state.ts";
 import { subjectRef, subjectMention } from "../../review/review-attribution.ts";
 import { readReleaseFacts, remoteTagExists, umbrellaEdges, registryDistributionTags } from "../held-on-satisfied-orders.ts";
@@ -10,7 +10,7 @@ import { referencesOf, waitItemOf, staleWaits, bareWaits, manualWaits, liftableH
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { rows } from "../../plugins/rows.ts";
-import { epochOrNull, declaredRepoKeys as declaredRepositoryKeys } from "./tick-read-scope.ts";
+import { epochOrNull, declaredRepositoryKeys } from "./tick-read-scope.ts";
 import type { HoldLiftPlan, HoldLiftReleaseSeams, RefFactReaderOptions, RefFactsByKey, RefFactsInput, ReferencedItem, WaitFactsInput, WaitRefLocation, WaitTickFactsInput } from "./wait-reads-and-hold-lifts.types.ts";
 import type { GhRun } from "../index.types.ts";
 

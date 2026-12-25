@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 import type { FixtureCommit } from "./clone-history-fixture.types.ts";
 
@@ -17,7 +17,7 @@ const data = (text: string): string => `data ${Buffer.byteLength(text)}\n${text}
  * @param commits the history, parents first
  */
 export function buildHistory(directory: string, commits: readonly FixtureCommit[]): string[] {
-  const environment = sandboxGitEnv({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
+  const environment = sandboxGitEnvironment({ GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" });
   execFileSync("git", ["init", "-q", "--initial-branch=main", directory], { env: environment, cwd: dirname(directory) });
   const marks = `${directory}/.git/fixture-marks`;
   const input = commits.map((commit, index) => `${commitText(commit, index)}${tagText(commit, index)}`).join("");

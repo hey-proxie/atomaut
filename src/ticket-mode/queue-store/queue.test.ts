@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { recordBlockerDeclared } from "../queue/queue-ticket-text.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
@@ -215,7 +215,7 @@ test("retry puts a finished entry back at the end, except a draft pull request, 
 });
 
 test("the queue file round-trips, and a missing one is an empty queue", () => {
-  const path = join(tmpDir("ticket-queue-"), "tickets", "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-"), "tickets", "queue.json");
   assert.deepEqual(loadQueue(path, 4), emptyQueue(4));
   const queue = queuedA();
   saveQueue(path, queue);

@@ -18,7 +18,7 @@ import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { ghFor, parkedReview, feedbackPull } from "./pull-and-reviewer-fixture.test.support.ts";
@@ -61,7 +61,7 @@ test("A11-118: a pool that reads `pr` for `prs` records the one pull request it 
   const context = setup(1, ["NBF-1"], { tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", pr: approvedPr.url, reason: "the pull request is open" }));
+  writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", pr: approvedPr.url, reason: "the pull request is open" }));
   await context.pool.tick();
   assert.deepEqual(context.entry("NBF-1").outcome, { kind: "ready-pr", prs: [{ repo: "x/nbl-ui-netbox", url: approvedPr.url }] });
   assert.equal(runStatus(context.entry("NBF-1")), "awaiting-review");
@@ -70,7 +70,7 @@ test("A11-118: a pool that reads `pr` for `prs` records the one pull request it 
 test("A11-118: a parked run whose outcome file was unreadable, with its agent idle, ends on the corrected file with no Dismiss", async () => {
   const context = await workingReadyRun();
   context.status.set(herdrName("NBF-1"), "idle");
-  const file = join(ticketDir(context.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(context.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "ready-pr", prs: "one", reason: "the pull request is open" }));
   await context.pool.tick();
   assert.deepEqual([context.entry("NBF-1").phase, context.entry("NBF-1").workspace, context.entry("NBF-1").outcome?.kind], ["finished", "w1", "needs-human"], "parked on the unreadable file");
@@ -85,8 +85,8 @@ test("A11-118: a finished run with no workspace whose outcome file was unreadabl
   const context = setup(1, ["NBF-1"], { tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
   const unreadable: Outcome = { kind: "needs-human", reason: "the worker's outcome file is not valid: ready-pr prs[0] needs url: a string, you wrote link", unreadable: true };
   context.store.set(finish(context.store.get(), "NBF-1", { outcome: unreadable, now: 100 }));
-  const file = join(ticketDir(context.settings, "NBF-1"), "outcome.json");
-  mkdirSync(ticketDir(context.settings, "NBF-1"), { recursive: true });
+  const file = join(ticketDirectory(context.settings, "NBF-1"), "outcome.json");
+  mkdirSync(ticketDirectory(context.settings, "NBF-1"), { recursive: true });
   writeFileSync(file, JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", link: approvedPr.url }], reason: "x" }));
   await context.pool.tick();
   assert.deepEqual(context.entry("NBF-1").outcome, unreadable, "the file is still wrong: nothing changes");
@@ -101,7 +101,7 @@ test("A11-118: a finished run with no workspace whose outcome file was unreadabl
 
 test("A11-118: a worker that writes `pr` for `prs` is refused at its stop naming prs, corrects the file in its turn, and the board shows the pull request awaiting review with no human step", async () => {
   const context = await workingReadyRun();
-  const directory = ticketDir(context.settings, "NBF-1");
+  const directory = ticketDirectory(context.settings, "NBF-1");
   const file = join(directory, "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "ready-pr", pr: approvedPr.url, reason: "the pull request is open" }));
   const refused = stopVerdict(directory);

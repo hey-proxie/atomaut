@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { diagnose } from "../diagnose.ts";
 import { byName, hostWith, TERMINAL, HOST, pluginsAs, loaded } from "../fake-machine-fixture.ts";
 import { dependencies } from "../fake-machine-fixture.ts";

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { basename, join } from "node:path";
 import { refuseServiceManager } from "../../plugins/service-manager-under-tests.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
-import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, startService, stopService, unitFor, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
+import { oldUnitNames, registerService, reloadService, restartService, SERVICE_NAMES, startService, stopService, unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { runGuarded } from "./command-runs.ts";
 import { withTerminal } from "./service-rig-fixture.ts";
 import type { ActionCase, ActionMachine, ServiceAction } from "./service-manager-guard.types.ts";

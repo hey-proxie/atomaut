@@ -5,7 +5,7 @@ import { hasAcceptanceFile as holdsChange } from "../after-merge/acceptance-file
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { mirrorPath, versionNameOf } from "../../install/tool-copy/tool-versions.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { CommitsHeld, ExecFailure, FixMerge, FixRunning, FixSeams, Git, MergeSeams, PullRequestAddress, UnknownReason, Version } from "./running.types.ts";
 
 const GIT_TIMEOUT_MS = 10_000;
@@ -21,7 +21,7 @@ const FULL_SHA = /^[0-9a-f]{40}$/i;
  * @param commandArguments the arguments to git
  */
 const realGit: Git = (cwd, commandArguments) => new Promise((resolve) => {
-  execFile("git", ["-C", cwd, ...commandArguments], { encoding: "utf8", timeout: GIT_TIMEOUT_MS, env: sandboxGitEnv() }, (error, stdout = "") => {
+  execFile("git", ["-C", cwd, ...commandArguments], { encoding: "utf8", timeout: GIT_TIMEOUT_MS, env: sandboxGitEnvironment() }, (error, stdout = "") => {
     const code = (error as ExecFailure | null)?.code;
     resolve({ status: error === null ? 0 : (typeof code === "number" ? code : null), stdout });
   });

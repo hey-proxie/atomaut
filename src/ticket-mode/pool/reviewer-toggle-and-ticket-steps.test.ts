@@ -19,7 +19,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { claimantOf, parseTicketSettings } from "../settings/settings.ts";
 import { loadReviewerGate, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -163,7 +163,7 @@ async function throughStepTwo(made: Awaited<ReturnType<typeof finishedOn>>, trac
   await pool.tick();
   const stepTwo = { kind: "ready-pr", prs: [{ repo: "nbl-ui-platform-libs", url: STEP_2_PR }], ...outcome };
   mergedWith(stepTwo, made.codeHost);
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify(stepTwo));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify(stepTwo));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   tracker.linkPull("NBF-1", STEP_2_PR, "merged");
@@ -183,7 +183,7 @@ test("A11-168: a two-step ticket whose first pull request merges Partial starts 
   assert.equal(runStatus(queued), "queued");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "the next pass starts it with no person");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## Steps already merged/);
   assert.ok(brief.includes(`- step 1 of 2: ${STEP_1_PR}`) && brief.includes("This run does step 2 of 2"), "its brief names the step it does and the one merged");
   assert.equal(reasonOf(entry("NBF-1")).line, "step 1 of 2 merged; step 2 running");

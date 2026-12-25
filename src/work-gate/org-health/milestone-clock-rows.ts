@@ -12,7 +12,7 @@ import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";
 import { toolRepositoryIn } from "../../project/project-config.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
-import { repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { repositoryNow } from "../reads/read-memo-and-exit.ts";
 import type { AdopterFacingDeclaration, AdopterRowDeclaration, AdopterRowKind, ClockOwesText, DateHeldInput, IdleFindingStateInput, MilestoneClockInput, OrgEntryDeclaration } from "./milestone-clock-rows.types.ts";
 
 /**

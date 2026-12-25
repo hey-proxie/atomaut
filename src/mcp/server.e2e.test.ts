@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
 import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
@@ -43,7 +43,7 @@ test("atomaut mcp starts, lists its tools, and answers board_status and needs_at
   const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
     "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
-  const stateDir = tmpDir("mcp-key-");
+  const stateDir = temporaryDirectory("mcp-key-");
   const key = boardKey(boardKeyPath(stateDir));
   const board = await serveFakeBoard(routes, key);
   const { code, stdout, stderr } = await closingAfter(board, () => runMcp(childEnv(hostFileOn(board.port, stateDir)), [

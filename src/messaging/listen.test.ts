@@ -282,7 +282,7 @@ describe("(#3646) the walk-through's readers are handed the fleet-watch files an
   });
 
   test("CONTROL: the program passes what `hostFiles` named, and not nothing (the readers above would refuse if it did not)", () => {
-    assert.match(SOURCE, /createWatchReaders\(trackerRepo\(root\), now, await hostFiles\(/);
+    assert.match(SOURCE, /createWatchReaders\(trackerRepository\(root\), now, await hostFiles\(/);
   });
 
   test("a ticket-only host has no walk-through readers and says nothing about them: it has no project.json to name a tracker, and no rows to walk", async () => {

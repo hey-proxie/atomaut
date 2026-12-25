@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { sayCloningStopped, STOPPED_WORDS } from "./clone-organisation.ts";
 import type { BoardHistory, CloningSetting } from "./clone-organisation.types.ts";
 
@@ -33,7 +33,7 @@ function assertSilentWith(setting: CloningSetting): void {
 
 /** A board's state folder, with `queue.json` when it `ran` before, and the lines its starts say. */
 function board({ ran }: BoardHistory) {
-  const queuePath = join(tmpDir("clone-notice-"), "queue.json");
+  const queuePath = join(temporaryDirectory("clone-notice-"), "queue.json");
   if (ran) writeFileSync(queuePath, "{}");
   const said: string[] = [];
   const starts = (setting: CloningSetting = {}) => { sayCloningStopped({ queuePath, cloneOrganisation: setting.cloneOrganisation, say: (line) => { said.push(line); } }); };

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, chmodSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf } from "./review-claim.ts";
 import type { ClaimEntry } from "./review-claim.types.ts";
 import { ghWith } from "../lib/tool-version-agreement.ts";
@@ -170,7 +170,7 @@ test("the descriptions read back as what they say, and a claim fits GitHub's 140
 });
 
 test("a gh run with the reviewer's environment sees it laid over this process's own", () => {
-  const directory = tmpDir("review-claim-gh-");
+  const directory = temporaryDirectory("review-claim-gh-");
   writeFileSync(join(directory, "gh"), "#!/bin/sh\necho \"$ATOMAUT_GH_ROLE $*\"\n");
   chmodSync(join(directory, "gh"), 0o755);
   withFirstOnPath(directory, () => assert.equal(ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n"));

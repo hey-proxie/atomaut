@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
@@ -37,7 +37,7 @@ const defaultRun: CommandRun = (command, arguments_): string => {
 const EXEC_FILE_BUFFER = 1024 * 1024;
 
 /**
- * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnv`), what it says on stderr kept to the failure, and the leak guard in the runner, so every call is covered.
+ * The code host's program, run as this tool always ran `gh`: the git variables of a hook taken off (`sandboxGitEnvironment`), what it says on stderr kept to the failure, and the leak guard in the runner, so every call is covered.
  */
 const codeHostRun = (): RowsRun => rows().runnerWith({ withoutGitEnv: true, echo: false, maxBuffer: EXEC_FILE_BUFFER, guard: (arguments_) => assertNoLeakInArgv(rows().command, [...arguments_]) });
 

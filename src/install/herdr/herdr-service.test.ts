@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createPool } from "../../ticket-mode/pool/pool.ts";
 import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-herdr.ts";
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
@@ -15,7 +15,7 @@ import { cgroupPath, herdrPlace, isHerdrServer } from "./herdr-place.ts";
 import type { HerdrPlace, PlaceReads } from "./herdr-place.types.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
-import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDependencies } from "../service.ts";
 import { programStandIns } from "../../ticket-mode/pool/program-stand-ins.test.support.ts";
 import type { MoverOptions, ServerProcess } from "./herdr-service.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -97,7 +97,7 @@ test("starting herdr STARTS the unit and never restarts it, on systemd and on la
 });
 
 test("ensureSession starts the herdr unit when it is registered, and never spawns a server or calls systemd-run", async () => {
-  const root = tmpDir("session-");
+  const root = temporaryDirectory("session-");
   const settings = parseTicketSettings({ clones: { a: "/r/a" }, stateDir: root });
   const { services, files, calls } = setup();
   files.set(unitFor("herdr", services).path, "registered");
@@ -118,7 +118,7 @@ test("ensureSession starts the herdr unit when it is registered, and never spawn
 
 test("a machine with no herdr service spawns the server directly as before, and the command carries no systemd-run", async () => {
   assert.deepEqual(herdrServerCommand("tickets"), { file: "herdr", args: ["--session", "tickets", "server"] });
-  const root = tmpDir("session-");
+  const root = temporaryDirectory("session-");
   const settings = parseTicketSettings({ clones: { a: "/r/a" }, stateDir: root });
   const { services, calls } = setup();
   let isUp = false;
@@ -215,7 +215,7 @@ function mover(place: HerdrPlace, options: MoverOptions = {}) {
 }
 
 function setup(platform: NodeJS.Platform = "linux") {
-  const home = tmpDir("svc-");
+  const home = temporaryDirectory("svc-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const calls: string[] = [];
   const services: ServiceDependencies = {

@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { setSignals } from "../board-signals/store.ts";
 import { saveUpkeep, trackerUpkeepPath } from "../tracker-upkeep/state.ts";
@@ -42,7 +42,7 @@ function heldBoard(entries: readonly HeldEntry[], signalled: readonly HeldEntry[
 
 /** A board over a temporary directory that holds `entries`, and a call of its routes. */
 function boardOf(entries: readonly HeldEntry[] = REAL_HELD) {
-  const stateDirectory = tmpDir("filings-route-");
+  const stateDirectory = temporaryDirectory("filings-route-");
   saveHeld(stateDirectory, entries);
   const call = (method: string, path: string, body: unknown = {}): [number, unknown] => {
     const [pathname, query = ""] = path.split("?", 2);
@@ -195,7 +195,7 @@ test("HEY-160: merge refuses a filing sent to another board", () => {
 });
 
 test("HEY-160: a mark whose filing the pass no longer holds is still listed, by its id", () => {
-  const stateDirectory = tmpDir("filings-route-gone-");
+  const stateDirectory = temporaryDirectory("filings-route-gone-");
   saveHeld(stateDirectory, []);
   saveMarks(stateDirectory, withDismissed(NO_MARKS, ["found:HEY-5:aa"], { at: NOW, reason: "gone" }));
   const [, view] = filingsRoute({ stateDir: stateDirectory, now: () => NOW }, { method: "GET", path: "/api/filings", query: new URLSearchParams("state=dismissed") }) as [number, FilingsView];

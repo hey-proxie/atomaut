@@ -3,12 +3,12 @@
  * THE DOCTOR'S QUESTIONS ANSWERED ON THE REAL MACHINE.
  */
 
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { AnsweringOptions, HealthAnswer } from "./machine-dependencies.types.ts";
 import { restartingServices } from "../restart-watch/finding.ts";
 import { liveRestartSeams } from "../restart-watch/report.ts";
 import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff } from "../service.ts";
-import type { ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
 import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { readFileSync, statSync, existsSync, existsSync as pathExists } from "node:fs";
@@ -22,7 +22,7 @@ import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
 import { versionNameOf, runningToolVersion, toolDirectory } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import { join, delimiter } from "node:path";
 import { herdrConfigDirectory } from "../terminal.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";
@@ -54,7 +54,7 @@ import { loadWatches, reliabilityWatchesPath } from "../../ticket-mode/reliabili
 import { request } from "node:http";
 import { mirrorTags, mirrorGit } from "../tool-copy/tool-install.ts";
 import { isReleaseTag } from "../../lib/release-tag.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { doesDeclareUiBuild } from "../update/ui-asset.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";

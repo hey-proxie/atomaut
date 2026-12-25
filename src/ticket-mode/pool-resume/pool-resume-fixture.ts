@@ -5,10 +5,10 @@ import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 import type { RestartReads } from "./restart-reading.types.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Clock, Fixture, HerdrSetup, MoveClock, Pool, Refusing, StartLiveGiven } from "./pool-resume-fixture.types.ts";
 
 export const MIN = 60_000;
@@ -61,7 +61,7 @@ export function stopOnIdleWatchRead(run: Awaited<ReturnType<typeof liveRuns>>): 
  * @param dependencies what the pool is built with, over the fixture's fakes
  * @param beforeStart is given the fixture's herdr before the first pass, to set its screens or sessions
  */
-export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], dependencies: Partial<PoolDeps> = {}, beforeStart: HerdrSetup = () => {}) {
+export async function liveRuns(keys: readonly string[] = ["NBF-1", "NBF-2"], dependencies: Partial<PoolDependencies> = {}, beforeStart: HerdrSetup = () => {}) {
   const run = await startLive({ keys, deps: dependencies, beforeStart });
   const write = outcomeWriter(run.made.settings, run.now);
   await seeWorking({ run, keys, write });
@@ -98,7 +98,7 @@ async function seeWorking({ run, keys, write }: { run: Awaited<ReturnType<typeof
 
 function outcomeWriter(settings: Fixture["settings"], now: Clock) {
   return (key: string, outcome: Record<string, unknown>): void => {
-    const file = join(ticketDir(settings, key), "outcome.json");
+    const file = join(ticketDirectory(settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(now()), new Date(now()));
   };

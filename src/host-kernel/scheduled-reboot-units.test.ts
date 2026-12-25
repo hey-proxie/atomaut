@@ -7,7 +7,7 @@ import { unitDrift, unitState } from "../host-units/host-drift-findings-and-note
 import { shippedUnitText, shippedUnits } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { REBOOT_SERVICE, scratchDirectory } from "./fake-host.test.support.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 
 /** These subtests assert the `a11ign-kernel-reboot` names, which only a11ign's unit prefix ships; the fixture's prefix is `fixture-`, so they are skipped there. */

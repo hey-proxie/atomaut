@@ -11,7 +11,7 @@ import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { herdrRun } from "../agents/herdr-agents.ts";
 import { privateBase } from "../test-host/private-tmp.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
@@ -54,7 +54,7 @@ async function reviewFromSettings({ url, head }: ReviewCommandArguments): Promis
 
 async function activateForReview(settings: TicketSettings, memory: ReviewerMemory) {
   const { reviewing, activated } = reviewingBeforeActivation({ session: settings.herdrSession, run: (a) => herdrRun(a, 30_000), clones: settings.clones, instance: claimantOf(settings), heads: memory.heads, seen: memory.seen, tmpBase: privateBase() });
-  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDeps({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
+  const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: realPluginDependencies({ env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge, reviewing }), blocks: ["codeHost", "reviewer"] });
   activated(active);
   return active;
 }

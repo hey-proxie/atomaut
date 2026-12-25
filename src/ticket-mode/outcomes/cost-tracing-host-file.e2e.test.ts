@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { ChildRun } from "./cost-tracing-host-file.types.ts";
 
 const SRC = fileURLToPath(new URL("../../", import.meta.url));
@@ -73,7 +73,7 @@ const NAMES_A_FAKE_CODE_HOST = JSON.stringify({ tickets: { providers: { codeHost
 
 for (const entry of ENTRY_POINTS) {
   test(`${entry} loads without row mode's registration, reads the host file $ATOMAUT_HOST names, and defaults with none`, async () => {
-    const root = tmpDir("cost-tracing-host-file-");
+    const root = temporaryDirectory("cost-tracing-host-file-");
     const host = join(root, "host.json");
     writeFileSync(host, NAMES_A_FAKE_CODE_HOST);
     const run = await runChild(probeOf(entry), root, host);
@@ -88,7 +88,7 @@ for (const entry of ENTRY_POINTS) {
 }
 
 test("CONTROL: a child that imports plugins/row-mode.ts is seen to, so the cases above could have failed", async () => {
-  const root = tmpDir("cost-tracing-host-file-control-");
+  const root = temporaryDirectory("cost-tracing-host-file-control-");
   const host = join(root, "host.json");
   writeFileSync(host, JSON.stringify({ tickets: {} }));
   const run = await runChild(`await import(${importOf(ROW_MODE)}).catch(() => {});`, root, host);

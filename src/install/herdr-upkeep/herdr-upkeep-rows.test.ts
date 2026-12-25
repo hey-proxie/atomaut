@@ -9,7 +9,7 @@ import { isAbsolute, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { tree, writeSpy } from "../../lib/spy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../../ticket-mode/hook.ts";
 import { NEW_ID, pluginsJson, REPO } from "./herdr-upkeep-fixture.ts";
 import type { Start } from "./herdr-upkeep-fixture.types.ts";
@@ -39,7 +39,7 @@ function writtenByMain() {
  * TMPDIR, a PATH whose first folder holds a spy for each program, and a network spy in every node process.
  */
 function scratchMachine() {
-  const root = tmpDir("herdr-upkeep-rows-");
+  const root = temporaryDirectory("herdr-upkeep-rows-");
   const [home, temporary, spies] = ["home", "tmp", "spies"].map((name) => join(root, name));
   const [spyLog, preload] = [join(root, "spy-calls.log"), join(root, "network-spy.mjs")];
   for (const directory of [home, temporary, spies, join(home, ".config", "herdr"), join(home, ".atomaut")]) mkdirSync(directory, { recursive: true });

@@ -9,7 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { testEach } from "../lib/test-each.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 
 /** The tool's own script, which sits beside this file, not the project's copy of it. */
@@ -91,8 +91,8 @@ const originMove = copiedRepository("parent-recheck-origin-move-", buildOriginMo
 function buildOriginMoveFixture(root: string) {
   const origin = join(root, "origin.git");
   const primary = join(root, "primary");
-  execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnv() });
-  execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnv() });
+  execFileSync("git", ["init", "--quiet", "--bare", origin], { env: sandboxGitEnvironment() });
+  execFileSync("git", ["clone", "--quiet", origin, primary], { env: sandboxGitEnvironment() });
   git(primary, ["symbolic-ref", "HEAD", "refs/heads/main"]);
   const commit = (path: string, content: string, message: string) => {
     writeFileSync(join(primary, path), content);
@@ -115,7 +115,7 @@ function buildOriginMoveFixture(root: string) {
 }
 
 function git(cwd: string, args: string[]) {
-  return execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+  return execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 test("#744 HYPOTHESIS, REPRODUCED: a worktree pinned at an OLD commit still sees origin/main AS IT IS NOW, "

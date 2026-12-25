@@ -6,7 +6,7 @@ import type { PrHead } from "./git-and-row-reads.types.ts";
 import type { CommandRead } from "./index.types.ts";
 import { execFileSync } from "node:child_process";
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../lib/diff-base.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { REPO } from "../project/project-identity.ts";
 import { APP_ROLE_LANE_OWNER } from "../ownership/lane-ownership.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
@@ -50,11 +50,11 @@ export const defaultRowLabels = (number: number, repo: string): string[] => rows
 export const defaultVerifyStamp = (body: string) => readVerifyStamp({ dir: defaultGit(["rev-parse", "--show-toplevel"]), body });
 
 /**
- * `sandboxGitEnv()` CALLED: git exports GIT_DIR into every hook environment.
+ * `sandboxGitEnvironment()` CALLED: git exports GIT_DIR into every hook environment.
  * @param commandArguments the git arguments
  */
 export const defaultGit = (commandArguments: string[]) =>
-  execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnv() }).trim();
+  execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 /**
  * agent-org#753: the commit `repo` holds `branch` at, over REST like `defaultRowBody`; null when the repository answers 404 (it holds no such

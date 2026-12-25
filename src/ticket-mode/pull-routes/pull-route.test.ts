@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { createFakeCodeHost, queueFailureKey, type FakePull } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -193,7 +193,7 @@ test("A11-477: any other request is not the pull route's", async () => {
 
 test("HEY-393: the record gives the paperwork hold at its head, says whether the description was edited since, and gives none for another head", async () => {
   const { deps, host } = board({ pull: { body: "as read" } });
-  const stateDirectory = tmpDir("pull-route-holds-");
+  const stateDirectory = temporaryDirectory("pull-route-holds-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const hold = async (head: string) => {
     const blocked = { fault: "acceptance", command: "c", reason: "r", at: NOW, misses: ["a"], body: bodyDigest("as read") };
@@ -231,7 +231,7 @@ testEach("HEY-329: a record has no reviewGate for a pull request that is not ope
 });
 
 test("HEY-394: the record says what a run of its head waits for from GitHub, and nothing for another head", async () => {
-  const stateDirectory = tmpDir("pull-route-waits-");
+  const stateDirectory = temporaryDirectory("pull-route-waits-");
   const host = createFakeCodeHost();
   const { url } = host.seedPull("a11ign/agent-org", 9, { head: "h1" });
   keepUnacquired(stateDirectory, "a11ign/agent-org#5", {

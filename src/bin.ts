@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { COMMANDS, FIXED_ARGS } from "./commands.ts";
 import { guardCopy, isGuarded, type Guarded } from "./install/shell-command/command-guard.ts";
-import { hostFilePath, hostGhConfigDir, readOrNull } from "./install/paths.ts";
+import { hostFilePath, hostGhConfigDirectory, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { shellContext } from "./install/shell-command/shell-command.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
@@ -40,7 +40,7 @@ async function runCommand(argv: readonly string[]): Promise<number> {
     console.error(plan.refusal);
     return REFUSED_EXIT;
   }
-  return runProgram(plan.run.program, plan.run.args, programEnv(argv[0] ?? "", process.env, { hostFile: () => hostFilePath(process.env, homedir()), ghConfigDir: (host) => hostGhConfigDir(readOrNull(host)) }));
+  return runProgram(plan.run.program, plan.run.args, programEnvironment(argv[0] ?? "", process.env, { hostFile: () => hostFilePath(process.env, homedir()), ghConfigDir: (host) => hostGhConfigDirectory(readOrNull(host)) }));
 }
 
 /**
@@ -68,7 +68,7 @@ function runProgram(program: string, commandArguments: string[], environment: No
  * @param options.hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
  * @param options.ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
  */
-export function programEnv(name: string, environment: NodeJS.ProcessEnv, options: ProgramEnvironmentOptions): NodeJS.ProcessEnv {
+export function programEnvironment(name: string, environment: NodeJS.ProcessEnv, options: ProgramEnvironmentOptions): NodeJS.ProcessEnv {
   const { hostFile, ghConfigDir: ghConfigDirectory = () => null } = options;
   const inherited = withoutRefusedExit(environment);
   const isReadsGitHub = name.startsWith("ticket:");

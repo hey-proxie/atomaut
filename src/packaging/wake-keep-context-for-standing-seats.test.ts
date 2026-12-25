@@ -12,12 +12,12 @@ import { deliverHandoffs } from "../wake/session-endings.ts";
 import { clearBeforeOrder, orderClockIn } from "../wake/merge-queue-wait.ts";
 import { keepsContext, CONTEXT_ACTION, KEEP_WITHIN_MS, KEEP_FILL_TOKENS, COMPACT_THRESHOLD_TOKENS } from "../wake/fyi-delivery-and-limits.ts";
 import { clearThenPrompt, promptWithContext, promptOrQueue, queueOrLose } from "../sessions/prompt-session.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const noSettle = () => {};
 const MINUTE = 60_000;
 const NOW = 20 * 60 * 60 * 1000;
-const scratch = tmpDirForFile("keep-3440-");
+const scratch = temporaryDirectoryForFile("keep-3440-");
 
 /** A transcript root holding no transcript at all: "cannot tell". */
 const NO_TRANSCRIPTS = join(scratch, "no-transcripts");
@@ -218,7 +218,7 @@ function redirectOutput(out: string[], err: string[]): () => void {
 
 test("#3440 (7) prompt:session tells its sender what THIS delivery did: kept, compacted or cleared", () => {
   const say = (scenario: Scenario) => {
-    const dir = tmpDir("ps-", scratch);
+    const dir = temporaryDirectory("ps-", scratch);
     return captured(() => promptOrQueue({ run: recorder().run, label: LEAD, text: "x", agents: agents([LEAD]), path: join(dir, "queue"),
       stance: "decision" as never, sender: "worker-1", sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) })).out;
   };
@@ -228,7 +228,7 @@ test("#3440 (7) prompt:session tells its sender what THIS delivery did: kept, co
 });
 
 test("#3440 (7) the queued-order refusal no longer says a standing seat is always cleared first", () => {
-  const dir = tmpDir("q-", scratch);
+  const dir = temporaryDirectory("q-", scratch);
   const { err } = captured(() => queueOrLose({ label: LEAD, text: "x", why: "it is busy", agents: [{ label: LEAD, status: "working" }],
     path: join(dir, "queue"), stance: "undeclared" as never }));
   assert.match(err, /QUEUED/, "it queued, so the text under test was printed");

@@ -18,7 +18,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
 import { checkNote, reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { finish, recordPullStates } from "../queue/queue-transitions.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
@@ -287,11 +287,11 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
   const context = setup(1, ["NBF-1"], { tickets: REVIEWING, gh: ci, reviewerPort: port });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [approvedPr] }));
   await context.pool.tick();
   context.status.delete(herdrName("NBF-1"));
   withBlockerOn(context.store, "NBF-1", "nbf-0-fit");
-  const directory = ticketDir(context.settings, "NBF-1");
+  const directory = ticketDirectory(context.settings, "NBF-1");
 
   await watchRound(context.pool);
   assert.deepEqual([context.entry("NBF-1").phase, starts.map((ref) => ref.head)], ["finished", [FIRST_HEAD]]);

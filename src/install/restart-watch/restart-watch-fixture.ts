@@ -1,5 +1,5 @@
 /** A stand-in machine for the restart watch's tests (HEY-374): its service manager, logs, clock and sample file. No program is started. */
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { type ServiceName, unitFor } from "../service.ts";
 import { stubServices } from "../update/update-fixture.ts";
 import type { RestartSeams } from "./finding.types.ts";
@@ -21,7 +21,7 @@ const answering = ({ units, counts, state, log, platform }: Loaded) => (file: st
 
 /** A machine of `platform` whose named services are loaded with the `runs` given, in the `state` given and logging `log`, and whose sample file holds what the last update wrote. */
 export function machine(runs: Runs, { state = "waiting", log = LOG, platform = "darwin" as "darwin" | "linux" } = {}) {
-  const stub = stubServices(tmpDir("restart-watch-"), {}, platform);
+  const stub = stubServices(temporaryDirectory("restart-watch-"), {}, platform);
   const counts = { ...runs };
   const units = Object.fromEntries(Object.keys(runs).map((name) => [name, unitFor(name as ServiceName, stub.services)]));
   for (const unit of Object.values(units)) stub.files.set(unit.path, unit.text);

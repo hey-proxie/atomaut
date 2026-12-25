@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -16,10 +16,10 @@ import { heldRuns } from "../pool-start/pool-figures.ts";
 import { checkTransfers, clonesDueForTransferCheck, repositoriesDueForMoveCheck, TRANSFER_CHECK_EVERY_MS } from "./transfer-check.ts";
 import { realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { stillMovedWords, repositoryHoldRoute } from "./release-route.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { releaseRepository } from "./holds.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { WhileLogged, StderrCapture } from "./push-hold.types.ts";
 import type { NamedHost, RunWithStore } from "./transfer-check.types.ts";
 import assert from "node:assert/strict";
@@ -131,7 +131,7 @@ test("HEY-109: a clone whose origin cannot be read, or is not a GitHub address, 
 });
 
 test("HEY-109: the board's background start reads make the check: a clone whose real origin names a moved repository is held on the next pass", async () => {
-  const directory = tmpDir("transfer-clone-");
+  const directory = temporaryDirectory("transfer-clone-");
   const clone = join(directory, CLONE);
   execFileSync("git", ["init", "--quiet", clone], { env: sandboxGitEnvironment() });
   execFileSync("git", ["-C", clone, "remote", "add", "origin", `https://github.com/${OLD}.git`], { env: sandboxGitEnvironment() });

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { FROZEN_FILE } from "../host-pressure/relief.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
@@ -25,7 +25,7 @@ const ELSEWHERE = "https://github.com/a11ign/control/pull/9";
 
 /** A board over `world`, with a state directory of its own: the queue is `world.entries`, each with its `queued` event in the log. */
 function boardOf(world: World): BoardSetup {
-  const stateDirectory = tmpDir("stalls-");
+  const stateDirectory = temporaryDirectory("stalls-");
   const codeHost = {
     readOwnLogin: async () => "a11ign-worker[bot]",
     openPullUrlsOf: async (repository: string) => {

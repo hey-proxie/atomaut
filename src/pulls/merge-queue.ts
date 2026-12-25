@@ -9,7 +9,7 @@
 import { appendFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { gitCommonDir } from "./merge-guard.ts";
+import { gitCommonDirectory } from "./merge-guard.ts";
 import { delegates } from "../plugins/rows.ts";
 import { REPO } from "../project/project-identity.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
@@ -169,7 +169,7 @@ export function wantedPrNumber(argv: string[]): string | null {
 }
 
 export function orphanedBranchLogPath() {
-  return `${gitCommonDir()}/orphaned-branch-log.jsonl`;
+  return `${gitCommonDirectory()}/orphaned-branch-log.jsonl`;
 }
 
 /**

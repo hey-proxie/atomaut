@@ -21,7 +21,7 @@ import { pathToFileURL } from "node:url";
 
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { herdrRun } from "./agents/herdr-agents.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
 import { importLaunchModules, launchFlags } from "./crash-recover/launch-flags.ts";
@@ -84,7 +84,7 @@ function readJson<T>(path: string, fallback: T): T {
 }
 
 async function realPorts(host: HostFile, home: string): Promise<Ports> {
-  const stateDirectory = await recoveryStateDir(host, home);
+  const stateDirectory = await recoveryStateDirectory(host, home);
   return {
     ...sensorPorts(host),
     ...statePorts({ home, stateDir: stateDirectory }),
@@ -210,7 +210,7 @@ function fileCrashIncident(stateDirectory: string, title: string, body: string):
  * The org's state directory, resolved from the `host` this run already read, so the strict reader does not parse the declaration a second time.
  * Imported when called, for the reason `main` gives. `home` is where a host with no `stateDir` keeps it.
  */
-export async function recoveryStateDir(host: HostFile, home: string): Promise<string> {
+export async function recoveryStateDirectory(host: HostFile, home: string): Promise<string> {
   const { stateEntryPath } = await import("./host/host-config.ts");
   return stateEntryPath("", { host, home });
 }

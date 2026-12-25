@@ -25,7 +25,7 @@ import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
 import { layoutOf, liveRuns, portsOf, startServices, stopServices, servicesEnvironment } from "./board-update-check-run.ts";
 import type { Layout } from "./board-update-check-run.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import type { ServicePorts } from "./board-update-check-run.types.ts";
 import type { BreakingUpdateInput, CwdOptions, Holds, PageReportsAnswer, QueueAnswer, Release, ReleaseCut, Running, RestartHook } from "./board-update-check.types.ts";
 

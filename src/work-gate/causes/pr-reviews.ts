@@ -7,7 +7,7 @@ import { HOLD_RED_JOBS, reviewGateOf } from "../pr-orders/pr-gate-readings.ts";
 import { checkMarkersOf } from "../review-gate.ts";
 import { BLOCKING_REVIEW_STATES, REVIEW_STATE, blockingChecks, checksSettledGreen, draftCandidates, mergeCandidates, reviewStateOf } from "../pr-state.ts";
 import { PROJECT_GIT } from "../reads.ts";
-import { capturingStderr, defaultRun, defaultSpawn, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, defaultSpawn, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { HOUR_MS, labelsOf, sessionOf } from "../vocabulary.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";

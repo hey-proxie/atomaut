@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
@@ -279,7 +279,7 @@ function markedTracker() {
 
 /** A board over `source` with its state in a fresh directory, on a clock a test moves, and `queue` on it; every line the upkeep says is kept. */
 function boardOver(source: TicketSource, queue: Queue = emptyQueue(3)) {
-  const directory = tmpDir("tracker-upkeep-");
+  const directory = temporaryDirectory("tracker-upkeep-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const context = { source, settings: { stateDir: directory }, now: () => clock.ms, store: { get: () => queue, set: () => undefined } } as unknown as PoolContext;

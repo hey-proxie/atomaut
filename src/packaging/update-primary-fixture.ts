@@ -12,7 +12,7 @@ export const buildablePrimary = (root: string) => {
 };
 
 /** Runs `body` with a fresh directory made from `prefix`, and removes it. */
-export function inTempDir(prefix: string, body: (dir: string) => void) {
+export function inTemporaryDirectory(prefix: string, body: (dir: string) => void) {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
     body(dir);

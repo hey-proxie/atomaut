@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { captureHost, captureName, CaptureRefusal, HERDR_STUB, parseRoute, parseSize, pngSize, READY_SELECTOR, routeAddress, routeSlug } from "./capture.ts";
 import { parseTicketSettings, readTicketSettings } from "../settings/settings.ts";
 import { readSettingsView } from "../settings-view/settings-read.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 /** The facts the throwaway host file is built from. The tests read it with the reader the instance uses, so a key renamed on either side breaks them rather than a capture. */
 const FACTS = { checkout: "/work/agent-org", stateDir: "/tmp/cap/state", binDir: "/tmp/cap/bin", port: 47901, uiPort: 47902, keyPath: "/tmp/cap/linear-key" };
@@ -36,7 +36,7 @@ test("the two ports the throwaway host uses must differ, and the reader refuses 
 });
 
 test("HEY-350: the Settings page reads the throwaway host with no refusal, as a machine that declares no project", async () => {
-  const directory = tmpDir("capture-settings-");
+  const directory = temporaryDirectory("capture-settings-");
   const host = captureHost({ ...FACTS, checkout: directory, stateDir: join(directory, "state"), binDir: join(directory, "bin"), keyPath: join(directory, "linear-key") });
   const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, JSON.stringify(host));

@@ -14,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parse, stringify } from "yaml";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { installedRuntimeOverrides, linkToolchain } from "./copied-tool-fixture.ts";
 import { runBounded } from "./installed-layout/bounded-install.test.support.ts";
 
@@ -117,7 +117,7 @@ function git(cwd: string, ...args: string[]): string {
 
 /** The environment a project's shell has WITHOUT the two things the installed tool must not need. */
 function cleanEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = sandboxGitEnv();
+  const env: NodeJS.ProcessEnv = sandboxGitEnvironment();
   delete env.NODE_PATH;
   delete env[HOST_ENV];
   return env;
@@ -159,7 +159,7 @@ if (process.env[HOST_ENV] === undefined || process.env[HOST_ENV] === "") process
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
 
 const installed = installedProject({ withTypescript: true });
-const toolDir = (project: string) => join(project, "node_modules", "atomaut");
+const toolDirectory = (project: string) => join(project, "node_modules", "atomaut");
 
 /**
  * The installed package copied to a directory that is no `node_modules`, and run from there.
@@ -170,7 +170,7 @@ const toolDir = (project: string) => join(project, "node_modules", "atomaut");
  */
 function outsideNodeModules(project: string): string {
   const copy = join(scratch(), "atomaut");
-  cpSync(realpathSync(toolDir(project)), copy, { recursive: true });
+  cpSync(realpathSync(toolDirectory(project)), copy, { recursive: true });
   linkToolchain(copy);
   return copy;
 }
@@ -185,7 +185,7 @@ function runInstalled(cwd: string, ...args: string[]) {
 
 test("(a) the tool installs through `pnpm add -D` as a git dependency pinned by `#semver:`", () => {
   assert.equal(installed.added.status, 0, installed.added.report);
-  assert.ok(existsSync(join(toolDir(installed.project), "src", "bin.ts")), "the installed package has no src/bin.ts");
+  assert.ok(existsSync(join(toolDirectory(installed.project), "src", "bin.ts")), "the installed package has no src/bin.ts");
 });
 
 test("(a) POSITIVE CONTROL: the project's lockfile carries every runtime override, so the installing pnpm read them and did not resolve the dependencies from a warm store", needsInstall, () => {
@@ -247,7 +247,7 @@ test("(c) `atomaut no-such-command` from the installed tool REFUSES and lists th
 });
 
 test("what a project gets: src/bin.ts, host/, LICENSE, README.md, the guide pages its links name, and no test file, and why none is needed at run time", needsInstall, () => {
-  const dir = toolDir(installed.project);
+  const dir = toolDirectory(installed.project);
   for (const entry of ["src/bin.ts", "src/commands.ts", "host", "LICENSE", "README.md", "docs/guide/install.md", "package.json"]) assert.ok(existsSync(join(dir, entry)), `${entry} is not installed`);
   const tests = (readdirSync(dir, { recursive: true }) as string[]).filter((path) => /\.test\.(ts|mjs)$/.test(path));
   assert.deepEqual(tests, [], "a test file was installed: they read the project's tree and run in this repository's CI, so a project has no use for them");

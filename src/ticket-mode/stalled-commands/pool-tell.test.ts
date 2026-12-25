@@ -10,7 +10,7 @@ import { agentStarted, shellEnded, shellStarted } from "../background-work/backg
 import { logOf } from "../queue/run-log.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 import type { WaitingRunOptions } from "./pool-tell.types.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const KEY = "NBF-1";
 const UNIT = runUnitName(KEY);
@@ -25,7 +25,7 @@ async function waitingRun({ transcript = shellStarted, note = {} }: WaitingRunOp
   const run = await liveRuns([KEY], 1);
   run.write(KEY, `${transcript.join("\n")}\n`);
   run.status(KEY, "idle");
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the tests run", ...note }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));
   const pool = run.restart({ waitSeams });

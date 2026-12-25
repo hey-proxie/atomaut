@@ -17,7 +17,7 @@ import { REVIEWER_LOGIN, loadReviewerGate, readReviewerMemory, reviewerMemoryPat
 import type { ReviewerPort, ReviewerRef } from "../reviewer-port/reviewer-port.ts";
 import { corePolicy } from "../../plugins/policy.ts";
 import { createCodeHost as createGithubCodeHost } from "../../../plugins/github/code-host/code-host.ts";
-import { fakePluginDeps } from "../../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../plugins/fakes/deps.ts";
 import { unrequiredRedOf, isSettledGreenOf } from "../reviewer-gate/verdict-orders.ts";
 import { approvedPr, setup, sweptPr, endedOn, at, SWEPT_REPO, SWEPT_OTHER_PR, captureStderr } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
@@ -119,7 +119,7 @@ function withPluginReviewState(world: World, pull: Record<string, unknown>): Wor
     commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: statusCheckRollup.map((check) => ({ __typename: "CheckRun", ...check })) } } } }] } };
   const listed = JSON.stringify({ data: { repository: { isPrivate: false, bot: null, pullRequests: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [node] } } } });
   const exec = () => ({ status: 0, stdout: listed, stderr: "" });
-  const plugin = createGithubCodeHost(fakePluginDeps({ policy, exec, execAsync: () => Promise.resolve(exec()) }));
+  const plugin = createGithubCodeHost(fakePluginDependencies({ policy, exec, execAsync: () => Promise.resolve(exec()) }));
   return { ...world, codeHost: { ...world.codeHost, readReviewState: (url) => plugin.readReviewState(url) } };
 }
 

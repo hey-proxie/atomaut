@@ -7,8 +7,8 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { readVerifyStamp, type VerifyReading } from "../specs/verify-stamp.ts";
 
 export const STEPS = ["changed", "ts", "agentOrg"];
@@ -61,7 +61,7 @@ export type StampProject = {
  * @param options.declares whether `package.json` has a `verify` script
  */
 export function realProject({ declares = true } = {}): StampProject {
-  const root = tmpDir("verify-stamp-test-");
+  const root = temporaryDirectory("verify-stamp-test-");
   const [checkout, author] = [join(root, "project"), join(root, "wt-author")];
   writeBaseRepository(checkout, { declares });
   realGit(["-C", checkout, "worktree", "add", "-q", "-b", "agent/x", author]);
@@ -89,7 +89,7 @@ function writeManifest(dir: string, { declares }: Manifest): void {
   writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "fixture-project", scripts: declares ? { verify: "node verify.mjs" } : {} }));
 }
 
-const realGit = (args: string[]) => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+const realGit = (args: string[]) => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 function realTree(checkout: string, author: string): StampProject {
   const inAuthor = (...args: string[]) => realGit(["-C", author, ...args]).trim();
@@ -123,7 +123,7 @@ type Memory = { heads: Map<string, string>, stamps: Map<string, Stamp> };
  * @param options.declares whether `package.json` has a `verify` script
  */
 export function memoryProject({ declares = true } = {}): StampProject {
-  const root = tmpDir("verify-stamp-memory-");
+  const root = temporaryDirectory("verify-stamp-memory-");
   const [checkout, author] = [join(root, "project"), join(root, "wt-author")];
   for (const dir of [checkout, author]) {
     mkdirSync(dir);

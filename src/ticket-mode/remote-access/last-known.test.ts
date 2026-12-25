@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createLastKnown, lastKnownDirectory, MOST_PATHS, REWRITE_AFTER_MS, WRITE_GAP_MS } from "./last-known.ts";
 import assert from "node:assert/strict";
 
@@ -12,7 +12,7 @@ const AGENTS = "agents";
 const OPENED_AT = Date.parse("2026-10-24T10:00:00.000Z");
 
 test("an answer is recalled with the time it was read, and a new store on the same directory recalls the same", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   const first = createLastKnown(directory, { now: () => OPENED_AT });
   assert.equal(first.recall("personal", AGENTS, "/api/tickets"), undefined, "nothing was read yet");
   first.remember("personal", AGENTS, { path: "/api/tickets", value: TICKETS });
@@ -24,7 +24,7 @@ test("an answer is recalled with the time it was read, and a new store on the sa
 });
 
 test("an answer read from another ssh target is not recalled, so a connection pointed at another host shows nothing of the old one", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   createLastKnown(directory).remember("personal", AGENTS, { path: "/api/tickets", value: TICKETS });
   const repointed = createLastKnown(directory);
   assert.equal(repointed.recall("personal", "me@elsewhere", "/api/tickets"), undefined);
@@ -32,7 +32,7 @@ test("an answer read from another ssh target is not recalled, so a connection po
 });
 
 test("the file is private to its owner, in a private directory, one file per connection", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   const store = createLastKnown(directory);
   store.remember("personal", AGENTS, { path: "/api/tickets", value: TICKETS });
   store.remember("work", AGENTS, { path: "/api/tickets", value: [] });
@@ -42,7 +42,7 @@ test("the file is private to its owner, in a private directory, one file per con
 });
 
 test("a file that cannot be read counts as empty, and the next good answer overwrites it", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   mkdirSync(directory, { recursive: true });
   const entry = { value: 1, identity: AGENTS };
   for (const bad of ["not json", "[]", "null", JSON.stringify({ "/api/tickets": entry }), JSON.stringify({ "/api/tickets": { ...entry, readAt: "yesterday" } }), JSON.stringify({ "/api/tickets": { readAt: "2026-10-24T10:00:00.000Z", value: 1 } })]) assertOverwrittenAfter(directory, bad);
@@ -57,13 +57,13 @@ function assertOverwrittenAfter(directory: string, bad: string): void {
 }
 
 test("a connection name that is not a plain name is refused, so it can never leave the directory", () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("last-known-")));
   assert.throws(() => store.remember("../escape", AGENTS, { path: "/api/tickets", value: TICKETS }), /not a connection name/);
   assert.throws(() => store.recall("a/b", AGENTS, "/api/tickets"), /not a connection name/);
 });
 
 test("an answer that did not change is written again only after a minute, and one that changed at once", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   let now = OPENED_AT;
   const store = createLastKnown(directory, { now: () => now, writeGapMs: 0 });
   const file = join(directory, "personal.json");
@@ -82,7 +82,7 @@ test("an answer that did not change is written again only after a minute, and on
 });
 
 test("changes inside the write gap are written when it ends, not on every change", async () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   const gap = 40;
   const store = createLastKnown(directory, { writeGapMs: gap });
   const file = join(directory, "personal.json");
@@ -97,7 +97,7 @@ test("changes inside the write gap are written when it ends, not on every change
 });
 
 test("a connection keeps at most the newest paths", () => {
-  const directory = lastKnownDirectory(tmpDir("last-known-"));
+  const directory = lastKnownDirectory(temporaryDirectory("last-known-"));
   const store = createLastKnown(directory, { writeGapMs: 0 });
   for (let page = 0; page < MOST_PATHS + 5; page += 1) store.remember("personal", AGENTS, { path: `/api/page${page}`, value: [page] });
   assert.equal(store.recall("personal", AGENTS, "/api/page0"), undefined, "the oldest was dropped");
@@ -107,7 +107,7 @@ test("a connection keeps at most the newest paths", () => {
 });
 
 test("a directory that cannot be written leaves the answer in memory, and does not throw", () => {
-  const root = tmpDir("last-known-");
+  const root = temporaryDirectory("last-known-");
   writeFileSync(join(root, "blocked"), "a file where the directory should be");
   const store = createLastKnown(join(root, "blocked", "last-known"));
   store.remember("personal", AGENTS, { path: "/api/tickets", value: TICKETS });

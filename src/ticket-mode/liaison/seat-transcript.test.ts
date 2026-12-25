@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { lastTurnIn, transcriptsOf } from "./seat-transcript.ts";
 
 /** One assistant turn of a transcript, on Sonnet, with message `id` and `cacheRead` tokens read. */
@@ -13,7 +13,7 @@ test("the seat's transcripts are where Claude Code keeps them for its folder", (
 });
 
 test("the seat's last turn is read from the newest transcript in its folder: its cache read and its model; none without one", () => {
-  const directory = join(tmpDir("liaison-transcripts-"), "projects", "seat");
+  const directory = join(temporaryDirectory("liaison-transcripts-"), "projects", "seat");
   assert.equal(lastTurnIn(directory), null, "no folder yet");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "old.jsonl"), `${turn("a", 900_000)}\n`);

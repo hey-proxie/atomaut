@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { BUILDS, browserRevisions, isBuildStarting, checkBuilds, chromiumProblems, defaultChromiumProbe, INSTALL_BROWSERS, INSTALL_DEPS, hasMissingLibraries, missingLibraries, PLAYWRIGHT_CLI, PLAYWRIGHT_CORE } from "./chromium.ts";
 import type { BuildReport } from "./chromium.types.ts";
 
@@ -97,7 +97,7 @@ test("without playwright-core in the checkout, nothing is probed and the report 
 });
 
 test("the default probe finds each build's binary in Playwright's folder for the revision, and none for a revision that is not there", () => {
-  const root = tmpDir("chromium-probe-");
+  const root = temporaryDirectory("chromium-probe-");
   mkdirSync(join(root, "chromium-1243", "chrome-linux64"), { recursive: true });
   writeFileSync(join(root, "chromium-1243", "chrome-linux64", "chrome"), "");
   mkdirSync(join(root, "chromium_headless_shell-1243", "chrome-headless-shell-linux64"), { recursive: true });
@@ -113,7 +113,7 @@ test("the Playwright CLI the commands run is the one in this checkout's dependen
 });
 
 test("the default probe finds a build under XDG_CACHE_HOME, where Playwright keeps it on Linux", () => {
-  const cache = tmpDir("chromium-probe-xdg-");
+  const cache = temporaryDirectory("chromium-probe-xdg-");
   mkdirSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux"), { recursive: true });
   writeFileSync(join(cache, "ms-playwright", "chromium-1243", "chrome-linux", "chrome"), "");
   const probe = defaultChromiumProbe({ XDG_CACHE_HOME: cache }, "/home/me", "linux");

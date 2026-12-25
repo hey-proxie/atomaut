@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { CENSUS_ENV, describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
-import { SRC, burnCpu, withTempDir } from "./tick-run-fixture.ts";
+import { SRC, burnCpu, withTemporaryDirectory } from "./tick-run-fixture.ts";
 import type { CensusCommand, CensusPhase } from "./spawn-census.types.ts";
 
 test("#3566: the census names a command by its basename, cuts an argument to its tail, and keeps the slowest 5 by wall", () => {
@@ -25,7 +25,7 @@ test("#3566: the census names a command by its basename, cuts an argument to its
 });
 
 test("#3566: the census records each synchronous spawn's CPU, so a busy child and a sleeping one are told apart, and `hottest` ranks by CPU", () => {
-  withTempDir("census-cpu-", (directory) => assertBusyChildIsToldFromSleepingOne(directory));
+  withTemporaryDirectory("census-cpu-", (directory) => assertBusyChildIsToldFromSleepingOne(directory));
 });
 
 function assertBusyChildIsToldFromSleepingOne(directory: string): void {
@@ -126,7 +126,7 @@ test("#3566 slice 7: a phase's split keeps its 10 slowest and folds the rest int
 });
 
 test("#3566 slice 7: a REAL in-process spawn is recorded with the phase set when it started, and one after the phase with none", () => {
-  withTempDir("census-phase-", (directory) => assertPhaseIsSetOnlyWhileSpawning(directory));
+  withTemporaryDirectory("census-phase-", (directory) => assertPhaseIsSetOnlyWhileSpawning(directory));
 });
 
 function assertPhaseIsSetOnlyWhileSpawning(directory: string): void {
@@ -142,7 +142,7 @@ function assertPhaseIsSetOnlyWhileSpawning(directory: string): void {
 }
 
 test("#3566: a REAL git spawn through the preload leaves a record with its subcommand", () => {
-  withTempDir("census-sub-", (directory) => assertRealGitSpawnNamesItsSubcommand(directory));
+  withTemporaryDirectory("census-sub-", (directory) => assertRealGitSpawnNamesItsSubcommand(directory));
 });
 
 function assertRealGitSpawnNamesItsSubcommand(directory: string): void {
@@ -164,7 +164,7 @@ const PROMISIFIED_SCRIPT = [
 ].join("\n");
 
 test("#3566: the census preload keeps `promisify(execFile)` and `promisify(exec)` resolving `{ stdout, stderr }`, and counts each spawn ONCE", () => {
-  withTempDir("census-promisify-", (directory) => assertPromisifiedSpawnsCountedOnce(directory));
+  withTemporaryDirectory("census-promisify-", (directory) => assertPromisifiedSpawnsCountedOnce(directory));
 });
 
 function assertPromisifiedSpawnsCountedOnce(directory: string): void {

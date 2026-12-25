@@ -31,7 +31,7 @@ const isFunctionLike = (n: ts.Node): n is FunctionLike =>
 const identifierText = (n: ts.Node | undefined) => (n !== undefined && ts.isIdentifier(n) ? n.text : null);
 
 /** The calls that reach the machine itself: the real plugin deps, and the real `exec` they carry (A11-279). */
-const LIVE_ROOTS = new Set(["realPluginDeps", "realExec", "realExecAsync"]);
+const LIVE_ROOTS = new Set(["realPluginDependencies", "realExec", "realExecAsync"]);
 
 const bindingNames = (pattern: ts.ObjectBindingPattern) =>
   pattern.elements.map((e) => identifierText(e.name)).filter((n): n is string => n !== null);

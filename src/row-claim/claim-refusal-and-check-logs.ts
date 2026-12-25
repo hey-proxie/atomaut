@@ -2,7 +2,7 @@
  * Records what a claim refused and what a check or a conflict found, in the logs the next run reads, and names the failure a command reports.
  */
 import { readFileSync } from "node:fs";
-import { gitCommonDir, appendJsonl } from "../pulls/merge-guard.ts";
+import { gitCommonDirectory, appendJsonl } from "../pulls/merge-guard.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, recordFailure } from "../failures/failure-ledger.ts";
 import type { CheckEntry, ConflictEntry, FailureReport, LandedError, RefusalLedgerWhere, RefusalText } from "./claim-refusal-and-check-logs.types.ts";
@@ -151,9 +151,9 @@ export function recordCheckSafely(entry: Parameters<typeof recordCheck>[1]) {
   }
 }
 
-/** @returns the check/conflict log's path -- shared across every worktree, per `gitCommonDir`. */
+/** @returns the check/conflict log's path -- shared across every worktree, per `gitCommonDirectory`. */
 export function checkLogPath(): string {
-  return `${gitCommonDir()}/row-claim-check-log.jsonl`;
+  return `${gitCommonDirectory()}/row-claim-check-log.jsonl`;
 }
 
 /**

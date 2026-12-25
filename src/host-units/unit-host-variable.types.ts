@@ -1,8 +1,8 @@
-import type { ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { readdirSync, readFileSync } from "node:fs";
 
 /** The seams the host variable check reads the units with: the shipped and installed directories and the reads. */
-export type HostVariableSeams = ShippedDeps & { installedDir?: string; };
+export type HostVariableSeams = ShippedDependencies & { installedDir?: string; };
 
 /** What one unit is checked with: its file name, its text, the text of each drop-in it runs with, and the directories that count as the tool. */
 export type UnitHostVariableCheck = { unit: string; text: string; dropIns: string[]; tools: string[]; };

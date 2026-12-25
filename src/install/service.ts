@@ -9,7 +9,7 @@ import { readLiveRuns } from "./instance-queue.ts";
 import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
 import { readOrNull, TOOL_ROOT } from "./paths.ts";
-import type { Env as Environment } from "./paths.types.ts";
+import type { Environment } from "./paths.types.ts";
 import type { UnitEnvironment } from "./service/unit-environment.types.ts";
 import type { Cli, HerdrStart, MainOptions, RenameOptions, RenameSeams, WarnLine } from "./service.types.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
@@ -22,7 +22,7 @@ import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-c
 import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
 import { oldUnitEnvironment } from "./service/service-state.ts";
 import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service/service-types.ts";
-import type { LaunchdAgent, ServiceDeps as ServiceDependencies, ServiceState } from "./service/index.types.ts";
+import type { LaunchdAgent, ServiceDependencies, ServiceState } from "./service/index.types.ts";
 import { unitFor } from "./service/unit-files.ts";
 import { installUnit, startService, stopService } from "./service/unit-install.ts";
 
@@ -31,7 +31,7 @@ export { UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
 export { SERVICE_COMMANDS, WATCHDOG_INTERVAL_SECONDS, servicePath, updateChannel, updateChannelPath } from "./service/unit-programs.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
 export type { ServiceName } from "./service/service-types.ts";
-export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
+export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDependencies, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
 export { runWithin } from "./service/command-runs.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";

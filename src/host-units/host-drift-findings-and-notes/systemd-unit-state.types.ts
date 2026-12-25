@@ -1,12 +1,12 @@
 import type { existsSync, readFileSync } from "node:fs";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import type { WindowEnd } from "./index.types.ts";
 
 /** Runs `systemctl --user` with an argument list, and gives its output. */
 export type SystemctlRunner = (arguments_: string[]) => string;
 
 /** The options of `unitState`: the shipped and installed folders, the readers, and `systemctl`, for tests. */
-export type UnitStateOptions = ShippedDeps & {
+export type UnitStateOptions = ShippedDependencies & {
     shippedDir?: string; installedDir?: string;
     read?: typeof readFileSync; exists?: typeof existsSync;
     systemctl?: SystemctlRunner;

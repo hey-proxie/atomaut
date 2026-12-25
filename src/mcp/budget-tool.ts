@@ -10,7 +10,7 @@ import { holderWords } from "../ticket-mode/jobserver/elastic.ts";
 import { waitingLine } from "../ticket-mode/jobserver/waiting.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BudgetDependencies } from "./budget-tool.types.ts";
 import { detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -31,7 +31,7 @@ export function budgetTools(dependencies: BudgetDependencies): Tool[] {
  * @param dependencies the board the tool reads
  * @param toolArguments the tool arguments: detail
  */
-async function budget(dependencies: BudgetDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function budget(dependencies: BudgetDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const view = (await dependencies.board.read("/api/budget")) as BudgetView;
   return { text: isDetailWanted(toolArguments) ? detailText(view) : conciseBudget(view) };
 }

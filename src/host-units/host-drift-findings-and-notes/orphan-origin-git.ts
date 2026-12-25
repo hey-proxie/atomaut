@@ -3,7 +3,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { REPO_ROOT, SHIPPED_DIR } from "../shipped-unit-texts-and-declarations.ts";
 import type { OrphanOrigin } from "./index.types.ts";
 import type { GitRunner, OrphanGitOptions } from "./orphan-origin-git.types.ts";
@@ -104,11 +104,11 @@ export function retiredHere(unit: string, { shippedDir: shippedDirectory = SHIPP
 }
 
 /**
- * `git`, ASKED ABOUT THIS REPOSITORY AND NOT THE CALLER'S. `sandboxGitEnv()` drops every inherited
+ * `git`, ASKED ABOUT THIS REPOSITORY AND NOT THE CALLER'S. `sandboxGitEnvironment()` drops every inherited
  * `GIT_*`, because `git` exports `GIT_DIR` into every hook environment -- and `host:check` is exactly
  * the kind of command a hook or a merge worktree runs, where an inherited `GIT_DIR` would answer the
  * "was this unit ever shipped?" question about a different repository entirely.
  * @param arguments_ the arguments to `git`, as `git` takes them
  */
 export const defaultGit: GitRunner = (arguments_) =>
-  execFileSync("git", ["-C", REPO_ROOT, ...arguments_], { encoding: "utf8", env: sandboxGitEnv() });
+  execFileSync("git", ["-C", REPO_ROOT, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });

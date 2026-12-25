@@ -4,11 +4,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { isPassedOn } from "../remote-access/remote-proxy.ts";
-import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { RunEvent } from "../queue/run-log.types.ts";
@@ -79,7 +79,7 @@ test("A11-432: a repository with no lessons file, or an empty one, adds no secti
 });
 
 test("A11-432: a lessons file that cannot be read is said and left out, and the run still starts", () => {
-  const directory = tmpDir("lessons-brief-");
+  const directory = temporaryDirectory("lessons-brief-");
   writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
   writeFileSync(lessonsPath(directory, "toolchain"), "{ not json");
   const said: string[] = [];
@@ -124,7 +124,7 @@ test("A11-432: a lesson a person edits on the board is in the next brief as they
 });
 
 test("A11-432: GET /api/lessons lists every repository's lessons, says whether briefs carry them, and names a file it cannot read rather than showing it empty", () => {
-  const directory = tmpDir("lessons-route-");
+  const directory = temporaryDirectory("lessons-route-");
   writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
   writeLessons(directory, "a11ign/toolchain", [lesson("T1", "Another.")]);
   writeFileSync(lessonsPath(directory, "corpus"), "[]");
@@ -138,7 +138,7 @@ test("A11-432: GET /api/lessons lists every repository's lessons, says whether b
 });
 
 test("A11-432: an edit or delete naming no such lesson, no repository, an empty or overlong text, or an unreadable file is a 400 with its reason, and writes nothing", () => {
-  const directory = tmpDir("lessons-refuse-");
+  const directory = temporaryDirectory("lessons-refuse-");
   writeLessons(directory, "agent-org", [lesson("L1", CHANGESET)]);
   writeFileSync(lessonsPath(directory, "corpus"), "{ not json");
   const before = readFileSync(lessonsPath(directory, "agent-org"), "utf8");
@@ -166,7 +166,7 @@ test("A11-432: the page's calls to the Lessons routes are passed on to an instan
 });
 
 test("A11-432: a person's edit or delete while the retro waits on its model is kept: the edited text stays, and the deleted lesson is not written back", async () => {
-  const directory = tmpDir("lessons-race-");
+  const directory = temporaryDirectory("lessons-race-");
   const NOW = Date.UTC(2026, 10, 16, 6);
   const DAY = 24 * 60 * 60 * 1000;
   writeLessons(directory, "agent-org", [{ ...lesson("L1", "Old wording."), confirmedAt: NOW - DAY }, { ...lesson("L2", "Wrong lesson."), confirmedAt: NOW - DAY }]);

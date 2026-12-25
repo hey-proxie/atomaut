@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
@@ -28,7 +28,7 @@ import { approvedPulls, machineConnectors, machineRefusals, protectedFiles, publ
 import { PAPERWORK_COMMAND, paperworkAnswerOf, unreadOf } from "./paperwork/command-read.ts";
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
-import { ALLOW, errLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
+import { ALLOW, errorLine, firstLine, refuse, refuses } from "./hook/refusal.ts";
 import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
 import type { PullNow } from "./pull-now-command.types.ts";
 import type { ToolVerdictOptions } from "./hook/tool-verdicts.types.ts";
@@ -115,7 +115,7 @@ function eventVerdict(stdin: string, event: string, ticketDir: string): HookResu
   try {
     return event === "stop" ? stopVerdict(ticketDir, { ...stopPayload(stdin), paperwork: paperworkNow }) : toolEventVerdict(stdin, event, ticketDir);
   } catch (error) {
-    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errLine(error)}), so it is ALLOWED.`] };
+    return { code: 0, say: [`ticket:hook: could not read the ${event} payload (${errorLine(error)}), so it is ALLOWED.`] };
   }
 }
 
@@ -263,7 +263,7 @@ function pullNowOf(out: string): PullNow | null {
 
 /** `git` run with `commandArguments` in `cwd` (the tree the command runs in, else the hook's own), its output; throws when git cannot answer. */
 function gitIn(cwd: unknown, commandArguments: string[]): string {
-  return execFileSync("git", commandArguments, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnv() });
+  return execFileSync("git", commandArguments, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnvironment() });
 }
 
 /** The `check:changed` gate's verdict for a Bash call the others allowed (`check-gate.ts`) on the command in `input`, run in `cwd`: refused with its reason, or allowed, saying which pushes it could not check. */

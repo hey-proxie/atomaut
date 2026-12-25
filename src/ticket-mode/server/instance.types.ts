@@ -5,7 +5,7 @@ import type { startHealth } from "../health-route.ts";
 import type { Jobserver } from "../jobserver/service.ts";
 import type { servedFigures } from "../reliability/served.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { BoardDeps } from "./board-types.types.ts";
+import type { BoardDependencies } from "./board-types.types.ts";
 import type { createBoard } from "./create-board.ts";
 
 /** The board an instance serves: what `createBoard` makes. */
@@ -21,7 +21,7 @@ export type Served = ReturnType<typeof servedFigures>;
 export type Live = { thread: ReturnType<typeof startBoardThread> | null; stopHints: () => void; isStopping: boolean };
 
 /** A made instance, not yet serving. */
-export type Instance = Readonly<{ settings: TicketSettings; health: Health; board: Board; boardDeps: BoardDeps; jobserver: Jobserver; live: Live }>;
+export type Instance = Readonly<{ settings: TicketSettings; health: Health; board: Board; boardDeps: BoardDependencies; jobserver: Jobserver; live: Live }>;
 
 /** What the board is made with besides its settings and plugins: its load, the figures `/api/health` serves, what is set later, and the board once made. */
 export type Around = Readonly<{ load: BoardLoad; served: Served; live: Live; board: () => Board }>;
@@ -33,7 +33,7 @@ export type PoolInputs = Readonly<{ jobserver: Jobserver; around: Around; choice
 export type InstanceMonitors = Readonly<{ load: BoardLoad; health: Health }>;
 
 /** The board's dependencies made for it, with the jobserver that budgets its work. */
-export type MadeBoardDependencies = Readonly<{ boardDeps: BoardDeps; jobserver: Jobserver }>;
+export type MadeBoardDependencies = Readonly<{ boardDeps: BoardDependencies; jobserver: Jobserver }>;
 
 /** The queue and choice files of a board, in its state directory. */
 export type BoardPaths = Readonly<{ queuePath: string; choicePath: string }>;

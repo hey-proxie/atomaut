@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import cleanCode from "@hey-proxie/clean-code-lint";
 import config from "../../eslint.config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { resolveBase } from "../lib/pin-ratchet.ts";
 
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -23,7 +23,7 @@ const addedTo = (list: readonly string[], earlier: readonly string[]): string[] 
 function listAtBase(): string[] | null {
   const base = resolveBase(ROOT, process.env);
   if ("unreadable" in base) return null;
-  const git = (args: string[]): string => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8", env: sandboxGitEnv() });
+  const git = (args: string[]): string => execFileSync("git", ["-C", ROOT, ...args], { encoding: "utf8", env: sandboxGitEnvironment() });
   return git(["ls-tree", "--name-only", base.ref, "--", LIST]).trim() === "" ? null : JSON.parse(git(["show", `${base.ref}:${LIST}`]));
 }
 

@@ -11,7 +11,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, realpathSync, w
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "./settings/settings.ts";
 import { createBoard } from "./server.ts";
 import { herdrName } from "./pool/pool.ts";
@@ -39,7 +39,7 @@ const WAIT_MS = 30_000;
  * @param tickets the keys added to the `tickets` block, if any
  */
 async function serveFreshHost(prefix: string, tickets?: Record<string, unknown>): Promise<ServeOutcome> {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const host = await hostFile(root, {}, tickets);
   return runServe(host, root);
 }
@@ -82,7 +82,7 @@ async function freePort(except?: number): Promise<number> {
  * @param code the module's source
  */
 async function runWithPrimaryHost(prefix: string, code: string): Promise<{ outcome: Awaited<ReturnType<typeof runModule>>; recorder: ReturnType<typeof loadRecorder> }> {
-  const root = tmpDir(prefix);
+  const root = temporaryDirectory(prefix);
   const host = await hostFile(root, primaryHost(root));
   const recorder = loadRecorder(root);
   const outcome = await runModule({ code, root, host, preload: recorder.preload });
@@ -225,7 +225,7 @@ test("A11-94: ticket:serve starts on a ticket-only host that names tickets.write
 });
 
 test("ticket:serve on the same entry with a host file that has primary also starts (the positive control)", async () => {
-  const root = tmpDir("serve-with-primary-");
+  const root = temporaryDirectory("serve-with-primary-");
   const host = await hostFile(root, primaryHost(root));
   const outcome = await runServe(host, root);
   assert.equal(outcome.started, true, outcome.stderr);
@@ -233,7 +233,7 @@ test("ticket:serve on the same entry with a host file that has primary also star
 });
 
 test("ticket:serve with tickets.reviewer set on a host file with only clones and tickets either starts or exits 2 naming the missing field, never a stack from import", async () => {
-  const root = tmpDir("serve-reviewer-no-primary-");
+  const root = temporaryDirectory("serve-reviewer-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
   const outcome = await runServe(host, root);
   assert.doesNotMatch(outcome.stderr, STACK);
@@ -289,7 +289,7 @@ function restoreTicketKey(before: string | undefined): void {
 }
 
 test("loading the gate on a ticket-only host keeps its refusal: reviewerRefusal names the project declaration it cannot read, and nothing throws", async () => {
-  const root = tmpDir("serve-import-no-primary-");
+  const root = temporaryDirectory("serve-import-no-primary-");
   const host = await hostFile(root, {}, { reviewer: "atomic", drafts: false });
   // eslint-disable-next-line unicorn/prefer-string-raw -- the code is JavaScript source, whose "\n" escape must reach node as an escape, not as a backslash
   const outcome = await inATicketRunsShell(() => runModule({ code: `const port = await import(${PORT_URL}); await port.loadReviewerGate(); process.stdout.write("refusal: " + port.reviewerRefusal() + "\\n");`, root, host }));
@@ -311,7 +311,7 @@ test("loading the gate loads all of its modules, which is what a machine that st
 });
 
 test("ticket:serve on a host with primary and no tickets.reviewer loads none of the gate's modules", async () => {
-  const root = tmpDir("serve-no-reviewer-loads-");
+  const root = temporaryDirectory("serve-no-reviewer-loads-");
   const host = await hostFile(root, primaryHost(root));
   const recorder = loadRecorder(root);
   const outcome = await runServe(host, root, { preload: recorder.preload });
@@ -320,7 +320,7 @@ test("ticket:serve on a host with primary and no tickets.reviewer loads none of 
 });
 
 test("ticket:serve with tickets.reviewer on and drafts off loads the gate's modules before it starts", async () => {
-  const root = tmpDir("serve-reviewer-loads-");
+  const root = temporaryDirectory("serve-reviewer-loads-");
   const host = await hostFile(root, primaryHost(root), { reviewer: "atomic", drafts: false });
   const recorder = loadRecorder(root);
   const outcome = await runServe(host, root, { preload: recorder.preload });
@@ -329,8 +329,8 @@ test("ticket:serve with tickets.reviewer on and drafts off loads the gate's modu
 });
 
 test("ticket:serve with ATOMAUT_HOST unset reads ~/.atomaut/host.json and starts on it", async () => {
-  const home = tmpDir("serve-home-");
-  const root = tmpDir("serve-home-state-");
+  const home = temporaryDirectory("serve-home-");
+  const root = temporaryDirectory("serve-home-state-");
   mkdirSync(join(home, ".atomaut"), { recursive: true });
   const host = await hostFile(root, {});
   writeFileSync(join(home, ".atomaut", "host.json"), readFileSync(host, "utf8"));
@@ -340,7 +340,7 @@ test("ticket:serve with ATOMAUT_HOST unset reads ~/.atomaut/host.json and starts
 });
 
 test("A11-282: stopping the instance stops the plugin checks it started, and the programs they run", async () => {
-  const root = tmpDir("serve-stop-checks-");
+  const root = temporaryDirectory("serve-stop-checks-");
   const pidFile = join(root, "gh.pid");
   const host = await hostFile(root, {});
   const outcome = await runServe(host, root, { gh: `echo $$ > ${pidFile}\nexec sleep 60`, stopWhen: () => existsSync(pidFile) && readFileSync(pidFile, "utf8").trim() !== "" });
@@ -413,7 +413,7 @@ function herdrWith(status: Map<string, string>) {
 }
 
 test("on a ticket-only host, a new-ticket request runs the writer, which files its ticket, and the board shows the ticket it filed when the run ends", async () => {
-  const root = tmpDir("serve-ticket-writer-");
+  const root = temporaryDirectory("serve-ticket-writer-");
   const keyPath = join(root, "linear.key");
   writeFileSync(keyPath, "lin_api_test\n");
   const hostPath = join(root, "host.json");
@@ -445,7 +445,7 @@ test("on a ticket-only host, a new-ticket request runs the writer, which files i
 });
 
 test("HEY-287: ticket:serve on a host with a webhook receiver looks at the stored deliveries, by a cursor of its own", async () => {
-  const root = tmpDir("serve-webhook-");
+  const root = temporaryDirectory("serve-webhook-");
   const events = { source: "webhook", receiver: { port: await freePort(), secretPath: join(root, "secret"), tunnel: "tailscale" } };
   const host = await hostFile(root, { events });
   const cursor = join(root, "state", "tickets", "github-events.cursor");

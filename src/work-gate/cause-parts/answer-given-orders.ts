@@ -2,7 +2,7 @@
 import { ANSWER_GIVEN_WINDOW_MS, ANSWER_PREFIX, answersGiven } from "../../holds/waiting-condition.ts";
 import { subjectMention, subjectRef } from "../../review/review-attribution.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun, readWithFirstWaveTogether, repoNow as repositoryNow, runBatch } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, readWithFirstWaveTogether, repositoryNow, runBatch } from "../reads/read-memo-and-exit.ts";
 import { MAX_ROW_ORDERS_PER_TICK, sessionOf } from "../vocabulary.ts";
 import { liveWorkspaceLabels } from "./ended-session-labels.ts";
 import type { GhRun } from "../index.types.ts";

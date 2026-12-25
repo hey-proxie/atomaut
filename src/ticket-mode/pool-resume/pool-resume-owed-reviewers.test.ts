@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
@@ -196,7 +196,7 @@ test("HEY-382: a re-review that posted its review since its recorded start is le
 
 test("HEY-382: a re-review that wrote its verdict since its recorded start is left alone", async () => {
   const run = await board();
-  const file = join(tmpDir("owed-reviewers-"), "verdict.md");
+  const file = join(temporaryDirectory("owed-reviewers-"), "verdict.md");
   await replacedDuringStart(run, () => writeFileSync(file, "a verdict\n"), { reviewer: { ...run.reviewer, verdictFileOf: () => file } });
   assert.deepEqual(run.reviewer.started, []);
 });

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict, toolVerdict } from "../hook.ts";
 import { ESCALATION_RULE, OFF_LIST_PREFIX } from "./escalation.ts";
 import { parseOutcome } from "../pool-settle/pool-outcome.ts";
@@ -31,7 +31,7 @@ function assertUnreadableListSkipped(broken: string): void {
  * @param files the plan folder's files, file name to text
  */
 function planningRun(outcome: object, files: Record<string, string>) {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   write(directory, outcome);
   const planDirectory = join(directory, "plan", "A11-257");
   mkdirSync(planDirectory, { recursive: true });
@@ -73,20 +73,20 @@ test("A11-257: a planner that settles the question in its plan, and removes the 
 });
 
 test("A11-257: a needs-human outcome that names no item, or one that is not on the list, is refused, and is held only for the bound every refusal has", () => {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   write(directory, { kind: "needs-human", reason: "which colour?" });
   const refused = stopVerdict(directory);
   assert.equal(refused.code, 2);
   assert.match(refused.say.join("\n"), /is a needs-human outcome that names no item of the escalation list, so this stop is refused/);
   write(directory, { kind: "needs-human", reason: "which colour?", escalation: "silly" });
   assert.match(stopVerdict(directory).say.join("\n"), /names "silly", which is not an item of the escalation list/);
-  const bound = tmpDir("ticket-hook-escalation-");
+  const bound = temporaryDirectory("ticket-hook-escalation-");
   write(bound, { kind: "needs-human", reason: "the check never started" });
   assert.deepEqual(Array.from({ length: MAX_STOP_REFUSALS + 1 }, () => stopVerdict(bound).code), [2, 2, 0], "an agent is never held for ever: the board marks the stop that gets through");
 });
 
 test("A11-275: a worker that stops needs-human on an ask only the person's session can do is refused, and told to declare a `session` wait", () => {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   write(directory, { kind: "needs-human", reason: "run `atomaut update` on the Mac and quote its last line" });
   const refused = stopVerdict(directory);
   assert.equal(refused.code, 2, "an ask for the session names no item of the list, so it is no stop");
@@ -100,7 +100,7 @@ test("A11-275: a worker that stops needs-human on an ask only the person's sessi
 const sessionWait = (wait: object): object => ({ kind: "working", reason: "waiting on the maintainer", waitingOn: [wait], until: "2099-01-01T00:00:00Z" });
 
 test("A11-460: a working outcome that waits on a person's session without naming an item of the list is refused, as a needs-human is", () => {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   const doctor = "run `atomaut doctor` on the agents host and confirm all three guards are retired";
   write(directory, sessionWait({ session: doctor }));
   const refused = stopVerdict(directory);
@@ -113,18 +113,18 @@ test("A11-460: a working outcome that waits on a person's session without naming
   assert.match(stopVerdict(directory).say.join("\n"), /names "silly", which is not an item/);
   write(directory, sessionWait({ session: doctor, escalation: "access" }));
   assert.equal(stopVerdict(directory).code, 0, "POSITIVE CONTROL: the same wait naming an item of the list stands");
-  const bound = tmpDir("ticket-hook-escalation-");
+  const bound = temporaryDirectory("ticket-hook-escalation-");
   write(bound, sessionWait({ session: doctor }));
   assert.deepEqual(Array.from({ length: MAX_STOP_REFUSALS + 1 }, () => stopVerdict(bound).code), [2, 2, 0], "an agent is never held for ever");
 });
 
 test("A11-460: a working outcome whose waits name no person is not refused, and a session wait is refused only by a run the list governs", () => {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   write(directory, { kind: "working", reason: "the capture runs on the fleet", waitingOn: [{ fleetJob: "fj-1" }, { ciRun: "a11ign/agent-org#12" }], until: "2099-01-01T00:00:00Z" });
   assert.equal(stopVerdict(directory).code, 0, "a fleet job and a CI run name no person");
   write(directory, { kind: "working", reason: "background build", waitingOn: "the build in my shell", until: "2099-01-01T00:00:00Z" });
   assert.equal(stopVerdict(directory).code, 0, "a string waitingOn names no person");
-  const talk = tmpDir("ticket-hook-escalation-");
+  const talk = temporaryDirectory("ticket-hook-escalation-");
   writeFileSync(join(talk, TALK_FILE), "{}\n");
   write(talk, sessionWait({ session: "run it" }));
   assert.equal(stopVerdict(talk).code, 0, "a talk session has a person in its terminal");
@@ -138,7 +138,7 @@ test("A11-460: every brief that quotes the list says a command checks a host fac
 
 /** A needs-human outcome naming the list item `id` stops. */
 function assertOnListItemStops(id: string): void {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   write(directory, { kind: "needs-human", reason: "post the release note to the forum?", escalation: id });
   assert.equal(stopVerdict(directory).code, 0, `needs-human naming ${id}`);
 }
@@ -160,7 +160,7 @@ test("A11-257: the board marks an on-list stop with its item's words, and one th
 
 /** A needs-human outcome with no item stops in a run holding the file `mark`. */
 function assertMarkedRunStops(mark: string): void {
-  const directory = tmpDir("ticket-hook-escalation-");
+  const directory = temporaryDirectory("ticket-hook-escalation-");
   writeFileSync(join(directory, mark), "{}\n");
   write(directory, { kind: "needs-human", reason: "waiting for the person in the terminal" });
   assert.equal(stopVerdict(directory).code, 0, mark);
@@ -168,7 +168,7 @@ function assertMarkedRunStops(mark: string): void {
 
 test("A11-257: a talk session, a new-ticket run and a publish run may stop on a needs-human that names no item: a person is in the first, and the others report a failure", () => {
   for (const mark of [TALK_FILE, WRITER_FILE, PUBLISH_FILE]) assertMarkedRunStops(mark);
-  const plain = tmpDir("ticket-hook-escalation-");
+  const plain = temporaryDirectory("ticket-hook-escalation-");
   write(plain, { kind: "needs-human", reason: "waiting for the person in the terminal" });
   assert.equal(stopVerdict(plain).code, 2, "POSITIVE CONTROL: the same outcome in a run with no such mark is refused");
 });

@@ -14,8 +14,8 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { launcherText } from "./shell-command/launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "install.sh");
@@ -53,7 +53,7 @@ function installOver(rcText: string) {
 
 /** A bare repository with one release, v0.10.0, whose bin forwards to this checkout's, and a working copy of an older one (v0.2.0) as the checkout the alias names. */
 function world() {
-  const root = tmpDir("install-sh-command-");
+  const root = temporaryDirectory("install-sh-command-");
   const home = join(root, "home");
   mkdirSync(join(home, "old"), { recursive: true });
   const work = join(root, "work");

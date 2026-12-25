@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
@@ -48,7 +48,7 @@ const planOf = (files: readonly string[]): string => `# Plan\n\n## Paths\n\n${fi
  * @param after each ticket key, with the tickets that block it in the tracker
  */
 async function plannedBatch(plans: Readonly<Record<string, readonly string[]>>, after: Readonly<Record<string, readonly string[]>> = {}) {
-  const root = tmpDir("ticket-parallel-starts-");
+  const root = temporaryDirectory("ticket-parallel-starts-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { max: SLOTS, plan: String.raw`-plan-[^/]*\.md$` } });
   const keys = Object.keys(plans);
   const tracker = createFakeTracker([fakeTicket(RUNNING), ...keys.map((key) => fakeTicket(key))]);

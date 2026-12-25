@@ -10,7 +10,7 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { ListingRecord } from "../region-paths/recorded-listings.ts";
 import { RUN_ROOT_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
@@ -50,7 +50,7 @@ export function listingsOf(directories: readonly string[]): Listings {
 }
 
 function readingOf(directory: string, args: readonly string[]): Reading {
-  const result = spawnSync("git", args, { cwd: directory, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
+  const result = spawnSync("git", args, { cwd: directory, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: Number.MAX_SAFE_INTEGER });
   return result.status === 0 ? { out: result.stdout } : { failed: `git ${args.join(" ")} failed in ${directory}: ${result.stderr?.trim()}` };
 }
 

@@ -18,7 +18,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_COMMENT_MARKER, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { completionPath } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -42,7 +42,7 @@ const STANDING = "the standing comment";
  */
 function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
   const world = hostWithStandingComment();
-  const dir = tmpDir("tick-heartbeat-");
+  const dir = temporaryDirectory("tick-heartbeat-");
   prepare(dir);
   const ran = tickHere(dir, { host: world.host, ...answers });
   return { ran, record: ran.record, ...world };
@@ -77,7 +77,7 @@ const refused = () => Object.assign(new Error("refused"), { stderr: "gh: Resourc
 function refusingTick(...operations: string[]) {
   const world = hostWithStandingComment();
   for (const operation of operations) world.host.rowsWorld.failures.set(operation, refused());
-  return { ...world, ran: tickHere(tmpDir("tick-heartbeat-refused-"), { host: world.host }) };
+  return { ...world, ran: tickHere(temporaryDirectory("tick-heartbeat-refused-"), { host: world.host }) };
 }
 
 test("#3880: a write that FAILS leaves the exit code unchanged and says one line on stderr naming the object", () => {

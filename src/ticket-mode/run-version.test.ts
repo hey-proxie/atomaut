@@ -4,16 +4,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { pluginCopiesOf } from "./pool-prepare/pool-pin.ts";
-import { herdrName, ticketDir, ticketFolder } from "./pool/pool.ts";
+import { herdrName, ticketDirectory, ticketFolder } from "./pool/pool.ts";
 import { approve } from "./queue/queue-transitions.ts";
 import { runVersions, toolRootsInUse } from "./queue/queue-pins.ts";
 import { reasonOf, updateLines } from "./board-view/run-reason.ts";
 
 test("A11-169: a start records the conventions plugin's install path and commit, and none when the record cannot be read", async () => {
-  const directory = tmpDir("ticket-plugin-");
+  const directory = temporaryDirectory("ticket-plugin-");
   const install = join(directory, "cache", "a11ign", "0.1.0");
   mkdirSync(install, { recursive: true });
   const record = join(directory, "installed_plugins.json");
@@ -40,7 +40,7 @@ test("A11-169: a run shows its version only when it is not the instance's", () =
  * A tool directory with two version folders and a `current` link to the first, each holding a `src/bin.ts` that prints the path node runs it from. The `binNow` it returns is the `hook.bin` an instance started through the launcher gets (`server.ts`): the path `current` leads to, which `run-version.e2e.test.ts` shows is the one node runs.
  */
 function toolWithVersions() {
-  const tool = join(tmpDir("ticket-tool-"), "tool");
+  const tool = join(temporaryDirectory("ticket-tool-"), "tool");
   for (const version of ["v0.273.0", "v0.280.0"]) {
     mkdirSync(join(tool, "versions", version, "src"), { recursive: true });
     writeFileSync(join(tool, "versions", version, "src", "bin.ts"), "console.log(import.meta.filename);\n");
@@ -81,7 +81,7 @@ test("A11-169: a start writes hooks and brief commands naming its version folder
   assert.equal(made.entry("NBF-1").toolRoot, root);
   assert.equal(made.entry("NBF-1").toolVersion, "v0.273.0");
   assert.ok(settingsOf(made.root, made.settings, "NBF-1").includes(`${root}/src/bin.ts`), "the Stop hook runs the version folder's bin.ts");
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes(`${root}/src/bin.ts ticket:worktree`), "the brief's commands name it too");
 });
 
@@ -159,7 +159,7 @@ async function finishedWithSession(old: string) {
  */
 async function endRun(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>) {
   made.status.set(herdrName(key), "idle");
-  writeFileSync(join(ticketDir(made.settings, key), "outcome.json"), JSON.stringify(outcome));
+  writeFileSync(join(ticketDirectory(made.settings, key), "outcome.json"), JSON.stringify(outcome));
   await made.pool.tick();
 }
 

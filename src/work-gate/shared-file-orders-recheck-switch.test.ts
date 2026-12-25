@@ -17,7 +17,7 @@
  *   (3) `machinery:flag on|off holds.recheck` is what writes that state, so the switch and the reader are one record.
  */
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { readReenqueueState } from "./causes/pr-ejected.ts";
@@ -94,7 +94,7 @@ test("(2) decide passes the reading through: `recheck: true` orders the release,
 });
 
 test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read from the state directory it is given", () => {
-  const directory = tmpDir("recheck-flag-on-");
+  const directory = temporaryDirectory("recheck-flag-on-");
   const read = () => readReenqueueState(directory, quiet);
   assert.equal(recheckFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
   assert.equal(machineryFlag(["on", RECHECK_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);
@@ -106,7 +106,7 @@ test("(2) recheckFlagOn: a caller's reading wins, and absent it the flag is read
 });
 
 test("(3) `machinery:flag on holds.recheck` is accepted: the flag is in the registry the command checks, and `list` names it", () => {
-  const directory = tmpDir("recheck-flag-switch-");
+  const directory = temporaryDirectory("recheck-flag-switch-");
   const out: string[] = [];
   const error: string[] = [];
   const code = machineryFlag(["list"], { dir: directory, now: NOW, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });

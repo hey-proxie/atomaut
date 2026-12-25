@@ -9,12 +9,12 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { TICKET_ONLY_FILE } from "./host-shapes.test.support.ts";
 import { DOCTOR, plainDoctorEnvironment } from "./migrate-host-doctor.test.support.ts";
 
 test("A11-144: doctor and doctor --fix run on a ticket-only host with no primary, in processes that do not load the project declaration", () => {
-  const host = join(tmpDir("doctor-ticket-only-"), "host.json");
+  const host = join(temporaryDirectory("doctor-ticket-only-"), "host.json");
   writeFileSync(host, JSON.stringify(TICKET_ONLY_FILE, null, 2));
   const environment = plainDoctorEnvironment(host);
   const fix = spawnSync(process.execPath, [DOCTOR, "--fix", "--dry-run"], { env: environment, encoding: "utf8" });

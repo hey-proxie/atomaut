@@ -17,7 +17,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
 import { isParked, runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "./pool.ts";
 import { replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { endedOn, withStderrCaptured, setup, settled, source, PLANNER, closes, BATCH_PLANNER, BATCH, spendFreshPlanner, put, plannedBatch, writeTranscript, turnLine } from "./run-setup-fixture.test.support.ts";
@@ -296,7 +296,7 @@ test("the tickets queued together are planned by one run in one slot: each shows
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /^# Plan 3 tickets together: NBF-1, NBF-2, NBF-3\n/);
   assert.ok(brief.includes(`Run the planner with: unattended: plan NBF-1, NBF-2, NBF-3 into ${join(directory, "plan")}`));
-  const attachment = join(ticketDir(settings, "NBF-2"), "attachment-1-NBF-2.png");
+  const attachment = join(ticketDirectory(settings, "NBF-2"), "attachment-1-NBF-2.png");
   assert.ok(brief.includes(attachment), "each ticket's files are downloaded into its own folder, as a run of its own has them");
   const tail = batchStart.slice(batchStart.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${directory}/brief.md and follow it.`);

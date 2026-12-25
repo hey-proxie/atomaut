@@ -3,10 +3,10 @@
  */
 import { deadlineOf } from "../wait-on/wait-note.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { readPaneEnv } from "./lost-environment.ts";
+import { readPaneEnvironment } from "./lost-environment.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { BootedRun } from "./outside-wait.types.ts";
-import { lostKeys, runEnvOf } from "../run-environment/run-environment.ts";
+import { lostKeys, runEnvironmentOf } from "../run-environment/run-environment.ts";
 
 /** How long after a restart a pane's environment that cannot be read is asked for again before a run waiting outside the host is taken to have kept it: its Claude may still be starting. */
 const UNREAD_ENVIRONMENT_MS = 5 * 60_000;
@@ -18,9 +18,9 @@ const UNREAD_ENVIRONMENT_MS = 5 * 60_000;
 export async function outsideWaitAnswer(context: PoolContext, run: BootedRun): Promise<"waits" | "not-yet" | null> {
   const { entry, place, owedAt } = run;
   if (!isOnOutsideWait(context, entry)) return null;
-  const held = await readPaneEnv(context, place);
+  const held = await readPaneEnvironment(context, place);
   if (held === null) return context.now() - (owedAt ?? context.now()) < UNREAD_ENVIRONMENT_MS ? "not-yet" : "waits";
-  return lostKeys(runEnvOf(context, entry), held).length === 0 ? "waits" : null;
+  return lostKeys(runEnvironmentOf(context, entry), held).length === 0 ? "waits" : null;
 }
 
 function isOnOutsideWait(context: PoolContext, entry: Entry): boolean {

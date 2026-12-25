@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hasDecision } from "../decisions/answer-decision.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { createKeeper } from "./keeper.ts";
@@ -30,7 +30,7 @@ async function failedLinearCall(client: ReturnType<typeof createOutsideClient>):
 const decisionEntry = (who: string) => `## Decisions (${who}, 2026-12-04)\n\n* **Decision:** Ship it.\n`;
 
 function keeper(run: KeeperDependencies["run"], over: Partial<KeeperDependencies> = {}) {
-  const path = join(tmpDir("keeper-"), "accepted-writes.json");
+  const path = join(temporaryDirectory("keeper-"), "accepted-writes.json");
   const lines: string[] = [];
   return { path, lines, keeper: createKeeper({ path, run, waitsMs: [10], searchPauseMs: 10, log: (line) => void lines.push(line), ...over }) };
 }
@@ -114,7 +114,7 @@ test("HEY-272: the end of a write is held for a repeat only for its time, then t
 });
 
 test("HEY-272: a file of writes that cannot be read is moved aside, not overwritten", () => {
-  const path = join(tmpDir("keeper-"), "accepted-writes.json");
+  const path = join(temporaryDirectory("keeper-"), "accepted-writes.json");
   writeFileSync(path, "not json");
   const lines: string[] = [];
   createKeeper({ path, run: async () => [200, {}], log: (line) => void lines.push(line) });

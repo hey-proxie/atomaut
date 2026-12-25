@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL, claudeReviewerArgs, claudeReviewerEnvironment, prepareClaudeReviewer } from "./claude-reviewer.ts";
 import { startInvocation } from "./reviewer-invocation.ts";
 import { spawnReviewerAsync } from "./reviewer-start-async.ts";
@@ -40,7 +40,7 @@ test("an order on Claude starts claude with its model; an outside one is refused
 test("the start opens the pane with the sandbox environment, and starts nothing when the sandbox does not work", async () => {
   const calls: (readonly string[])[] = [];
   const run = async (args: readonly string[]) => { calls.push(args); return JSON.stringify({ result: { root_pane: { pane_id: "w1:p1" }, workspace: { workspace_id: "w1" } } }); };
-  const cwd = tmpDir("claude-start-");
+  const cwd = temporaryDirectory("claude-start-");
   const refused = await spawnReviewerAsync(ORDER, [], { run, cwd, claudeReady: async () => "bwrap cannot make a sandbox on this host" });
   assert.match("refusal" in refused ? refused.refusal : "", /no reviewer spawn for "reviewer-7": bwrap cannot/);
   assert.equal(calls.length, 0);

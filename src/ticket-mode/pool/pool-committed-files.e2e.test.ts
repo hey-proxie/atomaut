@@ -16,7 +16,7 @@ import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import type { WorktreeCommit, TemporaryBody } from "./pool-committed-files.types.ts";
 
@@ -28,7 +28,7 @@ const REPO = "agent-org";
  */
 const compareCodeUnits = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
-const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnv() });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** A queue with A11-444 running (its repository known) beside A11-450 queued, and a context that reads worktrees under `root`. */
 function setup(root: string) {

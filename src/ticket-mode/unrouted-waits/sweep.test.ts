@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Entry, Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
@@ -66,7 +66,7 @@ function nextGenerationNamesOnlyA11_20(harness: ReturnType<typeof board>): void 
 }
 
 function board(toolRepository: string | null = "a11ign/agent-org") {
-  const stateDirectory = tmpDir("unrouted-waits-");
+  const stateDirectory = temporaryDirectory("unrouted-waits-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const queuePath = join(stateDirectory, "tickets", "queue.json");
   let queue: Queue = { ...emptyQueue(2), paused: false, entries: [] };

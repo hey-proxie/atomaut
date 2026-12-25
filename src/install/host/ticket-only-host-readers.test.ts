@@ -21,11 +21,11 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { projectRepositoryOrRefuse, projectRootOrRefuse, settingsRootOf, TicketOnlyHostRefusal } from "../../lib/settings-root.ts";
 import { decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { readProjectDeclaration } from "../../project/project-config.ts";
-import { homeRolesDir as homeRolesDirectory } from "../../project/project-roles.ts";
+import { homeRolesDirectory } from "../../project/project-roles.ts";
 import { readTestsFirstFlag } from "../../merge-guard/safety-verdict.ts";
 import { readSpecLintFlag } from "../../row-file/roadmap-and-milestone-checks.ts";
 import { readMessagingConfig } from "../../messaging/config.ts";
-import { trackerRepo as trackerRepository } from "../../messaging/ledger/state.ts";
+import { trackerRepository } from "../../messaging/ledger/state.ts";
 import { readPrimaryDrift, updatePrimary } from "../../update-primary.ts";
 import { blankRepositoryIn } from "../../plugins/blank-repository.ts";
 import { realExec, realExecAsync } from "../../plugins/real-seams.ts";
@@ -111,7 +111,7 @@ test("HEY-149: primary:update --drift on a ticket-only host says it asked nothin
 });
 
 test("HEY-149: a role-brief reader on a ticket-only host names the ticket-only host and `primary`, not `/.agent-org/project.json`", () => {
-  const result = runOnTicketOnlyHost(["--input-type=module", "-e", `import { homeRolesDir } from ${JSON.stringify(PROJECT_ROLES)}; homeRolesDir();`]);
+  const result = runOnTicketOnlyHost(["--input-type=module", "-e", `import { homeRolesDirectory } from ${JSON.stringify(PROJECT_ROLES)}; homeRolesDirectory();`]);
   assert.notEqual(result.status, 0);
   assert.match(result.stderr, REFUSAL);
   assert.match(result.stderr, /`primary`/);

@@ -11,7 +11,7 @@ import { reposOfEntry } from "../repo-holds/holds.ts";
 import { movedRepositoryOf, ownerWanted } from "../repo-holds/owning-board.ts";
 import { namedRepositories, repositoryOwner } from "../repo-holds/repository-owner.ts";
 import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { declinedIn } from "./descent/declined.ts";
 import { isExempt } from "./descent/exempt.ts";
@@ -98,7 +98,7 @@ function runsOf(state: PassState): Run[] {
   const queued = new Set(entries.map(({ ticket }) => ticket.key));
   const waiting = [...state.marked.lastHeld, ...releasedDrops(state)];
   const left = waiting.flatMap(({ id, runKey }) => (runKey === null || queued.has(runKey) || state.isDone(id) ? [] : [runKey]));
-  const runOf = (key: string, entry?: Entry): Run => ({ key, entry, dir: ticketDir(state.ctx.settings, key) });
+  const runOf = (key: string, entry?: Entry): Run => ({ key, entry, dir: ticketDirectory(state.ctx.settings, key) });
   return [...entries.map((entry) => runOf(entry.ticket.key, entry)), ...[...new Set(left)].map((key) => runOf(key))];
 }
 

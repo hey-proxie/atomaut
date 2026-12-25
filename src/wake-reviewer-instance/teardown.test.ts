@@ -14,7 +14,7 @@ import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { endFinishedReviewers } from "../wake/seat-reset.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { agents, STUB_MODE, TICK_ENTRY, writeGitStub } from "./reviewer-instance-fixture.ts";
 import type { TeardownRecord, TeardownSetup } from "./teardown.types.ts";
 
@@ -139,7 +139,7 @@ function assertQuietGateEndsInstance(directory: string) {
   mkdirSync(tree, { recursive: true });
   writeFileSync(reviewerPathsFrom(ledger).registry, JSON.stringify({ "reviewer-9001": { spawnedAt: T0 } }));
   const ran = spawnSync(process.execPath, [TICK_ENTRY, `--ledger=${ledger}`], { encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}` } });
 
   const calls = readFileSync(log, "utf8");
   assert.match(calls, /workspace close wR/, `the tick closed the finished instance; got ${ran.stderr}`);

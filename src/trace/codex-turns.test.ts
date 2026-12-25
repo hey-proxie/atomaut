@@ -8,7 +8,7 @@ import { eventsOfCodexSession } from "./codex-turns.ts";
 import { eventsForRow, readStore } from "./store.ts";
 import type { CodexRecord, RequestCounts } from "./codex-turns.types.ts";
 import { ingestTranscripts } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 /** Fixtures only, in the record shapes Codex writes, with made-up ids: nothing here reads the home directory. */
 const ROW_REPO = "a11ign/a11ign";
@@ -106,7 +106,7 @@ test("RESUME: a read from the offset, with the carry, gives the events of one re
  * A tree in the shape Codex keeps: `<root>/<year>/<month>/<day>/rollout-*.jsonl`, holding the reviewer session.
  */
 function sessionsTree() {
-  const directory = tmpDir("codex-turns-");
+  const directory = temporaryDirectory("codex-turns-");
   const day = join(directory, "sessions", "2026", "10", "04");
   mkdirSync(day, { recursive: true });
   writeFileSync(join(day, "rollout-2026-10-04T20-09-06-sess-1.jsonl"), `${REVIEWER.join("\n")}\n`);

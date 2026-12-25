@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { describeRefs, measureRefs } from "../../scripts/selection-bench.ts";
 import { BENCH_FILES } from "./selection-bench.test.support.ts";
 
@@ -26,7 +26,7 @@ function branchHolding(at: ReturnType<typeof repository>, name: string, files: R
 }
 
 function repository() {
-  const root = tmpDir("selection-bench-tree-");
+  const root = temporaryDirectory("selection-bench-tree-");
   const git = (...args: string[]): string => fixtureGit(root, ...args).trim();
   const write = (path: string, text: string): void => {
     mkdirSync(dirname(join(root, path)), { recursive: true });

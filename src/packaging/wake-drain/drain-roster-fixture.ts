@@ -23,7 +23,7 @@ import { startedPanes } from "../started-pane.ts";
 export const FIXTURE_DIR = mkdtempSync(join(tmpdir(), "wake-drain-roster-"));
 /**
  * A verdict that moves when a11ign merges is not a verdict about this tool (agent-org #77 and #79), so the project is a recorded copy in a temp directory, and no `git` the tool asks resolves to the repository this file sits in.
- * `drain-fixture.ts` makes it a repository tracking `packages/`, because `trackedTopLevelDirs` asks git in the project's checkout: a Region path is read as a path only when its first directory is tracked there, and otherwise the claim's Region lookup failed open and every "refused" test below spawned.
+ * `drain-fixture.ts` makes it a repository tracking `packages/`, because `trackedTopLevelDirectories` asks git in the project's checkout: a Region path is read as a path only when its first directory is tracked there, and otherwise the claim's Region lookup failed open and every "refused" test below spawned.
  * A spawn is refused before the claim when the engineer brief is not at its absolute path (#869), so the fixture writes a one-line brief.
  */
 export const PROJECT = join(FIXTURE_DIR, "project");

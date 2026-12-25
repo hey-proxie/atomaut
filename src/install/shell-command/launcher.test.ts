@@ -6,7 +6,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { launcherText, shimTextFor, writeLauncher } from "./launcher.ts";
 
 const INSTALL_SH = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "install.sh");
@@ -37,7 +37,7 @@ test("the shim runs through current, so an update that moves current changes wha
 });
 
 test("writeLauncher writes the text executable, atomically", () => {
-  const path = join(tmpDir("launcher-"), "bin", "atomaut");
+  const path = join(temporaryDirectory("launcher-"), "bin", "atomaut");
   writeLauncher(path, shimTextFor("/h/.atomaut/tool"));
   assert.equal(readFileSync(path, "utf8"), shimTextFor("/h/.atomaut/tool"));
   assert.equal(statSync(path).mode & 0o777, 0o755);

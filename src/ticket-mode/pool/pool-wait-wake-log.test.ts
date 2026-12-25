@@ -10,7 +10,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { batchDirectory } from "./pool-paths.ts";
 import type { TickablePool, WaitRunOptions, WakeEvent } from "./pool-wait-wake-log.types.ts";
 import type { Release } from "./index.types.ts";
@@ -60,7 +60,7 @@ async function waitingRun(key: string, waitingOn: unknown, { fleet = job("runnin
   await pool.tick();
   made.status.set(name, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, key), "outcome.json");
+  const file = join(ticketDirectory(made.settings, key), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the capture", waitingOn, ...(until === undefined ? {} : { until: new Date(until).toISOString() }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(name, "idle");

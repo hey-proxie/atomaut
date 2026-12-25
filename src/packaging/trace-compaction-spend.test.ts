@@ -10,7 +10,7 @@ import { eventsOfOtlpLogs } from "../trace/otel-receiver.ts";
 import { appendToStore, costOf, eventsOfTranscript, measureCompactions, NO_USAGE_RECORD, openStore, readStore, repriceEvents, SUMMARY_MATCH_MS, withCompactionUsage } from "../trace/store.ts";
 import type { SummaryRequest, TraceEvent } from "../trace/store.ts";
 import { ingestTranscripts } from "../trace/trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const ROW_REPO = "a11ign/a11ign";
 const SESSION_ID = "d932fffc-b627-42b0-bb1a-5a69060624ef";
@@ -102,7 +102,7 @@ test("a transcript with one compaction gives one compaction event and no new tur
 });
 
 test("a compaction stored unmeasured is CORRECTED when its request arrives later, and not appended again while it has none", () => {
-  const dir = tmpDir("compaction-late-");
+  const dir = temporaryDirectory("compaction-late-");
   const store = openStore(join(dir, "events.ndjson"));
   const first = read(ONE_COMPACTION);
   appendToStore(store, first);
@@ -120,7 +120,7 @@ test("a compaction stored unmeasured is CORRECTED when its request arrives later
 });
 
 test("THE INGEST joins them: a transcript read beside a store that holds the request stores the compaction measured", () => {
-  const dir = tmpDir("compaction-ingest-");
+  const dir = temporaryDirectory("compaction-ingest-");
   const root = join(dir, "projects");
   mkdirSync(join(root, "-probe"), { recursive: true });
   writeFileSync(join(root, "-probe", `${SESSION_ID}.jsonl`), ONE_COMPACTION);

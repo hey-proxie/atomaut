@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { EMPTY_LEDGER, saveLedger, withFiled } from "../board-filing/ledger.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 import { createBoard } from "../server.ts";
@@ -22,7 +22,7 @@ const NOW = Date.UTC(2026, 11, 17, 12);
 
 /** A board with a writer, a daily cap of `dailyCap`, and a pool that only counts how often it is woken. */
 function writerBoard(dailyCap = 3) {
-  const directory = tmpDir("writer-agent-route-");
+  const directory = temporaryDirectory("writer-agent-route-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747, filing: { dailyCap }, writer: { run: "Run the skill for: {request}, in {dir}." } } });
   const ticks: string[] = [];
   const pool = { held: () => null, tick: async () => { ticks.push("tick"); }, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, reviewNewHeads: () => {} };

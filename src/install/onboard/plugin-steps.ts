@@ -11,7 +11,7 @@ import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../../plugins/concerns.ts";
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import type { OnboardStepDependencies, StepResult, PluginSettings, OnboardStep, CatalogPlugin } from "../../plugins/manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import { OnboardRefusal } from "./run-inputs.ts";

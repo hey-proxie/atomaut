@@ -1,9 +1,9 @@
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
 import type { localImports } from "../../lib/local-import-closure.ts";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 
 /** The options of `unitsSpendingGh`: the shipped units, and the readers and paths that find them, for tests. */
-export type UnitsSpendingGhDependencies = ShippedDeps & {
+export type UnitsSpendingGhDependencies = ShippedDependencies & {
   shippedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync;
   exists?: typeof existsSync; imports?: typeof localImports; repoRoot?: string;
   scripts?: Record<string, string>;

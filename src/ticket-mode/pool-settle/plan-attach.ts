@@ -17,7 +17,7 @@ import { roundEndsAt } from "./round-records.ts";
 import { end } from "./run-end.ts";
 import { attachTaken, attachMoved } from "./plan-writes.ts";
 import type { FormatRefusal } from "../pool-ticket-text/pool-plan-send-back.types.ts";
-import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { didReplanOnce } from "./pool-replan-once.ts";
 import type { Refused } from "./plan-file-checks.types.ts";
 import type { AttachFailure, FailedAttach, GivenUp, HandBack, HandedBackOutcome, MovedPlanAt, RecordedMovedPlan } from "./plan-attach.types.ts";

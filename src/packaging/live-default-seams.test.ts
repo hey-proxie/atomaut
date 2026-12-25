@@ -24,8 +24,8 @@
  * - **Findings:** a test call to a live seam's function that does not inject it, or any test call to a carrier.
  *
  * **A11-279: the machine.** `gh` is not the only real call a default can make. A test that switched a plugin off reached
- * `writePlan`'s `deps.outgoing ?? loadOutgoing`; `loadOutgoing` builds `realPluginDeps`, whose `exec` ran the real
- * `tailscale`, and the agents host's live serves went off. So a function that calls a live root (`realPluginDeps`,
+ * `writePlan`'s `deps.outgoing ?? loadOutgoing`; `loadOutgoing` builds `realPluginDependencies`, whose `exec` ran the real
+ * `tailscale`, and the agents host's live serves went off. So a function that calls a live root (`realPluginDependencies`,
  * `realExec`, `realExecAsync`), or a module function that does, is a MACHINE default, and two seams are read for it:
  * every shape above whose default is one, and a nullish default read off a positional parameter
  * (`deps.outgoing ?? loadOutgoing`). A machine seam is live by what it defaults to; the gh seams stay live by what they spend.
@@ -120,8 +120,8 @@ test("#1401 POSITIVE CONTROL: the planted fixture yields exactly its five uninje
 
 /** A11-279: a plan writer whose outgoing plugin defaults, through a nullish read of its deps, to one built on the real plugin deps; a writer whose default reaches nothing; and the real exec as a default. */
 const MACHINE_SCRIPT = `
-import { realExec, realPluginDeps } from "./active.ts";
-export async function loadOutgoing(plugin) { const deps = realPluginDeps({ env: process.env }); return plugin.release(deps); }
+import { realExec, realPluginDependencies } from "./active.ts";
+export async function loadOutgoing(plugin) { const deps = realPluginDependencies({ env: process.env }); return plugin.release(deps); }
 function quiet() { return null; }
 export async function writePlan(plan, deps, confirmed) { const outgoing = await (deps.outgoing ?? loadOutgoing)(plan.leaves); return [outgoing, confirmed]; }
 export function writeQuiet(plan, deps) { return (deps.outgoing ?? quiet)(plan); }

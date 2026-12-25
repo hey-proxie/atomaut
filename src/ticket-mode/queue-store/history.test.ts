@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import { emptyLedger, recordSettled, saveLedger } from "../ci-spend/ledger.ts";
 import type { CiLedger } from "../ci-spend/ledger.types.ts";
@@ -116,7 +116,7 @@ test("HEY-274: the texts of a settled ticket go 14 days after its run ended, and
 });
 
 test("HEY-274: the sweep cuts what the ledger has counted, does nothing before there is a ledger, and throws on one it cannot read", () => {
-  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  const ledgerPath = join(temporaryDirectory("history-"), "ci-days.json");
   let queue = ended();
   const sweep = historySweep({ store: { get: () => queue, set: (next) => { queue = next; } }, ledgerPath, now: () => LATER });
   sweep();
@@ -129,7 +129,7 @@ test("HEY-274: the sweep cuts what the ledger has counted, does nothing before t
 });
 
 test("HEY-274: a sweep that finds nothing to cut saves nothing", () => {
-  const ledgerPath = join(tmpDir("history-"), "ci-days.json");
+  const ledgerPath = join(temporaryDirectory("history-"), "ci-days.json");
   const queue = ended({ phase: "running" });
   saveLedger(ledgerPath, ledgerOf(queue));
   let saves = 0;

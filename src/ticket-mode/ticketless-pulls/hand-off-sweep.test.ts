@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
@@ -72,7 +72,7 @@ async function assertOneTicket(over: Partial<World>): Promise<void> {
 }
 
 /** A board over `scene`; `stateDirectory` is its own. A second board over the same `stateDirectory` is a restart. */
-function boardOf(scene: World, stateDirectory = tmpDir("hand-off-sweep-")): TestBoard {
+function boardOf(scene: World, stateDirectory = temporaryDirectory("hand-off-sweep-")): TestBoard {
   const source = {
     ...(scene.hasCreate ? {
       createTicket: async (ticket: TrackerSearchHit) => {

@@ -11,10 +11,10 @@ import { join } from "node:path";
 import "../host-units-project.ts";
 import { hostUnitDrift, rowReviewSkillInstall, rowReviewSkillDrift, rowReviewSkillPath, rowReviewSkillState } from "../../host-units.ts";
 import { ROW_REVIEW_SKILL_FILES, ROW_REVIEW_SKILL_SOURCE } from "../../host-units/gh-wrapper-and-notes.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 function inSkillHome(body: (home: string) => void): void {
-  body(tmpDir("row-review-skill-1268-"));
+  body(temporaryDirectory("row-review-skill-1268-"));
 }
 const skillHostOf = (home: string) => ({ host: { home } }) as unknown as Parameters<typeof rowReviewSkillPath>[0];
 /**

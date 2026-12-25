@@ -2,7 +2,7 @@
  * The time limits every DORA read runs under: each child process, the list reads through the code host, and the budget of one repository.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { rows } from "../plugins/rows.ts";
 import type { AttemptRead, ReadLimits, ReadLimitsInput, ReadOf, TimedStart } from "./read-budget.types.ts";
 
@@ -25,7 +25,7 @@ export const REPOSITORY_BUDGET_MS = 240 * 1000;
  * @param clone the clone to run git in
  * @param arguments_ the git arguments
  */
-export const runGit = (clone: string, arguments_: string[]): string => run("git", ["-C", clone, ...arguments_], sandboxGitEnv());
+export const runGit = (clone: string, arguments_: string[]): string => run("git", ["-C", clone, ...arguments_], sandboxGitEnvironment());
 
 /**
  * THE LIMITS THE CHILDREN RUN UNDER, for the repository being read. Module state because the readers are plain functions that call `run`, and the read is

@@ -5,9 +5,9 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { main, TICKET_ENV } from "../worktree-command.ts";
 import { installDependencies } from "./install.ts";
@@ -16,7 +16,7 @@ import type { AskedCall, Condition, MachineOptions, PnpmResult } from "./install
 const PNPM_TIMEOUT_MS = 60_000;
 const MANIFEST = { name: "fixture", type: "module", dependencies: { dep: "file:./dep" } };
 
-const git = (cwd: string, commandArguments: string[]) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const git = (cwd: string, commandArguments: string[]) => execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 
 /**
  * A machine whose `repo-a` holds a package with one dependency, a folder of its own, and a lockfile.
@@ -25,7 +25,7 @@ const git = (cwd: string, commandArguments: string[]) => execFileSync("git", com
  * @param options.scripts the dependency's build scripts
  */
 function machine({ manifest = MANIFEST, scripts = {} }: MachineOptions = {}) {
-  const scratch = realpathSync(tmpDir("worktree-ready-"));
+  const scratch = realpathSync(temporaryDirectory("worktree-ready-"));
   const remote = join(scratch, "remote");
   git(scratch, ["init", "-q", "-b", "main", remote]);
   write(remote, {
@@ -36,7 +36,7 @@ function machine({ manifest = MANIFEST, scripts = {} }: MachineOptions = {}) {
     "check.js": 'import { answer } from "dep";\nprocess.stdout.write(String(answer));\n',
   });
   const lock = pnpmCliInvocation(["install", "--lockfile-only", "--offline"]);
-  execFileSync(lock.command, lock.args, { cwd: remote, env: sandboxGitEnv(), stdio: "pipe" });
+  execFileSync(lock.command, lock.args, { cwd: remote, env: sandboxGitEnvironment(), stdio: "pipe" });
   write(remote, { "package.json": JSON.stringify(manifest) });
   git(remote, ["add", "-A"]);
   git(remote, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
@@ -95,7 +95,7 @@ test("an install that runs out of time is ended, and the worktree is still made"
 
 /** A folder with a lockfile, and a pnpm that answers `results` in turn and records what it was asked. */
 function stubbed(results: PnpmResult[]) {
-  const worktree = tmpDir("worktree-ready-stub-");
+  const worktree = temporaryDirectory("worktree-ready-stub-");
   writeFileSync(join(worktree, "pnpm-lock.yaml"), "");
   const asked: AskedCall[] = [];
   const run = async (commandArguments: string[], _cwd: string, timeoutMs: number): Promise<PnpmResult> => {
@@ -122,7 +122,7 @@ test("a pnpm that cannot be started is a line, not a throw", async () => {
 });
 
 test("a repository with no root pnpm-lock.yaml is left alone, and nothing is said", async () => {
-  assert.equal(await installDependencies(tmpDir("worktree-ready-none-"), { run: () => Promise.reject(new Error("must not run")) }), null);
+  assert.equal(await installDependencies(temporaryDirectory("worktree-ready-none-"), { run: () => Promise.reject(new Error("must not run")) }), null);
 });
 
 const isAlive = (pid: number): boolean => {
@@ -142,7 +142,7 @@ async function until(isMet: Condition): Promise<void> {
 }
 
 test("a signal that ends the command ends the pnpm it started", { timeout: PNPM_TIMEOUT_MS }, async () => {
-  const directory = tmpDir("worktree-ready-signal-");
+  const directory = temporaryDirectory("worktree-ready-signal-");
   const pidFile = join(directory, "pid");
   write(directory, {
     "pnpm.cjs": `require("node:fs").writeFileSync(${JSON.stringify(pidFile)}, String(process.pid)); setInterval(() => {}, 1000);`,

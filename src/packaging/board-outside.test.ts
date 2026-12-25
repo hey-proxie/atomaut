@@ -17,7 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, symlinkSyn
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { parse as parseYaml } from "yaml";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { editionUrlIfPublished, outsideBoardOn, scheduledRunFindsWorkDone, OUTSIDE_BOARD_FLAG, editionTitle } from "../board/board-discussion.ts";
@@ -47,7 +47,7 @@ function tracker(comments: { body: string; createdAt: string }[] = []) {
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const DAY = "2026-10-16";
-const scratch = () => tmpDir("board-outside-");
+const scratch = () => temporaryDirectory("board-outside-");
 
 function flagWith(contents: string | null): { on: boolean; said: string[] } {
   const dir = scratch();

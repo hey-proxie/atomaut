@@ -73,7 +73,7 @@ function scratch(): string {
 const HOST_ENV = "ATOMAUT_HOST";
 if (process.env[HOST_ENV] === undefined) process.env[HOST_ENV] = writeSeededHostFile();
 const { ProjectDeclarationRefusal, resolveHomeCheckout } = await import("../project/project-config.ts");
-const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnv } = await import("../host-units.ts");
+const { hostUnitDrift, hostUnitsInstall, hostVariableAsRun, unitsWithoutHostEnvironment: unitsWithoutHostEnvironment } = await import("../host-units.ts");
 const { parseHostConfig } = await import("../host/host-config.ts");
 const { substituteCodeHost } = await import("../plugins/active.ts");
 const { createFakeCodeHost } = await import("../plugins/fakes/code-host.ts");
@@ -125,7 +125,7 @@ const host = parseHostConfig(JSON.stringify({
 const units = { prefix: "acme-", boardReportWorkflow: "board.yml", own: [UNIT] };
 
 test("host:check: an installed tool-form unit with the variable nowhere is reported, quoting the unit's name and the variable and no path first", () => {
-  const found = unitsWithoutHostEnv(hostDir({ installed: unitWithoutHostEnv }));
+  const found = unitsWithoutHostEnvironment(hostDir({ installed: unitWithoutHostEnv }));
   assert.equal(found.length, 1);
   assert.equal(found[0].unit, UNIT);
   assert.match(found[0].problem, new RegExp(HOST_ENV));
@@ -140,16 +140,16 @@ test("host:check is part of hostUnitDrift, so `host:check` prints it", () => {
 });
 
 test("POSITIVE CONTROLS: the variable in the unit file, in a drop-in only (the chairman's hand fix), or in a quoted multi-assignment line is accepted", () => {
-  assert.deepEqual(unitsWithoutHostEnv(hostDir({ installed: unitWithHostEnv })), []);
-  assert.deepEqual(unitsWithoutHostEnv(hostDir({ installed: unitWithoutHostEnv,
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: unitWithHostEnv })), []);
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: unitWithoutHostEnv,
     dropIns: { "agent-org-host.conf": `[Service]\nEnvironment=${HOST_ENV}=/h/host.json\n` } })), []);
   const quoted = unitWithoutHostEnv.replace("[Service]\n", `[Service]\nEnvironment=GH_REPO=a/b "${HOST_ENV}=/h/host.json"\n`);
-  assert.deepEqual(unitsWithoutHostEnv(hostDir({ installed: quoted })), []);
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: quoted })), []);
 });
 
 test("POSITIVE CONTROL: a unit whose working directory is not the tool's (the monorepo form) is not this check's", () => {
   const monorepoForm = unitWithoutHostEnv.replace(TOOL, "/srv/acme/repos/widgets");
-  assert.deepEqual(unitsWithoutHostEnv(hostDir({ installed: monorepoForm })), []);
+  assert.deepEqual(unitsWithoutHostEnvironment(hostDir({ installed: monorepoForm })), []);
 });
 
 test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=`, leaves the variable unset", () => {
@@ -157,7 +157,7 @@ test("the unit is read AS IT RUNS: an empty value, or a later bare `Environment=
   assert.equal(hostVariableAsRun([`Environment=${HOST_ENV}=/h/host.json\n`, "Environment=\n"]), null);
   assert.equal(hostVariableAsRun([`Environment=${HOST_ENV}=/a\n`, `Environment=${HOST_ENV}=/b\n`]), "/b");
   assert.equal(hostVariableAsRun([`Environment=OTHER_${HOST_ENV}=/a\n`]), null);
-  assert.equal(unitsWithoutHostEnv(hostDir({ installed: unitWithHostEnv, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
+  assert.equal(unitsWithoutHostEnvironment(hostDir({ installed: unitWithHostEnv, dropIns: { "reset.conf": "[Service]\nEnvironment=\n" } })).length, 1);
 });
 
 function assertUnitInstalls(dir: ReturnType<typeof hostDir>) {

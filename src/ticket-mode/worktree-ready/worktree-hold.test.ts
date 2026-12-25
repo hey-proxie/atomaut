@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { isLive, SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { outsideText } from "../queue-store/outside-file.ts";
 import { queueOf as queueOfKeys, withFields } from "../queue-store/queue-fixture.ts";
@@ -80,7 +80,7 @@ test("HEY-274: the small `queue.json` beside the database still holds a finished
 
 /** A worktree root with a folder for `HEY-1`, and the hold over it, built from a queue file that holds `queueText`, or no file when it is null. */
 function holdOver(queueText: string | null) {
-  const scratch = realpathSync(tmpDir("worktree-hold-"));
+  const scratch = realpathSync(temporaryDirectory("worktree-hold-"));
   const root = join(scratch, "worktrees");
   const tree = join(root, "HEY-1", "repo-a");
   mkdirSync(tree, { recursive: true });

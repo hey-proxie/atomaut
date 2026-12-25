@@ -16,9 +16,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { runStatus, waitNote } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, publishDirectory, publishResult, ticketDir } from "./pool.ts";
+import { herdrName, publishDirectory, publishResult, ticketDirectory } from "./pool.ts";
 import { finish, queuePublish, respond, pauseQueue } from "../queue/queue-transitions.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -165,7 +165,7 @@ test("a publish run that fails leaves its runs Ready to merge and says why", asy
 });
 
 test("a publish run's outcome is read with its links file: needs-human and any other kind are failures, and links must be web addresses", () => {
-  const directory = tmpDir("ticket-publish-result-");
+  const directory = temporaryDirectory("ticket-publish-result-");
   assert.deepEqual(publishResult("{", directory), { failure: "its outcome file could not be read: {" });
   assert.deepEqual(publishResult("null", directory), { failure: "its outcome file could not be read: null" });
   assert.deepEqual(publishResult(JSON.stringify({ kind: "reviewed" }), directory), { failure: 'it wrote the outcome "reviewed", which a publish run cannot end on' });
@@ -228,7 +228,7 @@ test("a drafts-off run's ticket dir carries the ready mark and a brief that open
   await eachCaseAsync(([false, true]), async (drafts) => {
     const made = setup(1, ["NBF-1"], { tickets: { drafts } });
     await made.pool.tick();
-    const directory = ticketDir(made.settings, "NBF-1");
+    const directory = ticketDirectory(made.settings, "NBF-1");
     const brief = readFileSync(join(directory, "brief.md"), "utf8");
     assert.equal(existsSync(join(directory, "ready-run")), !drafts, `the ready mark with drafts ${drafts}`);
     assert.equal(brief.includes("pr:open create --draft"), drafts, `the draft command with drafts ${drafts}`);

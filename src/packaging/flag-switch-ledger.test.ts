@@ -34,7 +34,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 
@@ -175,7 +175,7 @@ test("(3) the real tree against a declaration that sets nothing names the flags 
 
 test("(4) the merge date is the first-parent merge that added the key, with its pull request, and not the branch commit under it", () => {
   const repo = mkdtempSync(join(SCRATCH, "git-"));
-  const git = (when: string, ...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
+  const git = (when: string, ...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnvironment({ GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.invalid", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.invalid",
     GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_SYSTEM: "/dev/null" }) });
   git("2026-10-01T00:00:00+0000", "init", "-q", "-b", "main");
   mkdirSync(join(repo, "src"));

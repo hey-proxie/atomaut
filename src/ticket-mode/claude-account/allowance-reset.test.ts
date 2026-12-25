@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { ALLOWANCE_BACK_PROMPT, ALLOWANCE_RETRY_MS } from "./allowance.ts";
 import { ALLOWANCE_GRACE_MS, holdStarts, loadQueue, nextStarts, saveQueue, writerToStart, isAllowanceHolding } from "../queue-store/queue.ts";
 import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";
@@ -55,7 +55,7 @@ async function onLimitMenu(): Promise<Runs> {
 async function finishAt(runs: Runs, at: number): Promise<void> {
   const key = "NBF-2";
   runs.set(at);
-  writeFileSync(join(ticketDir(runs.settings, key), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(runs.settings, key), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   runs.status(key, "idle");
   await runs.advance(MIN);
 }
@@ -121,7 +121,7 @@ test("A11-434: the queue's hold on starts lapses at its reset, is never shortene
   assert.deepEqual([isAllowanceHolding(held, DUE - 1), isAllowanceHolding(held, DUE), isAllowanceHolding(held)], [true, false, false]);
   assert.equal(holdStarts(held, { text: "earlier", until: RESET - 30 * MIN }), held, "an earlier reset leaves the later one");
   assert.equal(holdStarts(held, { text: "later", until: RESET + 30 * MIN }).allowance?.until, RESET + 30 * MIN);
-  const path = join(tmpDir("allowance-queue-"), "queue.json");
+  const path = join(temporaryDirectory("allowance-queue-"), "queue.json");
   saveQueue(path, held);
   assert.deepEqual(loadQueue(path, 2).allowance, { text: SAID, until: RESET });
   const writers = [{ id: "v1", phase: "queued", mode: "verify" }, { id: "q1", phase: "queued", mode: "quick" }];

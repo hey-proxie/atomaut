@@ -13,7 +13,7 @@ import { unpark } from "../queue/queue-transitions.ts";
 import { parseOutcome } from "./pool-outcome.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
 import { escalationItem } from "../decisions/escalation.ts";
-import { ticketDir as ticketDirectory } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { copyRefusedPlan } from "./pool-replan-once.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";

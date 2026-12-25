@@ -3,7 +3,7 @@
  * CHECK HERDR: installed, version, where it runs, integrations and plugins.
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, withRepair, failed, warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { FailedStepPlugin, HerdrScopeSession, PluginRowDependencies, PluginStatusRow, RecordedFailure, RecordedStep, UnbuiltPlugin } from "./herdr-rows.types.ts";

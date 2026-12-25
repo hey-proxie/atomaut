@@ -5,7 +5,7 @@ import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixtu
 import { recordBlockAsked } from "../../queue/queue-pull-heads.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { StandoffRunOptions, Standing, DecidedRound } from "./pool-contested-fixture.types.ts";
 
 
@@ -22,7 +22,7 @@ export async function contestedRun(text: string, options: StandoffRunOptions = {
   if (files !== undefined) run.pull.files = [...files];
   await answerBlock(run, text);
   await endSummonedRereview(run);
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   const end = (decision: "amended" | "upheld" | "overridden", reason: string, plan?: string): Promise<void> => endRound(run, directory, { decision, reason, plan });
   return { ...run, dir: directory, start: () => startRound(run), end };
 }

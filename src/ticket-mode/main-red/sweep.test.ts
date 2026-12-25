@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { emptyQueue, writerEnded } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -35,7 +35,7 @@ const held = (): Entry => ({
  * @param given.fixRedMain whether the board asks the writer for a fix of a check red on main
  */
 function board({ fixRedMain }: BoardOptions) {
-  const stateDirectory = tmpDir("main-red-sweep-");
+  const stateDirectory = temporaryDirectory("main-red-sweep-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const queuePath = join(stateDirectory, "tickets", "queue.json");
   let queue: Queue = { ...emptyQueue(2), paused: false, entries: [held()] };

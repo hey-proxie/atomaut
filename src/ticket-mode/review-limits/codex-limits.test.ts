@@ -5,14 +5,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { codexSessionsDirOf, readCodexLimits } from "./codex-limits.ts";
 
 const fixture = (name: string): URL => new URL(`./fixtures/${name}.jsonl`, import.meta.url);
 
 /** A sessions folder holding each of `files`, a `[day, name]` fixture, as one session file. */
 function sessions(...files: readonly (readonly [day: string, name: string])[]): string {
-  const dir = tmpDir("codex-sessions-");
+  const dir = temporaryDirectory("codex-sessions-");
   for (const [day, name] of files) {
     mkdirSync(join(dir, day), { recursive: true });
     copyFileSync(fixture(name), join(dir, day, `rollout-${name}.jsonl`));
@@ -55,7 +55,7 @@ test("a record of another limit than the plan's is not the reading", async () =>
 });
 
 test("missing: no folder, or no record of the limits", async () => {
-  assert.deepEqual(await readCodexLimits(join(tmpDir("codex-none-"), "sessions")), { kind: "missing" });
+  assert.deepEqual(await readCodexLimits(join(temporaryDirectory("codex-none-"), "sessions")), { kind: "missing" });
   const dir = sessions();
   mkdirSync(join(dir, "2026/12/25"), { recursive: true });
   writeFileSync(join(dir, "2026/12/25", "rollout-empty.jsonl"), '{"timestamp":"2026-12-25T02:00:00Z","payload":{"rate_limits":null}}\n');
@@ -67,7 +67,7 @@ test("unreadable: a record without both windows, or a folder that cannot be list
   mkdirSync(join(dir, "2026/12/25"), { recursive: true });
   writeFileSync(join(dir, "2026/12/25", "rollout-odd.jsonl"), '{"timestamp":"2026-12-25T02:00:00Z","payload":{"rate_limits":{"primary":{"used_percent":1}}}}\n');
   assert.match(JSON.stringify(await readCodexLimits(dir)), /"unreadable".*both windows/);
-  const file = join(tmpDir("codex-file-"), "sessions");
+  const file = join(temporaryDirectory("codex-file-"), "sessions");
   writeFileSync(file, "not a folder");
   assert.match(JSON.stringify(await readCodexLimits(file)), /"unreadable".*ENOTDIR/);
 });

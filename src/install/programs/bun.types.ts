@@ -1,4 +1,4 @@
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 
 /** The seams of bun's install: the machine's home, environment, platform and CPU, and the fetch and write that put bun there. */
 export type BunDependencies = Readonly<{

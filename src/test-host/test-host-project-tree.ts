@@ -10,7 +10,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readlinkSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { Git } from "./test-host-project-tree.types.ts";
 
 /** The opt-in: a path to a checkout of a project. Unset or empty, the run serves the fixture project. */
@@ -94,5 +94,5 @@ function topAndHeadOf(path: string, git: Git): string[] {
  * @param commandArguments the arguments to run git with
  */
 function machineGit(cwd: string, commandArguments: readonly string[]): string {
-  return execFileSync("git", commandArguments, { cwd, env: sandboxGitEnv(NO_MACHINE_SETTINGS), encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
+  return execFileSync("git", commandArguments, { cwd, env: sandboxGitEnvironment(NO_MACHINE_SETTINGS), encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
 }

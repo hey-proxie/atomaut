@@ -1,12 +1,12 @@
 /** module: test support. The {@link ReleaseWorld} of real programs: what the end-to-end tests of the update run on, and what the stand-in is held to. */
 import { execFileSync, spawnSync } from "node:child_process";
 import { dirname } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import type { NodeScriptOptions } from "./release-world-real.types.ts";
 import type { ReleaseWorld } from "./release-world.types.ts";
 
-const ENV = sandboxGitEnv({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
+const ENV = sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" });
 const IDENTITY = ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid"];
 
 const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, env: ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });

@@ -10,7 +10,7 @@ import { installedToolLink, toolDirectory } from "../../install/tool-copy/tool-v
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { binDirectory, leadsDirectory, leadsListText, shippedContext, shippedScriptText, textOf, workersDirectory } from "../shipped-unit-texts-and-declarations.ts";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import { credentialHelperDrift } from "./git-identity-notes.ts";
 import type { Finding, OwnedIdentityFile } from "./index.types.ts";
 import type { AccountTextInput, CopyMismatchInput, HostIdentityDependencies, OwnedIdentityDependencies, SeatWrapperDependencies, WrapperOfOptions } from "./identity-files-findings.types.ts";
@@ -132,7 +132,7 @@ function accountTextFiles({ dependencies, leadsFolder, workersFolder }: AccountT
  * @param scriptDirectory the folder the launcher is installed in
  * @param dependencies the shipped units and the host, as `shippedContext` reads them
  */
-function agentOrgLauncher(scriptDirectory: string, dependencies: ShippedDeps): OwnedIdentityFile[] {
+function agentOrgLauncher(scriptDirectory: string, dependencies: ShippedDependencies): OwnedIdentityFile[] {
   const { host } = shippedContext(dependencies);
   const environment = dependencies.env ?? process.env;
   const current = installedToolLink(toolDirectory(environment, host().home));
@@ -161,6 +161,6 @@ function seatWrapperFiles(dependencies: SeatWrapperDependencies): OwnedIdentityF
  * it, so a wrapper installed there is replaced by the next update, and the wrapper execs that symlink to follow one.
  * @param dependencies @returns {string}
  */
-export function seatWrapperDirectory(dependencies: ShippedDeps): string {
+export function seatWrapperDirectory(dependencies: ShippedDependencies): string {
   return join((dependencies.host ?? homeHostConfig()).home, ".opencode", "bin");
 }

@@ -21,8 +21,8 @@ import type { DecisionDependencies } from "../decisions/decision-provider.types.
 import { DECISION_USES, decisionSwitchesPath, decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { parseHostConfig, SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies } from "../row-file/roadmap-and-milestone-checks.ts";
 import type { SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
 import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
@@ -182,7 +182,7 @@ const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
 const scoreReply = (level: number, confidence = 0.95) => ({ answers: { spec: { type: "score", score: level - 1 + 0.04, confidence } } });
 
 function rig(options: RigOptions = {}) {
-  const directory = tmpDir("spec-lint-promotion-");
+  const directory = temporaryDirectory("spec-lint-promotion-");
   if (options.switches !== undefined) {
     mkdirSync(join(directory, ".agent-org"));
     writeFileSync(decisionSwitchesPath(directory), options.switches);
@@ -212,7 +212,7 @@ test("1. MUTATION TARGET: with rows.specLint on, an assertion-free case refuses 
 
 test("1. TWIN: the same row promotes with the flag off, and with the flag absent from a checkout's declaration", () => {
   assert.equal(reasonOf(body({ spec: ASSERTION_FREE }), on({ enabled: false })), null, "off: the promotion is what it was");
-  const checkout = tmpDir("spec-lint-flag-");
+  const checkout = temporaryDirectory("spec-lint-flag-");
   assert.equal(readSpecLintFlag(checkout), false, "no declaration at all is a project that never declared the flag");
   mkdirSync(join(checkout, ".agent-org"));
   writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify({ rows: { testsFirst: true } }));
@@ -251,8 +251,8 @@ test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchec
 });
 
 test("1. MUTATION TARGET: file existence is read from origin/main, not the working tree (a stale checkout must not refuse a file that exists)", () => {
-  const root = tmpDir("spec-lint-origin-");
-  const git = (...commandArguments: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...commandArguments], { encoding: "utf8", env: sandboxGitEnv() });
+  const root = temporaryDirectory("spec-lint-origin-");
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...commandArguments], { encoding: "utf8", env: sandboxGitEnvironment() });
   git("init", "-q", "-b", "main");
   mkdirSync(join(root, "src"));
   writeFileSync(join(root, "src", "on-main.ts"), "export {};\n");
@@ -307,7 +307,7 @@ test("3. MUTATION TARGET: a refusal is told to `record` as (row, field, rule), o
 });
 
 test("3. MUTATION TARGET: the ledger line is `<kind>\\t<ts ms>\\t#<row> <field> <rule>`, which the failure ledger's own reader parses", () => {
-  const directory = tmpDir("spec-lint-ledger-");
+  const directory = temporaryDirectory("spec-lint-ledger-");
   const logPath = join(directory, FAILURE_LEDGER_FILE);
   recordSpecLintRefusals(ROW, [{ field: "tests.cases[0].then", rule: "no-assertion" }, { field: "run", rule: "run-misses-tests" }], { logPath, now: 1_700_000_000_000 });
   const text = readFileSync(logPath, "utf8");
@@ -339,7 +339,7 @@ function setShadowStateDirectory(state: string): ShadowStateRestore {
 }
 
 test("3. MUTATION TARGET: the promote act logs its own refusal to the failure ledger of the state directory (the default `record` is wired in)", () => {
-  const state = tmpDir("spec-lint-state-");
+  const state = temporaryDirectory("spec-lint-state-");
   writeFileSync(join(state, SHADOW_COPY_MARKER), "");
   const fake = fakeRow({ body: body({ spec: ASSERTION_FREE }) });
   const { result: code } = runWithShadowStateDirectory(state, () => syncWithStderr(() => promoteRow([`--promote=${ROW}`], { ...fake.deps, specLint: { enabled: true, deps: lintDependencies() } })));

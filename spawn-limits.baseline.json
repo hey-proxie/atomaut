@@ -283,7 +283,7 @@
     "src/ticket-mode/reviewer-gate/reviewer-start-async.test.ts": 13,
     "src/ticket-mode/reviewer-port/reviewer-port.test.ts": 11,
     "src/ticket-mode/run-environment/host-alerts.test.ts": 7,
-    "src/ticket-mode/run-environment/legacy-tmp.test.ts": 1,
+    "src/ticket-mode/run-environment/legacy-temporary.test.ts": 1,
     "src/ticket-mode/server/search-ignore.test.ts": 1,
     "src/ticket-mode/settings-view/settings-read.test.ts": 2,
     "src/ticket-mode/short-run-turn/fill.test.ts": 1,

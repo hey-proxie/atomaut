@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
@@ -94,7 +94,7 @@ test("HEY-368 acceptance: disarm goes MCP to HTTP to the board's route to the fa
   const host = createFakeCodeHost();
   host.seedPull("a11ign/lab", 7, { head: HEAD, record: { merge: { mergeable: "mergeable", mergeState: "CLEAN", reviewDecision: "approved", armed: true, queued: true, queuePosition: 2 }, checks: CHECKS } });
   const queue = { entries: [{ ticket: { key: "A11-9" }, phase: "finished", review: [{ repo: "lab", url: URL }] }] } as unknown as Queue;
-  const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: tmpDir("disarm-acceptance-"), queue: () => queue };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: temporaryDirectory("disarm-acceptance-"), queue: () => queue };
   const served = await serveFakeBoard({ [ROUTE]: async (body) => (await mcpRoutes(dependencies, { method: "POST", path: ROUTE.slice(5), body })) ?? [404, { error: "no route" }] }, KEY);
   const [tool] = disarmTools({ board: boardClientOf(served.port, KEY) });
   const answer = await closingAfter(served, () => tool.call({ pull: "lab#7", why: "to push a correction", confirm: true }));

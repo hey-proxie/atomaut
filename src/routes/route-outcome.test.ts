@@ -9,8 +9,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { decisionSwitchesPath, recordOutcome } from "../decisions/decision-provider.ts";
 import { routeEngineer, windowReadings, type RouteRow } from "./engineer-route.ts";
-// eslint-disable-next-line unicorn/name-replacements -- tmpDir is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
-import { tmpDir } from "../lib/tmp-fixture.ts";
+// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectory is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { recordClosedRow, ROUTE_OUTCOMES, routeOutcomeOf, rowLockPath, type RouteOutcome } from "./route-outcome.ts";
 import type { LoggedLine, RivalOptions, RouteOutcomeFacts } from "./route-outcome.types.ts";
 import { EFFORT_UNKNOWN, summarise } from "../trace/haiku-tier-report.ts";
@@ -25,7 +25,7 @@ const MERGED_CLEAN: RouteOutcomeFacts = { mergedPr: true, rejectedReviews: 0, es
  * The routes are written by the real `routeEngineer`, so the route line read here is the one production writes, not a copy of its format.
  */
 async function rig(routed: readonly number[] = []) {
-  const directory = tmpDir("route-outcome-");
+  const directory = temporaryDirectory("route-outcome-");
   const logPath = join(directory, "decisions");
   const said: string[] = [];
   const dependencies = { logPath, switches: ON, now: () => 1_000, diagnostic: (line: string) => { said.push(line); } };

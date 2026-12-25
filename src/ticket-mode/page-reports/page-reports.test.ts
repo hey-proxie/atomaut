@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { EMPTY_REPORTS, pageReportOf, pageReportsFileOf, PAGE_NAMES, withReport } from "./page-reports.ts";
 import type { PageReport, PageReportsFile } from "./page-reports.types.ts";
 import { pageReportsPath, readPageReports, savePageReport } from "./page-reports-file.ts";
@@ -143,7 +143,7 @@ test("HEY-22: a file is read back only when every report in it is one", () => {
 });
 
 test("HEY-22: the file's own keys are exactly the shape: an update holds from, to and pages, and a page the nine keys of a report", () => {
-  const directory = tmpDir("page-reports-");
+  const directory = temporaryDirectory("page-reports-");
   const path = pageReportsPath(directory);
   savePageReport(path, report({ views: ["updating", "slow", "back"], slowAt: 1_500 }));
   const stored = JSON.parse(readFileSync(path, "utf8")) as UpdatesFile;
@@ -153,7 +153,7 @@ test("HEY-22: the file's own keys are exactly the shape: an update holds from, t
 });
 
 test("HEY-22: the reports are kept at <state>/tickets/page-reports.json, and a file that is not there holds none", () => {
-  const directory = tmpDir("page-reports-");
+  const directory = temporaryDirectory("page-reports-");
   assert.equal(pageReportsPath(directory), join(directory, "tickets", "page-reports.json"));
   assert.deepEqual(readPageReports(pageReportsPath(directory)), EMPTY_REPORTS);
   savePageReport(pageReportsPath(directory), report());
@@ -162,7 +162,7 @@ test("HEY-22: the reports are kept at <state>/tickets/page-reports.json, and a f
 });
 
 test("HEY-22: a report already in the file is not written again, and a file that cannot be read is said to be that and is replaced by the next report", () => {
-  const directory = tmpDir("page-reports-");
+  const directory = temporaryDirectory("page-reports-");
   const path = pageReportsPath(directory);
   savePageReport(path, report());
   const before = readFileSync(path, "utf8");

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Setup, CheckoutSpoiler } from "./gate-declarations.types.ts";
 
 const PROJECT = fileURLToPath(new URL("../../packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
@@ -26,7 +26,7 @@ const primaryHost = (root: string, checkout: string) => ({ schema: 1, home: root
 const ticketOnlyHost = (root: string) => ({ clones: { demo: join(root, "demo") }, stateDir: join(root, "state"), tickets: {} });
 /** The gate's refusal, or `loads`, on a copy of the fixture project after `spoil` has broken it: under the host file `host` makes, in a run of the ticket `ticket` when one is given. */
 function refusalOf(spoil: CheckoutSpoiler, { host = primaryHost, ticket }: Setup = {}): string {
-  const root = tmpDir("gate-declarations-");
+  const root = temporaryDirectory("gate-declarations-");
   const checkout = join(root, "project");
   cpSync(PROJECT, checkout, { recursive: true });
   spoil(checkout);

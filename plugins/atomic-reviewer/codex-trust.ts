@@ -7,7 +7,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Ensured, ParsedTrustConfig, ProjectsOfConfig, TrustConfig, TrustEntryWrite, TrustRefusal, TrustSeams, UnsafeAppendCheck, UntrustedHostRead } from "./codex-trust.types.ts";
 
 /**

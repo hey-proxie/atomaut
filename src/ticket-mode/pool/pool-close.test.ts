@@ -7,10 +7,10 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
@@ -69,7 +69,7 @@ test("A11-282: a run that ends is closed through herdrCall, and the pass's fill 
   await pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await pool.tick();
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   made.status.set(herdrName("NBF-1"), "idle");
   let isPassed = false;
   const pass = (async () => { await pool.tick(); isPassed = true; })();

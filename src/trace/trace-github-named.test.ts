@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { type TraceEvent } from "./store.ts";
 import { aggregate } from "./aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { readValidators, saveValidators } from "./publish.ts";
 import type { Validators } from "./conditional-github-reads.types.ts";
 import { at, linesPrintedBy } from "./trace-fixture.ts";
@@ -185,7 +185,7 @@ test("VALIDATED (#4097): a timeline and a list are never sent a validator, even 
 });
 
 test("VALIDATED (#4097): a missing or corrupt store of validators asks for everything, and says so when it was there", () => {
-  const directory = tmpDir("validators-");
+  const directory = temporaryDirectory("validators-");
   assert.deepEqual(readValidators(directory), new Map(), "no file: no validators");
   writeFileSync(join(directory, ".validators.json"), "{not json");
   const said = linesPrintedBy("error", () => assert.deepEqual(readValidators(directory), new Map()));

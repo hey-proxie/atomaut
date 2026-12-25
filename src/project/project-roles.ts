@@ -34,7 +34,7 @@ export function persistentRoles(path: string | URL = roleBriefPath("sessions.jso
  * @param root the project's settings root (its checkout unless the host keeps them apart)
  */
 export function roleBriefPath(name: string, root: string = HOME_SETTINGS): RoleBriefPath {
-  const directory = homeRolesDir(root);
+  const directory = homeRolesDirectory(root);
   const absoluteDirectory = join(root, directory);
   if (!existsSync(absoluteDirectory)) {
     throw new ProjectDeclarationRefusal({ field: "roles.dir", reason: `\`${directory}\` does not exist at ${root}`, source: `${root}/${SOURCE}` });
@@ -49,9 +49,9 @@ export function roleBriefPath(name: string, root: string = HOME_SETTINGS): RoleB
  *
  * @param root the project's settings root
  */
-export function homeRolesDir(root: string = HOME_SETTINGS): string {
+export function homeRolesDirectory(root: string = HOME_SETTINGS): string {
   const path = `${projectRootOrRefuse(root, "the project's role briefs (roles in .agent-org/project.json)")}/${SOURCE}`;
-  return parseRolesDir(declarationOf(path));
+  return parseRolesDirectory(declarationOf(path));
 }
 
 function declarationOf(path: string): unknown {
@@ -77,7 +77,7 @@ function declarationTextOf(path: string): string {
  * @param parsed the whole parsed JSON document
  * @returns the role-briefs directory, relative to the project root
  */
-export function parseRolesDir(parsed: unknown): string {
+export function parseRolesDirectory(parsed: unknown): string {
   if (!isObject(parsed)) throw new ProjectDeclarationRefusal({ field: "(file)", reason: `it must be a JSON object, not ${describe(parsed)}`, source: SOURCE });
   if (!Object.hasOwn(parsed, "roles")) throw new ProjectDeclarationRefusal({ field: "roles", reason: "it is missing", source: SOURCE });
   const roles = parsed.roles;

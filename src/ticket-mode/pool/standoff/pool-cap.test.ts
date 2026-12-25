@@ -18,7 +18,7 @@ import { enqueue } from "../../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../../queue-store/queue.ts";
 import { feedbackRound, finish, MAX_FEEDBACK_ROUNDS } from "../../queue/queue-transitions.ts";
 import { logOf } from "../../queue/run-log.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import type { CappedRunOptions } from "./pool-cap.types.ts";
 
@@ -221,7 +221,7 @@ async function cappedRun(over: CappedRunOptions = {}) {
   const tracker = { ...seeded, ...(over.attaches === false ? { attachPlan: undefined } : {}), ...(over.reads === false ? { pullStates: undefined, stateTypes: undefined } : {}) };
   const run = await standoffRun({ tickets: over.planner === false ? {} : PLANNER, tracker, rounds: MAX_FEEDBACK_ROUNDS });
   run.pull.feedback = { feedbackAt: clock.ms + MINUTE, authors: ["a-human"] };
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   const status = () => runStatus(run.entry());
   const reachCap = async () => {
     await run.pool.watchFeedback();

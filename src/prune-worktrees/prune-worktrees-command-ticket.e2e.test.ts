@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { ageTree, buildPrimary, git, runCliAs } from "./prune-worktrees-e2e-fixture.ts";
 
 test("the command turns the hold on: its listing keeps an unsettled ticket's idle tree", () => {

@@ -9,8 +9,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { pullRequestGitIn, type PullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
 import { memoryPullRequestGit, type MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
-import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { importHistory, type HistoryCommit } from "../fixtures/git-history.ts";
 
 const SCRIPT = fileURLToPath(new URL("../../specs/acceptance-commands.ts", import.meta.url));
@@ -25,8 +25,8 @@ const MERGED_PULL_REQUEST: readonly HistoryCommit[] = [
   { ref: "refs/heads/merge-ref", message: "merge", from: 3, merge: 2, files: { "src/x.test.ts": "t\n", "src/x.mjs": "x\n", "src/kept.ts": "changed\n", [ACCEPTANCE_FILE]: "a\n" }, remove: ["src/gone.test.ts"] },
 ];
 
-const env = () => sandboxGitEnv();
-const origin = tmpDirForFile("changed-files-origin-");
+const env = () => sandboxGitEnvironment();
+const origin = temporaryDirectoryForFile("changed-files-origin-");
 importHistory(origin, MERGED_PULL_REQUEST);
 execFileSync("git", ["checkout", "-q", "-f", "merge-ref"], { cwd: origin, env: env() });
 
@@ -44,7 +44,7 @@ test("contract: a merge commit answers its two parents and its own changes, and 
 });
 
 test("contract: a depth-1 checkout holds no parent until it is deepened", () => {
-  const shallow = join(tmpDir("changed-files-shallow-"), "clone");
+  const shallow = join(temporaryDirectory("changed-files-shallow-"), "clone");
   execFileSync("git", ["clone", "-q", "--depth=1", `file://${origin}`, shallow], { env: env() });
   const [real, memory] = [pullRequestGitIn(shallow), memoryPullRequestGit({ ...MERGED, parents: 0, afterDeepen: 2 })];
   assert.equal(memory.parentCount(), real.parentCount());
@@ -62,7 +62,7 @@ test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ig
   const job = (body: string) => {
     mkdirSync(dirname(join(origin, ACCEPTANCE_FILE)), { recursive: true });
     writeFileSync(join(origin, ACCEPTANCE_FILE), body);
-    return spawnSync(process.execPath, [SCRIPT], { cwd: origin, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body }) });
+    return spawnSync(process.execPath, [SCRIPT], { cwd: origin, encoding: "utf8", env: sandboxGitEnvironment({ PR_BODY: body }) });
   };
   const base = "Acceptance: none \u2014 the test is the check\n\nCloses: none \u2014 test\n";
   const missing = job(base);
@@ -79,7 +79,7 @@ test("#2305: `main()` is WIRED -- a missing record is PRINTED and exits 0 (a11ig
 const measuredBody = (inside: string) => `Closes #1\n\n## Measured\n\n${FENCE}\n${inside}\n${FENCE}\n\n## What changes\n`;
 
 test("#2308: the CLI reads the verdict -- a malformed section exits 1 and prints its line", () => {
-  const run = (body: string) => spawnSync(process.execPath, [SCRIPT], { cwd: origin, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body }) });
+  const run = (body: string) => spawnSync(process.execPath, [SCRIPT], { cwd: origin, encoding: "utf8", env: sandboxGitEnvironment({ PR_BODY: body }) });
   const bad = run(`Closes #1\n\nAcceptance: none \u2014 nothing to run\n\n${measuredBody("$ git ls-files | wc -l")}`);
   assert.match(bad.stdout, /MEASURED: MALFORMED/);
   assert.equal(bad.status, 1);

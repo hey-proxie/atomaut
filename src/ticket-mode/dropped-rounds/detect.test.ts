@@ -3,7 +3,7 @@
 /** HEY-305: #2603's decisions round, queued at 23:27 on 2026-12-22, was dropped at 23:40 because the pull request had merged, and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
@@ -92,7 +92,7 @@ test("HEY-305: a merge the log saw before the drop is still the round's, and a d
 });
 
 test("HEY-305: the board's sources list it under watching until the filing pass has filed its ticket", async () => {
-  const stateDirectory = tmpDir("dropped-rounds-");
+  const stateDirectory = temporaryDirectory("dropped-rounds-");
   const tracker = createFakeTracker([]);
   tracker.setFiling({ teams: ["HEY"], labels: { HEY: ["Ticket mode"] } });
   const queue = dropped(roundFor("decisions"));

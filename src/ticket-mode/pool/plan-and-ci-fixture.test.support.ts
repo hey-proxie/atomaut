@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
-import { batchDirectory, batchFolder, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, batchFolder, herdrName, ticketDirectory } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { OUTCOME_SENT_BACK_FILE } from "../pool-settle/pool-outcome-send-back.ts";
 import type { Blocker, Ticket, TicketSource } from "../ticket-source/source.ts";
@@ -232,7 +232,7 @@ export function attachStamped(world: ReturnType<typeof followed>, key: string, g
  * @param made the setup the queue is in, from `queuedBehind`
  */
 export async function freeTheSlot(made: Awaited<ReturnType<typeof queuedBehind>>) {
-  await endWith(made, { dir: ticketDir(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "done with the slot" } });
+  await endWith(made, { dir: ticketDirectory(made.settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "needs-human", reason: "done with the slot" } });
   await made.pool.tick();
   await settled();
 }
@@ -252,7 +252,7 @@ export async function plannedWithFindings(section: string, blockers?: Blocker[])
   await made.pool.refreshTracker();
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const plan = writePlannedFindings(directory, section);
   return { made, world, dir: directory, plan, end: plannedEnd(made, directory) };
 }
@@ -390,8 +390,8 @@ export async function finishRunning(made: ReturnType<typeof setup>, outcome: Rec
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
-  if (spent) spendSendBack(ticketDir(made.settings, "NBF-1"));
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));
+  if (spent) spendSendBack(ticketDirectory(made.settings, "NBF-1"));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName("NBF-1"), "idle");
   await made.pool.tick();
   await settled();

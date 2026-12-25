@@ -7,7 +7,7 @@ import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { localImports } from "../lib/local-import-closure.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { LATEST, chooseReleaseTag } from "../lib/release-tag.ts";
 import type { BehindTextPr, CheckoutPr, CommitsBehindOptions, GitRunner, ImportsReader, InstalledLayout, InstalledStaleInputs, MovedFilesOptions, MovedRuleInputs, RepositoryFilesOptions, RepositoryRootOptions, ReleasePr, RuleClosureOptions, StaleRuleOptions, UnreleasedNoteInputs, UnreleasedOptions, WithoutReleaseInputs } from "./stale-rule-guard.types.ts";
 
@@ -158,7 +158,7 @@ function behindRefusalText(pr: BehindTextPr): string {
  * @param dependencies.imports a file's local imports, as the closure walks them
  */
 export function rulePathspec(entry: string, repositoryRoot: string, dependencies?: RuleClosureOptions): string[] {
-  return [...new Set([...ruleFiles(entry, repositoryRoot, dependencies), ruleDirOf(entry, repositoryRoot)])].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
+  return [...new Set([...ruleFiles(entry, repositoryRoot, dependencies), ruleDirectoryOf(entry, repositoryRoot)])].toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 
 /**
@@ -166,7 +166,7 @@ export function rulePathspec(entry: string, repositoryRoot: string, dependencies
  * @param entry absolute path to `row-claim.ts`
  * @param repositoryRoot the repository root the path is made relative to
  */
-export function ruleDirOf(entry: string, repositoryRoot: string): string {
+export function ruleDirectoryOf(entry: string, repositoryRoot: string): string {
   return `${relative(repositoryRoot, join(dirname(entry), "row-claim")).split(sep).join("/")}/`;
 }
 
@@ -184,7 +184,7 @@ export function ruleFiles(entry: string, repositoryRoot: string, dependencies?: 
   const imports = dependencies?.imports ?? localImports;
   return [...walkLocalImports(entry, imports)]
     .map((file) => relative(repositoryRoot, file))
-    .filter((relativePath) => relativePath.startsWith(ruleDirOf(entry, repositoryRoot)) || relativePath === relative(repositoryRoot, entry))
+    .filter((relativePath) => relativePath.startsWith(ruleDirectoryOf(entry, repositoryRoot)) || relativePath === relative(repositoryRoot, entry))
     .toSorted((a, b) => (a < b ? -1 : Number(a > b)));
 }
 

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { newPoolContext } from "../pool/pool-context.ts";
@@ -176,7 +176,7 @@ test("HEY-250: a restart does not take a reviewer whose refusal over an earlier 
   run.host.pullAt(run.url)!.reviews = [EARLIER_BLOCK];
   run.ctx.reviewerMemory.looks.set(`${run.url}@${HEAD}`, { at: 2000, body: "" });
   await run.reviewer.start(ref);
-  const file = join(tmpDir("restart-refused-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("restart-refused-"), "refused-verdict.md");
   writeFileSync(file, `**Review of #1 at \`${HEAD}\`, by reviewer-1: not convinced (CI run 41)**\n\nStill over the limit.\n`);
   run.reviewer.wrote(ref, file);
   Object.assign(run.reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });

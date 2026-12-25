@@ -10,18 +10,18 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs, promisify } from "node:util";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../review/review-eval.ts";
 import { codexReview } from "../run-eval/codex-reviewer.ts";
 import { runLocalReview } from "./pull-opening/local-review.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);
 
 const git = async (arguments_: string[]): Promise<string> => {
-  const { stdout } = await runAsync("git", arguments_, { env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER });
+  const { stdout } = await runAsync("git", arguments_, { env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: BIG_BUFFER });
   return stdout;
 };
 
@@ -35,7 +35,7 @@ async function reviewLocalFromShell(): Promise<void> {
   const { values } = parseArgs({ options: { base: { type: "string" } } });
   const { code, out } = await runLocalReview({
     git, review: codexReview, verdictOf, model: REVIEWER_MODEL, effort: REVIEWER_EFFORT, skill: `${SKILL_SOURCE}SKILL.md`,
-    ticketDir: ticketDir(hostSettingsOf(process.env), key), baseBranch: values.base ?? null, now: Date.now,
+    ticketDir: ticketDirectory(hostSettingsOf(process.env), key), baseBranch: values.base ?? null, now: Date.now,
   });
   (code === 0 ? process.stdout : process.stderr).write(out);
   process.exit(code);

@@ -3,7 +3,7 @@
 /** HEY-30: only a paired page writes how long it took to draw, the report is checked and kept with the time it arrived, and it goes to no instance. */
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections } from "./remote-access/connections.ts";
@@ -26,7 +26,7 @@ async function served(check: ServiceCheck, options: DrawsOptions = {}): Promise<
 
 /** A service over a state directory of its own, with the draws route unless `draws` is false. */
 async function serviceOf({ draws = true }: DrawsOptions): Promise<Service> {
-  const stateDirectory = tmpDir("ticket-ui-draws-");
+  const stateDirectory = temporaryDirectory("ticket-ui-draws-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const sessions = browserSessions(browserSessionsPath(stateDirectory));
   const file = pageDrawsPath(stateDirectory);

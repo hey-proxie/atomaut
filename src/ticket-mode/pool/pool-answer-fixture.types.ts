@@ -1,4 +1,4 @@
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 /** The in-memory ticket the fixture's tracker holds. */
 export type HeldTicket = { description: string; updatedAt: string };
 

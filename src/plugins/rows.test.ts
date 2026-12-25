@@ -7,14 +7,14 @@ import { join } from "node:path";
 import { loadedCodeHost, forgetActivation, substituteCodeHost } from "./active.ts";
 import { loadCodeHostSync } from "./activate-host-sync.ts";
 import { createFakeCodeHost } from "./fakes/code-host.ts";
-import { fakePluginDeps } from "./fakes/deps.ts";
+import { fakePluginDependencies } from "./fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
 import { rows } from "./rows.ts";
 import { SRC } from "./rows.test.support.ts";
 
 import type { DeferredCall } from "./conformance/suite.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-const DEPS = () => fakePluginDeps();
+const DEPS = () => fakePluginDependencies();
 
 /** A code host that serves ticket mode only: the fake, with no `rows`. */
 const noRows = () => ({ ...createFakeCodeHost(), rows: undefined });

@@ -6,7 +6,7 @@ import { agentOrgHome } from "../paths.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { agoWords } from "../../lib/ago-words.ts";
 import { attempt } from "../../lib/attempt.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { StatusFile, StatusReader, UpdateStatus } from "./update-safety.types.ts";
 
 export const HOUR_MS = 3600e3;

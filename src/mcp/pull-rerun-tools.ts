@@ -10,7 +10,7 @@
  */
 import { actionTool } from "./action-tools.ts";
 import { objectSchema, textArgument } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { oneLine } from "./cap.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -33,14 +33,14 @@ export function pullRerunTools(dependencies: PullRerunToolDependencies): Tool[] 
 }
 
 /** `rerun_checks(pull)`: the failed required checks of the pull request in `commandArguments` rerun through the board in `dependencies`. */
-async function rerunChecks(dependencies: PullRerunToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function rerunChecks(dependencies: PullRerunToolDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const rerun = (await dependencies.board.send("/api/pulls/rerun", { pull })) as Rerun;
   return { text: `reran ${rerun.checks.length === 1 ? "the failed check" : "the failed checks"} ${oneLine(rerun.checks.join(", "), 200)} of ${rerun.url} at ${rerun.head.slice(0, 7)}` };
 }
 
 /** `ask_rebase(pull)`: the comment that asks the bot to rebase the pull request in `commandArguments`, posted through the board in `dependencies`. */
-async function askRebase(dependencies: PullRerunToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function askRebase(dependencies: PullRerunToolDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const asked = (await dependencies.board.send("/api/pulls/rebase", { pull })) as Rebase;
   return { text: `asked ${asked.bot} to rebase ${asked.url}: commented "${asked.comment}"` };

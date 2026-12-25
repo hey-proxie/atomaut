@@ -12,7 +12,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { parseSource, readTitles, relativeImportsOf, wrappersOf } from "./read-titles.ts";
 import type { Title } from "./read-titles.types.ts";
 import { verdictOf } from "./test-titles.ts";
@@ -92,7 +92,7 @@ function differing(tree: Tree, other: Tree): string[] {
  * @param checkout the folder of the checkout
  */
 export function titlesGitOf(checkout: string): TitlesGit {
-  const git: Git = (argv, input) => execFileSync("git", argv, { cwd: checkout, env: sandboxGitEnv(), input, maxBuffer: MAX_OUTPUT, stdio: ["pipe", "pipe", "pipe"] });
+  const git: Git = (argv, input) => execFileSync("git", argv, { cwd: checkout, env: sandboxGitEnvironment(), input, maxBuffer: MAX_OUTPUT, stdio: ["pipe", "pipe", "pipe"] });
   return {
     mergeBase: (base, head) => git(["merge-base", base, head]).toString().trim(),
     filesOf: (rev) => entriesOf(git(["ls-tree", "-r", "-z", "--full-tree", rev])),

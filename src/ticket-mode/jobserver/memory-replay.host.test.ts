@@ -13,7 +13,7 @@ import { readFileSync } from "node:fs";
 import { totalmem } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
-import { tmpDir as temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { leaseTrace, recordPeak } from "../../trace/memory-share.ts";
 import type { TraceShareDependencies } from "../../trace/memory-share.types.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";

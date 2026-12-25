@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { newPoolContext } from "../../src/ticket-mode/pool/pool-context.ts";
@@ -56,7 +56,7 @@ async function slowClaimPool({ hostView }: SlowPoolOptions = {}) {
   const running = new Set<string>();
   const spawns: string[] = [];
   const held = gate();
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(tmpDir("claim-wait-sweep-"), "pool"), tickets: { drafts: false, reviewer: "atomic", instance: "pool-a" } });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(temporaryDirectory("claim-wait-sweep-"), "pool"), tickets: { drafts: false, reviewer: "atomic", instance: "pool-a" } });
   const seen = new Map<string, number>();
   const heads = new Map<string, string>();
   const herdr = herdrOf(running);

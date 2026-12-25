@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import type { OnboardStepDependencies, StepResult, PluginSettings } from "../../src/plugins/manifest.types.ts";
 import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { CONNECTORS } from "./connectors.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
 import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";
@@ -299,7 +299,7 @@ function machine({ stored = new Map<string, string>(), pastes = [KEY], linear = 
   const signals: (AbortSignal | null | undefined)[] = [];
   const claude = new Set<string>();
   const dependencies: OnboardStepDependencies = {
-    ...fakePluginDeps({
+    ...fakePluginDependencies({
       env: { USER: "me" },
       log: (line) => { lines.push(line); },
       exec: (file, arguments_, options) => {

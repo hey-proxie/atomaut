@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const PREFIX = "a11ign-";
 const UNITS = { prefix: PREFIX, boardReportWorkflow: "board-report.yml", own: [] as string[] };
@@ -40,7 +40,7 @@ function installedTunnel() {
 
 /** A host whose installed directory holds every unit an org host gets, and a `systemctl` that remembers what it was told and refuses to disable `failing`. */
 function installedOrgHost({ failing = "" } = {}) {
-  const installedDirectory = join(tmpDir("unit-removal-"), "systemd/user");
+  const installedDirectory = join(temporaryDirectory("unit-removal-"), "systemd/user");
   mkdirSync(installedDirectory, { recursive: true });
   const calls: string[] = [];
   const said: string[] = [];
@@ -123,7 +123,7 @@ test("HEY-296: a unit that cannot be stopped keeps its file and is said, the oth
 
 test("HEY-296: a project's own unit is left, even under a name the tool also ships", () => {
   const host = installedOrgHost();
-  const projectUnitsDirectory = tmpDir("unit-removal-project-");
+  const projectUnitsDirectory = temporaryDirectory("unit-removal-project-");
   writeFileSync(join(projectUnitsDirectory, unit("work-tick.timer")), "[Timer]\n");
 
   hostUnitsUpkeep({ ...host.deps("tickets"), projectUnitsDir: projectUnitsDirectory, units: { ...UNITS, own: [unit("work-tick.timer")] } });

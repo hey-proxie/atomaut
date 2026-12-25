@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { memoryDrain, poolFixture } from "./pool/pool-fixture.ts";
@@ -125,7 +125,7 @@ test("A11-169: the publish run and a new-ticket run that are live at the deadlin
 });
 
 test("A11-169: /api/config tells the page the instance's version and the draining update, and /api/queue the same for its polling", async () => {
-  const directory = tmpDir("ticket-update-");
+  const directory = temporaryDirectory("ticket-update-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   const drain = memoryDrain();
@@ -162,7 +162,7 @@ test("A11-169: the pin is recorded on a starting run only, and survives a save a
   const queued = { entries: [{ ...base, phase: "queued" }], max: 1, paused: false } as any;
   assert.equal(recordToolPin(queued, ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" }).entries[0].toolRoot, undefined, "a run that is not starting records nothing");
   const starting = recordToolPin(markStarting(queued, "NBF-1", { now: 5 }), ["NBF-1"], { toolRoot: "/t/v0.280.0", toolVersion: "v0.280.0" });
-  const path = join(tmpDir("ticket-queue-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-"), "queue.json");
   saveQueue(path, starting);
   assert.deepEqual([loadQueue(path, 1).entries[0].toolRoot, loadQueue(path, 1).entries[0].toolVersion], ["/t/v0.280.0", "v0.280.0"]);
 });

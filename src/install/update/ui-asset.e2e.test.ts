@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { bsdtarLikeExec, publishUiAsset, startReleaseServer } from "../fixtures/release-server.ts";
 import { byText } from "../../lib/by-text.ts";
 import { ensureUiBuild, uiBuildAttached } from "./ui-asset.ts";
@@ -16,7 +16,7 @@ import type { UiSource } from "./ui-asset.types.ts";
 
 /** A server with nothing published, and a version folder that declares a UI build. */
 async function setUp() {
-  const root = tmpDir("ui-asset-e2e-");
+  const root = temporaryDirectory("ui-asset-e2e-");
   const server = await startReleaseServer(join(root, "releases"));
   const folder = join(root, "versions", "v0.5.0");
   mkdirSync(folder, { recursive: true });

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { appendEvents, appendToStore, costOf, eventsForRow, eventsOfTranscript, openStore, openStoreLight, readStore, readStoreLight, subjectOf, TraceEvent } from "./store.ts";
 import { NOT_HELD, render, waterfallsOf } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { LEDGER, ROW_REPO, WORKER, at, block, orchestrator, read, readPm, turns, usage, wake } from "./trace-fixture.ts";
 import type { GithubExtra, IdentifiedEvent, LeadTurn, WakeTurn } from "./trace.types.ts";
 
@@ -143,7 +143,7 @@ test("SUBJECT: what a cause key names, and the cases it must NOT guess", () => {
 });
 
 test("STORE: append-only and idempotent; a second ingest adds nothing and rewrites nothing", () => {
-  const path = join(tmpDir("trace-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-"), "events.ndjson");
   const all = [...worker().events, ...orchestrator().events];
   const first = appendEvents(path, all);
   assert.deepEqual(first, { added: all.length, superseded: 0, skipped: 0 });
@@ -228,7 +228,7 @@ test("WATERFALL (#3511): the report prints the eight phases above the events, on
 });
 
 test("STORE: a corrected copy of an event REPLACES the stored one on disk; an identical copy adds nothing; readStore returns the corrected one (agent-org#475)", () => {
-  const path = join(tmpDir("trace-supersede-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-supersede-"), "events.ndjson");
   const before = readPm().events.find((event) => event.id === "turn:pm_1");
   const stale = { ...before, rows: undefined, touchedRows: undefined, row: null };
   const store = openStore(path);
@@ -244,7 +244,7 @@ test("STORE: a corrected copy of an event REPLACES the stored one on disk; an id
 });
 
 test("STORE: the light read parses every line but the `gh_call` ones, which it holds by id only; an event with one of those ids is never superseded by it (A11-514)", () => {
-  const path = join(tmpDir("trace-light-"), "events.ndjson");
+  const path = join(temporaryDirectory("trace-light-"), "events.ndjson");
   const call = { id: "gh-call:aa:0", kind: "gh_call", source: "gh-ledger", at: 1, account: "app:workers", keyedBy: null };
   const reordered = { kind: "gh_call", id: "gh-call:aa:1", source: "gh-ledger", at: 2 };
   const turn = { id: "turn:x", kind: "turn", source: "claude", at: 3 };

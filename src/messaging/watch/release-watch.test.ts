@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { atMostEvery, clearRestartNote, NOTE_FRESH_MS, isReleaseReplaced, restartsItself, writeRestartNote } from "./release-watch.ts";
 
 /** A tool folder with two releases and `current` pointing at the first: what an install in version folders has. */
 function tool() {
-  const root = tmpDir("release-watch-");
+  const root = temporaryDirectory("release-watch-");
   for (const name of ["v1", "v2"]) mkdirSync(join(root, "versions", name, "src"), { recursive: true });
   symlinkSync(join(root, "versions", "v1"), join(root, "current"));
   return { root, entry: join(root, "current", "src", "bin.ts"), loaded: join(root, "versions", "v1"),
@@ -44,7 +44,7 @@ test("the question is asked at most once a window, and its answer kept in betwee
 const isPid41Running = (pid: number) => pid === 41;
 
 test("the updater leaves the restart to a listener whose note is fresh and names a running process; a stale, missing, foreign or dead one it restarts", () => {
-  const state = tmpDir("release-note-");
+  const state = temporaryDirectory("release-note-");
   assert.equal(restartsItself(state, { now: 0, alive: isPid41Running }), false, "no note");
   writeRestartNote(state, { pid: 41, at: 1_000, root: "/r" });
   assert.equal(restartsItself(state, { now: 1_000 + NOTE_FRESH_MS - 1, alive: isPid41Running }), true);

@@ -17,21 +17,21 @@ export const LESSON_RUNS_MAX = 10;
  * The folder of every repository's lessons.
  * @param stateDirectory the board's state directory, which holds the tickets' folder
  */
-export const lessonsDir = (stateDirectory: string): string => join(stateDirectory, "tickets", "lessons");
+export const lessonsDirectory = (stateDirectory: string): string => join(stateDirectory, "tickets", "lessons");
 
 /**
  * The lessons file of `repo`: its name kept readable, and a `/` (an `owner/name`) made safe for one file name. A repository's lessons are only ever in its own file.
  * @param stateDirectory the board's state directory
  * @param repository the repository, as `owner/name`
  */
-export const lessonsPath = (stateDirectory: string, repository: string): string => join(lessonsDir(stateDirectory), `${encodeURIComponent(repository)}.json`);
+export const lessonsPath = (stateDirectory: string, repository: string): string => join(lessonsDirectory(stateDirectory), `${encodeURIComponent(repository)}.json`);
 
 /**
  * The repositories that have a lessons file, sorted. A file whose name is not one {@link lessonsPath} writes is no repository's.
  * @param stateDirectory the board's state directory
  */
 export function reposWithLessons(stateDirectory: string): string[] {
-  const directory = lessonsDir(stateDirectory);
+  const directory = lessonsDirectory(stateDirectory);
   if (!existsSync(directory)) return [];
   return readdirSync(directory).filter((name) => name.endsWith(".json")).flatMap((name) => repositoryOfFile(name.slice(0, -".json".length))).toSorted(compareCodeUnits);
 }
@@ -92,7 +92,7 @@ function changeLesson({ stateDir, repo, id, change }: LessonChange): readonly Le
  * @param lessons the lessons the file will hold
  */
 export function writeLessons(stateDirectory: string, repository: string, lessons: readonly Lesson[]): void {
-  mkdirSync(lessonsDir(stateDirectory), { recursive: true });
+  mkdirSync(lessonsDirectory(stateDirectory), { recursive: true });
   const path = lessonsPath(stateDirectory, repository);
   const file: LessonsFile = { v: 1, repo: repository, lessons };
   writeFileSync(`${path}.tmp`, `${JSON.stringify(file, null, 2)}\n`);

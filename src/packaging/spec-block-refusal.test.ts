@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { parse } from "yaml";
 import { fileRefusalReason, parseSpecYaml, specBlockFlagOf, specBlockRefusal } from "../row-file/issue-body-and-region-checks.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 /** #1603: the packages/ rows read the project's own tracked `packages/` tree (docs/project-tree-dependency.md, row 1603). Skipped only where that tree is absent. */
-const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 const ROW = "## Region\n\npackages/lab/src/packaging/foo.ts\n\n"

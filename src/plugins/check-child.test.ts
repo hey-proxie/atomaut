@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { foundInChild, foundOf, runInGroup } from "./check-child.ts";
 import type { CheckRequest } from "./check-child.types.ts";
 
@@ -14,7 +14,7 @@ import type { CheckRequest } from "./check-child.types.ts";
  * @param plugin the plugin whose checks run, or `null` for none
  */
 function requestOf(plugin: string | null): CheckRequest {
-  const directory = tmpDir("check-child-");
+  const directory = temporaryDirectory("check-child-");
   const path = join(directory, "host.json");
   writeFileSync(path, JSON.stringify({ stateDir: directory, tickets: { providers: { exposure: { provider: "local", enabled: true } } } }));
   return { hostPath: path, plugin, stateDir: directory, pick: "assigned", clones: {} };
@@ -34,7 +34,7 @@ test("A11-270: the messaging plugin is read in the child too: a host that declar
 });
 
 test("A11-270: checks that throw in the child are thrown here with their own message", async () => {
-  const program = join(tmpDir("check-child-throws-"), "throws.mjs");
+  const program = join(temporaryDirectory("check-child-throws-"), "throws.mjs");
   writeFileSync(program, `process.stdout.write(JSON.stringify({ error: "no keychain" }));`);
   await assert.rejects(foundInChild(requestOf("local"), 60_000, program), (error: Error) => error.message === "no keychain");
 });
@@ -66,7 +66,7 @@ const started = spawn("sleep", ["30"], { stdio: "ignore" }); writeFileSync(${JSO
 }
 
 test("A11-270: a board that exits leaves no check behind it: its running children, and the programs they started, are stopped with it", async () => {
-  const directory = tmpDir("check-child-exit-");
+  const directory = temporaryDirectory("check-child-exit-");
   const pidFile = join(directory, "pid");
   const board = join(directory, "board.mjs");
   writeFileSync(board, `import { existsSync } from "node:fs"; import { runInGroup } from ${JSON.stringify(new URL("./check-child.ts", import.meta.url).href)};
@@ -79,7 +79,7 @@ const wait = setInterval(() => { if (existsSync(${JSON.stringify(pidFile)})) { c
 });
 
 test("A11-270: stopping a child at its limit stops the programs its checks started too", async () => {
-  const directory = tmpDir("check-child-group-");
+  const directory = temporaryDirectory("check-child-group-");
   const pidFile = join(directory, "pid");
   const result = await runInGroup([hangingCheck(directory, pidFile)], 1_000);
   assert.equal(result.stopped, true);

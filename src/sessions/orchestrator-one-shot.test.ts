@@ -27,7 +27,7 @@ import { readStandIns, writeStandIn } from "../row-claim/lane-stand-in.ts";
 import { ONE_SHOT_SPAWN_CAUSES, createOrchestratorOneShot, orchestratorOneShotEnabled, withOrchestratorOneShot } from "./orchestrator-one-shot.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { BriefedOrder, LaneFixture, LiveSeat } from "./index.types.ts";
 import type { ClaimRefusal, OrderLike, RecordCheck } from "./ceo-one-shot.types.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";

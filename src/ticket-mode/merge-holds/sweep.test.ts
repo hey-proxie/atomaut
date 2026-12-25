@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -34,7 +34,7 @@ function world(entry: Entry | null = round()) {
   const host = createFakeCodeHost();
   host.seedPull(REPO, 2603);
   let queue = { entries: entry === null ? [] : [entry] } as unknown as Queue;
-  const stateDirectory = tmpDir("merge-holds-");
+  const stateDirectory = temporaryDirectory("merge-holds-");
   const context = { codeHost: host, store: { get: () => queue }, settings: { stateDir: stateDirectory }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   return { host, ctx: context, stateDir: stateDirectory, set: (next: Entry | null) => { queue = { entries: next === null ? [] : [next] } as unknown as Queue; }, pass: async () => { await sweepMergeHolds(context); return host.queues.holds.splice(0); } };
 }

@@ -4,7 +4,7 @@ import { createSettledPool } from "../pool-settle/pool-settled-fixture.ts";
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { batchDirectory, herdrName } from "../pool/pool.ts";
@@ -22,7 +22,7 @@ import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PlanningOptions, ReleaseWaiter, SentBackFile } from "./pool-plan-send-back.types.ts";
@@ -383,7 +383,7 @@ const isPrompt = (commandArguments: readonly string[]): boolean => commandArgume
  * @param options.spent whether the tickets have used their fresh planners
  */
 async function planning({ batch = false, asyncPrompts = false, description = DESCRIPTION, spent = false }: PlanningOptions = {}) {
-  const root = tmpDir("ticket-plan-send-back-");
+  const root = temporaryDirectory("ticket-plan-send-back-");
   const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"),
     tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: batch ? "plan {keys} into {dir}" : "plan {key} into {dir}", state: "Planned" } } });
   const tracker = createFakeTracker([fakeTicket(KEY, { description }), fakeTicket(OTHER, { description })]);
@@ -414,7 +414,7 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDirectory(settings, KEY);
   const planOf = (key: string): string => join(directory, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   let written = Date.now() + 1000;
   const writes = async (plans: Readonly<Record<string, string>>) => {
@@ -434,7 +434,7 @@ async function planning({ batch = false, asyncPrompts = false, description = DES
   const tick = async () => { clock.now += 60_000; await pool.tick(); await settled(); };
   const prompts = () => herdr.calls.filter((commandArguments) => commandArguments.includes("agent") && commandArguments.includes("prompt")).map((commandArguments) => String(commandArguments.at(-1)));
   const entry = (key = KEY) => queue.entries.find((candidate) => candidate.ticket.key === key)!;
-  return { root, dir: directory, settings, status, tick, clock, herdrRefuses, heldPrompts, writes, prompts, entry, attached, store, ctxFolder: ticketDir(settings, KEY), sent: () => JSON.parse(readFileSync(join(directory, SENT_BACK_FILE), "utf8")) as SentBackFile };
+  return { root, dir: directory, settings, status, tick, clock, herdrRefuses, heldPrompts, writes, prompts, entry, attached, store, ctxFolder: ticketDirectory(settings, KEY), sent: () => JSON.parse(readFileSync(join(directory, SENT_BACK_FILE), "utf8")) as SentBackFile };
 }
 
 /** The needs-you-off-list cases the signal reads in `queue`. */

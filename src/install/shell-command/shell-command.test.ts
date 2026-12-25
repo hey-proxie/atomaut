@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { shimTextFor } from "./launcher.ts";
 import type { CopyComparison } from "../tool-copy/index.types.ts";
 import { checkCommand, outcomeLines } from "../shell-command-cli.ts";
@@ -213,7 +213,7 @@ test("a function whose body never closes on a line of its own is left as it is, 
 
 test("a start-up file outside the home folder is never edited", () => {
   const sandbox = world();
-  const outside = tmpDir("shell-command-system-");
+  const outside = temporaryDirectory("shell-command-system-");
   const file = join(outside, "zshenv");
   writeFileSync(file, "alias atomaut='node /opt/old/src/bin.ts'\n");
   const reading = { ...readShellCommand(sandbox.shell("atomaut is an alias for node /opt/old/src/bin.ts\n")), defined: { file, line: 1 } };
@@ -232,7 +232,7 @@ test("a file on PATH that is not the shim is renamed to its backup and the shim 
   assert.equal(result.refused, null);
   assert.equal(readFileSync(stale, "utf8"), shimTextFor(sandbox.tool));
   assert.match(readFileSync(backupPath(sandbox.binDir), "utf8"), /old\/agent-org\/src\/bin\.ts/);
-  const system = tmpDir("shell-command-usr-");
+  const system = temporaryDirectory("shell-command-usr-");
   writeFileSync(join(system, "agent-org"), `#!/bin/sh\nexec node '${sandbox.home}/old/agent-org/src/bin.ts' "$@"\n`);
   const outside = fixShellCommand(readShellCommand(sandbox.shell(`atomaut is ${system}/agent-org\n`)), sandbox.fix);
   assert.match(outside.refused ?? "", /sudo install -m 755 /);
@@ -247,7 +247,7 @@ const checkOver = (sandbox: ReturnType<typeof world>, confirm: Confirm) => ({ sh
  * The shell is never started: its text is injected, so bash's wording and zsh's are both read without either installed.
  */
 function world() {
-  const home = tmpDir("shell-command-");
+  const home = temporaryDirectory("shell-command-");
   const tool = join(home, ".atomaut", "tool");
   const binDirectory = join(home, ".local", "bin");
   mkdirSync(join(tool, "versions", "v0.304.1", "src"), { recursive: true });
@@ -425,7 +425,7 @@ test("a start-up file that is a link is edited where it lives when that is insid
   assert.match(readFileSync(target, "utf8"), /^# atomaut \(A11-285\)/);
   assert.equal(statSync(join(sandbox.home, ".zshrc")).isFile(), true, "the link is still a link to the same file");
   const other = world();
-  const elsewhere = tmpDir("shell-command-store-");
+  const elsewhere = temporaryDirectory("shell-command-store-");
   writeFileSync(join(elsewhere, "zshrc"), ZSHRC_WITH_ALIAS(1));
   symlinkSync(join(elsewhere, "zshrc"), join(other.home, ".zshrc"));
   const otherReading = readShellCommand(other.shell(typed));

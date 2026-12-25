@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { View } from "../settings-view/settings-view.types.ts";
 import { board, epicBoard } from "./board-fixture.ts";
 import type { SettingsPreview } from "./settings-and-preflight.types.ts";
@@ -50,7 +50,7 @@ test("preflight: every answer that carries the queue carries the held state, so 
 });
 
 test("/api/settings reads the host file fresh on each request: a refused key shows its message, and an edit shows on the next read", async () => {
-  const directory = tmpDir("ticket-server-settings-");
+  const directory = temporaryDirectory("ticket-server-settings-");
   const hostPath = join(directory, "host.json");
   const host = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets });
   writeFileSync(hostPath, host({ drafts: "yes", max: 2 }));
@@ -69,7 +69,7 @@ test("/api/settings reads the host file fresh on each request: a refused key sho
 });
 
 test("/api/settings says a host file that cannot be read by its path, and is refused for a POST", async () => {
-  const directory = tmpDir("ticket-server-settings-missing-");
+  const directory = temporaryDirectory("ticket-server-settings-missing-");
   const hostPath = join(directory, "absent.json");
   const served = board({ port: 4747, ticketSettings: {}, extra: { hostPath } });
   const [status, view] = await served.api("GET", "/api/settings", { body: {} }) as [number, View];
@@ -80,7 +80,7 @@ test("/api/settings says a host file that cannot be read by its path, and is ref
 });
 
 test("A11-132: the Settings edit routes preview, save and restore one file through the readers: a refused value is the reader's message, and a file is named by its kind only", async () => {
-  const directory = tmpDir("ticket-server-edit-");
+  const directory = temporaryDirectory("ticket-server-edit-");
   const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { drafts: true, max: 2 } }, null, 2));
   const before = readFileSync(hostPath, "utf8");

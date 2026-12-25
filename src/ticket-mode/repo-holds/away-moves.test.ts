@@ -19,10 +19,10 @@ import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import { checkTransfers } from "./transfer-check.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
 import type { Connection } from "../remote-access/connections.types.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { BoardOptions, EntriesChange } from "./away-moves.types.ts";
 import { syncRepositoryMoves } from "./moved-signals.ts";
-import type { OwningBoardDeps } from "./owning-board.types.ts";
+import type { OwningBoardDependencies } from "./owning-board.types.ts";
 import assert from "node:assert/strict";
 
 const CLONE = "agent-org";
@@ -52,7 +52,7 @@ async function boardOf(options: BoardOptions = {}) {
   if (options.checked !== false) await checkTransfers(context, () => "https://github.com/a11ign/agent-org.git");
   const sent: string[] = [];
   const read = () => ({ connections: options.connections ?? [OWNER], refusal: null, migrated: null });
-  const owning: OwningBoardDeps = {
+  const owning: OwningBoardDependencies = {
     read,
     connect: () => ({ reach: async () => ({ key: "k", host: "h", address: { origin: "https://atomaut.example" }, terminal: (template) => template }), close: () => {} }),
     forward: async (_target, request) => {

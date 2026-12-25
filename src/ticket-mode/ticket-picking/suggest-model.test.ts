@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
 import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -107,7 +107,7 @@ const fullTicket = (labels: readonly string[]): Ticket => ({
 });
 
 test("the route's answer reads the outcome log in the state dir, and an unreadable log is an error, not no suggestion", () => {
-  const stateDirectory = tmpDir("suggest-");
+  const stateDirectory = temporaryDirectory("suggest-");
   const records = runs("sonnet", "medium", { passed: 2, failed: 0 });
   for (const record of records) appendOutcome(outcomesPath(stateDirectory), record);
   const input = { stateDir: stateDirectory, clones: ["agent-org"], minSample: 2 };
@@ -119,13 +119,13 @@ test("the route's answer reads the outcome log in the state dir, and an unreadab
 });
 
 test("no outcome log yet suggests nothing", () => {
-  const stateDirectory = tmpDir("suggest-");
+  const stateDirectory = temporaryDirectory("suggest-");
   mkdirSync(dirname(outcomesPath(stateDirectory)), { recursive: true });
   assert.deepEqual(suggestionView({ stateDir: stateDirectory, tickets: [fullTicket(["dependency-update"])], clones: ["agent-org"], minSample: 1 }), { suggestion: null });
 });
 
 test("the log is parsed again once it grows, so a run that ended since the last ask is counted", () => {
-  const stateDirectory = tmpDir("suggest-");
+  const stateDirectory = temporaryDirectory("suggest-");
   const [first, second] = runs("sonnet", "medium", { passed: 2, failed: 0 });
   appendOutcome(outcomesPath(stateDirectory), first!);
   const input = { stateDir: stateDirectory, tickets: [fullTicket(["dependency-update"])], clones: ["agent-org"], minSample: 1 };

@@ -8,7 +8,7 @@ import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { AskedGhCall } from "./code-host-section.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 
@@ -110,7 +110,7 @@ test("A11-160: a failing plugin row fails the code host's row, which says what t
 
 test("A11-160: the plugin's rows come from the host's clones and the workers' account: a clone's GitHub remote is asked about stacks, as the workers' gh account", async () => {
   const asked: AskedGhCall[] = [];
-  const exec: DoctorDeps["exec"] = (file, arguments_, options) => {
+  const exec: DoctorDependencies["exec"] = (file, arguments_, options) => {
     if (file === "gh") asked.push({ args: arguments_, env: options?.env });
     return execOf({ origin: GITHUB_ORIGIN })(file, arguments_, options);
   };
@@ -159,7 +159,7 @@ test("A11-172: doctor hands the code host the review claim's identities (reviewe
 test("HEY-75: a rate-limited gh makes the board's row a WARN that says when to ask again, and no failure of the code host's row", async () => {
   const declared = { tracker: [{ key: "", repo: "a11ign/nbl-ui-netbox", board: { owner: "a11ign", number: 1 } }], code: [{ key: "", repo: "a11ign/nbl-ui-netbox" }] };
   const healthy = execOf({ origin: GITHUB_ORIGIN });
-  const exec: DoctorDeps["exec"] = (file, args, options) => {
+  const exec: DoctorDependencies["exec"] = (file, args, options) => {
     if (file !== "gh" || args[0] === "extension") return healthy(file, args, options);
     if (args[0] === "auth") return { status: 0, stdout: "ghs_token\n", stderr: "" };
     if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
@@ -167,7 +167,7 @@ test("HEY-75: a rate-limited gh makes the board's row a WARN that says when to a
     return healthy(file, args, options);
   };
   const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), gh: { workers: "/home/agent/workers" }, clones: { netbox: "/src/netbox" } });
-  const row = byName(await diagnose(dependencies({ readFile: () => host, exec, hostPlace: async () => ({ kind: "place", place: PLACE }), declaredProject: async () => declared as Awaited<ReturnType<NonNullable<DoctorDeps["declaredProject"]>>> })));
+  const row = byName(await diagnose(dependencies({ readFile: () => host, exec, hostPlace: async () => ({ kind: "place", place: PLACE }), declaredProject: async () => declared as Awaited<ReturnType<NonNullable<DoctorDependencies["declaredProject"]>>> })));
   const board = row["project board a11ign#1"];
   assert.deepEqual([board.ok, board.warning, board.detail], [true, true, "could not check: rate limited, retry after 2027-01-15T08:00:00Z"]);
   assert.equal(row["code host (github)"].ok, true);

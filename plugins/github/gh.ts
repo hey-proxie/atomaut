@@ -1,4 +1,4 @@
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
 import type { RunnerOptions } from "./gh.types.ts";
 import type { Gh, AsyncGh } from "./index.types.ts";

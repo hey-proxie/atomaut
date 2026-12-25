@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG, type ChildRun } from "../lib/canary-run-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASE_ENV } from "./private-tmp.ts";
 import { SPAWN_LIMIT_ENV } from "./test-spawn-count-preload.ts";
 import { SPAWN_COUNTS_FILE, SPAWN_LIST_FILE, TEST_SPAWN_LIMIT, type SpawnList } from "./test-spawn-limit.ts";
@@ -70,7 +70,7 @@ function assertRefusedForOne(body: string): void {
  * @param given.asked what `ATOMAUT_SPAWN_LIMIT` is set to; `1` asks for the count
  */
 function counted(body: string, { listed, asked = "1" }: { listed?: SpawnList; asked?: string } = {}): ChildRun & { counts: () => Record<string, number> } {
-  const dir = tmpDir("spawn-limit-");
+  const dir = temporaryDirectory("spawn-limit-");
   if (listed) writeFileSync(join(dir, SPAWN_LIST_FILE), JSON.stringify(listed));
   const env = { ...process.env, [BASE_ENV]: join(dir, "tmp"), [SPAWN_LIMIT_ENV]: asked, NODE_OPTIONS: "" };
   const run = canaryUnderRstest({ dir, env }, body, `include: ["*.fixture.test.ts"], globals: true, ${entriesUnder(ROOT, ENTRIES)}`);

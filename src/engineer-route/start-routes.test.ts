@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { type Routed } from "../routes/engineer-route.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { ROUTE_AHEAD, routesForStarts, spawnClaimer, type RouteKey } from "../wake/release-line-and-seats.ts";
 import { AUTOCOMPACT_WINDOW_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "../worker-profile.ts";
@@ -50,7 +50,7 @@ test("routesForStarts: resolves the first ROUTE_AHEAD start orders by row, skips
   const orders = [4, 5, 6, 7, 8].map((n) => ({ causeKey: `engineers/ready-row-unclaimed/${n}` }));
   const read: number[] = [];
   const readRow = (row: number) => { read.push(row); if (row === 5) throw new Error("gh down"); return { labels: ["ready"], body: bodyOf(), title: `row ${row}` }; };
-  const directory = tmpDir("engineer-route-wake-");
+  const directory = temporaryDirectory("engineer-route-wake-");
   const routes = await routesForStarts([{ causeKey: "ceo/org-health/x" }, ...orders], { host: withTriage(), ledgerPath: join(directory, "wake-ledger"), readRow, projectDir: directory });
   assert.deepEqual(read, orders.slice(0, ROUTE_AHEAD).map((o) => Number(o.causeKey.split("/", 3)[2])));
   assert.deepEqual(routes.keys().toArray(), [4, 6], "row 5 could not be read, so it is absent and tierOfRow does what it did");
@@ -69,7 +69,7 @@ const routedIdsOf = (directory: string): string[] => {
 const WIDE_BODY = bodyOf({ region: ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts"] });
 
 test("a11ign/agent-org#756: another tracker's start order is routed too -- read from THAT tracker, filed under its keyed ref, logged as row-<key>-<n>", async () => {
-  const directory = tmpDir("engineer-route-keyed-");
+  const directory = temporaryDirectory("engineer-route-keyed-");
   const reads: [number, string | undefined][] = [];
   const readRow = (row: number, key?: string) => { reads.push([row, key]); return { labels: ["ready"], body: bodyOf(), title: `row ${row}` }; };
   const routes = await routesForStarts([{ causeKey: "engineers/ready-row-unclaimed/agent-org#756" }], { host: withTriage(), ledgerPath: join(directory, "wake-ledger"), readRow, projectDir: directory });
@@ -80,7 +80,7 @@ test("a11ign/agent-org#756: another tracker's start order is routed too -- read 
 });
 
 test("a11ign/agent-org#756: an a11ign row and an atomaut row of the SAME number are two routes and two ledger ids, and neither takes the other's", async () => {
-  const directory = tmpDir("engineer-route-collision-");
+  const directory = temporaryDirectory("engineer-route-collision-");
   const orders = [{ causeKey: "engineers/ready-row-unclaimed/659" }, { causeKey: "engineers/ready-row-unclaimed/agent-org#659" }];
   const routes = await routesForStarts(orders, { host: withTriage(), ledgerPath: join(directory, "wake-ledger"), readRow: readRowKeyedWide, projectDir: directory });
   assert.deepEqual(routes.keys().toArray(), [659, "agent-org#659"]);
@@ -94,7 +94,7 @@ test("a11ign/agent-org#756: an a11ign row and an atomaut row of the SAME number 
 });
 
 test("a11ign/agent-org#756: a keyed row that cannot be read is absent and takes the ordinary profile; one with no route is not read for the first tracker's label", async () => {
-  const directory = tmpDir("engineer-route-keyed-absent-");
+  const directory = temporaryDirectory("engineer-route-keyed-absent-");
   const orders = [{ causeKey: "engineers/ready-row-unclaimed/agent-org#756" }, { causeKey: "engineers/ready-row-unclaimed/8" }];
   const routes = await routesForStarts(orders, { host: withTriage(), ledgerPath: join(directory, "wake-ledger"), readRow: readRowFailingKeyed, projectDir: directory });
   assert.deepEqual(routes.keys().toArray(), [8], "the keyed row is absent, the other is routed");
@@ -107,7 +107,7 @@ test("a11ign/agent-org#756: a keyed row that cannot be read is absent and takes 
 });
 
 test("spawnClaimer.tier: a routed row gets its route's profile; a row with no route takes the label-only path it always did", () => {
-  const directory = tmpDir("engineer-route-claimer-");
+  const directory = temporaryDirectory("engineer-route-claimer-");
   const switchPath = join(directory, "on.json");
   writeFileSync(switchPath, '{ "enabled": true }');
   const medium = { route: "sonnet/medium", via: "fallback", why: "x", profile: { kind: "claude", model: "sonnet", effort: "medium", why: "x", autocompactWindow: AUTOCOMPACT_WINDOW_TOKENS } } as const;
@@ -128,7 +128,7 @@ test("an agent: label DECIDES BEFORE the route map (PR review, 2026-12-06): a cl
 });
 
 test("an agent: label beside tier:haiku AND a haiku route is the contradiction a person must resolve (PR review, 2026-12-06): neither Haiku nor any route's profile starts", () => {
-  const directory = tmpDir("engineer-route-agent-haiku-");
+  const directory = temporaryDirectory("engineer-route-agent-haiku-");
   const switchPath = join(directory, "on.json");
   writeFileSync(switchPath, '{ "enabled": true }');
   const haikuRung = { route: "haiku/high", via: "override", why: "tier:haiku",
@@ -140,7 +140,7 @@ test("an agent: label beside tier:haiku AND a haiku route is the contradiction a
 });
 
 test("a row that cannot be read gets the ORDINARY profile even with a Haiku rung in the route map: an unread row is never granted a lowering or another product (review of #2207)", () => {
-  const directory = tmpDir("engineer-route-unreadable-");
+  const directory = temporaryDirectory("engineer-route-unreadable-");
   const switchPath = join(directory, "on.json");
   writeFileSync(switchPath, '{ "enabled": true }');
   const haikuRung = { route: "haiku/high", via: "override", why: "tier:haiku",
@@ -154,7 +154,7 @@ test("a row that cannot be read gets the ORDINARY profile even with a Haiku rung
 });
 
 test("routesForStarts leaves an agent-labelled row OUT of the route map (PR review, 2026-12-06): no provider question is spent on a row that named its product", async () => {
-  const directory = tmpDir("engineer-route-agent-unrouted-");
+  const directory = temporaryDirectory("engineer-route-agent-unrouted-");
   const routes = await routesForStarts([40, 41].map((n) => ({ causeKey: `engineers/ready-row-unclaimed/${n}` })),
     { host: withTriage(), ledgerPath: join(directory, "wake-ledger"), readRow: readRowWithAgentLabel, projectDir: directory });
   assert.deepEqual(routes.keys().toArray(), [41], "the agent row is absent; the plain row is routed");

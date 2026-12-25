@@ -9,9 +9,9 @@ import { createRequire } from "node:module";
 import { delimiter, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filter with it");
 
@@ -51,7 +51,7 @@ type Runner = Readonly<{ checkout: string; bin: string; temp: string }>;
 let checkout: string | undefined;
 
 function runnerFor(run: Run): Runner {
-  const runner = { checkout: (checkout ??= mergeCheckout()), bin: tmpDir("test-titles-bin-"), temp: tmpDir("test-titles-runner-") };
+  const runner = { checkout: (checkout ??= mergeCheckout()), bin: temporaryDirectory("test-titles-bin-"), temp: temporaryDirectory("test-titles-runner-") };
   writeStandIns(runner.bin, run);
   return runner;
 }
@@ -65,7 +65,7 @@ function runnerFor(run: Run): Runner {
 function runStep(step: Step, runner: Runner): { ok: boolean; out: string } {
   const { checkout, bin, temp } = runner;
   const path = [bin, dirname(process.execPath), process.env.PATH].join(delimiter);
-  const env = { ...sandboxGitEnv(), ...environmentOf(step), PATH: path, RUNNER_TEMP: temp, GITHUB_WORKSPACE: checkout };
+  const env = { ...sandboxGitEnvironment(), ...environmentOf(step), PATH: path, RUNNER_TEMP: temp, GITHUB_WORKSPACE: checkout };
   const ran = spawnSync("bash", ["-e", "-c", step.run!], { cwd: checkout, env, encoding: "utf8" });
   return { ok: ran.status === 0, out: `${ran.stdout}${ran.stderr}` };
 }
@@ -90,8 +90,8 @@ function runsOn(condition: string | undefined, event: string): boolean {
  * The check's own modules are committed on `main`, from this checkout.
  */
 function mergeCheckout(): string {
-  const dir = tmpDirForFile("test-titles-job-");
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, env: sandboxGitEnv() });
+  const dir = temporaryDirectoryForFile("test-titles-job-");
+  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, env: sandboxGitEnvironment() });
   const commit = (tests: string) => {
     writeFileSync(join(dir, "src", "a.test.ts"), tests);
     git("add", "-A");

@@ -6,7 +6,7 @@ import { isPending, isRed } from "./check-state.ts";
 import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts";
 import { movedWords, reasonWords, startChecksWords } from "./queue-words.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -84,7 +84,7 @@ function closePullTool(dependencies: PullToolDependencies): Tool {
  * @param dependencies the board the tools call
  * @param commandArguments the call's arguments
  */
-async function closePull(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function closePull(dependencies: PullToolDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const key = keyArgument(commandArguments);
   const successor = optionalText(commandArguments, "successor");
@@ -102,7 +102,7 @@ async function closePull(dependencies: PullToolDependencies, commandArguments: A
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function startReview(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function startReview(dependencies: PullToolDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const isRestart = optionalFlag(commandArguments, "restart") === true;
   const unconfirmed = confirmRefusal(commandArguments, `${isRestart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
@@ -116,7 +116,7 @@ async function startReview(dependencies: PullToolDependencies, commandArguments:
  * @param dependencies the board the tools call
  * @param commandArguments the call's arguments
  */
-async function readPull(dependencies: PullToolDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function readPull(dependencies: PullToolDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(commandArguments, "pull").trim();
   const isFailures = optionalFlag(commandArguments, "failures") === true;
   const record = await readRecord(dependencies.board, pull, isFailures ? (isDetailWanted(commandArguments) ? "all" : "1") : null);

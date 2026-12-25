@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 /**
  * A11-500 step 5, THE ENTRY POINT: `host:check --fix` reaches the repairs, through `host-units.ts` itself and not only through the helper its tests call. The host is a temp HOME whose `codex` is a stand-in
@@ -28,7 +28,7 @@ function onStoppedDaemonHost(check: (host: Host) => void): void {
 
 /** A temp HOME with the stand-ins on its PATH and a host declaration naming it; answers how to run the entry point and how to read what `codex` was asked. */
 function stoppedDaemonHost() {
-  const home = tmpDirForFile("host-check-fix-");
+  const home = temporaryDirectoryForFile("host-check-fix-");
   const bin = join(home, "stub-bin");
   mkdirSync(bin);
   const codexLog = join(home, "codex.log");

@@ -24,7 +24,7 @@ import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
 import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { trackerWriteRoute } from "../board-routes/tracker-write-route.ts";
 
@@ -70,7 +70,7 @@ function finishedRun({ over = {}, description = AFTER }: FinishedRunOptions = {}
   endRun(fixture, { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome, { rounds: 1, ...over });
   const pool = fixture.restart({ codeHost: host, git: async () => "" });
   const entry = () => fixture.store.get().entries[0];
-  return { fixture, host, pool, entry, url, text, asked, dir: ticketDir(fixture.settings, "NBF-1") };
+  return { fixture, host, pool, entry, url, text, asked, dir: ticketDirectory(fixture.settings, "NBF-1") };
 }
 
 /**

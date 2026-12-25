@@ -38,7 +38,7 @@ import { claimWithWorktree, implicitAdoptSession, worktreeCleanliness, predecess
 
 
 
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 
 

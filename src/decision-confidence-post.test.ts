@@ -12,7 +12,7 @@ import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { createFakeProvider } from "./messaging/providers/fake-provider.ts";
 import { createLedger } from "./messaging/ledger/ledger.ts";
 import { AUDIENCE } from "./messaging/providers/provider-contract.ts";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import { confidenceReading } from "./decisions/provider-confidence.ts";
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, TRACKER_EPIC, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
@@ -27,7 +27,7 @@ const DAYS_MARKER = "<!-- decision-confidence-post: 2026-10-10 -->";
 
 afterEach(() => forgetActivation());
 
-const scratch = tmpDirForFile("decision-confidence-post-");
+const scratch = temporaryDirectoryForFile("decision-confidence-post-");
 const ledgerCount = { next: 0 };
 const ledgerPath = () => join(scratch, `ledger-${(ledgerCount.next += 1)}.jsonl`);
 

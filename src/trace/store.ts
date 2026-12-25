@@ -13,7 +13,7 @@ import type { TraceEvent } from "./store/event-types.ts";
 import type { Carry } from "./ingest-state.types.ts";
 import type { MessageGroup } from "./store/turn-reading.types.ts";
 import type { BoundaryInput, Boundary, CompactionsInput, CostBy, CostReport, CostRow, KeepInput, MeasureState, PlacedWakeInput, PricedTurn, RowsAndPrs, Subject, SubjectNumbers, SummaryRequest, TranscriptInput, TranscriptRead } from "./store.types.ts";
-export { ghCommandsOf, repoWriteOf, touchesOf } from "./store/turn-reading.ts";
+export { ghCommandsOf, repositoryWriteOf, touchesOf } from "./store/turn-reading.ts";
 export { duplicateIds, openStore, openStoreLight, readStore, readStoreLight } from "./store/store-reading.ts";
 export { appendEvents, appendToStore, compactStore, rewriteStore } from "./store/store-writes.ts";
 export { countedHours, hourOf, OUTCOME_QUIET_MS, outcomeSplit, sendsOfLogs, wakeOutcomes } from "./store/wake-outcomes.ts";

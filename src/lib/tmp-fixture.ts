@@ -76,11 +76,11 @@ process.once("exit", () => { removeAllQuietly(perTest); removeAllQuietly(perFile
 
 /**
  * A fresh directory under the system temp directory, removed after the test that made it.
- * `tmpDir` is `mkdtempSync` plus the removal, so a test cannot make one without registering it. The removal runs in `afterEach`, so a killed run leaves at most the directory in flight.
+ * `temporaryDirectory` is `mkdtempSync` plus the removal, so a test cannot make one without registering it. The removal runs in `afterEach`, so a killed run leaves at most the directory in flight.
  * @param prefix what a reader of `/tmp` sees if the removal ever fails
  * @param parent the directory to make it in instead of the system's, removed with it either way
  */
-export function tmpDir(prefix: string, parent = tmpdir()): string {
+export function temporaryDirectory(prefix: string, parent = tmpdir()): string {
   const directory = mkdtempSync(join(parent, prefix));
   perTest.add(directory);
   return directory;
@@ -91,7 +91,7 @@ export function tmpDir(prefix: string, parent = tmpdir()): string {
  * It is made at import time or in a `before`, so `afterEach` would take it from under the second test; it goes in `after`.
  * @param prefix what a reader of `/tmp` sees if the removal ever fails
  */
-export function tmpDirForFile(prefix: string): string {
+export function temporaryDirectoryForFile(prefix: string): string {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   perFile.add(directory);
   return directory;

@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main } from "./command.ts";
 import type { ListedProcess, RunOptions } from "./command.types.ts";
 import type { ProcessMachine } from "./machine.types.ts";
@@ -22,8 +22,8 @@ const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "no
  */
 function runOf(options: RunOptions = {}) {
   const { over = {}, launchedAs = "running", env: environment = {} } = options;
-  const stateDirectory = tmpDir("ticket-process-");
-  const cwd = tmpDir("ticket-process-cwd-");
+  const stateDirectory = temporaryDirectory("ticket-process-");
+  const cwd = temporaryDirectory("ticket-process-cwd-");
   for (const key of ["HEY-1", "HEY-2"]) mkdirSync(ticketFilesDirectory(stateDirectory, key), { recursive: true });
   const made = fakeMachine(over, (directory) => writeState(directory, { ...readState(directory)!, status: launchedAs, detail: launchedAs === "failed" ? "exit 1" : "" }));
   const said: string[] = [];

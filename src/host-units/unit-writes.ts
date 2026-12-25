@@ -7,7 +7,7 @@ import type { UnitWrites } from "./unit-install-types.types.ts";
 import { readdirSync, readFileSync, mkdirSync, writeFileSync, lstatSync } from "node:fs";
 import { join } from "node:path";
 import { TEMPLATE_SUFFIX, readUnitsDeclaration } from "../host/host-config.ts";
-import { HOST_DATA_ENTRIES, INSTALLED_DIR, PROJECT_UNITS_DIR, SHIPPED_DIR, TOOL_ENTRIES, namesIn, shippedContext, shippedUnitNames, shippedUnitText, TOOL_FOLDERS, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import { HOST_DATA_ENTRIES, INSTALLED_DIR, PROJECT_UNITS_DIR, SHIPPED_DIR, TOOL_ENTRIES, namesIn, shippedContext, shippedUnitNames, shippedUnitText, TOOL_FOLDERS, type ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
 import type { KeepDependencies } from "./keep-previous.types.ts";
 import { type Finding } from "./host-drift-findings-and-notes.ts";
@@ -235,7 +235,7 @@ function isLink(path: string): boolean {
  * @param dependencies.shippedDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  * @param dependencies.projectUnitsDir The project's own units directory a check or an install reads, or `null` when it reads none: a fixture handed its own `shippedDir` and no `projectUnitsDir` (the rule `shippedContext` applies, named once here for #1505).
  */
-export function projectUnitsDirectoryOf({ shippedDir: shippedDirectory, projectUnitsDir }: ShippedDeps = {}): string | null {
+export function projectUnitsDirectoryOf({ shippedDir: shippedDirectory, projectUnitsDir }: ShippedDependencies = {}): string | null {
   if (projectUnitsDir !== undefined) return projectUnitsDir;
   return (shippedDirectory ?? SHIPPED_DIR) === SHIPPED_DIR ? PROJECT_UNITS_DIR : null;
 }

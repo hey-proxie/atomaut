@@ -79,10 +79,10 @@ async function homeCheckout(): Promise<string> {
  */
 async function projectDelivery(now: number, checkout: string): Promise<Delivery> {
   const messagingConfig = await import("./messaging/config.ts");
-  const { trackerRepo } = await import("./messaging/ledger/state.ts");
+  const { trackerRepository } = await import("./messaging/ledger/state.ts");
   const config = readConfigOrRefuse(messagingConfig, checkout);
   if (!config.enabled) {
-    return { via: "tracker", repo: trackerRepo(checkout), run: (commandArguments) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(commandArguments) };
+    return { via: "tracker", repo: trackerRepository(checkout), run: (commandArguments) => rows().runnerWith({ timeoutMs: GH_TIMEOUT_MS })(commandArguments) };
   }
   return messengerDelivery({ config, now });
 }

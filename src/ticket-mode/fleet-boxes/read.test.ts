@@ -4,13 +4,13 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { FleetClientAbsent, fleetStatusVia } from "./read.ts";
 import { boxRecordOf } from "./record.ts";
 
 /** A `fleet` on a PATH of its own, which is the one the read runs: a script of `body`, cut after `timeoutMs`. */
 const fleetThat = (body: string, timeoutMs?: number) => {
-  const directory = tmpDir("fleet-boxes-read-");
+  const directory = temporaryDirectory("fleet-boxes-read-");
   const path = join(directory, "fleet");
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
@@ -28,7 +28,7 @@ test("HEY-209: the client is run with status --json and no shell, rejects on a n
 });
 
 test("HEY-209: the host's command comes first, and a pnpm banner before the JSON is read past", async () => {
-  const directory = tmpDir("fleet-boxes-command-");
+  const directory = temporaryDirectory("fleet-boxes-command-");
   const script = join(directory, "client.sh");
   writeFileSync(script, '#!/bin/sh\necho "> control@0.0.0 fleet"\necho\necho "{\\"boxAlerts\\":[{\\"box\\":2,\\"condition\\":\\"unreachable\\",\\"since\\":1000,\\"args\\":\\"$*\\"}]}"\n');
   chmodSync(script, 0o755);

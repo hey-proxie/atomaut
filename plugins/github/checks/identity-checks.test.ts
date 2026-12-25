@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { PluginDeps } from "../../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.types.ts";
 import type { HostPlaceReading } from "../../../src/plugins/manifest.types.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.types.ts";
 import type { WrapperInputs } from "../../../src/plugins/contracts/code-host.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { wrapperChecks } from "./identity-checks.ts";
 import { createWrapper, inputsOfSettings } from "../wrapper.ts";
 import type { ClaimDependenciesAsk, CommandCall, Minter } from "./identity-checks.types.ts";
@@ -98,7 +98,7 @@ test("a host the reader refused is a wrapper that could not be checked, and neve
 });
 
 test("a template that cannot be rendered is said by its refusal, and is not thrown into doctor", async () => {
-  const broken = fakePluginDeps({ place: async () => PLACED, readFile: (path) => { if (path === INSTALLED) throw new Error("ENOENT"); return "#!/bin/sh\n@@noSuchValue@@\n"; } });
+  const broken = fakePluginDependencies({ place: async () => PLACED, readFile: (path) => { if (path === INSTALLED) throw new Error("ENOENT"); return "#!/bin/sh\n@@noSuchValue@@\n"; } });
   const rows = await wrapperChecks(settingsOf(), broken);
   assert.deepEqual([rows[0].name, rows[0].ok, rows[0].detail], ["gh wrapper", false, "cannot be checked: gh: `@@noSuchValue@@` is a placeholder no value fills"]);
 });
@@ -143,7 +143,7 @@ const statusOutcomeOf = async (granted: Record<string, string>) => {
 function claimDependencies(place: HostPlaceReading, installed: string | null, { permissions, claim = REVIEW_CLAIM }: ClaimDependenciesAsk) {
   const ran: string[][] = [];
   const base = dependencies(place, installed, () => ({ status: 0, stdout: "ghs_token\n", stderr: "" }));
-  const fake = fakePluginDeps({ ...base, policy: { ...base.policy, claimIdentities: claim }, exec: (file, arguments_) => {
+  const fake = fakePluginDependencies({ ...base, policy: { ...base.policy, claimIdentities: claim }, exec: (file, arguments_) => {
     ran.push([file, ...arguments_]);
     return arguments_[1] === "permissions" ? permissions(arguments_[2] ?? "") : { status: 0, stdout: "ghs_token\n", stderr: "" };
   } });
@@ -156,8 +156,8 @@ function claimDependencies(place: HostPlaceReading, installed: string | null, { 
  * @param installed the text of the installed wrapper, or `null` when there is no file
  * @param mint answers each minting call for a role
  */
-function dependencies(place: HostPlaceReading, installed: string | null, mint: Minter = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" })): PluginDeps {
-  return fakePluginDeps({
+function dependencies(place: HostPlaceReading, installed: string | null, mint: Minter = () => ({ status: 0, stdout: "ghs_token\n", stderr: "" })): PluginDependencies {
+  return fakePluginDependencies({
     place: async () => place,
     readFile: (path) => {
       if (path === INSTALLED) { if (installed === null) throw new Error(`ENOENT: ${path}`); return installed; }
@@ -216,7 +216,7 @@ test("A11-172: a ticket-only host, which loads no gate and so starts no reviewer
 
 test("A11-172: a role that is a user account is asked for its access to the first GitHub repository a clone names: push to write, pull to list", async () => {
   const calls: CommandCall[] = [];
-  const accountDependencies = (permissions: Record<string, boolean>) => fakePluginDeps({ place: async () => PLACED, clones: { agent: "/repos/agent-org" }, policy: { ...fakePluginDeps().policy, claimIdentities: REVIEW_CLAIM },
+  const accountDependencies = (permissions: Record<string, boolean>) => fakePluginDependencies({ place: async () => PLACED, clones: { agent: "/repos/agent-org" }, policy: { ...fakePluginDependencies().policy, claimIdentities: REVIEW_CLAIM },
     readFile: (path) => { if (path === INSTALLED) return renderedFor(); return readFileSync(path, "utf8"); },
     exec: (file, arguments_, options) => {
       calls.push({ file, args: arguments_, env: options?.env as Record<string, string> | undefined });

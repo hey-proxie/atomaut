@@ -1,7 +1,7 @@
 /**
  * The primary milestone's clock: its exact start from GitHub's own events and pull requests, and the correction it makes to the proxy's reading.
  */
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { SIGNALS, MILESTONE_CLOCK_MINUTES } from "../../org-health/thresholds.ts";

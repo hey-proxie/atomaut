@@ -3,7 +3,7 @@
  * IT IMPORTS CORE'S TYPES ONLY (ADR 0001). THE GATE STAYS CORE'S, shared with the org's own reviewer, and reaches the plugin through `dependencies.reviewing`, with the board's collaborators.
  * The plugin is named `atomic` though its folder is `atomic-reviewer`: live host files name it `atomic`, so its manifest's `agentOrg.name` keeps the name and no host file is migrated.
  */
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { atomicChecks } from "./checks.ts";
 import { codexTrustSeam } from "./codex-trust.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";

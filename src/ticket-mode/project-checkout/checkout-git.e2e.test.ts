@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { behindOf, isDetached, knownOriginRef } from "./behind.ts";
 import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
@@ -31,14 +31,14 @@ const real = copiedRepository("checkout-git-contract-", (root) => {
 });
 
 function commitAt(repository: string, seconds: number): void {
-  const environment = { ...sandboxGitEnv(), GIT_COMMITTER_DATE: `@${seconds} +0000`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
+  const environment = { ...sandboxGitEnvironment(), GIT_COMMITTER_DATE: `@${seconds} +0000`, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t" };
   execFileSync("git", ["commit", "--quiet", "--allow-empty", "-m", "c"], { cwd: repository, env: environment });
 }
 
 const worlds: [string, WorldMaker][] = [
   ["git", () => {
     const { checkout } = real();
-    return { git: defaultGit, checkout, onBranch: () => fixtureGit(checkout, "checkout", "--quiet", "-B", "work"), nowhere: tmpDir("checkout-git-plain-") };
+    return { git: defaultGit, checkout, onBranch: () => fixtureGit(checkout, "checkout", "--quiet", "-B", "work"), nowhere: temporaryDirectory("checkout-git-plain-") };
   }],
   ["memory", () => {
     const state = { lacks: [OLDER, NEWER], branch: null as string | null, fetched: true };

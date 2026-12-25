@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { loadavg, tmpdir } from "node:os";
 import { chmodSync, existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { renderHost, hostState, hostContention, reliefFor, topConsumers, render, GIT_PROCESS_CEILING, LOAD_CEILING } from "../../queue/queue-table.ts";
 import { NOW } from "./queue-table-fixture.ts";
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
@@ -147,7 +147,7 @@ const SYSCTL_MARKER = join(tmpdir(), `a11y-1003-sysctl-ran.${process.pid}`);
 
 /** A `PATH` whose first entry holds a `sysctl` that records being run and fails. */
 function pathWithShoutingSysctl(): string {
-  const dir = tmpDir("a11y-1003-");
+  const dir = temporaryDirectory("a11y-1003-");
   writeFileSync(join(dir, "sysctl"), `#!/bin/sh
 touch ${SYSCTL_MARKER}
 echo "sysctl was run" >&2

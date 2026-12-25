@@ -8,7 +8,7 @@ import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import { capDecided, MAX_CAP_PLANS, ticketWaitEnded, ticketWaits } from "../../queue/queue-cap.ts";
 import type { CapDecision } from "../../queue/queue-cap.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { PLAN_DIR } from "../../worker-files/worker-files.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { CapSettled, AttachAmended, TicketWaitRead, EndedRead } from "./pool-cap.types.ts";
@@ -49,7 +49,7 @@ export async function settleCapRound(context: PoolContext, entry: Entry, attachA
  * and the decision stands, since a refusal would hand the run to a person (A11-495). `context` is the pool's.
  */
 async function amendedPlanRefusal(context: PoolContext, entry: Entry, attachAmended: AttachAmended): Promise<string | null> {
-  if (!didWritePlan(ticketDir(context.settings, entry.ticket.key))) return null;
+  if (!didWritePlan(ticketDirectory(context.settings, entry.ticket.key))) return null;
   if (doesAttachPlans(context)) return attachAmended();
   log(`${entry.ticket.key}: the deciding agent at the round cap wrote an amended plan, but this machine attaches no plans, so its decision alone is recorded`);
   return null;

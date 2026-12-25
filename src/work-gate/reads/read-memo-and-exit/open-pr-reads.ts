@@ -7,10 +7,10 @@ import { conditionalFor } from "./conditional-reads.ts";
 import { defaultRun, isAmbientRun, isGhRun } from "./gh-runs.ts";
 import { prFields, readPrsAsListed } from "./open-pr-listing.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";
-import { pullViewArgs as pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
+import { pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
 import type { GhRun } from "../../index.types.ts";
-import { repoNow as repositoryNow } from "./gh-spawn.ts";
+import { repositoryNow } from "./gh-spawn.ts";
 import type { PrViewReader, NarrowedOpenPrsInput, ReadPrsOptions, ReadWholeNotedInput, RememberOpenPrsInput, ScopesReadPr } from "./open-pr-reads.types.ts";
 
 /**

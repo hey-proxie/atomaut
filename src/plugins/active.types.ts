@@ -10,7 +10,7 @@ import type { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { buildCatalog } from "./registry.ts";
 import type { loadActive } from "./active.ts";
 import type { ReviewerHelpers } from "./manifest.types.ts";
-import type { PluginDeps } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
 import type { LoadedPlugin } from "./manifest.types.ts";
 import type { CodeHostPolicy } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
@@ -38,14 +38,14 @@ export type Active = Readonly<{
 }>;
 
 /** The options of activating or loading the plugins: what core gives them, how their modules are imported, and which blocks to build. */
-export type ActivationOptions = { deps: PluginDeps; importModule?: ImportModule; blocks?: readonly ProviderBlock[] };
+export type ActivationOptions = { deps: PluginDependencies; importModule?: ImportModule; blocks?: readonly ProviderBlock[] };
 
 
 /** The host's providers, the plugins that loaded for them, and the blocks this process builds. */
 export type LoadedForBlocks = { providers: Providers; loaded: readonly LoadedPlugin[]; blocks: readonly ProviderBlock[] };
 
 /** The inputs of loading the default exposure plugin when the exposure block is off. */
-export type ExposureDefaultInput = { providers: Providers; catalog: Catalog; deps: PluginDeps; importModule: ImportModule | undefined; blocks: readonly ProviderBlock[]; enabled: readonly LoadedPlugin[] };
+export type ExposureDefaultInput = { providers: Providers; catalog: Catalog; deps: PluginDependencies; importModule: ImportModule | undefined; blocks: readonly ProviderBlock[]; enabled: readonly LoadedPlugin[] };
 
 /** The inputs of finding the implementation of a required concern. */
 export type ImplementationInput = { providers: Providers; loaded: readonly LoadedPlugin[]; concern: "tracker" | "codeHost"; label: string };

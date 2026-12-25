@@ -3,7 +3,7 @@
  */
 import type { HerdrRun } from "../herdr/herdr-program.types.ts";
 import type { PluginActionRun } from "../herdr/herdr-program.types.ts";
-import type { ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 
 /** What the wiring reads from this machine: the home folder, the service manager, and the host's ticket settings. */

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { haikuTierProfile, readHaikuSwitch, agentArgs, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
+import { haikuTierProfile, readHaikuSwitch, agentArguments, AUTO_COMPACT_TRIGGER_MARGIN_TOKENS, HAIKU_AUTOCOMPACT_WINDOW_TOKENS,
   HAIKU_PROMPT_CEILING_TOKENS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL, DECLARED_CLAUDE_MODELS, profileFor, HAIKU_TIER_SWITCH_PATH, AUTOCOMPACT_WINDOW_TOKENS, type TierProfile } from "../worker-profile.ts";
 import { spawnInvocation } from "../wake/pull-request-spawn-orders.ts";
 import { spawnClaimer } from "../wake/release-line-and-seats.ts";
@@ -44,7 +44,7 @@ test("the shipped switch is ON, and a tier:haiku row gets a claude-haiku-5-5 lau
   const { profile, logs } = tiered();
   assert.ok(profile, "a clean tier:haiku row must get the Haiku profile");
   assert.deepEqual(logs, []);
-  const args = agentArgs(profile);
+  const args = agentArguments(profile);
   assert.equal(args[args.indexOf("--model") + 1], HAIKU_MODEL_ID);
   const window = Number(args[args.indexOf("--autocompact") + 1]);
   assert.equal(window, HAIKU_AUTOCOMPACT_WINDOW_TOKENS);

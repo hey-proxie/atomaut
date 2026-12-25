@@ -5,7 +5,7 @@
 import { REVIEW_STATE, reviewStateOf } from "../../pr-state.ts";
 import { patchUnchangedSince, refusalCommitOf, reviewBlocked } from "../../causes/pr-reviews.ts";
 import { githubTicketAdapter, TRACKER } from "../../../ticket-port/github-adapter.ts";
-import { defaultRun, repoNow as repositoryNow, repoNow } from "../../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../../reads/read-memo-and-exit.ts";
 import type { RecordedOrSaidInput, RecordStaleRefusalInput, StaleRefusalOptions, StaleRefusalPort, StampedNumbersInput, StampedRefusalInput } from "./stale-refusal-record.types.ts";
 
 /** agent-org#489: where the switch for `withStaleRefusals` is read; `off` restores the order as it was. */
@@ -52,7 +52,7 @@ const isStaleRefusalRecorded = (pr: any, oid: string): boolean =>
  * @param opts.env the tick's environment, which holds the `A11IGN_PR_REVIEW_BLOCKED_BY_GATE` switch
  * @param opts.log where a line about the record is said, stderr by default
  * @param opts.now the clock the record's `runId` is made from, injected so a test moves time
- * @param opts.scope the repository the pull requests belong to, `repoNow()` by default
+ * @param opts.scope the repository the pull requests belong to, `repositoryNow()` by default
  * @returns `prs` itself when the switch is off or none is stale, else the same list with `staleRefusal` stamped on the ones whose record is on the pull request
  */
 export function withStaleRefusals(prs: any[], required: string[] | null, { portFor = (scope: string): StaleRefusalPort => githubTicketAdapter({ run: defaultRun, scope }),

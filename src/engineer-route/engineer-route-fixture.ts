@@ -8,7 +8,7 @@ import { decisionLogPathFrom, decisionSwitchesPath } from "../decisions/decision
 import { QUESTIONS, type Answers, type Route, type RouteRow } from "../routes/engineer-route.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { ABSENT_ROUTING, type RoutingDeclaration } from "../project/project-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import type { BodyOptions, CountCall, FakeInit, Given, LogEntry, PostedQuestion, QuestionsBody, RepliedBody, RigDependencies, RigDependencyInput, RigOptions, Schema } from "./engineer-route-fixture.types.ts";
 
@@ -91,7 +91,7 @@ export const outcomeOf = (r: ReturnType<typeof rig>): string => r.log().findLast
  * @param options.fetch a fetch to use in place of the fake
  */
 export function rig(options: RigOptions = {}) {
-  const directory = tmpDir("engineer-route-");
+  const directory = temporaryDirectory("engineer-route-");
   const haikuSwitch = writeRigFiles(directory, options);
   let calls = 0;
   const countCall: CountCall = () => (calls += 1);

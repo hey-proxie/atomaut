@@ -8,7 +8,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { heldRepositoryOf, releaseRepository } from "./holds.ts";
 import assert from "node:assert/strict";

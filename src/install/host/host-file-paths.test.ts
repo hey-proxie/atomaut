@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { rewriteHostFilePaths, withMovedPaths } from "./host-file-paths.ts";
 
 const HOME = "/home/alice";
@@ -29,7 +29,7 @@ test("HEY-280: a look-alike, a project's own folder, another root and the config
 
 /** A host file with one old path, in a temporary directory, and its rewrite. */
 function hostFile() {
-  const directory = tmpDir("host-file-paths-");
+  const directory = temporaryDirectory("host-file-paths-");
   const hostPath = join(directory, "host.json");
   const text = `{\n    "tool":   "${HOME}/.agent-org/tool",\n    "port": 1\n}\n`;
   writeFileSync(hostPath, text, { mode: 0o600 });

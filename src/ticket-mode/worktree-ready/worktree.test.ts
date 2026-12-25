@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Git } from "./index.types.ts";
 import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath } from "./worktree.ts";
 
@@ -151,7 +151,7 @@ async function treeWithWork() {
 
 /** A remote whose default is `develop` (with a stale `main` beside it), and a clone of it made while its HEAD was still `main`. */
 function remoteAndClone() {
-  const scratch = realpathSync(tmpDir("ticket-worktree-"));
+  const scratch = realpathSync(temporaryDirectory("ticket-worktree-"));
   const clone = join(scratch, "clone");
   memory.clone(clone, {});
   const remote = memory.remote(clone);

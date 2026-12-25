@@ -6,7 +6,7 @@
  */
 import { errorsText } from "../ticket-mode/failure-alerts/errors.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { ErrorsQuery } from "./errors-tool.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, detailText, fitLines } from "./cap.ts";
@@ -30,7 +30,7 @@ export function errorTools(dependencies: ReadDependencies): Tool[] {
   ];
 }
 
-async function errors(dependencies: ReadDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function errors(dependencies: ReadDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const now = dependencies.now();
   const sinceMs = timeArgument(toolArguments, "since", now) ?? now - HOUR_MS;
   const read = await askErrors(dependencies.board, { sinceMs, host: optionalText(toolArguments, "host"), unit: optionalText(toolArguments, "unit") });

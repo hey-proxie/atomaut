@@ -15,11 +15,11 @@ import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { renderWrapper } from "../../../plugins/github/wrapper.ts";
 import { SHIPPED_DIR, leadsListText } from "../../host-units/shipped-unit-texts-and-declarations.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
-import { tmpDir, tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 
 /** The wrapper as it installs, rendered once into a temp directory so that it can be run. */
 const WRAPPER = (() => {
-  const rendered = join(tmpDirForFile("gh-wrapper-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-wrapper-render-"), "gh");
   writeFileSync(rendered, renderWrapper(wrapperInputsOf(homeHostConfig())) as string, { mode: 0o755 });
   return rendered;
 })();
@@ -44,7 +44,7 @@ const listedIds = (text: string) => text.split("\n").map((line) => line.trim()).
  * @param options.list whether the leads list file is written
  */
 const wrapperHost = ({ workers = true, leads = true, list = true } = {}) => {
-  const root = tmpDir("gh-wrapper-2332-");
+  const root = temporaryDirectory("gh-wrapper-2332-");
   const workersDir = join(root, "workers");
   const leadsDir = join(root, "leads");
   const marker = join(root, "reached");

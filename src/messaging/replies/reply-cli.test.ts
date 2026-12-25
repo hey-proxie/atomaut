@@ -292,7 +292,7 @@ function writeFleetWatchFiles(root: string, wroteAt: number) {
   for (const path of [statePath, capturesPath]) utimesSync(path, wroteAt / 1000, wroteAt / 1000);
 }
 
-const SHARED_HELPERS = ["defaultLedgerPath", "isAccountDeclared", "trackerRepo", "readChairman"];
+const SHARED_HELPERS = ["defaultLedgerPath", "isAccountDeclared", "trackerRepository", "readChairman"];
 
 describe("done-when 4: the command reaches no provider but the configured one, and no reader but `createGhReaders`", () => {
   const ALLOWED_IMPORTS = new Set(["node:child_process", "node:fs", "node:os", "node:path", "node:url", "node:util", "../../install/paths.ts", "../../lib/tick-completion.ts", "../config.ts", "../ledger/ledger.ts", "../placeholders.ts",
@@ -327,7 +327,7 @@ describe("done-when 4: the command reaches no provider but the configured one, a
       ["another provider", `import { createFakeProvider } from "../providers/fake-provider.ts";\n${real}`, /imports \.\.\/providers\/fake-provider\.ts/],
       ["another reader", `import { createGhReader } from "../watch.ts";\n${real}`, /imports \.\.\/watch\.ts/],
       ["the watcher's reader", real.replace("createGhReaders({ gh,", "createGhReader({ gh,"), /does not build its readers with createGhReaders/],
-      ["a local copy of a shared helper", `${real}\nfunction trackerRepo(root) { return root; }\n`, /defines trackerRepo itself/],
+      ["a local copy of a shared helper", `${real}\nfunction trackerRepository(root) { return root; }\n`, /defines trackerRepository itself/],
       ["its own network call", `${real}\nawait fetch("https://example.com");\n`, /calls the network itself/],
       ["its own command", `${real}\nexecSync("gh pr merge 1");\n`, /runs a command outside/],
       ["an unguarded gh", real.replace("guard: assertReadOnlyGh", "guard: () => {}"), /default runner asyncRunnerWith\(\{ timeoutMs: GH_TIMEOUT_MS/],

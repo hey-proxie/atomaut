@@ -1,4 +1,4 @@
-import type { RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Why a `push` hold has settled: the ticket that set it is Done (`done`), or a pull request of it merged (`merged`); undefined while neither is known. PURE. */
 export type SettledBy = "done" | "merged";

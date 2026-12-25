@@ -11,7 +11,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -27,7 +27,7 @@ const HERE = fileURLToPath(new URL(".", import.meta.url));
  */
 function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string; }) => Record<string, string>, { declared = true, git = true }: { declared?: boolean; git?: boolean; } = {}): { verdicts: Record<string, string | null> | null; status: number | null; stderr: string; } {
   const checkout = mkdtempSync(join(scratch, "checkout-"));
-  if (git) assert.equal(spawnSync("git", ["init", "-q", checkout], { env: sandboxGitEnv() }).status, 0, "the fixture checkout");
+  if (git) assert.equal(spawnSync("git", ["init", "-q", checkout], { env: sandboxGitEnvironment() }).status, 0, "the fixture checkout");
   mkdirSync(join(checkout, ".agent-org"));
   mkdirSync(join(checkout, "roles"));
   writeFileSync(join(checkout, "roles/sessions.json"), JSON.stringify({ live: [{ name: "ceo" }], retired: [] }));
@@ -45,7 +45,7 @@ function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string;
     const bodies = ${JSON.stringify(bodies)};
     console.log(JSON.stringify(Object.fromEntries(Object.entries(bodies).map(([name, body]) => [name, r(body, "row-file", { builtInCheckout: builtInCheckoutOf(body) })]))));`;
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
-    cwd: HERE, encoding: "utf8", env: sandboxGitEnv({ ATOMAUT_HOST: hostFile }),
+    cwd: HERE, encoding: "utf8", env: sandboxGitEnvironment({ ATOMAUT_HOST: hostFile }),
   });
   const verdicts = run.status === 0 ? JSON.parse(run.stdout.trim().split("\n").pop() ?? "{}") : null;
   return { verdicts, status: run.status, stderr: run.stderr };

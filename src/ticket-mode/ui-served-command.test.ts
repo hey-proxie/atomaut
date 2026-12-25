@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections } from "./remote-access/connections.ts";
@@ -23,7 +23,7 @@ const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></hea
 const jsonOf = (argv: readonly string[], root: string): UiServed => JSON.parse(main(argv, root).out) as UiServed;
 
 test("HEY-17: names the build folder, its version and title, and that /next leads to /", () => {
-  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
+  const folder = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
   const text = main([], folder);
   assert.equal(text.code, 0);
   assert.equal(text.refused, undefined);
@@ -43,19 +43,19 @@ test("HEY-17: names the build folder, its version and title, and that /next lead
 const REDIRECT = '<!DOCTYPE html><html><head><title>Redirecting to /tickets</title><noscript><meta http-equiv="refresh" content="0;url=/tickets"></noscript></head><body><a href="/tickets">Continue</a></body></html>';
 
 test("HEY-17: a root page that redirects is named with the page it sends the browser to, whose title says Atomaut", () => {
-  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
+  const folder = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
   assert.deepEqual(jsonOf(["--json"], folder).build, { dir: join(folder, "ui-build"), version: "v0.323.0", own: true, title: "Redirecting to /tickets", landing: { path: "/tickets", title: "Atomaut: Tickets" } });
   assert.match(main([], folder).out, /\nits root page is titled "Redirecting to \/tickets" and sends the browser to \/tickets\n\/tickets is titled "Atomaut: Tickets"\n\/next leads to \/$/);
 });
 
 test("HEY-17: a redirect off this board names no landing page, and one to a page the build lacks is read as the board answers it, with the nearest page above", () => {
-  const off = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replaceAll('"/tickets"', '"//evil.example/x"').replace("url=/tickets", "url=//evil.example/x") } });
+  const off = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replaceAll('"/tickets"', '"//evil.example/x"').replace("url=/tickets", "url=//evil.example/x") } });
   assert.equal(jsonOf(["--json"], off).build?.landing, null, "a protocol-relative address is not a page of this board");
-  const queried = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replace("url=/tickets", "url=/tickets?from=root#top"), "ui-build/tickets/index.html": ATOMAUT } });
+  const queried = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT.replace("url=/tickets", "url=/tickets?from=root#top"), "ui-build/tickets/index.html": ATOMAUT } });
   assert.deepEqual(jsonOf(["--json"], queried).build?.landing, { path: "/tickets", title: "Atomaut: Tickets" }, "a query and a fragment are not part of the page's path");
-  const plain = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": "<!doctype html><title>Old</title><a href=\"/runs\">runs</a>" } });
+  const plain = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": "<!doctype html><title>Old</title><a href=\"/runs\">runs</a>" } });
   assert.equal(jsonOf(["--json"], plain).build?.landing, null, "a link is not a redirect");
-  const missing = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT } });
+  const missing = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT } });
   assert.deepEqual(jsonOf(["--json"], missing).build?.landing, { path: "/tickets", title: "Redirecting to /tickets" });
 });
 
@@ -69,7 +69,7 @@ test("HEY-17: a page of the build that cannot be read is said to be unreadable a
 
 /** Assert that, with the file `unreadable` of a build whose root redirects to `/tickets` made unreadable, both forms of the answer are a failure that names the file. */
 function assertUnreadable(unreadable: string): void {
-  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
+  const folder = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
   chmodSync(join(folder, unreadable), 0);
   const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replaceAll(/[./]/g, String.raw`\$&`)}`);
   for (const answer of [main([], folder), main(["--json"], folder)]) assert.deepEqual({ code: answer.code, refused: answer.refused, named: named.test(answer.out) }, { code: 1, refused: true, named: true }, unreadable);
@@ -88,7 +88,7 @@ function release(tool: string, tag: string, { files = {}, ships = false }: Relea
 }
 
 test("HEY-17: a release with no build of its own is told the older release's build is served, as a fallback", () => {
-  const tool = tmpDir("ui-served-");
+  const tool = temporaryDirectory("ui-served-");
   release(tool, "v0.322.0", { files: { "ui-build/index.html": ATOMAUT } });
   const newest = release(tool, "v0.323.0", { ships: true });
   const served = jsonOf(["--json"], newest);
@@ -98,7 +98,7 @@ test("HEY-17: a release with no build of its own is told the older release's bui
 });
 
 test("HEY-17: a checkout's own ui/dist build is named with no release, and a root page with no title says so", () => {
-  const checkout = tmpDir("ui-served-checkout-");
+  const checkout = temporaryDirectory("ui-served-checkout-");
   mkdirSync(join(checkout, "ui", "dist"), { recursive: true });
   writeFileSync(join(checkout, "ui", "dist", "index.html"), "<!doctype html><body>no title</body>");
   const served = jsonOf(["--json"], checkout);
@@ -107,7 +107,7 @@ test("HEY-17: a checkout's own ui/dist build is named with no release, and a roo
 });
 
 test("HEY-17: a release whose build is not unpacked yet is told no build was found, that the board shows its Updating page, and exits 1", () => {
-  const tool = tmpDir("ui-served-");
+  const tool = temporaryDirectory("ui-served-");
   const folder = release(tool, "v0.323.0", { ships: true });
   const text = main([], folder);
   assert.equal(text.code, 1);
@@ -122,13 +122,13 @@ test("HEY-17: a release whose build is not unpacked yet is told no build was fou
 });
 
 test("HEY-17: a release that ships no build, with none found, is told the board shows its missing-build page", () => {
-  const folder = release(tmpDir("ui-served-"), "v0.1.0");
+  const folder = release(temporaryDirectory("ui-served-"), "v0.1.0");
   assert.match(main([], folder).out, /\/ shows the board's missing-build page \(503\)\n/);
   assert.equal(jsonOf(["--json"], folder).noBuild, "missing");
 });
 
 test("HEY-17: a flag it does not read, or an argument, is refused with the usage and exit 2", () => {
-  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
+  const folder = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
   for (const argv of [["--bogus"], ["extra"], ["--json", "HEY-1"]]) {
     assert.deepEqual(main(argv, folder), { code: 2, out: "usage: atomaut ticket:ui-served [--json]", refused: true }, argv.join(" "));
   }
@@ -141,9 +141,9 @@ function snapshot(directory: string): readonly string[] {
 }
 
 test("HEY-17: asking changes nothing: the build folders, the queue, the answers and the publish files read back as they were, and a missing build is not fetched", () => {
-  const tool = tmpDir("ui-served-");
+  const tool = temporaryDirectory("ui-served-");
   release(tool, "v0.322.0", { files: { "ui-build/index.html": ATOMAUT } });
-  const state = tmpDir("ui-served-state-");
+  const state = temporaryDirectory("ui-served-state-");
   for (const file of ["queue.json", "answers.json", "publish.json"]) writeFileSync(join(state, file), "{}");
   const bare = release(tool, "v0.323.0", { ships: true });
   const before = [...snapshot(tool), ...snapshot(state)];
@@ -156,8 +156,8 @@ test("HEY-17: asking changes nothing: the build folders, the queue, the answers 
 });
 
 test("HEY-17: it is answered with no board key and no browser sessions file, and the running board still gives an unpaired request only the pairing page", async () => {
-  const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
-  const stateDirectory = tmpDir("ui-served-state-");
+  const folder = release(temporaryDirectory("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
+  const stateDirectory = temporaryDirectory("ui-served-state-");
   assert.equal(main(["--json"], folder).code, 0);
   assert.equal(existsSync(boardKeyPath(stateDirectory)), false, "asking made no key");
   await whileServed(stateDirectory, [join(folder, "ui-build")], (base) => Promise.all(["/", "/next"].map((path) => assertPairingPage(base, path))));

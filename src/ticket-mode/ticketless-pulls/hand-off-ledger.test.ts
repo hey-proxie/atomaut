@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { HAND_OFF_FILE, filedOnDayOf, handOffId, isQuiet, kept, loadHandOffs, saveHandOffs, seen, withKey, withQueued, withRefusal, isHandedOffTo } from "./hand-off-ledger.ts";
@@ -13,7 +13,7 @@ const URL = "https://github.com/a11ign/a11ign/pull/5782";
 const ID = handOffId(URL, "abc1234");
 
 test("HEY-157: a ledger is written beside its file and renamed over it, and read back whole", () => {
-  const stateDirectory = tmpDir("hand-offs-");
+  const stateDirectory = temporaryDirectory("hand-offs-");
   assert.deepEqual(loadHandOffs(stateDirectory), {}, "no file is an empty ledger");
   const ledger = withQueued(withKey(seen({}, ID, { kind: "conflict", at: NOW }), ID, { key: "A11-700", at: NOW + 5 }), ID);
   saveHandOffs(stateDirectory, ledger);
@@ -49,7 +49,7 @@ test("HEY-157: the tickets filed in the UTC day of now are counted", () => {
 });
 
 test("HEY-157: a file that is not a ledger THROWS, so the sweep hands off nothing rather than file again", () => {
-  const stateDirectory = tmpDir("hand-offs-");
+  const stateDirectory = temporaryDirectory("hand-offs-");
   writeFileSync(join(stateDirectory, HAND_OFF_FILE), "{ not json");
   assert.throws(() => loadHandOffs(stateDirectory));
   writeFileSync(join(stateDirectory, HAND_OFF_FILE), JSON.stringify({ [ID]: { case: "other" } }));
@@ -58,7 +58,7 @@ test("HEY-157: a file that is not a ledger THROWS, so the sweep hands off nothin
 });
 
 test("HEY-157: a pull request is handed off to a ticket while it is on the queue at any head, and not once its run finished or the file cannot be read", () => {
-  const stateDirectory = tmpDir("hand-offs-");
+  const stateDirectory = temporaryDirectory("hand-offs-");
   const entries = [{ ticket: { key: "A11-700" }, phase: "running" }];
   const context = { settings: { stateDir: stateDirectory }, store: { get: () => ({ entries }) } } as unknown as PoolContext;
   saveHandOffs(stateDirectory, withKey(seen({}, ID, { kind: "conflict", at: NOW }), ID, { key: "A11-700", at: NOW }));

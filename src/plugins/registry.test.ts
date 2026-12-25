@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { FAKES } from "./built-in.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { blockSettings, buildCatalog, defaultCatalog, isTrackerConnector, doesOwnConnector, pluginNamed, pluginsOfConcern, trackerWritingOf } from "./registry.ts";
@@ -126,7 +126,7 @@ test("this checkout's catalog is read once, holds no refusal, and reads a real p
   assert.deepEqual([linear?.concern, linear?.where, linear?.contract, linear?.dir?.endsWith("/plugins/linear")], ["tracker", "bundled", "1.16", true], "linear is the bundled package, found on disk");
   assert.deepEqual(["local", "tailscale", "telegram"].map((name) => { const found = pluginNamed(defaultCatalog(), name); return [name, found?.concern, found?.where, found?.contract]; }),
     [["local", "exposure", "bundled", "1.1"], ["tailscale", "exposure", "bundled", "1.2"], ["telegram", "messaging", "bundled", "1.1"]], "A11-162: the exposures and the messaging provider are bundled packages too, not rows in core");
-  assertReadFromDisk(tmpDir("registry-"));
+  assertReadFromDisk(temporaryDirectory("registry-"));
 });
 
 /** A plugin written to the `plugins` folder under `root` is found there, and a file beside it is not. */
@@ -141,7 +141,7 @@ function assertReadFromDisk(root: string): void {
 }
 
 test("a plugins folder or a package.json that exists and cannot be read is refused by name, never taken for an absent one", () => {
-  const root = tmpDir("registry-unreadable-");
+  const root = temporaryDirectory("registry-unreadable-");
   writeFileSync(join(root, "plugins"), "not a folder");
   const notAFolder = buildCatalog({ root });
   assert.deepEqual(notAFolder.refusals.map(({ plugin }) => plugin), ["plugins"]);

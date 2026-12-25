@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { LINEAR_API, linearSource } from "../linear.ts";
 import { linear, planning, signed, done, notDone } from "./linear-fixture.ts";
 import type { ErrorWithStatus } from "./attach-plan.types.ts";
@@ -44,7 +44,7 @@ test("detachPlan() deletes the uploads titled as asked, leaves every other attac
 });
 
 const planFiles = () => {
-  const directory = tmpDir("linear-plan-");
+  const directory = temporaryDirectory("linear-plan-");
   const plan = join(directory, "NBF-1-0001-plan-fit-to-view.md");
   const adr = join(directory, "NBF-1-adr-0001-zoom-anchor.md");
   writeFileSync(plan, "# Fit to view\n");

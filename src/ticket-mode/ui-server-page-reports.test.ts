@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections } from "./remote-access/connections.ts";
@@ -30,7 +30,7 @@ async function served(check: ServiceCheck, options: ReportsOptions = {}): Promis
 
 /** A service over a state directory of its own, with the reports route unless the `options` say `reports: false` (`reports` is true unless they do). */
 async function serviceOf({ reports = true }: ReportsOptions): Promise<Service> {
-  const stateDirectory = tmpDir("ticket-ui-reports-");
+  const stateDirectory = temporaryDirectory("ticket-ui-reports-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const sessions = browserSessions(browserSessionsPath(stateDirectory));
   const file = pageReportsPath(stateDirectory);

@@ -5,7 +5,7 @@
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Asked, IsReady, Subscribed } from "./fake-socket.types.ts";
 
 /** herdr's line for the agent of `pane` changing to `status`. */
@@ -30,7 +30,7 @@ function socketRoot(): string {
 
 /** A herdr listening on a socket of its own: it lists its panes, takes a subscription as herdr does, and sends what a test emits to every open subscription. */
 class FakeHerdr {
-  readonly path = join(tmpDir("hs-", socketRoot()), "h.sock");
+  readonly path = join(temporaryDirectory("hs-", socketRoot()), "h.sock");
   readonly subscribed: Subscribed[] = [];
   /** How many subscriptions are refused with `pane_not_found` before one is taken. */
   readonly refusing = { left: 0 };

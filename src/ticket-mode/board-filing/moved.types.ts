@@ -1,5 +1,5 @@
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { CoveredElsewhere } from "../repo-holds/owning-board.types.ts";
 import type { Severity } from "./drain-order.types.ts";
 import type { HeldMeta } from "./held.types.ts";

@@ -6,7 +6,7 @@ import { spawn } from "node:child_process";
 import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SRC } from "./rows.test.support.ts";
 
 const PROJECT = join(SRC, "packaging", "fixtures", "row-claim-file-overlap-rule", "project");
@@ -45,7 +45,7 @@ registerHooks({ resolve(specifier, context, nextResolve) {
 const importOf = (file: string): string => JSON.stringify(pathToFileURL(join(SRC, "ticket-port", file)).href);
 
 test("a program that reads rows by label loads none of the project's declaration, so it runs on a host with no project", async () => {
-  const root = tmpDir("rows-no-project-");
+  const root = temporaryDirectory("rows-no-project-");
   const host = join(root, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { demo: join(root, "demo") }, tickets: {} }));
   const page = JSON.stringify({ data: { repository: { issues: { nodes: [{ number: 7 }], pageInfo: { hasNextPage: false } } } } });
@@ -57,7 +57,7 @@ test("a program that reads rows by label loads none of the project's declaration
 });
 
 test("a delegate whose operation reads the project is given its vocabulary: the adapter reads a `ready` row as ready", async () => {
-  const root = tmpDir("rows-project-");
+  const root = temporaryDirectory("rows-project-");
   const checkout = join(root, "project");
   cpSync(PROJECT, checkout, { recursive: true });
   const host = join(root, "host.json");

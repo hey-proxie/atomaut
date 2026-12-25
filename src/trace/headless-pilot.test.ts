@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync }
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { forgetActivation } from "../plugins/active.ts";
-import { agentArgs as agentArguments, profileFor } from "../worker-profile.ts";
+import { agentArguments, profileFor } from "../worker-profile.ts";
 import { addressed } from "../wake/fyi-queue.ts";
 import { REPO } from "../project/project-identity.ts";
 import { memoryClaimGit } from "../row-claim/claim-git-memory.test.support.ts";

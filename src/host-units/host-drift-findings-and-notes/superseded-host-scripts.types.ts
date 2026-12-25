@@ -1,8 +1,8 @@
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 
 /** The options of `supersededHostScripts`: the shipped and host folders, and the readers, for tests. */
-export type SupersededScriptsDependencies = ShippedDeps & {
+export type SupersededScriptsDependencies = ShippedDependencies & {
     shippedDir?: string; scriptDir?: string; readDir?: typeof readdirSync;
     read?: typeof readFileSync; exists?: typeof existsSync;
 };

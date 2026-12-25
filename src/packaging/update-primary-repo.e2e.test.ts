@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { headOf, twoPrimaries } from "./update-primary-repo-fixture.ts";
 
 const SCRIPT = fileURLToPath(new URL("../update-primary.ts", import.meta.url));
@@ -41,7 +41,7 @@ test("an unknown --repo refuses, naming the host file and the names it holds, an
 });
 
 test("the module loads without a project: a bad flag is refused by the flag check, and the host-primary fallback is the project-config refusal", () => {
-  const outside = realpathSync(tmpDir("primary-update-outside-"));
+  const outside = realpathSync(temporaryDirectory("primary-update-outside-"));
   const env = { ATOMAUT_HOST: undefined, ATOMAUT_TICKET_HOST: undefined };
   const flag = run(outside, ["--nonsense"], env);
   assert.equal(flag.status, 2, flag.stderr);

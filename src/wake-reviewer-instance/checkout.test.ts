@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs on a temporary repository with sandboxGitEnv; herdr is an injected seam and gh is never reached
+// no-token: none -- git runs on a temporary repository with sandboxGitEnvironment; herdr is an injected seam and gh is never reached
 /**
  * #2401 and #2827: a reviewer instance's review checkout, prepared before its pane opens, re-pointed on a push, removed with
  * the instance, and recorded in the removal log.

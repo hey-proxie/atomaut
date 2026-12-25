@@ -1,12 +1,12 @@
 /** The pull requests, feedback reads, ready and draft runs, publishing and reviewer fakes the watch and sweep tests share. */
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { stackBaseFile, writeStackBase } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
-import { createPool, herdrName, ticketDir, publishDirectory } from "./pool.ts";
+import { createPool, herdrName, ticketDirectory, publishDirectory } from "./pool.ts";
 import { approve, queuePublish, pauseQueue } from "../queue/queue-transitions.ts";
 import { recordPullHeads } from "../queue/queue-pull-heads.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -19,7 +19,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { identity, setup, approvedPr, spendNoOutcomeFallback, SWEPT_REPO, source, settled } from "./run-setup-fixture.test.support.ts";
 import { gitIn } from "./real-git.test.support.ts";
 import { feedbackOfDescribed } from "./pull-feedback-fixture.test.support.ts";
-import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 import type { ApprovedRunGiven, CommitGiven, CopiedRepository, DescribedOf, FinishRoundGiven, GitWrap, HoldOf, Holds, KeyStep, ReadyRunGiven } from "./pull-and-reviewer-fixture.test.support.types.ts";
 import type { Described } from "./pull-feedback-fixture.test.support.types.ts";
@@ -51,8 +51,8 @@ export const FINISHED_WATCHED = { phase: "finished", outcome: { kind: "ready-pr"
  * @param around wraps the stand-in's `git`, to act as the pool asks it something
  */
 export function stackedRunOverStandIn(around: GitWrap = (git) => git) {
-  const repository = stackedRepoStandIn();
-  const folder = tmpDir("ticket-pool-stack-");
+  const repository = stackedRepositoryStandIn();
+  const folder = temporaryDirectory("ticket-pool-stack-");
   const [clone, worktreeRoot] = [join(folder, "clone"), join(folder, "tickets")];
   const worktree = worktreePath(worktreeRoot, "NBF-2", "nbl-ui-netbox");
   for (const path of [clone, worktree]) mkdirSync(path, { recursive: true });
@@ -143,7 +143,7 @@ export async function approvedRun(given: ApprovedRunGiven = {}) {
   await context.pool.tick();
   approveNbf1(context);
   await context.pool.tick();
-  return { ...context, tail: startTail(context), dir: ticketDir(context.settings, "NBF-1") };
+  return { ...context, tail: startTail(context), dir: ticketDirectory(context.settings, "NBF-1") };
 }
 
 function finishFirstRun(context: ReturnType<typeof setup>) {
@@ -157,7 +157,7 @@ function startTail(context: ReturnType<typeof setup>) {
 }
 
 function writeApprovedOutcome(context: ReturnType<typeof setup>) {
-  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs: [approvedPr] }));
 }
 
 function writeTranscript(context: ReturnType<typeof setup>) {
@@ -234,7 +234,7 @@ async function endedWithPulls(gh: World, tickets: Record<string, unknown>, kind:
   const context = setup(1, ["NBF-1"], { tickets: tickets, gh });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind, prs: [approvedPr] }));
+  writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind, prs: [approvedPr] }));
   await context.pool.tick();
   context.status.delete(herdrName("NBF-1"));
   return context;

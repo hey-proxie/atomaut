@@ -1,5 +1,5 @@
 import { ejectionVerdict } from "../pulls/pr-armed-state.ts";
-import { crossRepoRedVerdict as crossRepositoryRedVerdict } from "../pulls/cross-repo-red.ts";
+import { crossRepositoryRedVerdict } from "../pulls/cross-repo-red.ts";
 import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import type { BlockerGateInput, CrossRedGateInput, DeliberateGateInput, DisarmAndAnnounceInput, GateTarget, RefusalGatesInput } from "./refusal-gates.types.ts";

@@ -4,7 +4,7 @@ import type { CanaryState } from "./canary-state.types.ts";
 export type FlagReading = "on" | "off" | "unknown";
 
 /** What the limit tick reads and writes, each defaulted to the production read. A test gives its own herdr, home, state directory and flag state. */
-export type LimitTickDeps = { now?: number; run?: (arguments_: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
+export type LimitTickDependencies = { now?: number; run?: (arguments_: string[]) => string; home?: string; dir?: string; state?: CanaryState; say?: (line: string) => void; };
 
 /** Says why a seat is not to be prompted, or gives `null` when it may be. */
 export type SeatRefusalCheck = (label: string) => string | null;

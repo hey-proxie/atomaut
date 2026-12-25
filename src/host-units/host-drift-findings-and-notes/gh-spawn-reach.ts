@@ -94,8 +94,9 @@ function visitForGh(file: string, walk: SpawnWalk): Visit {
   return { spawner: null, leads: leadsFrom(file, code, walk) };
 }
 
+/** The files that starting `file` leads to. A `*.types.ts` file is left out: Node removes the import of it, so nothing behind it is loaded. */
 function leadsFrom(file: string, code: string, { imports, repoRoot, scripts, exists }: SpawnWalk): string[] {
-  const imported = imports(file);
+  const imported = imports(file).filter((path) => !path.endsWith(".types.ts"));
   const run = code.matchAll(RUNS_PACKAGE_SCRIPT).toArray().flatMap(([, name]) => entriesFromCommand(`pnpm run ${name}`, { repoRoot, scripts, exists }));
   return [...imported, ...run];
 }

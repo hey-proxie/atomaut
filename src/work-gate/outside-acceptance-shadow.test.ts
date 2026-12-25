@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict } from "../specs/acceptance-commands.ts";
 import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import type { ShadowRunOptions } from "./outside-acceptance-shadow.types.ts";
 
@@ -35,7 +35,7 @@ const shadowRun = (prs: any[], { kind = "fail", switches, unarmed = [1] }: Shado
   const asked: string[] = [];
   const said: string[] = [];
   const verdictOf = (pr: any): OrgSideVerdict => { asked.push(`a${pr.number}`); return verdict(kind, pr.headRefOid); };
-  const stateDirectory = tmpDir("outside-acceptance-shadow-1579-");
+  const stateDirectory = temporaryDirectory("outside-acceptance-shadow-1579-");
   const gated = gateUnarmedOnAcceptance(unarmed, { openPrs: prs, scope: BASE, env: {}, declared: DECLARED, verdictOf, stateDir: stateDirectory, outsideSwitches: () => switches as Record<string, unknown>, log: (line: string) => { said.push(line); } });
   return { gated, asked, said };
 };
@@ -121,7 +121,7 @@ test("(1579 vii) the shadow does not depend on the gate's own call: `shadowAccep
 
 test("(1579 viii) REGRESSION: `outside.guards` on beside a switched-on acceptance gate must not skip the real acceptance verdict", () => {
   const prs = [agentPr({ number: 1 })];
-  const stateDirectory = tmpDir("outside-acceptance-shadow-1579-regression-");
+  const stateDirectory = temporaryDirectory("outside-acceptance-shadow-1579-regression-");
   const guardsSaid: string[] = [];
   const common = { openPrs: prs, scope: BASE, env: { [ACCEPTANCE_GATE_SWITCH_ENV]: "on" }, declared: DECLARED, stateDir: stateDirectory, log: (line: string) => { guardsSaid.push(line); },
     outsideSwitches: () => ({ "outside.guards": true }) as Record<string, unknown>, guardsOf: () => verdict("pass") };
@@ -135,7 +135,7 @@ test("(1579 viii) REGRESSION: `outside.guards` on beside a switched-on acceptanc
 
 test("(1579 ix) both shadows on at once: each logs its own line, and neither holds a pull request back", () => {
   const said: string[] = [];
-  const gated = gateUnarmedOnAcceptance([1], { openPrs: [agentPr({ number: 1 })], scope: BASE, env: {}, declared: DECLARED, stateDir: tmpDir("outside-acceptance-shadow-1579-both-"),
+  const gated = gateUnarmedOnAcceptance([1], { openPrs: [agentPr({ number: 1 })], scope: BASE, env: {}, declared: DECLARED, stateDir: temporaryDirectory("outside-acceptance-shadow-1579-both-"),
     verdictOf: () => verdict("fail"), guardsOf: () => verdict("fail"), outsideSwitches: () => ({ ...ON, "outside.guards": true }), log: (line: string) => { said.push(line); } });
   assert.deepEqual(gated, { armable: [1], withheld: [] });
   assert.equal(said.filter((line) => line.startsWith("outside-acceptance: SHADOW #1 fail")).length, 1, said.join("|"));
@@ -144,7 +144,7 @@ test("(1579 ix) both shadows on at once: each logs its own line, and neither hol
 
 test("(1579 x) the acceptance shadow beside a REAL switched-on guards gate changes nothing: the real guards failure still withholds the pull request", () => {
   const said: string[] = [];
-  const gated = gateUnarmedOnAcceptance([1], { openPrs: [agentPr({ number: 1 })], scope: BASE, env: { [TREE_WIDE_GUARDS_SWITCH_ENV]: "on" }, declared: DECLARED, stateDir: tmpDir("outside-acceptance-shadow-1579-real-guards-"),
+  const gated = gateUnarmedOnAcceptance([1], { openPrs: [agentPr({ number: 1 })], scope: BASE, env: { [TREE_WIDE_GUARDS_SWITCH_ENV]: "on" }, declared: DECLARED, stateDir: temporaryDirectory("outside-acceptance-shadow-1579-real-guards-"),
     verdictOf: () => verdict("pass"), guardsOf: () => verdict("fail"), outsideSwitches: () => ON, log: (line: string) => { said.push(line); } });
   assert.deepEqual(gated.armable, [], "the guards gate is real and fails: not armed");
   assert.ok(said.some((line) => line.startsWith("outside-acceptance: SHADOW #1 pass")), "the acceptance shadow still logs beside it");

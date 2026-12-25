@@ -20,7 +20,7 @@ import { find, replace, retry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
 import { unpark } from "../queue/queue-transitions.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import type { FreshPlanner, PlanCopy } from "./pool-replan-once.types.ts";
 
@@ -90,8 +90,8 @@ export function requeueFreshPlanner(queue: Queue, key: string, { copies, refusal
  * @param key the ticket's key
  * @param from the folder the refused plan is read from
  */
-export function copyRefusedPlan(context: PoolContext, key: string, from: string = join(ticketDir(context.settings, key), PLAN_DIR)): string[] {
-  return copyPlainFiles({ key, from, to: join(ticketDir(context.settings, key), PREVIOUS_PLAN_DIR) });
+export function copyRefusedPlan(context: PoolContext, key: string, from: string = join(ticketDirectory(context.settings, key), PLAN_DIR)): string[] {
+  return copyPlainFiles({ key, from, to: join(ticketDirectory(context.settings, key), PREVIOUS_PLAN_DIR) });
 }
 
 /**

@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
@@ -184,7 +184,7 @@ function board(cases: Readonly<Record<string, Case>>) {
       record: each.record === null ? null : { reviews: each.reviews ?? [], inlineComments: each.inline ?? [] },
     });
   }
-  const stateDirectory = join(tmpDir("settled-rounds-"), "state");
+  const stateDirectory = join(temporaryDirectory("settled-rounds-"), "state");
   const runLog = Object.fromEntries(Object.entries(cases).map(([key, each]) => [key, eventsOf(each)]));
   const context = { codeHost: host, feedbackIgnores: [REVIEWER], settings: { stateDir: stateDirectory }, store: { get: () => ({ runLog }) }, now: () => at("23:59:00") } as unknown as Parameters<typeof syncDroppedRounds>[0];
   const listed = async (): Promise<string[]> => {

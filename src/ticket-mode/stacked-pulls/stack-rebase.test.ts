@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, isMergedIn, mergeBaseIn, isMergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
 import type { CommitContent, CommitContext } from "./stack-rebase.types.ts";
@@ -20,7 +20,7 @@ const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
  * branch, made from a blocker's branch the way `ticket:worktree --from` makes it, and `origin`'s side of both. Returns each, and the commit branched at.
  */
 function stackedWorktree() {
-  const root = tmpDir("stack-merge-");
+  const root = temporaryDirectory("stack-merge-");
   const memory = memoryClaimGit();
   const clone = join(root, "clone");
   memory.clone(clone, { "base.txt": "base\n" });
@@ -78,7 +78,7 @@ test("A11-150: a stacked run is merged when its blocker's branch is at another h
 });
 
 test("A11-116: the record of a stacked branch is written by ticket:worktree and read back, and anything else reads as none", () => {
-  const directory = tmpDir("stack-base-file-");
+  const directory = temporaryDirectory("stack-base-file-");
   const path = join(directory, "tickets", "NBF-1", "stack-base.json");
   assert.equal(readStackBase(path), null, "no file, no base");
   writeStackBase(path, { repo: "agent-org", branch: "nbf-1-fit", sha: "b".repeat(40) });

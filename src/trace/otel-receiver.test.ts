@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createReceiver, eventsOfOtlpLogs, LOOPBACK, parseArguments, UNATTRIBUTED } from "./otel-receiver.ts";
 import type { FixturePair, FixturePayload, PairChange, ReceiverBody } from "./otel-receiver.types.ts";
 import type { Server } from "http";
-import { REQUEST, tmpDir, lines } from "./otel-receiver.test.support.ts";
+import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";
 
 const OTHER = {"resourceLogs":[{"resource":{"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"host.arch","value":{"stringValue":"amd64"}},{"key":"os.type","value":{"stringValue":"linux"}},{"key":"os.version","value":{"stringValue":"7.0.0-38-generic"}},{"key":"service.name","value":{"stringValue":"claude-code"}},{"key":"service.version","value":{"stringValue":"2.1.294"}}],"droppedAttributesCount":0},"scopeLogs":[{"scope":{"name":"com.anthropic.claude_code.events","version":"2.1.294"},"logRecords":[{"timeUnixNano":"1791447316602000000","observedTimeUnixNano":"1791447316602000000","body":{"stringValue":"claude_code.hook_registered"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"hook_registered"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:16.602Z"}},{"key":"event.sequence","value":{"intValue":2}},{"key":"hook_event","value":{"stringValue":"SessionStart"}},{"key":"hook_type","value":{"stringValue":"command"}},{"key":"hook_source","value":{"stringValue":"userSettings"}},{"key":"safe_mode","value":{"stringValue":"false"}}],"droppedAttributesCount":0},{"timeUnixNano":"1791447317355000000","observedTimeUnixNano":"1791447317355000000","body":{"stringValue":"claude_code.user_prompt"},"attributes":[{"key":"org.role","value":{"stringValue":"worker-probe"}},{"key":"org.pane","value":{"stringValue":"probe-pane"}},{"key":"user.id","value":{"stringValue":"REDACTED"}},{"key":"session.id","value":{"stringValue":"eec3945a-5a85-4c3c-9aa2-39e4b8445cef"}},{"key":"organization.id","value":{"stringValue":"REDACTED"}},{"key":"user.email","value":{"stringValue":"REDACTED"}},{"key":"user.account_uuid","value":{"stringValue":"REDACTED"}},{"key":"user.account_id","value":{"stringValue":"REDACTED"}},{"key":"terminal.type","value":{"stringValue":"xterm-256color"}},{"key":"event.name","value":{"stringValue":"user_prompt"}},{"key":"event.timestamp","value":{"stringValue":"2026-10-08T08:15:17.355Z"}},{"key":"event.sequence","value":{"intValue":14}},{"key":"prompt.id","value":{"stringValue":"a50257c3-696f-46fc-9f50-5483556d2fac"}},{"key":"prompt_length","value":{"stringValue":"30"}},{"key":"prompt","value":{"stringValue":"<REDACTED>"}},{"key":"prompt_text","value":{"stringValue":"<REDACTED>"}},{"key":"message.uuid","value":{"stringValue":"a37624e1-d3d8-4ea7-b607-7b7ad0aa49ae"}}],"droppedAttributesCount":0}]}]}]};
 const REQUEST_ID = "req_011CfpSK96NthX9vPNsW9X2b";
@@ -74,7 +74,7 @@ function withAttribute(payload: FixturePayload, key: string, value: string) {
  * @param config.storePath the events file the receiver appends to, a fresh temp file by default
  * @param config.options the rest of the options, passed to `createReceiver` unchanged
  */
-async function withReceiver(body: ReceiverBody, { storePath = join(tmpDir("otel-"), "events.ndjson"), ...options } = {}) {
+async function withReceiver(body: ReceiverBody, { storePath = join(temporaryDirectory("otel-"), "events.ndjson"), ...options } = {}) {
   const logged: string[] = [];
   const server = await createReceiver({ storePath, log: (line) => { logged.push(line); }, ...options });
   const url = await listeningUrl(server);
@@ -117,7 +117,7 @@ test("A REAL api_request becomes ONE source:otel record with org.role, prompt.id
 });
 
 test("THE SAME PAYLOAD TWICE IS ONE RECORD: the id is the request's, across posts, within one export and across a restart; another request is another record", async () => {
-  const storePath = join(tmpDir("otel-"), "events.ndjson");
+  const storePath = join(temporaryDirectory("otel-"), "events.ndjson");
   await withReceiver(async ({ post }) => {
     await post(REQUEST);
     await post(REQUEST);

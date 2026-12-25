@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 
 /** A new directory under `root` holding a folder with two files, and six files of its own, each name starting `prefix`. Nine entries in all, counting the folder. */
@@ -15,7 +15,7 @@ function treeIn(root: string, prefix: string): string {
 }
 
 test("A11-303: a pass removes no more entries than its budget, though a folder it emptied used the budget up part way through a batch", () => {
-  const root = tmpDir("bounded-removal-");
+  const root = temporaryDirectory("bounded-removal-");
   for (const prefix of ["a", "b", "c", "d", "e", "f", "g", "h"]) {
     for (let left = 1; left <= 9; left += 1) assertRemovesWithin(treeIn(root, `${prefix}${left}-`), left);
   }
@@ -35,7 +35,7 @@ function entriesUnder(directory: string): number {
 }
 
 test("A11-303: a budget that covers the tree removes it whole and says so", () => {
-  const directory = treeIn(tmpDir("bounded-removal-"), "whole-");
+  const directory = treeIn(temporaryDirectory("bounded-removal-"), "whole-");
   const budget = new Budget(10);
   assert.equal(isRemovedWithin(directory, (path) => path, budget), true);
   assert.equal(budget.left, 0);

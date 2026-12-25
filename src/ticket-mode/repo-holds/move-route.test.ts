@@ -7,11 +7,11 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { serveFakeBoard } from "../../mcp/fake-board.test.support.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { Entry, Queue, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { planDone } from "../queue/queue-transitions.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
@@ -40,7 +40,7 @@ const seed = (description = DESCRIPTION) => createFakeTracker([fakeTicket("X-1",
  */
 function boardOf(options: MoveBoardOptions = {}) {
   const tracker = seed(options.description);
-  const stateDirectory = tmpDir("moved-route-");
+  const stateDirectory = temporaryDirectory("moved-route-");
   const dismissed: (Entry | undefined)[] = [];
   const starts: string[] = [];
   const publish = options.publish === true ? { publish: { keys: ["X-1"], phase: "running" } } : {};
@@ -319,7 +319,7 @@ const closedWhenDone = <T extends Pick<Awaited<ReturnType<typeof serveFakeBoard>
  * @param act what runs while the file is there
  */
 async function withConnectionTo(port: number, key: string, act: WhileConnected): Promise<void> {
-  const config = tmpDir("moved-config-");
+  const config = temporaryDirectory("moved-config-");
   mkdirSync(join(config, "agent-org"), { recursive: true });
   writeFileSync(join(config, "key"), `${key}\n`, { mode: 0o600 });
   writeFileSync(join(config, "agent-org", "connections.json"), JSON.stringify({ atomaut: { https: `http://127.0.0.1:${port}`, keyFile: join(config, "key"), repos: [MOVED_TO] } }));
@@ -358,7 +358,7 @@ function restoreConfigHome(before: string | undefined): void {
  * @param entry the run, of the moved agent-org unless the test gives another
  */
 function servedBoard(entry: Entry = HELD) {
-  const directory = tmpDir("moved-server-");
+  const directory = temporaryDirectory("moved-server-");
   const tracker = seed();
   const settings = parseTicketSettings({ clones: { "agent-org": "/r/agent-org" }, stateDir: directory, tickets: {} });
   writeFileSync(join(directory, "queue.json"), JSON.stringify({ entries: [entry], repoHolds: { "agent-org": TRANSFER }, max: 1, paused: true }));

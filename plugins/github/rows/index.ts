@@ -6,7 +6,7 @@ import { actionsJobOf, checkRunSummariesAt, commitShasOf, compareDiffOf, failing
 import { closedPullsPage, incidentItemOf, issueEventsPage, labeledEventTimesOf, newestCommentsOf, newestLabellerOf, recentlyClosedRowsOf, commentActivityOf, rowBodyOf, rowForPromotion, rowStateAndNewestComment, rowTimelineOf, tagExistsOn, unlabeledEventsOf, waitRefOf } from "./gate/gate-row-reads.ts";
 import { addLabelToRow, addLabelToRowByApi, addRowToProject, commentBodiesOfRow, commentOnRow, ensureLabel, fileLabelledRow, markPullReady, removeLabelFromRow, setProjectStatus, setRowBody } from "./gate/gate-row-writes.ts";
 import { approvalFactsOf, latestApprovals } from "./pulls/approval-reads.ts";
-import { armedFromApi, armedNodeOf, armedQueryArgs as armedQueryArguments, armedReason, ejectionQueryArgs as ejectionQueryArguments, queueEjectionOf, readQueueEjection, armedQueryArgs, ejectionQueryArgs } from "./pulls/armed-state.ts";
+import { armedFromApi, armedNodeOf, armedQueryArguments, armedReason, ejectionQueryArguments, queueEjectionOf, readQueueEjection } from "./pulls/armed-state.ts";
 import { addLabelsToPull, armedReasonOf, armMergeOf, armPullAuto, commentOnPull, dequeueByHandCommand, jumpToFront, labelsOfRow, openBlockersOf, openBlockersOfRow, pullStateOf, readPullComments, readPullForArming, readQueueSeat, settledReason, trunkRunsPage } from "./pulls/arming.ts";
 import { createRow, editComment, keyedCommentsOf, mergedWindowOf, openPullsOf as openPullFieldsOf, postRowComment, reviewsOf } from "./pulls/approved-unqueued-reads.ts";
 import { disableAutoMergeOf, readDisarmSeat } from "./pulls/auto-merge-disarm.ts";
@@ -16,7 +16,7 @@ import { behindByOf, checkRunsOfCommit, closingIssuesOf, compareWithMain, delete
 import { checkRunsOfHead, failedLogOfRun, headOfChange, jobsOfRun, redRunOfHead, rerunFailedJobsOf, stateOfRow, workflowRunsOf } from "./ci-reads.ts";
 import { closeRowWithComment } from "./row-lifecycle/close-row.ts";
 import { commentsSince } from "./row-lifecycle/comments-since.ts";
-import { conditionalGetArgs as conditionalGetArguments, pullViewArgs as pullViewArguments, conditionalGetArgs, pullViewArgs } from "./pool-probes/conditional-reads.ts";
+import { conditionalGetArguments, pullViewArguments } from "./pool-probes/conditional-reads.ts";
 import { CORE_POOL_PROBE } from "./pool-probes/core-pool-probe.ts";
 import { GRAPHQL_POOL_PROBE } from "./pool-probes/graphql-pool-probe.ts";
 import { addedFilesTextOf, branchRefTextOf, defaultBranchFileTextOf, fileAtTextOf, pullTextOf } from "./deliberate-refusal-reads.ts";
@@ -32,7 +32,7 @@ import { dequeuePullRequestOf, mergeGroupRunCountOf, queueEntriesOf } from "./ga
 import { closeIncident, closedIncidentsOf, createIncident, jobLogOf } from "./reports/release-incidents.ts";
 import { forgetRefusedReads, isRowsByLabelRead, readClaimedRows, readRowsByLabel, readUnlessRefused } from "./row-lifecycle/rows-by-label.ts";
 import { asListJson, foldPage, isSinceRead, parsePage, readMergedPullRequests, readRowsSince, readRowsSinceAsync, SINCE_PAGE_SIZE, sincePageArguments } from "./row-lifecycle/rows-since.ts";
-import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArguments, readOpenPullNodes, readOutsideArmListed, readSweepFacts, openPullRequestsQueryArguments as openPullRequestsQueryArgs } from "./sweep-reads.ts";
+import { isArmedPull, isCrossRepositoryPull, isMergedPull, openPullRequestsQueryArgs, readOpenPullNodes, readOutsideArmListed, readSweepFacts } from "./sweep-reads.ts";
 import { testsFirstReadsOf } from "./rules/tests-first-reads.ts";
 import { claimRows } from "./row-lifecycle/claim-rows.ts";
 import { filingRows } from "./row-lifecycle/filing-rows.ts";
@@ -175,9 +175,9 @@ function movedCallers(helpers: RowsHelpersOf, { own, queue }: RowsRunners): Omit
   };
 }
 
-function armingOperations(helpers: RowsHelpersOf, own: RowsRun): Pick<CodeHostRows, "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason" | "dequeueByHandCommand" | "openPullRequestsQueryArguments" | "armedNodeOf" | "armedReasonOf" | "readQueueEjection" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "armMergeOf" | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "graphqlPoolOf"> {
+function armingOperations(helpers: RowsHelpersOf, own: RowsRun): Pick<CodeHostRows, "armedQueryArgs" | "armedFromApi" | "armedReason" | "ejectionQueryArgs" | "queueEjectionOf" | "openBlockersOf" | "settledReason" | "dequeueByHandCommand" | "openPullRequestsQueryArgs" | "armedNodeOf" | "armedReasonOf" | "readQueueEjection" | "openBlockersOfRow" | "labelsOfRow" | "readPullComments" | "commentOnPull" | "addLabelsToPull" | "readPullForArming" | "pullStateOf" | "armPullAuto" | "armMergeOf" | "trunkRunsPage" | "readQueueSeat" | "jumpToFront" | "graphqlPoolOf"> {
   return {
-    armedQueryArgs: armedQueryArguments, armedFromApi, armedReason, ejectionQueryArgs: ejectionQueryArguments, queueEjectionOf, openBlockersOf, settledReason, dequeueByHandCommand, openPullRequestsQueryArguments,
+    armedQueryArgs: armedQueryArguments, armedFromApi, armedReason, ejectionQueryArgs: ejectionQueryArguments, queueEjectionOf, openBlockersOf, settledReason, dequeueByHandCommand, openPullRequestsQueryArgs,
     armedNodeOf: withOwnRun(armedNodeOf, own), armedReasonOf: withOwnRun(armedReasonOf, own), readQueueEjection: withOwnRun(readQueueEjection, own),
     openBlockersOfRow: withOwnRun(openBlockersOfRow, own), labelsOfRow: withOwnRun(labelsOfRow, own), readPullComments: withOwnRun(readPullComments, own), commentOnPull: withOwnRun(commentOnPull, own),
     addLabelsToPull: withOwnRun(addLabelsToPull, own), readPullForArming: withOwnRun(readPullForArming, own), pullStateOf: withOwnRun(pullStateOf, own), armPullAuto: withOwnRun(armPullAuto, own),

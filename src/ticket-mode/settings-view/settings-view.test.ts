@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GROUPS } from "../config-schema/config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { PAGE_ORDER, settingsPageOf, settingsView } from "./settings-view.ts";
 import type { PluginState } from "../plugin-settings/plugins.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
@@ -123,7 +123,7 @@ test("a machine with no project declaration says so as a note, not as a refusal"
 });
 
 test("a secret shows its path and whether the file is there, and none of its text", () => {
-  const directory = tmpDir("settings-view-secret-");
+  const directory = temporaryDirectory("settings-view-secret-");
   const keyFile = join(directory, "linear.key");
   writeFileSync(keyFile, "lin_api_SECRET_TEXT_DO_NOT_SHOW\n");
   const view = viewOf({ host: { tickets: { linearKey: { path: keyFile } }, events: { receiver: { port: 8787, secretPath: join(directory, "hook.secret"), tunnel: "cloudflare" } } },

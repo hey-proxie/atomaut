@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import type { KeyRow, KeysRead } from "../ticket-mode/settings-view/settings-key-route.types.ts";
 import { settingsKeyRoute } from "../ticket-mode/settings-view/settings-key-route.ts";
@@ -59,7 +59,7 @@ test("a path that names nothing says so, with the keys that start alike; detail 
 
 /** `config` over the board's own set route, served as it is over a host file in a folder and the fake tracker holding A11-504. */
 function overSetRoute() {
-  const directory = tmpDir("config-tools-");
+  const directory = temporaryDirectory("config-tools-");
   const hostPath = join(directory, "host.json");
   writeFileSync(hostPath, `${JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir: join(directory, "state"), tickets: { port: 4747, uiPort: 4748, providers: { tracker: { provider: "linear" } } } }, null, 2)}\n`, { mode: 0o600 });
   chmodSync(hostPath, 0o600);

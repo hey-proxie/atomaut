@@ -4,7 +4,7 @@
  */
 import { fileURLToPath } from "node:url";
 import type { ChangeRef } from "../../../src/plugins/contracts/code-host.ts";
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { listenToPull } from "../calls/event-listen.ts";
 import type { ListenSpawn } from "../calls/event-listen.types.ts";
 import { ghRunner } from "../gh.ts";

@@ -14,8 +14,8 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "./lib/tmp-fixture.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
+import { hostFileWithoutStateDirectory } from "./lib/undeclared-host-fixture.ts";
 import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { SpendRun, SpendSetup } from "./manager-spend-post.types.ts";
 
@@ -60,7 +60,7 @@ function execute(directory: string, host: string = hostFileOf(directory)): Spend
 
 /** The host file the unit's `ATOMAUT_HOST` names for the case in `directory`: the run's laid one, with no `stateDir` or with the case's own. */
 function hostFileOf(directory: string): string {
-  const path = hostFileWithoutStateDir();
+  const path = hostFileWithoutStateDirectory();
   if (!existsSync(join(directory, "declared-state"))) return path;
   const declared = JSON.parse(readFileSync(path, "utf8"));
   writeFileSync(path, JSON.stringify({ ...declared, stateDir: join(directory, "declared-state") }));
@@ -74,7 +74,7 @@ function hostFileOf(directory: string): string {
  * The script calls a bare `node`, and the PATH names only system directories, so the node running this file is linked in as `node`.
  */
 function fixture({ declaration = DECLARED, store = FED, reading = READING, ghFails = false, traceFails = false, stateDir: hasStateDirectory = false }: SpendSetup): string {
-  const directory = tmpDir("manager-spend-post-");
+  const directory = temporaryDirectory("manager-spend-post-");
   const bin = join(directory, "bin");
   mkdirSync(bin);
   symlinkSync(process.execPath, join(bin, "node"));

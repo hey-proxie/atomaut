@@ -1,10 +1,10 @@
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
 import type { defaultGitConfig } from "./git-identity-notes.ts";
-import type { ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "../shipped-unit-texts-and-declarations.ts";
 import type { readFileSync } from "node:fs";
 
 /** The options of `ownedIdentityFiles`: the host, the folders the files go in, and the readers, for tests. */
-export type OwnedIdentityDependencies = ShippedDeps & {
+export type OwnedIdentityDependencies = ShippedDependencies & {
     shippedDir?: string; scriptDir?: string; workersDir?: string; leadsDir?: string; seatDir?: string;
     read?: typeof readFileSync; wrapper?: CodeHostWrapper;
 };
@@ -25,4 +25,4 @@ export type CopyMismatchInput = { label: string; target: string; installed: stri
 export type AccountTextInput = { dependencies: OwnedIdentityDependencies; leadsFolder: string; workersFolder: string; };
 
 /** The options of `seatWrapperFiles`: the shipped scripts, and the seat folder when a caller names one. */
-export type SeatWrapperDependencies = ShippedDeps & { scriptDir?: string; seatDir?: string; };
+export type SeatWrapperDependencies = ShippedDependencies & { scriptDir?: string; seatDir?: string; };

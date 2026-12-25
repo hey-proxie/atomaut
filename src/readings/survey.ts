@@ -9,7 +9,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { rows } from "../plugins/rows.ts";
 import type { ExitStatusCause, GhTask, GrepTask, MessageCause, ReadTask, Result, RunCommand, RunGhOptions, RunGrepOptions, RunReadOptions, SurveyOptions, Task } from "./survey.types.ts";
 

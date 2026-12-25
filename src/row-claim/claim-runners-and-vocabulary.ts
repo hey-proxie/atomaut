@@ -2,7 +2,7 @@
  * The runners every claim step spawns (git and the code host CLI), and the labels, record words and limits that the claim reads and writes.
  */
 import { execFileSync } from "node:child_process";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { ANSWER_PREFIX } from "../project/project-vocabulary.ts";
 import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import { rows } from "../plugins/rows.ts";

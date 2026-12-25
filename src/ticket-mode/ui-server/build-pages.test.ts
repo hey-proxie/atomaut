@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { request as httpRequest } from "node:http";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK } from "./ui-server-fixture.ts";
 import type { Served } from "./ui-server-fixture.ts";
 import { missingBuildPage, noBuildOf, updatingPage } from "../ui-server.ts";
@@ -49,7 +49,7 @@ function builtUiUnreadable() {
 }
 
 function temporaryWithEmptyBuild() {
-  const empty = tmpDir("ui-next-empty-");
+  const empty = temporaryDirectory("ui-next-empty-");
   mkdirSync(join(empty, "ui-build"));
   return empty;
 }
@@ -128,7 +128,7 @@ async function assertNextRedirect(served: Served, cookie: string, [from, to]: re
 }
 
 test("A11-202: /next is redirected with no build too, and a call is never redirected or answered with a page", async () => {
-  const empty = tmpDir("ui-next-empty-");
+  const empty = temporaryDirectory("ui-next-empty-");
   await using served = disposable(await ui([WORK], { uiBuilds: [join(empty, "ui-build")] }));
   await assertNoRoutesUnderNext(served);
 });
@@ -285,7 +285,7 @@ test("2026-10-26: each Updating answer asks the board to fetch its build, and a 
 
 async function assertUpdatingAsksHeal() {
   let asked = 0;
-  const uiBuild = join(tmpDir("ui-heal-"), "ui-build");
+  const uiBuild = join(temporaryDirectory("ui-heal-"), "ui-build");
   await using unbuilt = disposable(await ui([WORK], { uiBuilds: [uiBuild], noBuild: "updating", healBuild: () => { asked += 1; } }));
   await answersFor(unbuilt, ["/", "/tickets"]);
   assert.equal(asked, 2, "both Updating answers asked (the real heal throttles itself to once a minute)");
@@ -313,7 +313,7 @@ async function answersFor(served: Awaited<ReturnType<typeof ui>>, paths: readonl
 }
 
 test("A11-284: a release install with no build answers the Updating page, a 503 that reloads itself, and never the missing-build page; the instance calls still answer", async () => {
-  const uiBuild = join(tmpDir("ui-updating-"), "ui-build");
+  const uiBuild = join(temporaryDirectory("ui-updating-"), "ui-build");
   await using served = disposable(await ui([WORK], { uiBuilds: [uiBuild], noBuild: "updating" }));
   await assertUpdatingPages(served);
 });
@@ -333,7 +333,7 @@ function assertUpdatingAnswer(path: string, answer: Response, text: string) {
 }
 
 test("A11-284: no build is the Updating page only in a release folder whose release declares a UI build; a release without one, a main folder and a checkout say it is missing", () => {
-  const tool = tmpDir("ui-nobuild-");
+  const tool = temporaryDirectory("ui-nobuild-");
   const folder = (name: string, manifest: object) => {
     mkdirSync(join(tool, "versions", name), { recursive: true });
     writeFileSync(join(tool, "versions", name, "package.json"), JSON.stringify(manifest));
@@ -343,7 +343,7 @@ test("A11-284: no build is the Updating page only in a release folder whose rele
   assert.equal(noBuildOf(folder("v0.3.0", ships)), "updating");
   assert.equal(noBuildOf(folder("v0.2.0", {})), "missing", "a release before the marker will never have a build");
   assert.equal(noBuildOf(folder("main-abc12345", ships)), "missing");
-  assert.equal(noBuildOf(tmpDir("ui-checkout-")), "missing");
+  assert.equal(noBuildOf(temporaryDirectory("ui-checkout-")), "missing");
 });
 
 test("A11-284: the Updating page names the version the board is moving to, escaped, and has no controls", () => {

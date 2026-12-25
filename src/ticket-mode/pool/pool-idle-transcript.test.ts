@@ -7,7 +7,7 @@ import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { liveRuns, MIN } from "../claude-account/allowance-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { IDLE_RESUME_MS, transcriptLiveUntil } from "../pool-resume/pool-resume.ts";
 import { RESUME_PROMPT } from "../pool-resume/resume-prompt.ts";
 import { BACKGROUND_WAIT_MS } from "../board-view/wait-deadline.ts";
@@ -47,7 +47,7 @@ async function resumedOnce() {
 /** NBF-1 wrote `working` with no declared wait, ending at `untilIn` from now when given, and went idle with `transcript` and `screen`; the board made its first pass. */
 async function idleOnNote(transcript: readonly string[], { screen = LONE_AGENT_PANE, untilIn }: IdleOnNoteOptions = {}) {
   const run = await idleRunBeforeFirstPass(transcript, screen);
-  const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
+  const outcome = join(ticketDirectory(run.settings, KEY), "outcome.json");
   const until = untilIn === undefined ? {} : { until: new Date(run.now() + untilIn).toISOString() };
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the review runs", ...until }));
   utimesSync(outcome, new Date(run.now()), new Date(run.now()));

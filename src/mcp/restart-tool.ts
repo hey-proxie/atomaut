@@ -4,7 +4,7 @@ import { actionTool } from "./action-tools.ts";
 import { failureText } from "./board-client.ts";
 import { readHealth, readQueue } from "./board-reads.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { QueueRead } from "./board-reads.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
@@ -39,7 +39,7 @@ export function restartTools(dependencies: RestartDependencies): Tool[] {
  * @param dependencies the board, the host's services, the wait and the clock
  * @param arguments_ the tool's arguments, which must carry confirm: true
  */
-async function restartBoard(dependencies: RestartDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function restartBoard(dependencies: RestartDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const refusal = confirmRefusal(arguments_, "restarting the board") ?? (await liveRefusal(dependencies.board));
   if (refusal !== null) return refusal;
   const since = dependencies.now();

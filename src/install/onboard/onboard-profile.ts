@@ -4,7 +4,7 @@ import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { choosable } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { Answer, Answered, ConventionsAnswer, ParsedProfileText, Profile, ProfileAnswers, ProfileBlock, ProfileProviderBlocks, ProfileRepository, ReviewerApp } from "./onboard-profile.types.ts";
 
 /** A profile keeps schema 1 and its block shape, so one saved before still reads. */
@@ -28,7 +28,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => typeof va
  * @param environment the environment the agent-org home is read from
  * @param home the user's home folder
  */
-export function profilePathOf(profile: string, environment: Env, home: string): string {
+export function profilePathOf(profile: string, environment: Environment, home: string): string {
   if (!profile.includes("/")) {
     if (!PROFILE_NAME.test(profile)) throw new ProfileRefusal(`--profile ${profile}: a profile's name is letters, digits, \`.\`, \`_\` and \`-\`, or a path with a \`/\` in it`);
     return join(agentOrgHome(environment, home), "profiles", `${profile}.json`);

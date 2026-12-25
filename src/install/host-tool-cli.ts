@@ -21,7 +21,7 @@ import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import { DISK_READS, type HostTool, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
 import { installedToolLink } from "./tool-copy/tool-versions.ts";
-import { toolDirectory as toolDir } from "./tool-copy/tool-versions.ts";
+import { toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
 
 const OK = 0;
 const NOT_OK = 1;
@@ -49,7 +49,7 @@ async function checkFromCommandLine(): Promise<number> {
     await activateCodeHost({ ...process.env, ATOMAUT_HOST: hostPath });
     return wrapperOf();
   };
-  const { lines, code } = await (values.fix === true ? mendTool : reportTool)({ hostPath, link: installedToolLink(toolDir(process.env, home)), wrapper, now: new Date() });
+  const { lines, code } = await (values.fix === true ? mendTool : reportTool)({ hostPath, link: installedToolLink(toolDirectory(process.env, home)), wrapper, now: new Date() });
   console.log(lines.join("\n"));
   return code;
 }

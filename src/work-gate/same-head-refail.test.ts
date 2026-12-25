@@ -18,7 +18,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { main as machineryFlag } from "../flags/machinery-flag.ts";
 import { perPullRequestOrders } from "./pr-orders.ts";
 import { SAME_HEAD_REFAIL_FLAG } from "./pr-orders/pr-gate-readings.ts";
@@ -91,7 +91,7 @@ test("(5) decide passes the reading through, and the flag's reader follows `mach
   const keyOf = ({ sameHeadRefail }: SameHeadRefailSwitch) => red(decide({ prs: [prOf(SECOND)], readyRows: [], nowMs: NOW, sameHeadRefail, prOwnerRouting: false }) as RefailOrder[])[0].causeKey;
   assert.equal(keyOf({ sameHeadRefail: true }), `${KEY}/refail-1`, "on");
   assert.equal(keyOf({ sameHeadRefail: false }), KEY, "off");
-  const directory = tmpDir("same-head-refail-flag-");
+  const directory = temporaryDirectory("same-head-refail-flag-");
   const read = () => readReenqueueState(directory, quiet);
   assert.equal(sameHeadRefailFlagOn({ asked: undefined }, read), false, "POSITIVE CONTROL: no state file reads OFF");
   assert.equal(machineryFlag(["on", SAME_HEAD_REFAIL_FLAG, `--session=${SESSION}`], { dir: directory, now: NOW, out: quiet, err: quiet }), 0);

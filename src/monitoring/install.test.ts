@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { parse } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { fetchVector, install, optionsOf, writeStoreFiles } from "./install.ts";
 import type { Place, Seams } from "./install.types.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
@@ -100,7 +100,7 @@ const STORE_KEY = "ssh-ed25519 AAAAstorekey";
 const SHIPPER_KEY = "ssh-ed25519 AAAAshipperkey";
 
 function fakeHost() {
-  const root = tmpDir("monitoring-install-");
+  const root = temporaryDirectory("monitoring-install-");
   const place: Place = { dir: join(root, "install"), unitDir: join(root, "units"), sshDir: join(root, "ssh"), hostKeyFile: join(root, "host.pub") };
   mkdirSync(place.sshDir);
   writeFileSync(join(place.sshDir, "known_hosts"), "agents trusted before\n");
@@ -365,7 +365,7 @@ test("--uninstall --dry-run names what it would remove and removes nothing", asy
 });
 
 test("an archive that is not the pinned one installs nothing", async () => {
-  const path = join(tmpDir("monitoring-vector-"), "vector");
+  const path = join(temporaryDirectory("monitoring-vector-"), "vector");
   await assert.rejects(fetchVector(path, async () => Buffer.from("not vector"), "x64"), /not the pinned/);
   assert.ok(!existsSync(path));
   await assert.rejects(fetchVector(path, async () => Buffer.alloc(0), "riscv64"), /no Vector archive is pinned/);
@@ -395,7 +395,7 @@ test("no rule fires for want of data, and the four reasons are all there", () =>
 });
 
 test("an install writes the fourth rule's file beside the others", async () => {
-  const directory = tmpDir("store-files-");
+  const directory = temporaryDirectory("store-files-");
   writeStoreFiles(directory, 1000);
   const alerting = join(directory, "grafana/provisioning/alerting");
   assert.ok(existsSync(join(alerting, "rules.yaml")));
@@ -403,7 +403,7 @@ test("an install writes the fourth rule's file beside the others", async () => {
 });
 
 test("a unit taken off the list has its rule deleted on the next install, and on the one after", () => {
-  const directory = tmpDir("removed-rules-");
+  const directory = temporaryDirectory("removed-rules-");
   const file = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
   writeStoreFiles(directory, 1000);
   writeFileSync(file, missedRunRules([...expectedRuns(), { unit: "gone", within: "2h" }]));

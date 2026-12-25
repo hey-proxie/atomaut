@@ -12,7 +12,7 @@ import { answerOrders, withAnswerLabel, rowsOwingAnswers, readClosedAnswerRows, 
 import { withEndedLabels, withPrOwners } from "../../work-gate/pr-owners.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
 import { seedHost, seedWorld, noGh, RED, draft, owedRow, openPr, decide } from "./gate-builders-fixture.ts";
 
@@ -127,7 +127,7 @@ test("#2609: a quiet tracker pays nothing -- no closed row wearing an answer: la
 });
 
 test("#2609: `endedSessionLabels` reads a teardown's record, and a label that STARTED AGAIN is not ended", () => {
-  const dir = realpathSync(tmpDir("a11y-ended-labels-"));
+  const dir = realpathSync(temporaryDirectory("a11y-ended-labels-"));
   const at = (ms: number) => new Date(ms).toISOString();
   writeFileSync(join(dir, "spare-cycles"), [JSON.stringify({ role: "worker-8", at: ENDED_AT }), "not json",
     JSON.stringify({ role: "worker-9", at: ENDED_AT })].join("\n") + "\n");

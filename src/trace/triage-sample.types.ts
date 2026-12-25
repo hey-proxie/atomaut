@@ -13,7 +13,7 @@ export type Figures = { n: number; agree: number; confusion: Record<string, Reco
 export type Bar = Readonly<{ minRows: number; minWakeRows: number; }>;
 
 /** The flags `parseArguments` reads from the command line. */
-export type Args = {
+export type Arguments = {
   seed: string; size: number; from: number; to: number; store: string; json: boolean;
   score: string | null; labels: string | null; causes: string[]; prompt: boolean;
 };

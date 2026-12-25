@@ -1,4 +1,4 @@
-import type { ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import type { ShippedDependencies } from "./shipped-unit-texts-and-declarations.ts";
 import type { InstalledCopyState } from "./host-drift-findings-and-notes.ts";
 import type { existsSync, readdirSync, readFileSync } from "node:fs";
 
@@ -6,7 +6,7 @@ import type { existsSync, readdirSync, readFileSync } from "node:fs";
 export type MissingProgramDetail = (path: string, directory: string) => string;
 
 /** The seams of the check over every installed unit: the shipped and installed directories, the directory lister and the reader, and the home directory. */
-export type MissingProgramUnitsSeams = ShippedDeps & { shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; exists?: typeof existsSync; home?: string; };
+export type MissingProgramUnitsSeams = ShippedDependencies & { shippedDir?: string; installedDir?: string; readDir?: typeof readdirSync; read?: typeof readFileSync; exists?: typeof existsSync; home?: string; };
 
 /** The seams of the check over one unit: how its installed copy compares with the repository's, the reader, the existence check and the home directory. */
 export type MissingForUnitSeams = { installedCopy: InstalledCopyState; read?: typeof readFileSync; exists?: typeof existsSync; home?: string; };

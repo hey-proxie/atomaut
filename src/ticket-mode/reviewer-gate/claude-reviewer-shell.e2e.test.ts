@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { CLAUDE_REVIEWER_SHELL } from "./claude-reviewer.ts";
 
 const hasSandbox = spawnSync("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]).status === 0;
@@ -14,7 +14,7 @@ const skip = hasSandbox ? false : "bwrap cannot make a sandbox here";
 
 /** A home with a login and transcripts, a checkout and a tickets folder. It is made beside this file, since the sandbox writes the whole of `/tmp`. */
 function laid() {
-  const base = tmpDir("claude-shell-", process.cwd());
+  const base = temporaryDirectory("claude-shell-", process.cwd());
   const home = join(base, "home");
   const checkout = join(base, "checkout");
   const hidden = join(base, "tickets");

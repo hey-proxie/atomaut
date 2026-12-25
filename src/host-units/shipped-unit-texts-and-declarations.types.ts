@@ -1,9 +1,9 @@
 import type { HostModeReading } from "./host-mode.types.ts";
-import type { HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/index.types.ts";
+import type { HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import type { readdirSync } from "node:fs";
 
 /** The options of listing the shipped units: the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */
-export type ShippedUnitsOptions = { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDeps["exposureProvider"]; };
+export type ShippedUnitsOptions = { read?: typeof readdirSync; projectUnitsDir?: string | null; prefix?: string; declaredKeys?: ReadonlySet<string>; host?: HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: ShippedDependencies["exposureProvider"]; };
 
 /** The seams the refusals of the templates are read with: the declared keys, the host, the environment and the exposure provider. */
 export type RefusalSeams = { declaredKeys?: ReadonlySet<string>; host?: HostConfig; env: NodeJS.ProcessEnv; exposureProvider: RefusalReads["exposureProvider"] };
@@ -39,7 +39,7 @@ export type RefusalReads = {
 };
 
 /** The seams the templates' refusals are read with: the declared keys, the host, the environment and the exposure provider. */
-export type TemplateRefusalSeams = Partial<Pick<ShippedDeps, "declaredKeys" | "host" | "env" | "exposureProvider">>;
+export type TemplateRefusalSeams = Partial<Pick<ShippedDependencies, "declaredKeys" | "host" | "env" | "exposureProvider">>;
 
 /** Why a template is refused by name, or `null` when it is shipped. */
 export type TemplateRefusal = (name: string) => string | null;

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { loopRows } from "../../install/doctor/doctor-loop.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createLoopRecorder, loopMinutesPath } from "../instance-health/loop-minutes.ts";
 import { trackerReads } from "../read-routes/tracker-reads.ts";
 import type { People, TicketSource } from "../ticket-source/source.ts";
@@ -42,7 +42,7 @@ const linearCall = <T>(answer: () => Promise<T>): Promise<T> => createOutsideCli
 
 /** The doctor's "page reads" row over a minute record that holds one `/api/search` timed as `timing`: it took `ms`, `ownMs` of them the board's. */
 async function rowFor({ ms, ownMs }: Timing) {
-  const path = loopMinutesPath(tmpDir("tracker-wait-"));
+  const path = loopMinutesPath(temporaryDirectory("tracker-wait-"));
   const recorder = createLoopRecorder({ path, live: () => 1 });
   recorder.read("/api/search", ms, ownMs);
   await recorder.minute({ at: AT, p99Ms: 1 });

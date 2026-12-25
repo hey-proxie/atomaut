@@ -14,7 +14,7 @@ import { shippedUnits, SHIPPED_DIR, shippedUnitText, OPTIONAL_UNITS, TOOL_ENTRIE
 import { unitState, unitDrift, orphanedUnits, declaredCompileCache } from "../../host-units/host-drift-findings-and-notes.ts";
 import { hostUnitsInstall, unclassifiedEntries } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 const isChairmanWatch = (unit: string) => unit.startsWith("a11ign-chairman-watch.");
 /**
@@ -109,7 +109,7 @@ function listenerHomeIn(root: string): Parameters<Parameters<typeof withListener
 
 function withListenerHome(body: (home: { shippedDir: string, installedDir: string, install: (keys: Set<string>) => string[],
   deps: (keys: Set<string>) => Record<string, unknown>, systemctl: ReturnType<typeof rememberingSystemctl> }) => void) {
-  const root = tmpDir("host-units-3025-");
+  const root = temporaryDirectory("host-units-3025-");
   try {
     body(listenerHomeIn(root));
   } finally {

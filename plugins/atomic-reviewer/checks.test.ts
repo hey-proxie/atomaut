@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { secondEngineChecks, trustChecks, limitsCheck } from "./checks.ts";
 import type { CodexConfigOf } from "./checks.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
@@ -16,7 +16,7 @@ import assert from "node:assert/strict";
  * @param config the text of Codex's config, given the two clones, or null when there is no config file
  */
 function machine(config: CodexConfigOf | null) {
-  const root = tmpDir("codex-trust-doctor-");
+  const root = temporaryDirectory("codex-trust-doctor-");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta") };
   for (const clone of Object.values(clones)) mkdirSync(clone, { recursive: true });
   const file = join(root, "codex", "config.toml");

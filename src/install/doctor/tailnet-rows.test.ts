@@ -4,7 +4,7 @@
 
 import { TERMINAL, execOf, dependencies, byName, HOST } from "./fake-machine-fixture.ts";
 import { type TailscaleState, freshState, createTailscale } from "../../../plugins/tailscale/stub.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { test } from "node:test";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";

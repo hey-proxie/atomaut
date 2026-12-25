@@ -1,4 +1,4 @@
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { RunResult } from "../service.ts";
 import type { HerdrRun, PluginActionRun } from "./herdr-program.types.ts";
 

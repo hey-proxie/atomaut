@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { DELIVERY_FRESH_MS, eventSourceRow, eventSourcesLine } from "./event-source.ts";
 import type { BookedOptions, EventSourceRow, SourceFacts, SourceRowCase } from "./event-source.types.ts";
@@ -83,7 +83,7 @@ testEach<EventSourceRefusalCase>("HEY-287: tickets.eventSources refuses", [
 
 /** A book over two clones whose origins are GitHub repositories, with the `settings` given and `more` clones beside them, and a webhook source over a queue file that tells it what it hears. */
 function booked({ settings = {}, more = {} }: BookedOptions = {}) {
-  const folder = tmpDir("change-hints-book-");
+  const folder = temporaryDirectory("change-hints-book-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   const clock = { now: NOW };
   function made() { return sourceBook({ clones: { atomaut: "/repos/atomaut", plugin: "/repos/plugin", ...more }, settings, stateDir: folder, origins: originsFromTable, log: () => undefined, now: () => clock.now, declared: declaredKeys }); }
@@ -175,7 +175,7 @@ test("HEY-287: kept deliveries that cannot be written hold back no hint", async 
 });
 
 test("HEY-287: a host with no receiver shows every repository as polled, and says why", async () => {
-  const folder = tmpDir("change-hints-none-");
+  const folder = temporaryDirectory("change-hints-none-");
   const hostPath = join(folder, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { atomaut: "/repos/atomaut" } }));
   const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: {}, stateDir: folder, origins: async () => noOrigin, log: () => undefined });

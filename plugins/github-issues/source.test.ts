@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { CallAttempt, Milestone, MissingTicketFailure, SourceWithFake } from "./source.types.ts";
 import type { FakeIssue } from "./fake-github.types.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
@@ -128,7 +128,7 @@ test("a blocker in another repository is named by its address, and its pull requ
 });
 
 test("the settings are refused by name: a repository that is not owner/name, a prefix that is not a word, and an unreadable token", () => {
-  const dependencies = fakePluginDeps();
+  const dependencies = fakePluginDependencies();
   assert.throws(() => create({ repo: "tracker" }, dependencies), /tickets\.providers\.tracker\.repo must name the repository/);
   assert.throws(() => create({ repo: FAKE_REPO, prefix: "G H" }, dependencies), /tickets\.providers\.tracker\.prefix must be letters/);
   assert.throws(() => create({ repo: FAKE_REPO, token: { path: "/k/none" } }, dependencies), /the GitHub token file \/k\/none cannot be read/);
@@ -142,7 +142,7 @@ test("every call goes through the board's outside client (A11-436), which owns t
     return attempt(new AbortController().signal);
   };
   const readFile = (path: string): string => (path === TOKEN_FILE ? "ghp_x\n" : (() => { throw new Error(`ENOENT: ${path}`); })());
-  const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDeps({ fetch: github.fetch, readFile, outside }));
+  const source = create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDependencies({ fetch: github.fetch, readFile, outside }));
   await source.comment!("GH-1", "a note");
   assert.equal(calls.length, github.requests.length, "no request bypasses the client");
   assert.deepEqual(calls.map(({ once }) => once), github.requests.map(({ method }) => method === "POST"), "a POST is made once, every other call may be tried again");
@@ -155,13 +155,13 @@ function sourceOver(issues: FakeIssue[], milestones: Milestone[] = []): SourceWi
     if (Object.hasOwn(files, path)) return files[path];
     throw new Error(`ENOENT: ${path}`);
   };
-  return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDeps({ fetch: github.fetch, readFile })), github };
+  return { source: create({ repo: FAKE_REPO, token: { path: TOKEN_FILE } }, fakePluginDependencies({ fetch: github.fetch, readFile })), github };
 }
 
 test("HEY-8: GitHub Issues has no setup operations, so doctor warns that the tracker cannot be checked and offers nothing", async () => {
-  const rows = await doctorChecks({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" }));
+  const rows = await doctorChecks({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDependencies({ readFile: () => "ghp_x" }));
   assert.deepEqual(rows.at(-1), { name: "tracker states", ok: true, warning: true, detail: "this tracker cannot be checked: it has no setup operations", fix: "check by hand that the states and labels its settings name are there" });
-  assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDeps({ readFile: () => "ghp_x" })).setup, undefined);
+  assert.equal(create({ repo: FAKE_REPO, token: { path: "/no/token" } }, fakePluginDependencies({ readFile: () => "ghp_x" })).setup, undefined);
 });
 
 const isMissingTicketFailure = (error: unknown): boolean => (error as MissingTicketFailure).ticketMissing === true;

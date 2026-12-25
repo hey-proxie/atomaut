@@ -3,7 +3,7 @@
 /**
  * #656 demonstrated against a REAL held branch: a bare `origin`, a `primary` checkout and an `owner` linked worktree that holds the branch, with the carry's
  * own defaults. `carry-branch.test.ts` holds every decision of the carry over the in-memory git.
- * `sandboxGitEnv` scrubs `GIT_*` throughout, since `cwd` is not isolation for a spawned git process, `GIT_DIR` is.
+ * `sandboxGitEnvironment` scrubs `GIT_*` throughout, since `cwd` is not isolation for a spawned git process, `GIT_DIR` is.
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,11 +11,11 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { carryBranch } from "../worktree/carry-branch.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 
-process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("carry-removal-log-"), "worktree-removals");
+process.env[REMOVAL_LOG_ENV] = join(temporaryDirectoryForFile("carry-removal-log-"), "worktree-removals");
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "carry-branch-e2e-")));
 after(() => rmSync(root, { recursive: true, force: true }));

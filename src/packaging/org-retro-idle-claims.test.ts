@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { holdRepository, withRepositoryReads } from "../plugins/fakes/code-host-health.ts";
@@ -26,7 +26,7 @@ const claimedRow = (number: number, session: string, claimedAt: number) => ({ nu
 
 function idleReading({ holders, prs = [], declare = {}, ledger = "" }: { holders: { tracker: number; row: number; session: string; claimedAt: number }[];
   prs?: { session: string }[]; declare?: Record<string, number>; ledger?: string; }) {
-  const stateDir = tmpDir("org-retro-idle-");
+  const stateDir = temporaryDirectory("org-retro-idle-");
   mkdirSync(join(stateDir, "worker-state"));
   for (const [session, declaredAt] of Object.entries(declare)) {
     writeFileSync(join(stateDir, "worker-state", `${session}.json`), JSON.stringify({ session, state: "waiting-ci", at: declaredAt, pr: { number: 1 } }));
@@ -84,7 +84,7 @@ test("a claim older than the window counts only the window, and an undated claim
 });
 
 test("a refused list is unknown, never 0, and the number is in the report and the readings line", () => {
-  const stateDir = tmpDir("org-retro-idle-");
+  const stateDir = temporaryDirectory("org-retro-idle-");
   substituteCodeHost(createFakeCodeHost());
   assert.equal(readIdleClaimedHours({ now: NOW, stateDir, declaration: TWO_TRACKERS }), null, "no tracker list: the code host holds neither tracker");
   const noPullRequests = codeHostOf({ holders: [], prs: [] });
@@ -102,7 +102,7 @@ test("a refused list is unknown, never 0, and the number is in the report and th
   assert.match(renderReport(report), /^- Worker-hours idle on a claimed row with no declaration: (better|worse|same|no baseline|unknown) \(now 120/m, "and trended");
   assert.equal(buildReport(base, NOW).numbers.idleClaimedHours, null, "a read nobody made is null, not 0");
   assert.match(renderReport(buildReport({ ...base, idleClaimedHours: null }, NOW)), /^- Worker-hours idle on a claimed row with no declaration: unknown \(/m);
-  const dir = tmpDir("org-retro-");
+  const dir = temporaryDirectory("org-retro-");
   assert.equal(recordReading({ stateDir: dir, date: report.date, numbers: report.numbers }), "recorded");
   assert.equal(JSON.parse(readFileSync(join(dir, READINGS_FILE), "utf8").trim()).numbers.idleClaimedHours, 120, "the readings file carries it");
 });

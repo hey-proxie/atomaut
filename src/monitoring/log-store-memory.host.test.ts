@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { writeStoreFiles } from "./install.ts";
 import type { Line } from "./replay-fixture.types.ts";
@@ -37,7 +37,7 @@ function removeByProjectName(): void {
 
 /** The log store of the installed files, alone, on a free port. */
 async function startLogStore(): Promise<LogStore> {
-  const directory = tmpDir("monitoring-memory-");
+  const directory = temporaryDirectory("monitoring-memory-");
   writeStoreFiles(directory, process.getuid?.() ?? 0);
   const port = await freePort();
   storeState.environment = { ...process.env, MONITORING_UID: String(process.getuid?.()), MONITORING_LOGS_PORT: String(port) };

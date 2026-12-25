@@ -5,11 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -85,7 +85,7 @@ async function assertStaysOpen(source: TicketSource, run: Entry, { left, setting
 
 /** A board over `source` whose queue holds `entries`, with its state in a fresh directory; every line said is kept. `settings` are the board's beside its state directory. */
 function boardOver(source: TicketSource, entries: readonly Entry[], settings: Readonly<Record<string, unknown>> = {}) {
-  const stateDirectory = tmpDir("checked-runs-");
+  const stateDirectory = temporaryDirectory("checked-runs-");
   const held: HeldQueue = { queue: { ...emptyQueue(3), entries: [...entries] } };
   const said: string[] = [];
   const all = { stateDir: stateDirectory, plan: null, planner: null, ...settings };
@@ -105,7 +105,7 @@ test("HEY-273: a finished run with a later plan step left does not close its tic
  * @param context the pool whose queue, settings and code host are used
  */
 function writeTwoStepPlan(context: PoolContext, key: string): void {
-  const directory = join(ticketDir(context.settings, key), "paths");
+  const directory = join(ticketDirectory(context.settings, key), "paths");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "plan.md"), "## Step 1: one\n\ntext\n\n## Step 2: two\n\ntext\n");
 }

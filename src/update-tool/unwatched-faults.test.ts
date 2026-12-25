@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { dependencyDrift, installDependencies, updateTool } from "../update-tool.ts";
 
 /** A git that answers the status, the tags and HEAD, and records what it was asked. */
@@ -21,7 +21,7 @@ function recordedGit() {
 }
 
 test("a move that would delete a program an installed unit runs is held, and nothing is checked out", () => {
-  const root = tmpDir("update-tool-held-");
+  const root = temporaryDirectory("update-tool-held-");
   mkdirSync(join(root, ".git"));
   const git = recordedGit();
   const said = updateTool(root, { run: git.run, lostByMove: () => [{ holder: "a11ign-work-tick.service", programs: ["src/work-tick.ts"] }] });
@@ -30,7 +30,7 @@ test("a move that would delete a program an installed unit runs is held, and not
 });
 
 test("a linked worktree is never detached: it is refused before anything is fetched", () => {
-  const root = tmpDir("update-tool-linked-");
+  const root = temporaryDirectory("update-tool-linked-");
   writeFileSync(join(root, ".git"), "gitdir: /elsewhere\n");
   const git = recordedGit();
   assert.throws(() => updateTool(root, { run: git.run }), /is not a primary checkout/);
@@ -66,7 +66,7 @@ function writeLeftPad(folder: string, version: string): void {
 }
 
 test("a finished node_modules that cannot be moved in leaves the one that was there", () => {
-  const root = join(tmpDir("update-tool-swap-"), "tool");
+  const root = join(temporaryDirectory("update-tool-swap-"), "tool");
   writeLeftPad(root, "1.0.0");
   assert.equal(installThatCannotBeMovedIn(root).state, "failed");
   const manifest = join(root, "node_modules", "left-pad", "package.json");

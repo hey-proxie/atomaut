@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { updatesOffPath } from "./update/update-safety.ts";
-import { activeForMs, areUpdatesOff, main, registerService, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type ServiceDeps as ServiceDependencies } from "./service.ts";
+import { activeForMs, areUpdatesOff, main, registerService, serviceState, serviceStateAsync, startService, stopService, unitFor, unitProblem, type ServiceDependencies } from "./service.ts";
 import { done, absent, withTerminal, dependencies } from "./service/service-rig-fixture.ts";
 import type { Answer } from "./service/service-rig-fixture.types.ts";
 import type { ProbeCase } from "./service.types.ts";

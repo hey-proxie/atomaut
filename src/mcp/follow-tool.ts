@@ -9,7 +9,7 @@ import { followedWords } from "../ticket-mode/followed-pulls/words.ts";
 import { actionTool } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalFlag, optionalText } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { CONCISE_BYTES, fitLines, oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { PULL_SCHEMA, REVIEW_CALL_MS } from "./pull-tools.ts";
@@ -39,7 +39,7 @@ export function followTools(dependencies: ActionDependencies): Tool[] {
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function followPull(dependencies: ActionDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function followPull(dependencies: ActionDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const pull = optionalText(commandArguments, "pull")?.trim();
   const isStop = optionalFlag(commandArguments, "stop") === true;
   if (pull === undefined && !isStop) return listFollowed(dependencies);

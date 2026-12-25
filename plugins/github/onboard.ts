@@ -1,5 +1,5 @@
 import { isAbsolute, join } from "node:path";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { accountRunner } from "./gh.ts";
 import type { EnsuredAccount, ReviewerApp, KeyCopy } from "./onboard.types.ts";
 import { ensureStackExtension, installCommand, STACK_EXTENSION, isStackRequired, workerAccount } from "./stack/stack-extension.ts";

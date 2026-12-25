@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { GithubCallCounts } from "../plugins/contracts/call-counts.types.ts";
@@ -42,7 +42,7 @@ test("the health view is the loop's reading as board's, and the ten sites that h
 
 /** A board over a throwaway state folder, with `health` when one is given. */
 function boardWith(health?: HealthSource) {
-  const directory = tmpDir("ticket-health-");
+  const directory = temporaryDirectory("ticket-health-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, version: null, next: () => null,
@@ -118,7 +118,7 @@ test("/api/health serves the figures as the latest snapshot holds them, with the
 });
 
 test("the page's thread reads the watchdog's record from its file at most every few seconds, and says nothing of a watchdog that never acted or whose file cannot be read", () => {
-  const path = join(tmpDir("watchdog-view-"), "tickets", "watchdog.json");
+  const path = join(temporaryDirectory("watchdog-view-"), "tickets", "watchdog.json");
   let clock = 1_000_000;
   const view = cachedWatchdogView(path, () => clock);
   assert.equal(view(), null, "no file: nothing restarted");
@@ -143,7 +143,7 @@ test("the last hour's reading is kept for a few seconds, because the snapshot th
 });
 
 test("A11-365: startHealth serves the code host's count once the instance has a code host to ask, and none before", () => {
-  const directory = tmpDir("health-counting-");
+  const directory = temporaryDirectory("health-counting-");
   const probe = join(directory, "probe.mjs");
   writeFileSync(probe, [
     `const { startHealth } = await import(${JSON.stringify(new URL("./health-route.ts", import.meta.url).href)});`,

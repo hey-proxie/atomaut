@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { toolVerdict } from "../hook.ts";
 import { dropMoveRecord, MOVED_TICKETS_FILE, moveRecordOf, saveMoveRecord } from "./move-record.ts";
 import type { Refiled } from "./move-record.types.ts";
@@ -15,7 +15,7 @@ import type { Refiled } from "./move-record.types.ts";
 const FILED: Refiled = { key: "B-9", url: "https://tracker.example.invalid/B-9", board: "atomaut", repo: "o/r", movedTo: "o/r" };
 
 test("HEY-318: each ticket's record is read back until it is dropped, and the others stay", () => {
-  const directory = tmpDir("move-record-");
+  const directory = temporaryDirectory("move-record-");
   assert.equal(moveRecordOf(directory, "X-1"), undefined);
   saveMoveRecord(directory, "X-1", FILED);
   saveMoveRecord(directory, "X-2", { ...FILED, key: "B-10" });
@@ -26,13 +26,13 @@ test("HEY-318: each ticket's record is read back until it is dropped, and the ot
 });
 
 test("HEY-318: dropping a record there is none of writes nothing", () => {
-  const directory = tmpDir("move-record-");
+  const directory = temporaryDirectory("move-record-");
   dropMoveRecord(directory, "X-1");
   assert.equal(existsSync(join(directory, MOVED_TICKETS_FILE)), false);
 });
 
 test("HEY-318: a file that is not the record throws, so nothing is filed again on its account", () => {
-  const directory = tmpDir("move-record-");
+  const directory = temporaryDirectory("move-record-");
   writeFileSync(join(directory, MOVED_TICKETS_FILE), '{"X-1":{"key":"B-9"}}');
   assert.throws(() => moveRecordOf(directory, "X-1"), /is not the board's record of moved tickets/);
 });

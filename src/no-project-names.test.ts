@@ -26,7 +26,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { declareWalkScope } from "./lib/walk-scope.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { withoutTestSupport } from "./lib/test-support-files.ts";
 
 export const WALK_SCOPE = ["src"];

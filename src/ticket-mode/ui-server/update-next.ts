@@ -6,7 +6,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { currentVersionName, isProcessAlive } from "../../install/tool-copy/tool-install.ts";
-import { versionsDir } from "../../install/tool-copy/tool-versions.ts";
+import { versionsDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { UpdateReads } from "./update-next.types.ts";
 
@@ -44,7 +44,7 @@ export function nextVersion(running: string | null, reads: UpdateReads): string 
  * @param tool the path of the tool folder
  */
 export function toolFolderReads(tool: string): UpdateReads {
-  const directory = versionsDir(tool);
+  const directory = versionsDirectory(tool);
   return {
     lockHolder: () => lockHolderIn(tool),
     alive: isProcessAlive,

@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { cloneProjectTree, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 import { memoryTreeGit } from "./tree-git-memory.test.support.ts";
 import type { World, WorldMaker } from "./tree-git.e2e.types.ts";
@@ -29,7 +29,7 @@ const sources = copiedRepository("tree-git-contract-", (root) => {
 const worlds: [string, WorldMaker][] = [
   ["git", () => sources()],
   ["memory", () => {
-    const [plain, checkout, unborn] = ["plain", "checkout", "unborn"].map((name) => tmpDir(`tree-git-memory-${name}-`));
+    const [plain, checkout, unborn] = ["plain", "checkout", "unborn"].map((name) => temporaryDirectory(`tree-git-memory-${name}-`));
     mkdirSync(join(checkout, "folder"));
     mkdirSync(join(checkout, ".git"));
     const git = memoryTreeGit({ [checkout]: { head: "a".repeat(40), files: { "committed.txt": "first" }, links: { "folder/link": "../committed.txt" } }, [unborn]: { head: null } });
@@ -42,7 +42,7 @@ for (const [name, world] of worlds) casesFor(name, world);
 function casesFor(name: string, world: WorldMaker): void {
   test(`${name}: the clone holds the committed file and link`, () => {
     const { git, checkout } = world();
-    const clone = cloneProjectTree(checkout, join(tmpDir("tree-git-clone-"), "tree"), git);
+    const clone = cloneProjectTree(checkout, join(temporaryDirectory("tree-git-clone-"), "tree"), git);
     assert.equal(readFileSync(join(clone, "folder", "link"), "utf8"), "first");
   });
 
@@ -56,6 +56,6 @@ function casesFor(name: string, world: WorldMaker): void {
 function assertRefused(world: World): void {
   const { git, plain, checkout, unborn } = world;
   for (const path of [plain, join(plain, "absent"), join(checkout, "folder"), join(checkout, ".git"), unborn]) {
-    assert.throws(() => cloneProjectTree(path, join(tmpDir("tree-git-clone-"), "tree"), git), ProjectTreeRefusal, path);
+    assert.throws(() => cloneProjectTree(path, join(temporaryDirectory("tree-git-clone-"), "tree"), git), ProjectTreeRefusal, path);
   }
 }

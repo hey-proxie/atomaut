@@ -5,9 +5,9 @@
  */
 
 import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { diagnose } from "./diagnose.ts";
@@ -71,10 +71,10 @@ export const gateLoads = (refusal: string | null = null): ReviewerHelpers => ({ 
 
 /** `herdr integration status` as herdr 0.9.3 prints it (A11-184): claude, codex and opencode current, the others not installed. The opencode line is the one measured on the box 2026-12-06. */
 export const INTEGRATIONS = "pi: not installed (/h/.pi/agent/extensions/herdr-agent-state.ts)\nclaude: current (v10) (/h/.claude/hooks/herdr-agent-state.sh)\ncodex: current (v8) (/h/.codex/herdr-agent-state.sh)\nopencode: current (v13) (/h/.config/opencode/plugins/herdr-agent-state.js)\ncopilot: not installed (/h/.copilot/hooks/herdr-agent-state.sh)\n";
-export const integrationsSaying = (stdout: string): DoctorDeps["herdrIntegrations"] => () => ({ status: 0, stdout, stderr: "" });
+export const integrationsSaying = (stdout: string): DoctorDependencies["herdrIntegrations"] => () => ({ status: 0, stdout, stderr: "" });
 
 /** A Codex home that trusts the clone `HOST` names (A11-221: the atomic reviewer's doctor reads Codex's config), so no test reads the machine's own ~/.codex. */
-export const CODEX_HOME = tmpDirForFile("doctor-codex-");
+export const CODEX_HOME = temporaryDirectoryForFile("doctor-codex-");
 writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_level = "trusted"\n');
 
 /** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */
@@ -103,7 +103,7 @@ const machineReadings = () => ({
   probe: async ({ port }) => (port === 4800 || port === 4801 ? 200 : null), fetch: linearLabels(),
   hostPlace: async () => ({ kind: "unreadable", reason: "this test reads no host place" }),
   platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), updatesOff: () => false, drain: () => ({ kind: "none" }),
-}) satisfies Partial<DoctorDeps>;
+}) satisfies Partial<DoctorDependencies>;
 
 /** herdr, the board, the plugins and the releases, as a working install reads them. */
 const installReadings = () => ({
@@ -113,9 +113,9 @@ const installReadings = () => ({
   plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: gateLoads(),
   declaredRepositories: async () => [], reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => NOW,
   shellCommand: () => ({ kind: "file", said: SHIM, launcher: SHIM, copyRoot: "/home/me/.atomaut/tool/current", defined: { file: SHIM, line: null }, comparison: { kind: "installed" }, noInstall: false }),
-}) satisfies Partial<DoctorDeps>;
+}) satisfies Partial<DoctorDependencies>;
 
-export function dependencies(over: Partial<DoctorDeps> = {}): DoctorDeps {
+export function dependencies(over: Partial<DoctorDependencies> = {}): DoctorDependencies {
   return withoutCallsCount({ ...machineReadings(), ...installReadings(), ...over });
 }
 
@@ -124,7 +124,7 @@ export function dependencies(over: Partial<DoctorDeps> = {}): DoctorDeps {
  * with one text would hand the doctor a host file as the count, which it rightly fails as unknown.
  * @param made the fake machine's readings, whose `readFile` is wrapped
  */
-function withoutCallsCount(made: DoctorDeps): DoctorDeps {
+function withoutCallsCount(made: DoctorDependencies): DoctorDependencies {
   const read = made.readFile;
   return { ...made, readFile: (path) => { if (path.endsWith("/linear-calls.json")) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" }); return read(path); } };
 }
@@ -140,7 +140,7 @@ function withoutCallsCount(made: DoctorDeps): DoctorDeps {
  * @param options.codex where `which codex` finds Codex, or null for none
  * @param options.codexStatus the exit status of `codex login status`, or null for a Codex that cannot run it
  */
-export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDeps["exec"] {
+export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDependencies["exec"] {
   return (file, arguments_) => {
     if (file === "gh") return gh(arguments_);
     if (file === "which" && arguments_[0] === "codex") return codexPathAnswer(codex);
@@ -196,7 +196,7 @@ export const loaded = (plugin: string): PluginState => ({ plugin, installs: [], 
  * @param options.rows the contract rows for the plugins
  * @param options.readable whether the install record can be read, true by default
  */
-export const pluginsAs = (plugins: PluginState[], { rows = [], readable = true }: PluginsAsOptions = {}): DoctorDeps["plugins"] => () => ({ states: { readable, plugins }, unreachable: [], rows, contracts: [] });
+export const pluginsAs = (plugins: PluginState[], { rows = [], readable = true }: PluginsAsOptions = {}): DoctorDependencies["plugins"] => () => ({ states: { readable, plugins }, unreachable: [], rows, contracts: [] });
 
 export const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
 

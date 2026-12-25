@@ -25,7 +25,7 @@ import type { RemovalPlan, RemovalRounds, RemovalStep, RemoveDirectory, SandboxB
 import { withGitSandbox as toolchainWithGitSandbox } from "@hey-proxie/toolchain/lib/git-sandbox";
 export {type GitSandbox} from "@hey-proxie/toolchain/lib/git-sandbox";
 
-export { sandboxGitEnv } from "@hey-proxie/toolchain/lib/git-sandbox";
+export { sandboxGitEnv as sandboxGitEnvironment } from "@hey-proxie/toolchain/lib/git-sandbox";
 
 
 /** How many times the whole removal is run, and the pause between runs. Two seconds in all, against a writer that is a `git` process of milliseconds. */

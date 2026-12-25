@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ESCALATED } from "../wake/seat-reset.ts";
 import { MAX_DELIVERIES } from "../wake/fyi-delivery-and-limits.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -47,7 +47,7 @@ function tick(dir: string, orders: string[]) {
   for (const name of ["herdr", "gh"]) chmodSync(join(dir, name), STUB_MODE);
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${join(dir, "wake-ledger")}`], {
     input: `${orders.join("\n")}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}` } });
   const labels = readFileSync(ghLog, "utf8").split("\n").filter((line) => line.includes("--add-label"));
   return { ran, labels, ledger: readFileSync(join(dir, "wake-ledger"), "utf8") };
 }

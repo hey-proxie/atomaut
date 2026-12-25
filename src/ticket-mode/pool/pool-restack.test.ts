@@ -3,13 +3,13 @@
 import { mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { rebaseStacked, retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
-import { stackedRepoStandIn } from "./stacked-repository-stand-in.test.support.ts";
+import { stackedRepositoryStandIn } from "./stacked-repository-stand-in.test.support.ts";
 import type { CallLog, StackedRunGiven, WorldOver } from "./pool-restack.types.ts";
 import type { Release, StderrAct } from "./index.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
@@ -74,7 +74,7 @@ function world(over: WorldOver = {}) {
   const entries = { bottom: bottomRun(), next: stackedRun({ key: "A11-2", url: NEXT, blocker: { key: "A11-1", branch: BOTTOM_BRANCH }, over: over.next }) };
   let queue: Queue = { entries: over.entries?.(entries) ?? [entries.bottom, entries.next] } as unknown as Queue;
   const context = {
-    settings: { planner: null, stateDir: tmpDir("pool-state-") }, codeHost: over.codeHost?.(host) ?? moving, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(),
+    settings: { planner: null, stateDir: temporaryDirectory("pool-state-") }, codeHost: over.codeHost?.(host) ?? moving, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(),
   } as unknown as PoolContext;
   const run = (key = "A11-2"): Entry => queue.entries.find((entry) => entry.ticket.key === key)!;
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
@@ -363,8 +363,8 @@ test("A11-248: a note about a pull request's base comes first, and the pull requ
 });
 
 test("A11-248: the member above the restacked one follows its branch: agent-org's merge of a moved blocker branch brings the default branch up the stack", async () => {
-  const root = tmpDir("restack-climb-");
-  const repository = stackedRepoStandIn({ blocker: NEXT_BRANCH, own: "a11-3-work" });
+  const root = temporaryDirectory("restack-climb-");
+  const repository = stackedRepositoryStandIn({ blocker: NEXT_BRANCH, own: "a11-3-work" });
   const [clone, worktree] = [join(root, "clone"), join(root, "worktrees", "A11-3", "agent-org")];
   for (const path of [clone, worktree]) mkdirSync(path, { recursive: true });
   const sha = repository.branchedAt;

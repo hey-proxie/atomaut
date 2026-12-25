@@ -5,7 +5,7 @@
 import { test } from "node:test";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { missingPluginBuild, pluginRelease, stagedReleaseDirectory, stageRelease } from "./terminal-release.ts";
 import { addRelease } from "./terminal-release-fixture.ts";
 import { byText } from "../../lib/by-text.ts";
@@ -23,7 +23,7 @@ test("HEY-78: a release is found through the plugin's bin link, and is named for
 
 test("HEY-78: a bin link that leads outside releases/ is no release", () => {
   const { root } = machine();
-  const elsewhere = addRelease(tmpDir("terminal-release-other-"), "0.5.16-aaaa");
+  const elsewhere = addRelease(temporaryDirectory("terminal-release-other-"), "0.5.16-aaaa");
   mkdirSync(join(root, ".ovis", "server", "releases"), { recursive: true });
   symlinkSync(elsewhere, join(root, ".ovis", "server", "bin"));
   assert.equal(pluginRelease(root, ON_DISK), null);
@@ -59,8 +59,8 @@ function assertBroken(file: string): void {
 
 /** A temporary plugin root and an agent-org home, both empty. */
 function machine() {
-  const home = tmpDir("terminal-release-home-");
-  return { root: tmpDir("terminal-release-root-"), home, env: { ATOMAUT_HOME: join(home, "agent-org") } };
+  const home = temporaryDirectory("terminal-release-home-");
+  return { root: temporaryDirectory("terminal-release-root-"), home, env: { ATOMAUT_HOME: join(home, "agent-org") } };
 }
 
 test("HEY-78: the launcher is optional, as it is to the plugin's installer; a copy made without it is made again once the release has it", () => {

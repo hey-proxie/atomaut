@@ -3,10 +3,10 @@
  * THE `host file tool` ROW (HEY-400): a `tool` that is not the installed version fails, with both versions and the command that mends it.
  */
 import { realpathSync } from "node:fs";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { toolRepair } from "../atomaut-repairs.ts";
 import { installedToolLink } from "../../tool-copy/tool-versions.ts";
-import { toolDirectory as toolDir } from "../../tool-copy/tool-versions.ts";
+import { toolDirectory as toolDirectory } from "../../tool-copy/tool-versions.ts";
 import { type HostTool, judgeHostTool } from "../../tool-copy/host-tool.ts";
 import { failed, ok, withRepair } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
@@ -19,10 +19,10 @@ const FIX = "run `atomaut tool:check --fix`, which sets `tool` to the link and r
  * The row for this machine, with its repair; no row when the host file cannot be read or parsed, which the `host file` row says.
  * @param deps the doctor's readings
  */
-export function hostToolChecks(deps: DoctorDeps): Check[] {
+export function hostToolChecks(deps: DoctorDependencies): Check[] {
   const host = parsedOrNull(hostText(deps));
   const reads = { readFile: (path: string) => textOrNull(deps, path) ?? "", realpath: deps.realpath ?? realpathSync };
-  const check = hostToolCheck(judgeHostTool(host, installedToolLink(toolDir(deps.env, deps.home)), reads));
+  const check = hostToolCheck(judgeHostTool(host, installedToolLink(toolDirectory(deps.env, deps.home)), reads));
   return check === null ? [] : [withRepair(check, toolRepair(deps, ["tool:check", "--fix"]))];
 }
 

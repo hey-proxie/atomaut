@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { laneReason } from "./runner-rule.ts";
 import { decideClaim } from "../row-claim.ts";
 import { readStandIns, writeStandIn, STAND_IN_MAX_AGE_MS } from "./lane-stand-in.ts";
@@ -72,7 +72,7 @@ test("through decideClaim: the seat proceeds with its record and is refused with
 });
 
 test("the record file round-trips, and an unreadable file is no record", () => {
-  const path = join(tmpDir("stand-in-"), "lane-stand-ins.json");
+  const path = join(temporaryDirectory("stand-in-"), "lane-stand-ins.json");
   assert.deepEqual(readStandIns(path), []);
   writeStandIn({ seat, row: 832, owner: "orchestrator" }, { path, now: NOW });
   writeStandIn({ seat, row: 832, owner: "orchestrator" }, { path, now: NOW + 5 });

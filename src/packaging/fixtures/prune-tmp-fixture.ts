@@ -3,7 +3,7 @@
  */
 import { mkdirSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { pruneTemporary as pruneTmpWithClaims, SCRATCHPAD_ROOT } from "../../prune-tmp.ts";
 
 export const DEAD_SESSION = "0b472b7e-ba86-4a9d-9f77-6793dc60461a";
@@ -11,7 +11,7 @@ export const PROJECT = "-home-agent-repos-a11y-witness";
 export const HOUR_MS = 3_600_000;
 
 /** A disposable tmp root, removed after the test that made it. */
-export const makeRoot = (): string => tmpDir("prune-tmp-fixture-");
+export const makeRoot = (): string => temporaryDirectory("prune-tmp-fixture-");
 
 /** A root holding one dead session's scratchpad, aged past the prune threshold. */
 export function rootWithDeadScratchpad(): { root: string, dead: string } {

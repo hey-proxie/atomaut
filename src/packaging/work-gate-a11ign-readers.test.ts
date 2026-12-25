@@ -38,7 +38,7 @@ import { CAUSES, START_CAUSES } from "../failures/cause-declaration.ts";
 import { comparablePrFiles } from "../work-gate/vocabulary.ts";
 import { partitionUnclaimed } from "../work-gate/causes/rows-claims.ts";
 import { forgetRefusedReads } from "../ticket-port/rows-by-label.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
 beforeEach(() => forgetRefusedReads());
@@ -46,7 +46,7 @@ afterEach(() => forgetActivation());
 
 
 test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: process.env[PROJECT_TREE_ENV] ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
-  assert.ok(trackedTopLevelDirs().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
+  assert.ok(trackedTopLevelDirectories().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
 });
 
 

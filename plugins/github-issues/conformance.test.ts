@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { runTrackerConformance } from "../../src/plugins/conformance/tracker.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create } from "./index.ts";

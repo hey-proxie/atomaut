@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir, ticketFolder } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../../ticket-source/ticket-paths.ts";
 import { loadReviewerGate } from "../../reviewer-port/reviewer-port.ts";
 import { repositoriesOfTicket, sameCheckouts, splitOpened } from "./pool-opened-repos.ts";
 import type { LoggedBody } from "./index.types.ts";
@@ -48,7 +48,7 @@ async function runningRun(plannedRepository: string | null) {
   made.status.set(NAME, "working");
   await pool.tick();
   if (plannedRepository !== null) made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, plannedRepo: plannedRepository })) });
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const logged: string[] = [];
   const pass = async () => { logged.push(await loggedBy(async () => { await pool.tick(); await flush(); })); };
   const record = (...pulls: object[]) => writeFileSync(join(directory, OPENED_FILE), pulls.map(line).join(""));

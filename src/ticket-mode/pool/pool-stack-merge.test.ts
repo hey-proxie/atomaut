@@ -6,7 +6,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
 import { STACK_MERGE_ASK_AGAIN_MS } from "../stacked-pulls/stack-merge.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { writeHolds } from "../merge-holds/store.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { QueueSet, StackMergeWorldOver } from "./pool-stack-merge.types.ts";
@@ -39,7 +39,7 @@ function world(over: StackMergeWorldOver = {}) {
   const run = over.run?.(urls) ?? finishedRun(urls, { [BOTTOM]: ready(BOTTOM_HEAD), [ABOVE]: ready(ABOVE_HEAD) });
   let queue: Queue = { entries: [run] } as unknown as Queue;
   const clock = { at: 1_000_000 };
-  const stateDirectory = tmpDir("stack-merge-");
+  const stateDirectory = temporaryDirectory("stack-merge-");
   const context = { settings: { stateDir: stateDirectory }, codeHost: over.codeHost?.(host) ?? host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => clock.at, stackMergeAsked: new Map(), mergeFlows: new Map() } as unknown as PoolContext;
   const entry = (): Entry => queue.entries[0];
   return { host, ctx: context, stateDir: stateDirectory, clock, entry, queue: () => queue, sweep: () => retargetStacked(context) };

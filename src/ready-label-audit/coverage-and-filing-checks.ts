@@ -257,7 +257,7 @@ const ROW_FILING_DOC = "docs/row-filing.md";
 
 /** Reads both copies, compares them through `guidanceDrift`, and prints what drifted. */
 export function reportGuidanceDrift() {
-  const document = readRowFilingDoc();
+  const document = readRowFilingDocument();
   const drift = guidanceDrift(document, milestoneDescriptionOrNull());
   if (!drift.readable) {
     reportUnreadableMilestone();
@@ -303,7 +303,7 @@ function reportGuidanceGone(drift: GuidanceDrift): void {
  * The project's filing guidance, read from the project's checkout, which is the home directory of this repository.
  * Counting directories up from `src` broke when a package split moved this file, so the path is anchored to the home checkout instead.
  */
-export function readRowFilingDoc() {
+export function readRowFilingDocument() {
   return readFileSync(join(HOME_CHECKOUT, ROW_FILING_DOC), "utf8");
 }
 

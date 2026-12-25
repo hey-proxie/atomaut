@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { escalationLogLine } from "../routes/engineer-escalation.ts";
 import { routeEngineer, type RouteRow } from "../routes/engineer-route.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { ROUTE_OUTCOMES } from "../routes/route-outcome.ts";
 import type { ClosedRow } from "../trace/haiku-tier-report.types.ts";
 import { readStore, type TraceEvent } from "../trace/store.ts";
@@ -76,7 +76,7 @@ type Rig = Awaited<ReturnType<typeof rig>>;
  * @param options.on whether the model-routing switch is on
  */
 async function rig({ routed, closed = [], store = [], listed = true, on = true }: RigOptions) {
-  const directory = tmpDir("route-outcome-pass-");
+  const directory = temporaryDirectory("route-outcome-pass-");
   const logPath = join(directory, "decisions");
   const said: string[] = [];
   const switches = on ? ({ "model-routing": true } as const) : {};
@@ -243,7 +243,7 @@ test("a routing older than HORIZON_MS is not looked for a closing (control: a re
 });
 
 test("readStoreFor returns the events of the named pull requests and every compaction, as `readStore` would, and holds nothing else (positive control)", () => {
-  const directory = tmpDir("route-outcome-store-");
+  const directory = temporaryDirectory("route-outcome-store-");
   const path = join(directory, "events.ndjson");
   const turn = { id: "turn-1", kind: "turn", source: "transcript", at: 1, session: "s", row: 7, pr: null, repo: null };
   const events = [
@@ -266,7 +266,7 @@ test("readStoreFor returns the events of the named pull requests and every compa
 });
 
 test("readStoreFor reads around a damaged line it does not need, and refuses one it does (control: both are in the same file)", () => {
-  const directory = tmpDir("route-outcome-store-");
+  const directory = temporaryDirectory("route-outcome-store-");
   const path = join(directory, "events.ndjson");
   const good = JSON.stringify(pullEvents(7, { merged: true })[0]);
   writeFileSync(path, `{"id":"turn-2","kind":"tu\n${good}\n`);

@@ -9,7 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { readDiff } from "./diff-score.ts";
 import { memoryGit } from "./git-memory.ts";
 import { cloneAt } from "./sandbox.ts";
@@ -55,7 +55,7 @@ function casesFor(name: string, world: MakeWorld): void {
  */
 function cloned(world: World): string {
   const { git, source, base } = world;
-  const root = tmpDir("git-memory-clone-");
+  const root = temporaryDirectory("git-memory-clone-");
   cloneAt(git, { source, sha: base, origin: join(root, "origin.git"), clone: join(root, "clone") });
   return join(root, "clone");
 }

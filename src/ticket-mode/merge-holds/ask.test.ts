@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host-pull-feedback.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -46,7 +46,7 @@ function world(entry: Entry) {
   const host = createFakeCodeHost();
   host.seedPull(REPO, 2830);
   let queue = { entries: [entry] } as unknown as Queue;
-  const stateDir = tmpDir("ask-holds-");
+  const stateDir = temporaryDirectory("ask-holds-");
   const ctx = { codeHost: host, store: { get: () => queue }, settings: { stateDir }, ownLogin: { value: null }, now: () => 5 } as unknown as PoolContext;
   const taken = () => host.queues.holds.splice(0).map(({ on }) => on);
   return {

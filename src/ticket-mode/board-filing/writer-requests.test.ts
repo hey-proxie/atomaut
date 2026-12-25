@@ -7,13 +7,13 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { agentFilingHold } from "./agent-hold.ts";
 import { agentRequestsToday } from "./agent-requests.ts";
 import { loadHeld } from "./held.ts";
@@ -30,7 +30,7 @@ const WRITER = { run: "Run the skill for: {request}, in {dir}.", model: "sonnet"
  * @param options the daily cap, and the writer the machine names
  */
 function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER | null }> = {}) {
-  const stateDirectory = tmpDir("writer-requests-");
+  const stateDirectory = temporaryDirectory("writer-requests-");
   const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: options.dailyCap ?? 10 }, writer: options.writer === undefined ? WRITER : options.writer };
   const tracker = createFakeTracker([]);
   const queue: QueueSlot = { value: { entries: [{ ticket: { key: "HEY-9" }, phase: "finished" } as unknown as Entry], max: 1, paused: false } };
@@ -40,8 +40,8 @@ function boardOf(options: Readonly<{ dailyCap?: number; writer?: typeof WRITER |
   const said: string[] = [];
   const context = { source: tracker, store, settings, now: () => clock.ms, wake: { run: () => { wakes.push("wake"); } } } as unknown as PoolContext;
   const write = (text: string): void => {
-    mkdirSync(ticketDir(settings as never, "HEY-9"), { recursive: true });
-    writeFileSync(join(ticketDir(settings as never, "HEY-9"), WRITER_REQUEST_FILE), text);
+    mkdirSync(ticketDirectory(settings as never, "HEY-9"), { recursive: true });
+    writeFileSync(join(ticketDirectory(settings as never, "HEY-9"), WRITER_REQUEST_FILE), text);
   };
   return { stateDir: stateDirectory, said, wakes, write, pass: (): Promise<void> => syncBoardFiling(context, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; },
     writers: (): readonly WriterRun[] => queue.value.writers ?? [], dismissAll: (): void => { queue.value = { ...queue.value, writers: [] }; }, finish: (): void => { queue.value = { ...queue.value, writers: (queue.value.writers ?? []).map((run) => ({ ...run, phase: "finished" as const })) }; },

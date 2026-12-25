@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { liveRunCount } from "./live-runs.ts";
 import { enqueue, writerStatus, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -161,19 +161,19 @@ test("dismissFinishedWriters removes every finished new-ticket request in one st
 });
 
 test("a writer run round-trips through the queue file with the tickets it filed", () => {
-  const path = join(tmpDir("ticket-queue-writers-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-writers-"), "queue.json");
   const runningQueue = runningFrom(queueWriter(emptyQueue(2), request, 1));
   const queue = writerEnded(runningQueue, "w1", { ended: { tickets: [filed("NBF-1")], failure: "its plan is not attached" }, now: 3 });
   saveQueue(path, queue);
   const loaded = loadQueue(path, 2);
   assert.deepEqual(loaded.writers?.[0].tickets, [filed("NBF-1")]);
   assert.equal(loaded.writers?.[0].failure, "its plan is not attached");
-  const oldDirectory = tmpDir("ticket-queue-old-");
+  const oldDirectory = temporaryDirectory("ticket-queue-old-");
   assert.equal(loadQueue(join(oldDirectory, "queue.json"), 2).writers, undefined, "a file from before writer runs loads with none");
 });
 
 test("HEY-152: the queue file round-trips the record of repository moves, and a file from before it loads with none", () => {
-  const path = join(tmpDir("ticket-queue-moves-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-moves-"), "queue.json");
   const moves = { "a11ign/agent-org": "hey-proxie/atomaut" };
   saveQueue(path, { ...emptyQueue(2), repoMoves: moves });
   assert.deepEqual(loadQueue(path, 2).repoMoves, moves);
@@ -192,7 +192,7 @@ const draft = (file: string, status: string, created?: DraftCreated) => ({ id: `
     blocks: [], blockedBy: [], duplicates: [] }, duplicates: [] });
 
 test("a run an older board left for review is failed, and an older grill run waiting is running again; a run an older board was filing is failed to check the tracker", () => {
-  const path = join(tmpDir("ticket-queue-legacy-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-legacy-"), "queue.json");
   const old = { entries: [], max: 1, paused: true, writers: [
     { ...request, phase: "finished", queuedAt: 1, finishedAt: 5, drafts: [draft("01-a.json", "pending")], rejected: [] },
     { ...request, id: "w2", phase: "waiting", question: "Which goal?", queuedAt: 1, startedAt: 1, drafts: [], rejected: [] },
@@ -210,7 +210,7 @@ test("a run an older board left for review is failed, and an older grill run wai
 });
 
 test("A11-199: a writer run stored before placement existed is read with the placement its form implies, and one that names its placement keeps it", () => {
-  const path = join(tmpDir("ticket-queue-placement-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-placement-"), "queue.json");
   const bare = withoutKeys(request, "placement");
   const stored = (id: string, form: object, placement?: string) => ({ ...bare, id, phase: "queued", queuedAt: 1, form, tickets: [], ...(placement === undefined ? {} : { placement }) });
   writeFileSync(path, JSON.stringify({ entries: [], max: 1, paused: true, writers: [stored("w1", {}), stored("w2", { priority: "high" }), stored("w3", { repo: "a" }, "auto"), stored("w4", {}, "manual")] }));
@@ -220,7 +220,7 @@ test("A11-199: a writer run stored before placement existed is read with the pla
 });
 
 test("a legacy run that was creating its tickets, with every draft made, ends done: no ticket is left to make (A11-135)", () => {
-  const path = join(tmpDir("ticket-queue-legacy-done-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-legacy-done-"), "queue.json");
   const made = { id: "d-a", file: "01-a.json", status: "created", created: { key: "NBF-8", url: "u" },
     draft: { title: "a", why: "w", doneWhen: ["d"], notes: null, team: null, project: null, repo: null, goal: null, labels: [], priority: "none", parent: null,
       blocks: [], blockedBy: [], duplicates: [] }, duplicates: [] };

@@ -20,7 +20,7 @@ import * as orgRetro from "../org-retro.ts";
 import { recordSpecLintRefusals } from "../row-file/roadmap-and-milestone-checks.ts";
 import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { underspecifiedReading } from "./spec-lint.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const NOW = Date.parse("2026-10-05T00:22:00Z");
 const HOUR = 3_600_000;
@@ -33,7 +33,7 @@ const lineOf = (failureLedger: string | null | undefined) => orgRetro.renderRepo
 
 /** The ledger the spec lint's own writer produces: the fixture goes through `recordSpecLintRefusals`, so the reader is tested against the real bytes. */
 function fixtureLedger(): string {
-  const logPath = join(tmpDir("spec-lint-retro-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("spec-lint-retro-"), FAILURE_LEDGER_FILE);
   recordSpecLintRefusals(1001, [{ field: "files", rule: "a-rule" }], { logPath, now: NOW - HOUR });
   recordSpecLintRefusals(1002, [{ field: "run", rule: "b-rule" }, { field: "files", rule: "c-rule" }], { logPath, now: NOW - HOUR });
   recordSpecLintRefusals(1003, [{ field: "files", rule: "d-rule" }], { logPath, now: NOW - 25 * HOUR });
@@ -47,7 +47,7 @@ test("the retro prints the distinct rows and the field counts of the 24 hours, o
 });
 
 test("the window is 24 hours from the report's own `now`: a line at exactly 24 hours before counts, one a second older does not", () => {
-  const logPath = join(tmpDir("spec-lint-retro-edge-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("spec-lint-retro-edge-"), FAILURE_LEDGER_FILE);
   recordSpecLintRefusals(2001, [{ field: "run", rule: "x" }], { logPath, now: NOW - 24 * HOUR });
   recordSpecLintRefusals(2002, [{ field: "run", rule: "x" }], { logPath, now: NOW - 24 * HOUR - 1000 });
   assert.equal(lineOf(readFileSync(logPath, "utf8")), `${LINE}: 1 row (1 finding refused: run 1)`);

@@ -6,7 +6,7 @@ import { basename, join } from "node:path";
 export type { VerifyReading } from "./verify-stamp.types.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { cloneOfDeclared } from "../project/declared-clone.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, declaredCodeOrNone, homeProjectDeclaration } from "../project/project-config.ts";
 import type { CheckOutcome, CloneHostReader, CodeRepositoryReader, GitRunner, ManifestReader, RefusalWhere, VerifyDeclaration, VerifyReading, WorktreeQuery } from "./verify-stamp.types.ts";
 
@@ -22,7 +22,7 @@ const CHECK_TIMEOUT_MS = 60_000;
  * @param cwd the directory it runs in
  */
 const defaultSpawn = (command: string, cwd: string): CheckOutcome => {
-  const done = spawnSync(command, { cwd, shell: true, encoding: "utf8", env: sandboxGitEnv(), timeout: CHECK_TIMEOUT_MS });
+  const done = spawnSync(command, { cwd, shell: true, encoding: "utf8", env: sandboxGitEnvironment(), timeout: CHECK_TIMEOUT_MS });
   return { status: done.status, stdout: done.stdout ?? "", stderr: done.stderr ?? "" };
 };
 
@@ -178,7 +178,7 @@ export function readingFromCheck({ status, stdout, stderr }: CheckOutcome, proje
 }
 
 function defaultGit(arguments_: string[]) {
-  const done = spawnSync("git", arguments_, { encoding: "utf8", env: sandboxGitEnv() });
+  const done = spawnSync("git", arguments_, { encoding: "utf8", env: sandboxGitEnvironment() });
   if (done.status !== 0) throw new Error(`git ${arguments_.join(" ")} failed: ${done.stderr.trim()}`);
   return done.stdout;
 }

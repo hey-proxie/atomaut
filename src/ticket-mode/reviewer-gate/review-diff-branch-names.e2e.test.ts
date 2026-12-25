@@ -8,9 +8,9 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { defaultGitAsync, reviewDiffAsync } from "./reviewer-start-async.ts";
 import { REVIEW_GIT, baseNameRefusal } from "./reviewer-start-steps.ts";
 import { reviewRef } from "./review-checkout.ts";
@@ -19,7 +19,7 @@ const PR = 7;
 
 /** An origin whose pull request 7 adds `a.ts` to a `main` that `release+1` and `feat/@x` also name, and a clone of it. */
 function world() {
-  const root = tmpDir("review-names-");
+  const root = temporaryDirectory("review-names-");
   const origin = join(root, "origin");
   const clone = join(root, "clone");
   const commit = (file: string) => {

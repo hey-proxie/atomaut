@@ -7,7 +7,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { checkEnabled, checkPlugins, loadPlugins, readPluginHealth } from "./health-read.ts";
 import type { CheckRun, HealthSources } from "./health-read.types.ts";
 import type { PluginModule } from "./manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import { defaultCatalog } from "./registry.ts";
 

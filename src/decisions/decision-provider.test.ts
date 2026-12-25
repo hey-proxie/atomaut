@@ -11,7 +11,7 @@ import { test } from "node:test";
 import type { AnsweredDecision, DecisionDependencies, FetchCall, LoggedOutcome, ProviderReply, Question, RigOptions } from "./decision-provider.types.ts";
 import { decide, decisionLogPathFrom, decisionsIn, decisionSwitchesPath, MAX_STATE_BYTES, OUTCOME_ASKED, recordOutcome } from "./decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { freshState, triageOrder } from "../routes/triage-provider.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 
@@ -247,7 +247,7 @@ async function assertFailingApiFallsBack(failing: ProviderReply) {
  * @param options.readKey the function that reads the key from a path
  */
 function rig(options: RigOptions = {}) {
-  const directory = tmpDir("decision-provider-");
+  const directory = temporaryDirectory("decision-provider-");
   const floorsPath = join(directory, ".agent-org", "confidence-floors.json");
   if (options.switches !== undefined) {
     mkdirSync(join(directory, ".agent-org"));

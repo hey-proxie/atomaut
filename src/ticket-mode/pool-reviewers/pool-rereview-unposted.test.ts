@@ -9,7 +9,7 @@
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { HostView } from "../host-pressure/admission.types.ts";
 import { FLOOR, GB, hostSample } from "../host-pressure/samples.test.support.ts";
 import { VERDICT_RETRY_MS } from "./pool-reviewers.ts";
@@ -26,7 +26,7 @@ const QUESTION = `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision
 
 /** A verdict file holding `text`, written at `at` on the fixture's clock. */
 function verdictFile(text: string, at: number = clock.ms): string {
-  const file = join(tmpDir("rereview-verdict-"), "verdict.md");
+  const file = join(temporaryDirectory("rereview-verdict-"), "verdict.md");
   writeFileSync(file, text);
   utimesSync(file, new Date(at), new Date(at));
   return file;
@@ -165,7 +165,7 @@ test("HEY-145: a repost the door refuses becomes a stand-off, with no retry sche
   const { reviewer, sweep, ended, entry, memory, key } = await rereviewing();
   const refuse: typeof reviewer.repostVerdict = async (ref, file) => {
     reviewer.reposted.push({ ref, file });
-    const copy = join(tmpDir("rereview-refused-"), "refused-verdict.md");
+    const copy = join(temporaryDirectory("rereview-refused-"), "refused-verdict.md");
     writeFileSync(copy, refusedFile("not convinced"));
     utimesSync(copy, new Date(clock.ms), new Date(clock.ms));
     ended(copy);

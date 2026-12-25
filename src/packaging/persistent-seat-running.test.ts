@@ -12,10 +12,10 @@ import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/rel
 import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
-const scratch = tmpDirForFile("seat-3539-");
+const scratch = temporaryDirectoryForFile("seat-3539-");
 
 const BRIEF = ".agent-org/roles/liaison.md";
 const CHECKOUT = "/srv/project-checkout";
@@ -95,7 +95,7 @@ const start = (run: (args: string[]) => string, sessionsPath: string | URL = ROS
   startAbsentSeats({ run, env: {}, checkout: CHECKOUT, sessionsPath });
 
 /** The fixture's roster does not mark the liaison persistent, so the routing tie is checked only in the project's own roster. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture roster (.agent-org/roles/sessions.json) does not mark the liaison persistent, so the routing tie is absent there by design";
 
 test("1: an absent persistent seat is named, and a non-persistent absent role is not", () => {
@@ -154,7 +154,7 @@ function hostCheck(env: ReturnType<typeof seatHost>, ...flags: string[]) {
  * @param options.broken whether every herdr call fails
  */
 function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {}) {
-  const root = tmpDir("project-", scratch);
+  const root = temporaryDirectory("project-", scratch);
   const declaration = join(root, ".agent-org");
   mkdirSync(join(declaration, "roles"), { recursive: true });
   cpSync(join(FIXTURE_DIR, "units"), join(declaration, "units"), { recursive: true });
@@ -164,7 +164,7 @@ function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {
   cpSync(ROSTER, join(declaration, "roles/sessions.json"));
   mkdirSync(join(root, "packages"));
   symlinkSync(TOOL_ROOT, join(root, "packages/agent-org"), "dir");
-  const home = tmpDir("home-", scratch);
+  const home = temporaryDirectory("home-", scratch);
   const bin = join(home, "stub-bin");
   mkdirSync(bin);
   writeFileSync(join(bin, "systemctl"), '#!/bin/sh\ncase "$*" in *is-enabled*) echo enabled;; *is-active*) echo active;; *) echo LANG=C;; esac\n', { mode: 0o755 });

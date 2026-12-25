@@ -5,10 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { repointUnitHomes } from "./unit-home-references.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import type { ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
 import type { UpdateOutcome } from "./unit-home-references.types.ts";
 import { COMMANDS } from "../../commands.ts";
 
@@ -16,7 +16,7 @@ type Rig = ReturnType<typeof movedHome>;
 
 /** A home where the tool moved: `~/.atomaut/host.json` stands, and `~/.agent-org` still stands with only two status files. */
 function movedHome() {
-  const home = tmpDir("unit-home-");
+  const home = temporaryDirectory("unit-home-");
   const put = (path: string, text: string): string => {
     mkdirSync(dirname(join(home, path)), { recursive: true });
     writeFileSync(join(home, path), text);

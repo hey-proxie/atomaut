@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { liveGuardReads } from "./live.ts";
 import { hungCommand } from "./tree-fixture.ts";
@@ -19,7 +19,7 @@ const STALL_MS = 3_000;
 
 /** A temporary directory with the planted command's output directory and a slice of one scope. */
 function plantedRoot(): string {
-  const root = tmpDir("stalled-commands-");
+  const root = temporaryDirectory("stalled-commands-");
   mkdirSync(join(root, "tasks"));
   mkdirSync(join(root, "slice", SCOPE), { recursive: true });
   return root;

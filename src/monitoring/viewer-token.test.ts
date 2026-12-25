@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { AccountRequest, ClosableServer, ListeningAddress, StandInAccount } from "./viewer-token.types.ts";
 
@@ -38,7 +38,7 @@ async function grafana() {
 
 test("a Viewer token is made into a private file, kept while it works, and made again when it does not", async () => {
   const { state, url } = await grafana();
-  const directory = tmpDir("viewer-token-");
+  const directory = temporaryDirectory("viewer-token-");
   writeFileSync(join(directory, "admin_password"), "secret");
   await makeViewerToken(directory, url);
   assert.deepEqual(state.accounts.map(({ name, role }) => [name, role]), [["atomaut-board", "Viewer"]]);
@@ -54,7 +54,7 @@ test("a Viewer token is made into a private file, kept while it works, and made 
 
 test("a password Grafana no longer takes is an error, not a silent install without the token", async () => {
   const { url } = await grafana();
-  const directory = tmpDir("viewer-token-");
+  const directory = temporaryDirectory("viewer-token-");
   writeFileSync(join(directory, "admin_password"), "changed");
   await assert.rejects(makeViewerToken(directory, url), /answered 401/);
 });

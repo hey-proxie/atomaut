@@ -5,11 +5,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { differing, MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 /** The repository `syntheticRepo` builds with git: `docs/guide.md` and `elsewhere.mjs` on `main`, published as `origin/main`. */
 export function memoryRows() {
-  const repository = new MemoryRepository(tmpDir("row-git-memory-"));
+  const repository = new MemoryRepository(temporaryDirectory("row-git-memory-"));
   write(repository, "docs/guide.md", "one\n");
   write(repository, "elsewhere.mjs", "export const a = 1;\n");
   repository.commit("base");

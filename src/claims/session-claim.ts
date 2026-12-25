@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { originRepositoryOf } from "../pulls/pr-open.ts";
@@ -59,6 +59,6 @@ function takenTreeReason({ owner, tree }: ClaimDependencies): string | null {
   return null;
 }
 
-const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() }).trim();
+const gitIn = (cwd: string) => (commandArguments: string[]): string => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

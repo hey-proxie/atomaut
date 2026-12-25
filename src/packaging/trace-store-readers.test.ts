@@ -9,7 +9,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { duplicateIds, PRICES, type TraceEvent, costBy, costOf, repriceEvents } from "../trace/store.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { asProgram, crashingAsNode, inProcess } from "../lib/in-process-command.test.support.ts";
 import { mainOrReportStop } from "../trace/trace.ts";
 
@@ -20,7 +20,7 @@ const turn = (id: string, extra: Record<string, unknown> = {}) => ({
   id, kind: "turn", source: "transcript", at: Date.UTC(2026, 9, 10, 12), session: "worker-9001", row: 9001, pr: null, repo: null, cause: "ready-row-unclaimed", causeKey: null, wakeId: null, ...extra,
 }) as unknown as TraceEvent;
 const scratch = (prefix: string) => {
-  const dir = tmpDir(prefix);
+  const dir = temporaryDirectory(prefix);
   return { dir, store: join(dir, "events.ndjson") };
 };
 

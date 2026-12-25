@@ -17,9 +17,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
-import { parseOutcome, ticketDir } from "./pool.ts";
+import { parseOutcome, ticketDirectory } from "./pool.ts";
 import { approve, completableRuns, finish } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -150,12 +150,12 @@ test("A11-92: the brief names the words the tracker reads a pull request by, and
   const named = { closing: "Resolves", nonClosing: "Relates" };
   const { pool, settings } = setup(1, ["NBF-1"], { tickets: {}, source: { ...source, keywords: named } });
   await pool.tick();
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes("names the ticket `Resolves NBF-1` when this pull request completes it"));
   assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false);
   const plain = setup(1, ["NBF-2"]);
   await plain.pool.tick();
-  const plainBrief = readFileSync(join(ticketDir(plain.settings, "NBF-2"), "brief.md"), "utf8");
+  const plainBrief = readFileSync(join(ticketDirectory(plain.settings, "NBF-2"), "brief.md"), "utf8");
   assert.ok(plainBrief.includes("names the ticket `Closes NBF-2` when this pull request completes it"));
 });
 
@@ -207,13 +207,13 @@ test("a run that waited names its blockers and their pull requests in its brief"
   const tracker: TicketSource = { ...source, blockers: async () => new Map([["NBF-1", [blocks("NBF-1944", "completed", { status: "Done", pulls: { [pr]: "merged" } })]]]) };
   const { pool, settings } = setup(1, ["NBF-1"], { tickets: {}, source: tracker });
   await pool.tick();
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## Tickets that blocked this one\n\nThis ticket waited until each of these was done:\n\n- NBF-1944, Done: https:\/\/github\.com\/netboxlabs\/nbl-ui-platform-libs\/pull\/800 \(merged\)/);
   assert.match(brief, /check that the release is out before you rely on it/);
 });
 
 test("a source that cannot read states never marks a run completed", async () => {
-  const root = tmpDir("ticket-pool-nostates-");
+  const root = temporaryDirectory("ticket-pool-nostates-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };

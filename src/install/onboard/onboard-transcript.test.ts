@@ -7,7 +7,7 @@ import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { FAKE_KEY, isTranscriptFailure, main, transcriptOf, writeWithin } from "./onboard-transcript.ts";
 import type { EnsuredBun, FlowInTemporary, LeftInTemporary, RefusedRun, TemporaryFlow } from "./onboard-transcript.types.ts";
 
@@ -47,7 +47,7 @@ function snapshot(directory: string): Record<string, string> {
 
 /** A machine to run the command on: a host home, a temp directory, and spies for the machine-wide programs ahead of the real ones on PATH, each logging its arguments and exiting 1. `extraEnvironment` is added to the environment the command runs in. */
 function hostMachine(extraEnvironment: Record<string, string> = {}) {
-  const work = tmpDir("onboard-transcript-test-");
+  const work = temporaryDirectory("onboard-transcript-test-");
   const [bin, home, temporary] = ["bin", "home", "tmp"].map((name) => join(work, name));
   const log = join(work, "spy.log");
   for (const directory of [bin, home, temporary]) mkdirSync(directory);
@@ -188,7 +188,7 @@ test("HEY-18: a directory that cannot be made exits 1 with the reason, prints no
 
 /** Runs `flow` with this process's temp directory at a new empty one, and says how `flow` ended and what was left in that directory. */
 async function leftInTemporary(flow: FlowInTemporary): Promise<LeftInTemporary> {
-  const temporary = tmpDir("onboard-transcript-temp-");
+  const temporary = temporaryDirectory("onboard-transcript-temp-");
   const failure = await withTmpdir(temporary, () => flow(temporary));
   return { failure, left: readdirSync(temporary) };
 }
@@ -252,7 +252,7 @@ test("HEY-18: a flow that does not end after its last answer fails the command a
 });
 
 test("HEY-18: the flow's writes are private files inside its scratch home, and a path outside it, by `..` or absolute, is refused with nothing written", () => {
-  const [home, elsewhere] = [tmpDir("onboard-transcript-home-"), tmpDir("onboard-transcript-elsewhere-")];
+  const [home, elsewhere] = [temporaryDirectory("onboard-transcript-home-"), temporaryDirectory("onboard-transcript-elsewhere-")];
   writeWithin(home, join(home, ".atomaut", "host.json"), "{}");
   assert.equal(readFileSync(join(home, ".atomaut", "host.json"), "utf8"), "{}");
   assert.equal(statSync(join(home, ".atomaut", "host.json")).mode & 0o777, 0o600);

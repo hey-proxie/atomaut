@@ -16,7 +16,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { holdDecision } from "../pulls/pr-hold.ts";
 import { armVerdict, disarmVerdict, REARM_LABEL } from "../pulls/pr-hold-state.ts";
-import { holdOverFake, type HoldPull, type HoldRepoSpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
+import { holdOverFake, type HoldPull, type HoldRepositorySpec } from "../plugins/fakes/pr-hold-cli.test.support.ts";
 import { PR_HOLD_CLI, DISPLACED_NOT_HELD_EXIT, PR } from "./pr-hold.test.support.ts";
 
 test("an unheld PR is taken, and says it was unheld", () => {
@@ -173,7 +173,7 @@ const LABEL_WRITE = `editHeldPullLabel #${PR}`;
 const labelWrites = (asked: string[]) => asked.flatMap((call) => /^editHeldPullLabel (add|remove) (\S+)/.exec(call)?.slice(1).join(" ") ?? []);
 
 /** Runs `pr-hold.ts` for PR 9001 over the fake code host holding `pull` (and what else `repository` says), with `argv` after the number. */
-async function holdOver(pull: HoldPull, repository: HoldRepoSpec, ...argv: string[]) {
+async function holdOver(pull: HoldPull, repository: HoldRepositorySpec, ...argv: string[]) {
   const run = await holdOverFake(PROJECT, { home: FIRST, repos: { [FIRST]: { ...repository, pulls: { [PR]: pull } } } }, PR, ...argv);
   const held = run.repos[FIRST];
   return { ...run, labels: held.pulls[PR].labels, comments: held.pulls[PR].comments, repoLabels: held.repoLabels };

@@ -4,12 +4,12 @@
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../../pool/pool-context.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { FOUND_FILE } from "../found.ts";
 import { loadLedger, saveLedger } from "../ledger.ts";
 import { syncBoardFiling } from "../sweep.ts";
@@ -58,7 +58,7 @@ const filedKeys = (board: Board): string[] => [...new Set(Object.values(loadLedg
  * @param findings what it found
  */
 function writeRun(board: Board, key: string, findings: readonly Written[]): void {
-  const directory = ticketDir(board.ctx.settings, key);
+  const directory = ticketDirectory(board.ctx.settings, key);
   board.entries.push({ ticket: { key }, phase: "finished" } as unknown as Entry);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, FOUND_FILE), JSON.stringify(findings.map((each) => ({ existing: null, escalation: null, ...each }))));
@@ -81,7 +81,7 @@ async function pass(board: Board): Promise<string[]> {
  * @param source the tracker
  */
 function boardOver(source: TicketSource): Board {
-  const stateDirectory = tmpDir("descent-");
+  const stateDirectory = temporaryDirectory("descent-");
   const entries: Entry[] = [];
   const clock = { ms: T0 };
   const settings = { stateDir: stateDirectory, filing: { afterHours: 6, dailyCap: 10 } };

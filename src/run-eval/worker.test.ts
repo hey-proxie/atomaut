@@ -7,8 +7,8 @@ import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-mode/ticket-source/sour
 import { ticketReadOf } from "../ticket-mode/ticket-source/ticket-read.ts";
 import { briefText, workerFlags } from "../ticket-mode/worker-files/worker-files.ts";
 import { rmSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../lib/tmp-fixture.ts";
-import { lessonsDir, lessonsPath, writeLessons, type Lesson } from "../ticket-mode/retro/lessons-store.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { lessonsDirectory, lessonsPath, writeLessons, type Lesson } from "../ticket-mode/retro/lessons-store.ts";
 import { evalBrief, evalSettings, hostLessons, tokensOfResult, workerArguments } from "./worker.ts";
 import type { HostBrief, Place } from "./worker.types.ts";
 
@@ -42,7 +42,7 @@ test("A11-432: the brief carries the lessons of its own repository from the host
 });
 
 test("A11-432: the host's lessons are every repository's file while tickets.lessons is on, and none while it is off", () => {
-  const stateDirectory = tmpDir("eval-lessons-");
+  const stateDirectory = temporaryDirectory("eval-lessons-");
   writeLessons(stateDirectory, "agent-org", [LESSON]);
   writeLessons(stateDirectory, "control", []);
   const said: string[] = [];
@@ -51,8 +51,8 @@ test("A11-432: the host's lessons are every repository's file while tickets.less
   writeFileSync(lessonsPath(stateDirectory, "control"), "{ not json");
   assert.deepEqual(hostLessons({ on: true, stateDir: stateDirectory, log: (line) => { said.push(line); } }), [{ repo: "agent-org", lessons: [LESSON] }]);
   assert.match(said.join("\n"), /the lessons of control are left out of the brief/, "a file that cannot be read is said and left out");
-  rmSync(lessonsDir(stateDirectory), { recursive: true });
-  writeFileSync(lessonsDir(stateDirectory), "not a folder");
+  rmSync(lessonsDirectory(stateDirectory), { recursive: true });
+  writeFileSync(lessonsDirectory(stateDirectory), "not a folder");
   assert.deepEqual(hostLessons({ on: true, stateDir: stateDirectory, log: (line) => { said.push(line); } }), [], "a folder that cannot be listed carries no lessons, and stops nothing");
   assert.match(said.join("\n"), /no lessons are carried: their folder cannot be listed/);
 });

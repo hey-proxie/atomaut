@@ -12,7 +12,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import { messageOf } from "../../lib/attempt.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { TOOL_ROOT } from "../../install/paths.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";
@@ -171,7 +171,7 @@ function firstError(output: string): string {
 function runCommand(cwd: string, argv: readonly string[]): Promise<CommandOutcome> {
   const [file, ...commandArguments] = argv;
   return new Promise((resolve) => {
-    execFile(file, commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv(), timeout: COMMAND_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    execFile(file, commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), timeout: COMMAND_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout, stderr) => resolve({ status: error === null ? 0 : (typeof error.code === "number" ? error.code : 1), output: `${stdout}\n${stderr}${error === null ? "" : `\n${error.message}`}` }));
   });
 }

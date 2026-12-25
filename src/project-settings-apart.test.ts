@@ -6,13 +6,13 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { projectCauseDeclarations } from "./failures/cause-declaration.ts";
 import { HostConfigRefusal, parseHostConfig, primarySettingsOf, settingsOf } from "./host/host-config.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { isSettingsPath, settingsRootOf } from "./lib/settings-root.ts";
 import { readMessagingConfig } from "./messaging/config.ts";
-import { trackerRepo } from "./messaging/ledger/state.ts";
+import { trackerRepository } from "./messaging/ledger/state.ts";
 import { readTeamAccess } from "./org-health/sweep-readings.ts";
 import { ProjectDeclarationRefusal, oneFolder, projectPath, resolveHomeCheckout, resolveHomeProject, settingsFileFromCheckout } from "./project/project-config.ts";
-import { homeRolesDir, roleBriefPath } from "./project/project-roles.ts";
+import { homeRolesDirectory, roleBriefPath } from "./project/project-roles.ts";
 import { updatePrimary } from "./update-primary.ts";
 import type { HostRead } from "./project-settings-apart.types.ts";
 
@@ -26,7 +26,7 @@ const scratch = (name: string): string => {
   made.push(directory);
   return directory;
 };
-const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+const git = (cwd: string, arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...arguments_], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
 /** Writes a host file that names one project, whose `settings` is `settings` as given, and returns the host file's path. */
 const hostNaming = (settings: unknown) => {
   const host = join(scratch("host"), "host.json");
@@ -115,7 +115,7 @@ test("HEY-2: a path under `.agent-org/` is a settings file, read in the settings
 test("HEY-2: the role briefs are found under the settings folder, which the checkout does not hold", () => {
   const fixture = apart();
   write(join(fixture.settings, ".agent-org/roles/engineer.md"), "the engineer's brief\n");
-  assert.equal(homeRolesDir(fixture.settings), ".agent-org/roles");
+  assert.equal(homeRolesDirectory(fixture.settings), ".agent-org/roles");
   assert.equal(roleBriefPath("engineer.md", fixture.settings).absolute, join(fixture.settings, ".agent-org/roles/engineer.md"));
   assert.throws(() => roleBriefPath("engineer.md", fixture.checkout), ProjectDeclarationRefusal, "CONTROL: the checkout holds no declaration and no roles");
 });
@@ -150,7 +150,7 @@ function underHost<T>(host: string, read: HostRead<T>, before = process.env.ATOM
 
 test("HEY-2: the messaging leaf `trackerRepo`, handed a checkout, reads the declaration under the settings folder (`declaredCodeRepos`: messaging/sources/releases.test.ts)", () => {
   const fixture = apart();
-  assert.equal(underHost(fixture.host, () => trackerRepo(fixture.checkout)), "acme/widgets");
+  assert.equal(underHost(fixture.host, () => trackerRepository(fixture.checkout)), "acme/widgets");
 });
 
 test("HEY-2: the project's cause plugin is its CODE and is read in the checkout's `.agent-org/`, while the declaration that names it is read in the settings folder", () => {

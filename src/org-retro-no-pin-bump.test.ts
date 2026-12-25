@@ -9,14 +9,14 @@ import { renderReport } from "./org-retro.ts";
 import { CANARY_STATE_FILE } from "./org-health/claim-and-tick-readings.ts";
 import { emptyCanaryState } from "./org-health/fleet-build-readings.ts";
 import { withMachineryFlag } from "./org-health.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 
 const NOW = Date.parse("2026-10-12T12:00:00Z");
 const BASE = { merged: [], openPrs: [], journal: "", ledger: "", turns: [], handFixes: null };
 const RETIRED_FLAG = "retro.pinBump";
 
 test("a canary state that still records the retired flag ON adds no retrospective class: the read is gone, not switched off", () => {
-  const stateDirectory = tmpDir("no-pin-bump-state-");
+  const stateDirectory = temporaryDirectory("no-pin-bump-state-");
   const canaryState = withMachineryFlag(emptyCanaryState(), { name: RETIRED_FLAG, on: true });
   writeFileSync(join(stateDirectory, CANARY_STATE_FILE), JSON.stringify(canaryState));
   const names = retroClasses({ now: NOW, stateDir: stateDirectory }).map((cls) => cls.name);

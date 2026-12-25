@@ -10,7 +10,7 @@ import { dirname, join } from "node:path";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { planGitCli, type BenchGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 
@@ -41,7 +41,7 @@ const real = copiedRepository("plan-git-contract-", (root) => {
 });
 
 function memory(): World {
-  const root = tmpDir("plan-git-memory-");
+  const root = temporaryDirectory("plan-git-memory-");
   const repository = new MemoryRepository(root);
   const built = build(root, {
     commit: (message) => repository.commit(message),
@@ -129,7 +129,7 @@ function assertHistory({ root, git, base, side, merge, tip }: World): void {
 }
 
 function assertClone({ root, git, side, feature }: World): void {
-  const clone = tmpDir("plan-git-clone-");
+  const clone = temporaryDirectory("plan-git-clone-");
   git.cloneInto(root, clone);
   git.checkoutDetached(clone, feature);
   git.checkoutDetached(clone, side);

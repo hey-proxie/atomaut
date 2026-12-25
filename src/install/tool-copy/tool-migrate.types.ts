@@ -1,5 +1,5 @@
 import type { Warn } from "../migration/index.types.ts";
-import type { ServiceDeps as ServiceDependencies, ServiceName, Unit } from "../service.ts";
+import type { ServiceDependencies, ServiceName, Unit } from "../service.ts";
 
 /** A unit that was rewritten, with the name of the service it runs. */
 export type Rewritten = Readonly<{ name: ServiceName; unit: Unit }>;

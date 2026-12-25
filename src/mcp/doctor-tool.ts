@@ -4,8 +4,8 @@ import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
 import type { DoctorAnswer } from "../ticket-mode/board-routes/doctor-route.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
-import type { DoctorDeps } from "./doctor-tool.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
+import type { DoctorDependencies } from "./doctor-tool.types.ts";
 import { detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { READ_ONLY } from "./read-tools.ts";
@@ -38,7 +38,7 @@ const rowLine = (verdict: string, { name, detail, fix }: DoctorLine): string => 
  * The doctor tool, over `dependencies`.
  * @param dependencies the board that runs the doctor
  */
-export function doctorTools(dependencies: DoctorDeps): Tool[] {
+export function doctorTools(dependencies: DoctorDependencies): Tool[] {
   return [
     actionTool({ name: "doctor", title: "Host doctor", annotations: READ_ONLY, inputSchema: objectSchema({ detail: DETAIL_SCHEMA }),
       description: "Run the host's atomaut doctor through the board, in a child of its own: it takes up to five minutes. Concise by default: how many checks, then each FAIL and each WARN row with its fix; "
@@ -51,7 +51,7 @@ export function doctorTools(dependencies: DoctorDeps): Tool[] {
  * @param dependencies the board that runs the doctor
  * @param toolArguments the tool arguments: detail
  */
-async function doctor(dependencies: DoctorDeps, toolArguments: Args): Promise<ToolAnswer> {
+async function doctor(dependencies: DoctorDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const { lines } = (await dependencies.board.read("/api/doctor", { timeoutMs: DOCTOR_READ_MS })) as DoctorAnswer;
   return { text: isDetailWanted(toolArguments) ? detailText(lines) : conciseDoctor(lines) };
 }

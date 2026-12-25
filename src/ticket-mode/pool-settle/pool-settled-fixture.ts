@@ -4,7 +4,7 @@ import { beforeRemoval } from "../../lib/tmp-fixture.ts";
 import { reviewsRecorded } from "../pool-reviewers/pool-reviewers.ts";
 import { createPool } from "../pool/pool.ts";
 import type { QueueStore } from "../pool/pool.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
 /** What the pool reads a restart from when a test names none: the one boot and the one herdr start of `poolFixture`. */
 const STEADY_RESTART_READS: NonNullable<PoolDependencies["restartReads"]> = { bootId: () => "boot-1", herdrStart: () => "1" };

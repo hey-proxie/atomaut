@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { agentTargetAsync, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 import type { HerdrAnswer } from "./pool-send-async.types.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 

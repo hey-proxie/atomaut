@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, MINUTE, PLANNER, settled, standoffRun, trackerWith } from "./pool-standoff-fixture.ts";
 import { logOf } from "../../queue/run-log.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { AttachedPlan } from "./pool-standoff-planner.types.ts";
 import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE } from "../../round-limits/standoff-files.ts";
 
@@ -24,7 +24,7 @@ async function plannerRound() {
   const attachPlan = tracker.attachPlan!.bind(tracker);
   tracker.attachPlan = async (key, files, state) => { attached.push({ key, files }); return attachPlan(key, files, state); };
   const run = await standoffRun({ tickets: PLANNER, tracker, plan: OLD_PLAN });
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   await run.startRereview("Plan cannot be met: the plan's own 200 KB limit is below the entry point's 300 KB.");
   await run.refuseRereview();
   await run.pool.watchFeedback();
@@ -120,7 +120,7 @@ test("A11-290: a planner round that decides nothing, or whose amended plan the b
 test("A11-290: a plan the board cannot read now, or that records no decision now, is not an amended plan, and summons no reviewer for a block nobody answered", async () => {
   const run = await standoffRun({ tickets: PLANNER, plan: OLD_PLAN });
   const started = run.reviewer.started.length;
-  const paths = join(ticketDir(run.fixture.settings, "NBF-1"), "paths");
+  const paths = join(ticketDirectory(run.fixture.settings, "NBF-1"), "paths");
   rmSync(paths, { recursive: true, force: true });
   writeFileSync(paths, "not a folder\n");
   await run.pool.reviewNewHeads();

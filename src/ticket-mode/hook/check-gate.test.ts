@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { stampPathOf, writeStamp } from "../../lib/check-stamp.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { pushesOf } from "../shell-reading/git-commands.ts";
 import { main } from "../hook.ts";
 import { substituteCheckGit } from "./check-gate.ts";
@@ -28,7 +28,7 @@ function checkedRepository(): string {
 
 /** A repository with one commit holding `manifest` as its `package.json`, and none when it is null. */
 function repository(manifest: object | string | null = WITH_CHECK): string {
-  const root = tmpDir("check-gate-repo-");
+  const root = temporaryDirectory("check-gate-repo-");
   if (manifest !== null) writeFileSync(join(root, "package.json"), typeof manifest === "string" ? manifest : JSON.stringify(manifest));
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
   commit(root);
@@ -37,7 +37,7 @@ function repository(manifest: object | string | null = WITH_CHECK): string {
 
 /** The hook's PreToolUse verdict on `command` run in `cwd`, for a ticket with no other gate. */
 const run = (command: string, cwd: string | undefined) =>
-  main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }), ["pre-tool-use", tmpDir("check-gate-ticket-")]);
+  main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, cwd }), ["pre-tool-use", temporaryDirectory("check-gate-ticket-")]);
 const said = (result: ReturnType<typeof run>): string => result.say.filter((line) => /check:changed/.test(line)).join("\n");
 
 /** `command` run in `cwd` is refused, and the refusal says `why`. */
@@ -110,7 +110,7 @@ test("a repository with no check:changed script, or no manifest, is never held",
 });
 
 test("a push the gate cannot judge is allowed, and says so", () => {
-  const cases = [[PUSH, tmpDir("check-gate-plain-")], [PUSH, undefined], ["cd $WORKTREE && git push", checkedRepository()], [PUSH, repository("{ not json")]] as const;
+  const cases = [[PUSH, temporaryDirectory("check-gate-plain-")], [PUSH, undefined], ["cd $WORKTREE && git push", checkedRepository()], [PUSH, repository("{ not json")]] as const;
   for (const [command, cwd] of cases) assertAllowedOutLoud(command, cwd);
 });
 

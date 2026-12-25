@@ -3,7 +3,7 @@
  * CHECK THE CLAUDE CODE PLUGINS AGAINST THE HOST'S KEYS (A11-140).
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ticketFolder } from "../../../ticket-mode/ticket-source/ticket-paths.ts";
 import { hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { failed, ok } from "./check-row.ts";

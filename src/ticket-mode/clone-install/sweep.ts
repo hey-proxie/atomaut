@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { setTimeout as sleep } from "node:timers/promises";
 import { messageOf } from "../../lib/attempt.ts";
 import { levelLine } from "../../lib/level-line.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import { realLocation } from "../../lib/real-location.ts";
 import { registryPublishedAt } from "../../release-age/release-age.ts";
@@ -141,7 +141,7 @@ function declaredIn(config: typeof import("../../host/host-config.ts"), clone: s
 function runInstall(cwd: string): Promise<InstallRun> {
   const { command, args } = pnpmCliInvocation(["install", "--frozen-lockfile"]);
   return new Promise((resolve) => {
-    execFile(command, args, { cwd, encoding: "utf8", env: sandboxGitEnv(), timeout: INSTALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+    execFile(command, args, { cwd, encoding: "utf8", env: sandboxGitEnvironment(), timeout: INSTALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
       (error, stdout, stderr) => resolve({ status: error === null ? 0 : (typeof error.code === "number" ? error.code : 1), output: `${stdout}\n${stderr}${error === null ? "" : `\n${error.message}`}` }));
   });
 }

@@ -12,7 +12,7 @@ import { realShellDependencies } from "./shell-command/shell-command.ts";
 import type { CommandCheck, ShellContext } from "./shell-command/shell-command.types.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
 import type { CheckIo, CheckOptions, CheckOutcome, Clock, FixProgress } from "./shell-command-cli.types.ts";
-import type { Env as Environment } from "./paths.types.ts";
+import type { Environment } from "./paths.types.ts";
 
 const OK = 0;
 const NOT_OK = 1;

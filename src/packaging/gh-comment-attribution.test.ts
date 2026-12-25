@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const SESSION = "593792d3-21f4-4deb-baa9-12403b79ecfe";
 const WORKSPACE = "w6";
@@ -25,7 +25,7 @@ const STUB_EXIT = 7;
  */
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(tmpDirForFile("gh-attribution-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-attribution-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

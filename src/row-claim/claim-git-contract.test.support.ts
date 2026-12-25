@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { FIXTURE } from "./claim-git-memory-state.test.support.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
@@ -86,7 +86,7 @@ function write(path: string, text: string): string[] {
 }
 
 function realSide(): Side {
-  const root = realpathSync(tmpDirForFile("git-contract-real-"));
+  const root = realpathSync(temporaryDirectoryForFile("git-contract-real-"));
   cloneWithOneCommit(machineGit, root);
   return { git: machineGit, root };
 }
@@ -118,7 +118,7 @@ function identify(clone: string): void {
 }
 
 function memorySide(): Side {
-  const root = realpathSync(tmpDirForFile("git-contract-memory-"));
+  const root = realpathSync(temporaryDirectoryForFile("git-contract-memory-"));
   const memory = memoryClaimGit();
   memory.clone(join(root, "checkout"), { "f.txt": "one\n" });
   return { git: memory.git, root, memory };

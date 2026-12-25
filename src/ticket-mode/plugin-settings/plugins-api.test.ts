@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PluginModule } from "../../plugins/manifest.types.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { claudePluginsOf, FRESH_MS, pluginsApi } from "./plugins-api.ts";
@@ -256,7 +256,7 @@ const SECRET_TOKEN = "lin_api_0a1b2c3d4e5fWRITEONLY";
  * the store must scrub what the check says. Everything the board would log is kept in `logged`.
  */
 function secretApi() {
-  const home = tmpDir("plugins-api-home-");
+  const home = temporaryDirectory("plugins-api-home-");
   const agentOrgHome = join(home, ".agent-org");
   const keyFile = join(agentOrgHome, "linear.key");
   const logged: string[] = [];
@@ -285,7 +285,7 @@ function secretApi() {
  */
 function apiOver(host: Record<string, unknown>, claude: ClaudeFacts, parts: ApiParts) {
   const { seam = {}, options = {} } = parts;
-  const directory = tmpDir("plugins-api-");
+  const directory = temporaryDirectory("plugins-api-");
   const hostPath = join(directory, "host.json");
   const write = (over: Record<string, unknown>) => writeFileSync(hostPath, JSON.stringify({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { providers: BLOCKS, ...over } }));
   write(host);

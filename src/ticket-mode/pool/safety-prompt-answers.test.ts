@@ -17,12 +17,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { promptNote } from "../board-view/run-reason.ts";
 import { declineMessage } from "../pane-screen/safety-prompt.ts";
 import { ASK_USER, DANGEROUS_RM, MAIN_RM, PARSE_COMMAND, PARSE_RM, PARSE_WARNING_TEXT, SUBAGENT_RM } from "../pane-screen/safety-prompt-fixture.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { finish, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -161,7 +161,7 @@ test("A11-174: an idle run that has written its outcome is settled as it was: th
   const { pool, status, entry, fakeHerdr, screen, settings } = await declinedButUntold();
   fakeHerdr.refused.delete("prompt");
   screen.text = "";
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "asked" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "asked" }));
   await agentIs({ pool, status }, herdrName("NBF-1"), "idle");
   assert.equal(entry("NBF-1").outcome?.kind, "needs-human");
   assert.equal(promptsSent(fakeHerdr.calls).length, 1, "only the refused attempt: nothing was sent to the run that ended");
@@ -207,17 +207,17 @@ test("a retry's earlier outcome does not end it before it starts", async () => {
   await pool.tick();
   assert.deepEqual(entry("NBF-1").outcome, { kind: "no-outcome" });
   await pool.close("NBF-1");
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "stale" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "stale" }));
   store.set(retry(store.get(), "NBF-1", { now: 200 }));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running", "the stale outcome was cleared, so an idle agent that has not worked yet is not finished");
-  const outcomeFile = join(ticketDir(settings, "NBF-1"), "outcome.json");
+  const outcomeFile = join(ticketDirectory(settings, "NBF-1"), "outcome.json");
   assert.ok(!existsSync(outcomeFile));
 });
 
 test("a run stopped while it was starting stays stopped, and the workspace its start raced is closed", async () => {
-  const root = tmpDir("ticket-race-");
+  const root = temporaryDirectory("ticket-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root });
   const queued = enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const racing = stopDuringStart(resumeQueue(queued), "NBF-1", {
@@ -249,7 +249,7 @@ test("the tracker is asked about finished runs only, its answer is recorded, and
   const asked: string[][] = [];
   let answer: Map<string, string> | Error = new Map([["NBF-1", "completed"]]);
   const tracker: TicketSource = { ...source, stateTypes: async (keys) => { asked.push([...keys]); if (Error.isError(answer)) throw answer; return answer; } };
-  const root = tmpDir("ticket-pool-tracker-");
+  const root = temporaryDirectory("ticket-pool-tracker-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
@@ -273,7 +273,7 @@ test("a run whose pull request merged reads as completed while its ticket is sti
     stateTypes: async (keys) => new Map(keys.map((key) => [key, "started"])),
     pullStates: async (keys) => { asked.push([...keys]); return new Map([["NBF-1", { [url]: "merged" as const }]]); },
   };
-  const root = tmpDir("ticket-pool-pulls-");
+  const root = temporaryDirectory("ticket-pool-pulls-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   let queue: Queue = finish(enqueue(emptyQueue(2), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "r", url }] }, now: 5 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };

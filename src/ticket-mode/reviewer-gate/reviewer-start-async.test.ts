@@ -7,7 +7,7 @@ import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { INSIDE, OUTSIDE } from "../../review/review-trust.ts";
 import { uncommittedPathsOf } from "../../reviewer/reviewer-gate-sync.ts";
 import { closeReviewer } from "./reviewer-workspaces.ts";
@@ -24,8 +24,6 @@ const HEAD_SHA = "abc12345abc12345";
 
 const cleanups: Cleanup[] = [];
 afterEach(() => { while (cleanups.length > 0) cleanups.pop()?.(); });
-
-const temporaryDirectory = (prefix: string): string => tmpDir(prefix);
 
 /**
  * The same recording runner under `herdr`'s one-argument shape.

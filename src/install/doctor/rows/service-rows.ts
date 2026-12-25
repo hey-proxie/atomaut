@@ -3,7 +3,7 @@
  * CHECK THAT EACH SERVICE IS REGISTERED AND ANSWERS.
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, withRepair, warned, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { startRepair } from "../atomaut-repairs.ts";

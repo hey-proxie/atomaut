@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "../pool/pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { RESTARTS_FILE } from "./pool-resume.ts";
 import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { owedAfter, isStillOwed } from "./owed-runs.ts";
@@ -197,7 +197,7 @@ test("HEY-357: a herdr start adds its runs to what a boot owes, which stays owed
 
 test("HEY-357: a run with no outcome file whose boot prompt herdr refused is not ended or replaced while the retry waits", async () => {
   const run = await waitingOnShell();
-  rmSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"));
+  rmSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"));
   run.refusing.reason = "agent is busy";
   boot(run, ["NBF-1"]);
   await run.advance(30_000);
@@ -239,7 +239,7 @@ test("HEY-357: an owed run that wrote an outcome file since the boot is not told
   assert.deepEqual([run.entry("NBF-1").phase, owedKeys(run)], ["running", ["NBF-1"]]);
   run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
   const later = new Date(run.now() + 1_000);
-  utimesSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), later, later);
+  utimesSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
   assert.deepEqual(run.resumes(PANES["NBF-1"]), []);
@@ -254,7 +254,7 @@ test("HEY-357: an owed run that wrote since the boot and lost its environment is
   await run.advance(30_000);
   run.write("NBF-1", { kind: "working", reason: "a new build", waitingOn: "a new shell", until: UNTIL });
   const later = new Date(run.now() + 1_000);
-  utimesSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), later, later);
+  utimesSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), later, later);
   run.status.set(herdrName("NBF-1"), "idle");
   await run.advance(30_000);
   assert.deepEqual(startedFor(run, before), ["NBF-1"]);

@@ -60,7 +60,7 @@ export type DoorRunAsync = (file: string, commandArguments: string[], environmen
  * variables taken OFF it first (the git variables a hook sets, which would aim a program started from a worktree at the wrong repository).
  * `killSignal` is what a program that runs past `timeoutMs` is stopped with (SIGTERM unless a plugin asks for SIGKILL, for a program that has hung), and `maxBuffer` the most it may print.
  * `cwd` is the directory it runs in, and `input` the text written to its standard input (A11-160: a comment body that must not travel in an argument list). `countedByCaller` says the run is an attempt of a call
- * the board's outside client ({@link PluginDeps.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436). `signal` stops the program when it aborts,
+ * the board's outside client ({@link PluginDependencies.outside}) makes and counts once, so core's `exec` does not count it in the call figure again (A11-436). `signal` stops the program when it aborts,
  * for a caller that waits on a program and may itself end first (HEY-69).
  */
 export type ExecOptions = Readonly<{ inherit?: boolean; timeoutMs?: number; env?: Readonly<Record<string, string>>; withoutEnv?: readonly string[]; killSignal?: "SIGKILL"; maxBuffer?: number; cwd?: string; input?: string;
@@ -121,7 +121,7 @@ export type MessagingHelpers = Readonly<{
 export type OnboardStep = Readonly<{ name: string; explain: string; run(settings: PluginSettings, dependencies: OnboardStepDependencies): Promise<StepResult> }>;
 
 /** What an onboard step is given besides the plugin's deps: the prompts and the machine's facts, and the flags onboard was started with that name this plugin's settings. */
-export type OnboardStepDependencies = PluginDeps & Readonly<{
+export type OnboardStepDependencies = PluginDependencies & Readonly<{
   interactive: boolean;
   /** A profile answered onboard's questions, so only the secrets are asked (A11-145). */
   answered: boolean;
@@ -153,7 +153,7 @@ export type PluginCheck = Readonly<{ name: string; ok: boolean; detail: string; 
  * through (a test injects each); `readFile` and `mode` read a file's text and permission bits (null when it cannot be read); `pick` is the board's `tickets.pick` scope, which a tracker
  * lists by, and which is a board setting and not one of the tracker block's. Sibling tickets add helpers as they move code.
  */
-export type PluginDeps = Readonly<{
+export type PluginDependencies = Readonly<{
   env: Readonly<Record<string, string | undefined>>;
   stateDir: string;
   log: (line: string) => void;
@@ -173,7 +173,7 @@ export type PluginDeps = Readonly<{
    * when absent); a program that cannot start answers no status and the reason in its stderr.
    */
   exec: (file: string, commandArguments: readonly string[], options?: ExecOptions) => ExecResult;
-  /** {@link PluginDeps.exec} for a caller that must not hold this process still while the program runs (a listener that answers a chairman while a GitHub call is out). A program that cannot start answers as `exec` does. */
+  /** {@link PluginDependencies.exec} for a caller that must not hold this process still while the program runs (a listener that answers a chairman while a GitHub call is out). A program that cannot start answers as `exec` does. */
   execAsync: (file: string, commandArguments: readonly string[], options?: ExecOptions) => Promise<ExecResult>;
   readFile: (path: string) => string;
   mode: (path: string) => number | null;
@@ -218,13 +218,13 @@ export type PluginDeps = Readonly<{
  */
 export type PluginModule = Readonly<{
   /** Builds the implementation from the block's `settings` and the `dependencies` core gives. Throw a {@link FinalRefusal} when a restart of the process cannot mend the refusal (only a change to the host file or the machine can); any other throw is read as one a restart may mend (HEY-180). */
-  create(settings: PluginSettings, dependencies: PluginDeps): unknown;
-  doctorChecks(settings: PluginSettings, dependencies: PluginDeps): readonly PluginCheck[] | Promise<readonly PluginCheck[]>;
+  create(settings: PluginSettings, dependencies: PluginDependencies): unknown;
+  doctorChecks(settings: PluginSettings, dependencies: PluginDependencies): readonly PluginCheck[] | Promise<readonly PluginCheck[]>;
   onboardSteps: readonly OnboardStep[];
-  keep?(settings: PluginSettings, dependencies: PluginDeps): readonly StepResult[];
-  release?(settings: PluginSettings, dependencies: PluginDeps): StepResult;
+  keep?(settings: PluginSettings, dependencies: PluginDependencies): readonly StepResult[];
+  release?(settings: PluginSettings, dependencies: PluginDependencies): StepResult;
   /** The inverse of `release` (A11-162), given `settings`, `dependencies` and `released` (what `release` answered), called when the change it was for is refused AFTER it ran: the plugin is put back on the machine, so the host file still naming it is true. */
-  restore?(settings: PluginSettings, dependencies: PluginDeps, released: StepResult): StepResult;
+  restore?(settings: PluginSettings, dependencies: PluginDependencies, released: StepResult): StepResult;
   /** A messaging plugin's own step of `messaging:pair` (messaging contract 1.1): the one-time code, and the chairman file written once it comes back right. */
   pair?: MessagingPair;
 }>;
@@ -427,7 +427,7 @@ export type ReviewJudge = Readonly<{
 /** A {@link Repair} that has something to run. */
 export type RunnableRepair = Readonly<{ item?: undefined; says: string; runs?: RepairRuns; creates?: string; atOnboarding?: true; run: () => Promise<RepairResult>; preview?: () => Promise<RepairResult> }>;
 
-/** One call through the outside client to the plugin's own service: see {@link PluginDeps.outside}. */
+/** One call through the outside client to the plugin's own service: see {@link PluginDependencies.outside}. */
 export type ServiceCall = <T>(attempt: (signal: AbortSignal) => Promise<T>, options?: CallOptions<T>) => Promise<T>;
 
 /**

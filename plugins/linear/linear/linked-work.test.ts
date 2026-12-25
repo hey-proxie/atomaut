@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { Ticket } from "../../../src/plugins/contracts/tracker.ts";
 import { downloadName, linearSource, pullState, uploadLinks } from "../linear.ts";
 import { attached, linear, blocked, created, notCreated } from "./linear-fixture.ts";
@@ -17,7 +17,7 @@ test("download() fetches each Linear upload the description links to, with the k
   const ticket = { key: "NBF-1", description: `![one](${loadable}) text ![two](${refused}) again ${loadable} and https://example.com/not-ours.png` } as Ticket;
   assert.deepEqual(uploadLinks(ticket.description), [loadable, refused], "each upload once, in order, and only Linear's");
   const { fetch, requests } = linear([attached()], { [loadable]: { status: 200, body: "PNG", type: "image/png" }, [refused]: { status: 403 } });
-  const directory = tmpDir("ticket-linear-download-");
+  const directory = temporaryDirectory("ticket-linear-download-");
   const paths = await linearSource({ key: "k", fetch }).download(ticket, directory);
   assert.equal(paths.length, 1);
   assert.match(paths[0], /attachment-1\.png$/);
@@ -35,7 +35,7 @@ test("download() also fetches the uploads attached to the ticket, after the desc
   const { fetch, requests } = linear(
     [attached({ url: plan, title: "NBF-1936-0001-plan-shared-config-lint-rules.md" }, { url: inline, title: "shot" }, { url: pull, title: "feat: lint" }, { url: lookalike, title: "x.md" })],
     { [inline]: { status: 200, body: "PNG" }, [plan]: { status: 200, body: "# Plan", type: "text/markdown" } });
-  const directory = tmpDir("ticket-linear-attached-");
+  const directory = temporaryDirectory("ticket-linear-attached-");
   const paths = await linearSource({ key: "k", fetch }).download(ticket, directory);
   assert.deepEqual(paths, [`${directory}/attachment-1.png`, `${directory}/attachment-2-NBF-1936-0001-plan-shared-config-lint-rules.md`], "an upload the description links to is fetched once");
   assert.equal(readFileSync(paths[1], "utf8"), "# Plan");

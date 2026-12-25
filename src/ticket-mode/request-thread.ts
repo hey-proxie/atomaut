@@ -9,7 +9,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { delimiter, join } from "node:path";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { loadActive, realPluginDeps } from "../plugins/active.ts";
+import { loadActive, realPluginDependencies } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
 import { startRequestHealth } from "./health-route.ts";
@@ -260,7 +260,7 @@ function terminalAddressOf(parts: TerminalAddressParts): TerminalAddressRead {
  * @param settings the instance's ticket settings
  */
 async function trackerOf(settings: TicketSettings): Promise<TicketSource> {
-  const dependencies = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones });
   const active = await loadActive(settings.providers, defaultCatalog(), { deps: dependencies, blocks: ["tracker"] });
   return active.tracker();
 }

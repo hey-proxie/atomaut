@@ -12,7 +12,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { reasonKind } from "../merge-guard/reason-kind.ts";
 import { lookupCheckRuns } from "../merge-guard/lookups.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -39,7 +39,7 @@ function testFileImportsIn(text: string): string[] {
  */
 function tracked(pathspec: string): string[] {
   return execFileSync("git", ["ls-files", pathspec],
-    { cwd: REPO, encoding: "utf8", env: sandboxGitEnv() }).split("\n").filter(Boolean);
+    { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment() }).split("\n").filter(Boolean);
 }
 
 import { LIVE_SHAPE } from "./check-run-fixtures.ts";

@@ -7,12 +7,12 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { LOOPBACK } from "./otel-receiver.ts";
-import { REQUEST, tmpDir, lines } from "./otel-receiver.test.support.ts";
+import { REQUEST, temporaryDirectory, lines } from "./otel-receiver.test.support.ts";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "otel-receiver.ts");
 
 test("THE PROGRAM, STARTED AS THE UNIT STARTS IT, receives a post and appends it (the entry point, not only the library)", async () => {
-  const storePath = join(tmpDir("otel-"), "events.ndjson");
+  const storePath = join(temporaryDirectory("otel-"), "events.ndjson");
   const port = await new Promise<number>((resolve) => {
     const probe = createNetServer().listen(0, LOOPBACK, () => { const { port: free } = probe.address() as { port: number }; probe.close(() => resolve(free)); });
   });

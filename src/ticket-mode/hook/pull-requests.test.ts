@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main, publishConnectors, publisherSkills, toolVerdict } from "../hook.ts";
 import { buildCatalog, defaultCatalog } from "../../plugins/registry.ts";
 import { OPENED_FILE, READY_FILE } from "../worker-files/worker-files.ts";
@@ -49,7 +49,7 @@ test("A11-161: the skills only a publish run may run are the catalog's publisher
 });
 
 test("the hook treats a run as a publish run while the board's publish mark is beside its outcome file, and an unreadable mark lifts nothing", () => {
-  const directory = tmpDir("ticket-hook-publish-");
+  const directory = temporaryDirectory("ticket-hook-publish-");
   const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
   assert.equal(publishConnectors(directory), null);
   assert.equal(call("Skill", { skill: "post-pr-to-slack" }), 2, "no mark: refused");
@@ -101,7 +101,7 @@ test("A11-358: a drafts-off run marks its own pull requests ready, and a drafts-
 });
 
 test("A11-358: the hook records the pull request a creating command printed, once, and no worker writes the record", () => {
-  const directory = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const created = (command: string, stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command }, tool_response: { stdout } }), ["post-tool-use", directory]);
   const recorded = () => (existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8").trim().split("\n").map((line) => JSON.parse(line)) : []);
   assert.deepEqual(created("gh pr create --title t --body b", "Creating pull request for x into main in a11ign/toolchain\n\nhttps://github.com/a11ign/toolchain/pull/60\n"), { code: 0, say: [] });
@@ -122,14 +122,14 @@ test("A11-358: the hook records the pull request a creating command printed, onc
   assert.equal(recorded().length, 2, "and a tool other than Bash records nothing");
   assert.equal(toolVerdict("Write", { file_path: `/state/tickets/NBF-1/${OPENED_FILE}`, content: "{}" }).code, 2, "no worker writes the record with a file tool");
   assert.equal(bash(`echo '{}' >> /state/tickets/NBF-1/${OPENED_FILE}`), 2, "no worker writes the record with a command");
-  const blocked = tmpDir("ticket-opened-").concat("/missing");
+  const blocked = temporaryDirectory("ticket-opened-").concat("/missing");
   const refused = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr create" }, tool_response: { stdout: "https://github.com/a11ign/lab/pull/9\n" } }), ["post-tool-use", blocked]);
   assert.equal(refused.code, 2, "a record that cannot be written is said out loud");
   assert.match(refused.say[0], /https:\/\/github.com\/a11ign\/lab\/pull\/9 was opened, but opened-pulls.jsonl cannot be written/);
 });
 
 test("A11-358: a drafts-off run marks the pull request it opened ready by its URL, from the record the hook made", () => {
-  const directory = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const url = "https://github.com/a11ign/toolchain/pull/60";
   writeFileSync(join(directory, READY_FILE), "\n");
   const ready = (command: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", directory]).code;
@@ -142,7 +142,7 @@ test("A11-358: a drafts-off run marks the pull request it opened ready by its UR
 });
 
 test("A11-550: the hook records no address from a creating command whose output has no line of its own for it, and says so; it records the real one when the line is there", () => {
-  const directory = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const created = (stdout: string) => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "pr:open create --title t --body-file b.md" }, tool_response: { stdout } }), ["post-tool-use", directory]);
   const recorded = () => (existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8") : "");
   const cut = created(`ticket:serve: https://github.com/x/nbl-ui-netbox/pull/1: started\n`.repeat(10));
@@ -156,7 +156,7 @@ test("A11-550: the hook records no address from a creating command whose output 
 });
 
 test("A11-358: the hook says when the record of the pull requests a run opened cannot be read whole, and marks nothing ready by an address it did not read", () => {
-  const directory = tmpDir("ticket-opened-");
+  const directory = temporaryDirectory("ticket-opened-");
   const url = "https://github.com/a11ign/toolchain/pull/60";
   writeFileSync(join(directory, READY_FILE), "\n");
   writeFileSync(join(directory, OPENED_FILE), `{"repo":"a11ign/toolchain","url":"${url}"}\n{torn\n`);

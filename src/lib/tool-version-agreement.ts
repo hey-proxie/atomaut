@@ -21,7 +21,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import { chooseReleaseTag, LATEST } from "./release-tag.ts";
 import { agreement, agreementReport, MINUTES_PER_HOUR, MS_PER_MINUTE } from "./runner-comparison.ts";
 import type { RunnerFact, AgreementInput } from "./runner-comparison.types.ts";
@@ -93,7 +93,7 @@ const why = (error: unknown): string => String((error as MessageCarrier | null |
  * `host:check` run and a tick's journal would otherwise carry as a line that is not a fault.
  * @param cwd the checkout the program runs in
  */
-const quietGit = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnv(), encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
+const quietGit = (cwd: string): GitCall => (arguments_) => execFileSync("git", arguments_, { cwd, env: sandboxGitEnvironment(), encoding: "utf8", timeout: GIT_TIMEOUT_MS, stdio: ["ignore", "pipe", "pipe"] });
 
 /**
  * The code host's program run with `env` laid over this process's environment, with a 30 s cut and a 64 MiB buffer, its output as text and its stderr kept to the failure (`echo: false`: the spawn this replaces named its

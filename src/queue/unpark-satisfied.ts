@@ -16,7 +16,7 @@ import { REPO } from "../project/project-identity.ts";
 import { templateFieldsReason } from "../row-claim/template-fields-rule.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { ClosedAtReader, ClosedDateInput, CommentInput, Condition, DeclaredVerdictInput, FactsCarrier, GitExec, GithubIoOptions, LabelShape, LandedInput, LandedLabels, LogLine, MergedCloser, OneRowInput, OtherTrackerScope, OtherTrackersInput, ParkedRowShape, PromotionResult, RowOutcome, RoutedInput, Satisfaction, SatisfactionOptions, TickWorktree, TickWorktreeOptions, TickWorktreeReader, TickWorktreeSetup, TransitionInput, TransitionOutcome, UnparkFailureInput, UnparkInput, UnparkIo, UnparkResult, UnparkRowInput, UnparkScopeInput, UnparkingOptions, WaitsReader } from "./unpark-satisfied.types.ts";
 import type { GitTextRunner } from "./index.types.ts";
 import type { Deferral } from "../unpark-satisfied/budget-deferral.types.ts";

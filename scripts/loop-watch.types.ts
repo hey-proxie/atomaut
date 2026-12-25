@@ -1,5 +1,5 @@
-import type { BlockingSite } from "../src/ticket-mode/instance-health/blocking-ledger.ts";
-import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.ts";
+import type { BlockingSite } from "../src/ticket-mode/instance-health/blocking-ledger.types.ts";
+import type { LoopReading } from "../src/ticket-mode/instance-health/loop-delay.types.ts";
 
 /** What `/api/health` answers, from this release's instance (`board` only) or a later one's (`requests` beside it). */
 export type Health = Readonly<{ loop: Readonly<{ requests?: LoopReading; board?: LoopReading }>; blocking?: readonly BlockingSite[] }>;

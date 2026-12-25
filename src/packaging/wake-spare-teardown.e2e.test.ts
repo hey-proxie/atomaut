@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 /** The mode of the stub commands: the tick invokes `herdr` and `gh` as commands, so the stubs have to be runnable. */
 const STUB_MODE = 0o755;
@@ -23,7 +23,7 @@ const T0 = Date.UTC(2026, 8, 24, 12, 0, 0);
  * @param body what runs in the folder
  * @param body.dir the folder's path
  */
-function inTempDir(prefix: string, body: (dir: string) => void): void {
+function inTemporaryDirectory(prefix: string, body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
     body(dir);
@@ -70,11 +70,11 @@ function quietTick(dir: string, ledger: string) {
   const script = join(dir, "quiet-tick.mjs");
   writeFileSync(script, QUIET_TICK);
   return spawnSync(process.execPath, [script, ledger], { encoding: "utf8",
-    env: { ...process.env, INVOCATION_ID: undefined, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+    env: { ...process.env, INVOCATION_ID: undefined, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
 }
 
 test("#2323 THE TICK: a QUIET gate still ends a finished spare -- work-tick calls the teardown, not just wake", () => {
-  inTempDir("wake-tick-spare-", (dir) => {
+  inTemporaryDirectory("wake-tick-spare-", (dir) => {
     const ledger = join(dir, "wake-ledger");
     const log = join(dir, "herdr-calls");
     writeFinishedSpareStubs(dir, log);

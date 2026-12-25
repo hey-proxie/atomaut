@@ -3,7 +3,7 @@
 /** HEY-348: a change of the Decisions the board could start no round for queued nothing, so its pull request merged and nothing said the decision was not met. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { syncBoardFiling } from "../board-filing/sweep.ts";
 import { SOURCES, syncBoardSignals } from "../board-signals/sweep.ts";
@@ -132,7 +132,7 @@ test("HEY-348: a run that still has the mark has another pull request to get its
 });
 
 test("HEY-348: the board lists it until the filing pass has filed its ticket", async () => {
-  const stateDirectory = tmpDir("held-decisions-");
+  const stateDirectory = temporaryDirectory("held-decisions-");
   const tracker = createFakeTracker([]);
   tracker.setFiling({ teams: ["HEY"], labels: { HEY: ["Ticket mode"] } });
   const queue = merge(held());

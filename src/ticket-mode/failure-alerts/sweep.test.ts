@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import type { Alert } from "./grafana.types.ts";
@@ -34,14 +34,14 @@ async function standIn() {
 }
 
 function board(monitoring: MonitoringSettings | null) {
-  const stateDirectory = tmpDir("failure-alerts-");
+  const stateDirectory = temporaryDirectory("failure-alerts-");
   const clock = { at: Date.parse("2026-12-23T03:00:00Z") };
   const calls = createCallLedger(() => clock.at);
   return { stateDirectory, clock, ctx: { settings: { stateDir: stateDirectory, monitoring }, now: () => clock.at, calls, deps: {} } as never, calls };
 }
 
 function reading(url: string): MonitoringSettings {
-  const tokenFile = join(tmpDir("failure-alerts-token-"), "viewer_token");
+  const tokenFile = join(temporaryDirectory("failure-alerts-token-"), "viewer_token");
   writeFileSync(tokenFile, "made-up-token\n");
   return { grafana: url, tokenFile, logs: null, metrics: null };
 }

@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { herdrStartRefusalReason } from "../agents/herdr-agents.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
@@ -195,7 +195,7 @@ test("A11-241: herdr's part of a refusal is what it says without the closed work
 });
 
 test("A11-241: the refusals are kept on disk, written only when there are some; a file from before them reads with none, and a bad entry is left out without forgetting the started heads", () => {
-  const path = join(tmpDirForFile("reviewer-refusals-"), "reviewers.json");
+  const path = join(temporaryDirectoryForFile("reviewer-refusals-"), "reviewers.json");
   const memory = { ...noReviewerMemory(), started: new Set(["u@h1"]), refusals: new Map([["u@h1", { reason: 'herdr refused to start "r" (no)', count: 2 }]]) };
   writeReviewerMemory(path, memory);
   assert.deepEqual(readReviewerMemory(path), { memory, unreadable: false });

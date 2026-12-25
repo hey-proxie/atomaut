@@ -22,7 +22,7 @@ import { DEFAULT_MEMORY_MAX } from "@hey-proxie/toolchain/lib/test-memory-cap";
 import { deliver } from "../wake/fyi-queue.ts";
 import { INSIDE } from "../review/review-trust.ts";
 import { startedPanes, STUB_STARTED_PANE } from "../packaging/started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const KB_PER_MB = 1024;
 const KB_PER_GB = 1024 * 1024;
@@ -251,7 +251,7 @@ function tick(directory: string, meminfoText: string | null) {
   writeFileSync(join(directory, "gh"), "#!/bin/sh\nexit 1\n");
   chmodSync(join(directory, "herdr"), STUB_MODE);
   chmodSync(join(directory, "gh"), STUB_MODE);
-  const environment: Record<string, string> = { ...(process.env as Record<string, string>), HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}`,
+  const environment: Record<string, string> = { ...(process.env as Record<string, string>), HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`,
     A11Y_HOST_LOAD: "0" };
   if (meminfoText === null) {
     environment[MEMINFO_ENV] = join(directory, "no-such-meminfo");

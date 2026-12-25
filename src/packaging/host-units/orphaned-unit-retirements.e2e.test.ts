@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { join } from "node:path";
 import "../host-units-project.ts";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { retiredHere, addedOnSomeRef, orphanOrigin } from "../../host-units/host-drift-findings-and-notes.ts";
 import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
 
@@ -19,7 +19,7 @@ import { memoryUnitHistory } from "./unit-history-memory.test.support.ts";
  */
 const retirement = copiedRepository("host-units-retirement-", (dir) => {
   const git = (args: string[]) =>
-    String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }));
+    String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnvironment() }));
   const host = join(dir, "packages/agent-org/host");
   mkdirSync(host, { recursive: true });
   git(["init", "-q", "-b", "main"]);
@@ -41,7 +41,7 @@ const retirement = copiedRepository("host-units-retirement-", (dir) => {
   return { dir, pendingSha };
 });
 
-const gitIn = (dir: string) => (args: string[]) => String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnv() }));
+const gitIn = (dir: string) => (args: string[]) => String(execFileSync("git", ["-C", dir, ...args], { encoding: "utf8", env: sandboxGitEnvironment() }));
 
 const inRetirementRepo = (body: (repo: { dir: string; git: (args: string[]) => string; pendingSha: string }) => void): void => {
   const { dir, pendingSha } = retirement();

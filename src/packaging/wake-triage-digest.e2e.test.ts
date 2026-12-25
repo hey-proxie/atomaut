@@ -12,7 +12,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DIGEST_FLUSH_MS } from "../routes/triage-route.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const WAKE = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -44,7 +44,7 @@ function runTickIn(dir: string, ageMs: number) {
   writeFileSync(git, "#!/bin/sh\nexit 1\n");
   chmodSync(git, STUB_MODE);
   const res = spawnSync(process.execPath, [WAKE, `--ledger=${ledger}`], {
-    input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
+    input: "", encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() },
   });
   const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
   return { status: res.status, err: res.stderr, calls: read(log), ledger: read(ledger), digest: read(join(state, "triage-digest")) };

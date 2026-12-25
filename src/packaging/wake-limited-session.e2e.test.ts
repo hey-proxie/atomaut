@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
 import { forgetActivation } from "../plugins/active.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HOUR, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-limited-session.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -31,7 +31,7 @@ function tick(transcript: string[], seed: Array<[number, string]> = []) {
     if (seed.length > 0) writeFileSync(ledger, seed.map(([t, k]) => `${t}\t${k}\n`).join(""));
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: `${JSON.stringify(orderTo("worker-capture"))}\n`, encoding: "utf8",
-      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
+      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), [SETTLE_TEST_CLOCK_ENV]: "0" } });
     const prompts = existsSync(join(dir, "prompts")) ? readFileSync(join(dir, "prompts"), "utf8") : "";
     return { ...ran, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "", prompts };
   });

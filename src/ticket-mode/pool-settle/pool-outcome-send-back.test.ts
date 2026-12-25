@@ -14,11 +14,11 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { clearRunDirectory } from "../pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Case } from "./pool-outcome-send-back.types.ts";
 import assert from "node:assert/strict";
 
@@ -154,7 +154,7 @@ test("A11-489: a talk session gets no send-back and parks at once", async () => 
 
 test("A11-489: a run's start removes the send-back an earlier run of the ticket spent", () => {
   const made = poolFixture({ keys: [KEY] });
-  const directory = ticketDir(made.settings, KEY);
+  const directory = ticketDirectory(made.settings, KEY);
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, OUTCOME_SENT_BACK_FILE), "{}\n");
   clearRunDirectory({ deps: { pluginRecord: join(made.root, "none.json") }, settings: made.settings } as Parameters<typeof clearRunDirectory>[0], made.root, directory);
@@ -214,7 +214,7 @@ async function liveRun(outcome: Record<string, unknown>, shape: RunShape = {}) {
   const clock = { now: START };
   const made = poolFixture({ keys: [KEY], max: 1, now: () => clock.now, planFirst: shape.planning === true ? [KEY] : [], tickets: { ...(shape.planning === true ? PLANNER : {}), ...shape.tickets }, ...(shape.source === undefined ? {} : { source: shape.source }) });
   const pool = made.restart(shape.over?.(made) ?? {});
-  const directory = ticketDir(made.settings, KEY);
+  const directory = ticketDirectory(made.settings, KEY);
   await pool.tick();
   made.status.set(herdrName(KEY), "working");
   await pool.tick();

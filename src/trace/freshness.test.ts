@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { freshnessLine, newestMessageAt, areSessionsWorking, STALE_AFTER_MS, storeFreshness, transcriptRoots } from "./freshness.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { MINUTE, NOW, turn, writeStore, message, attachment, bookkeeping, setMtime, readingAfter, home } from "./freshness-fixture.ts";
@@ -144,7 +144,7 @@ test("the message is found from the tail: past one huge line, in a file longer t
 const rolloutLine = (type: string, payload: object, at: number) => JSON.stringify({ timestamp: new Date(at).toISOString(), type, payload });
 
 test("a Codex rollout counts by its `response_item` lines, and its `token_count` events are not messages", () => {
-  const directory = tmpDir("freshness-codex-");
+  const directory = temporaryDirectory("freshness-codex-");
   const day = join(directory, ".codex", "sessions", "2026", "10", "10");
   mkdirSync(day, { recursive: true });
   mkdirSync(join(directory, ".claude", "projects"), { recursive: true });

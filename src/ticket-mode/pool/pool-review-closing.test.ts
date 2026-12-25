@@ -13,7 +13,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 const REPOS = ["a11ign/one", "a11ign/two", "a11ign/three"];
@@ -31,7 +31,7 @@ function holdingThree(states: Partial<Record<string, "open" | "merged" | "closed
   const host = createFakeCodeHost("worker-bot");
   for (const [at, repository] of REPOS.entries()) host.seedPull(repository, 1, { state: states[URLS[at]] ?? "open" });
   const entry = { ticket: { key: "A11-253", description: "" }, review: REPOS.map((repository, at) => ({ repo: repository, url: URLS[at] })), ...(pullStates === undefined ? {} : { pullStates }) } as unknown as Entry;
-  const context = { codeHost: host, settings: { plan: null, stateDir: tmpDir("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { plan: null, stateDir: temporaryDirectory("brief-closing-") }, store: { get: () => ({ entries: [entry] }) } } as unknown as PoolContext;
   return { ctx: context, host };
 }
 

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer, request, type Server } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { fakeHerdr } from "./pool/pool-fixture.ts";
@@ -52,7 +52,7 @@ async function closeAfter(server: Server, work: AsyncWork<void>): Promise<void> 
  * @param outcome the outcome the NBF-1 run is parked on
  */
 function parkedBoard(port: number, outcome: Outcome = needsHuman()) {
-  const directory = tmpDir("ticket-answer-server-");
+  const directory = temporaryDirectory("ticket-answer-server-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port } });
   const held = { description: "Fix the toast." };
   const source: TicketSource = { assigned: base.assigned, download: base.download, keywords: base.keywords, viewer: async () => "Dana Beck",

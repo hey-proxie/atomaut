@@ -3,7 +3,7 @@
  * REPORT THE RUNS THAT WAIT.
  */
 
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { waitDayRows } from "../doctor-wait-days.ts";

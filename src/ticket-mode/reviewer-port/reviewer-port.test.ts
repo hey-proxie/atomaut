@@ -5,14 +5,14 @@ import { test } from "node:test";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { runActions, runStatus } from "../board-view/pull-status-and-notes.ts";
-import { herdrName, ticketDir } from "../pool/pool.ts";
+import { herdrName, ticketDirectory } from "../pool/pool.ts";
 import { REVIEWER_LOGIN, isReviewerAuthor, replyAuthorsOf, reviewerLogin, takeReviewerApp, takeWorkersLogin, answerableReview, decisionVerdict, reviewVerdict, standingBlock, earlierBlock, earlierReviewWord, gateReviewJudge, loadReviewerGate, noReviewerMemory, readReviewerMemory, cloneKeyForRepository, reviewedRepositoriesOf, warmOrigins, reviewWordAt, writeReviewerMemory, realOriginRun, isReviewPostedAt } from "./reviewer-port.ts";
 import type { ReviewerPort, ReviewerRef } from "./reviewer-port.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -22,7 +22,7 @@ import { resumeQueue } from "../queue/queue-transitions.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import type { Look, StartRefusal } from "./reviewer-memory-file.types.ts";
 import type { CheckResult, CheckRunStub, Clock, CommitStatus, PullFixture, ReviewedEntry, ReviewInput, ReviewStub } from "./reviewer-port.types.ts";
 import assert from "node:assert/strict";
@@ -78,7 +78,7 @@ async function readyPrRun(github: ReturnType<typeof ghFor>, port: ReviewerPort) 
   writeFileSync(join(made.root, "transcripts", "-Users-me-work", "session-t-nbf-1.jsonl"), "{}\n");
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "idle");
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: PR_URL }] }));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url: PR_URL }] }));
   await made.pool.tick();
   made.status.delete(herdrName("NBF-1"));
   return made;
@@ -118,7 +118,7 @@ function ghFor(pr: PullFixture) {
 const DEFAULT_TICKETS: Record<string, unknown> = { drafts: false, reviewer: "atomic" };
 
 function setup(github: ReturnType<typeof ghFor>, port: ReviewerPort, tickets: Record<string, unknown> = DEFAULT_TICKETS) {
-  const root = tmpDir("ticket-reviewer-");
+  const root = temporaryDirectory("ticket-reviewer-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state"), tickets });
   let queue: Queue = resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: null }));
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
@@ -163,7 +163,7 @@ function assertResumedRound(made: Made): void {
   const start = made.fakeHerdr.calls.find((arguments_) => arguments_.includes("start"))!;
   const tail = start.slice(start.indexOf("--") + 1);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"], "the same worker's session");
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /feedback round for NBF-1/);
 }
 
@@ -171,7 +171,7 @@ test("a drafts-off run opens no draft and reaches the reviewer with no Approve",
   const reviewer = fakePort();
   const gh = ghFor({ head: "h1" });
   const made = await readyPrRun(gh, reviewer.port);
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes("open ONE READY pull request"), "the worker is told to open a ready pull request");
   assert.equal(brief.includes("gh pr create --draft"), false, "no draft is named");
@@ -209,7 +209,7 @@ test("a not-convinced verdict resumes the same worker for a round with the revie
 });
 
 test("the re-posts a pool remembers are kept on disk, and a memory file from before them reads with none", () => {
-  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-"), "reviewers.json");
   const memory = { heads: new Map([["reviewer-7", "h1"]]), started: new Set([`${PR_URL}@h1`]), resumed: new Set<string>(),
     reposts: new Map([[`${PR_URL}@h1`, { attempts: 2, reason: "no key" }]]), rereviewed: new Set([`${PR_URL}@h1`]), seen: new Map<string, number>(), unclaimed: new Map<string, string>(), looks: new Map<string, Look>(), refusals: new Map<string, StartRefusal>(), carried: new Map(), starts: [] };
   writeReviewerMemory(path, memory);
@@ -221,7 +221,7 @@ test("the re-posts a pool remembers are kept on disk, and a memory file from bef
 });
 
 test("A11-156: the heads a reply earned a re-review of are kept on disk, a file from before them reads with none, and a malformed list is unreadable", () => {
-  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-"), "reviewers.json");
   const memory = { heads: new Map<string, string>(), started: new Set<string>(), resumed: new Set<string>(), reposts: new Map(), rereviewed: new Set([`${PR_URL}@h1`]), seen: new Map<string, number>(), unclaimed: new Map<string, string>(), looks: new Map<string, Look>(), refusals: new Map<string, StartRefusal>(), carried: new Map(), starts: [] };
   writeReviewerMemory(path, memory);
   assert.deepEqual(JSON.parse(readFileSync(path, "utf8")).rereviewed, [`${PR_URL}@h1`], "written beside started and resumed");
@@ -235,7 +235,7 @@ test("A11-156: the heads a reply earned a re-review of are kept on disk, a file 
 });
 
 test("A11-172: the instances seen and the starts made without a claim are kept on disk, written only when there are some, and a bad entry is left out without forgetting the started heads", () => {
-  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-"), "reviewers.json");
   const memory = { heads: new Map<string, string>(), started: new Set([`${PR_URL}@h1`]), resumed: new Set<string>(), reposts: new Map(), rereviewed: new Set<string>(),
     seen: new Map([["laptop", 1_800_000_000_000]]), unclaimed: new Map([[`${PR_URL}@h1`, "gh: Resource not accessible by integration (HTTP 403)"]]), looks: new Map<string, Look>(), refusals: new Map<string, StartRefusal>(), carried: new Map(), starts: [] };
   writeReviewerMemory(path, memory);
@@ -252,7 +252,7 @@ test("A11-172: the instances seen and the starts made without a claim are kept o
 });
 
 test("A11-235: the look each head's newest start had is kept on disk, written only when there are some, a file from before it reads with none, and a bad look is left out without forgetting the started heads", () => {
-  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-"), "reviewers.json");
   const memory = { heads: new Map<string, string>(), started: new Set([`${PR_URL}@h1`]), resumed: new Set<string>(), reposts: new Map(), rereviewed: new Set<string>(), seen: new Map<string, number>(), unclaimed: new Map<string, string>(),
     looks: new Map<string, Look>([[`${PR_URL}@h1`, { at: 1_800_000_000_000, body: "## Region\n\nplugins/github" }]]), refusals: new Map<string, StartRefusal>(), carried: new Map(), starts: [] };
   writeReviewerMemory(path, memory);
@@ -328,7 +328,7 @@ test("A11-360: cloneKeyForRepository names the key a repository's clone is liste
   const remotes: Record<string, string> = { "/c/dotgithub": "https://github.com/a11ign/.github.git" };
   assert.equal(cloneKeyForRepository({ lab: "/c/lab", github: "/c/dotgithub" }, "a11ign/.github", (path) => remotes[path]), "github");
   assert.equal(cloneKeyForRepository({ lab: "/c/lab", github: "/c/dotgithub" }, "a11ign/missing", (path) => remotes[path]), undefined);
-  const clone = tmpDir("origin-of-");
+  const clone = temporaryDirectory("origin-of-");
   const git = (...arguments_: string[]) => execFileSync("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment() });
   git("init", "-q");
   git("remote", "add", "origin", "git@github.com:a11ign/.github.git");
@@ -357,12 +357,12 @@ async function warmCutOff(clone: string, now: Clock, path: string | undefined) {
 }
 
 test("HEY-303: a git that is cut off reading a clone's origin leaves the origin read before, so the repository is still served", async () => {
-  const clone = tmpDir("origin-cut-off-");
+  const clone = temporaryDirectory("origin-cut-off-");
   execFileSync("git", ["-C", clone, "init", "-q"], { env: sandboxGitEnvironment() });
   execFileSync("git", ["-C", clone, "remote", "add", "origin", "git@github.com:a11ign/lab.git"], { env: sandboxGitEnvironment() });
   let clock = 1_000;
   await warmOrigins({ lab: clone }, realOriginRun, () => clock);
-  const shim = tmpDir("git-cut-off-");
+  const shim = temporaryDirectory("git-cut-off-");
   writeFileSync(join(shim, "git"), "#!/bin/sh\nkill -9 $$\n", { mode: 0o755 });
   const path = process.env.PATH;
   process.env.PATH = `${shim}:${path}`;
@@ -372,7 +372,7 @@ test("HEY-303: a git that is cut off reading a clone's origin leaves the origin 
 });
 
 test("A11-482: an approval carried to a head is kept on disk with when the arm bot was asked, and a carried entry of the wrong shape is left out", () => {
-  const path = join(tmpDir("reviewer-memory-carried-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-carried-"), "reviewers.json");
   const memory = noReviewerMemory();
   memory.carried.set(`${PR_URL}@h2`, { from: "h1", review: `${PR_URL}#review-1`, at: 5, asked: 6 });
   writeReviewerMemory(path, memory);
@@ -428,7 +428,7 @@ for (const [which, app] of [["no App", { app: null }], ["an App with no slug", {
 
 test("HEY-100: loading the gate takes the reviewer's login from the App the host declares", () => {
   const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
-  const path = join(tmpDir("reviewer-app-host-"), "host.json");
+  const path = join(temporaryDirectory("reviewer-app-host-"), "host.json");
   writeFileSync(path, JSON.stringify({ ...host, github: { identity: { reviewer: { mode: "github-apps", ...APP } } } }));
   const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(port.reviewerLogin());`;
   const printed = execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" });
@@ -453,7 +453,7 @@ const declaredApp = (slug: string) => ({ mode: "github-apps", appId: "1", keyPat
 
 test("HEY-245: loading the gate takes the workers' login from the App the host declares, with a scheduler, workers and reviewer that are three Apps", () => {
   const host = JSON.parse(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8")) as Record<string, unknown>;
-  const path = join(tmpDir("workers-app-host-"), "host.json");
+  const path = join(temporaryDirectory("workers-app-host-"), "host.json");
   writeFileSync(path, JSON.stringify({ ...host, github: { identity: { scheduler: declaredApp("x-scheduler"), workers: declaredApp("x-workers"), reviewer: declaredApp("x-reviewer") } } }));
   const script = `const port = await import(${JSON.stringify(new URL("./reviewer-port.ts", import.meta.url).href)}); await port.loadReviewerGate(); process.stdout.write(JSON.stringify(port.replyAuthorsOf("x-scheduler[bot]")));`;
   const printed = JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", script], { env: { ...process.env, ATOMAUT_HOST: path }, encoding: "utf8" })) as string[];
@@ -474,7 +474,7 @@ test("HEY-250: the block at an earlier commit is the reviewer's newest review th
 });
 
 test("HEY-250: a look keeps the commit its verdict was refused over, and one where that is no text is left out", () => {
-  const path = join(tmpDir("refused-over-"), "reviewers.json");
+  const path = join(temporaryDirectory("refused-over-"), "reviewers.json");
   const memory = noReviewerMemory();
   memory.looks.set("u@h2", { at: 1, body: "", refusedOver: "h1" });
   writeReviewerMemory(path, memory);
@@ -485,7 +485,7 @@ test("HEY-250: a look keeps the commit its verdict was refused over, and one whe
 });
 
 test("HEY-275: a blocked review is kept on disk with what it says, and a malformed one is unreadable", () => {
-  const path = join(tmpDir("reviewer-memory-"), "reviewers.json");
+  const path = join(temporaryDirectory("reviewer-memory-"), "reviewers.json");
   const blocked = { fault: "acceptance", command: "pnpm test", reason: "It needs a server.", at: 5, asked: 6 } as const;
   const memory = { ...noReviewerMemory(), reposts: new Map([[`${PR_URL}@h1`, { attempts: 0, blocked }]]) };
   writeReviewerMemory(path, memory);

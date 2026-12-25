@@ -1,4 +1,4 @@
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { poolFixture } from "../pool/pool-fixture.ts";
 import type { HerdrEvents } from "./subscription.types.ts";
 
@@ -23,4 +23,4 @@ export type Heard = Readonly<{ herdrEvents?: HerdrEvents; lookTiming?: LookTimin
 export type HeldStart = { release?: () => void; hold: boolean };
 
 /** A test's change to the pool's dependencies, made from the pool's fixture. */
-export type Over = (fixture: ReturnType<typeof poolFixture>) => Partial<PoolDeps>;
+export type Over = (fixture: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>;

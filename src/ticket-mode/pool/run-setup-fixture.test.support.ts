@@ -3,8 +3,8 @@ import { createSettledPool, readsSettled } from "../pool-settle/pool-settled-fix
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterMergeChecksPath } from "../after-merge/store.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { herdrName, ticketDir, batchDirectory } from "./pool.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { herdrName, ticketDirectory, batchDirectory } from "./pool.ts";
 import { finish, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Outcome, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -98,7 +98,7 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
 
 // eslint-disable-next-line unicorn/prefer-options-parameter, unicorn/prefer-default-parameters -- setup is called by position from about 29 test files outside this chunk, so its signature stays until those move with it; its clones default is a body fallback, since an object default would trip no-object-as-default-parameter
 export function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], { tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
-  const root = tmpDir("ticket-pool-");
+  const root = temporaryDirectory("ticket-pool-");
   const settings = parseTicketSettings({ clones: clones ?? { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" }, stateDir: join(root, "state"), tickets });
   const store = queueStoreOf(initialQueue(max, keys, { parents, planFirst, batch }));
   const { status, screen, fakeHerdr, trusted, recordTrust } = herdrAndTrust();
@@ -152,7 +152,7 @@ function extrasOf(given: ExtrasGiven) {
 export async function startedRun(tickets: Record<string, unknown> = {}, options: NonNullable<Parameters<typeof setup>[2]> = {}) {
   const made = setup(1, ["NBF-1"], { tickets: tickets, ...options });
   await made.pool.tick();
-  return { ...made, dir: ticketDir(made.settings, "NBF-1") };
+  return { ...made, dir: ticketDirectory(made.settings, "NBF-1") };
 }
 export const keysSent = (calls: string[][]) => calls.filter((arguments_) => arguments_.includes("send-keys"));
 export const promptsSent = (calls: string[][]) => calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
@@ -186,7 +186,7 @@ export const MERGED_PR = "https://github.com/netboxlabs/nbl-ui-platform-libs/pul
  */
 export function completing(outcome: Outcome, given: CompletingOptions = {}) {
   const { state = "started", pull = "merged", refuse = 0, keywords, note = null, without, pulls, description = "", comments, refuseComments = 0 } = given;
-  const root = tmpDir("ticket-pool-complete-");
+  const root = temporaryDirectory("ticket-pool-complete-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: join(root, "state") });
   const calls: [string, string][] = [];
   const reads: string[][] = [];
@@ -256,7 +256,7 @@ export async function endedOn(outcome: Record<string, unknown> | null, given: { 
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
   if (outcome === null) {spendNoOutcomeFallback(made.store);}
-  else {writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));}
+  else {writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify(outcome));}
   made.status.set(herdrName("NBF-1"), "idle");
   await made.pool.tick();
   return made;

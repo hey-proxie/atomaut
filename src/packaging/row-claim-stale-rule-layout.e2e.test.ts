@@ -12,15 +12,15 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { workTreeOf } from "../row-claim/stale-rule-guard.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { importFresh, removingAfter, setRef, syntheticRepo, TOOL_ROOT } from "./row-claim-stale-rule-fixture.ts";
 
 const GUARD_FILES = ["src/row-claim/stale-rule-guard.ts", "src/lib/local-import-closure.ts", "src/lib/blank-comments.ts", "src/lib/git-env.ts", "src/lib/release-tag.ts"];
 
 const release = (root: string, sha: string, name = "v1.0.0") =>
-  execFileSync("git", ["tag", name, sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
+  execFileSync("git", ["tag", name, sha], { cwd: root, env: sandboxGitEnvironment(), stdio: "pipe" });
 const detach = (root: string, sha: string) =>
-  execFileSync("git", ["checkout", "--quiet", "--detach", sha], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
+  execFileSync("git", ["checkout", "--quiet", "--detach", sha], { cwd: root, env: sandboxGitEnvironment(), stdio: "pipe" });
 
 /**
  * Commits `text` to `rule`, points origin/main at it and cuts a release there: a move the checkout is behind on.
@@ -62,7 +62,7 @@ function writeGuard(root: string, prefix: string): void {
     mkdirSync(dirname(join(root, prefix, rel)), { recursive: true });
     writeFileSync(join(root, prefix, rel), text);
   }
-  execFileSync("git", ["add", "-A"], { cwd: root, env: sandboxGitEnv(), stdio: "pipe" });
+  execFileSync("git", ["add", "-A"], { cwd: root, env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 
 test("#3041: a guard in the STANDALONE layout (`<root>/src/row-claim/`) derives its own root and refuses BEHIND, never an ENOENT", async () => {

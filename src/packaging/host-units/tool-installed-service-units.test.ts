@@ -15,7 +15,7 @@ import { shippedUnits, SHIPPED_DIR, TOOL_ENTRIES, toolForm } from "../../host-un
 import { unclassifiedEntries, hostVariableAsRun } from "../../host-units.ts";
 import { LONG_RUNNING_TEMPLATES } from "../../host/host-config.ts";
 import { readUnitsDeclaration, renderTemplate, templateValues } from "../../host/host-config.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 testEach("HEY-249: a trace unit is the kernel's first choice and weighs less than the board", [
   { name: "trace-ingest.service.in" }, { name: "trace-publish.service.in" }, { name: "trace-weekly.service.in" },
@@ -133,7 +133,7 @@ test("#4071: the OTel receiver's unit is listed where this guard looks -- classi
   assert.ok(listed.includes("a11ign-otel-receiver.service"), "and `host:check` / `host:install` see it");
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null }), [], "and nothing in the host directory is classified nowhere");
 
-  const stray = tmpDir("otel-shipped-");
+  const stray = temporaryDirectory("otel-shipped-");
   for (const name of TOOL_ENTRIES) if (existsSync(join(SHIPPED_DIR, name))) copyFileSync(join(SHIPPED_DIR, name), join(stray, name));
   mkdirSync(join(stray, "monitoring"));
   assert.deepEqual(unclassifiedEntries({ shippedDir: stray, projectUnitsDir: null }), []);

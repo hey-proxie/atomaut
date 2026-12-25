@@ -8,12 +8,12 @@ import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { changedSince, mergeBaseOf } from "../../scripts/check-plan.ts";
 
 /** A git repository on a `feature` branch of `main`, which holds one line in each of `names` under its root. */
 function repository(names: readonly string[]) {
-  const root = tmpDir("check-changed-repo-");
+  const root = temporaryDirectory("check-changed-repo-");
   const git = (...args: string[]) => fixtureGit(root, ...args).trim();
   git("init", "--quiet", "--initial-branch=main");
   for (const name of names) writeFileSync(join(root, name), "1\n");

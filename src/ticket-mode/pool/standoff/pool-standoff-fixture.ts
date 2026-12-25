@@ -2,7 +2,7 @@
 // no-token: gh -- the code host, the reviewer, herdr and the clock are all injected fakes; nothing is spawned
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
@@ -13,7 +13,7 @@ import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPat
 import type { FinishedRound, Fixture, FirstReviewGiven, FirstReviewed, Host, PostedFirstReview, RereviewHandlesGiven, Reviewer, StandoffFixtureOptions, StandoffSeed, Tracker } from "./pool-standoff-fixture.types.ts";
 import type { VerdictRef } from "./index.types.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
 
 export const REPO = "a11ign/nbl-ui-netbox";
@@ -37,7 +37,7 @@ export const refusedFile = (word: "not convinced" | "convinced" | "needs a decis
 
 /** The copy the door keeps of a verdict it refuses, as a re-reviewer that was refused leaves it in its checkout: a re-review that ends with none has posted no verdict at all, and is retried. */
 export function doorRefusedCopy(): string {
-  const file = join(tmpDir("standoff-refused-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("standoff-refused-"), "refused-verdict.md");
   writeFileSync(file, refusedFile("not convinced"));
   return file;
 }
@@ -83,7 +83,7 @@ async function seedRun({ plan, held, rounds, descriptions, tickets, tracker, pul
   await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
-  if (plan !== undefined) writePlanFile(join(ticketDir(fixture.settings, "NBF-1"), "paths"), plan);
+  if (plan !== undefined) writePlanFile(join(ticketDirectory(fixture.settings, "NBF-1"), "paths"), plan);
   const host = createFakeCodeHost("worker-bot");
   const { url } = host.seedPull(REPO, 1, { head: HEAD, body: pullBody, settled: true, trust: "inside" });
   const reviewer = createFakeReviewer();
@@ -168,7 +168,7 @@ function refuseRereviewWith(pool: Pool, reviewer: Reviewer, ref: VerdictRef) {
   return async (text: string | null = refusedFile("not convinced"), name = "refused-verdict.md"): Promise<void> => {
     let file: string | null = null;
     if (text !== null) {
-      file = join(tmpDir("standoff-verdict-"), name);
+      file = join(temporaryDirectory("standoff-verdict-"), name);
       writeFileSync(file, text);
     }
     reviewer.wrote(ref, file);

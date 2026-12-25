@@ -11,12 +11,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { spareWorktrees } from "../wake/ci-class-and-spares.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 /**
  * Runs `body` in a new temporary folder, which is removed after it, even when `body` throws.
@@ -24,7 +24,7 @@ import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
  * @param body what runs in the folder
  * @param body.dir the folder's path
  */
-function inTempDir(prefix: string, body: (dir: string) => void): void {
+function inTemporaryDirectory(prefix: string, body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), prefix));
   try {
     body(dir);
@@ -50,7 +50,7 @@ const ROW_ORDER = {
   prompt: "Ready row #2131 is unclaimed. Claim it with `--session=<you>`.",
 };
 test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a first turn from a finished one", () => {
-  inTempDir("wake-spawn-reg-", (dir) => {
+  inTemporaryDirectory("wake-spawn-reg-", (dir) => {
     const ledger = join(dir, "wake-ledger");
     mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
     const herdrLog = join(dir, "herdr-calls");
@@ -69,7 +69,7 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, "--roster=worker-4",
       `--worktrees-dir=${join(dir, "repos")}`], {
       input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
+      env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0", GH_CONFIG_DIR: "" } });
     assert.match(ran.stdout, /WOKE worker-4 <- engineers\/ready-row-unclaimed\/2131 \(STARTED sonnet\/high\)/, ran.stderr);
     assert.equal(readFileSync(fetchedIn, "utf8").trim(), join(dir, "repos", basename(PRIMARY_CHECKOUT)));
     assert.match(readFileSync(herdrLog, "utf8"), new RegExp(`workspace create .*--cwd ${join(dir, "repos", "wt-2131")}( |$)`, "m"));
@@ -80,8 +80,8 @@ test("#2323 THE WAKE ENTRY: a spawn is REGISTERED, so the teardown can tell a fi
 });
 
 test("#2323: spareWorktrees reads the tree the ROLE made for the ROW from git -- stamped, named, merged and clean", () => {
-  inTempDir("wake-trees-", (dir) => {
-    const git = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() });
+  inTemporaryDirectory("wake-trees-", (dir) => {
+    const git = (cwd: string, ...args: string[]) => spawnSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
     const repo = join(dir, "repo");
     git(dir, "init", "-q", repo);
     writeFileSync(join(repo, ".gitignore"), ".a11y-owner\n");

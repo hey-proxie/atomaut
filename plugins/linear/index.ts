@@ -3,7 +3,7 @@
  * The registry reads `package.json` and never imports this file. IT IMPORTS CORE'S TYPES ONLY (ADR 0001): the key is read, and Linear asked, through `dependencies`, so core's tests and the contract suite run it without the Keychain or the network.
  */
 import type { PluginSettings } from "../../src/plugins/manifest.types.ts";
-import type { PluginDeps } from "../../src/plugins/manifest.types.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.types.ts";
 import type { PluginCheck } from "../../src/plugins/manifest.types.ts";
 import type { TicketSource } from "../../src/plugins/contracts/tracker.types.ts";
 import { callsCheck, keyCheck, keyOf, mcpCheck, ticketLabelOf, trackerRows } from "./checks.ts";
@@ -18,7 +18,7 @@ export { ONBOARD_STEPS as onboardSteps } from "./onboard.ts";
  * @param settings the plugin's block from the project's settings, with its `key`
  * @param dependencies what core gives the plugin: fetch, log, pick, outside and the state dir, among others
  */
-export const create = (settings: PluginSettings, dependencies: PluginDeps): TicketSource =>
+export const create = (settings: PluginSettings, dependencies: PluginDependencies): TicketSource =>
   linearSource({ key: keyOf(keySource(settings.key), dependencies), fetch: dependencies.freshFetch ?? dependencies.fetch, ...(dependencies.outside === undefined ? {} : { outside: dependencies.outside }), pick: dependencies.pick, stateDir: dependencies.recordCalls === true ? dependencies.stateDir : "", log: dependencies.log,
     ticketLabel: ticketLabelOf(settings) });
 
@@ -28,5 +28,5 @@ export const create = (settings: PluginSettings, dependencies: PluginDeps): Tick
  * @param settings the plugin's block from the project's settings
  * @param dependencies what core gives the plugin
  */
-export const doctorChecks = async (settings: PluginSettings, dependencies: PluginDeps): Promise<readonly PluginCheck[]> =>
+export const doctorChecks = async (settings: PluginSettings, dependencies: PluginDependencies): Promise<readonly PluginCheck[]> =>
   [keyCheck(settings, dependencies), mcpCheck(dependencies), callsCheck(dependencies), ...(await trackerRows(settings, dependencies))];

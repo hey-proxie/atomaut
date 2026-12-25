@@ -15,7 +15,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { diffBaseOf } from "../../pulls/pr-open.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import { ticketBodyReports } from "./pr-open-ticket.ts";
 import type { PrOpenRun } from "./pr-open-ticket-only-host.types.ts";
@@ -104,7 +104,7 @@ test("the region read in a ticket run on a ticket-only host reads the worker's o
   git(tree, "add", ".");
   git(tree, "commit", "-q", "-m", "init");
   const read = spawnSync(process.execPath, ["--input-type=module", "-e",
-    `import { trackedTopLevelDirs } from ${JSON.stringify(new URL("../../specs/region-paths.ts", import.meta.url).href)}; console.log(JSON.stringify(trackedTopLevelDirs()));`], {
+    `import { trackedTopLevelDirectories } from ${JSON.stringify(new URL("../../specs/region-paths.ts", import.meta.url).href)}; console.log(JSON.stringify(trackedTopLevelDirectories()));`], {
     cwd: tree, encoding: "utf8", env: { PATH: process.env.PATH ?? "", HOME: scratch, ATOMAUT_HOST: TICKET_ONLY, ATOMAUT_TICKET: "NBF-1" },
   });
   assert.equal(read.status, 0, read.stderr);

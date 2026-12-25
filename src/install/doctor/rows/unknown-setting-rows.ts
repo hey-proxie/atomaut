@@ -6,7 +6,7 @@
 import { knownHostFile, knowsName } from "../../../ticket-mode/settings/unknown-settings.ts";
 import { FORMAT_VERSION } from "../../migration/host-format.ts";
 import type { InstalledSettings } from "../../tool-copy/version-settings.ts";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { failed, warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { hostText } from "./host-file-rows.ts";
@@ -16,7 +16,7 @@ import { formatInFile } from "./host-format-rows.ts";
  * The rows of the unknown settings; none for a file that has none, or cannot be read or parsed, which the `host file` row says.
  * @param deps the doctor's readings
  */
-export async function unknownSettingChecks(deps: DoctorDeps): Promise<Check[]> {
+export async function unknownSettingChecks(deps: DoctorDependencies): Promise<Check[]> {
   const names = unknownNames(deps);
   if (names.length === 0) return [];
   const newer = (await deps.newerVersions?.()) ?? [];
@@ -25,7 +25,7 @@ export async function unknownSettingChecks(deps: DoctorDeps): Promise<Check[]> {
   return names.map((name) => rowOf(name, newer, unnamed));
 }
 
-function unknownNames(deps: DoctorDeps): readonly string[] {
+function unknownNames(deps: DoctorDependencies): readonly string[] {
   try {
     return knownHostFile(JSON.parse(hostText(deps) ?? "null"), deps.agentOrgPlugins.catalog()).unknown;
   } catch {

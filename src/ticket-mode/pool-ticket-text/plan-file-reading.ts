@@ -8,7 +8,7 @@ import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.types.ts";
 
@@ -80,7 +80,7 @@ export function* planTexts(context: PoolContext, key: string): Generator<string>
   const { settings } = context;
   if (settings.plan === null) return;
   const pattern = new RegExp(settings.plan);
-  const directory = join(ticketDir(settings, key), "paths");
+  const directory = join(ticketDirectory(settings, key), "paths");
   const matching = (planNamesIn(directory) ?? []).filter((each) => pattern.test(each));
   for (const name of matching) {
     const text = readPlanFile(join(directory, name));
@@ -144,7 +144,7 @@ function plannedAgainstOf(text: string): PlannedAgainst | null {
 export async function planFiles(context: PoolContext, ticket: Ticket): Promise<readonly string[]> {
   const { settings, source } = context;
   if (settings.plan === null) return [];
-  const directory = join(ticketDir(settings, ticket.key), "paths");
+  const directory = join(ticketDirectory(settings, ticket.key), "paths");
   mkdirSync(directory, { recursive: true });
   return source.download(ticket, directory);
 }

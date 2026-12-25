@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { fileURLToPath } from "node:url";
 import type { DoorRunResult } from "./reviewer-setup.types.ts";
 
@@ -37,7 +37,7 @@ function assertRefusedBeforeGh(bad: string): void {
  * @param ghRepository the value of GH_REPO, or undefined to leave it unset
  */
 function runDoor(ghRepository: string | undefined): DoorRunResult {
-  const directory = tmpDir("door-");
+  const directory = temporaryDirectory("door-");
   const log = join(directory, "gh.log");
   const verdictFile = join(directory, "verdict.md");
   writeFileSync(verdictFile, `${VERDICT_LINE}\n\nbody\n`);

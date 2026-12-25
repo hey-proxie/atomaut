@@ -33,7 +33,7 @@ export const burnCpu = (ms: number): string =>
  * @param given.ticks how many ticks run in a row
  */
 export function runTick(given: Tick) {
-  return withTempDir("tick-cost-", (directory) => runTickInFolder(directory, given));
+  return withTemporaryDirectory("tick-cost-", (directory) => runTickInFolder(directory, given));
 }
 
 function runTickInFolder(directory: string, { gate, wake = "process.exit(0);", costIsADirectory = false, ticks = 1 }: Tick) {
@@ -80,7 +80,7 @@ function tickEnvironment(directory: string): NodeJS.ProcessEnv {
   return environment;
 }
 
-export function withTempDir<T>(prefix: string, use: DirectoryUse<T>): T {
+export function withTemporaryDirectory<T>(prefix: string, use: DirectoryUse<T>): T {
   const directory = mkdtempSync(join(tmpdir(), prefix));
   try {
     return use(directory);

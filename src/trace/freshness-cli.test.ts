@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { DEFERRAL_LOG_FILE } from "../queue/deferral-log.ts";
 import { readStore } from "./store.ts";
 import { forgetActivation } from "../plugins/active.ts";
@@ -24,7 +24,7 @@ type CliHome = ReturnType<typeof cliHome>;
 
 /** A scratch HOME for the CLI: a wake ledger, one transcript of one turn, and the places a run would write. */
 function cliHome() {
-  const directory = tmpDir("freshness-cli-home-");
+  const directory = temporaryDirectory("freshness-cli-home-");
   mkdirSync(join(directory, ".cache", "atomaut"), { recursive: true });
   writeFileSync(join(directory, ".cache", "atomaut", "wake-ledger"), "");
   mkdirSync(join(directory, ".claude", "projects", "-proj"), { recursive: true });

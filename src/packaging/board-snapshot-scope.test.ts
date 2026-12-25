@@ -33,7 +33,7 @@ import {
 import { refusalCause, PROJECT_UNREADABLE, settleClosedStatus } from "../settle-closed-status.ts";
 import { closureRequirementMessage, deriveClosureRequirements } from "../acceptance-commands/command-classes-and-declarations.ts";
 import { REPO } from "../project/project-identity.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { forgetSlot, substituteHost } from "../plugins/code-host-slot.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -115,7 +115,7 @@ test("#1275: this file imports NOTHING from board-snapshot.ts -- the import that
 test("#1275: this file's closure needs no token -- POSITIVE CONTROL: the same walk still charges a script that spawns the code host's program", () => {
   assert.deepEqual(deriveClosureRequirements(THIS_FILE).map((hit) => closureRequirementMessage(hit)), [],
     "the acceptance job has no token, no fleet and no corpus");
-  const spawner = join(tmpDir("scope-closure-"), "spawner.ts");
+  const spawner = join(temporaryDirectory("scope-closure-"), "spawner.ts");
   writeFileSync(spawner, `import { execFileSync } from "node:child_process";\nexecFileSync("${["g", "h"].join("")}", ["api", "user"]);\n`);
   const charged = deriveClosureRequirements(spawner);
   assert.ok(charged.some((hit) => hit.requirement === "token" && hit.file === spawner),

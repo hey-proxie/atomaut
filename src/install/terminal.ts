@@ -15,7 +15,7 @@
  * PURE: what is installed is read by the caller and passed in.
  */
 import { isAbsolute, join } from "node:path";
-import type { Env as Environment } from "./paths.types.ts";
+import type { Environment } from "./paths.types.ts";
 import type { TerminalFromSource, TerminalOptions, TerminalProgram, TerminalTarget } from "./terminal.types.ts";
 import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
@@ -123,7 +123,7 @@ function exposureTerminal(host: unknown): unknown {
  * @param home The user's home directory.
  * @param session The herdr session's name.
  */
-export const pluginConfigDir = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
+export const pluginConfigDirectory = (home: string, session: string) => join(home, ".config", `herdr-web-ui-${session}`);
 
 /** How a person pairs a new device, for the board and for the worker terminal: `onboard`'s last message, `doctor`'s `pairing` check and docs/guide/ticket-mode.md say it. */
 export const PAIRING_STEPS = "to pair a new device, run `atomaut ticket:pair` for the board, and `atomaut ticket:pair --terminal` for the worker terminal; with `tickets.serve` set, `atomaut ticket:pair` prints both codes";
@@ -187,7 +187,7 @@ function terminalEnvironment({ env: environment, home, session, port, root, path
 function pluginDirectoryVariables(home: string, session: string): Record<string, string> {
   return {
     HERDR_PLUGIN_STATE_DIR: join(home, ".local", "state", `herdr-web-ui-${session}`),
-    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDir(home, session),
+    HERDR_PLUGIN_CONFIG_DIR: pluginConfigDirectory(home, session),
   };
 }
 

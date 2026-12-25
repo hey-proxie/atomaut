@@ -11,7 +11,7 @@ import type { ConsumerReading } from "./consumer-declaration.types.ts";
 import { consumerDeclarationReport, consumerDeclarationStep, consumerDeclarationVerdict } from "../closes-mismatch-check.ts";
 import { extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { type ClosesDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const LABEL = "Consumer-declaration:";
 const CONSUMER = "a11ign/a11ign";
@@ -195,7 +195,7 @@ const CHECK_CLI = fileURLToPath(new URL("../closes-mismatch-check.ts", import.me
  * @param author the pull request author's login
  */
 function runCli(body: string, consumerFile: string | null, author = "dependabot[bot]") {
-  const directory = tmpDir("consumer-declaration-");
+  const directory = temporaryDirectory("consumer-declaration-");
   const fake = join(directory, "gh");
   writeFileSync(join(directory, "consumer.json"), consumerFile ?? "");
   writeFileSync(fake, `#!/bin/sh

@@ -1,4 +1,4 @@
-import type { Env as Environment } from "../install/paths.types.ts";
+import type { Environment } from "../install/paths.types.ts";
 import type { PaceSeams } from "./pace.types.ts";
 import type { NodesInUse } from "./nodes-in-use.types.ts";
 import type { EntryStream, SweepOptions } from "./pass.types.ts";

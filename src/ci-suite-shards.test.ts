@@ -17,7 +17,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "./lib/tmp-fixture.ts";
 import type { Step, Workflow, WorkflowChange } from "./ci-suite-shards.types.ts";
 
 /** `.github` is copied with the tool into the project's tree by `suite`, so this path resolves both in this repository and there. */
@@ -159,7 +159,7 @@ test("gate needs suite and reads its result, so it waits for every shard", () =>
 });
 
 const FILES = ["src/a.test.ts", "src/b.test.ts", "src/c.test.mjs", "src/d.test.ts", "src/e.test.ts", "src/f/g.test.ts"];
-const ROOT = tmpDirForFile("ci-suite-shards-");
+const ROOT = temporaryDirectoryForFile("ci-suite-shards-");
 
 /**
  * A project laid as `suite` lays it, with the six test files on disk and a fake `rstest` whose `list` prints them as the real one does (a header line, then the

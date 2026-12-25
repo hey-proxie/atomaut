@@ -2,7 +2,7 @@
 // no-token: declaredGhAccount -- every code host here is a fake injected through the pool context; no case asks which GitHub account the host declares
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -17,7 +17,7 @@ const HEAD = "abcdef1234567890";
 
 /** A board whose only open pull request is {@link PULL}, 5 hours without an event, over `entries` and a state directory that holds a hand-off ticket for it. */
 function boardOf(entries: readonly Entry[]): HandOffBoard {
-  const stateDirectory = tmpDir("stalls-hand-off-");
+  const stateDirectory = temporaryDirectory("stalls-hand-off-");
   const id = handOffId(PULL, HEAD);
   saveHandOffs(stateDirectory, withKey(seen({}, id, { kind: "conflict", at: NOW - HOUR }), id, { key: "HEY-901", at: NOW - HOUR }));
   const codeHost = { readOwnLogin: async () => "a11ign-worker[bot]", openPullUrlsOf: async () => [PULL], readReviewState: async () => pullState(5 * HOUR), readPullFeedback: async () => null };

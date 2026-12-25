@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { main } from "../../scripts/check-changed.ts";
 import { CHECK_LOG } from "../../scripts/check-stages.ts";
 import { gitOutput } from "../lib/check-stamp.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 /**
@@ -19,7 +19,7 @@ import { capture } from "./check-stages-capture.test.support.ts";
  * @returns the repository's root
  */
 function repository(typecheckExit = 0): string {
-  const root = tmpDir("check-stages-repo-");
+  const root = temporaryDirectory("check-stages-repo-");
   gitOutput(root, ["init", "-q", "-b", "main"]);
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", scripts: { typecheck: `exit ${typecheckExit}` } }));
   writeFileSync(join(root, ".gitignore"), "node_modules/\n");
@@ -31,7 +31,7 @@ function repository(typecheckExit = 0): string {
 }
 
 test("end to end: the command's own acts plan, run the typecheck script, pass and leave the run's line", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
+  const slotDir = temporaryDirectory("check-stages-slots-");
   const root = repository();
   const { printed, answer } = await capture(() => main([], root, { record: { dir: slotDir, label: "end to end" } }));
   assert.equal(answer, 0, printed);

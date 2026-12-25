@@ -3,11 +3,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./browser-sessions.ts";
 
 test("a session the board opened is held across a restart, in a file only its owner can read, which keeps no session itself", () => {
-  const path = browserSessionsPath(tmpDir("browser-sessions-"));
+  const path = browserSessionsPath(temporaryDirectory("browser-sessions-"));
   const session = browserSessions(path).open();
   assert.match(session, /^[0-9a-f]{48}$/);
   assert.equal(browserSessions(path).holds(session), true, "a restarted board reads the file again");
@@ -17,7 +17,7 @@ test("a session the board opened is held across a restart, in a file only its ow
 });
 
 test("a session expires after a year, and an expired one is dropped from the file when the next opens", () => {
-  const path = browserSessionsPath(tmpDir("browser-sessions-expiry-"));
+  const path = browserSessionsPath(temporaryDirectory("browser-sessions-expiry-"));
   let at = 1_000;
   const sessions = browserSessions(path, () => at);
   const old = sessions.open();
@@ -31,7 +31,7 @@ test("a session expires after a year, and an expired one is dropped from the fil
 });
 
 test("a sessions file that does not hold sessions is refused, with how to fix it, rather than unpairing every browser without a word", () => {
-  const path = browserSessionsPath(tmpDir("browser-sessions-junk-"));
+  const path = browserSessionsPath(temporaryDirectory("browser-sessions-junk-"));
   browserSessions(path).open();
   for (const junk of ["not json", "null", "[]", JSON.stringify({ "not-a-hash": 1 }), JSON.stringify({ ["a".repeat(64)]: "soon" })]) {
     writeFileSync(path, junk);

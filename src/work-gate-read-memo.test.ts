@@ -20,7 +20,7 @@ import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { capturingStderr, defaultRun, holdReadMemo, releaseReadMemo, inRepo, readMemoReading, readOnlyGh, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, holdReadMemo, releaseReadMemo, inRepository, readMemoReading, readOnlyGh, runBatch } from "./work-gate/reads/read-memo-and-exit.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { ImportedRun, SharedState, StdoutAnswer } from "./work-gate-read-memo.types.ts";
@@ -123,8 +123,8 @@ test("a different argv makes two calls", () => {
 test("the same argv aimed at another repository is another read", () => {
   holdReadMemo();
   const here = defaultRun(LIST);
-  const there = inRepo("a11ign/other", () => defaultRun(LIST));
-  const thereAgain = inRepo("a11ign/other", () => defaultRun(LIST));
+  const there = inRepository("a11ign/other", () => defaultRun(LIST));
+  const thereAgain = inRepository("a11ign/other", () => defaultRun(LIST));
   assert.equal(calls().length, 2);
   assert.notEqual(there, here);
   assert.equal(thereAgain, there);

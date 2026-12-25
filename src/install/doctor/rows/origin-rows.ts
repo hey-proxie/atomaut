@@ -4,7 +4,7 @@
  */
 import type { CurrentName } from "../../../plugins/contracts/code-host.types.ts";
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { warned, rateLimitedRow } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import type { CloneOrigin } from "./origin-rows.types.ts";

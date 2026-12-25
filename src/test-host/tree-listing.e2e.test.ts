@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { listingsOf, recordIn, writeRecord } from "./tree-listing.ts";
@@ -16,7 +16,7 @@ const SCRATCH = mkdtempSync(join(tmpdir(), "tree-listing-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 const REPOSITORY = join(SCRATCH, "repository");
 
-const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: REPOSITORY, env: sandboxGitEnv(), encoding: "utf8", stdio: "pipe" });
+const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: REPOSITORY, env: sandboxGitEnvironment(), encoding: "utf8", stdio: "pipe" });
 
 function committed(paths: readonly string[]): void {
   for (const path of paths) {

@@ -8,13 +8,13 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { saveUpkeep } from "../tracker-upkeep/state.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
@@ -40,7 +40,7 @@ const idOf = (run: string, title: string): string => `found:${run}:${findingHash
 
 /** A board of the runs `runs` over a fake tracker with A11-8, A11-9 and A11-10, whose daily cap is `dailyCap` (changed by `settings.filing.dailyCap`). */
 function boardOf(runs: readonly string[], dailyCap: number) {
-  const stateDirectory = tmpDir("sweep-marks-");
+  const stateDirectory = temporaryDirectory("sweep-marks-");
   const tracker = createFakeTracker([fakeTicket("A11-8", { team: "A11", title: "A run" }), fakeTicket("A11-9", { team: "A11", title: "Another run" }), fakeTicket("A11-10", { team: "A11", title: "A third run" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const clock = { ms: T0 };
@@ -49,8 +49,8 @@ function boardOf(runs: readonly string[], dailyCap: number) {
   const said: string[] = [];
   const context = { source: tracker as unknown as TicketSource, store: { get: () => ({ entries }) }, settings, now: () => clock.ms } as unknown as PoolContext;
   const found = (run: string, findings: unknown): void => {
-    mkdirSync(ticketDir(settings as never, run), { recursive: true });
-    writeFileSync(join(ticketDir(settings as never, run), FOUND_FILE), JSON.stringify(findings));
+    mkdirSync(ticketDirectory(settings as never, run), { recursive: true });
+    writeFileSync(join(ticketDirectory(settings as never, run), FOUND_FILE), JSON.stringify(findings));
   };
   const route = (path: string, body: unknown) => filingsRoute({ stateDir: stateDirectory, now: () => clock.ms }, { method: "POST", path, body }) as [number, RouteAnswer];
   return { stateDir: stateDirectory, tracker, settings, said, found, route, idOf, pass: () => syncBoardFiling(context, (line) => { said.push(line); }), advance: (ms: number): void => { clock.ms += ms; }, now: () => clock.ms,

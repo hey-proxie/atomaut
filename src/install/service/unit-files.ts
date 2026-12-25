@@ -8,7 +8,7 @@ import { REFUSED_EXIT, REFUSED_EXIT_ENV } from "../refused-exit.ts";
 import { memoryLines } from "./service-memory.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import type { ServiceName } from "./service-types.ts";
-import type { ServiceDeps as ServiceDependencies, Unit, UnitSource } from "./index.types.ts";
+import type { ServiceDependencies, Unit, UnitSource } from "./index.types.ts";
 import type { PlistSource, SystemdServiceParts, TimerSource } from "./unit-files.types.ts";
 import { programFor } from "./unit-programs.ts";
 

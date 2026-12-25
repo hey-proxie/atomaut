@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CYCLE_DECISION_FILE, CYCLE_PLANNER_FILE } from "./round-limits/cycle-files.ts";
 
@@ -19,7 +19,7 @@ const write = (directory: string, outcome: object): void => writeFileSync(join(d
 const PLANNED_OUTCOME = { kind: "planned" };
 
 function cycleRound(outcome: object = PLANNED_OUTCOME, mark = JSON.stringify({ id: "A11-1,A11-2", edges: EDGES })): string {
-  const directory = tmpDir("ticket-hook-cycle-");
+  const directory = temporaryDirectory("ticket-hook-cycle-");
   write(directory, outcome);
   writeFileSync(join(directory, CYCLE_PLANNER_FILE), mark);
   return directory;
@@ -68,7 +68,7 @@ test("A11-497: a mark that cannot be read allows the stop out loud, since the bo
 });
 
 test("A11-497: CONTROL: a planning run with no mark is not held to a cycle decision", () => {
-  const directory = tmpDir("ticket-hook-cycle-");
+  const directory = temporaryDirectory("ticket-hook-cycle-");
   write(directory, { kind: "planned" });
   assert.doesNotMatch(stopVerdict(directory).say.join("\n"), /cycle-decision/);
 });

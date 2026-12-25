@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { REVIEW_CLAIM_CONTEXT as CORE_CONTEXT } from "../../../src/ticket-port/review-claim.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { create } from "../index.ts";
 import { GhFailure } from "../gh.ts";
 import { REVIEW_CLAIM_CONTEXT, readReviewClaims, reasonOf, writeReviewClaim } from "./review-claims.ts";

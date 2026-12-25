@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { REPO } from "../../src/project/project-identity.ts";
 import { REVIEW_LEASE_MINUTES, claimDescriptionOf } from "../../src/ticket-port/review-claim.ts";
 import { loadReviewerGate, readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
@@ -144,7 +144,7 @@ function herdrOf(status: Map<string, string>) {
 
 test("A11-149: two pools against one fake pull request start one reviewer, and the second says which instance holds the head", async () => {
   await loadReviewerGate();
-  const { github, spawns, poolA, poolB } = twoPoolsOf(tmpDir("review-claim-pools-"));
+  const { github, spawns, poolA, poolB } = twoPoolsOf(temporaryDirectory("review-claim-pools-"));
   await reviewNewHeads(poolA);
   await reviewNewHeads(poolB);
   await reviewNewHeads(poolB);
@@ -157,7 +157,7 @@ test("A11-149: two pools against one fake pull request start one reviewer, and t
 
 test("A11-149: a claim its instance never finished is held until the lease ends, then taken over, and the board says so", async () => {
   await loadReviewerGate();
-  const { clock, status, spawns, poolA, poolB } = twoPoolsOf(tmpDir("review-claim-takeover-"));
+  const { clock, status, spawns, poolA, poolB } = twoPoolsOf(temporaryDirectory("review-claim-takeover-"));
   await reviewNewHeads(poolA);
   status.delete("reviewer-7");
   clock.now += LEASE - 60_000;
@@ -174,8 +174,8 @@ test("A11-149: a claim its instance never finished is held until the lease ends,
 
 test("A11-149: a reviewer that cannot start gives its claim up, so another instance starts the head at once, not at the lease", async () => {
   await loadReviewerGate();
-  const { clock, github, spawns, poolB } = twoPoolsOf(tmpDir("review-claim-release-"));
-  const refusing = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, root: tmpDir("review-claim-refusing-"), refuseSpawn: "herdr refused to start the reviewer" });
+  const { clock, github, spawns, poolB } = twoPoolsOf(temporaryDirectory("review-claim-release-"));
+  const refusing = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, root: temporaryDirectory("review-claim-refusing-"), refuseSpawn: "herdr refused to start the reviewer" });
   await reviewNewHeads(refusing);
   assert.match(pullReviewText(refusing.pullReads.get(PR_URL)!), /herdr refused to start the reviewer/, "the refusal is said on the board");
   assert.equal(github.statuses.at(-1)?.description.startsWith("released by pool-a at "), true, "its claim is released on GitHub");
@@ -192,7 +192,7 @@ async function laggingPoolOf({ hideForReads }: LaggingPoolOptions) {
   github.state.hideForReads = hideForReads;
   const spawns: string[] = [];
   const waited: number[] = [];
-  const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: tmpDir("review-claim-lagging-") });
+  const pool = poolOf({ instance: "pool-a", github, status: new Map(), spawns, clock, waited, root: temporaryDirectory("review-claim-lagging-") });
   return { clock, github, spawns, waited, pool };
 }
 
@@ -238,7 +238,7 @@ test("HEY-337: a claim that never shows starts none, is released and logged, and
  */
 async function refusedPoolOf({ rival }: RefusedPoolOptions) {
   await loadReviewerGate();
-  const root = tmpDir("review-claim-refused-");
+  const root = temporaryDirectory("review-claim-refused-");
   const clock = { now: Date.UTC(2026, 9, 22, 12) };
   const github = githubOf(clock, { rival });
   github.state.refuse = FORBIDDEN;
@@ -404,7 +404,7 @@ test("A11-172: a reviewer started without a claim is still said to be, after a r
 test("A11-172: a head ticket:review started without a claim is said so on the board by the pool that adopts it, and a claim that was written clears the note", async () => {
   const { clock, github, status, spawns, pool, root } = await refusedPoolOf({ rival: false });
   const path = reviewerMemoryPath(join(root, "pool-a"));
-  const other = poolOf({ instance: "pool-a", github, status, spawns, clock, root: tmpDir("review-claim-hand-") });
+  const other = poolOf({ instance: "pool-a", github, status, spawns, clock, root: temporaryDirectory("review-claim-hand-") });
   const read = await github.host.readReviewState(PR_URL);
   const started = await reviewOnDemand({ url: PR_URL, port: other.reviewer!, readState: () => read, started: new Set(), record: (label, key, { head: at, unclaimed }) => {
     const latest = readReviewerMemory(path).memory;

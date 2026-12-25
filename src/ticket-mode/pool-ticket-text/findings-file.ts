@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import { BLOCKERS_DIR } from "../brief-text/brief-ticket-text.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { FindingsSave } from "./findings-file.types.ts";
 
 /** The most a findings file holds, as a plan file's: a pull request body past it is cut, and the file says so. */
@@ -26,7 +26,7 @@ const repositoryOfPull = (url: string): string => /github\.com\/([^/]+\/[^/]+)\/
  * @param where.found what the pull request found
  */
 export function saveFindings({ ctx: context, key, blocker, url, found }: FindingsSave): string {
-  const directory = join(ticketDir(context.settings, key), BLOCKERS_DIR);
+  const directory = join(ticketDirectory(context.settings, key), BLOCKERS_DIR);
   mkdirSync(directory, { recursive: true });
   const path = join(directory, `${blocker}-${repositoryOfPull(url).replace("/", "-")}-${found.number}.md`);
   const text = findingsMarkdown(blocker, url, found);

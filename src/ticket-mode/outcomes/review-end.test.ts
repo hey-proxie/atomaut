@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { recordReview } from "../pool-reviewers/pool-reviewers.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -54,8 +54,8 @@ function rollout(directory: string, name: string, session: RolloutSession): void
  * @param now.at the time in milliseconds the pool context reads
  */
 function heldRun(heads: ReadonlyMap<string, string>, now: HeldAt) {
-  const stateDirectory = tmpDir("review-end-");
-  const codexSessions = tmpDir("codex-sessions-");
+  const stateDirectory = temporaryDirectory("review-end-");
+  const codexSessions = temporaryDirectory("codex-sessions-");
   const entry = {
     ticket: { key: "A11-7", labels: [{ name: "Feature" }] }, model: "opus", effort: "high", repos: ["agent-org"], phase: "finished",
     outcome: { kind: "ready-pr", prs: [{ repo: "a11ign/agent-org", url: PR }] },
@@ -113,7 +113,7 @@ test("A11-430: a review whose reviewer turns cannot be found is unread, never 0,
 });
 
 test("A11-430: a reviewer's rollout with a broken line in its middle is unreadable, and one with a half-written last line is read", async () => {
-  const directory = tmpDir("codex-broken-");
+  const directory = temporaryDirectory("codex-broken-");
   rollout(directory, "a", { cwd: `/r/${LABEL}`, requests: [[T0 + MIN, 10, 0, 1]] });
   const folder = join(directory, dayFolders(T0 + MIN, T0 + MIN)[1]);
   writeFileSync(join(folder, "rollout-a.jsonl"), `${JSON.stringify({ timestamp: new Date(T0).toISOString(), type: "session_meta", payload: { cwd: `/r/${LABEL}` } })}\n`

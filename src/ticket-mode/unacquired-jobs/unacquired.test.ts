@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -22,7 +22,7 @@ const KEY = `${REPOSITORY}#${RUN_ID}`;
 /** A board over the fake code host, on a clock a test moves, holding one `run`, whose Mac job was not taken. */
 function boardOver(run: CiRun = ciRun([macJob(REPOSITORY), gateJob(REPOSITORY)])) {
   const host = createFakeCodeHost();
-  const directory = tmpDir("unacquired-");
+  const directory = temporaryDirectory("unacquired-");
   const clock = { ms: ENDED };
   const seed = (next: CiRun): void => { host.ciRuns.runs.set(KEY, next); };
   seed(run);

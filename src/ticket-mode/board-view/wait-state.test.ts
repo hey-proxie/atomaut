@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { openQueueFiles } from "../queue-store/files.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
@@ -47,7 +47,7 @@ test("A11-272: a batch's shared run, which the board never releases, and a wait 
 const run = (entries: unknown) => inProcess(() => main([], () => JSON.stringify(entries)));
 
 test("HEY-274: the script reads a board's own `queue.json` whole, though its state is in the database beside it", async () => {
-  const path = join(tmpDir("wait-state-"), "queue.json");
+  const path = join(temporaryDirectory("wait-state-"), "queue.json");
   openQueueFiles({ path, max: 1, log: assert.fail }).save({ ...emptyQueue(1), entries: DEADLOCK as unknown as Queue["entries"] });
   const ran = await inProcess(() => main([path]));
   assert.deepEqual([ran.status, ran.stdout.includes("A11-231 is running and waits on ticket A11-229")], [1, true]);

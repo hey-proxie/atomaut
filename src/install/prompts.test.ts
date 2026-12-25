@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PassThrough, Writable } from "node:stream";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { onboardOutput } from "./onboard/onboard-output.ts";
 import { Screen } from "./screen-fixture.ts";
@@ -219,7 +219,7 @@ test("the lists draw plain lines with no bar down the left, and the hint beside 
 });
 
 test("the whole flow over the fake code host and the real prompts: both steps, and the transcript the pull request shows", async () => {
-  const home = tmpDir("prompts-flow-home-");
+  const home = temporaryDirectory("prompts-flow-home-");
   const cwd = join(home, "repos");
   for (const [directory, remote] of [["agent-org", "https://github.com/a11ign/agent-org.git"], ["lab", "git@github.com:a11ign/lab.git"], ["docs-site", "https://github.com/a11ign/documents"]]) {
     mkdirSync(join(cwd, directory, ".git"), { recursive: true });

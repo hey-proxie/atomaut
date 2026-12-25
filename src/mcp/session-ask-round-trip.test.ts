@@ -1,7 +1,7 @@
 /** no-token: declaredGhAccount -- the board is a fake in memory, so no `gh` account is read */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { emptyQueue } from "../ticket-mode/queue-store/queue.ts";
 import { enqueue, type Queue } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswerRoute, sessionAnswersPath } from "../ticket-mode/session-asks/session-answers.ts";
@@ -19,7 +19,7 @@ const TICKET = { key: KEY, title: KEY, description: "", url: `https://linear.app
 
 /** HEY-282: the `needs_attention` and `answer_session_ask` tools over a board that serves its own two session-ask routes over a state directory of its own. */
 function session() {
-  const stateDirectory = tmpDir("session-ask-round-trip-");
+  const stateDirectory = temporaryDirectory("session-ask-round-trip-");
   const queue = waitingQueue();
   const board = { stateDir: stateDirectory, now: () => NOW, queue: () => queue };
   const client = fakeBoard({

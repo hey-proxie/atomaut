@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { claimantOf } from "../settings/settings.ts";
 import { logOf } from "../queue/run-log.ts";
 import { loadLedger, saveLedger, withDescent } from "../board-filing/ledger.ts";
-import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSweeps, type BoardDeps } from "../server.ts";
+import { FEEDBACK_MS, idleBlockersOf, REVIEW_START_MS, retroOf, startFeedbackSweeps, type BoardDependencies } from "../server.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { ticket, KEY, board, inProgress, sayingOnStderr, sayingOnStderrSync } from "./board-fixture.ts";
@@ -114,7 +114,7 @@ test("A11-555: the operator run is scheduled on the feedback cadence after the r
 
 test("A11-432: the board's retro sweep does nothing while tickets.lessons is off: no model is asked and no lessons are written", async () => {
   const served = board({ port: 4747, ticketSettings: { lessons: false } });
-  await retroOf(served, { settings: served.settings, now: () => 7 } as BoardDeps)();
+  await retroOf(served, { settings: served.settings, now: () => 7 } as BoardDependencies)();
   assert.equal(existsSync(join(served.settings.stateDir, "tickets", "lessons")), false);
   assert.equal(existsSync(join(served.settings.stateDir, "tickets", "lessons-retro.json")), false);
 });
@@ -126,7 +126,7 @@ test("A11-347: the board's idle-blocker sweep queues a ticket this instance clai
   served.queueTickets([ticket("NBF-2")], { model: "sonnet", effort: "high" }, { plan: false });
   served.store.set({ ...served.store.get(), entries: served.store.get().entries.map((entry) => ({ ...entry, blockers: [{ key: "NBF-9", state: "started", status: "In Progress", pulls: {} }] })) });
   await served.api("POST", "/api/choice", { body: { model: "sonnet", effort: "low" } });
-  const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7, pool: served.pool } as BoardDeps);
+  const sweep = idleBlockersOf(served, { settings: served.settings, source: tracker, key: KEY, queuePath: join(served.dir, "queue.json"), choicePath: join(served.dir, "choice.json"), codeHost: createFakeCodeHost(), now: () => 7, pool: served.pool } as BoardDependencies);
   served.ticks.length = 0;
   tracker.setClaimant("NBF-9", undefined);
   await sweep();

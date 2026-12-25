@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -44,7 +44,7 @@ function world() {
   const above = finishedWith("A11-2", 12, { files: ["src/a.ts"], over: { pullHeads: { [pullOf(12)]: ready("b".repeat(40)) },
     overlapStack: { key: "A11-1", repo: REPO, branch: "admin/a11-1", head: null, url: pullOf(11), shared: "src/a.ts", others: [] } } });
   let queue = queueOf(below, above);
-  const context = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(), settings: { stateDir: tmpDir("overlap-stack-") } } as unknown as PoolContext;
+  const context = { codeHost: host, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(), settings: { stateDir: temporaryDirectory("overlap-stack-") } } as unknown as PoolContext;
   return { host, ctx: context, queue: () => queue, merge: () => { queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A11-1" ? { ...entry, pullStates: { [pullOf(11)]: "merged" } } : entry)) } as Queue; } };
 }
 

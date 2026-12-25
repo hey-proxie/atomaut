@@ -2,7 +2,7 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { TraceEvent } from "../trace/store.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 export const event = (id: string, extra: Record<string, unknown> = {}, kind = "turn") => ({ id, kind, source: "transcript", at: 1, session: "s", row: null, pr: null, repo: null, ...extra }) as unknown as TraceEvent;
 export const line = (e: TraceEvent) => `${JSON.stringify(e)}\n`;
@@ -10,7 +10,7 @@ export const write = (path: string, events: TraceEvent[]) => writeFileSync(path,
 
 /** A scratch store path, its directory holding nothing else, so a leftover temp file or backup shows. */
 export const scratch = () => {
-  const dir = tmpDir("trace-store-compact-");
+  const dir = temporaryDirectory("trace-store-compact-");
   return { dir, store: join(dir, "events.ndjson") };
 };
 

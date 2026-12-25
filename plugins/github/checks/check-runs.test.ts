@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rerunFailedJobsOf } from "../../../src/ticket-port/ci-reads.ts";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { create } from "../index.ts";
 import { jobOfDetails, readCheckLog, rerunFailedChecks } from "./check-runs.ts";
 import { rerunRuns, runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
@@ -53,7 +53,7 @@ test("a rerun GitHub refuses answers the first line of why, and the runs after i
 
 test("the code host the plugin makes runs both through its one gh, as the process's own account", async () => {
   const calls: RecordedCommand[] = [];
-  const host = create({}, fakePluginDeps({ execAsync: async (file, arguments_, options) => { calls.push({ file, args: arguments_, env: options?.env }); return { status: 0, stdout: "log text", stderr: "" }; } }));
+  const host = create({}, fakePluginDependencies({ execAsync: async (file, arguments_, options) => { calls.push({ file, args: arguments_, env: options?.env }); return { status: 0, stdout: "log text", stderr: "" }; } }));
   assert.equal(await host.readCheckLog(JOB), "log text");
   assert.equal(await host.rerunFailedChecks([JOB]), null);
   assert.deepEqual(calls.map(({ file, args }) => [file, ...args]), [["gh", "api", "repos/a11ign/agent-org/actions/jobs/112233/logs", "--allow-escape-sequences"], ["gh", "run", "rerun", "38391781529", "--failed", "-R", "a11ign/agent-org"]]);

@@ -7,7 +7,7 @@ import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, loadQueue, saveQueue } from "../queue-store/queue.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { mergedRuns, GONE_TICKETS_MAX, recordBudgetStep, recordClosedRead, recordRuns, runsOf, settledAttempts } from "./store.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -83,7 +83,7 @@ test("A11-261: a ticket's record outlives its entry, and the records of tickets 
 });
 
 test("A11-261: the record is saved with the queue and read back from it", () => {
-  const path = join(tmpDir("ci-store-"), "queue.json");
+  const path = join(temporaryDirectory("ci-store-"), "queue.json");
   const withRun = recordRuns(queued("NBF-1"), "NBF-1", { read: [run(1, "completed")], now: 10 });
   saveQueue(path, recordBudgetStep(withRun, "NBF-1", { warned: 5, held: 2 }));
   const loaded = loadQueue(path, 3);
@@ -97,7 +97,7 @@ test("HEY-122: the first full read is kept, and it, the last hold and the budget
   const full = recordRuns(partial, "NBF-1", { read: [], now: 20, fullSince: 15 });
   const again = recordRuns(full, "NBF-1", { read: [], now: 30, fullSince: 25 });
   assert.equal(again.ciSpend!["NBF-1"]!.historyReadAt, 15, "the first one stands");
-  const path = join(tmpDir("ci-store-"), "queue.json");
+  const path = join(temporaryDirectory("ci-store-"), "queue.json");
   saveQueue(path, { ...recordBudgetStep(again, "NBF-1", { held: 2, heldBudget: 300, heldAt: 40 }), ciBudget: 0 });
   const loaded = loadQueue(path, 3);
   const record = loaded.ciSpend!["NBF-1"]!;

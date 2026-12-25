@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { main, toolVerdict, isHeldCommand } from "./hook.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 import type { CallForm, StateRun } from "./hook-mentions.types.ts";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ function readyDirectory(): string {
 
 /** A run's folder with `deny.json` as `deny` when given, and else a pre-PR review configured and not yet run. */
 function runDirectory(deny?: typeof PLANNING_DENY): string {
-  const directory = tmpDir("ticket-hook-mentions-");
+  const directory = temporaryDirectory("ticket-hook-mentions-");
   const binDirectory = defaultBinDirectory(homedir());
   writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify(protectedPaths(binDirectory)));
   if (deny === undefined) writeFileSync(join(directory, "pr-review.json"), `${JSON.stringify("a11ign:clean-code-review")}\n`);
@@ -255,7 +255,7 @@ test("HEY-332: a long pipeline that mentions a board file is judged in bounded t
 
 /** A run in `<state>/tickets/HEY-1`, and the exit code of the hook on a command of its, run in `cwd` (a worktree of its when absent). */
 function stateRun(): StateRun {
-  const state = tmpDir("ticket-hook-state-");
+  const state = temporaryDirectory("ticket-hook-state-");
   const ticket = join(state, "tickets", "HEY-1");
   mkdirSync(ticket, { recursive: true });
   const worktree = join(state, "tickets", "worktrees", "HEY-1");

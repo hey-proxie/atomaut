@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";
@@ -36,7 +36,7 @@ test("A11-490: a stacked round whose blocker branch the board could not merge st
   const run = await heldMergeRound();
   assert.deepEqual([run.entry().phase, run.entry().outcome, run.entry().fallbacks], ["running", undefined, ["blocker-merge"]], "the round starts, and no person is asked");
   assert.equal(logOf(run.store.get(), KEY).some((event) => event.kind === "needs-you"), false);
-  const brief = readFileSync(join(ticketDir(run.settings, KEY), BRIEF_FILE), "utf8");
+  const brief = readFileSync(join(ticketDirectory(run.settings, KEY), BRIEF_FILE), "utf8");
   assert.ok(brief.includes(FEEDBACK), "the round's own feedback is kept");
   assert.ok(brief.includes(`The board could not merge ${BASE.key}'s branch into yours before this round: Merging ${BASE.key} into the branch`), "it says the board's merge failed, and why");
   assert.ok(brief.includes(`git fetch origin ${BASE.branch} && git merge origin/${BASE.branch}`), "and the command that merges it");

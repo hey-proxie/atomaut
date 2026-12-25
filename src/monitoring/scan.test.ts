@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { chmodSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { secretPatterns, unitOf } from "./journal.ts";
 import { compiledPatterns, scanJournal, SecretScan } from "./scan.ts";
 import { lineWith, MADE_UP_SECRETS, MORE_SECRET_LINES, ORDINARY_LINES } from "./secrets.test.support.ts";
@@ -61,7 +61,7 @@ function replacePath(value: string): string | undefined {
 }
 
 test("a scan reads a message with a line separator as one line", async () => {
-  const directory = tmpDir("scan-lines-");
+  const directory = temporaryDirectory("scan-lines-");
   const entry = JSON.stringify({ MESSAGE: `made${LINE_SEPARATOR}up` });
   writeFileSync(join(directory, "journalctl"), `#!/bin/sh\nprintf '%s\\n' '${entry}'\n`);
   chmodSync(join(directory, "journalctl"), 0o755);

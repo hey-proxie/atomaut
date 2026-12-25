@@ -11,7 +11,7 @@ import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import type { Hold } from "../merge-holds/decide.types.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
@@ -181,7 +181,7 @@ const runOf = (phase: string, kind: string | null, over: Partial<Entry> = {}): E
 /** {@link board} over `record`, with a state directory holding `hold` for pull request 7, and a queue of `entries`; the arm over them. */
 function disarmedBoard({ hold = DISARMED, record = ready({ labels: HELD_LABELS }), entries = [] }: DisarmedBoardOptions = {}) {
   const made = board({ record });
-  const stateDirectory = tmpDir("arm-hand-hold-");
+  const stateDirectory = temporaryDirectory("arm-hand-hold-");
   writeHolds(stateDirectory, { [URL]: hold });
   const dependencies = { ...made.deps, stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
   const arm = async () => (await pullArmRoute(dependencies, { method: "POST", path: ROUTE, body: ARM }))!;

@@ -2,7 +2,7 @@
 // no-token: none -- the readers over host files handed to them as text; no disk, program or network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hostGhConfigDir } from "../../install/paths.ts";
+import { hostGhConfigDirectory } from "../../install/paths.ts";
 import { codeHostSettingSaying } from "../../host-config/code-host-reading.ts";
 import { providersOfText, resolveProviders } from "../providers/providers.ts";
 import { ticketSettingsReader } from "./host-file-reading.ts";
@@ -43,7 +43,7 @@ test("the quiet readers keep what the file names beside an unknown setting", () 
   const host = { tickets: { uiPort: 5000, providers: { codeHost: { provider: "github", gh, newSetting: 1 }, exposure: { provider: "local", newSetting: 1 } } } };
   assert.deepEqual(providersOfText(JSON.stringify(host)).blocks.codeHost.settings.gh?.value, gh);
   assert.equal(uiPortOf(host.tickets), 5000);
-  assert.equal(hostGhConfigDir(JSON.stringify(host)), "/g/workers/gh");
+  assert.equal(hostGhConfigDirectory(JSON.stringify(host)), "/g/workers/gh");
   const lines: string[] = [];
   assert.deepEqual(codeHostSettingSaying(unknownSettingSayer((line) => lines.push(line), () => "v1.0.0"))(host, "gh", "/h.json").value, gh);
   assert.equal(lines.length, 1);

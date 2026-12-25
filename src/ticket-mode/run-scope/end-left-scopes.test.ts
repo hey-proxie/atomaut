@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { endLeftScopes, leftScopes } from "./end-left-scopes.ts";
@@ -39,7 +39,7 @@ async function assertSpared(setup: ScopesBoardSetup): Promise<void> {
 async function pass(setup: ScopesBoardSetup, passes = 1) {
   const { scopes, shells, folders = ["HEY-227", "HEY-226", "HEY-237"], live: runs = [], refuse, listFails = false, shellFails, sessions = {}, commands = {}, writers = [], publish, failedPasses = [], closedFrom, lingers = false } = setup;
   let passNumber = 0;
-  const stateDirectory = tmpDir("left-scopes-");
+  const stateDirectory = temporaryDirectory("left-scopes-");
   for (const folder of folders) mkdirSync(join(stateDirectory, "tickets", folder), { recursive: true });
   const live = [...scopes];
   const processes = Object.fromEntries(Object.values(shells).map((shell, at) => [4000 + at, shell]));
@@ -115,7 +115,7 @@ test("a live run whose pane's shell is in a newer scope has its older command sc
 });
 
 test("a scope made after the listing is not in it, and is not stopped", async () => {
-  const stateDirectory = tmpDir("left-scopes-");
+  const stateDirectory = temporaryDirectory("left-scopes-");
   mkdirSync(join(stateDirectory, "tickets", "HEY-227"), { recursive: true });
   const listed = [HEY_227_OLD_RUN];
   const stopped: string[] = [];
@@ -147,7 +147,7 @@ test("a stop the manager refuses is logged once for the scope and tried again at
 });
 
 test("a board given no runScopes, or seams with no scopes read, stops nothing", async () => {
-  const context = { deps: {}, settings: { stateDir: tmpDir("left-scopes-") }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
+  const context = { deps: {}, settings: { stateDir: temporaryDirectory("left-scopes-") }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   assert.deepEqual(await logged(() => endLeftScopes(context)), []);
   assert.deepEqual(leftScopes([{ name: HEY_227_RUN, processes: 1 }], { scopes: new Set(), unscopedUnits: new Set() }, { units: new Set(), live: new Set(), session: "s", seen: new Set() }), []);
 });

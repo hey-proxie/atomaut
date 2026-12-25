@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf } from "../brief-text/closed-work.ts";
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
 import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
@@ -27,7 +27,7 @@ const MAX_PER_REFRESH = 10;
  * @param url the pull request's address
  */
 const filesOf = (context: PoolContext, key: string, url: string): ClosedFiles => {
-  const base = join(ticketDir(context.settings, key), CLOSED_PULLS_DIR, recordName(url));
+  const base = join(ticketDirectory(context.settings, key), CLOSED_PULLS_DIR, recordName(url));
   return { json: `${base}.json`, md: `${base}.md` };
 };
 
@@ -127,7 +127,7 @@ async function isCommentPosted(context: PoolContext, held: Held, record: ClosedW
  */
 function writeRecord(context: PoolContext, { key, url }: Held, record: ClosedWorkRecord): void {
   const { json, md } = filesOf(context, key, url);
-  mkdirSync(join(ticketDir(context.settings, key), CLOSED_PULLS_DIR), { recursive: true });
+  mkdirSync(join(ticketDirectory(context.settings, key), CLOSED_PULLS_DIR), { recursive: true });
   writeFileSync(md, closedWorkMarkdown(record));
   writeFileSync(json, `${JSON.stringify(record, null, 2)}\n`);
 }

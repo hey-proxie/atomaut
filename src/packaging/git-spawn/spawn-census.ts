@@ -71,7 +71,7 @@ export const SPAWNS_GIT_THROUGH_EXPRESSION = /\b(?:execFileSync|execFile|execSyn
  * whose ONLY imports are `node:test`, `node:assert/strict` and the module under test. It cannot spawn
  * anything; it has no `node:child_process` import to spawn with.
  *
- * **The wrong remedy was available and would have looked like a fix**: adding `sandboxGitEnv` to a file
+ * **The wrong remedy was available and would have looked like a fix**: adding `sandboxGitEnvironment` to a file
  * that spawns no git. That satisfies the guard, ships a meaningless import, and teaches the next author
  * that the helper is a formality rather than a scrub -- which is how a real guard becomes a ritual. The
  * repository's own rule applies: a check must never demand a remedy for something it has not shown to be
@@ -91,19 +91,19 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
     + "`commandExists` seam -- the file imports node:test, node:assert/strict and the module under test, "
     + "and has no node:child_process import at all (the project's own #446, trunk red 2026-09-08T08:00:30Z)",
   "src/work-gate/causes/pr-reviews.ts":
-    '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnv()` '
+    '`readWorktreeStamps(run = defaultSpawn)` passes `"git"` to an INJECTED `run`; the default is `defaultSpawn` from `../reads.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (a11ign#5152, split out of work-gate.ts together with the helper it was classified through)",
   "src/row-claim.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./row-claim/claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-creation.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/claim-worktree-removal.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/row-claim/worktree-git-readings.ts":
-    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnv()` '
+    '`git` is passed to an injected `run` whose default is `defaultRun` in `./claim-runners-and-vocabulary.ts`, which spawns with `sandboxGitEnvironment()` '
     + "-- the file imports no node:child_process, so nothing here can spawn (split of row-claim.ts)",
   "src/wake-review-recheckout.test.ts":
     'its `git` is an injected fake seam (`checkout: { git, exists, link, root, repoRoot }`) that records each call '
@@ -119,18 +119,18 @@ export const GIT_IS_DATA_NOT_A_SPAWN: Record<string, string> = {
 export const GIT_IS_INJECTED_SEAM: Record<string, string> = {
   "src/wake/ci-class-and-spares/spare-teardown.ts":
     '`git` is passed to an injected `run` (`parseWorktreeList(run("git", ...))`, `git("git", ...)`); the scrubbed default is `defaultSpawn` in `../../work-gate/reads/read-memo-and-exit.ts`, '
-    + "which spawns with `sandboxGitEnv()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
+    + "which spawns with `sandboxGitEnvironment()`. The module's own child_process use is `systemctl` (the herdr restart time) in `interrupted-work-recovery.ts`, which is not git (a11ign#5152 split of wake.ts)",
   "src/wake/release-line-and-seats/claim-launch-and-release.ts":
-    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    '`git` is passed to an injected `exec` (`exec("git", args, { cwd, env: {} })` in `launchWorktree`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/wake/release-line-and-seats/kept-trees-and-claim-target.ts":
-    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnv()`; '
+    '`git` is passed to an injected `exec` (`exec("git", ...)` in `treeOfClosedPrBranch` and `settleGoneKept`); the scrubbed default is `defaultExec` in `./claim-spawner.ts`, which spawns with `sandboxGitEnvironment()`; '
     + "the file imports no node:child_process, so nothing here can spawn (a11ign#5152 split of release-line-and-seats.ts)",
   "src/work-gate/reads.ts":
     '`git` is passed to an injected `run` (`run("git", [...PROJECT_GIT, ...LS_REMOTE_ARGS])`); the scrubbed default is `defaultSpawn` in `./reads/read-memo-and-exit.ts`, which spawns '
-    + "with `sandboxGitEnv()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
+    + "with `sandboxGitEnvironment()`. The file's own child_process use is `systemctl` (`systemctlRun`), which is not git (a11ign#5152 split of work-gate/reads.ts)",
   "src/prune-worktrees/worktree-git-cli.ts":
-    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/worktree-git.ts`, which spawns with `sandboxGitEnv()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
+    "`git` is passed to an injected `run`; the scrubbed default is `defaultRun` in `src/lib/worktree-git.ts`, which spawns with `sandboxGitEnvironment()`; the file imports no node:child_process, so nothing here can spawn (the one file of the prune that asks git)",
 };
 
 /**
@@ -376,5 +376,5 @@ function literalVerdict(value: string): CommandVerdict {
  */
 export function usesCanonicalHelper(executable: string): boolean {
   if (!CANONICAL_HELPER_IMPORT.test(executable)) return false;
-  return /\bsandboxGitEnv\(/.test(executable) || /\bwithGitSandbox\(/.test(executable);
+  return /\bsandboxGitEnv(?:ironment)?\(/.test(executable) || /\bwithGitSandbox\(/.test(executable);
 }

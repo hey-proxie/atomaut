@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { callLog, CALLS_FILE, describeCounts, isFlagged, readCounts, WINDOW_MS } from "./call-log.ts";
 import type { CallCounts } from "./call-log.types.ts";
 import { callsCheck } from "./checks.ts";
@@ -41,7 +41,7 @@ const writtenCountsIn = (directory: string) => {
 };
 
 test("the count is written to the state folder for doctor, a failure within a second of the last write waits for the next, and a state folder that cannot be written fails nothing", () => {
-  const directory = tmpDir("call-log-");
+  const directory = temporaryDirectory("call-log-");
   let clock = 5_000;
   const log = callLog({ stateDir: directory, now: () => clock });
   log.record(true);
@@ -64,7 +64,7 @@ test("describeCounts and readCounts: the words a log line and a doctor row use, 
 });
 
 const NOW = 10 * HOUR;
-const dependenciesWith = (file: string | undefined) => fakePluginDeps({ stateDir: "/state", readFile: (path) => { if (file !== undefined && path === `/state/${CALLS_FILE}`) return file; throw new Error("ENOENT"); } });
+const dependenciesWith = (file: string | undefined) => fakePluginDependencies({ stateDir: "/state", readFile: (path) => { if (file !== undefined && path === `/state/${CALLS_FILE}`) return file; throw new Error("ENOENT"); } });
 const written = (calls: number, failures: number, at = NOW - 60_000) => JSON.stringify({ at, windowMs: HOUR, calls, failures });
 
 test("doctor's linear calls row fails above one failure in a hundred over the last hour, says the rate, and names where to look", () => {
@@ -84,7 +84,7 @@ test("doctor's linear calls row passes where there is nothing to flag: no file, 
 
 test("doctor's linear calls row fails when the count is there but unknown: not JSON, the wrong shape, or unreadable", () => {
   for (const file of ["{", "not json", JSON.stringify({ at: NOW, windowMs: HOUR, calls: "x", failures: 0 })]) assertUnknownCount(file);
-  const unreadable = fakePluginDeps({ stateDir: "/state", readFile: () => { throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }); } });
+  const unreadable = fakePluginDependencies({ stateDir: "/state", readFile: () => { throw Object.assign(new Error("EACCES: permission denied"), { code: "EACCES" }); } });
   const row = callsCheck(unreadable, NOW);
   assert.deepEqual([row.ok, /could not be read .*EACCES/.test(row.detail)], [false, true]);
 });

@@ -11,7 +11,7 @@ import { carryMain, EXIT, noteCarryOnPr } from "../worktree/carry-branch.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const BRANCH = "agent/held-branch-test";
 let host = createFakeCodeHost();
@@ -61,7 +61,7 @@ function carry(over: { run?: (cmd: string, args: string[]) => string } = {}) {
   const out: string[] = [];
   const err: string[] = [];
   const code = carryMain([BRANCH, "--carrier=worker-9", "--reason=past the window"], {
-    run: over.run ?? (() => " 1 file changed\n"), stamp: () => undefined, workDir: tmpDirForFile("carry-note-"), out: (t) => { out.push(t); }, err: (t) => { err.push(t); },
+    run: over.run ?? (() => " 1 file changed\n"), stamp: () => undefined, workDir: temporaryDirectoryForFile("carry-note-"), out: (t) => { out.push(t); }, err: (t) => { err.push(t); },
   });
   return { code, out: out.join(""), err: err.join("") };
 }

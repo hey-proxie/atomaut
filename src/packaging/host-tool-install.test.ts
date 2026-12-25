@@ -21,8 +21,8 @@ import { keptClaimsPath } from "../wake/ci-class-and-spares.ts";
 import { reviewerPathsFrom } from "../wake/reviewer-tokens-and-checkouts.ts";
 import { sparePathsFrom } from "../wake/session-endings.ts";
 import { updateTool } from "../update-tool.ts";
-import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
 
@@ -70,7 +70,7 @@ function refusalOrNull(fn: () => unknown): HostConfigRefusal | null {
 }
 
 /** The fixture's `units.prefix` is `fixture-`, so no `a11ign-*` unit is shipped there and the rendered text is empty. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's units.prefix is fixture-, so no a11ign-* unit is shipped there: these subtests render a11ign-work-tick.service and its siblings, which only the a11ign checkout ships";
 
 test("#2793: `tool` and `stateDir` are read when present, and the KEY IS ABSENT when they are not", () => {
@@ -374,7 +374,7 @@ test("#2793: a host with no `stateDir` gets a REFUSAL from `stateFilePath`, neve
  * git in a directory, with every `GIT_*` variable stripped so a leaked one cannot reach a real repository.
  * @param dir the directory git runs in
  */
-const gitAt = (dir: string) => (args: string[]) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8" });
+const gitAt = (dir: string) => (args: string[]) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 /**
  * An upstream on `main` with one commit and two clones of it (the tool and a project's checkout), each at that commit.
@@ -398,7 +398,7 @@ function cloneUpstreamInto(sandbox: GitSandbox, scratch: string) {
   commit("first");
   const tool = join(scratch, "tool");
   const project = join(scratch, "project");
-  for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnv(), encoding: "utf8" });
+  for (const clone of [tool, project]) execFileSync("git", ["clone", "-q", sandbox.dir, clone], { env: sandboxGitEnvironment(), encoding: "utf8" });
   return { upstream: sandbox.run, commit, tool, project, at: gitAt };
 }
 

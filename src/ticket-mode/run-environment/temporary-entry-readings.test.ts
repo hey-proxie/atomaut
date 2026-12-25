@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, lstatSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { readingLine, TemporaryHistory, hasStayedUnder, TMP_READINGS_FILE, TMP_READINGS_KEEP_MS, temporaryHistoryByDay } from "./temporary-entry-readings.ts";
 import type { ErrorLine, SilencedRun } from "./temporary-entry-readings.types.ts";
 
@@ -18,7 +18,7 @@ const DAY_MS = 24 * 60 * MINUTE_MS;
 
 /** A state directory of its own, and what its history holds. */
 function stateDirectory() {
-  const directory = tmpDir("tmp-readings-");
+  const directory = temporaryDirectory("tmp-readings-");
   const path = join(directory, TMP_READINGS_FILE);
   return { dir: directory, path, text: () => readFileSync(path, "utf8") };
 }

@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -60,7 +60,7 @@ async function sweptWithUnreadable(answer: (typeof UNREADABLE)[number]) {
 function boardOver(repositories: readonly string[] | (RepositoryList) = [AGENT_ORG]) {
   const host = createFakeCodeHost();
   for (const repository of [AGENT_ORG, TOOLCHAIN]) holdFile(host, repository, workflowText("pull_request_target", "workflow_run"));
-  const directory = tmpDir("workflow-startups-");
+  const directory = temporaryDirectory("workflow-startups-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;

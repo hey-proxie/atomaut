@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit } from "../lib/git-fixture.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
 import { updatePrimary } from "../update-primary.ts";
@@ -70,7 +70,7 @@ function stageFile(dir: string, name: string): void {
  * @param env the environment overrides for the hook
  */
 function runPreCommit(cwd: string, env: Record<string, string> = {}): Verdict {
-  const result = spawnSync("bash", [PRE_COMMIT], { cwd, encoding: "utf8", env: sandboxGitEnv(env) });
+  const result = spawnSync("bash", [PRE_COMMIT], { cwd, encoding: "utf8", env: sandboxGitEnvironment(env) });
   return { status: result.status ?? 1, stderr: result.stderr ?? "" };
 }
 
@@ -88,7 +88,7 @@ function runPostCheckout(cwd: string, args: {
   prevHead: string; newHead: string; isBranchCheckout: "0" | "1"; env?: Record<string, string>;
 }): Verdict {
   const result = spawnSync("bash", [POST_CHECKOUT, args.prevHead, args.newHead, args.isBranchCheckout], {
-    cwd, encoding: "utf8", env: sandboxGitEnv(args.env ?? {}),
+    cwd, encoding: "utf8", env: sandboxGitEnvironment(args.env ?? {}),
   });
   return { status: result.status ?? 1, stderr: result.stderr ?? "" };
 }
@@ -100,7 +100,7 @@ function runPostCheckout(cwd: string, args: {
  */
 function currentBranch(cwd: string): string {
   const result = spawnSync("git", ["symbolic-ref", "--short", "-q", "HEAD"],
-    { cwd, encoding: "utf8", env: sandboxGitEnv() });
+    { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
   return (result.stdout ?? "").trim();
 }
 
@@ -125,7 +125,7 @@ test("pre-commit ALLOWS the override, and PRINTS the reason rather than swallowi
 
 test("pre-commit does NOT fire in a linked worktree (.git is a file there)", () => {
   const { feature } = markedPrimary();
-  assert.doesNotThrow(() => execFileSync("bash", [PRE_COMMIT], { cwd: feature, encoding: "utf8", env: sandboxGitEnv() }),
+  assert.doesNotThrow(() => execFileSync("bash", [PRE_COMMIT], { cwd: feature, encoding: "utf8", env: sandboxGitEnvironment() }),
     "the hook must exit 0 and never reach the primary-only refusal");
 });
 
@@ -183,7 +183,7 @@ test("post-checkout ignores a FILE-level checkout — flag 0 never moves HEAD an
 
 test("post-checkout does NOT fire in a linked worktree (.git is a file there)", () => {
   const { bare, mainSha } = markedPrimary();
-  execFileSync("bash", [POST_CHECKOUT, mainSha, mainSha, "1"], { cwd: bare, encoding: "utf8", env: sandboxGitEnv() });
+  execFileSync("bash", [POST_CHECKOUT, mainSha, mainSha, "1"], { cwd: bare, encoding: "utf8", env: sandboxGitEnvironment() });
   assert.equal(currentBranch(bare), "wt-branch");
 });
 

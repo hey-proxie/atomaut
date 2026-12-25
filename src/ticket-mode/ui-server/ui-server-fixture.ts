@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
@@ -41,7 +41,7 @@ const BUILT_FILES: Record<string, string> = {
 
 /** A built UI in a fresh folder, as Astro writes it under `base: "/"`, beside a file that is not the build's. */
 export function builtUi() {
-  const base = tmpDir("ui-build-");
+  const base = temporaryDirectory("ui-build-");
   const root = join(base, "build");
   for (const [name, text] of Object.entries(BUILT_FILES)) {
     mkdirSync(join(root, name, ".."), { recursive: true });
@@ -119,7 +119,7 @@ function forwarderFor({ lookupFails, remembering, forwarded }: ForwarderOptions)
  * @param options.terminal the terminal address template the instance is given
  */
 async function instance({ mintTerminal, queue, terminal = "http://127.0.0.1:7318/?ws={workspace}" }: InstanceOptions = {}) {
-  const stateDirectory = tmpDir("ticket-ui-state-");
+  const stateDirectory = temporaryDirectory("ticket-ui-state-");
   if (queue !== undefined) writeFileSync(join(stateDirectory, "queue.json"), JSON.stringify(queue));
   const key = boardKey(boardKeyPath(stateDirectory));
   const seen: IncomingMessage["headers"][] = [];

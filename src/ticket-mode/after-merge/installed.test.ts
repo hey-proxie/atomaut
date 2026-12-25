@@ -4,14 +4,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
 import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 /** A tool folder of the repository `repository`, whose release holds the acceptance files named `accepted`. */
 function toolFolder(repository: string, accepted: readonly string[]): string {
-  const root = tmpDir("installed-tool-");
+  const root = temporaryDirectory("installed-tool-");
   writeFileSync(join(root, "package.json"), JSON.stringify({ name: "agent-org", repository: { type: "git", url: `git+https://github.com/${repository}.git` } }));
   mkdirSync(join(root, ".acceptance"), { recursive: true });
   for (const name of accepted) writeFileSync(join(root, ".acceptance", name), "x");
@@ -24,11 +24,11 @@ const OTHER = "https://github.com/a11ign/control/pull/9";
 test("A11-302: the tool's repository is read from its package, and a tool folder holds a ticket's change when its release shipped that pull request's acceptance file", () => {
   const root = toolFolder("a11ign/agent-org", ["admin~a11-301-the-board-lists-it.md", "test~suite-off-the-network.md"]);
   assert.equal(ownRepositoryOf(root), "a11ign/agent-org");
-  assert.equal(ownRepositoryOf(tmpDir("no-package-")), null);
+  assert.equal(ownRepositoryOf(temporaryDirectory("no-package-")), null);
   assert.equal(hasAcceptanceFile(root, "A11-301"), true);
   assert.equal(hasAcceptanceFile(root, "A11-30"), false, "a ticket whose key only starts the same is another ticket");
   assert.equal(hasAcceptanceFile(root, "A11-302"), false);
-  assert.equal(hasAcceptanceFile(tmpDir("no-acceptance-"), "A11-301"), false);
+  assert.equal(hasAcceptanceFile(temporaryDirectory("no-acceptance-"), "A11-301"), false);
 });
 
 test("HEY-317: an acceptance file named with one word and a dash before the key holds that ticket's change, and no other ticket it mentions", () => {

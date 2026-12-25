@@ -15,9 +15,9 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeFacts } from "../plugins/contracts/code-host-rows-readouts.types.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
-const SCRATCH = tmpDirForFile("event-drift-");
+const SCRATCH = temporaryDirectoryForFile("event-drift-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -118,7 +118,7 @@ function incidentStore() {
  * @param repos the repositories read at the baseline
  */
 function baselined(repos: string[] = [REPO]) {
-  const directory = tmpDir("event-drift-");
+  const directory = temporaryDirectory("event-drift-");
   answering(steady, repos);
   refreshTickSnapshot({ repos, homeRepo: REPO, configDir: directory, nowMs: T0, events: healthy() });
   return directory;
@@ -203,7 +203,7 @@ test("a tag that moved over the same content is counted for the day, not filed, 
 });
 
 test("the tally keeps the last 14 UTC days and nothing older", () => {
-  const path = join(tmpDir("event-drift-tally-"), "suppressed.json");
+  const path = join(temporaryDirectory("event-drift-tally-"), "suppressed.json");
   for (let day = 0; day < 16; day++) countSuppressed(path, Date.parse("2026-10-01T12:00:00Z") + day * 24 * 3600 * SEC, 1);
   const kept = Object.keys(readSuppressed(path));
   assert.equal(kept.length, 14);
@@ -219,7 +219,7 @@ test("a repository not yet due is not probed at all, and a first reading is a ba
   assert.deepEqual([asked.length, injectedFiler.filed.length], [0, 0], "inside the window a quiet tick still asks GitHub nothing");
   const fresh = filer();
   answering(issuesMoved, [REPO]);
-  refreshTickSnapshot({ repos: [REPO], homeRepo: REPO, configDir: tmpDir("event-drift-first-"), nowMs: T0, events: healthy(), fileDrift: fresh.fileDrift });
+  refreshTickSnapshot({ repos: [REPO], homeRepo: REPO, configDir: temporaryDirectory("event-drift-first-"), nowMs: T0, events: healthy(), fileDrift: fresh.fileDrift });
   assert.deepEqual(fresh.filed, [], "no tag was held, so there is nothing the probe moved from");
 });
 

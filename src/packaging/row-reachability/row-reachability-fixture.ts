@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 /**
  * Checked at RUN time and reported, never as a `{ skip }` option: a skipped test is invisible in an
@@ -74,7 +74,7 @@ export function syntheticRepo(): { repo: string; run: (args: string[]) => string
 
 function gitRunnerFor(repo: string): (args: string[]) => string {
   return (args: string[]) =>
-    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
 }
 
 function writeBaseCommit(repo: string, run: (args: string[]) => string): void {

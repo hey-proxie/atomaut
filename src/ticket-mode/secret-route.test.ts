@@ -6,7 +6,7 @@ import type { IncomingMessage } from "node:http";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { Readable } from "node:stream";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { PluginModule } from "../plugins/manifest.types.ts";
@@ -21,7 +21,7 @@ const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
 
 /** A board over a scratch home whose host file names the Linear key's file, with a linear plugin whose check says whether the file holds a key. */
 function board() {
-  const home = tmpDir("secret-route-");
+  const home = temporaryDirectory("secret-route-");
   const agentOrgHome = join(home, ".agent-org");
   mkdirSync(agentOrgHome, { recursive: true });
   const keyFile = join(agentOrgHome, "linear.key");

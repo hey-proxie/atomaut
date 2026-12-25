@@ -10,11 +10,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { reviewWords } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const PIN = "https://github.com/a11ign/control/pull/224";
 const PARTS = ["https://github.com/a11ign/screenreader-worker/pull/203", "https://github.com/a11ign/nvda-speech-stream/pull/15"];
@@ -60,8 +60,8 @@ async function assertJudgedAsPartOfStep4(url: string, body: string): Promise<voi
 
 /** A context whose one run holds `url`, has merged `steps` and has the four-step plan file. */
 function holding(url: string, steps: readonly number[]): PoolContext {
-  const settings = { plan: "-plan", stateDir: tmpDir("judged-step-") };
-  const plans = join(ticketDir(settings as unknown as PoolContext["settings"], "A11-903"), "paths");
+  const settings = { plan: "-plan", stateDir: temporaryDirectory("judged-step-") };
+  const plans = join(ticketDirectory(settings as unknown as PoolContext["settings"], "A11-903"), "paths");
   mkdirSync(plans, { recursive: true });
   writeFileSync(join(plans, "A11-903-0001-plan.md"), PLAN);
   const record = steps.map((step) => ({ step, of: 4, prs: [step === 3 ? PIN : `https://github.com/a11ign/control/pull/${step}`] }));

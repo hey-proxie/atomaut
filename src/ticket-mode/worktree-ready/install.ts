@@ -9,7 +9,7 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { messageOf } from "../../lib/attempt.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { pnpmCliInvocation } from "../../lib/npm-cli-executable.ts";
 import type { Finish, InstallSeams, OutputOf, Overrun, PnpmChild, PnpmResult, RunPnpm, RunWhere } from "./install.types.ts";
 
@@ -77,7 +77,7 @@ function firstError(output: string): string {
  */
 export async function runPnpm(commandArguments: string[], cwd: string, timeoutMs: number): Promise<PnpmResult> {
   const invocation = pnpmCliInvocation(commandArguments);
-  const child = spawn(invocation.command, invocation.args, { cwd, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], detached: true });
+  const child = spawn(invocation.command, invocation.args, { cwd, env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], detached: true });
   return endedWithThisProcess(child, resultOf(child, timeoutMs));
 }
 

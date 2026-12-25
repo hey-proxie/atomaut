@@ -1,7 +1,7 @@
-import type { RunResult, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { RunResult, ServiceDependencies } from "../service.ts";
 import type { Answer, FixtureOptions, WithTerminalOptions } from "./service-rig-fixture.types.ts";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { join } from "node:path";
 
 export const done = (stdout = ""): RunResult => ({ status: 0, stdout, stderr: "" });
@@ -23,7 +23,7 @@ export function addSourceBuild(files: Map<string, string>, root: string): void {
 }
 
 export function dependencies(platform: NodeJS.Platform, { answers = {}, overrides = {} }: FixtureOptions = {}) {
-  const home = tmpDir("service-");
+  const home = temporaryDirectory("service-");
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), "{}"]]);
   const calls: string[] = [];
   const value: ServiceDependencies = {

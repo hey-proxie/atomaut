@@ -9,9 +9,9 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
-const SETUP = tmpDirForFile("gh-identity-791-setup-");
+const SETUP = temporaryDirectoryForFile("gh-identity-791-setup-");
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ projects: [{ id: "p", checkout: SETUP }], primary: "p" }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
 const { HostConfigRefusal, parseHostConfig, roleIdentity } = await import("../host/host-config.ts");
@@ -69,7 +69,7 @@ function wrapperFor(slugs: Record<string, string | null>) {
   const identity = Object.fromEntries(["scheduler", "workers", "managers"].map((role) => [role, {
     ...APP, appId: `id-${role}`, keyPath: `/nonexistent-791/${role}.pem`, ...(slugs[role] === null ? {} : { slug: slugs[role] }),
   }]));
-  const rendered = join(tmpDirForFile("gh-identity-791-wrapper-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-identity-791-wrapper-"), "gh");
   writeFileSync(rendered, renderedFor(parse({ github: { identity } })), { mode: 0o755 });
   return rendered;
 }
@@ -82,7 +82,7 @@ const NO_SLUG = wrapperFor({ scheduler: null, workers: null, managers: null });
  * @param wrapper the wrapper script to run, by default the one for the declared slugs
  */
 function host(wrapper = WRAPPER) {
-  const root = tmpDir("gh-identity-791-host-");
+  const root = temporaryDirectory("gh-identity-791-host-");
   for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
     mkdirSync(join(root, directory, "gh"), { recursive: true });
     writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);

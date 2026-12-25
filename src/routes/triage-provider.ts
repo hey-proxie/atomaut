@@ -6,8 +6,8 @@ import { readFileSync } from "node:fs";
 import { attempt } from "../lib/attempt.ts";
 import type { Answer, Decision, Question } from "../decisions/decision-provider.types.ts";
 import { decide } from "../decisions/decision-provider.ts";
-// eslint-disable-next-line unicorn/name-replacements -- TriageDeps is imported by many files across the repository, so its rename is one repository-wide step, not this folder
-import type { AskGiven, Composed, PostGiven, ProviderBody, ProviderReply, ProviderRequest, ReadKey, Readings, OnFailure, Said, TimeoutHandle, Triage, TriageDeps, TriageOrder } from "./triage-provider.types.ts";
+// eslint-disable-next-line unicorn/name-replacements -- TriageDependencies is imported by many files across the repository, so its rename is one repository-wide step, not this folder
+import type { AskGiven, Composed, PostGiven, ProviderBody, ProviderReply, ProviderRequest, ReadKey, Readings, OnFailure, Said, TimeoutHandle, Triage, TriageDependencies, TriageOrder } from "./triage-provider.types.ts";
 
 export const JEV_URL = "https://api.typesafe.ai/v1/systemone";
 export const JEV_MODEL = "jev-latest";
@@ -83,7 +83,7 @@ const hasCause = (order: TriageOrder): boolean => typeof order.cause === "string
  * @param request what goes to the provider: the state and the questions
  * @param dependencies the host, the reader and the state of this process
  */
-export async function askProvider(request: ProviderRequest, dependencies: TriageDeps): Promise<ProviderReply> {
+export async function askProvider(request: ProviderRequest, dependencies: TriageDependencies): Promise<ProviderReply> {
   const { host, fetch: fetchFunction = fetch, readKey = readKeyFile, diagnostic = printDiagnostic, state = processState, timeoutMs = TIMEOUT_MS } = dependencies;
   const { provider, keyPath } = host.triage ?? { provider: "none" };
   if (provider !== "jev" || keyPath === undefined) return { failed: NO_PROVIDER };
@@ -161,7 +161,7 @@ function requestBody({ state, questions }: ProviderRequest) {
  * @param dependencies.diagnostic writes the one line for a key that cannot be read
  * @param dependencies.state what is known of the process, including the key once it is read
  */
-function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<TriageDeps, "readKey" | "diagnostic" | "state">>): string | undefined {
+function keyFor(keyPath: string, { readKey, diagnostic, state }: Required<Pick<TriageDependencies, "readKey" | "diagnostic" | "state">>): string | undefined {
   const read = () => {
     const key = readKey(keyPath);
     if (key === "") throw new Error("empty");
@@ -219,7 +219,7 @@ function pYes({ probabilities, confidence, value, asked }: Answer): number | nul
  * @param order the order to route, with the structured facts a provider may see
  * @param dependencies the host's declaration, the reader and the state of this process
  */
-export async function triageOrder(order: TriageOrder, dependencies: TriageDeps): Promise<Triage> {
+export async function triageOrder(order: TriageOrder, dependencies: TriageDependencies): Promise<Triage> {
   const { provider, keyPath } = dependencies.host.triage ?? { provider: "none" };
   if (provider !== "jev" || keyPath === undefined) return wake(NO_PROVIDER);
   if (!hasCause(order)) return wake("the order has no cause, and an order that cannot be read is never routed");

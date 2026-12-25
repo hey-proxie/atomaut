@@ -17,7 +17,7 @@ import { STANDOFF_DECISION_FILE, STANDOFF_PLANNER_FILE, STANDOFF_ROUND_FILE } fr
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { readTicketComments } from "../ticket-source/ticket-comments.ts";
 import { findFolderSession, findTranscript } from "../pool/pool-transcripts.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { batchPlanBriefText, BRIEF_FILE, briefText, CONNECTORS_FILE, DENY_FILE, FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, OUTCOME_FILE, planBriefText, PLANNING_DENY, PR_REVIEW_FILE, PR_REVIEW_LOG_FILE, PROTECTED_FILE, protectedPaths, OPENED_FILE, PUBLISH_FILE, READY_FILE, REVIEW_FILE, reviewBriefText, STOP_COUNT_FILE, TALK_FILE, workerSettings, WORKING_STOP_FILE } from "../worker-files/worker-files.ts";
@@ -28,7 +28,6 @@ import { unclonedNames } from "./pool-org-repos.ts";
 import { isPlanning, runChoice, runPlace, update } from "../pool/pool-state.ts";
 import { heldClaims } from "../board-view/overlap-hold.ts";
 import { repositoryOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
-import { repositoryOf as repoOf } from "../board-view/waits-on.ts";
 import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
@@ -110,7 +109,7 @@ export async function gatherRun(context: PoolContext, entry: Entry) {
 
 function clearedRunFolder(context: PoolContext, ticket: Ticket) {
   const { settings } = context;
-  const directory = ticketDir(settings, ticket.key);
+  const directory = ticketDirectory(settings, ticket.key);
   const isClosed = closedWorkOf(directory);
   const folder = ticketFolder(settings, ticket.key);
   clearRunDirectory(context, folder, directory);
@@ -166,7 +165,7 @@ async function plannerRound({ ctx: context, entry, run, planner }: PlannerRoundG
   const { ticket, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const planDirectory = emptyPlanDirectory(directory);
   const replan = entry.previousPlan === undefined ? undefined : { files: entry.previousPlan, ...(entry.ticketChange ? { change: entry.ticketChange } : {}), ...(entry.planRefused === undefined ? {} : { refused: entry.planRefused }), findings: findings.length > 0 };
-  const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repoOf(entry)];
+  const claims = heldClaims(context.store.get().entries, [entry]); const lessonRepos = [repositoryOf(entry)];
   writeFileSync(join(directory, BRIEF_FILE), planBriefText({ ticket, ticketDir: directory, planDir: planDirectory, attachments, parent, clones: context.settings.clones, uncloned: await unclonedNames(context), run: planner.run,
     notes, connectors, read, comments: await readTicketComments(context.source, ticket.key), blockers: entry.blockers, findings, closed: isClosed, claims, ...(replan ? { replan } : {}), replaced, lessons: lessonsFor(context, lessonRepos) }));
   writeClaimsGiven(directory, claims);
@@ -186,7 +185,7 @@ async function workerRound(context: PoolContext, entry: Entry, run: GatheredRun)
   const { ticket, folder, dir: directory, attachments, parent, notes, connectors, read, findings, closed: isClosed, replaced } = run;
   const worktreeCommand = `${hook.node} ${hook.bin} ticket:worktree`; const prOpenCommand = `${hook.node} ${hook.bin} pr:open`;
   const localReviewCommand = settings.localReview === true ? { localReviewCommand: `${hook.node} ${hook.bin} ticket:review-local` } : {};
-  const snapshot = store.get(); const lessonRepos = [repoOf(entry), ...entry.repos];
+  const snapshot = store.get(); const lessonRepos = [repositoryOf(entry), ...entry.repos];
   writeFileSync(join(directory, BRIEF_FILE), briefText({ ticket, folder, ticketDir: directory, attachments, parent, blockers: entry.blockers,
     stackedOn: stackedOn(entry, snapshot.entries), ...(entry.overlapStack === undefined ? {} : { overlapStack: entry.overlapStack }), steps: entry.steps, ...(entry.continues === undefined ? {} : { continues: entry.continues }), ...(entry.stepBase === undefined ? {} : { stepBase: entry.stepBase }), clones: settings.clones, worktreeCommand, prOpenCommand, repo: repositoryOf(entry), unpushable: unpushableClones(snapshot),
     notes, connectors, planned: entry.planned === true, drafts: settings.drafts, designTools: settings.designTools, capture: settings.capture, prReview: settings.prReview, keywords: source.keywords ?? DEFAULT_KEYWORDS,
@@ -424,7 +423,7 @@ async function batchTickets(context: PoolContext, members: readonly Entry[]): Pr
 async function batchTicketOf(context: PoolContext, member: Entry): Promise<BatchTicket> {
   const { settings, source } = context;
   const ticket = await current(context, member.ticket);
-  const own = ticketDir(settings, ticket.key);
+  const own = ticketDirectory(settings, ticket.key);
   mkdirSync(own, { recursive: true });
   const attachments = await source.download(ticket, own);
   const parent = await parentOf(context, ticket, own);
@@ -436,7 +435,7 @@ async function batchTicketOf(context: PoolContext, member: Entry): Promise<Batch
 async function writeBatchBrief({ ctx: context, members, tickets, dir: directory, planner }: BatchBriefGiven): Promise<void> {
   const { settings, store } = context;
   const planDirectory = emptyPlanDirectory(directory);
-  const claims = heldClaims(store.get().entries, members); const batchRepos = members.map(repoOf);
+  const claims = heldClaims(store.get().entries, members); const batchRepos = members.map(repositoryOf);
   writeFileSync(join(directory, BRIEF_FILE), batchPlanBriefText({ tickets, runDir: directory, planDir: planDirectory, clones: settings.clones, uncloned: await unclonedNames(context), run: planner.run,
     notes: notesFile(settings.brief, "tickets.brief"), connectors: settings.connectors, claims, lessons: lessonsFor(context, batchRepos) }));
   writeClaimsGiven(directory, claims);

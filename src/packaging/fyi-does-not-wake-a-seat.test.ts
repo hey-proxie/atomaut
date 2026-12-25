@@ -24,7 +24,7 @@ import { foldFyis, retireRiddenFyis, ridingGateOrders } from "../wake/fyi-queue.
 import { holdsAsFyi, SETTLE_TEST_CLOCK_ENV } from "../wake/fyi-delivery-and-limits.ts";
 import { EXIT, STANCE, directRecordPath, promptOrQueue } from "../sessions/prompt-session.ts";
 import { startedPanes } from "./started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -50,7 +50,7 @@ function recorder() {
     ordered: (label: string) => prompts().filter((c) => c[4] === label && c[5] !== "/clear").map((c) => c[5]) };
 }
 
-function inDir<T>(body: (dir: string, queue: string) => T): T {
+function inDirectory<T>(body: (dir: string, queue: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "a11y-3562-"));
   try {
     return body(dir, join(dir, "queue"));
@@ -88,7 +88,7 @@ const send = ({ label, stance, queue, run, labels = [label] }: {
   run, label, text: FYI_TEXT, agents: agents(labels), path: queue, stance: stance as never, sender: "liaison", sleep: noSettle, contextRoot: NO_TRANSCRIPTS }));
 
 test("#3562 (b) an UNDECLARED order to an IDLE lead seat is queued and nothing is typed: no wake, no /clear", () => {
-  inDir((dir, queue) => {
+  inDirectory((dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "ceo", stance: STANCE.UNDECLARED, queue, run: recording.run }), EXIT.QUEUED);
     assert.deepEqual(recording.prompts(), [], "not a single `agent prompt`: the seat was neither woken nor cleared");
@@ -101,7 +101,7 @@ test("#3562 (b) an UNDECLARED order to an IDLE lead seat is queued and nothing i
 });
 
 test("#3562 (b) a DECLARED --fyi to an idle lead seat is held the same way", () => {
-  inDir((_dir, queue) => {
+  inDirectory((_dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "product-manager", stance: STANCE.FYI, queue, run: recording.run }), EXIT.QUEUED);
     assert.deepEqual(recording.prompts(), []);
@@ -110,7 +110,7 @@ test("#3562 (b) a DECLARED --fyi to an idle lead seat is held the same way", () 
 });
 
 test("#3562 (d) the positive control: a --decision order to the same idle seat WAKES it at once, behind a /clear", () => {
-  inDir((_dir, queue) => {
+  inDirectory((_dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "ceo", stance: STANCE.DECISION, queue, run: recording.run }), EXIT.OK);
     assert.deepEqual(recording.cleared(), ["ceo"], "a real order clears a seat that is not recent: this is what an FYI no longer pays for");
@@ -122,7 +122,7 @@ test("#3562 (d) the positive control: a --decision order to the same idle seat W
 });
 
 test("#3562 the chairman's path: STANCE.ORDER wakes an idle lead seat at once, and for a BUSY one queues a real order the tick delivers, never holds", () => {
-  inDir((_dir, queue) => {
+  inDirectory((_dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "liaison", stance: STANCE.ORDER, queue, run: recording.run }), EXIT.OK);
     assert.equal(recording.ordered("liaison").length, 1, "the chairman's message is not an FYI");
@@ -136,7 +136,7 @@ test("#3562 the chairman's path: STANCE.ORDER wakes an idle lead seat at once, a
 });
 
 test("#3562 a reviewer instance still gets an UNDECLARED order at once: it is the re-review request, not an FYI", () => {
-  inDir((_dir, queue) => {
+  inDirectory((_dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "reviewer-4321", stance: STANCE.UNDECLARED, queue, run: recording.run }), EXIT.OK);
     assert.equal(recording.ordered("reviewer-4321").length, 1, "holding this would stall the one order that seat exists to receive");
@@ -146,7 +146,7 @@ test("#3562 a reviewer instance still gets an UNDECLARED order at once: it is th
 });
 
 test("#3562 an unknown seat name is still refused, not held: a typo is not a seat that will have a next order", () => {
-  inDir((_dir, queue) => {
+  inDirectory((_dir, queue) => {
     const recording = recorder();
     assert.equal(send({ label: "ceo", stance: STANCE.UNDECLARED, queue, run: recording.run, labels: ["liaison"] }), EXIT.REFUSED);
     assert.deepEqual(readHandoffs(queue), []);
@@ -223,7 +223,7 @@ function runTick(dir: string, { queued, stdin }: { queued: Queued[]; stdin: stri
   chmodSync(stub, STUB_MODE);
   writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + (queued.length > 0 ? "\n" : ""));
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], { input: stdin, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" } });
   const log = existsSync(`${stub}.log`) ? readFileSync(`${stub}.log`, "utf8") : "";
   const calls = log.split("\x1e").filter(Boolean).map((record) => record.split("\x1f").filter((word, at, all) => at < all.length - 1 || word !== ""));
   const typed = calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => c.slice(5).join(" "));

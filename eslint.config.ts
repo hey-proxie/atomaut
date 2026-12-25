@@ -97,10 +97,20 @@ const ASTRO: Linter.Config[] = astro.configs["flat/recommended"].map((entry) => 
 /** A11-188: `.tsx` is the UI package's React islands; it takes the same parser as `.ts`. */
 const TYPESCRIPT_PARSER: Linter.Config = { files: ["**/*.ts", "**/*.tsx"], languageOptions: { parser: tseslint.parser } };
 
+/**
+ * A function's name says what it does or asks, so it needs no question word: `closeRow` that answers whether it closed is not `didCloseRow`. Variables and parameters still do.
+ * `prohibit` keeps the other half of the rule: a function named with a question word must answer a boolean.
+ */
+const FUNCTION_NAMES: Linter.Config = {
+  files: ["**/*.ts", "**/*.tsx"],
+  rules: { "unicorn/consistent-boolean-name": ["error", { checkFunctions: "prohibit" }] },
+};
+
 export default [
   NOT_SOURCE,
   ...ASTRO,
   ...CLEAN_CODE.map(withAstro),
+  FUNCTION_NAMES,
   NOT_YET_ADOPTED,
   TYPESCRIPT_PARSER,
   blockingCallBan,

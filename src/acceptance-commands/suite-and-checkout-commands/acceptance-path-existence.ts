@@ -4,7 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { declaredRegionFiles, regionCovers } from "../../specs/region-paths.ts";
 import { acceptancePathTokens } from "./acceptance-path-tokens.ts";
 import { primaryCheckoutCdReason, tsxAcceptanceReason } from "./checkout-tsx-and-token-refusals.ts";
@@ -148,7 +148,7 @@ function trackedTwinsOf(path: string, tracked: string[]) {
  * Reads `git ls-files` once per process, and only for a path the Region excused, so the common case never spawns git.
  */
 function trackedFiles(): string[] {
-  trackedFilesMemo.files ??= execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnv() })
+  trackedFilesMemo.files ??= execFileSync("git", ["ls-files"], { encoding: "utf8", env: sandboxGitEnvironment() })
     .split("\n").filter(Boolean);
   return trackedFilesMemo.files;
 }

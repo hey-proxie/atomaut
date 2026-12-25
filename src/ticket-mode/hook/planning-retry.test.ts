@@ -7,7 +7,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
@@ -27,7 +27,7 @@ const PLAN_WITH = (...urls: string[]): string => `# Plan\n\n${urls.length === 0 
  * @param plans each ticket's plan files, by ticket key and then by file name
  */
 function planningRun(outcome: object, given: readonly GivenRow[], plans: Record<string, Record<string, string>>) {
-  const directory = tmpDir("ticket-hook-findings-");
+  const directory = temporaryDirectory("ticket-hook-findings-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
   const rows = given.map(({ key, urls }) => ({ key, planDir: join(directory, "plan", key), urls }));
   writeFileSync(join(directory, FINDINGS_GIVEN_FILE), JSON.stringify(rows));

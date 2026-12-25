@@ -7,13 +7,13 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { BRIEF_FILE, OUTCOME_FILE } from "./worker-files/worker-files.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 
 const PLAN = { plan: String.raw`-plan-[^/]*\.md$` };
 const RUN_KEY = "NBF-1";
 const PLAN_TEXT = ["# Plan", "", "### Step 1 of 3: Read the queue", "", "text", "", "### Step 2 of 3: Record it", "", "### Step 3 of 3: Show it", ""].join("\n");
 
-const briefOf = (made: ReturnType<typeof poolFixture>): string => readFileSync(join(ticketDir(made.settings, RUN_KEY), BRIEF_FILE), "utf8");
+const briefOf = (made: ReturnType<typeof poolFixture>): string => readFileSync(join(ticketDirectory(made.settings, RUN_KEY), BRIEF_FILE), "utf8");
 
 test("A11-219: a work run's plan steps are read from its plan files when it starts, and the worker is recorded", async () => {
   const made = poolFixture({ tickets: PLAN });
@@ -88,8 +88,8 @@ async function endedOn(made: Awaited<ReturnType<typeof workingRun>>, outcome: Re
  * @param outcome the outcome the file holds
  */
 function writeOutcome(made: ReturnType<typeof poolFixture>, outcome: Record<string, unknown>): void {
-  mkdirSync(ticketDir(made.settings, RUN_KEY), { recursive: true });
-  writeFileSync(join(ticketDir(made.settings, RUN_KEY), OUTCOME_FILE), JSON.stringify(outcome));
+  mkdirSync(ticketDirectory(made.settings, RUN_KEY), { recursive: true });
+  writeFileSync(join(ticketDirectory(made.settings, RUN_KEY), OUTCOME_FILE), JSON.stringify(outcome));
 }
 
 /** A pool whose run NBF-1 has started with a plan of `text` and is working. */
@@ -107,7 +107,7 @@ async function workingRun(text: string | null) {
  * @param text the plan's text
  */
 function writePlan(made: ReturnType<typeof poolFixture>, text: string): void {
-  const directory = join(ticketDir(made.settings, RUN_KEY), "paths");
+  const directory = join(ticketDirectory(made.settings, RUN_KEY), "paths");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, `${RUN_KEY}-plan-run-detail.md`), text);
 }
@@ -131,7 +131,7 @@ test("A11-219: a currentStep that is no whole number of 1 or more is not recorde
 
 test("A11-219: an outcome file that cannot be read as a file does not stop the watch, and records no step", async () => {
   const made = await workingRun(null);
-  mkdirSync(join(ticketDir(made.settings, "NBF-1"), OUTCOME_FILE), { recursive: true });
+  mkdirSync(join(ticketDirectory(made.settings, "NBF-1"), OUTCOME_FILE), { recursive: true });
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").currentStep, undefined);
   assert.equal(made.entry("NBF-1").phase, "running");
@@ -139,7 +139,7 @@ test("A11-219: an outcome file that cannot be read as a file does not stop the w
 
 test("A11-219: a plan file that cannot be read does not start the run as if it had no plan: it ends crashed, naming the file, and no agent starts", async () => {
   const made = poolFixture({ tickets: PLAN });
-  mkdirSync(join(ticketDir(made.settings, "NBF-1"), "paths", "NBF-1-plan-unreadable.md"), { recursive: true });
+  mkdirSync(join(ticketDirectory(made.settings, "NBF-1"), "paths", "NBF-1-plan-unreadable.md"), { recursive: true });
   await made.pool.tick();
   const entry = made.entry("NBF-1");
   assert.equal(entry.phase, "finished");

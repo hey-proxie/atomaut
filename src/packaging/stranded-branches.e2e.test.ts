@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fetchPushedBranches, aheadCount } from "../worktree/stranded-branches.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepo, world } from "./stranded-branches-fixture.ts";
@@ -13,7 +13,7 @@ import { RECORDED_AHEAD, recordedRun, resetHost, runCli, withFixtureRepo, world 
 beforeEach(resetHost);
 afterEach(() => forgetActivation());
 
-const gitIn = (cwd: string) => (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd, env: sandboxGitEnv(), encoding: "utf8" });
+const gitIn = (cwd: string) => (cmd: string, args: string[]) => execFileSync(cmd, args, { cwd, env: sandboxGitEnvironment(), encoding: "utf8" });
 
 test("CONTRACT: real git and the recording give this module the SAME answers", () => {
   withFixtureRepo(({ root }) => {

@@ -37,7 +37,7 @@ export function armedFromApi(pr: ArmedNode): boolean {
  * @param ask.run the runner the caller hands the read to
  */
 export function armedNodeOf({ number, repo, run }: ArmedNodeArguments): ArmedNode {
-  return JSON.parse(run(armedQueryArgs({ number, repo })));
+  return JSON.parse(run(armedQueryArguments({ number, repo })));
 }
 
 /**
@@ -46,7 +46,7 @@ export function armedNodeOf({ number, repo, run }: ArmedNodeArguments): ArmedNod
  * @param ask.number the pull request's number
  * @param ask.repo the repository, as `owner/name`
  */
-export function armedQueryArgs({ number, repo }: ArmedQueryRequest): string[] {
+export function armedQueryArguments({ number, repo }: ArmedQueryRequest): string[] {
   const [owner, name] = String(repo).split("/", 2);
   return ["api", "graphql", "-f", `query=${ARMED_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
     "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];
@@ -86,7 +86,7 @@ const QUEUE_EVENTS = new Set(["AddedToMergeQueueEvent", "RemovedFromMergeQueueEv
  * @param ask.run the runner the caller hands the read to
  */
 export function readQueueEjection({ number, repo, run }: ArmedNodeArguments): QueueEjection | null {
-  const answer = run(ejectionQueryArgs({ number, repo }));
+  const answer = run(ejectionQueryArguments({ number, repo }));
   return queueEjectionOf(JSON.parse(answer));
 }
 
@@ -120,7 +120,7 @@ function ejectionIn(pr: PullTimeline | null, nodes: any[]): QueueEjection {
  * @param ask.number the pull request's number
  * @param ask.repo the repository, as `owner/name`
  */
-export function ejectionQueryArgs({ number, repo }: ArmedQueryRequest): string[] {
+export function ejectionQueryArguments({ number, repo }: ArmedQueryRequest): string[] {
   const [owner, name] = String(repo).split("/", 2);
   return ["api", "graphql", "-f", `query=${EJECTION_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
     "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"];

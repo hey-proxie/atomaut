@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { ACCOUNT_HEADING, accountRefusal, accountSection, closedWorkLines, closedWorkOf, closedWorkText } from "./closed-work-account.ts";
@@ -15,7 +15,7 @@ import type { ClosedWorkRecord } from "./closed-work.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { batchPlanBriefText, briefText, planBriefText } from "../worker-files/worker-files.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { UniqueKind } from "./closed-work-account.types.ts";
 
 const FIRST = "1234567".padEnd(40, "a");
@@ -94,7 +94,7 @@ test("A11-249: a long list of items is named in part, with a count of the rest",
  * @param files the record files to write, by file name, with their text
  */
 function folderWith(files: Record<string, string>): string {
-  const directory = tmpDir("closed-account-");
+  const directory = temporaryDirectory("closed-account-");
   mkdirSync(join(directory, CLOSED_PULLS_DIR), { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(directory, CLOSED_PULLS_DIR, name), text);
   return directory;
@@ -150,7 +150,7 @@ async function planning(...records: ClosedWorkRecord[]) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
   const made = poolFixture({ keys: ["NBF-1"], max: 1, source, planFirst: ["NBF-1"], tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   for (const record of records) keep(directory, record);
   await made.pool.tick();
   const end = async (text: string) => {
@@ -203,7 +203,7 @@ test("A11-249: the planner's brief names the record's list file, and a worker's 
   assert.ok(brief.includes(join(run.dir, CLOSED_PULLS_DIR, "a11ign-announcement-emulator-14.md")) && brief.includes(FIRST), "the planner is given the list");
   assert.ok(!brief.includes("a11ign-announcement-emulator-15.md"), "a pull request that held nothing is not listed");
   const worked = poolFixture({ keys: ["NBF-1"], max: 1 });
-  const folder = ticketDir(worked.settings, "NBF-1");
+  const folder = ticketDirectory(worked.settings, "NBF-1");
   keep(folder, UNIQUE);
   await worked.pool.tick();
   const workerBrief = readFileSync(join(folder, "brief.md"), "utf8");

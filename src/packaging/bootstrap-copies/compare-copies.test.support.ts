@@ -71,7 +71,13 @@ function rangeProbes(run: (range: string[], options?: Record<string, unknown>) =
   ];
 }
 
-const importFile = async (path: string): Promise<Module> => import(pathToFileURL(path).href);
+/** The exports a copy spells by the lint rules' names, each with the toolchain's name for it: the comparison is by the toolchain's. */
+const TOOLCHAIN_NAMES: Readonly<Record<string, string>> = { sandboxGitEnvironment: "sandboxGitEnv" };
+
+const importFile = async (path: string): Promise<Module> => {
+  const copy: Module = await import(pathToFileURL(path).href);
+  return Object.fromEntries(Object.entries(copy).map(([name, value]) => [TOOLCHAIN_NAMES[name] ?? name, value]));
+};
 export const toolchainModule = async (stem: string): Promise<Module> => import(`${TOOLCHAIN}/lib/${stem}`);
 export const copyModule = async (stem: string): Promise<Module> => importFile(join(LIB, `${stem}.ts`));
 

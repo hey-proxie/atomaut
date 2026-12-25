@@ -26,7 +26,7 @@ import { boardKeyPath } from "../remote-access/board-key.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { owningBoardDependencies } from "../repo-holds/owning-board.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import { retired } from "./descent/chains.ts";
 import { gatherPending } from "./gather.ts";
 import { runOf } from "./held-pass.ts";

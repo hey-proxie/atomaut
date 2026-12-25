@@ -3,7 +3,7 @@ import { LINK_KINDS, PRIORITIES } from "../ticket-mode/ticket-source/source.ts";
 import { LINK_WORDS } from "../ticket-mode/board-routes/tracker-write-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { ChoiceSpec, Filed, FiledOnOwner, Linked, Moved, TrackerToolDependencies, Unlinked } from "./tracker-tools.types.ts";
@@ -24,7 +24,7 @@ const REASON_SCHEMA = { type: "string", description: "why, in the person's words
  * @param arguments_ the tool arguments, whose `who` is read
  * @param body the request body the `who` is added to
  */
-const withWho = (arguments_: Args, body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
+const withWho = (arguments_: Arguments, body: Readonly<Record<string, unknown>>): Readonly<Record<string, unknown>> => {
   const who = optionalText(arguments_, "who");
   return who === undefined ? body : { ...body, who };
 };
@@ -87,7 +87,7 @@ function unlinkTool(dependencies: TrackerToolDependencies): Tool {
 }
 
 /** `unlink(key, other, kind, reason, who?, confirm)` of `arguments_`, sent to the board of `dependencies`: the decision recorded, then the relation removed, or the answer that there was none. */
-async function unlink(dependencies: TrackerToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function unlink(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(arguments_);
   const other = keyArgument(arguments_, "other");
   const kind = choiceArgument({ args: arguments_, name: "kind", names: LINK_KINDS });
@@ -104,7 +104,7 @@ async function unlink(dependencies: TrackerToolDependencies, arguments_: Args): 
  * @param dependencies the board the link is sent to
  * @param arguments_ the tool arguments: key, other, kind, reason, who and confirm
  */
-async function link(dependencies: TrackerToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function link(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(arguments_);
   const other = keyArgument(arguments_, "other");
   const kind = choiceArgument({ args: arguments_, name: "kind", names: LINK_KINDS });
@@ -137,7 +137,7 @@ function choiceArgument<T extends string>(spec: ChoiceSpec<T>): T {
  * @param dependencies the board the move is sent to
  * @param arguments_ the tool arguments: key, state, reason, who and confirm
  */
-async function setState(dependencies: TrackerToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function setState(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(arguments_);
   const state = textArgument(arguments_, "state");
   const reason = textArgument(arguments_, "reason");
@@ -152,7 +152,7 @@ async function setState(dependencies: TrackerToolDependencies, arguments_: Args)
  * @param dependencies the board the comment is sent to
  * @param arguments_ the tool arguments: key, body and confirm
  */
-async function commentOn(dependencies: TrackerToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function commentOn(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(arguments_);
   const body = textArgument(arguments_, "body");
   const unconfirmed = confirmRefusal(arguments_, `commenting on ${key}`);
@@ -166,7 +166,7 @@ async function commentOn(dependencies: TrackerToolDependencies, arguments_: Args
  * @param dependencies the board the ticket is sent to
  * @param arguments_ the tool arguments: title, description, priority, parent, repo, who and confirm
  */
-async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function fileTicket(dependencies: TrackerToolDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const title = textArgument(arguments_, "title");
   const description = textArgument(arguments_, "description");
   const priority = choiceArgument({ args: arguments_, name: "priority", names: PRIORITIES, fallback: "none" });

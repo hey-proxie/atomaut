@@ -22,7 +22,7 @@ import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { ciInputOf, runCiBodyReports, thisPullRequestInput, type BodyReportInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-commands.ts";
 
@@ -232,7 +232,7 @@ const defaultOrgSideReport = (input: BodyReportInput) => runCiBodyReports(input)
  * @param given.scratch the directory the checkouts are created under
  * @param given.git runs `git` with the arguments and directory it is given
  */
-export function checkoutPullRequestMerge({ repoRoot, scratch, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: CheckoutMergeSeams): CheckoutSeam {
+export function checkoutPullRequestMerge({ repoRoot, scratch, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }) }: CheckoutMergeSeams): CheckoutSeam {
   return (head, number) => checkoutMergeOf({ repoRoot, scratch, git, head, number });
 }
 
@@ -267,7 +267,7 @@ export function installPullRequestCheckout({ run = (cwd: string) => {
  * @param given.repoRoot the repository the worktree was added to
  * @param given.git runs `git` with the arguments and directory it is given
  */
-export function releasePullRequestCheckout({ repoRoot, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: ReleaseSeams): CwdAction {
+export function releasePullRequestCheckout({ repoRoot, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnvironment() }) }: ReleaseSeams): CwdAction {
   return (cwd) => { git(["worktree", "remove", "--force", cwd], repoRoot); };
 }
 
@@ -284,5 +284,5 @@ function main() {
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
 
-export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, prAuthorFromEnv } from "../acceptance-commands/acceptance-report-and-closure.ts";
+export { extractClosesDeclaration, closesReferences, acceptanceSourceOfThisPullRequest, pullRequestAuthorFromEnvironment } from "../acceptance-commands/acceptance-report-and-closure.ts";
 export { hasFullHistoryDeclaration } from "../acceptance-commands/command-classes-and-declarations.ts";

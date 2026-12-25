@@ -9,7 +9,7 @@ import { createGithubWriter } from "../replies/github-writer.ts";
 import type { GithubWriter, RowRef } from "../answers.types.ts";
 import { createLedger, describeError } from "./ledger.ts";
 import { requestKey } from "../sources/requests.ts";
-import { defaultLedgerPath, isAccountDeclared, trackerRepo } from "./state.ts";
+import { defaultLedgerPath, isAccountDeclared, trackerRepository } from "./state.ts";
 import type { AlreadyDoneOptions, CarryOutOptions, ChairmanMessage, FailureSink, FinishedOptions, Job, MessageCheck, MessageCheckInput, Outcome, PerformJob, RecorderOptions, RecordCommentOptions, RowRead, StepFields } from "./record.types.ts";
 
 /**
@@ -104,7 +104,7 @@ function readCommandLine(command: Command, dependencies: CommandDependencies) {
   if (!hostMessagingConfig({ ...site, home }).enabled) throw new Refusal(`messaging is OFF (${messagingOffPlace(site)}); nothing was written`);
   if (site.ticketOnly) throw new Refusal("a ticket-only host has no tracker rows to record on; nothing was written");
   if (!isAccountDeclared(env)) throw new Refusal("no GitHub account is declared (GH_CONFIG_DIR, or an agent workspace); refusing to write as whoever `gh` last logged in as (#1967)");
-  return { values, ref: values.message, row: rowFrom(values.row, trackerRepo(site.root)) };
+  return { values, ref: values.message, row: rowFrom(values.row, trackerRepository(site.root)) };
 }
 
 /** The line for `error`, on the stream and under the command name `to` gives, and its exit code; what is not an `Error` is thrown on. */

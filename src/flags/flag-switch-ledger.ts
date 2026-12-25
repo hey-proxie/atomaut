@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { hostConfigPath, stateEntryPath } from "../host/host-config.ts";
 import { HOME_SETTINGS } from "../project/project-config.ts";
 import { CLAIM_LABEL, READY_LABEL } from "../claims/claim-labels.ts";

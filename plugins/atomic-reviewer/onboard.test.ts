@@ -4,8 +4,8 @@ import { test } from "node:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse } from "smol-toml";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
 import { ONBOARD_STEPS } from "./onboard.ts";
 import type { ClonesConfigText, TrustLevelEntry } from "./onboard.types.ts";
@@ -16,7 +16,7 @@ const refused = async (): Promise<string> => { throw new Error("the Codex trust 
 const step = ONBOARD_STEPS.find(({ name }) => name === "codex trust")!;
 
 function machine(config: ClonesConfigText | null = null) {
-  const root = tmpDir("codex-trust-onboard-");
+  const root = temporaryDirectory("codex-trust-onboard-");
   const clones = { alpha: join(root, "repos", "alpha"), beta: join(root, "repos", "beta"), gamma: join(root, "repos", "gamma") };
   for (const clone of Object.values(clones)) mkdirSync(clone, { recursive: true });
   const codexHome = join(root, "codex");

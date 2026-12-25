@@ -6,7 +6,7 @@
  */
 import { join } from "node:path";
 import { agentOrgHome } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import { readStatusText } from "../update/update-safety.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import type { AgentIntegrationState, HerdrStatus, HerdrStatusFile, NewestOrWhy, PluginFailure, PluginRecord, ReadStatusText, StatusParts } from "./herdr-status.types.ts";

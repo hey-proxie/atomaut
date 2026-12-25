@@ -11,7 +11,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import { WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, isRetryableWrite, writeWait } from "../outside-calls/result-write-retry.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import type { DoneOutcome, DoneRunGiven, EscalationRead, NeedsHumanOutcome, WriteAttempt } from "./pool-write-retry.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
@@ -59,7 +59,7 @@ async function doneRun(attempt: WriteAttempt, { tickets = {}, tracker = createFa
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify(outcome));
   made.status.set(herdrName(KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await made.pool.tick(); await settled(); };
   await tick();
@@ -191,7 +191,7 @@ test("a run waiting to try its write again is never marked stalled or prompted, 
 
 test("a worker that writes working while a write waits to be tried again drops the wait: its next done is written at once", async () => {
   const run = await doneRun((n) => { if (n === 1) throw networkBlip(); });
-  const directory = ticketDir(run.settings, KEY);
+  const directory = ticketDirectory(run.settings, KEY);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "working", reason: "rechecking" }));
   await run.tick(1);
   assert.equal(run.calls.length, 1, "working writes nothing");
@@ -212,7 +212,7 @@ test("a proposed edit whose ticket cannot be read for a moment is tried again an
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
   const edit = { title: "A better title", why: "the title names the wrong thing" };
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change", edit }));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change", edit }));
   made.status.set(herdrName(KEY), "idle");
   isFailing = true;
   const tick = async (after: number) => { clock.now += after; await made.pool.tick(); await settled(); };
@@ -237,7 +237,7 @@ test("a worker's own stop with a proposed edit that cannot be recorded keeps the
   await made.pool.tick();
   made.status.set(herdrName(KEY), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved", edit: { title: "T", why: "w" } }));
+  writeFileSync(join(ticketDirectory(made.settings, KEY), "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved", edit: { title: "T", why: "w" } }));
   made.status.set(herdrName(KEY), "idle");
   isReading = true;
   await made.pool.tick();

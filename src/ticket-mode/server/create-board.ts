@@ -40,7 +40,7 @@ import { createQueueStore } from "../queue-store/store.ts";
 import { checkedForQueue, STOPPED_BEFORE_QUEUEING } from "./queue-taken.ts";
 import { routeRequest } from "./route-table.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
-import type { Board, BoardDeps } from "./board-types.types.ts";
+import type { Board, BoardDependencies } from "./board-types.types.ts";
 import type { ClaimantRead, NextVersionRead, PlanFirstGiven, QueueTicketsGiven, QueueWritten, QueueWrittenGiven, KeeperGiven, TerminalAddressRead, Wake, WarnNow } from "./create-board.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -55,7 +55,7 @@ const BIN = join(HERE, "..", "..", "bin.ts");
  *
  * @param dependencies the dependencies the board is made from, each of which a test may replace
  */
-export function createBoard(dependencies: BoardDeps) {
+export function createBoard(dependencies: BoardDependencies) {
   const queueWritten: QueueWritten = (keys, after, isStillWanted) => queueWrittenOf({ board, keys, after, isStillWanted });
   const { store, pool, queue } = queueSideOf(dependencies, queueWritten);
   const board: Board = boardOf(dependencies, { store, pool, queue });
@@ -69,7 +69,7 @@ export function createBoard(dependencies: BoardDeps) {
  * @param dependencies the dependencies the board is made from
  * @param queueWritten the board's queued writes, which the pool is given
  */
-function queueSideOf(dependencies: BoardDeps, queueWritten: QueueWritten) {
+function queueSideOf(dependencies: BoardDependencies, queueWritten: QueueWritten) {
   const now = dependencies.now ?? Date.now;
   const store = storeOf(dependencies);
   const pool = dependencies.pool ?? createPool(store, { queueWritten, ...dependencies.poolDeps, settings: dependencies.settings, source: dependencies.source, codeHost: dependencies.codeHost, hook: { node: process.execPath, bin: BIN } });
@@ -82,7 +82,7 @@ function queueSideOf(dependencies: BoardDeps, queueWritten: QueueWritten) {
   return { store, pool, queue: { now, known, claimant, plans, terminalAddress, wake, queueTickets } };
 }
 
-function storeOf(dependencies: BoardDeps) {
+function storeOf(dependencies: BoardDependencies) {
   sayCloningStopped({ queuePath: dependencies.queuePath, cloneOrganisation: dependencies.settings.cloneOrganisation, say: log });
   const files = openQueueFiles({ path: dependencies.queuePath, max: dependencies.settings.max, log });
   return createQueueStore(files.queue, { save: files.save, changed: dependencies.queueChanged, err: log });
@@ -93,7 +93,7 @@ function claimantReader(settings: TicketSettings): ClaimantRead {
   return () => (claimantName ??= claimantOf(settings));
 }
 
-function terminalAddressOf(dependencies: BoardDeps): TerminalAddressRead {
+function terminalAddressOf(dependencies: BoardDependencies): TerminalAddressRead {
   const warnNoName = warnOnce("ticket:serve: the exposure cannot name this machine (is it running?), so the board is handed the stored terminal address\n");
   return async () => {
     const ports = dependencies.exposure?.ports() ?? null;
@@ -145,7 +145,7 @@ function planFirstOf(tickets: readonly Ticket[], given: PlanFirstGiven): PlanFir
     batch: hasPlansInBatches(settings.planner) };
 }
 
-function boardOf(dependencies: BoardDeps, side: ReturnType<typeof queueSideOf>): Board {
+function boardOf(dependencies: BoardDependencies, side: ReturnType<typeof queueSideOf>): Board {
   const { store, pool, queue } = side;
   const plugins = pluginsApi({ hostPath: dependencies.hostPath ?? hostFilePath(), settings: dependencies.settings, seam: dependencies.plugins, warm: dependencies.warmPlugins });
   const update = updateReader(dependencies, store);
@@ -209,7 +209,7 @@ function queueOrRefuse(board: Board, tickets: readonly Ticket[], { model, effort
  * @param dependencies the dependencies the board was made with
  * @param store the queue's store, read for the drain's note
  */
-function updateReader(dependencies: BoardDeps, store: Pick<Board["store"], "get">): Board["update"] {
+function updateReader(dependencies: BoardDependencies, store: Pick<Board["store"], "get">): Board["update"] {
   const drainStore = dependencies.poolDeps?.drain ?? defaultDrainStore();
   const version = dependencies.version === undefined ? runningToolVersion() : dependencies.version;
   const reads = toolFolderReads(toolDirectory(process.env, homedir()));

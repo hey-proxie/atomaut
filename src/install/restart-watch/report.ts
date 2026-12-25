@@ -5,7 +5,7 @@
 import { closeSync, fstatSync, openSync, readSync } from "node:fs";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import type { ConventionsUpdate } from "../programs/plugin-install.types.ts";
-import type { ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { ServiceDependencies } from "../service.ts";
 import { writeAtomic } from "../write-atomic.ts";
 import { restartingServices, samplesRead, sayRestarting } from "./finding.ts";
 import type { RestartSeams } from "./finding.types.ts";

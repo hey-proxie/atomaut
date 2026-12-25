@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
@@ -61,7 +61,7 @@ test("A11-434: the hold is dropped when the worker works again, and the run then
   await run.advance(62 * MIN);
   assert.equal(run.entry("NBF-1").allowance, undefined);
   assert.equal(runStatus(run.entry("NBF-1")), "working");
-  writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   run.status("idle");
   await run.advance(MIN);
   assert.deepEqual([run.entry("NBF-1").phase, run.entry("NBF-1").outcome?.kind, run.entry("NBF-1").allowance], ["finished", "checked", undefined]);
@@ -86,7 +86,7 @@ test("A11-434: a limit message said before the run started is not this run's: th
 test("A11-434: a worker that wrote a final outcome is settled on it, even when its last reply is the limit message", async () => {
   const run = await liveRun();
   run.set(T0);
-  writeFileSync(join(ticketDir(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
+  writeFileSync(join(ticketDirectory(run.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "checked", reason: "nothing to change" }));
   run.say("assistant", SAID);
   run.status("idle");
   await run.advance(MIN);

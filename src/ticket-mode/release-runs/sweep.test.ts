@@ -2,7 +2,7 @@
 // no-token: none -- the code host is the fake in memory, and the state is a temporary directory; nothing is spawned and no network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -67,7 +67,7 @@ async function reasonWith({ log, standing = FAILED }: ReasonOptions): Promise<st
 function boardOver() {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(JOB, LOG);
-  const directory = tmpDir("release-runs-");
+  const directory = temporaryDirectory("release-runs-");
   const clock = { ms: NOW };
   const said: string[] = [];
   const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;

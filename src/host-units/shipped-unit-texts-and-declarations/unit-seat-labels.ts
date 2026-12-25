@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { ProjectDeclarationRefusal } from "../../project/project-config.ts";
 import { roleBriefPath } from "../../project/project-roles.ts";
-import type { ShippedDeps } from "./index.types.ts";
+import type { ShippedDependencies } from "./index.types.ts";
 import type { RosterDocument, RosterEntry, SeatRosterSource } from "./unit-seat-labels.types.ts";
 
 /**
@@ -23,7 +23,7 @@ const SEAT_LABEL = /^[A-Za-z0-9._-]+$/;
  * @param deps.projectRoot the projectRoot
  * @param deps.read the read
  */
-export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDeps = {}): string[] | null {
+export function autoMemorySeatLabels({ projectRoot, read = readFileSync }: ShippedDependencies = {}): string[] | null {
   const roster = rosterFileOf(projectRoot);
   if ("labels" in roster) return roster.labels;
   return seatLabelsIn(roster.path, read);

@@ -1,7 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` is a fake `exec`: no GitHub CLI runs, and no extension is installed
 import { test } from "node:test";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { KeyPathEntry, MachineOptions, RecordedCommand } from "./onboard.types.ts";
 import type { OnboardStepDependencies, PluginSettings, ExecResult, ExecOptions } from "../../src/plugins/manifest.types.ts";
 import { keep, ONBOARD_STEPS } from "./onboard.ts";

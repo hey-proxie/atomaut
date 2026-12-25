@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { MAX_STOP_REFUSALS, stopVerdict } from "./hook.ts";
 import { escalationList } from "./decisions/escalation.ts";
 import { bodyHash } from "./round-limits/standoff-body-hash.ts";
@@ -34,7 +34,7 @@ function writeAgain(directory: string, outcome: object): void {
  * @param outcome the outcome the worker wrote, reviewed by default
  */
 function workerRound(outcome: object = REVIEWED_OUTCOME) {
-  const directory = tmpDir("ticket-hook-standoff-");
+  const directory = temporaryDirectory("ticket-hook-standoff-");
   write(directory, outcome);
   writeFileSync(join(directory, STANDOFF_ROUND_FILE), JSON.stringify({ [URL]: { head: "h1", body: bodyHash(DESCRIPTION) } }));
   return directory;
@@ -73,14 +73,14 @@ test("A11-290: the refusal is counted and bounded like every other, so a worker 
 });
 
 test("A11-290: a run that is no stand-off round is judged as before", () => {
-  const directory = tmpDir("ticket-hook-standoff-");
+  const directory = temporaryDirectory("ticket-hook-standoff-");
   write(directory, { kind: "reviewed" });
   assert.equal(stopVerdict(directory, { pull: () => { throw new Error("asked about a pull request of a run with no stand-off"); } }).code, 0);
 });
 
 /** The planner's round for a stand-off: the board left its mark. */
 function plannerRound() {
-  const directory = tmpDir("ticket-hook-standoff-");
+  const directory = temporaryDirectory("ticket-hook-standoff-");
   write(directory, { kind: "reviewed" });
   writeFileSync(join(directory, STANDOFF_PLANNER_FILE), "\n");
   return directory;

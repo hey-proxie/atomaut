@@ -20,7 +20,7 @@ import { EXIT } from "../work-tick.ts";
 import { COMPLETION_FILE, completionPath, readCompletion, writeCompletion } from "../lib/tick-completion.ts";
 import { DEFAULT_INCIDENT_CONFIG, gateCrashEvents } from "../messaging/sources/incidents.ts";
 import { TICK_INTERVAL_MS } from "../messaging/sources/stall.ts";
-import { withTempDir } from "../work-tick-cost/tick-run-fixture.ts";
+import { withTemporaryDirectory } from "../work-tick-cost/tick-run-fixture.ts";
 import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
@@ -32,7 +32,7 @@ const TICKS = 63;
  * @param prepare lays anything in the tick's folder before it starts
  */
 function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
-  return withTempDir("tick-record-", (dir) => {
+  return withTemporaryDirectory("tick-record-", (dir) => {
     prepare(dir);
     const { status, stderr, record } = tickHere(dir, answers);
     return { ran: { status, stderr }, record };

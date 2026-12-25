@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync, symlinkSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { presentScopes } from "../worktree/worktree-scopes.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { main } from "../worktree/worktree-owner.ts";
@@ -68,7 +68,7 @@ function link(tree: string, packageName: string, target: string) {
  */
 async function whose(tree: string) {
   const command = asProgram(new URL("../worktree/worktree-owner.ts", import.meta.url), [tree], () => main());
-  const result = await inProcess(command, { ...sandboxGitEnv(), A11Y_SESSION: "worker-capture" });
+  const result = await inProcess(command, { ...sandboxGitEnvironment(), A11Y_SESSION: "worker-capture" });
   return { status: result.status, out: result.stdout, err: result.stderr, lines: result.stdout.split("\n").filter((line) => line.includes("resolve")) };
 }
 

@@ -8,11 +8,11 @@ import assert from "node:assert/strict";
 import { realpathSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { fixtureGit } from "../lib/git-fixture.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { TICKET_ENV, main } from "./worktree-command.ts";
 
-const scratch = realpathSync(tmpDirForFile("ticket-worktree-command-e2e-"));
+const scratch = realpathSync(temporaryDirectoryForFile("ticket-worktree-command-e2e-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 test("real git: the command makes the ticket's worktree, says where, and refuses a repository it does not have", async () => {

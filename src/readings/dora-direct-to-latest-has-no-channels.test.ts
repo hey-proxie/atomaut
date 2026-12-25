@@ -16,7 +16,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dora, measureRepository, renderDora } from "./dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import type { UntypedFixture } from "./index.types.ts";
 import type { DistributionTagsRead, MeasureFakes } from "./dora-direct-to-latest-has-no-channels.types.ts";
 

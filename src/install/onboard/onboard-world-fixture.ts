@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import type { OnboardDependencies, OnboardOptions } from "../onboard.ts";
@@ -140,7 +140,7 @@ function stackingExtensionExec(fallback: OnboardDependencies["exec"], install: P
  * @param runOver answers a program run before the fake does, or returns undefined to let the fake run it
  */
 export function onboardWorld(over: Partial<OnboardDependencies> = {}, answers: string[] = [], runOver: RunOverride = () => undefined) {
-  const home = tmpDir("onboard-");
+  const home = temporaryDirectory("onboard-");
   const repository = join(home, "src", "nbl-ui-netbox");
   mkdirSync(repository, { recursive: true });
   mkdirSync(join(home, ".config", "opencode"), { recursive: true });

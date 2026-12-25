@@ -10,14 +10,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, prAuthorFromEnv, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
+import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, pullRequestAuthorFromEnvironment, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
 import { checkoutPullRequestMerge, installPullRequestCheckout, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
 import type { CliRun, HeadOnly, OkOnly, ReasonOnly, RowLabelsInput, MergeFixture } from "./acceptance-commands.types.ts";
 import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
 import { acceptanceGateOf, greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import { resolveAcceptanceSource } from "./acceptance-file.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 
 const FILE = ".acceptance/agent~example-666.md";
 const OTHER = ".acceptance/agent~example-667.md";
@@ -27,10 +27,10 @@ const read = (path: string) => (path === FILE ? FILE_TEXT : "");
 const AUTHORS: (string | undefined)[] = [undefined, "", "dependabot[bot]", "a-person"];
 
 test("(a) PR_AUTHOR: unset and empty are `undefined`, a set one is itself, and nothing else in the environment is read as the author", () => {
-  assert.equal(prAuthorFromEnv({}), undefined, "unset");
-  assert.equal(prAuthorFromEnv({ PR_AUTHOR: "" }), undefined, "empty is not an author named the empty string");
-  assert.equal(prAuthorFromEnv({ PR_AUTHOR: "dependabot[bot]" }), "dependabot[bot]", "POSITIVE CONTROL: a set value comes through whole");
-  assert.equal(prAuthorFromEnv({ PR_BODY: "Author: dependabot[bot]", GITHUB_ACTOR: "dependabot[bot]", GITHUB_HEAD_REF: "dependabot/npm/x" }), undefined,
+  assert.equal(pullRequestAuthorFromEnvironment({}), undefined, "unset");
+  assert.equal(pullRequestAuthorFromEnvironment({ PR_AUTHOR: "" }), undefined, "empty is not an author named the empty string");
+  assert.equal(pullRequestAuthorFromEnvironment({ PR_AUTHOR: "dependabot[bot]" }), "dependabot[bot]", "POSITIVE CONTROL: a set value comes through whole");
+  assert.equal(pullRequestAuthorFromEnvironment({ PR_BODY: "Author: dependabot[bot]", GITHUB_ACTOR: "dependabot[bot]", GITHUB_HEAD_REF: "dependabot/npm/x" }), undefined,
     "the body, the actor and the branch name are the author's to write and are never the author");
 });
 
@@ -243,7 +243,7 @@ test("(1502 d) checkoutPullRequestMerge refuses a stale merge ref: its second pa
 /** A real repository: `main`, then a branch adding `.acceptance/<name>.md`, then their `--no-ff` merge (what `refs/pull/N/merge` is). Returns the directory and the marker the command writes. */
 function mergeFixture(): MergeFixture {
   const directory = mkdtempSync(join(tmpdir(), "org-side-acceptance-"));
-  const git = (...commandArguments: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...commandArguments], { cwd: directory, encoding: "utf8", env: sandboxGitEnv() }).trim();
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...commandArguments], { cwd: directory, encoding: "utf8", env: sandboxGitEnvironment() }).trim();
   const marker = join(directory, "COMMAND-RAN");
   git("init", "-q", "-b", "main");
   writeFileSync(join(directory, "README.md"), "base\n");
@@ -422,7 +422,7 @@ assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACT
 function assertCliAuthorRules(directory: string): void {
 delete process.env.PR_AUTHOR;
 const job = (environment: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
-  { cwd: directory, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...environment }) });
+  { cwd: directory, encoding: "utf8", env: sandboxGitEnvironment({ PR_BODY: body, ...environment }) });
 for (const environment of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, environment);
 const read = job({ PR_AUTHOR: BOT });
 assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);

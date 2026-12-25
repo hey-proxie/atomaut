@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { decisionRoute } from "../decisions/decision-route.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
@@ -157,7 +157,7 @@ async function refusedAfterRebase(minutes = 0) {
   pull.head = "h2";
   await pool.reviewNewHeads();
   assert.equal(reviewer.started.length, 2, "the new head gets a reviewer");
-  const file = join(tmpDir("asks-verdict-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("asks-verdict-"), "refused-verdict.md");
   writeFileSync(file, NEEDS_DECISION.body.replace(`\`${HEAD}\``, "`h2`"));
   clock.ms += minutes * MINUTE;
   Object.assign(reviewer, { repostVerdict: async () => ({ refusal: "a second review at an equal patch", final: true }) });

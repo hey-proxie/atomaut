@@ -6,7 +6,7 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { REPO } from "./project/project-identity.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { rows } from "./plugins/rows.ts";
 import type { BranchedPullState, PullState } from "./plugins/contracts/code-host-rows-facts.types.ts";
 import { regionPathsFromBody, declaredRegionFiles, declaresNoCommit } from "./specs/region-paths.ts";
@@ -15,13 +15,13 @@ import { EXIT, contendedVerdict, examinedNothing, finishedRowVerdict, lookupFail
 import type { ExaminedInput, ExecFailure, GitDependencies, GitRunner, HeldRegion, HeldRegionCheck, HeldRegionsCheck, RefState, RefStateReader, StartabilityFacts, StateOnly, SubjectMissing, SubjectReaders, SubjectsCheck, Verdict } from "./row-reachability.types.ts";
 
 const git: GitRunner = (arguments_) => execFileSync("git", arguments_,
-  { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  { encoding: "utf8", env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"] });
 
 
 /**
  * IDENTIFIERS THE ROW IS ABOUT — the subject, as opposed to the region.
  *
- * A row names its subject in backticks: `dirOnOriginMain`, `RULE_CRITERIA`, `stalenessReason`. Only
+ * A row names its subject in backticks: `directoryOnOriginMain`, `RULE_CRITERIA`, `stalenessReason`. Only
  * multi-word-cased tokens are taken (camelCase or SCREAMING_SNAKE), because a lowercase backticked word
  * is far more often prose (`ready`, `main`, `git show`) than a symbol, and a check that treats every
  * quoted word as a subject reports every row blocked and is then ignored.

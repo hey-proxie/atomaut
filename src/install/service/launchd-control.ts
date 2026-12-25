@@ -6,7 +6,7 @@ import { ServiceRefusal } from "./service-refusal.ts";
 import { serviceState } from "./service-state.ts";
 import { launchdTarget } from "./unit-files.ts";
 import { UPDATER, type ServiceName } from "./service-types.ts";
-import type { LaunchdAgent, RunResult, ServiceDeps as ServiceDependencies, Unit } from "./index.types.ts";
+import type { LaunchdAgent, RunResult, ServiceDependencies, Unit } from "./index.types.ts";
 import type { LaunchdFailure, LaunchdStep, LineWarning } from "./launchd-control.types.ts";
 
 const BOOTOUT_WAIT_SECONDS = 25;

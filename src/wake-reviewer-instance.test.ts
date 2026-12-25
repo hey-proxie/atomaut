@@ -29,7 +29,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "./project/project-config.ts";
-import { trackedTopLevelDirs as trackedTopLevelDirectories } from "./specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "./specs/region-paths.ts";
 import { deliver } from "./wake/fyi-queue.ts";
 import { route, SPAWN_CAUSES } from "./wake/exit-and-limits.ts";
 import { spawnableRole, REVIEWER_CAUSES, reviewerEnvironment, spawnEnvironment, MAX_SPAWNS_PER_TICK, reviewCheckoutPath } from "./wake/pull-request-spawn-orders.ts";
@@ -39,9 +39,9 @@ import { sparePathsFrom } from "./wake/session-endings.ts";
 import { readReviewerRegistry } from "./work-gate/causes/org-health-reviewer-auth.ts";
 import { REVIEWER_REGISTRY_FILE } from "./work-gate/vocabulary.ts";
 import { parityOwner } from "./review/review-attribution.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
+import { sandboxGitEnvironment } from "./lib/git-env.ts";
 import { STUB_STARTED_PANE } from "./packaging/started-pane.ts";
-import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "./lib/undeclared-host-fixture.ts";
 import { DOOR_SPELLING, escapedForRegex, agents, ROSTER, STUB_MODE, TICK_ENTRY, reviewOrder, NO_ENGINEERS, ROW_ORDER, world, writeGitStub } from "./wake-reviewer-instance/reviewer-instance-fixture.ts";
 import type { RefusalReading } from "./wake-reviewer-instance.types.ts";
 
@@ -402,7 +402,7 @@ function assertStartRegistersInOwnFile(directory: string) {
   const before = Date.now();
   const ran = spawnSync(process.execPath, [TICK_ENTRY.replace("work-tick.ts", "wake.ts"), `--ledger=${ledger}`,
     "--roster=worker-4"], { input: `${JSON.stringify(reviewOrder(2398))}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(directory) } });
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, A11Y_MEMINFO_PATH: idleMeminfo(directory) } });
   assert.match(ran.stdout, /WOKE reviewer-2398 <- reviewer-2398\/draft-awaiting-verdict\/pr-2398\/abc12345 \(STARTED gpt-5\.6-luna\/medium\)/, ran.stderr);
   const registry = JSON.parse(readFileSync(reviewerPathsFrom(ledger).registry, "utf8"));
   assert.deepEqual(Object.keys(registry), ["reviewer-2398"]);

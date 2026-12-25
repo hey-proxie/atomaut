@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { shippedUnitText } from "../host-units/shipped-unit-texts-and-declarations.ts";
 import { parseHostConfig, parseUnitsDeclaration } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../monitoring/journal.ts";
 import { reportLines } from "./report.ts";
 import { Tally } from "./tally.ts";
@@ -30,7 +30,7 @@ test("the service runs the janitor's pass, niced and idle, with a backstop past 
 });
 
 test("run from the installed tool, the service is told the atomaut home its installer had, where the permission and the figures are", () => {
-  const checkout = tmpDir("compile-cache-unit-");
+  const checkout = temporaryDirectory("compile-cache-unit-");
   mkdirSync(join(checkout, ".agent-org"));
   writeFileSync(join(checkout, ".agent-org/project.json"), "{}");
   const host = parseHostConfig(JSON.stringify({ ...HOST_TEXT, projects: [{ id: "acme", checkout }], tool: "/srv/ci/tool-checkout" }));

@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MAX_LISTENERS } from "./event-source.ts";
 import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";
@@ -165,7 +165,7 @@ test("HEY-287: one failure each of three pull requests is not three in a row", (
 
 /** A book over one clone with `setting`, told of listening and then that the receiver is `receiver`. */
 async function booked(setting: EventSourceSetting, receiver: ReceiverState = "none") {
-  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: setting }, stateDir: tmpDir("change-hints-listen-"), origins: atomautOrigins, log: noop, now: clockAtNow });
+  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: setting }, stateDir: temporaryDirectory("change-hints-listen-"), origins: atomautOrigins, log: noop, now: clockAtNow });
   await book.refresh();
   const listening = { open: 2, attached: 0, failure: null as string | null };
   book.listeningFrom(() => new Map([["hey-proxie/atomaut", { ...listening }]]));
@@ -221,7 +221,7 @@ for (const setting of ["webhook", "poll"] as const) {
 }
 
 test("HEY-287: forced gh-listen on a code host that cannot listen says so", async () => {
-  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: "gh-listen" }, stateDir: tmpDir("change-hints-listen-"), origins: noOrigins, log: noop });
+  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: "gh-listen" }, stateDir: temporaryDirectory("change-hints-listen-"), origins: noOrigins, log: noop });
   await book.refresh();
   book.receiverIs("none");
   assert.deepEqual(book.rows(), [{ repository: "atomaut", source: "poll", reason: "set to gh-listen in tickets.eventSources, but the code host cannot listen; polled meanwhile", failing: true }]);
@@ -230,7 +230,7 @@ test("HEY-287: forced gh-listen on a code host that cannot listen says so", asyn
 test("HEY-287: on a board, an attach reads a merge the listener missed, and records it", async () => {
   const board = await hintedBoard();
   const reads = board.pool.hintedReads();
-  const stop = await startChangeHints({ env: { ATOMAUT_HOST: `${tmpDir("change-hints-nohost-")}/host.json` }, stateDir: tmpDir("change-hints-state-"), log: () => undefined, reads });
+  const stop = await startChangeHints({ env: { ATOMAUT_HOST: `${temporaryDirectory("change-hints-nohost-")}/host.json` }, stateDir: temporaryDirectory("change-hints-state-"), log: () => undefined, reads });
   await settled();
   const listener = board.host.listeners.get(board.url)!;
   assert.ok(listener, "the run's open pull request is listened to");
@@ -246,10 +246,10 @@ test("HEY-287: on a board with no receiver, each repository's source says pollin
   const board = await hintedBoard();
   const repository = new URL(board.url).pathname.split("/").slice(1, 3).join("/");
   const name = repository.split("/", 2)[1]!;
-  const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: tmpDir("change-hints-book-"), origins: originsOf(repository), log: noop });
-  const host = `${tmpDir("change-hints-host-")}/host.json`;
+  const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: temporaryDirectory("change-hints-book-"), origins: originsOf(repository), log: noop });
+  const host = `${temporaryDirectory("change-hints-host-")}/host.json`;
   writeFileSync(host, "{}");
-  const stop = await startChangeHints({ env: { ATOMAUT_HOST: host }, stateDir: tmpDir("change-hints-state-"), log: () => undefined, reads: board.pool.hintedReads(), book });
+  const stop = await startChangeHints({ env: { ATOMAUT_HOST: host }, stateDir: temporaryDirectory("change-hints-state-"), log: () => undefined, reads: board.pool.hintedReads(), book });
   await settled();
   assert.deepEqual(book.rows(), [{ repository: name, source: "poll", reason: "this machine has no event receiver" }]);
   board.host.listeners.get(board.url)!.attached();

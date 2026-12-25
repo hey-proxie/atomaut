@@ -9,7 +9,7 @@ import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { readReviewerMemory, noReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 import { adoptRememberedReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { applyMoves } from "./apply.ts";
-import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import assert from "node:assert/strict";

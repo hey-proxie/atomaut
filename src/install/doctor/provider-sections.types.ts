@@ -3,7 +3,7 @@ import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import type { PluginEntry, PluginHealth } from "../../plugins/health.types.ts";
 import type { Check } from "./rows/check-row.types.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 
 /** The machine checks a provider's row summarises beside its plugin's own rows. */
 export type Machine = Readonly<{ terminal: readonly Check[] }>;

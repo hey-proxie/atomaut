@@ -4,11 +4,11 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { isHoldStanding, readRebootHold, rebootHoldPath, rebootHoldStore } from "./reboot-hold.ts";
 
 test("the hold round-trips, is gone once cleared, and a corrupt one is unreadable", () => {
-  const directory = tmpDir("reboot-hold-");
+  const directory = temporaryDirectory("reboot-hold-");
   const store = rebootHoldStore({ stateDir: () => directory, bootId: () => "boot-1" });
   assert.deepEqual(readRebootHold(rebootHoldPath(directory)), { kind: "none" });
   store.write(10, 20);
@@ -31,5 +31,5 @@ test("it stands before `until` on the same boot only", () => {
 
 test("a write without a state directory or a boot id throws, so the reboot does not go on unheld", () => {
   assert.throws(() => rebootHoldStore({ stateDir: () => null, bootId: () => "b" }).write(1, 2), /state directory is unknown/);
-  assert.throws(() => rebootHoldStore({ stateDir: () => tmpDir("reboot-hold-"), bootId: () => null }).write(1, 2), /boot's id/);
+  assert.throws(() => rebootHoldStore({ stateDir: () => temporaryDirectory("reboot-hold-"), bootId: () => null }).write(1, 2), /boot's id/);
 });

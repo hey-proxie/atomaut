@@ -2,7 +2,7 @@
 /** It keeps `ticket:review-local`'s exit codes: 0 convinced, 1 not convinced, 2 no verdict. Nothing is posted and nothing leaves the machine but the reviewer's own call. */
 import { execFile } from "node:child_process";
 import { parseArgs, promisify } from "node:util";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../src/lib/git-env.ts";
+import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import { REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, verdictOf } from "../src/review/review-eval.ts";
 import { codexReviewCounted } from "../src/run-eval/codex-reviewer.ts";
 import { countingReview } from "../src/run-eval/local-review.ts";

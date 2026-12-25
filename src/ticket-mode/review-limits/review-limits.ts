@@ -5,7 +5,7 @@ import { codexSessionsDirOf, readCodexHistory, readCodexLimits } from "./codex-l
 import { PACE_OVER_MS, paceOf, spentWindows } from "./limit-rules.ts";
 import { limitsSaid, type ReviewLimits } from "./limit-words.ts";
 
-type Env = Readonly<Record<string, string | undefined>>;
+type Environment = Readonly<Record<string, string | undefined>>;
 
 /** How long the board's host read keeps a reading, so that a `check_in` does not read the session files each time. */
 const KEPT_MS = 60_000;
@@ -17,7 +17,7 @@ const KEPT_MS = 60_000;
  * @param options.fallback whether Claude Code is set to review while Codex is spent
  * @param options.now the time of the read
  */
-export async function readReviewLimits(env: Env, { fallback, now }: { fallback: boolean; now: number }): Promise<ReviewLimits> {
+export async function readReviewLimits(env: Environment, { fallback, now }: { fallback: boolean; now: number }): Promise<ReviewLimits> {
   const { limits, history } = await readCodexHistory(codexSessionsDirOf(env), now - PACE_OVER_MS);
   if (limits.kind !== "read") return { limits, fallback, pace: { fiveHour: "unknown", week: "unknown" } };
   return { limits, fallback, pace: { fiveHour: paceOf(limits, "fiveHour", { history, now }), week: paceOf(limits, "week", { history, now }) } };
@@ -38,9 +38,9 @@ export function keptForAMinute<T>(read: () => Promise<T>, now: () => number = Da
 
 /** What a reviewer plugin is handed of the limits: the reading a start is chosen by, when a window is spent, and `doctor`'s line. */
 export const codexLimitHelpers = Object.freeze({
-  read: (env: Env) => readCodexLimits(codexSessionsDirOf(env)),
+  read: (env: Environment) => readCodexLimits(codexSessionsDirOf(env)),
   spentWindows,
-  said: async (env: Env, { fallback }: { fallback: boolean }) => {
+  said: async (env: Environment, { fallback }: { fallback: boolean }) => {
     const now = Date.now();
     return limitsSaid(await readReviewLimits(env, { fallback, now }), now);
   },

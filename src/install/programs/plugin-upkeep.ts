@@ -1,6 +1,6 @@
 import { providersOfText } from "../../ticket-mode/providers/providers.ts";
-import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
-import { realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
+import type { PluginDependencies } from "../../plugins/manifest.ts";
+import { realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { importEnabled, settingsOfBlock } from "../../plugins/loader.ts";
 import type { LoadedPlugin, PluginUpkeepSeams, UpkeepSteps } from "./plugin-upkeep.types.ts";

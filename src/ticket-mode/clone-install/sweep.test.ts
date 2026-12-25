@@ -3,7 +3,7 @@
 /** HEY-203: the board runs the clone-install sweep every ten minutes, says each outcome once, and a clone that throws does not stop the others. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
 import type { RefreshDependencies } from "./refresh.types.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";
@@ -79,7 +79,7 @@ function fake(installs: string[]): RefreshDependencies {
 test("the sweep goes through each clone, says each outcome, and a clone that throws is failed without stopping the next", async () => {
   const installs: string[] = [];
   const said: string[] = [];
-  const up = tmpDir("clone-sweep-");
+  const up = temporaryDirectory("clone-sweep-");
   await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), projectCheckouts: noProjectCheckouts, say: (line) => { said.push(line); } })();
   assert.match(said[0], /^clone-install: down: failed: could not resolve host$/);
   assert.match(said[1], /^clone-install: up: refreshed: /, "the next clone still went");
@@ -99,7 +99,7 @@ test("HEY-247: the project-checkout pass runs before the clones, and a pass that
   const said: string[] = [];
   const refresh = fake([]);
   const watched: RefreshDependencies = { ...refresh, git: async (cwd, commandArguments) => { order.push("clone"); return refresh.git(cwd, commandArguments); } };
-  const up = tmpDir("clone-sweep-");
+  const up = temporaryDirectory("clone-sweep-");
   const sweep = cloneInstallSweep({ clones: () => ({ up }), refresh: watched, projectCheckouts: async () => { order.push("project"); throw new Error("git is gone\nsecond line"); }, say: (line) => { said.push(line); } });
   await sweep();
   await sweep();

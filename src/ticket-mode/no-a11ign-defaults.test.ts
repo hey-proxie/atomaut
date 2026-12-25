@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { DEPENDENCY_PULL_AUTHOR } from "../plugins/contracts/code-host.ts";
 import { dependencyUpdateSweep } from "./dependency-updates/sweep.ts";
@@ -27,7 +27,7 @@ const unposted = { ticket: { key: "ENG-10" }, phase: "finished", outcome: { kind
 
 /** The board's two sweeps, with `settings`, over a project that is not a11ign's, with a Dependabot major open, three watchdog restarts in an hour and a wait nothing routes: everything that asks for a ticket (HEY-8). Its `ticks` are the first sight of the wait, then an hour on, when it has stood long enough to fire. The dependency sweep is wired here and not by `board.ts`, whose imports need a token; that `board.ts` passes the settings on is `unrouted-waits/sweep.test.ts`'s to show. */
 function board(settings: Partial<TicketSettings>) {
-  const stateDirectory = tmpDir("no-a11ign-");
+  const stateDirectory = temporaryDirectory("no-a11ign-");
   mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
   const queuePath = join(stateDirectory, "tickets", "queue.json");
   const restarts = [5, 15, 25].map((minute) => ({ at: HOUR + minute * MINUTE, reason: "no-fill" as const, detail: "no fill" }));

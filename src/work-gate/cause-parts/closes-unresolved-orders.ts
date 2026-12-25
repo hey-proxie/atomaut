@@ -3,7 +3,7 @@
  */
 
 import { extractClosesDeclaration } from "../../acceptance-commands/acceptance-report-and-closure.ts";
-import { isRepoWideResolutionFault as isRepositoryWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
+import { isRepositoryWideResolutionFault, recentClosesSiblings } from "../../closes-mismatch-check.ts";
 import { subjectMention } from "../../review/review-attribution.ts";
 import { standingText } from "../vocabulary.ts";
 import type { ClosesUnresolvedOrder, ClosingIssueReference } from "./closes-unresolved-orders.types.ts";
@@ -55,7 +55,7 @@ function closesUnresolvedPrompt(held: any[], standing: string): string {
 
 /**
  * The open pull requests that declare a `Closes` number and that GitHub resolved NOTHING for -- but only while that is
- * REPO-WIDE, by `isRepoWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
+ * REPO-WIDE, by `isRepositoryWideResolutionFault`'s own three-sibling rule (#2823). `[]` when the condition does not hold,
  * and a PR whose `closingIssuesReferences` was not read (a fixture, a refused field) is neither declared-and-unresolved
  * nor a sibling: an absent field is "not asked", never "resolved nothing".
  * @param prs the open pull requests, or null when they were not read

@@ -8,7 +8,7 @@ import type { UnitEnvironment } from "./unit-environment.types.ts";
 import { updatesOffPath } from "../update/update-safety.ts";
 import { launchdTarget, systemdUserDirectory, unitFor } from "./unit-files.ts";
 import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service-types.ts";
-import type { DisabledProbe, ScheduleNames, ServiceDeps as ServiceDependencies, ServiceState, Unit } from "./index.types.ts";
+import type { DisabledProbe, ScheduleNames, ServiceDependencies, ServiceState, Unit } from "./index.types.ts";
 import type { AsyncRun, OldUnitNames, StateProbe } from "./service-state.types.ts";
 
 /**

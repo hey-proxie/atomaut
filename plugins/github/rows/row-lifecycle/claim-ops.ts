@@ -7,7 +7,7 @@ import type { RestRowRead, RestCommentsRead } from "../../../../src/plugins/cont
  * @param label the name of the label
  * @param repository the repository the label is made in, as `owner/name`
  */
-export function ensureLabelArgs(label: string, repository: string): string[] {
+export function ensureLabelArguments(label: string, repository: string): string[] {
   return ["label", "create", label, "--repo", repository, "--force"];
 }
 

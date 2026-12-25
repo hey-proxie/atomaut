@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync 
 import { access, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { agentOrgHome } from "../install/paths.ts";
-import type { Env as Environment } from "../install/paths.types.ts";
+import type { Environment } from "../install/paths.types.ts";
 import type { Figure } from "./figures.types.ts";
 import type { CompileCacheRead, CompileCacheStatus, LastSetAside } from "./status.types.ts";
 

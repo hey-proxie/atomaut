@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { didUpdate } from "../update.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
 import { ensureUiBuild } from "./ui-asset.ts";
 import { publishMemoryUiAsset, startMemoryReleaseServer } from "./release-server-memory.ts";
@@ -86,7 +86,7 @@ test("a drain record that cannot be read is never taken for no drain", () => {
 });
 
 test("while current has no UI build, the newest older release that has one is not removed", () => {
-  const tool = tmpDir("update-fallback-");
+  const tool = temporaryDirectory("update-fallback-");
   for (const name of ["v0.1.0", "v0.2.0", "v0.3.0"]) mkdirSync(join(tool, "versions", name), { recursive: true });
   mkdirSync(join(tool, "versions", "v0.1.0", "ui-build"));
   writeFileSync(join(tool, "versions", "v0.1.0", "ui-build", "index.html"), "<title>v0.1.0</title>\n");
@@ -95,7 +95,7 @@ test("while current has no UI build, the newest older release that has one is no
 });
 
 test("a UI tarball with no index.html is no build, whatever its checksum says", async () => {
-  const root = tmpDir("update-no-index-");
+  const root = temporaryDirectory("update-no-index-");
   const server = await startMemoryReleaseServer(join(root, "releases"));
   const [distribution, folder] = [join(root, "dist"), join(root, "v0.2.0")];
   mkdirSync(distribution);

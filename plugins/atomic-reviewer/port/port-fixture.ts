@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.types.ts";
 import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.types.ts";
@@ -133,7 +133,7 @@ export function verdictPort(tree: string, { status = new Map([["reviewer-7", "id
  * @param content what the verdict file holds
  */
 export function verdictTree(prefix: string, content: string): VerdictTree {
-  const tree = tmpDir(prefix);
+  const tree = temporaryDirectory(prefix);
   const file = join(tree, "verdict-7.md");
   writeFileSync(file, content);
   return { tree, file };

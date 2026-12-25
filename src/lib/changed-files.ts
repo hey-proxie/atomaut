@@ -16,7 +16,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import { refuseUnknownFlags } from "./cli-flags.ts";
 import type { ChangedFilesOptions } from "./changed-files.types.ts";
 
@@ -58,7 +58,7 @@ function refuseRangeFlags(ranges: string[]): void {
 export function changedFiles(range: string[], { repoRoot: repositoryRoot = process.cwd(), pathspec = [] }: ChangedFilesOptions = {}): string[] {
   const arguments_ = ["diff", "--name-only", "--no-renames", ...range,
     ...(pathspec.length > 0 ? ["--", ...pathspec] : [])];
-  return execFileSync("git", arguments_, { cwd: repositoryRoot, env: sandboxGitEnv(), encoding: "utf8" })
+  return execFileSync("git", arguments_, { cwd: repositoryRoot, env: sandboxGitEnvironment(), encoding: "utf8" })
     .split("\n").filter(Boolean);
 }
 

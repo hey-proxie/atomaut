@@ -4,8 +4,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { CLAUDE_ENV_LINE, SERVICE_NAMES, unitFor, type ServiceDependencies, type ServiceName } from "../service.ts";
 
 function assertOneLineInService(name: "herdr" | "instance"): void {
   const text = textOf(name, machine("linux"))!;
@@ -39,7 +39,7 @@ test("HEY-120: a macOS launchd unit is not changed: it has no EnvironmentFile", 
 });
 
 function machine(platform: NodeJS.Platform, environment: NodeJS.ProcessEnv = {}): ServiceDependencies {
-  const home = tmpDir("service-claude-env-");
+  const home = temporaryDirectory("service-claude-env-");
   return { platform, env: { PATH: "/opt/bin:/usr/bin", ...environment }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: "/opt/agent-org", commands: COMMANDS, user: "alice",
     exists: () => true, read: (path: string) => (path.endsWith("host.json") ? "{}" : null), write: () => {}, run: () => ({ status: 0, stdout: "", stderr: "" }) } as unknown as ServiceDependencies;
 }

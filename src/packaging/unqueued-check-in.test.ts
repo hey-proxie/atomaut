@@ -14,7 +14,7 @@ import { healthOf, queueOf, NOW } from "../mcp/board-cases.test.support.ts";
 import { checkInTools } from "../mcp/check-in/check-in-tool.ts";
 import { fakeBoard } from "../mcp/fake-board.test.support.ts";
 import type { Routes } from "../mcp/fake-board.test.support.types.ts";
-import { fakePluginDeps } from "../plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../plugins/fakes/deps.ts";
 import type { ExecResult } from "../plugins/manifest.ts";
 import { unqueuedRoute } from "../ticket-mode/pull-routes/unqueued-route.ts";
 
@@ -54,7 +54,7 @@ const ALL_READ = answered({ r0: listOf([EJECTED, ...NOT_NAMED]), r1: listOf([]),
 /** `check_in`'s answer, called with `args` at `at`, on a board of `repositories` (or an `older` one without the route) whose `gh` answers `answer`, with the `gh` calls it made. */
 async function checkIn(answer: ExecResult, { repositories = REPOSITORIES, args = {} as Record<string, unknown>, older = false, at = NOW } = {}) {
   const calls: string[][] = [];
-  const codeHost = createCodeHost(fakePluginDeps({ execAsync: (_file, given) => { calls.push([...given]); return Promise.resolve(answer); } }));
+  const codeHost = createCodeHost(fakePluginDependencies({ execAsync: (_file, given) => { calls.push([...given]); return Promise.resolve(answer); } }));
   const routes: Routes = {
     "GET /api/queue": queueOf([]), "GET /api/health": healthOf({}), "GET /api/session-asks": { at: NOW, asks: [] }, "GET /api/board-signals": { at: NOW, signals: [] },
     "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] },

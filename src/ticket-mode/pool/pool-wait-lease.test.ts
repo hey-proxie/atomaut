@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { herdrName } from "./pool.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import type { LeaseReply, ReplyText } from "./pool-wait-lease.types.ts";
@@ -117,7 +117,7 @@ async function waitingRun(waitingOn: unknown, leases: LeaseReply, until?: string
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: "waiting for the lease", waitingOn, ...(until === undefined ? {} : { until }) }));
   utimesSync(file, new Date(clock), new Date(clock));
   made.status.set(NAME, "idle");

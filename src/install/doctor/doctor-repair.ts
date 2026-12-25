@@ -12,7 +12,7 @@ import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
@@ -185,7 +185,7 @@ function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string 
 /** What a real seam answers when the test runner is running: nothing is started, for every program a repair runs. */
 const UNDER_TESTS = "refused: a test never runs a repair's real program (A11-500); inject RepairSeams";
 
-const isUnderTests = (environment: Env): boolean => {
+const isUnderTests = (environment: Environment): boolean => {
   const runRoot = environment[RUN_ROOT_ENV];
   return Boolean(runRoot);
 };
@@ -217,7 +217,7 @@ function programSeams({ env, home, platform, arch }: RepairMachine): Pick<Repair
   };
 }
 
-function hostFileSeams(environment: Env, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
+function hostFileSeams(environment: Environment, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
   return {
     moveAside: (path) => moveFileAside(environment, path),
     editHostFile: (edits) => {
@@ -228,7 +228,7 @@ function hostFileSeams(environment: Env, home: string): Pick<RepairSeams, "moveA
   };
 }
 
-function moveFileAside(environment: Env, path: string): string {
+function moveFileAside(environment: Environment, path: string): string {
   if (isUnderTests(environment)) throw new Error(UNDER_TESTS);
   const aside = `${path}.unreadable-${stampOf(new Date())}`;
   renameSync(path, aside);
@@ -241,7 +241,7 @@ async function editProjectFileOf({ env, home }: HostFileLocation, edits: Paramet
   return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
 }
 
-function cloneSeams(environment: Env, home: string): Pick<RepairSeams, "cloneRepository"> {
+function cloneSeams(environment: Environment, home: string): Pick<RepairSeams, "cloneRepository"> {
   return {
     cloneRepository: (fullName, clones) => {
       if (isUnderTests(environment)) return Promise.reject(new Error(UNDER_TESTS));

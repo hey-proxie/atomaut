@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { chmodSync, existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";
@@ -38,7 +38,7 @@ const hostText = (directory: string, keyFile: string) => `{
 
 /** A host file, a key file that exists, the fake tracker holding A11-504, and the routes over them. */
 function setup() {
-  const directory = tmpDir("settings-key-route-");
+  const directory = temporaryDirectory("settings-key-route-");
   const hostPath = join(directory, "host.json");
   const keyFile = join(directory, "linear.key");
   writeFileSync(keyFile, "lin_api_SECRET_NEVER_READ", { mode: 0o600 });

@@ -1,4 +1,4 @@
-import type { Label, ProviderQuestion, TriageDeps } from "../routes/triage-provider.types.ts";
+import type { Label, ProviderQuestion, TriageDependencies } from "../routes/triage-provider.types.ts";
 import type { loadLabels } from "./triage-sample.ts";
 
 /** The labelled sheet, as `loadLabels` reads it. */
@@ -33,13 +33,13 @@ export type JevArguments = { input: string | null; out: string; threshold: numbe
 export type RunReport = { sheet: Sheet; readings: Reading[]; usage: Usage; threshold: number; };
 
 /** The sheet, the provider's dependencies, the confidence a label needs and how many requests may be in flight. */
-export type ScoreSheetInput = { sheet: Sheet; deps: TriageDeps; threshold: number; concurrency?: number; };
+export type ScoreSheetInput = { sheet: Sheet; deps: TriageDependencies; threshold: number; concurrency?: number; };
 
 /** One reading per sheet row, and what the requests cost. */
 export type ScoreSheetResult = { readings: Reading[]; usage: Usage; };
 
 /** What `readRow` reads: the row, the counted provider dependencies, its questions and the threshold. */
-export type ReadRowInput = { row: SheetRow; counted: TriageDeps; questions: Readonly<Record<string, ProviderQuestion>>; threshold: number; };
+export type ReadRowInput = { row: SheetRow; counted: TriageDependencies; questions: Readonly<Record<string, ProviderQuestion>>; threshold: number; };
 
 /** Jev's answer to the question, with the label it chose and its confidence. */
 export type JevAnswer = { asked: Label; confidence: number; };

@@ -8,13 +8,12 @@ import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { toolDirectory as toolDir } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 import { HOST_ENV, WORK_TICK_TEMPLATE, toolForm, withoutWorkTickUpdate, isToolCommand } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 import type { HostModeReading } from "./host-mode.types.ts";
-import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/index.types.ts";
+import type { BeforeTick, HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedHostScriptsSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader } from "./shipped-unit-texts-and-declarations.types.ts";
 export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
@@ -22,7 +21,7 @@ export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickTo
 export { SEAT_KEEPING_AUTO_MEMORY, autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 export { entriesFromCommand, execCommands, opaqueCommands, packageScripts, programCandidates, RUNS_PACKAGE_SCRIPT, unitEntryPoints } from "./shipped-unit-texts-and-declarations/unit-program-reading.ts";
 export { shellCommandWords, shellSpawnsGh } from "../lib/shell-command-words.ts";
-export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDeps, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
+export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDependencies, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
 
 
 /**
@@ -93,7 +92,7 @@ const REPO_SLUG = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
  * @param deps.env where the host's mode is read from
  * @param deps.exposureProvider what answers for the host's exposure, which decides whether the tunnel ships
  */
-export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDeps = {}) {
+export function shippedUnitNames({ shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, projectUnitsDir, units, declaredKeys, host, env, exposureProvider }: ShippedDependencies = {}) {
   return shippedUnits(shippedDirectory, { read: readDirectory, projectUnitsDir, prefix: units?.prefix, declaredKeys, host, env, exposureProvider });
 }
 
@@ -237,7 +236,7 @@ export function declaredProjectKeys(root: string = HOME_SETTINGS, read: typeof r
  * @param [deps]
  * @param deps.units the units
  */
-export function unitPrefix({ units }: ShippedDeps = {}) {
+export function unitPrefix({ units }: ShippedDependencies = {}) {
   return (units ?? readUnitsDeclaration()).prefix;
 }
 
@@ -246,7 +245,7 @@ export function unitPrefix({ units }: ShippedDeps = {}) {
  * @param [deps]
  * @param deps.host the host
  */
-export function workersDirectory({ host }: ShippedDeps = {}) {
+export function workersDirectory({ host }: ShippedDependencies = {}) {
   return (host ?? homeHostConfig()).gh.workers;
 }
 
@@ -255,7 +254,7 @@ export function workersDirectory({ host }: ShippedDeps = {}) {
  * @param [deps]
  * @param deps.host the host
  */
-export function leadsDirectory({ host }: ShippedDeps = {}) {
+export function leadsDirectory({ host }: ShippedDependencies = {}) {
   return (host ?? homeHostConfig()).gh.leads;
 }
 
@@ -268,7 +267,7 @@ export function leadsDirectory({ host }: ShippedDeps = {}) {
  * @param unit the unit's file name
  * @param dependencies the paths, host and environment it is read from
  */
-export function shippedUnitText(unit: string, dependencies: ShippedDeps = {}): string | null {
+export function shippedUnitText(unit: string, dependencies: ShippedDependencies = {}): string | null {
   const context = shippedContext(dependencies);
   const { toolDir, projectDir, read, values } = context;
   const plain = textOf(join(toolDir, unit), read);
@@ -353,7 +352,7 @@ export function readProjectRepository(settings: string, read: typeof readFileSyn
  * @param given.units the project's unit declaration
  * @param given.env the environment
  */
-export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projectUnitsDir, read = readFileSync, host, units, env: environment = process.env }: ShippedDeps = {}): ShippedContext {
+export function shippedContext({ shippedDir: toolDirectory = SHIPPED_DIR, projectUnitsDir, read = readFileSync, host, units, env: environment = process.env }: ShippedDependencies = {}): ShippedContext {
   return {
     toolDir: toolDirectory,
     projectDir: projectUnitsDir === undefined ? (toolDirectory === SHIPPED_DIR ? PROJECT_UNITS_DIR : null) : projectUnitsDir,
@@ -427,7 +426,7 @@ function withTool(host: HostConfig, values: Record<string, string>, environment:
  * @param name the script's file name
  * @param dependencies the paths, host and environment it is rendered from
  */
-export function shippedScriptText(name: string, dependencies: ShippedDeps = {}): string | null {
+export function shippedScriptText(name: string, dependencies: ShippedDependencies = {}): string | null {
   const { toolDir, read, values } = shippedContext(dependencies);
   const text = textOf(join(toolDir, name), read);
   if (text === null) return null;
@@ -439,7 +438,7 @@ export function shippedScriptText(name: string, dependencies: ShippedDeps = {}):
  * The rendered text of the leads list `~/leads/workspaces.txt` -- from `host.json`, since the file it used to be shipped as is host data.
  * @param dependencies what the host's leads list is read from
  */
-export function leadsListText(dependencies: ShippedDeps = {}) {
+export function leadsListText(dependencies: ShippedDependencies = {}) {
   return leadsWorkspacesText(shippedContext(dependencies).host());
 }
 
@@ -449,7 +448,7 @@ export function leadsListText(dependencies: ShippedDeps = {}) {
  * @param [deps]
  * @param deps.host the host
  */
-export function binDirectory({ host }: ShippedDeps = {}) {
+export function binDirectory({ host }: ShippedDependencies = {}) {
   return (host ?? homeHostConfig()).binDir;
 }
 

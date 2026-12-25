@@ -1,9 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `tailscale` is a stand-in that holds a serve config in memory
 import { test } from "node:test";
-import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { OnboardStepDependencies } from "../../src/plugins/manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../src/plugins/manifest.ts";
 import { NOT_ON_PATH, ONBOARD_STEPS, release, restore } from "./onboard.ts";
 import { createTailscale, freshState } from "./stub.ts";
 import type { TailscaleState } from "./stub.types.ts";

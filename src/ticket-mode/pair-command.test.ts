@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { pluginRelease, stageRelease } from "../install/terminal-holder/terminal-release.ts";
 import { addRelease } from "../install/terminal-holder/terminal-release-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
@@ -16,8 +16,8 @@ import type { TicketSettings } from "./settings/index.types.ts";
 
 /** A machine with no bun whose web UI has a prebuilt release, and the command `ticket:pair` would run on it. */
 function releasedDevice() {
-  const root = tmpDir("pair-plugin-");
-  const home = tmpDir("pair-home-");
+  const root = temporaryDirectory("pair-plugin-");
+  const home = temporaryDirectory("pair-home-");
   const release = realpathSync(addRelease(root, "0.5.16-aaaa"));
   const device: TerminalDependencies = {
     env: { PATH: "/usr/bin" }, home, exists: existsSync,
@@ -45,7 +45,7 @@ test("HEY-78: ticket:pair still runs the copy's server when the release has gain
 });
 
 function machine() {
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-"), tickets: { uiPort: 4848 } });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-pair-"), tickets: { uiPort: 4848 } });
   return { settings, key: boardKey(boardKeyPath(settings.stateDir)) };
 }
 
@@ -72,7 +72,7 @@ test("ticket:pair says so when no board is running, or the board refuses the key
 });
 
 test("ticket:pair before any board has started says how to start one", async () => {
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-none-") });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-pair-none-") });
   await assert.rejects(pairingCode(settings, (async () => { throw new Error("not asked"); }) as typeof fetch), /does not exist: start the instance once/);
 });
 
@@ -86,7 +86,7 @@ const PLUGINS = JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root
  * @param terminal the terminal address in the settings, or null for none
  */
 function withTerminal({ served }: ServedOption, terminal: string | null = TERMINAL): TicketSettings {
-  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal === null ? {} : { terminal }), ...(served ? { serve: "tailscale" } : {}) } });
+  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-pair-term-"), tickets: { uiPort: 4848, ...(terminal === null ? {} : { terminal }), ...(served ? { serve: "tailscale" } : {}) } });
 }
 
 const NAME = "agents.tail1234.ts.net";
@@ -256,7 +256,7 @@ test("A11-162: exposedBy asks the exposure for its ports first and for a name on
 /** A program that runs this node with `script`, in the temporary directory, under `environment`: it prints nothing, so the inherited output stays clean.
  * @param script the JavaScript the node process runs
  */
-const nodeProgram = (script: string) => ({ argv: [process.execPath, "-e", script], environment: {}, workingDirectory: tmpDir("ticket-pair-run-") });
+const nodeProgram = (script: string) => ({ argv: [process.execPath, "-e", script], environment: {}, workingDirectory: temporaryDirectory("ticket-pair-run-") });
 
 test("A11-433: runOnThisTerminal runs the plugin without holding the event loop, and answers its exit status once it has exited", async () => {
   let ticks = 0;
@@ -276,7 +276,7 @@ test("A11-433: runOnThisTerminal runs the program in its working directory, unde
 
 test("A11-433: runOnThisTerminal answers 1 and says why when the program cannot start", async () => {
   const said: string[] = [];
-  const missing = { argv: ["/nonexistent/bun", "pair"], environment: {}, workingDirectory: tmpDir("ticket-pair-run-") };
+  const missing = { argv: ["/nonexistent/bun", "pair"], environment: {}, workingDirectory: temporaryDirectory("ticket-pair-run-") };
   assert.equal(await runOnThisTerminal(missing, (text) => { said.push(text); }), 1);
   assert.match(said.join(""), /^ticket:pair: spawn \/nonexistent\/bun ENOENT\n$/);
 });

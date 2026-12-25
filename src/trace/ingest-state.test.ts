@@ -9,7 +9,7 @@ import { emptyState, fingerprint, HEAD_BYTES, loadState, planRead, saveState, ST
 import { QUIET_MS, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { ingestTranscripts, render } from "./trace.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import type { IdentifiedEvent, StatOf } from "./ingest-state.types.ts";
 
@@ -52,7 +52,7 @@ function worldWith(files: Record<string, any[]>) {
 }
 /** A scratch world: a projects directory, a store and (beside it) a state, all under one temporary directory. */
 function world() {
-  const directory = tmpDir("ingest-state-");
+  const directory = temporaryDirectory("ingest-state-");
   const root = join(directory, "projects");
   mkdirSync(join(root, "-proj"), { recursive: true });
   const storePath = join(directory, "events.ndjson");

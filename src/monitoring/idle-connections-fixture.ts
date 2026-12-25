@@ -5,7 +5,7 @@
 import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { writeStoreFiles } from "./install.ts";
 import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
 import { freePort, until } from "./store-fixture.ts";
@@ -24,7 +24,7 @@ export function stopAll(): void {
 
 /** The ports of the two stores, started from the installed compose file. */
 export async function startStores(): Promise<number[]> {
-  const directory = tmpDir("monitoring-idle-");
+  const directory = temporaryDirectory("monitoring-idle-");
   writeStoreFiles(directory, process.getuid?.() ?? 0);
   const [logs, metrics] = [await freePort(), await freePort()];
   const environment = { ...process.env, MONITORING_UID: String(process.getuid?.()), MONITORING_LOGS_PORT: String(logs), MONITORING_METRICS_PORT: String(metrics) };
@@ -44,7 +44,7 @@ async function waitUntilHealthy(port: number): Promise<void> {
 
 /** Vector with the configuration `yaml`, and what it has written to stderr so far. */
 export function vector(yaml: string): StderrSoFar {
-  const config = join(tmpDir("vector-idle-"), "vector.yaml");
+  const config = join(temporaryDirectory("vector-idle-"), "vector.yaml");
   writeFileSync(config, yaml);
   const child = spawn(binary ?? "", ["--config", config], { stdio: ["ignore", "ignore", "pipe"] });
   children.push(child);

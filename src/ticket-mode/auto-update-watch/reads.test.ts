@@ -7,13 +7,13 @@ import { existsSync } from "node:fs";
 import { test } from "node:test";
 import { COMMANDS } from "../../commands.ts";
 import { oldUnitNames, UPDATER_NAMES, unitFor, UPDATER } from "../../install/service.ts";
-import type { RunResult, ServiceDeps as ServiceDependencies } from "../../install/service.ts";
+import type { RunResult, ServiceDependencies } from "../../install/service.ts";
 import { cutShortHost } from "../../install/update/update-cut-short-fixture.ts";
 import type { OldHost } from "../../install/update/update-cut-short-fixture.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../install/update/update-safety.ts";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { oldEnvironmentOf, startAutoUpdate, updaterState } from "./reads.ts";
 import type { ReadCase, Said } from "./reads.types.ts";
@@ -146,7 +146,7 @@ test("HEY-280: a service manager that gives no answer is an unknown state, not a
 test("HEY-280: on the host of 2026-12-19 the board starts the auto-update once, which registers its timer and removes the old unit, and the item goes", { skip: process.platform !== "linux" }, async () => {
   const host = cutShortHost();
   const { deps, call } = machineOf(host);
-  const stateDirectory = tmpDir("auto-update-watch-");
+  const stateDirectory = temporaryDirectory("auto-update-watch-");
   const results: (string | null)[] = [];
   const clock = { now: Date.parse("2026-12-19T15:45:00.000Z") };
   const autoUpdate = {

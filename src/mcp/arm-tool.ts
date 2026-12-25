@@ -13,7 +13,7 @@
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "./cap.ts";
@@ -57,7 +57,7 @@ export function armTools(dependencies: ArmToolDependencies): Tool[] {
  * @param dependencies the board the tool calls, and the wait between its reads
  * @param toolArguments the call's arguments
  */
-async function armPull(dependencies: ArmToolDependencies, toolArguments: Args): Promise<ToolAnswer> {
+async function armPull(dependencies: ArmToolDependencies, toolArguments: Arguments): Promise<ToolAnswer> {
   const pull = textArgument(toolArguments, "pull").trim();
   const key = keyArgument(toolArguments);
   const who = optionalText(toolArguments, "who");

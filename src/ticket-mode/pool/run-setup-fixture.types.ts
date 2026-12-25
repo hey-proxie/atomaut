@@ -5,7 +5,7 @@ import type { parseTicketSettings } from "../settings/settings.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { PreflightExec } from "./preflight.types.ts";
-import type { PoolDeps } from "./pool-seams.types.ts";
+import type { PoolDependencies } from "./pool-seams.types.ts";
 
 /**
  * GitHub as the pool's tests see it (A11-160): the pull requests `pulls` describes, by number, in GitHub's own shapes, held by the code host (the fake) for every read of one, and a
@@ -15,7 +15,7 @@ import type { PoolDeps } from "./pool-seams.types.ts";
  */
 export type World = { codeHost: CodeHost; host: ReturnType<typeof createFakeCodeHost> };
 
-export type SetupGiven = { tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDeps["queueWritten"]; trustDirs?: PoolDeps["trustDirs"]; git?: PoolDeps["git"] }
+export type SetupGiven = { tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; trustDirs?: PoolDependencies["trustDirs"]; git?: PoolDependencies["git"] }
 
 /** A comment the board posts on a ticket: the ticket key it is posted to, and its body. */
 export type PostedComment = { key: string; body: string };
@@ -27,7 +27,7 @@ export type InitialQueueGiven = { parents: Record<string, string>; planFirst: st
 export type TrustRecord = { dirs: string[]; at: number };
 
 /** The options the extra dependencies of a pool test are made from, each one named as `setup` names it. */
-export type ExtrasGiven = { root: string; settings: ReturnType<typeof parseTicketSettings>; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDeps["queueWritten"]; git?: PoolDeps["git"] };
+export type ExtrasGiven = { root: string; settings: ReturnType<typeof parseTicketSettings>; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; git?: PoolDependencies["git"] };
 
 export type CompletingOptions = {
   state?: string; pull?: PullState; refuse?: number; keywords?: TicketSource["keywords"]; note?: string | null; without?: "complete";

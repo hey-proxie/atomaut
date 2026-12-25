@@ -16,7 +16,7 @@ import { test } from "node:test";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
-import { batchDirectory, herdrName, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, ticketDirectory } from "./pool.ts";
 import type { GivenUrls } from "./blocker-findings-in-plans.types.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { retry } from "../queue/queue-entries-and-outcomes.ts";
@@ -45,7 +45,7 @@ test("A11-207: the planning brief lists every blocker and pull request with its 
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   for (const line of ["- A11-165, Done:", `  - merged, "feat: scripted replay", ${ANNOUNCEMENT_PULL}: needs a line.`, `  - open, "feat: next step", ${OPEN_BLOCKER_PULL}: needs no line.`, "- A11-170, Done: no pull request linked: needs no line."]) {
     assert.ok(brief.includes(line), `the brief says ${line}`);
@@ -176,7 +176,7 @@ test("a dependent planned before its blocker merged is re-planned with the findi
   const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
@@ -211,7 +211,7 @@ test("a plan stamped and attached by another instance, that names the pull reque
   await freeTheSlot(made);
   assert.deepEqual([made.entry("NBF-2").phase, made.entry("NBF-2").plan], ["running", undefined], "the plan already says how each finding applies");
   assert.deepEqual(world.detached, []);
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-2"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-2"), "brief.md"), "utf8");
   assert.ok(brief.includes(`What their merged pull requests found is saved in these files.`) && brief.includes("A11-165-a11ign-announcement-emulator-3.md"));
 });
 

@@ -3,7 +3,7 @@
  * the run's own (A11-495, 2026-12-05). Two things hold it, as A11-84 holds the bin directory: `recordOpenedPull` refuses a ticket folder inside the live state directory while `ATOMAUT_UNDER_TEST` is set (the rstest config sets it for every
  * worker and child), and this file, which reads the test source and fails on a test that BUILDS the live path from the machine's home directory.
  *
- * THE RULE: a test takes its state directory from a temporary one (`tmpDir`), never from `homedir()` or `$HOME`. A path written out as text, such as the one a trust prompt or a hook's refusal names, is not a path the test reaches, and is not
+ * THE RULE: a test takes its state directory from a temporary one (`temporaryDirectory`), never from `homedir()` or `$HOME`. A path written out as text, such as the one a trust prompt or a hook's refusal names, is not a path the test reaches, and is not
  * flagged. The tripwire's own test, which builds the live path on purpose to see it refused, and this file, whose fixture sources hold the path in strings, are the exemptions, by file name.
  */
 import { test } from "node:test";
@@ -61,7 +61,7 @@ test("A11-550 POSITIVE CONTROL: a fixture source that names the live state direc
 
 test("A11-550 CONTROL: a path written out as text, a temporary state directory, and a comment that names the live one are not flagged", () => {
   assert.equal(reachesLiveState("const prompt = \"asking to trust /home/agent/.local/state/agent-org/tickets/A11-467\";\n"), false, "text a test matches is not a path it reaches");
-  assert.equal(reachesLiveState("const state = join(tmpDir(\"state-\"), \"tickets\");\nconst home = homedir();\n"), false, "the home directory alone is not the live state");
+  assert.equal(reachesLiveState("const state = join(temporaryDirectory(\"state-\"), \"tickets\");\nconst home = homedir();\n"), false, "the home directory alone is not the live state");
   assert.equal(reachesLiveState("// join(homedir(), \".local/state/atomaut\") is the live one, which a test must not use\ntest(\"x\", () => {});\n"), false);
 });
 

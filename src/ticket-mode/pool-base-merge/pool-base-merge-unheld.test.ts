@@ -14,7 +14,7 @@ import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { logged } from "../stacked-pulls/stack-sweep-fixture.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 
 const TEN_MINUTES = 10 * 60_000;
 
@@ -75,7 +75,7 @@ test("HEY-31: a pull request a ticket holds under the repository's name before a
 test("HEY-31: a pull request a running run has opened, and the watch has not put on the run yet, is not pushed to", async () => {
   const running = markRunning(markStarting(queuedWithNoPull(), KEY, { now: NOW - 3 }), KEY, { workspace: "w1", pane: "w1:p1" });
   const { sweep, asked, fixture } = await loneWorld({ queue: running });
-  const directory = ticketDir(fixture.settings, KEY);
+  const directory = ticketDirectory(fixture.settings, KEY);
   mkdirSync(directory, { recursive: true });
   recordOpenedPull(directory, { repo: LONE_REPOSITORY, url: LONE });
   await sweep();

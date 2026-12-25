@@ -5,7 +5,8 @@ import { mkdtempSync, rmSync, writeFileSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main, parseArgs } from "./triage-sample.ts";
+import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main } from "./triage-sample.ts";
+import { parseArguments as parseArgs } from "./triage-sample.ts";
 import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 

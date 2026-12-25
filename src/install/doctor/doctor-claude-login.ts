@@ -8,7 +8,7 @@
  */
 import { AUTH_STATUS_ARGS, loginFromStatus } from "../../ticket-mode/claude-account/claude-login.ts";
 import type { Check } from "./rows/check-row.types.ts";
-import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "./doctor-dependencies.types.ts";
 import type { LoginRead } from "../../ticket-mode/claude-account/claude-login.types.ts";
 
 /** How long before an interactive login runs out the doctor says so: a login that ends this weekend is a Monday-morning outage. */
@@ -28,7 +28,7 @@ const warning = (name: string, detail: string, fix: string): Check => ({ name, o
  * The doctor's rows for the Claude login: `claude login` and, on Linux, `claude token`, from the `dependencies` it reads through. A shell without the token that the services read from `claude.env` says it is logged out while the board
  * works, so a login row that failed beside a token row that found its token is a warning that says so, not a failure. PURE.
  */
-export function claudeRows(dependencies: Pick<DoctorDeps, "exec" | "now" | "platform" | "home" | "readFile" | "mode" | "ownedByUser">): Check[] {
+export function claudeRows(dependencies: Pick<DoctorDependencies, "exec" | "now" | "platform" | "home" | "readFile" | "mode" | "ownedByUser">): Check[] {
   const token = claudeTokenCheck(dependencies);
   const login = claudeLoginCheck(dependencies);
   const isServicesHaveToken = token !== null && token.warning !== true;
@@ -40,7 +40,7 @@ export function claudeRows(dependencies: Pick<DoctorDeps, "exec" | "now" | "plat
  * The `claude login` row: the login `claude auth status --json` reports through the `exec` and `now` of `dependencies`. Expired is a failure; ending within {@link LOGIN_EXPIRING_WITHIN_MS}, or a status that cannot be read, is a warning.
  * Never prints the account's details. A logged-out `claude auth status` exits non-zero and still prints its JSON: the text is the answer.
  */
-export function claudeLoginCheck(dependencies: Pick<DoctorDeps, "exec" | "now">): Check {
+export function claudeLoginCheck(dependencies: Pick<DoctorDependencies, "exec" | "now">): Check {
   const result = dependencies.exec("claude", AUTH_STATUS_ARGS, { timeoutMs: 10_000 });
   const read: LoginRead = result.stdout.trim() === "" ? { state: "unknown", why: result.spawnError === undefined ? "claude auth status printed nothing" : "claude could not be run" } : loginFromStatus(result.stdout, dependencies.now());
   return loginRow(read, dependencies.now());
@@ -60,7 +60,7 @@ function loginRow(read: LoginRead, now: number): Check {
  * The `claude token` row from the platform, home, file reads and owner check of `dependencies`, on Linux only (the units that read the file are systemd's): a warning, never a failure, unless `~/.config/agent-org/claude.env` exists, is
  * mode 600, is the user's, and holds a line that starts with `CLAUDE_CODE_OAUTH_TOKEN=`. Lines are read only to match that prefix, and the value is never put into a string of the row. No row on another platform.
  */
-export function claudeTokenCheck(dependencies: Pick<DoctorDeps, "platform" | "home" | "readFile" | "mode" | "ownedByUser">): Check | null {
+export function claudeTokenCheck(dependencies: Pick<DoctorDependencies, "platform" | "home" | "readFile" | "mode" | "ownedByUser">): Check | null {
   if (dependencies.platform !== "linux") return null;
   const path = `${dependencies.home}/${CLAUDE_ENV_FILE}`;
   const problem = tokenFileProblem(dependencies, path);
@@ -68,7 +68,7 @@ export function claudeTokenCheck(dependencies: Pick<DoctorDeps, "platform" | "ho
 }
 
 /** What is wrong with the token file at `path`, as read through `dependencies`, or null when nothing is. The value of the token is never in it. PURE. */
-function tokenFileProblem(dependencies: Pick<DoctorDeps, "readFile" | "mode" | "ownedByUser">, path: string): string | null {
+function tokenFileProblem(dependencies: Pick<DoctorDependencies, "readFile" | "mode" | "ownedByUser">, path: string): string | null {
   const mode = dependencies.mode(path);
   if (mode === null) return "does not exist";
   if (mode !== 0o600) return `is mode ${mode.toString(8)}, not 600`;
@@ -77,7 +77,7 @@ function tokenFileProblem(dependencies: Pick<DoctorDeps, "readFile" | "mode" | "
 }
 
 /** Whether the file at `path`, read with `readFile`, has a line that starts with `CLAUDE_CODE_OAUTH_TOKEN=`: only the name is matched, and no line is kept. A file that cannot be read has none. */
-function hasTokenLine(readFile: DoctorDeps["readFile"], path: string): boolean {
+function hasTokenLine(readFile: DoctorDependencies["readFile"], path: string): boolean {
   try {
     return readFile(path).split("\n").some((line) => line.startsWith("CLAUDE_CODE_OAUTH_TOKEN="));
   } catch {

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
 import { proxy, isPassedOn } from "./remote-proxy.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { Connection } from "./connections.types.ts";
 import type { Forward, ErrorAnswer, LastKnownAnswer } from "./remote-proxy.types.ts";
 import type { KeptConfigAnswer } from "./remote-proxy-last-known.types.ts";
@@ -19,7 +19,7 @@ const refusing: Forward = async () => ({ status: 401, body: "{}" });
 const garbling: Forward = async () => ({ status: 200, body: "<html>" });
 
 test("A11-195: an SSH connection's good read is kept, and each of the three ways it cannot be reached answers its sentence with that read and when it was read", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });
   const tickets = [{ key: "A11-1", title: "one" }];
   const up = fixed(overSsh("/s"));
   const instance = flaky(tickets);
@@ -37,7 +37,7 @@ test("A11-195: an SSH connection's good read is kept, and each of the three ways
 });
 
 test("A11-195: a path nothing was read from has no last known, and a read with a query is never kept", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky([]);
   await proxy(up.remotes, "personal", { request: { method: "GET", path: "/api/tickets", body: null }, forward: instance.forward, lastKnown: store });
@@ -49,7 +49,7 @@ test("A11-195: a path nothing was read from has no last known, and a read with a
 });
 
 test("A11-282: an SSH connection's health is passed on but never kept, since it changes on every read and is polled", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky({ loop: { board: { p99Ms: 4 } } });
   const request = { method: "GET", path: "/api/health", body: null };
@@ -62,7 +62,7 @@ test("A11-270: one run's full read is passed on as a GET only, and never kept as
   assert.equal(isPassedOn("GET", "/api/queue/A11-270"), true);
   assert.equal(isPassedOn("POST", "/api/queue/A11-270"), false, "the path alone is no write");
   for (const path of ["/api/queue/", "/api/queue/A11-270/", "/api/queue/A11-270/extra", "/api/queue/../config"]) assert.equal(isPassedOn("GET", path), false, path);
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s"));
   const instance = flaky({ entry: { ticket: { key: "A11-270" } }, runLog: [] });
   const run = { method: "GET", path: "/api/queue/A11-270", body: null };
@@ -72,7 +72,7 @@ test("A11-270: one run's full read is passed on as a GET only, and never kept as
 });
 
 test("A11-195: a local or https connection, a POST, a refusal and a body that is not JSON are neither kept nor recalled", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const read = { method: "GET", path: "/api/tickets", body: null };
   const assertNoLastKnown = async (connection: Connection) => {
     const here = fixed(overSsh("/s"), connection);
@@ -106,7 +106,7 @@ test("A11-195: without a store the answers are as they were", async () => {
 });
 
 test("A11-195: the configuration is kept as the page was given it, with the terminal address through the tunnel", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const up = fixed(overSsh("/s", 50002));
   const instance = flaky({ terminal: TERMINAL, max: 2 });
   const request = { method: "GET", path: "/api/config", body: null };
@@ -117,7 +117,7 @@ test("A11-195: the configuration is kept as the page was given it, with the term
 });
 
 test("A11-195: a connection pointed at another ssh target is not answered with the old target's last read", async () => {
-  const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")));
+  const store = createLastKnown(lastKnownDirectory(temporaryDirectory("proxy-last-known-")));
   const instance = flaky([{ key: "A11-1" }]);
   const request = { method: "GET", path: "/api/tickets", body: null };
   await proxy(fixed(overSsh("/s")).remotes, "personal", { request, forward: instance.forward, lastKnown: store });

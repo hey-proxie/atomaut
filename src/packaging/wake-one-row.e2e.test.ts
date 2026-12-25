@@ -14,7 +14,7 @@ import { basename, join } from "node:path";
 import { PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const STUB_MODE = 0o755;
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
@@ -55,7 +55,7 @@ function runTickIn(dir: string, registry: Record<string, unknown> | null, listed
   if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
   const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
     input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
+    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
   const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
   return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
     registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };

@@ -6,7 +6,7 @@ import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { skipUnlessProgram } from "./lib/needs-program.ts";
 import { BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
 import type { FakeGhOptions, JobState, RunState, StepState, Workflow, World } from "./ci-one-run-per-push.types.ts";
@@ -188,7 +188,7 @@ function assertNotRerun(conclusion: string) {
  * @param environment values that override the step's own environment
  */
 function runRepair(world: World, environment: Record<string, string> = {}) {
-  const directory = tmpDir("pr-body-edit-");
+  const directory = temporaryDirectory("pr-body-edit-");
   const step = bodyEdit.jobs.repair!.steps![0]!;
   writeWorld(directory, world);
   writeFakeGh(directory, { failApi: world.failApi === true });

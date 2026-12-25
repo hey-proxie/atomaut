@@ -14,7 +14,7 @@ import { appendFiledBy, titleFromArgv } from "../row-file/issue-body-and-region-
 import { createIssue, promoteRow } from "../row-file/roadmap-and-milestone-checks.ts";
 import { duplicateTitleRefusal } from "../row-file/title-kind-and-label-refusals.ts";
 import { connectionOf, readsRowsByLabel } from "./rows-by-label-fixtures.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
@@ -22,7 +22,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 afterEach(() => forgetActivation());
 
 /** The cases below read the project's own tracked `packages/` tree, so they skip where that tree is absent. */
-const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 const HERE = dirname(fileURLToPath(import.meta.url));

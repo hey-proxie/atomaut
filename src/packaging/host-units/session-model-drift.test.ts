@@ -8,7 +8,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
 import "../host-units-project.ts";
-import { withEffort, settings, hostWithOneUnit, answered, sessionsDir, rosterSeats, tierRows, keys, inTempDir } from "./host-units-fixture.ts";
+import { withEffort, settings, hostWithOneUnit, answered, sessionsDir, rosterSeats, tierRows, keys, inTemporaryDirectory } from "./host-units-fixture.ts";
 import { hostUnitDrift, permissionModeDrift, modelEffortDrift, sessionModelDrift } from "../../host-units.ts";
 import { lastModelIn } from "../../host-units/gh-wrapper-and-notes.ts";
 import { DECLARED_CLAUDE_MODELS, PROFILES, CLAUDE_EFFORTS, HAIKU_MODEL_ID, HAIKU_TIER_LABEL } from "../../worker-profile.ts";
@@ -83,7 +83,7 @@ test("#2783: lastModelIn reads the LAST assistant answer, ignores <synthetic>, a
 });
 
 test("#2783: a session on the declared model is clean; one still on the OLD model is the finding, with its remedy", () => {
-  inTempDir(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDir({
     "-home-agent-repos-a11y-witness/aaa.jsonl": `${answered("claude-sonnet-5-5")}\n`,
     "-home-agent-repos-a11y-witness/bbb.jsonl": `${answered("claude-sonnet-5")}\n`,
     "-home-agent-repos-wt-2783/ccc.jsonl": `${answered("claude-sonnet-5-5")}\n`,
@@ -104,7 +104,7 @@ test("#2783: a session on the declared model is clean; one still on the OLD mode
 });
 
 test("#4457: a worker on a tier:haiku row is expected on Haiku -- Haiku is clean, Sonnet is the finding naming the row and both ids", () => {
-  inTempDir(() => sessionsDir({
+  inTemporaryDirectory(() => sessionsDir({
     "-wt-11/h.jsonl": `${answered(HAIKU_MODEL_ID)}\n`,
     "-wt-12/s.jsonl": `${answered("claude-sonnet-5-5")}\n`,
   }), (projectsDir) => {
@@ -155,7 +155,7 @@ test("agent-org#795: the worker allowance is for a worker's NAME with a declared
 });
 
 test("agent-org#795: the default reading of a worker's name needs no declaration for a plain worker-<n>", () => {
-  inTempDir(() => sessionsDir({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDir) => {
+  inTemporaryDirectory(() => sessionsDir({ "-x/s.jsonl": `${answered(HAIKU_MODEL_ID)}\n` }), (projectsDir) => {
     const run = (name: string) => sessionModelDrift({ sessions: [{ name, cwd: "/x", sessionId: "s" }], projectsDir, seatModels: rosterSeats({}), rowLabels: () => ["in-progress"] }).length;
     assert.deepEqual({ plainWorker: run("worker-4918"), seat: run("orchestrator") }, { plainWorker: 0, seat: 1 });
   });

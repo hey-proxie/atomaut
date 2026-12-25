@@ -8,7 +8,7 @@ import { RESUME_PROMPT } from "./resume-prompt.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, createdWith, writeTranscript, restartIdle, stopOnIdleWatchRead, liveRuns } from "./pool-resume-fixture.ts";
 import type { StopRun } from "./pool-resume-environment.types.ts";
-import { runEnvOf } from "../run-environment/run-environment.ts";
+import { runEnvironmentOf } from "../run-environment/run-environment.ts";
 import assert from "node:assert/strict";
 
 /** What every pane is given so that what runs in it stays in its scope (HEY-294). */
@@ -111,9 +111,9 @@ test("A11-279: the environment start() gives a run's workspace is runEnvOf's, fo
   const run = await liveRuns(["NBF-1"]);
   const entry = run.entry("NBF-1");
   const [opened] = createdWith(run.herdr.calls);
-  assert.deepEqual(opened, { ...BUS_OFF, ...runEnvOf({ hostFile: "/work/.agent-org/host.json" }, entry) });
-  assert.deepEqual(runEnvOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
-  assert.deepEqual(runEnvOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
+  assert.deepEqual(opened, { ...BUS_OFF, ...runEnvironmentOf({ hostFile: "/work/.agent-org/host.json" }, entry) });
+  assert.deepEqual(runEnvironmentOf({ hostFile: "/work/.agent-org/host.json" }, { ...entry, batch: "b-1" }), { ATOMAUT_TICKET_HOST: "/work/.agent-org/host.json" });
+  assert.deepEqual(runEnvironmentOf({ hostFile: undefined }, { ...entry, batch: "b-1" }), {});
 });
 
 test("A11-279: a run noted as lacking its environment while it worked is not started again while its pane shows background work, and is once that is gone", async () => {

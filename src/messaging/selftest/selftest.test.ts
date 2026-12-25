@@ -14,7 +14,7 @@ import { measure } from "./measure.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
 import type { FakePortOptions, SeatLabel, TypedLine, WakeLoad } from "./selftest.types.ts";
-import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { attributed, DEEP, entries, EXIT, fillQueue, freshHome, handoffId, IDLE, NOT_QUEUED_PREFIX, scratch, START, take, WORKING } from "./selftest.test.support.ts";
 
 after(() => rmSync(scratch, { recursive: true, force: true }));
@@ -461,7 +461,7 @@ function runTick(): import("node:child_process").SpawnSyncReturns<string> {
   mkdirSync(dirname(state), { recursive: true });
   const pending = { version: "v0.0.1", handoff: "handoff/liaison/00000000", taker: "liaison", queuedAt: START, updateId: 1, degraded: false };
   writeFileSync(state, `${JSON.stringify({ lastPassed: null, decidedFor: null, lastAttemptAt: null, lastRed: null, lastReported: null, pending })}\n`);
-  return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
+  return spawnSync(process.execPath, [ENTRY, "--tick"], { env: { ...process.env, HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
 }
 
 describe("the entry run as a process, which is how the tick starts it", () => {
@@ -476,7 +476,7 @@ describe("the entry run as a process, which is how the tick starts it", () => {
   });
 
   test("the entry still SETS the exit code now that it does not await: a flag it refuses exits 2", () => {
-    const child = spawnSync(process.execPath, [ENTRY, "--send-to-chat"], { env: { ...process.env, HOME: freshHome("entry-home"), ATOMAUT_HOST: hostFileWithoutStateDir() }, encoding: "utf8", timeout: 60_000 });
+    const child = spawnSync(process.execPath, [ENTRY, "--send-to-chat"], { env: { ...process.env, HOME: freshHome("entry-home"), ATOMAUT_HOST: hostFileWithoutStateDirectory() }, encoding: "utf8", timeout: 60_000 });
     assert.equal(child.status, 2, child.stderr);
     assert.match(child.stderr, /^messaging:selftest: /);
   });

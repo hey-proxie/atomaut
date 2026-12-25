@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { DAYS_KEPT, countFix, countNeedsYou, dayOf, interventionsView } from "./queue/interventions.ts";
 import { enqueue, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish, markRunning, markStarting, observe } from "./queue/queue-transitions.ts";
@@ -79,7 +79,7 @@ test("A11-257: the view is the last 7 days, oldest first, a day with none shown 
 });
 
 test("A11-257: the tally lasts across a restart with the queue's file", () => {
-  const path = join(tmpDir("interventions-"), "queue.json");
+  const path = join(temporaryDirectory("interventions-"), "queue.json");
   const needsYou = countNeedsYou(emptyQueue(1), NOON);
   saveQueue(path, countFix(needsYou, NOON));
   assert.deepEqual(loadQueue(path, 1).interventions, { "2026-10-26": { needsYou: 1, fixes: 1 } });

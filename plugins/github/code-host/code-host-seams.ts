@@ -1,4 +1,4 @@
-import type { PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import { createCallCounter, countingDependencies } from "../calls/call-counter.ts";
 import { conditionalReads } from "../calls/conditional-reads.ts";
 import { createPullSnapshots } from "../pulls/pull-snapshot.ts";

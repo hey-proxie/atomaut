@@ -14,7 +14,7 @@ import { agoWords, CONCISE_BYTES, detailText, fitLines, oneLine } from "./cap.ts
 import { readFilings } from "./board-reads.ts";
 import { readTool } from "./read-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { Clock, FilingDependencies, FilingReference } from "./filing-tools.types.ts";
@@ -82,7 +82,7 @@ function mergeTool(dependencies: FilingDependencies): Tool {
  * @param now the time (ms) the ages are told from
  * @param commandArguments the call's arguments
  */
-async function filings(dependencies: FilingDependencies, now: number, commandArguments: Args): Promise<ToolAnswer> {
+async function filings(dependencies: FilingDependencies, now: number, commandArguments: Arguments): Promise<ToolAnswer> {
   const state = stateArgument(commandArguments);
   const view = await readFilings(dependencies.board, state);
   if (isDetailWanted(commandArguments)) return { text: detailText(view, [GROUPS], "filings without detail: true") };
@@ -94,7 +94,7 @@ async function filings(dependencies: FilingDependencies, now: number, commandArg
  * The state `filings` is asked for: held when none is named. THROWS for another word.
  * @param commandArguments the call's arguments
  */
-function stateArgument(commandArguments: Args): FilingState {
+function stateArgument(commandArguments: Arguments): FilingState {
   const state = optionalText(commandArguments, "state") ?? "held";
   if (!(STATES as readonly string[]).includes(state)) throw new Error(`state must be one of ${STATES.join(", ")}`);
   return state as FilingState;
@@ -118,7 +118,7 @@ function groupLine(group: FilingGroupView, now: number): string {
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function release(dependencies: FilingDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function release(dependencies: FilingDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const named = namedArgument(commandArguments);
   const unconfirmed = confirmRefusal(commandArguments, `releasing ${namedWords(named)}`);
   if (unconfirmed !== null) return unconfirmed;
@@ -130,7 +130,7 @@ async function release(dependencies: FilingDependencies, commandArguments: Args)
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function dismiss(dependencies: FilingDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function dismiss(dependencies: FilingDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const named = namedArgument(commandArguments);
   const reason = textArgument(commandArguments, "reason");
   const unconfirmed = confirmRefusal(commandArguments, `dismissing ${namedWords(named)}`);
@@ -142,7 +142,7 @@ async function dismiss(dependencies: FilingDependencies, commandArguments: Args)
  * The held filings `commandArguments` names. THROWS when it gives both `id` and `ids`, neither, or a list that is not 1 to 50 ids.
  * @param commandArguments the call's arguments
  */
-function namedArgument(commandArguments: Args): FilingReference {
+function namedArgument(commandArguments: Arguments): FilingReference {
   const { id, ids } = commandArguments;
   if (ids === undefined) return { id: textArgument(commandArguments, "id") };
   if (id !== undefined) throw new Error("name either id or ids, not both");
@@ -169,7 +169,7 @@ const namedWords = (named: FilingReference): string => ("id" in named ? `the hel
  * @param dependencies the board
  * @param commandArguments the call's arguments
  */
-async function merge(dependencies: FilingDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function merge(dependencies: FilingDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const ids = idsArgument(commandArguments);
   const into = textArgument(commandArguments, "into");
   return { text: ((await dependencies.board.send("/api/filings/merge", { ids, into })) as FilingActionView).sentence };
@@ -179,7 +179,7 @@ async function merge(dependencies: FilingDependencies, commandArguments: Args): 
  * The list of ids `commandArguments.ids` names, each a string. THROWS when it is not a list of them.
  * @param commandArguments the call's arguments
  */
-function idsArgument(commandArguments: Args): string[] {
+function idsArgument(commandArguments: Arguments): string[] {
   const { ids } = commandArguments;
   if (!Array.isArray(ids) || !isIdCount(ids.length) || !ids.every(isId)) throw new Error("ids must be a list of 2 to 20 held filings' ids");
   return ids as string[];

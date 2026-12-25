@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { healthOf, queueOf } from "../../mcp/board-cases.test.support.ts";
 import type { BlockedRead, ReviewBlock } from "../../plugins/contracts/reviewer.types.ts";
@@ -263,7 +263,7 @@ test("a review posted at the blocked head ends the block", async () => {
 
 test("a verdict file wins over word of a block", async () => {
   const run = await board();
-  const file = join(tmpDir("blocked-and-verdict-"), "verdict.md");
+  const file = join(temporaryDirectory("blocked-and-verdict-"), "verdict.md");
   writeFileSync(file, "a verdict\n");
   run.reviewer.wroteBlock(run.ref, { ...ENVIRONMENT, at: START });
   run.reviewer.wrote(run.ref, file);
@@ -274,7 +274,7 @@ test("a verdict file wins over word of a block", async () => {
 
 test("a verdict file an earlier reviewer left in the reused checkout does not hide the block", async () => {
   const run = await board();
-  const file = join(tmpDir("blocked-and-stale-"), "verdict.md");
+  const file = join(temporaryDirectory("blocked-and-stale-"), "verdict.md");
   writeFileSync(file, "a refused verdict\n");
   utimesSync(file, new Date(START - MINUTE), new Date(START - MINUTE));
   run.reviewer.wroteBlock(run.ref, { ...ENVIRONMENT, at: START });

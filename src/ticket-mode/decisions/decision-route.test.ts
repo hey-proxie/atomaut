@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { withAnswer, withDecision } from "./answer-decision.ts";
@@ -204,7 +204,7 @@ test("a decision is refused while an answer for its ticket is being written, and
 });
 
 test("the board serves the route under its queue actions, with no run of the ticket on the board", async () => {
-  const directory = tmpDir("decision-route-");
+  const directory = temporaryDirectory("decision-route-");
   const tracker = createFakeTracker([ticket("A11-1", "Intro.\n")]);
   const pool = { tick: async () => {}, reviewNewHeads: noop, stopWriterRun: noop, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},
     refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, respond: async () => {} };

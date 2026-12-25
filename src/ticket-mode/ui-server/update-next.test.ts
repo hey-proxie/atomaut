@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { createBoard } from "../server.ts";
@@ -53,7 +53,7 @@ test("A11-217: an install with no current link and nothing building has no targe
 });
 
 test("A11-217: the tool folder's reads: the lock's process, the .partial folders and the link current", () => {
-  const tool = tmpDir("update-next-");
+  const tool = temporaryDirectory("update-next-");
   const read = { ...toolFolderReads(tool), alive: () => true };
   assert.deepEqual([read.lockHolder(), read.building(), read.current()], [null, [], null], "a tool folder that is not laid says nothing");
   mkdirSync(join(tool, "versions", "v0.280.0.partial"), { recursive: true });
@@ -95,7 +95,7 @@ function restoreHome(kept: string | undefined): void {
  * @param next where an update is moving the instance: the version it names, none, or a read that throws
  */
 function boardWith(next: NextVersionRead | undefined) {
-  const directory = tmpDir("ticket-next-");
+  const directory = temporaryDirectory("ticket-next-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory });
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, poolDeps: { drain: memoryDrain() },
@@ -120,7 +120,7 @@ test("A11-217: a tool folder that cannot be read leaves /api/queue answering, wi
 });
 
 test("A11-217: with no seam, the board reads the tool folder of its own home, and a home with no tool folder (a checkout install) names no target", async () => {
-  const kept = useHome(tmpDir("ticket-next-home-"));
+  const kept = useHome(temporaryDirectory("ticket-next-home-"));
   const { api } = boardWith(undefined);
   try {
     const [, queue] = await api("GET", "/api/queue", { body: {} }) as [number, any];

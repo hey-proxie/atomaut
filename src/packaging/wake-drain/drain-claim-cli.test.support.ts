@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { stateEntryPath } from "../../host/host-config.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { copyToolAndProject, importClosure, toolFile, sparePathsFrom, SESSIONS_JSON, DRAINED_SESSIONS_TEXT } from "./drain-roster-fixture.ts";
 
 const ROW_CLAIM_ENTRY = fileURLToPath(new URL("../../row-claim.ts", import.meta.url));
@@ -44,7 +44,7 @@ function runClaimCli(dir: string, session: string) {
   const { entry, env } = copyClosureAsRepo(join(dir, "checkout"));
   return spawnSync(process.execPath, [entry, "claim", "2324", `--session=${session}`], {
     encoding: "utf8",
-    env: { ...sandboxGitEnv(), ...env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2324 drives the CLI" },
+    env: { ...sandboxGitEnvironment(), ...env, HOME: dir, PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#2324 drives the CLI" },
   });
 }
 
@@ -88,7 +88,7 @@ export function copyClosureAsRepo(copyRoot: string): { entry: string; env: Recor
  */
 function commitAsUpToDate(copyRoot: string): void {
   const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args],
-    { cwd: copyRoot, env: sandboxGitEnv(), stdio: "pipe" });
+    { cwd: copyRoot, env: sandboxGitEnvironment(), stdio: "pipe" });
   mkdirSync(join(copyRoot, dirname(SESSIONS_JSON)), { recursive: true });
   writeFileSync(join(copyRoot, SESSIONS_JSON), DRAINED_SESSIONS_TEXT);
   git("init", "--quiet");
@@ -155,5 +155,5 @@ const GIT_WRITER = `
  * @param key the setting's name
  */
 export function gitConfigOf(cwd: string, key: string): string {
-  return execFileSync("git", ["config", "--get", key], { cwd, env: sandboxGitEnv(), encoding: "utf8" }).trim();
+  return execFileSync("git", ["config", "--get", key], { cwd, env: sandboxGitEnvironment(), encoding: "utf8" }).trim();
 }

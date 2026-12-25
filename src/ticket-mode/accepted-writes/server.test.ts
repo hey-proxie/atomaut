@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { testEach } from "../../lib/test-each.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createOutsideClient, ServiceUnavailable } from "../outside-calls/outside-client.ts";
@@ -120,7 +120,7 @@ function flakyTracker() {
 }
 
 /** A board over `tracker` in `directory`, which tries an accepted write again every `waitMs`. */
-function boardOver(tracker: ReturnType<typeof flakyTracker>, directory: string = tmpDir("accepted-writes-"), waitMs = 15) {
+function boardOver(tracker: ReturnType<typeof flakyTracker>, directory: string = temporaryDirectory("accepted-writes-"), waitMs = 15) {
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747 } });
   const pool = { tick: async () => {}, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, respond: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {},
     watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, stopWriterRun: noop, reviewNewHeads: noop, answer: async () => ({ written: true as const, delivered: false }) };

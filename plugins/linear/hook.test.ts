@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { main, toolVerdict, writerGrants } from "../../src/ticket-mode/hook.ts";
 import { CREATED_FILE } from "../../src/ticket-mode/run-filing/writer.ts";
 import type { WriterMark } from "./hook.test.types.ts";
@@ -23,7 +23,7 @@ test("A11-94: a new-ticket run may read the tracker through the allowed connecto
 });
 
 test("A11-94: the new-ticket mark is the board's to write, and a new-ticket run reads its own mark through the hook", () => {
-  const directory = tmpDir("ticket-hook-writer-");
+  const directory = temporaryDirectory("ticket-hook-writer-");
   const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
   writeFileSync(join(directory, "connectors.json"), `${JSON.stringify(LINEAR_READS.map((pattern) => pattern.source))}\n`);
   assert.equal(call("mcp__claude_ai_Linear__save_issue"), 2, "no mark: a worker's connectors are as before, and this one is not named");
@@ -73,15 +73,15 @@ test("A11-135: a new-ticket run may create a ticket with no id and no blocks, an
 });
 
 test("A11-135: the mark grants only the filing tools it names that the hook knows", () => {
-  const directory = tmpDir("ticket-hook-grant-");
+  const directory = temporaryDirectory("ticket-hook-grant-");
   writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, "mcp__linear__delete_issue", ATTACH] }));
   assert.deepEqual(writerGrants(directory), [CREATE, ATTACH]);
-  assert.deepEqual(writerGrants(tmpDir("ticket-hook-grant-none-")), [], "no mark, no grant");
+  assert.deepEqual(writerGrants(temporaryDirectory("ticket-hook-grant-none-")), [], "no mark, no grant");
   assert.deepEqual(writerGrants(directory, () => "{not json"), [], "a mark it cannot read grants nothing");
 });
 
 test("A11-135: each creation is recorded as its result returns, by the hook alone, and a result with no key is refused out loud", () => {
-  const directory = tmpDir("ticket-hook-record-");
+  const directory = temporaryDirectory("ticket-hook-record-");
   writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE] }));
   const found = [{ type: "text", text: JSON.stringify({ id: "A11-140", title: "x" }) }];
   assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: found }), ["post-tool-use", directory]).code, 0);
@@ -91,13 +91,13 @@ test("A11-135: each creation is recorded as its result returns, by the hook alon
   assert.equal(unkeyed.code, 2);
   assert.match(unkeyed.say[0], /not in the result, so it is not recorded/);
   assert.equal(main(JSON.stringify({ tool_name: "Bash", tool_response: "" }), ["post-tool-use", directory]).code, 0, "another call is not a creation");
-  const worker = tmpDir("ticket-hook-record-worker-");
+  const worker = temporaryDirectory("ticket-hook-record-worker-");
   assert.equal(main(JSON.stringify({ tool_name: CREATE, tool_response: found }), ["post-tool-use", worker]).code, 0);
   assert.equal(existsSync(join(worker, CREATED_FILE)), false, "a run that is not a new-ticket run records nothing");
 });
 
 test("A11-135: the record counts a run's creations, fails closed when it cannot be read, and is the board's own file", () => {
-  const directory = tmpDir("ticket-hook-count-");
+  const directory = temporaryDirectory("ticket-hook-count-");
   writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, UPLOAD, ATTACH] }));
   writeFileSync(join(directory, CREATED_FILE), `${Array.from({ length: 25 }, (_, i) => `{"identifier":"A11-${i + 1}"}`).join("\n")}\n`);
   const pre = (tool_name: string, tool_input: Record<string, unknown>) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
@@ -176,7 +176,7 @@ function assertAttachesToCreatedOnly(tool: string): void {
 
 /** A new-ticket run's folder, its mark and connectors written, and the hook's two events on it. */
 function writerFolder() {
-  const directory = tmpDir("ticket-hook-renamed-");
+  const directory = temporaryDirectory("ticket-hook-renamed-");
   writeFileSync(join(directory, "writer-run"), JSON.stringify({ mode: "quick", tools: [CREATE, UPLOAD, ATTACH] }));
   writeFileSync(join(directory, "connectors.json"), JSON.stringify(HOST_LINEAR.map((pattern) => pattern.source)));
   const call = (event: string, payload: Record<string, unknown>) => main(JSON.stringify(payload), [event, directory]);

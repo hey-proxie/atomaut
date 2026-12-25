@@ -14,7 +14,7 @@ import { eslintEntryOf } from "../../scripts/lint-cache.ts";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
 import { branchOffList, eslintEnv, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
 
@@ -93,7 +93,7 @@ test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the fi
 test("contract: git and the repository in memory read the same base, a file it holds and one it does not", () => {
   withGitSandbox((box) => {
     branchOffList(box, { file: BASELINE_FILE, text: baselineText(FIRST_BASELINE) });
-    const dir = tmpDir("blocking-calls-contract-");
+    const dir = temporaryDirectory("blocking-calls-contract-");
     const repository = new MemoryRepository(dir);
     writeFileSync(join(dir, BASELINE_FILE), baselineText(FIRST_BASELINE));
     repository.commit("the list");

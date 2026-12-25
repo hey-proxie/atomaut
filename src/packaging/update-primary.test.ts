@@ -14,11 +14,11 @@ import { join } from "node:path";
 import { updatePrimary } from "../update-primary.ts";
 import { UPDATE_PRIMARY_VERBS } from "./update-primary-argv.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
-import { buildablePrimary, inTempDir } from "./update-primary-fixture.ts";
+import { buildablePrimary, inTemporaryDirectory } from "./update-primary-fixture.ts";
 
 test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and dist must follow", () => {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-build-", (root) => {
+  inTemporaryDirectory("a11y-primary-build-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
@@ -30,7 +30,7 @@ test("#749 updatePrimary BUILDS after the fast-forward -- the source moves and d
 });
 
 test("#749 a FAILED build throws, naming what it means, and does NOT roll the checkout back", () => {
-  inTempDir("a11y-primary-buildfail-", (root) => {
+  inTemporaryDirectory("a11y-primary-buildfail-", (root) => {
     buildablePrimary(root);
     const calls: string[][] = [];
     assert.throws(
@@ -46,7 +46,7 @@ test("#749 a FAILED build throws, naming what it means, and does NOT roll the ch
 
 test("#749 MUTATION TARGET: without the build call the source moves and dist does not, silently", () => {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-mutation-", (root) => {
+  inTemporaryDirectory("a11y-primary-mutation-", (root) => {
     buildablePrimary(root);
     const built: string[] = [];
     updatePrimary(root, { run: (args) => { calls.push(args); return "abc123\n"; }, runAt: (cwd) => built.push(cwd) });
@@ -62,7 +62,7 @@ test("#749 MUTATION TARGET: without the build call the source moves and dist doe
  */
 function driveUpdate(reply: (args: string[]) => string) {
   const calls: string[][] = [];
-  inTempDir("a11y-primary-main-", (root) => {
+  inTemporaryDirectory("a11y-primary-main-", (root) => {
     buildablePrimary(root);
     updatePrimary(root, { run: (args) => { calls.push(args); return reply(args); }, runAt: () => {} });
   });
@@ -136,7 +136,7 @@ function driveMove(changedAnswer: string[], npm: (args: string[]) => void = () =
   const npmCalls: string[][] = [];
   let headReads = 0;
   let thrown: unknown;
-  inTempDir("a11y-primary-lockfile-", (root) => {
+  inTemporaryDirectory("a11y-primary-lockfile-", (root) => {
     buildablePrimary(root);
     const run = (args: string[]) => {
       git.push(args);
@@ -187,7 +187,7 @@ test("#1384 the install is NEVER npm ci -- it would delete node_modules from und
 test("#1384 a HEAD that did not move asks no lockfile question at all", () => {
   const npmCalls: string[][] = [];
   const asked: Asked[] = [];
-  inTempDir("a11y-primary-unmoved-", (root) => {
+  inTemporaryDirectory("a11y-primary-unmoved-", (root) => {
     buildablePrimary(root);
     updatePrimary(root, { run: () => "same333\n", runAt: (_cwd, args) => npmCalls.push(args), changed: (range, pathspec) => { asked.push({ range, pathspec }); return ["pnpm-lock.yaml"]; } });
   });
@@ -233,7 +233,7 @@ function assertStaleIsReported(unit: string, gate: string) {
 }
 
 test("HEY-224 a checkout whose package.json declares no build script is moved and not built", () => {
-  inTempDir("a11y-primary-nobuild-", (root) => {
+  inTemporaryDirectory("a11y-primary-nobuild-", (root) => {
     mkdirSync(join(root, ".git"));
     const built: string[][] = [];
     const move = () => updatePrimary(root, { run: () => "abc123\n", runAt: (_cwd, argv) => built.push(argv), changed: () => [] });

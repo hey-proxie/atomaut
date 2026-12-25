@@ -5,7 +5,7 @@
 import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { QueueLine } from "../../event-receiver.types.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -92,7 +92,7 @@ const noStop = (): void => undefined;
 
 /** An empty queue in a folder of its own, its receiver just heard from, and `beat`, which writes the heartbeat. */
 function emptyQueueFiles() {
-  const folder = tmpDir("change-hints-");
+  const folder = temporaryDirectory("change-hints-");
   const paths = { queuePath: join(folder, "queue.jsonl"), cursorPath: join(folder, "cursor") };
   const beat = (at: number): void => writeFileSync(`${paths.queuePath}.alive`, `${new Date(at).toISOString()}\n`);
   beat(T0);

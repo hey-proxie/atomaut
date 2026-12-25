@@ -8,7 +8,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { main, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
@@ -53,7 +53,7 @@ test("a connector tool the machine names is allowed, and every other connector, 
 
 /** A pre-tool-use call for `tool` in a ticket directory holding `connectors` as its copy of the machine's allowed connectors. */
 function withConnectors(connectors: string, tool: string) {
-  const directory = tmpDir("ticket-hook-connectors-");
+  const directory = temporaryDirectory("ticket-hook-connectors-");
   writeFileSync(join(directory, "connectors.json"), connectors);
   return main(JSON.stringify({ tool_name: tool, tool_input: {} }), ["pre-tool-use", directory]);
 }
@@ -65,7 +65,7 @@ test("the hook reads the machine's allowed connectors beside the outcome file, a
   const broken = withConnectors("{not json", "mcp__fake__get_issue");
   assert.equal(broken.code, 2);
   assert.match(broken.say[0], /could not read .*connectors\.json, so every connector is refused/);
-  assert.equal(main(JSON.stringify({ tool_name: "mcp__fake__get_issue", tool_input: {} }), ["pre-tool-use", tmpDir("ticket-hook-none-")]).code, 2,
+  assert.equal(main(JSON.stringify({ tool_name: "mcp__fake__get_issue", tool_input: {} }), ["pre-tool-use", temporaryDirectory("ticket-hook-none-")]).code, 2,
     "no copy at all: every connector is refused");
 });
 
@@ -76,7 +76,7 @@ test("the hook reads the machine's allowed connectors beside the outcome file, a
  * @param command the shell command the call runs
  */
 function withDeny(deny: string, command: string) {
-  const directory = tmpDir("ticket-hook-deny-");
+  const directory = temporaryDirectory("ticket-hook-deny-");
   writeFileSync(join(directory, "deny.json"), deny);
   const fallback = protectedPaths(defaultBinDirectory(homedir()));
   writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify(fallback));
@@ -98,7 +98,7 @@ test("a review run may mark ready the pull requests the person approved, by URL,
 });
 
 test("the hook treats a run as a review run while the pool's review mark is beside its outcome file", () => {
-  const directory = tmpDir("ticket-hook-review-");
+  const directory = temporaryDirectory("ticket-hook-review-");
   const ready = () => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready 5" } }), ["pre-tool-use", directory]).code;
   assert.equal(ready(), 2, "no mark: refused");
   writeFileSync(join(directory, "review-run"), "[]\n");
@@ -149,7 +149,7 @@ test("HEY-184: no gh stack command is a worker's, `gh stack link` included, sinc
 });
 
 test("A11-440: the local review's mark and its record are not a worker's to write, and the command that writes the record is the worker's to run", () => {
-  const directory = tmpDir("ticket-hook-local-review-");
+  const directory = temporaryDirectory("ticket-hook-local-review-");
   const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
   assert.equal(call("Write", { file_path: join(directory, LOCAL_REVIEW_RECORD_FILE) }), 2, "a worker may not write the record");
   assert.equal(bash(`echo '{}' > ${directory}/${LOCAL_REVIEW_RECORD_FILE}`), 2);

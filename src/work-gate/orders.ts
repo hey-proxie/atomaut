@@ -2,7 +2,7 @@ import { waitingOn, todayIso, describeWaiting } from "../holds/waiting-condition
 import { subjectMention } from "../review/review-attribution.ts";
 import { START_CAUSES } from "../failures/cause-declaration.ts";
 import { BLOCKED_LABEL, SESSION_PREFIX } from "../project/project-vocabulary.ts";
-import { DRAIN_MARKER, defaultRun, repoNow } from "./reads/read-memo-and-exit.ts";
+import { DRAIN_MARKER, defaultRun, repositoryNow } from "./reads/read-memo-and-exit.ts";
 import { labelsOf } from "./vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { personHoldVerdict } from "../pulls/pr-armed-state.ts";
@@ -374,7 +374,7 @@ function markReadyAndSay({ action, order, run, log, counted }: { action: Paramet
  */
 function draftHeldBy(action: ReadyFlipAction, run: RunCommand): string | null {
   if (action.holders?.length) return `it carries ${action.holders.join(", ")}`;
-  const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repoNow(), run });
+  const hold = personHoldVerdict({ number: action.pr, repo: action.repo ?? repositoryNow(), run });
   return hold.kind === "clear" ? null : hold.why;
 }
 

@@ -7,8 +7,8 @@ import { execFileSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, renameSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { moveFolder } from "./folder-move.ts";
 import type { MovableFolder } from "./index.types.ts";
 import { migrateStateDirectories } from "./state-dir-migration.ts";
@@ -16,7 +16,7 @@ import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
 /** A folder `old` with a marker file in it, to be moved to `next`, and what the move says. */
 function oldFolder() {
-  const root = tmpDir("folder-move-");
+  const root = temporaryDirectory("folder-move-");
   const [old, next] = [join(root, "old"), join(root, "next")];
   mkdirSync(old);
   writeFileSync(join(old, "marker"), "here");
@@ -65,7 +65,7 @@ test("HEY-280: a folder the filesystem will not rename is reached at its new pat
 
 /** A host whose folders have their old names and whose host file is `hostText`, or a link to a file that holds it, and an update of it. `isLinked` picks the link. */
 function hostToMove(hostText: string, { isLinked = false } = {}) {
-  const home = tmpDir("folder-move-host-");
+  const home = temporaryDirectory("folder-move-host-");
   const hostPath = join(home, ".agent-org", "host.json");
   const folders = [[".agent-org", ".atomaut"], [".local/state/agent-org", ".local/state/atomaut"], [".cache/a11ign", ".cache/atomaut"]].map(([old = "", next = ""]) => ({ old: join(home, old), next: join(home, next) }));
   for (const { old } of folders) {
@@ -133,7 +133,7 @@ test("HEY-280: when the tool home's move was killed before its link, the host fi
 const git = (cwd: string, ...arguments_: string[]): string => execFileSync("git", ["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", ...arguments_], { cwd, encoding: "utf8", env: sandboxGitEnvironment({ GIT_CONFIG_NOSYSTEM: "1", GIT_CONFIG_GLOBAL: "/dev/null" }) });
 
 test("HEY-280: a run live in a git worktree of the old state directory writes, reads its status and commits through its old path after the move", () => {
-  const home = tmpDir("folder-move-live-");
+  const home = temporaryDirectory("folder-move-live-");
   const clone = join(home, "clone");
   const oldState = join(home, ".local", "state", "agent-org");
   const worktree = join(oldState, "tickets", "worktrees", "HEY-1", "atomaut");

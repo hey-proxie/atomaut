@@ -21,7 +21,7 @@ import {
   neverScheduledVerdict, neverScheduledLine, DEFAULT_NEVER_SCHEDULED_THRESHOLD_MS, headCommittedAt } from "../queue/queue-stalled.ts";
 import { newestConclusion } from "../ci/newest-check-run.ts";
 
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { thrownBy } from "../lib/thrown-by.ts";
 import { forgetActivation } from "../plugins/active.ts";
 
@@ -139,10 +139,10 @@ test("mergeTreeConflict: the tree-oid line itself is never reported as a conflic
 
 test("mergeTreeConflict: runs the REAL git binary against real objects in this repo -- own head vs. own "
   + "head is trivially clean", () => {
-  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnv() }).trim();
+  const head = execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
   const result = mergeTreeConflict(head, head, (args) => {
     try {
-      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
       return { status: 0, stdout };
     } catch (cause) {
       const err = cause as { status?: number, stdout?: string };
@@ -155,7 +155,7 @@ test("mergeTreeConflict: runs the REAL git binary against real objects in this r
 test("behindByCount: zero when base and head are the same object", () => {
   const behind = behindByCount("origin/main", "origin/main", (args) => {
     try {
-      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+      const stdout = execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnvironment() });
       return { status: 0, stdout };
     } catch (cause) {
       const err = cause as { status?: number, stdout?: string };

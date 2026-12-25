@@ -15,9 +15,9 @@ import { homeHostConfig } from "../host/host-config.ts";
 import { blankComments } from "../lib/blank-comments.ts";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 const REPO = HOME_CHECKOUT;
 
@@ -265,7 +265,7 @@ function fixtureRepo(): string {
     mkdirSync(join(root, file, ".."), { recursive: true });
     writeFileSync(join(root, file), body);
   }
-  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnv() });
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: root, env: sandboxGitEnvironment() });
   git("init", "-q");
   git("add", "-A");
   return root;
@@ -287,7 +287,7 @@ function ghSpawningScripts(root: string): { file: string; via: string; environme
  * @param root the git repository to list
  */
 function trackedSourceFiles(root: string): string[] {
-  return execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", env: sandboxGitEnv() })
+  return execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8", env: sandboxGitEnvironment() })
     .split("\n")
     .filter((f) => f !== "" && (f.endsWith(".mjs") || f.endsWith(".ts")) && !f.includes(".test."));
 }
@@ -368,7 +368,7 @@ test("#1984: declaredGhAccount resolves BOTH agent-host routing branches from th
 /** The wrapper text, rendered with a regex because host-units.ts needs the project's git history. */
 const WRAPPER_FILE = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(tmpDirForFile("gh-refuse-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-refuse-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();

@@ -11,7 +11,7 @@ import { settingsRootOf } from "../lib/settings-root.ts";
 import { GH_TIMEOUT_MS } from "./replies/gh-reader.ts";
 import { describeError } from "./ledger/ledger.ts";
 import { createReaders } from "./sources/readers.ts";
-import { defaultLedgerPath, trackerRepo } from "./ledger/state.ts";
+import { defaultLedgerPath, trackerRepository } from "./ledger/state.ts";
 import type { LineSink } from "./chats.types.ts";
 import type { HostReadersNeed } from "./host-readers.types.ts";
 
@@ -35,7 +35,7 @@ const FLEET_DRIFT_MIRROR = join("runs", "fleet-drift-mirror.json");
  */
 export function hostReaders({ root, home, err: sayLine, github }: HostReadersNeed): ReturnType<typeof createReaders> {
   return createReaders({
-    github, repo: trackerRepo(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
+    github, repo: trackerRepository(root), stateDir: dirname(defaultLedgerPath(home)), fleetStatePath: join(root, FLEET_WATCH_STATE), fleetDriftPath: join(root, FLEET_DRIFT_MIRROR),
     unit: workTickUnit(root, sayLine), systemctl: runSystemctl,
     completionPath: completionPath(stateEntryPath("wake-ledger")),
     failureLedgerPath: stateEntryPath(FAILURE_LEDGER_FILE),

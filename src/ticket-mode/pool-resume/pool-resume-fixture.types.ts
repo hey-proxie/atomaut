@@ -1,5 +1,5 @@
 import type { poolFixture } from "../pool/pool-fixture.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { PoolDependencies } from "../pool/pool-seams.types.ts";
 
 /** The fixture the pool tests are built on, as `poolFixture` makes it. */
 export type Fixture = ReturnType<typeof poolFixture>;
@@ -14,7 +14,7 @@ export type Refusing = { reason: string | null; tried: number };
 export type HerdrSetup = (herdr: Fixture["herdr"]) => void;
 
 /** What starting the live runs is given: their keys, the pool's dependencies and the herdr setup. */
-export type StartLiveGiven = { keys: readonly string[]; deps: Partial<PoolDeps>; beforeStart: HerdrSetup };
+export type StartLiveGiven = { keys: readonly string[]; deps: Partial<PoolDependencies>; beforeStart: HerdrSetup };
 
 /** A clock read, in milliseconds. */
 export type Clock = () => number;

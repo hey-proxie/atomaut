@@ -2,7 +2,7 @@ import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { ProviderBlock } from "./concerns.ts";
 import type { Failure } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";
-import type { PluginDeps as PluginDependencies } from "./manifest.types.ts";
+import type { PluginDependencies } from "./manifest.types.ts";
 import type { PluginCheck } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";
 import type { MessagingState } from "./view.types.ts";

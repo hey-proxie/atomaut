@@ -9,7 +9,7 @@
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import { failureText } from "./board-client.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import { entryOf, readAsks, readBoardSignals, readConfig, readEntry, readFilings, readHealth, readHost, readQueue, requestText, readSearch, runOrNone } from "./board-reads.ts";
@@ -148,7 +148,7 @@ export function readTool(dependencies: ReadDependencies, spec: Omit<Tool, "call"
  * @param dependencies the board and the clock
  * @param commandArguments the tool's arguments
  */
-async function runLog(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function runLog(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const key = keyArgument(commandArguments);
   const since = timeArgument(commandArguments, "since", dependencies.now());
   const until = timeArgument(commandArguments, "until", dependencies.now());
@@ -220,7 +220,7 @@ function windowWords(since: number | undefined, until: number | undefined): stri
  * @param dependencies the board and the clock
  * @param commandArguments the tool's arguments
  */
-async function searchTickets(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function searchTickets(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const query = textArgument(commandArguments, "query");
   const state = optionalText(commandArguments, "state");
   const filters = { state: state?.trim().toLowerCase() === ANY_STATE ? undefined : state, project: optionalText(commandArguments, "project"), assignee: optionalText(commandArguments, "assignee") };
@@ -286,7 +286,7 @@ async function openThenClosed(board: BoardClient, query: string): Promise<readon
  * `ticket(key, text?, detail?)` of `commandArguments`, read from the board of `dependencies`: one run as the board holds it, unchanged when there is one and no `text`. With `text: true`, or for a ticket with no run on the board, the
  * ticket's own text is read from the board's tracker route too (A11-507).
  */
-async function ticket(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function ticket(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   if (isForMany(commandArguments)) return manyTickets(dependencies.board, commandArguments);
   const key = keyArgument(commandArguments);
   const isWithText = optionalFlag(commandArguments, "text") === true;
@@ -311,7 +311,7 @@ function ticketText(read: EntryRead, now: number): string {
  * @param dependencies the board and the clock
  * @param commandArguments the tool's arguments
  */
-async function needsAttention(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function needsAttention(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const [asks, queue, health, signals, filings] = await Promise.all([readAsks(dependencies.board), readQueue(dependencies.board), settled(readHealth(dependencies.board)), settled(readBoardSignals(dependencies.board)), settled(readFilings(dependencies.board))]);
   const now = dependencies.now();
   const items = attentionItems({ asks: asks.asks, queue, health: health.value, signals: signals.value?.signals ?? null, filings: filings.value }, now);
@@ -358,7 +358,7 @@ const hostReadOf = (board: BoardClient) => settled(within(readHost(board), HOST_
  * @param dependencies the board and the clock
  * @param commandArguments the tool's arguments
  */
-async function boardStatus(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+async function boardStatus(dependencies: ReadDependencies, commandArguments: Arguments): Promise<ToolAnswer> {
   const ask = finishedAsk(commandArguments);
   const [queue, config, health, host, signals] = await Promise.all([settled(readQueue(dependencies.board)), settled(readConfig(dependencies.board)), settled(readHealth(dependencies.board)), hostReadOf(dependencies.board), settled(readBoardSignals(dependencies.board))]);
   if (queue.value === null) return { text: `Board: not answering: ${queue.failure}` };
@@ -386,7 +386,7 @@ export function within<T>(read: Promise<T>, ms: number): Promise<T> {
  * The finished-run arguments of `board_status`. THROWS a sentence naming the argument when one is given without what it needs. PURE.
  * @param commandArguments the tool's arguments
  */
-function finishedAsk(commandArguments: Args): FinishedAsk {
+function finishedAsk(commandArguments: Arguments): FinishedAsk {
   const isFinishedAsked = optionalFlag(commandArguments, "finished") === true;
   const page = optionalPositive(commandArguments, "page");
   const isDetailConflict = !isDetailWanted(commandArguments) && (isFinishedAsked || page !== undefined);

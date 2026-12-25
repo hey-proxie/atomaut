@@ -1,5 +1,5 @@
 // @ts-check
-import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { ok, withRepair, failed } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { programRepair } from "../doctor-repair.ts";

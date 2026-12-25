@@ -5,7 +5,7 @@ import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import type { Concern, ProviderBlock } from "./concerns.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
 import { DEFAULT_PROVIDER } from "../ticket-mode/providers/providers.ts";
-import type { PluginSettings, PluginModule, PluginDeps as PluginDependencies, LoadedPlugin, CatalogPlugin, Catalog } from "./manifest.types.ts";
+import type { PluginSettings, PluginModule, PluginDependencies, LoadedPlugin, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { finalRefusal, isFinalRefusal } from "./final-refusal.ts";
 import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";

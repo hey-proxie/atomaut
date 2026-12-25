@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loopMinutesPath } from "../instance-health/loop-minutes.ts";
@@ -85,7 +85,7 @@ test("readings that cannot be read keep the check, and are never a pass", () => 
 
 /** The sweep over a temporary state directory whose checks file holds A11-282's check as it was parked, with no run of the ticket on the queue. */
 function world() {
-  const stateDirectory = tmpDir("loop-hour-sweep-");
+  const stateDirectory = temporaryDirectory("loop-hour-sweep-");
   const clock = { at: NOW - HOUR };
   const queue = { entries: [] };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };

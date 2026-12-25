@@ -13,8 +13,8 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { dirname, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../../src/lib/git-env.ts";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../../src/lib/git-env.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { CloserRowState } from "./close-rows-full-form-process.types.ts";
 
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "src");
@@ -36,7 +36,7 @@ const LAYER = "a11ign/agent-org";
  * @param options.rowState the state of the tracker's row, `OPEN` or `CLOSED`
  */
 function runCloser({ rowState }: CloserRowState) {
-  const directory = tmpDir("close-rows-full-form-");
+  const directory = temporaryDirectory("close-rows-full-form-");
   const calls = join(directory, "calls.log");
   const pr = { merged: true, baseRefName: "main", mergedAt: "2026-10-02T14:00:00Z", headRefName: "agent/x-2995", body: "Closes a11ign/a11ign#2995",
     mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [

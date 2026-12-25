@@ -11,13 +11,13 @@ import type { BodyReport, DiffReading } from "../../acceptance-commands/acceptan
 import { regionPassLine, regionRefusalText, regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { readTreeRoot } from "../../region-paths/tree-root.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { activatePlugins, realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
+import { activatePlugins, realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
-import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
@@ -91,7 +91,7 @@ async function regionFilesOf({ tracker, ticket, plan, directory }: RegionFilesIn
 }
 
 function contextOf({ key, branch, host, tracker, region, tree, exists, read }: ContextInputs): TicketContext {
-  const runDirectory = ticketDir(host, key);
+  const runDirectory = ticketDirectory(host, key);
   const localReview = exists(join(runDirectory, LOCAL_REVIEW_FILE)) ? { localReview: { record: tree === null ? null : readLocalReviews(join(runDirectory, LOCAL_REVIEW_RECORD_FILE), read)[tree] ?? null } } : {};
   return {
     ...ticketPlaceOf({ key, branch, host, tree, region }),

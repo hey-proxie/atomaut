@@ -19,7 +19,7 @@ import { fileURLToPath } from "node:url";
 import { SERVICE_UNITS_ENV } from "../../plugins/service-manager-under-tests.ts";
 import { attempt } from "../../lib/attempt.ts";
 import type { Look, ProcessOutput, ProcessRun } from "./process.types.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { unitArguments } from "./command.ts";
 import { liveMachine } from "./machine.ts";
 import { specWith, stateWith } from "./process.test.support.ts";
@@ -37,7 +37,7 @@ const SERVER = `const { createServer } = require("node:http"); createServer((_, 
 
 /** The files the tests share: the ticket's folder, the host file that names the state directory, and the server. */
 function layOut(): void {
-  mkdirSync(ticketDir, { recursive: true });
+  mkdirSync(ticketDirectory, { recursive: true });
   writeFileSync(join(root, "host.json"), JSON.stringify({ stateDirectory }));
   writeFileSync(join(root, "server.cjs"), SERVER);
 }
@@ -62,9 +62,9 @@ const skip = whyNot();
 function restoreSessionBus(): void {
   Object.assign(process.env, withSessionBus(process.env));
 }
-const root = skip === false ? tmpDirForFile("ticket-process-host-") : "";
+const root = skip === false ? temporaryDirectoryForFile("ticket-process-host-") : "";
 const stateDirectory = join(root, "state");
-const ticketDir = ticketFilesDirectory(stateDirectory, KEY);
+const ticketDirectory = ticketFilesDirectory(stateDirectory, KEY);
 const machine = liveMachine();
 if (skip === false) layOut();
 
@@ -109,7 +109,7 @@ async function saidOf(...commandArguments: string[]): Promise<string> {
 
 /** Start `script` in a shell as the process `name`, and answer its output and how it was recorded once it has ended. */
 async function outputOf(name: string, script: string): Promise<ProcessOutput> {
-  const directory = processDirectory(ticketDir, name);
+  const directory = processDirectory(ticketDirectory, name);
   const { said } = await inRun("start", `--name=${name}`, "--limit=5m", "--", "sh", "-c", script);
   const state = await until("the command ends", () => (["ended", "failed"].includes(readState(directory)?.status ?? "") ? readState(directory) : null));
   return { said, log: readFileSync(join(directory, "output.log"), "utf8"), detail: state.detail, status: state.status };
@@ -194,7 +194,7 @@ test("HEY-261: of two starts of one name at once, one is refused, and the other 
 });
 
 test("HEY-261: at its limit a process ends with everything it started, a grandchild in a session of its own included", { skip }, async () => {
-  const directory = processDirectory(ticketDir, "short");
+  const directory = processDirectory(ticketDirectory, "short");
   const now = Date.now();
   const spec = specWith({ name: "short", command: ["sh", "-c", "setsid sleep 600 & echo $! ; echo started; wait"], dir: root, ports: [], startedAt: now, deadline: now + 3_000 });
   writeSpec(directory, spec);

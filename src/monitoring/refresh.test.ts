@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { defaultPlace } from "./install.ts";
 import type { Place } from "./install.types.ts";
 import type { CommandRecord, InstalledOptions, RefusalRule } from "./refresh.types.ts";
@@ -16,7 +16,7 @@ const STATED_INFO = "r' level=info$'";
 
 /** A temporary place with the collector installed as given: its unit when `unit` says so (with the door for a shipper when `receive`), and `vector.yaml` holding this release's rules without its ` level=info` rule. */
 function installed({ unit = true, receive = false }: InstalledOptions = {}) {
-  const place = defaultPlace(tmpDir("monitoring-refresh-"));
+  const place = defaultPlace(temporaryDirectory("monitoring-refresh-"));
   mkdirSync(place.dir, { recursive: true });
   mkdirSync(place.unitDir, { recursive: true });
   const current = vectorConfig(join(place.dir, "vector-data"), secretPatterns());
@@ -85,7 +85,7 @@ test("rules that are current, a host with no collector and an uninstalled one wi
   const current = installed();
   writeFileSync(join(current.place.dir, "vector.yaml"), current.current);
   const uninstalled = installed({ unit: false });
-  const bare = defaultPlace(tmpDir("monitoring-none-"));
+  const bare = defaultPlace(temporaryDirectory("monitoring-none-"));
   for (const place of [current.place, uninstalled.place]) assertQuiet(place);
   assert.equal(uninstalled.read(), uninstalled.old);
   refreshRules(bare, standIn(bare.dir).seams);

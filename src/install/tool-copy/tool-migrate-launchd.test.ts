@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies, type ServiceName } from "../service.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
+import { unitFor, type RunResult, type ServiceDependencies, type ServiceName } from "../service.ts";
 import { migrateInstall } from "./tool-migrate.ts";
 import type { OldMacOptions } from "./tool-migrate-launchd.types.ts";
 import { byText } from "../../lib/by-text.ts";
@@ -25,7 +25,7 @@ const label = (name: ServiceName) => `io.github.atomaut.${name}`;
  */
 function oldMac(loaded: readonly ServiceName[], options: OldMacOptions = {}) {
   const { names = ["instance", "ui", "auto-update"], exited = [], refuses = [] } = options;
-  const home = tmpDir("tool-migrate-launchd-");
+  const home = temporaryDirectory("tool-migrate-launchd-");
   const tool = join(home, ".atomaut", "tool");
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".atomaut", "host.json"), "{}"]]);
   const calls: string[] = [];

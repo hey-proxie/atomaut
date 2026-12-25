@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { defectRequestsOf } from "../dependency-updates/board.ts";
 import { dependencyUpdateSweep } from "../dependency-updates/sweep.ts";
@@ -41,7 +41,7 @@ function board(initial: WatchdogRecord, toolRepository: string | null = TOOL_REP
   const state = { record: initial, now: HOUR_ONE + 40 * MINUTE };
   const logs: string[] = [];
   const sweep = dependencyUpdateSweep({
-    codeHost: host, source: { read: async (key) => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : null) }, store, statePath: join(tmpDir("watchdog-defect-"), "dependency-tickets.json"),
+    codeHost: host, source: { read: async (key) => (key === DEPENDENCY_EPIC ? ({ key, title: "Dependencies", team: "A11" } as Ticket) : null) }, store, statePath: join(temporaryDirectory("watchdog-defect-"), "dependency-tickets.json"),
     dependencyEpic: DEPENDENCY_EPIC, toolRepository, repositories: () => [], clones: { "agent-org": "/repos/agent-org" }, writer: () => ({ model: "opus", effort: "high" }), runChoice: () => ({ model: "sonnet", effort: "medium" }),
     queueTickets: () => {}, wake: () => {}, now: () => state.now, log: (line) => { logs.push(line); },
     requests: () => defectRequests(state.record, state.now),
@@ -115,7 +115,7 @@ test("the request names the hour, its restarts with their reasons, the team and 
 });
 
 test("a record the board cannot read asks for no ticket and says so once, rather than reading unknown history as no restarts", () => {
-  const path = join(tmpDir("watchdog-defect-record-"), "tickets", "watchdog.json");
+  const path = join(temporaryDirectory("watchdog-defect-record-"), "tickets", "watchdog.json");
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, "{ torn");
   const written = stderrOf(() => {

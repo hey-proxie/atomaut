@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
 import { newerVersionSettings, versionSettingsOf } from "./version-settings.ts";
 
@@ -22,7 +22,7 @@ function put(path: string, text: string): void {
 }
 
 test("reads what a version knows from its folder, and answers null for a folder with no schema", async () => {
-  const tool = tmpDir("version-settings-");
+  const tool = temporaryDirectory("version-settings-");
   const known = await versionSettingsOf(version({ tool, name: "v1.0.0", pluginKey: "tickets.providers.r.x" }));
   assert.ok(known);
   assert.deepEqual(["tickets.max", "tickets.providers.r.x", "tickets.providers.r.y"].map((name) => knowsName(known, name)), [true, true, false]);
@@ -30,7 +30,7 @@ test("reads what a version knows from its folder, and answers null for a folder 
 });
 
 test("the newer versions are the release folders above the running one, newest first", async () => {
-  const tool = tmpDir("newer-versions-");
+  const tool = temporaryDirectory("newer-versions-");
   for (const name of ["v1.0.0", "v1.2.0", "v1.10.0"]) version({ tool, name });
   mkdirSync(join(tool, "versions", "main-abc"));
   assert.deepEqual((await newerVersionSettings(tool, "v1.0.0")).map(({ version: name }) => name), ["v1.10.0", "v1.2.0"]);

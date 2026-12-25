@@ -1,7 +1,7 @@
 import type { ExecResult, Repair } from "../../plugins/manifest.ts";
 import type { RepairResult } from "../../plugins/manifest.types.ts";
 import type { Edit } from "../../ticket-mode/settings-view/json-edit.types.ts";
-import type { Env } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 
 /** A repair that has something to run: every one but those that name an escalation item. */
 export type Runnable = Extract<Repair, { run: unknown }>;
@@ -48,7 +48,7 @@ export type RepairSeams = Readonly<{
   reinstallHerdrPlugin: (repository: string, tag?: string) => Promise<string>;
 }>;
 
-export type RepairMachine = Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>;
+export type RepairMachine = Readonly<{ env: Environment; home: string; platform: NodeJS.Platform; arch: string }>;
 
 /** A program a repair runs: its file, its arguments, and the folder it runs in when one is given. */
 export type RepairProgram = Readonly<{ file: string; args: readonly string[]; cwd?: string }>;
@@ -57,7 +57,7 @@ export type RepairProgram = Readonly<{ file: string; args: readonly string[]; cw
 export type RepairWork = () => Promise<string> | string;
 
 /** Where a host file is found from: the machine's environment and the user's home folder. */
-export type HostFileLocation = Readonly<{ env: Env; home: string }>;
+export type HostFileLocation = Readonly<{ env: Environment; home: string }>;
 
 /** Asks for the edits a host file needs, given the file as it reads now. */
 export type HostFileEdits = (host: Readonly<Record<string, unknown>>) => readonly Edit[];

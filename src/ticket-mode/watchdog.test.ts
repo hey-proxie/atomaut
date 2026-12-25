@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { HealthFigures } from "./instance-health/health-figures.types.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
 import { shapeOf } from "../monitoring/own-journal/rules.ts";
@@ -200,7 +200,7 @@ function figures(over: FigureOverrides = {}): HealthFigures {
  * @param options.restartFails whether the service manager refuses the restart
  */
 function watchdogOver(probes: Probe[], options: WatchdogOverOptions = {}) {
-  const recordPath = watchdogPath(tmpDir("watchdog-"));
+  const recordPath = watchdogPath(temporaryDirectory("watchdog-"));
   const clock = { now: NOON };
   const log: string[] = [];
   const restarts: number[] = [];
@@ -363,7 +363,7 @@ test("HEY-49: noStartForMs is null with nothing startable or no free slot, and f
 test("HEY-49: runWatchdog logs why it left a board with a waiting queue alone, and restarts nothing", async () => {
   const lines: string[] = [];
   let restarts = 0;
-  const directory = tmpDir("watchdog-wait");
+  const directory = temporaryDirectory("watchdog-wait");
   const verdict = await runWatchdog({ now: () => NOON, probe: staleProbe, activeForMs: () => 60 * MINUTE, restart: () => { restarts += 1; }, recordPath: watchdogPath(directory), log: (line) => { lines.push(line); } });
   assert.equal(verdict.act, "none");
   assert.equal(restarts, 0);

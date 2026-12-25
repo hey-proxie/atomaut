@@ -11,7 +11,7 @@ import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, su
 import { appendToStore, openStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import type { FindFields, GhCallsHost, LineFields, RekeyOption, TurnFields } from "./gh-calls.types.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 
 const at = (iso: string): number => Date.parse(iso);
 /** Every ledger is a file this test writes: nothing here reads a real ledger, the home directory or GitHub. */
@@ -127,7 +127,7 @@ test("KEYED: the turn that ISSUED a call is not its next turn: the call is keyed
 
 /** A host: a scratch store and a ledger each of two accounts, written the way `plugins/github/wrapper/gh` appends. */
 function host(): GhCallsHost {
-  const root = tmpDir("gh-calls-3516-");
+  const root = temporaryDirectory("gh-calls-3516-");
   mkdirSync(join(root, "workers"));
   mkdirSync(join(root, "leads"));
   const ledgers = { workers: join(root, "workers", "gh-calls.tsv"), leads: join(root, "leads", "gh-calls.tsv"), absent: join(root, "nobody", "gh-calls.tsv") };

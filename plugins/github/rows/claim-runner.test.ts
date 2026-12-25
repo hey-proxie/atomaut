@@ -2,7 +2,7 @@
 // no-token: none -- `exec` is a recorder: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps as fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { createCodeHost } from "../code-host/code-host.ts";
 import type { RunnerCall } from "./claim-runner.types.ts";
 

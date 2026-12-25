@@ -19,7 +19,7 @@ import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { inRepo } from "./work-gate/reads/read-memo-and-exit.ts";
+import { inRepository } from "./work-gate/reads/read-memo-and-exit.ts";
 import type { EnrichedPr, InDirectoryBody, ReadBody } from "./work-gate-refused-read.types.ts";
 import { readCommitShas, readFailingChecks, withPatchIds } from "./work-gate/causes/pr-reviews.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -40,13 +40,13 @@ function assertStaleShaSilent(status: string) {
 function assertRefusalToldOncePerTick(refusal: Error, says: string) {
   const { asked } = hostWhere(refusal);
   let result: object[] = [];
-  const told = toldDuring(() => { result = inRepo("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null)); });
+  const told = toldDuring(() => { result = inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null)); });
   assert.equal(told.length, 1, `${says}: two heads were refused and ONE line was told: ${told.join("|")}`);
   assert.match(told[0], /^REFUSED READ in a11ign\/lab: `gh api repos\/a11ign\/lab\/compare\/main\.\.\.<sha>` answered /);
   assert.ok(told[0].includes(says), told[0]);
   assert.deepEqual(Object.keys(enriched(result[0]) ?? {}), [HEAD], `${says}: still read at the head`);
   assert.equal(asked().length, 3);
-  assert.deepEqual(toldDuring(() => inRepo("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null))), [],
+  assert.deepEqual(toldDuring(() => inRepository("a11ign/lab", () => withPatchIds([reviewedAtStaleHeads()], undefined, null))), [],
     `${says}: told once, so the same fault in the same tick is not told again`);
 }
 
@@ -96,7 +96,7 @@ function redirectStderr(told: string[]) {
   return () => { process.stderr.write = write; };
 }
 
-function inTempDir(body: InDirectoryBody) {
+function inTemporaryDirectory(body: InDirectoryBody) {
   const directory = mkdtempSync(join(tmpdir(), "refused-read-"));
   try {
     body(directory);
@@ -108,14 +108,14 @@ function inTempDir(body: InDirectoryBody) {
 const enriched = (pr: object) => (pr as EnrichedPr).patchIds;
 
 test("(1) the REAL `defaultRun`: a refused compare of a stale head prints nothing, and a refused list of commits is told", () => {
-  inTempDir((directory) => {
+  inTemporaryDirectory((directory) => {
     writeFileSync(join(directory, "gh"), `#!/bin/sh\ncase "$*" in\n  *"...${HEAD}") cat <<'EOF'\n${DIFF}EOF\n;;\n`
       + "  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n");
     chmodSync(join(directory, "gh"), 0o755);
     const script = String.raw`import { withPatchIds, readCommitShas } from ${JSON.stringify(PR_REVIEWS)};
-import { defaultRun, inRepo } from ${JSON.stringify(READS)};
+import { defaultRun, inRepository } from ${JSON.stringify(READS)};
       const pr = ${JSON.stringify(reviewedAtStaleHeads())};
-      inRepo("o/r", () => {
+      inRepository("o/r", () => {
         const [read] = withPatchIds([pr], defaultRun, null);
         process.stdout.write(JSON.stringify(Object.keys(read.patchIds ?? {})) + "\n");
         readCommitShas(4, defaultRun);
@@ -153,7 +153,7 @@ test("(3) a refusal that is not a stale sha (403, 502, a timeout) is ONE line na
 test("(4) a 404 of a read that is not of a sha is a fault: told, and the answer is `null` rather than empty", () => {
   const { world } = hostWhere(ghRefusal("gh: Not Found (HTTP 404)"));
   world.failures.set("commitShasOf", ghRefusal("gh: Not Found (HTTP 404)"));
-  const told = toldDuring(() => assert.equal(inRepo("o/gone", () => readCommitShas(9)), null));
+  const told = toldDuring(() => assert.equal(inRepository("o/gone", () => readCommitShas(9)), null));
   assert.equal(told.length, 1);
   assert.match(told[0], /^REFUSED READ in o\/gone: `gh api repos\/o\/gone\/pulls\/9\/commits` answered HTTP 404/);
 });

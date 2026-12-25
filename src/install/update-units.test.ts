@@ -5,12 +5,12 @@ import { join, dirname } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { unitFor } from "./service.ts";
-import type { RunResult, ServiceDeps as ServiceDependencies } from "./service.ts";
+import type { RunResult, ServiceDependencies } from "./service.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
 import type { RanProgram, ThroughCase } from "./update-units.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { installedHome } from "./tool-copy/host-tool.test.support.ts";
 import assert from "node:assert/strict";
 
@@ -136,7 +136,7 @@ test("HEY-364: a warning of the unit migration reaches warn as the line alone, s
 });
 
 test("HEY-399: the program runs the host file's migrations after the units, at the path the home move left", async () => {
-  const home = tmpDir("update-format-");
+  const home = temporaryDirectory("update-format-");
   const hostPath = join(home, "host.json");
   writeFileSync(hostPath, JSON.stringify({ clones: { app: "/r/app" }, stateDir: join(home, "state") }));
   const box = stale("linux", { home, hostPath, env: { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath } });

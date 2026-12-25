@@ -47,7 +47,7 @@ import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
 import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, FEEDBACK_MS } from "./server/feedback-sweeps.ts";
 import { doesStartReviewers } from "./reviewer-port/concern-states.ts";
 import type { TicketSettings } from "./settings/index.types.ts";
-import type { BoardDeps } from "./server/board-types.types.ts";
+import type { BoardDependencies } from "./server/board-types.types.ts";
 import type { Instance } from "./server/instance.types.ts";
 export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
 export { hasKey } from "./read-routes.ts";
@@ -56,7 +56,7 @@ export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-
 export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
 export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
-export type { BoardDeps } from "./server/board-types.types.ts";
+export type { BoardDependencies } from "./server/board-types.types.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
 export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
 export type { ChoiceView } from "./server/saved-choice.types.ts";
@@ -171,7 +171,7 @@ function startRequestThread({ settings, health, board, boardDeps, jobserver }: I
   });
 }
 
-function threadData(settings: TicketSettings, { key, queuePath, choicePath }: BoardDeps): Parameters<typeof startBoardThread>[0]["data"] {
+function threadData(settings: TicketSettings, { key, queuePath, choicePath }: BoardDependencies): Parameters<typeof startBoardThread>[0]["data"] {
   const paths = { queuePath, choicePath };
   return { role: REQUEST_THREAD, settings, key, claimant: claimantOf(settings), paths, toolVersion: toolVersionOf(), agentOrgVersion: agentOrgVersionDefault() };
 }
@@ -181,14 +181,14 @@ function announceListening(port: number, { herdrSession, worktreeRoot }: TicketS
     + `  watch the workers: herdr session attach ${herdrSession}\n  worktrees under ${worktreeRoot}\n`);
 }
 
-function startTimers(board: ReturnType<typeof createBoard>, dependencies: BoardDeps, isStopping: IsStopping): void {
+function startTimers(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, isStopping: IsStopping): void {
   setInterval(() => { void board.pool.tick(); }, intervalMs(process.env, "TICK_MS", TICK_MS));
   void board.pool.refreshTracker();
   setInterval(() => { void board.pool.refreshTracker(); }, intervalMs(process.env, "TRACKER_MS", TRACKER_MS));
   startSweeps(board, dependencies, isStopping);
 }
 
-function startSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDeps, isStopping: IsStopping): void {
+function startSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, isStopping: IsStopping): void {
   const unroutedWaits = unroutedWaitsOf(board, dependencies);
   startFeedbackSweeps(board.pool, scheduleSweep, { ...ticketSweeps(board, dependencies, unroutedWaits), ...recordSweeps(board, dependencies, isStopping) });
 }
@@ -198,14 +198,14 @@ function scheduleSweep(run: ScheduledRun, ms: number): void {
   setInterval(run, intervalMs(process.env, override, ms));
 }
 
-function ticketSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDeps, unroutedWaits: WaitSweep) {
+function ticketSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, unroutedWaits: WaitSweep) {
   return {
     dependencyUpdates: dependencyUpdatesOf(board, dependencies, unroutedWaits), unroutedWaits: unroutedWaits.sweep, idleBlockers: idleBlockersOf(board, dependencies),
     idleFill: idleFillOf(board, dependencies), retro: retroOf(board, dependencies), operator: operatorOf(dependencies),
   };
 }
 
-function recordSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDeps, isStopping: IsStopping) {
+function recordSweeps(board: ReturnType<typeof createBoard>, dependencies: BoardDependencies, isStopping: IsStopping) {
   const { settings } = dependencies;
   return {
     ciLedger: ciLedgerSweep({ path: ciDaysPath(settings.stateDir), queue: board.store.get, now: dependencies.now ?? Date.now }),
@@ -258,7 +258,7 @@ export function intervalMs(environment: NodeJS.ProcessEnv, name: string, fallbac
  * @param board the board whose store is read
  * @param dependencies the dependencies the board was made with
  */
-export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, dependencies: BoardDeps): SweepRun {
+export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, dependencies: BoardDependencies): SweepRun {
   const { settings } = dependencies;
   return retroSweep({
     on: () => settings.lessons === true, stateDir: settings.stateDir, runLog: () => board.store.get().runLog ?? {}, ask: askClaude(realExecAsync, settings.stateDir),
@@ -273,7 +273,7 @@ export function retroOf(board: Pick<ReturnType<typeof createBoard>, "store">, de
  * @param board the board's store and its queue add
  * @param dependencies the dependencies the board was made with
  */
-export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets">, dependencies: BoardDeps): SweepRun {
+export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets">, dependencies: BoardDependencies): SweepRun {
   const { settings, source } = dependencies;
   return idleBlockerSweep({
     source, store: board.store, queueTickets: board.queueTickets, takenStates: settings.takenStates, claimant: () => claimantOf(settings),
@@ -287,7 +287,7 @@ export function idleBlockersOf(board: Pick<ReturnType<typeof createBoard>, "stor
  * @param board the board's store, its one queue add and its pool
  * @param dependencies what the board was made with: the tracker, the settings, the clock, the saved choice's file and the pool's host reading
  */
-export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "pool">, dependencies: BoardDeps): SweepRun {
+export function idleFillOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "pool">, dependencies: BoardDependencies): SweepRun {
   const { settings, source } = dependencies;
   const host = dependencies.poolDeps?.load ?? (() => ({ load: loadavg()[0], cores: availableParallelism() }));
   return idleFillSweep({
@@ -314,7 +314,7 @@ function trackerLabelOf(settings: TicketSettings): string | null {
  * @param board the board whose store is read
  * @param dependencies the dependencies the board was made with
  */
-export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "store">, dependencies: BoardDeps): WaitSweep {
+export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "store">, dependencies: BoardDependencies): WaitSweep {
   return boardUnroutedWaits({ store: board.store, source: dependencies.source, queuePath: dependencies.queuePath, stateDir: dependencies.settings.stateDir, now: dependencies.now ?? Date.now });
 }
 
@@ -326,7 +326,7 @@ export function unroutedWaitsOf(board: Pick<ReturnType<typeof createBoard>, "sto
  * @param dependencies the dependencies the board was made with
  * @param waits the wait sweep whose requests this sweep also asks the writer for
  */
-export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, dependencies: BoardDeps, waits?: Pick<WaitSweep, "requests">): SweepRun {
+export function dependencyUpdatesOf(board: Pick<ReturnType<typeof createBoard>, "store" | "queueTickets" | "wake">, dependencies: BoardDependencies, waits?: Pick<WaitSweep, "requests">): SweepRun {
   const { settings, source, codeHost, queuePath, repositories } = dependencies;
   return boardDependencySweep({ settings, source, codeHost, queuePath, repositories, store: board.store, queueTickets: board.queueTickets, wake: board.wake, choice: () => readChoice(dependencies.choicePath), now: dependencies.now ?? Date.now, ...(waits === undefined ? {} : { moreRequests: waits.requests }) });
 }

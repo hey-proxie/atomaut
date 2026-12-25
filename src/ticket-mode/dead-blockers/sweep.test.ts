@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../mcp/needs-attention.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
@@ -28,7 +28,7 @@ const sync = (made: Board): Promise<string[]> => logged(() => syncUnblocked(made
  * @param given.label the instance's ticket label, or null for none
  */
 function board(entries: Entry[], given: BoardGiven = {}) {
-  const stateDirectory = given.stateDir ?? tmpDir("dead-blockers-");
+  const stateDirectory = given.stateDir ?? temporaryDirectory("dead-blockers-");
   const tickets = given.tickets ?? [ticketOf("B-1")];
   const world = { queue: queueOf(...entries), tickets: new Map(tickets.map((ticket) => [ticket.key, ticket])), now: T0, down: false, reads: 0 };
   const read = async (key: string) => {

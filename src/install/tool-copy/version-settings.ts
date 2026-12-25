@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { type KnownTree, knownTreeOf } from "../../ticket-mode/settings/unknown-settings.ts";
-import { versionFolder, versionsDir } from "./tool-versions.ts";
+import { versionFolder, versionsDirectory } from "./tool-versions.ts";
 
 /** How a version's folder is read. */
 export type VersionFiles = Readonly<{ load: (path: string) => Promise<Record<string, unknown>>; list: (path: string) => readonly string[]; text: (path: string) => string | null }>;
@@ -34,7 +34,7 @@ export type InstalledSettings = Readonly<{ version: string; settings: KnownTree 
  */
 export async function newerVersionSettings(tool: string, running: string | null, files: VersionFiles = DISK): Promise<readonly InstalledSettings[]> {
   if (running === null || !isReleaseTag(running)) return [];
-  const newer = files.list(versionsDir(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, running) > 0).toSorted(compareReleaseTags).toReversed();
+  const newer = files.list(versionsDirectory(tool)).filter((name) => isReleaseTag(name) && compareReleaseTags(name, running) > 0).toSorted(compareReleaseTags).toReversed();
   return Promise.all(newer.map(async (version) => ({ version, settings: await versionSettingsOf(versionFolder(tool, version), files) })));
 }
 

@@ -11,7 +11,7 @@ import { execFile } from "node:child_process";
 import { lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { launcherText } from "../shell-command/launcher.ts";
 import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 import { byText } from "../../lib/by-text.ts";
@@ -64,7 +64,7 @@ export function oldNamedHost(): OldHost {
 
 /** A host with its folders under their old names and these `units` on disk: what a test does to it, and what it reads of it. */
 function hostWithUnits(units: Units) {
-  const home = tmpDir("update-cut-short-");
+  const home = temporaryDirectory("update-cut-short-");
   const at = (...path: string[]) => join(home, ...path);
   const put = putIn(home);
   layToolHome(join(home, ".agent-org"), put);

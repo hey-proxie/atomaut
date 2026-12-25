@@ -5,7 +5,7 @@
  */
 import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { memoryReads } from "./worktree-git-memory-reads.ts";
 import { memoryActs } from "./worktree-git-memory-acts.ts";
 import { BASE_FILES, MAIN, commitIn, filesAt, headOf, isIgnoredByRules, refSha, touch, treeAt } from "./worktree-git-memory-state.ts";
@@ -19,7 +19,7 @@ const FAILED_ANSWERS: Partial<Record<keyof WorktreeGit, unknown>> = {
 };
 
 /** A primary with `origin/main` at its one commit, a tracked `app.txt`, and the real `.gitignore`'s two rules, held in memory. Its `fail` makes one question fail from there on. `root` is the folder it is made in, one removed after the test by default. */
-export function memoryRepository(root: string = tmpDir("prune-memory-")) {
+export function memoryRepository(root: string = temporaryDirectory("prune-memory-")) {
   const state = newState(realpathSync(root));
   const failing = new Map<keyof WorktreeGit, Error>();
   const git = failable({ ...memoryReads(state), ...memoryActs(state) }, failing);

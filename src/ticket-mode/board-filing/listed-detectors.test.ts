@@ -6,7 +6,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { type BoardSignal, type BoardSignalKind, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -34,7 +34,7 @@ const FOUR: readonly BoardSignal[] = [
 
 /** A board that lists `signals`, and a call of its routes. */
 function boardOf(signals: readonly BoardSignal[] = FOUR) {
-  const stateDirectory = tmpDir("listed-detectors-");
+  const stateDirectory = temporaryDirectory("listed-detectors-");
   setSignals(stateDirectory, "stalls", signals);
   const call = (action: string, body: unknown): [number, ActionReply] =>
     filingsRoute({ stateDir: stateDirectory, now: () => NOW }, { method: "POST", path: `/api/filings/${action}`, body }) as [number, ActionReply];

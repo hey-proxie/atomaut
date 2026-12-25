@@ -8,7 +8,7 @@ import { unitEnvironment } from "./unit-environment.ts";
 import { must } from "./command-runs.ts";
 import { hasOldUnit, oldUnitFiles } from "./service-state.ts";
 import type { ServiceName } from "./service-types.ts";
-import type { ServiceDeps as ServiceDependencies, Unit } from "./index.types.ts";
+import type { ServiceDependencies, Unit } from "./index.types.ts";
 import { systemdUserDirectory } from "./unit-files.ts";
 import { didFreeTerminalPort } from "../terminal-holder/holder.ts";
 

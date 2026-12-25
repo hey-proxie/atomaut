@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { MemoryRepository } from "../../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { installAt, memoryHistory } from "./tool-copy-history.test.support.ts";
 import { compareWithInstalled, copyVersion, realCopySeams } from "./tool-copy.ts";
 import type { CopyComparison, CopySeams } from "./index.types.ts";
@@ -22,7 +22,7 @@ import type { CopyComparison, CopySeams } from "./index.types.ts";
 const refuse = (): never => { throw new Error("git must not be asked for two release folders"); };
 const NO_GIT: CopySeams = { realpath: realCopySeams.realpath, git: { exactTag: refuse, shortHead: refuse, commitOf: refuse, ancestry: refuse }, packageVersion: () => null };
 
-const install = () => installAt(join(tmpDir("tool-copy-"), "tool"), "v0.304.1");
+const install = () => installAt(join(temporaryDirectory("tool-copy-"), "tool"), "v0.304.1");
 
 /** The name of a main-channel folder, from the first digits of the commit `sha` names. */
 const mainName = (sha: string): string => `main-${sha.slice(0, 7)}`;
@@ -34,7 +34,7 @@ test("a copy that is the folder current names is the installed tool, and that ne
 });
 
 test("an install with no current link has nothing to compare with", () => {
-  const tool = join(tmpDir("tool-copy-"), "tool");
+  const tool = join(temporaryDirectory("tool-copy-"), "tool");
   assert.deepEqual(compareWithInstalled("/anywhere", { tool }, NO_GIT), { kind: "no-install" });
 });
 

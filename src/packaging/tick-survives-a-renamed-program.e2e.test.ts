@@ -10,7 +10,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { programsLostByMove, updateTool } from "../update-tool.ts";
-import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
+import { sandboxGitEnvironment, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
 import { memoryToolGit, type ToolGit } from "./update-tool-git-memory.test.support.ts";
 
 const OLD_FILES = ["src/bin.mjs", "src/work-tick.mjs"];
@@ -32,7 +32,7 @@ const write = (path: string, text: string) => {
 function buildTool(sandbox: GitSandbox): string {
   releaseOld(sandbox);
   const tool = join(scratch, "tool");
-  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
+  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnvironment(), encoding: "utf8" });
   gitAt(tool)(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
   sandbox.run(["mv", "src/work-tick.mjs", "src/work-tick.ts"]);
   sandbox.commit("the release under test");
@@ -48,7 +48,7 @@ function releaseOld(sandbox: GitSandbox): void {
   sandbox.run(["tag", "v1.0.0"]);
 }
 
-const gitAt = (dir: string): ToolGit => (args) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
+const gitAt = (dir: string): ToolGit => (args) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnvironment(), encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] });
 
 const memory = () => memoryToolGit({ releases: { "v1.0.0": OLD_FILES, "v1.0.1": NEW_FILES }, fetched: ["v1.0.0"], head: "v1.0.0" });
 
@@ -86,7 +86,7 @@ test("#4392 contract: the stand-in answers each question of one update as git do
  */
 function incidentWithRealGit(origin: string): void {
   const probe = join(scratch, "probe");
-  execFileSync("git", ["clone", "-q", origin, probe], { env: sandboxGitEnv() });
+  execFileSync("git", ["clone", "-q", origin, probe], { env: sandboxGitEnvironment() });
   const git = gitAt(probe);
   git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
   const said = updateTool(probe, { run: git, toolVersion: "latest", lostByMove: (tag) => programsLostByMove({ tag, root: probe, run: git, holders: HOLDERS(probe) }) });

@@ -20,9 +20,9 @@ import { parseLedger } from "../gh-ledger/parse-ledger.ts";
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../gh-ledger/hourly-callers.ts";
 import { settle } from "../gh-ledger/settle-points.ts";
 import { spenderPhrase, topSpender } from "../gh-ledger/top-spender.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
-const SCRATCH = tmpDirForFile("gh-per-hour-project-");
+const SCRATCH = temporaryDirectoryForFile("gh-per-hour-project-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -80,13 +80,13 @@ test("#4148: the rollup is ADDED to the ledger's lines, so an hour present in bo
 /** The wrapper's text with its placeholders filled; every path it uses is overridden by an environment variable below. */
 const WRAPPER = (() => {
   const text = readFileSync(fileURLToPath(new URL("../../plugins/github/wrapper/gh", import.meta.url)), "utf8");
-  const rendered = join(tmpDirForFile("gh-per-hour-render-"), "gh");
+  const rendered = join(temporaryDirectoryForFile("gh-per-hour-render-"), "gh");
   writeFileSync(rendered, text.replace(/@@([A-Za-z0-9]+)@@/g, "/nonexistent/$1"), { mode: 0o755 });
   return rendered;
 })();
 
 const host = () => {
-  const root = tmpDir("gh-per-hour-4148-");
+  const root = temporaryDirectory("gh-per-hour-4148-");
   const cfg = join(root, "cfg");
   mkdirSync(cfg);
   writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
@@ -209,7 +209,7 @@ test("agent-org#1420: the rollup a trim writes keeps the hour's counter movement
 });
 
 test("#4148: the CLI prints the per-hour reading from a ledger and its rollup", () => {
-  const dir = tmpDirForFile("gh-per-hour-cli-");
+  const dir = temporaryDirectoryForFile("gh-per-hour-cli-");
   const ledger = join(dir, "gh-calls.tsv");
   writeFileSync(ledger, `${line("2026-10-08T14:00:00Z")}\n`);
   writeFileSync(rollupPathOf(ledger), `2026-10-08T13\t${WORKERS}\tgraphql\t2026\t0\t2026\n`);

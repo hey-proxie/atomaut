@@ -5,10 +5,10 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { rmSync } from "node:fs";
 import { fixtureGit } from "../../lib/git-fixture.ts";
-import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../../lib/tmp-fixture.ts";
 import { fixRunning } from "./running.ts";
 
-const work = tmpDirForFile("running-e2e-");
+const work = temporaryDirectoryForFile("running-e2e-");
 after(() => rmSync(work, { recursive: true, force: true }));
 const run = (...commandArguments: string[]) => fixtureGit(work, ...commandArguments).trim();
 /** Whether the pull request of `repository` is running in the version at `work`, asked about `commit`. */

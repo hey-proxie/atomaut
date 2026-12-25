@@ -6,7 +6,7 @@
 import type { Restore, WorkStep } from "./sweep-stack-merge.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -26,7 +26,7 @@ const settle = (over: Partial<StackSettle> = {}): StackSettle =>
 
 /** The sweep over a temporary state directory and the fake code host, holding one open `stack-merge` check whose window began at {@link BEGAN}; `host` is the code host the sweep reads (the fake unless a test gives another). */
 function world(host: CodeHost = createFakeCodeHost()) {
-  const stateDirectory = tmpDir("stack-merge-sweep-");
+  const stateDirectory = temporaryDirectory("stack-merge-sweep-");
   const clock = { at: BEGAN + 3 * 60 * MINUTE };
   const queue = { entries: [] };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };

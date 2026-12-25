@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import { listenToPull } from "./event-listen.ts";
 import type { ListenedChild, ReadyCheck } from "./event-listen.types.ts";
 
@@ -16,7 +16,7 @@ const event = (kind: string): string => `echo '{"type":"com.github.pull_request.
 
 /** A listener over a `gh` that runs `script`, and everything it was told, in order. */
 function listening(script: string) {
-  const folder = tmpDir("event-listen-");
+  const folder = temporaryDirectory("event-listen-");
   writeFileSync(join(folder, "gh"), `#!/bin/sh\n${script}\n`);
   chmodSync(join(folder, "gh"), 0o755);
   const told: string[] = [];

@@ -2,7 +2,7 @@
 // no-token: none -- herdr, `git ls-remote`, herdr.dev and the service manager are stand-ins; the status file is written into a temporary directory
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { RunResult } from "./service.ts";
 import {
   describeInstalled, fetchHerdrNewest, reinstallPlugin, isHerdrBehind, herdrOutput, herdrStatusPath, herdrUpkeep, herdrVersionOf, installedPlugin, integrationStates, isBehind, newestPluginTag, newestReleaseTag, pluginEntries,
@@ -216,7 +216,7 @@ test("A11-184: herdr's newest version is read from the file its channel names: s
 });
 
 test("A11-184: the status file is written whole and read back as absent, unreadable or the status", () => {
-  const path = herdrStatusPath({ ATOMAUT_HOME: tmpDir("herdr-status-") }, "/unused");
+  const path = herdrStatusPath({ ATOMAUT_HOME: temporaryDirectory("herdr-status-") }, "/unused");
   assert.ok(path.endsWith("/herdr-status.json"));
   assert.deepEqual(readHerdrStatus(path), { kind: "absent" });
   const status: HerdrStatus = { checkedAt: "2026-10-24T10:00:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: REPO, newest: "v0.4.13" }, { repo: "a/b", why: "no release tag" }] };
@@ -412,7 +412,7 @@ test("A11-287: herdr's output is stdout then stderr, trimmed, the last 20 lines 
 
 test("A11-287: the status file is read with and without a recorded failure, and a failure that is not one makes it unreadable", () => {
   const failed: PluginFailure = { command: "herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y", tag: "v0.4.13", output: "a\nb", at: "2026-10-24T10:00:00.000Z" };
-  const path = herdrStatusPath({ ATOMAUT_HOME: tmpDir("herdr-status-") }, "/unused");
+  const path = herdrStatusPath({ ATOMAUT_HOME: temporaryDirectory("herdr-status-") }, "/unused");
   writeHerdrStatus(path, { checkedAt: "2026-10-24T10:00:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: REPO, newest: "v0.4.13", failed }, { repo: "a/b", why: "no release tag", failed }] });
   const read = readHerdrStatus(path);
   assert.deepEqual(read.kind === "status" ? read.status.plugins : read, [{ repo: REPO, newest: "v0.4.13", failed }, { repo: "a/b", why: "no release tag", failed }]);

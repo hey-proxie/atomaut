@@ -12,7 +12,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { decisionSwitchesPath, readSwitches } from "../decisions/decision-provider.ts";
 import { stateEntryPath } from "../host/host-config.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, HOME_SETTINGS, homeProjectDeclaration } from "../project/project-config.ts";
 import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import type { Check, CheckedCommits, CheckRunner, CommitSweep, LiveOverrides, Outcome, OutsideTrunkDependencies, OutsideTrunkResult, OutsideTrunkState, SayLine, StatePathOf } from "./outside-trunk.types.ts";
@@ -134,7 +134,7 @@ const commitsSince = (minutes: number): string[] | null => {
 };
 
 const commitLinesSince = (since: string): string[] => {
-  const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnv(), stdio: "pipe" });
+  const out = execFileSync("git", ["log", "--first-parent", "--reverse", "--format=%H", `--since=${since}`, "origin/main"], { cwd: HOME_CHECKOUT, encoding: "utf8", env: sandboxGitEnvironment(), stdio: "pipe" });
   return out.split("\n").filter((line) => line !== "");
 };
 

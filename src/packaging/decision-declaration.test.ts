@@ -27,7 +27,7 @@ const HANDOFF = { id: handoffId("reviewer", "Draft #1963"), session: "reviewer",
  * Runs body in a real temporary directory, removed afterwards whatever body does.
  * @param body the code that writes into the directory it is given
  */
-function inTempDir(body: (dir: string) => void): void {
+function inTemporaryDirectory(body: (dir: string) => void): void {
   const dir = mkdtempSync(join(tmpdir(), "decision-declaration-"));
   try {
     body(dir);
@@ -73,7 +73,7 @@ function restoreStderrWrite(original: (s: string) => boolean): void {
 }
 
 test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an FYI as false", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     const send = (text: string, stance?: "decision" | "fyi" | "undeclared") => withStderr(() => queueOrLose({
       label: "product-manager", text, why: "is working", agents: PM, path, stance,
@@ -90,7 +90,7 @@ test("THE DECLARATION IS RECORDED ON THE QUEUE ENTRY -- a decision as true, an F
 });
 
 test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN QUEUEING IT TWICE", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     sendDeclined(path, STANCE.FYI);
     sendDeclined(path, STANCE.DECISION);
@@ -98,7 +98,7 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
     assert.equal(queued.length, 1, "one order");
     assert.equal(queued[0].decision, true, "and it is the declared decision");
   });
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const path = join(dir, "q");
     sendDeclined(path, STANCE.DECISION);
     sendDeclined(path, STANCE.FYI);
@@ -107,7 +107,7 @@ test("RE-SENDING THE SAME WORDS WITH --decision UPGRADES THE ORDER RATHER THAN Q
 });
 
 test("THE AUTHOR IS TOLD WHAT WAS RECORDED, and the default is STATED, not silent", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const said = (stance: "decision" | "fyi" | "undeclared", text: string) => withStderr(() => queueOrLose({
       label: "product-manager", text, why: "is working", agents: PM, path: join(dir, "q"), stance,
     })).err;
@@ -152,7 +152,7 @@ test("the deep-queue refusal names the flag that is now the canonical spelling",
 });
 
 test("END TO END: the real command records --decision on the queue and strips it from the text", () => {
-  inTempDir((dir) => {
+  inTemporaryDirectory((dir) => {
     const run = (...args: string[]) => spawnSync(process.execPath,
       [fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url)),
         `--ledger=${join(dir, "wake-ledger")}`, ...args],

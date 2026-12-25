@@ -19,7 +19,7 @@ import * as orgRetro from "./org-retro.ts";
 import * as windowPatterns from "./org-retro/retro-window-and-journal-patterns.ts";
 import { FAILURE_LEDGER_FILE, recordFailures } from "./failures/failure-ledger.ts";
 import { underspecifiedReading } from "./specs/spec-lint.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
 const NOW = Date.parse("2026-10-12T00:22:00Z");
@@ -108,13 +108,13 @@ test("a count nobody could read is unknown, never 0", () => {
 
 test("one closure files an incident through the failure ledger, and the same window without it files none", () => {
   const filed = reportOf({ closedSharedRows: [closedRow(HOUR, NOT_SAME)] }).sharedFailures;
-  const logPath = join(tmpDir("shared-failure-retro-"), FAILURE_LEDGER_FILE);
+  const logPath = join(temporaryDirectory("shared-failure-retro-"), FAILURE_LEDGER_FILE);
   const result = recordFailures({ logPath, events: journalStats.sharedFailureEvents(filed), now: NOW, report: () => {} });
   assert.equal(result.appended, 1, "one incident for the one closure");
   const [classKey, , ref] = readFileSync(logPath, "utf8").trimEnd().split("\t", 3);
   assert.deepEqual([classKey, ref], [journalStats.SHARED_FAILURE_NOT_SAME_KIND, "#900"], "the ledger line names the kind and the row");
 
-  const quiet = join(tmpDir("shared-failure-retro-quiet-"), FAILURE_LEDGER_FILE);
+  const quiet = join(temporaryDirectory("shared-failure-retro-quiet-"), FAILURE_LEDGER_FILE);
   const none = reportOf({ closedSharedRows: [] }).sharedFailures;
   assert.deepEqual(journalStats.sharedFailureEvents(none), [], "no closure and no wake is no event");
   assert.equal(recordFailures({ logPath: quiet, events: journalStats.sharedFailureEvents(none), now: NOW, report: () => {} }).appended, 0);

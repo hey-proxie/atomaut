@@ -24,10 +24,7 @@ const EXEMPT: Record<string, string> = {
   "work-gate/pr-orders.ts": "the order assembly that calls the red-only logic: who is asked, not how many are red (`HOLD_RED_JOBS` is pinned equal to red-pr.ts's in org-retro.test.ts)",
   "work-gate/pr-orders/pr-gate-readings.ts": "the order logic (`redOnlyFromAHold` asks `isHeldRed`, #2993; the rest is who is asked, not how many are red), `HOLD_RED_JOBS` pinned equal to red-pr.ts's in org-retro.test.ts",
   "ticket-mode/reviewer-gate/verdict-orders.ts": "the settled-green and blocking-checks readings the reviewer's gate takes, moved out of `work-gate/pr-state.ts` and `work-gate/pr-orders.ts` (HEY-91): they ask whether checks have SETTLED and word a reviewer's order, and count and age no red PR",
-  "org-health/board-truth-and-access-readings.types.ts": "its `CirclePr` type names the rollup field so the circle reader can carry it; it reads no verdict and counts no red PR",
   "org-retro/retro-window-and-journal-patterns.ts": "`checksPendingOf` asks whether a PR's checks are still RUNNING from its newest run per name; it counts no red PR",
-  "plugins/contracts/code-host-rows.ts": "its `QueuePull` type names the rollup field so the merge queue's dispatcher (`plugins/github/merge-flow/merge-queue.ts`, exempt above) can read it off the code host's open pull requests; it reads no verdict and counts no red PR (A11-160)",
-  "plugins/fakes/code-host-rows-world.ts": "the fake world's pull request carries the rollup a test seeded (`rollup`, typed as `QueuePull[\"statusCheckRollup\"]`) for the merge queue's dispatcher; it reads no verdict and counts no red PR (A11-160)",
   "plugins/fakes/code-host-messaging.ts": "the fake code host hands the messaging reads of the open pull requests the rollup a test seeded (`statusCheckRollup: pull.rollup`); it reads no verdict and counts no red PR (A11-160, step 8)",
   "plugins/fakes/code-host-merge.ts": "the fake code host hands the dispatcher the rollup a test seeded on a pull request (`QueuePull.statusCheckRollup`); it reads no verdict and counts no red PR (A11-160)",
   "work-gate/tick/tick-decisions-and-flags.ts": "hands the newest run per name to the shadow guards' job selectors (`guardSweepJobOf`, `ownedPathsJobOf`, `acceptanceJobOf`); it decides no red count",
@@ -59,8 +56,8 @@ function isPartOf(file: string, module: string): boolean {
   return file === module || file.startsWith(`${module.replace(/\.ts$/, "")}/`);
 }
 
-/** What the tests share: a fixture of `packaging/` and a `*.test.support.ts` are test code, as the `*.test.ts` files they were moved out of are. */
-const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$|\.test\.support\.ts$/;
+/** What the tests share: a fixture of `packaging/` and a `*.test.support.ts` are test code, as the `*.test.ts` files they were moved out of are. A `*.types.ts` file holds no code, so it decides nothing. */
+const TEST_FIXTURE = /^packaging\/.*-fixture\.ts$|\.test\.support\.ts$|\.types\.ts$/;
 
 /**
  * Every atomaut module outside the tests and their fixtures, with its source. A module split into a directory of its own is in the population through any of its files.

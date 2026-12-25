@@ -8,7 +8,7 @@ import { settleOutsideArm, settleOutsideRefusals } from "../../pr-orders/pr-gate
 import { armedAlready, EXIT as ARM_EXIT, runArmPr } from "../../../pulls/arm-pr.ts";
 import { shouldBeMerging } from "../../causes/pr-checks.ts";
 import { readEjections, readReenqueueState, requeueEjected } from "../../causes/pr-ejected.ts";
-import { defaultRun, repoNow } from "../../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../../reads/read-memo-and-exit.ts";
 import { readArming } from "../../reads.ts";
 import type { ArmingPort } from "../../vocabulary.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
@@ -51,7 +51,7 @@ function wasPullRequestArmed(ref: ChangeRef): boolean {
  * @param openPrs the scope's open pull requests
  * @param required the checks that can block a merge, or `null` for "could not be read"
  * @param seams the scope, the runner, the ports and the clock the read is made with
- * @param seams.scope the repository the pull requests belong to, `repoNow()` by default
+ * @param seams.scope the repository the pull requests belong to, `repositoryNow()` by default
  * @param seams.run the runner the reads go through, `gh` by default
  * @param seams.portFor the arming port of one repository, by `owner/name`
  * @param seams.env the tick's environment, which holds the arming switches
@@ -60,7 +60,7 @@ function wasPullRequestArmed(ref: ChangeRef): boolean {
  * @param seams.now the clock the requeue is made at
  * @param seams.refusals the seams of the shadow pass, for a test that runs the tick's own chain; the tick passes none
  */
-export function readArmingOf(openPrs: any[], required: string[] | null, { scope = repoNow(), run = defaultRun, portFor = armingPortOf, env: environment = process.env, log, state, now = Date.now(), refusals = {} }: ArmingSeams = {}) {
+export function readArmingOf(openPrs: any[], required: string[] | null, { scope = repositoryNow(), run = defaultRun, portFor = armingPortOf, env: environment = process.env, log, state, now = Date.now(), refusals = {} }: ArmingSeams = {}) {
   const say = log ?? ((line: string) => process.stderr.write(line));
   settleOutsideArm(openPrs, { scope, run, log: say });
   settleOutsideRefusals(openPrs, { scope, run, log: say, stateDir: REVIEWER_STATE_DIR, ...refusals });
@@ -141,10 +141,10 @@ function withWithheld(settled: number[] | UnarmedFacts, withheld: WithheldPr[], 
  * @param opts.env the tick's environment, which holds the `A11IGN_PR_GREEN_UNARMED_BY_GATE` switch
  * @param opts.log where a line about arming is said, stderr by default
  * @param opts.now the clock the record's `runId` is made from, injected so a test moves time
- * @param opts.scope the repository the pull requests belong to, `repoNow()` by default
+ * @param opts.scope the repository the pull requests belong to, `repositoryNow()` by default
  * @returns the facts the order is made from: `unarmed` itself when the switch is off or nothing is unarmed, else the ones the gate did not arm
  */
-export function settleUnarmedPrs(unarmed: number[], { armed, of, portFor, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repoNow() }: SettleUnarmedOptions): number[] | UnarmedFacts {
+export function settleUnarmedPrs(unarmed: number[], { armed, of, portFor, env: environment = process.env, log = (line) => process.stderr.write(line), now = Date.now(), scope = repositoryNow() }: SettleUnarmedOptions): number[] | UnarmedFacts {
   if (environment[GREEN_UNARMED_SWITCH_ENV] === "off" || unarmed.length === 0) return unarmed;
   if (armed === 0 && unarmed.length > 1) return { numbers: unarmed, of, armed };
   const { left, tried } = armEachOf({ unarmed, scope, portFor, now, log });

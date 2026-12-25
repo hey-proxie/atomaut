@@ -14,7 +14,7 @@ import { testEach } from "../lib/test-each.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { main, FLAG_REGISTRY } from "../flags/machinery-flag.ts";
 import { BOARD_TRUTH_PAIR_FLAG } from "../org-health/board-truth-and-access-readings.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
@@ -62,7 +62,7 @@ function run(dir: string, argv: string[], now = T0) {
 const reenqueueOn = (dir: string) => machineryFlagOn(readReenqueueState(dir, () => {}), REENQUEUE_EJECTED_FLAG);
 
 test("(1) `on` makes the reader read the flag ON, `off` makes it read OFF, and the flag is OFF before anything is switched", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   assert.equal(reenqueueOn(dir), false, "POSITIVE CONTROL: no state file reads the flag OFF");
 
   const on = run(dir, ["on", REENQUEUE_EJECTED_FLAG, `--session=${SESSION}`]);
@@ -94,7 +94,7 @@ const READ_THROUGH_OWN_FLAG = [
 ];
 
 testEach("(1) the other registered flags are switched on and read through their own readers' flag name", READ_THROUGH_OWN_FLAG, (testCase) => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   for (const name of [REENQUEUE_INFRA_FLAG, CHAIN_WAIT_FLAG, CLOSED_UNDER_HALF_FLAG, AUTO_UNPARK_FLAG, QUEUE_ENTRY_NO_RUN_FLAG, RECHECK_FLAG, OPEN_PR_HOLD_FLAG, REFUSE_ASKING_ANNOUNCEMENTS_FLAG, ROW_REVIEW_SKILL_FLAG, SAME_HEAD_REFAIL_FLAG, CHAIRMAN_REFUSAL_FLAG, OWNERLESS_ASK_FLAG, REFUSE_AUTHOR_FALLBACK_FLAG, VERDICT_DELIVERY_FLAG, SESSION_PR_OUTSIDE_FLAG, BOARD_TRUTH_PAIR_FLAG]) assert.equal(run(dir, ["on", name, `--session=${SESSION}`]).code, 0);
   const state = JSON.parse(readFileSync(join(dir, CANARY_STATE_FILE), "utf8")) as CanaryState;
   assert.equal(machineryFlagOn(state, testCase.flag), true, testCase.message);
@@ -105,7 +105,7 @@ test("(1) the registry is the nineteen flags a module reads", () => {
 });
 
 test("(2) a name no module reads is refused, and nothing is written", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   const result = run(dir, ["on", "queue.reenqueueEjectd", `--session=${SESSION}`]);
   assert.equal(result.code, REFUSED);
   assert.match(result.err, /is not a flag any module reads/);
@@ -113,7 +113,7 @@ test("(2) a name no module reads is refused, and nothing is written", () => {
 });
 
 test("(2) a signal the tick does not record is refused, and nothing is written", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   const result = run(dir, ["on", REENQUEUE_EJECTED_FLAG, "--signals=claims-refused,made-up", `--session=${SESSION}`]);
   assert.equal(result.code, REFUSED);
   assert.match(result.err, /made-up is not a signal the tick records/);
@@ -121,7 +121,7 @@ test("(2) a signal the tick does not record is refused, and nothing is written",
 });
 
 test("(2) a state file that does not parse is refused and left as it was", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   const garbage = "{ not the state";
   writeFileSync(join(dir, CANARY_STATE_FILE), garbage);
   const result = run(dir, ["on", REENQUEUE_EJECTED_FLAG, `--session=${SESSION}`]);
@@ -131,13 +131,13 @@ test("(2) a state file that does not parse is refused and left as it was", () =>
 });
 
 test("(2) a switch without a session is refused, since the record says who made it", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   assert.equal(run(dir, ["on", REENQUEUE_EJECTED_FLAG]).code, REFUSED);
   assert.equal(existsSync(join(dir, CANARY_STATE_FILE)), false);
 });
 
 test("(3) `off` clears a reverted verdict, so the canary may watch the flag again when it is turned on", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   const reverted: CanaryState = {
     ...emptyCanaryState(),
     flags: { [REENQUEUE_EJECTED_FLAG]: { ...withMachineryFlag(emptyCanaryState(), { name: REENQUEUE_EJECTED_FLAG, on: true }).flags[REENQUEUE_EJECTED_FLAG], on: false, verdict: "reverted", decidedAt: T0 - 1000, incident: "a11ign#1" } },
@@ -153,7 +153,7 @@ test("(3) `off` clears a reverted verdict, so the canary may watch the flag agai
 });
 
 test("(3) the record says who turned the flag on and when, and `list` prints it", () => {
-  const dir = tmpDir("machinery-flag-switch-");
+  const dir = temporaryDirectory("machinery-flag-switch-");
   assert.equal(run(dir, ["on", REENQUEUE_EJECTED_FLAG, "--signals=claims-refused", `--session=${SESSION}`]).code, 0);
   const state = JSON.parse(readFileSync(join(dir, CANARY_STATE_FILE), "utf8")) as CanaryState & { flags: Record<string, { setBy?: string; setAt?: number; signals: string[] }> };
   assert.equal(state.flags[REENQUEUE_EJECTED_FLAG].setBy, SESSION);

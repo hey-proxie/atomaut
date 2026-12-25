@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { type CodexLimits, type LimitReading, readCodexHistory } from "./codex-limits.ts";
 import { paceOf } from "./limit-rules.ts";
 import { limitsSaid, type ReviewLimits } from "./limit-words.ts";
@@ -83,7 +83,7 @@ const record = (at: number, week: number): string => `${JSON.stringify({ timesta
 
 /** A Codex home whose one day folder holds each of `files` by name, last written at its own time. */
 function codexHome(files: Readonly<Record<string, { writtenAt: number; text: string }>>): string {
-  const home = tmpDir("codex-home-");
+  const home = temporaryDirectory("codex-home-");
   const day = join(home, "sessions", "2026", "12", "25");
   mkdirSync(day, { recursive: true });
   for (const [name, { writtenAt, text }] of Object.entries(files)) {
@@ -109,7 +109,7 @@ test("the report reads the home's sessions and works out each window's pace", as
   assert.deepEqual(said.pace, { fiveHour: "lasts", week: NOW + 17 * HOUR });
   assert.equal(said.fallback, true);
   assert.equal(said.limits.kind, "read");
-  assert.deepEqual((await readReviewLimits({ CODEX_HOME: tmpDir("codex-empty-") }, { fallback: false, now: NOW })).limits, { kind: "missing" });
+  assert.deepEqual((await readReviewLimits({ CODEX_HOME: temporaryDirectory("codex-empty-") }, { fallback: false, now: NOW })).limits, { kind: "missing" });
 });
 
 test("the board's read keeps its answer for a minute", async () => {

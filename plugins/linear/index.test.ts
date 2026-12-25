@@ -4,8 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../src/lib/tmp-fixture.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
+import { fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
 import { loadEnabled } from "../../src/plugins/loader.ts";
@@ -30,7 +30,7 @@ const MCP = "Checking MCP server health…\n\nlinear: https://mcp.linear.app/mcp
  * @param given.files the files the fake deps can read, by path
  * @param given.modes the file modes the fake deps report, by path
  */
-const dependenciesWith = ({ key = KEY as string | null, mcp = MCP as string | null, files = {} as Record<string, string>, modes = {} as Record<string, number> } = {}) => fakePluginDeps({
+const dependenciesWith = ({ key = KEY as string | null, mcp = MCP as string | null, files = {} as Record<string, string>, modes = {} as Record<string, number> } = {}) => fakePluginDependencies({
   exec: (file, arguments_) => {
     if (file === "security") return key === null ? { status: 44, stdout: "", stderr: "could not be found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
     if (file === "claude" && arguments_.join(" ") === "mcp list") return mcp === null ? { status: null, stdout: "", stderr: "not found" } : { status: 0, stdout: mcp, stderr: "" };
@@ -98,7 +98,7 @@ test("A11-359: create sends every call through the deps' fresh-connection fetch 
 });
 
 test("A11-359: only the board's process keeps the count of calls in the state folder: a short-lived one leaves the board's alone", async () => {
-  const directory = tmpDir("linear-record-");
+  const directory = temporaryDirectory("linear-record-");
   const answer = (async () => Response.json({ data: { viewer: { id: "u-1", name: "Dan Beck", email: null } } }, { status: 200 })) as typeof globalThis.fetch;
   const callWith = async (extra: CallOptions) => { await create({}, { ...dependenciesWith(), stateDir: directory, fetch: answer, ...extra }).viewer!(); };
   await callWith({});
@@ -182,7 +182,7 @@ function labelLinear({ labels = ["Ticket mode", "Bug"] as string[], teams = [{ i
  * @param settings the tracker block's settings
  * @param over the fake deps to change for this row
  */
-const labelRow = async (settings: Record<string, unknown>, over: Parameters<typeof fakePluginDeps>[0] = {}) => {
+const labelRow = async (settings: Record<string, unknown>, over: Parameters<typeof fakePluginDependencies>[0] = {}) => {
   const checks = await doctorChecks(settings, { ...dependenciesWith(), ...over });
   return checks.find(({ name }) => name === "ticket label")!;
 };

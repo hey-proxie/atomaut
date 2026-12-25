@@ -6,7 +6,7 @@
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { agentOrgHome } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { Reading } from "./reading.types.ts";
 import type { Sample } from "./samples.types.ts";
 

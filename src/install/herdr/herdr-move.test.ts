@@ -2,7 +2,7 @@
 // no-token: none -- `launchctl`, `herdr` and `ps` are a recording stand-in, and every plist is written into a temporary HOME
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { startHerdr } from "./herdr-move.ts";
 import type { MoveDependencies } from "./herdr-move.types.ts";
 import { IN_UNIT, macStandIn } from "./herdr-move-mac.ts";
@@ -13,7 +13,7 @@ import { main } from "../service.ts";
  * The stand-in of `herdr-move-mac.ts`, with a temporary HOME of this test's own.
  * @param options the stand-in's settings: the herdr state, the launchctl answers and the start, without the HOME
  */
-const mac = (options: Omit<MacStandIn, "home">) => macStandIn({ ...options, home: tmpDir("herdr-move-") });
+const mac = (options: Omit<MacStandIn, "home">) => macStandIn({ ...options, home: temporaryDirectory("herdr-move-") });
 
 function io() {
   const out: string[] = [];

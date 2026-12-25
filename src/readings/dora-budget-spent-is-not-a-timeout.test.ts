@@ -10,7 +10,7 @@ import { join } from "node:path";
 import { linearHistory, memoryClone } from "../dora/clone-git-memory.ts";
 import type { MemoryCloneState } from "../dora/clone-git-memory.types.ts";
 import { cloneWithoutTags } from "../dora/clone-retry-fixture.ts";
-import { removeAll, tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { removeAll, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { githubReaders, readRepository, tagReleasesFrom } from "./dora.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -25,7 +25,7 @@ const SHA = "0123456789012345678901234567890123456789";
 const PARENT = "9876543210987654321098765432109876543210";
 const REPOSITORY = { repo: "a11ign/frequent", release: { kind: "tag" as const }, releasablePaths: ["src/"] };
 
-const scratch = tmpDirForFile("dora-budget-");
+const scratch = temporaryDirectoryForFile("dora-budget-");
 const releaseRows = (count: number) => Array.from({ length: count }, (_, index) => ({ tag_name: `v${index}`, published_at: new Date(FIRST_RELEASE_AT + index * MS_PER_MINUTE).toISOString(), draft: false }));
 
 afterEach(() => forgetActivation());

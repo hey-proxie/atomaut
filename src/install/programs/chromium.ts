@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { browsersPath } from "../../lib/playwright-browsers-path.ts";
 import { TOOL_ROOT } from "../paths.ts";
-import type { Env as Environment } from "../paths.types.ts";
+import type { Environment } from "../paths.types.ts";
 import type { BinarySearch, BrowserEntry, BuildReport, ChromiumProbe, ChromiumReport } from "./chromium.types.ts";
 
 /** The two builds, by the names `playwright-core`'s `browsers.json` gives them. */

@@ -206,4 +206,4 @@ class StackedRepository {
  * The stacked repositories: the `git` over them, and what a test reads of them and does to them as the blocker or the worker would.
  * @param names the blocker's branch and the ticket's own
  */
-export const stackedRepoStandIn = (names?: Branches): StackedRepository => new StackedRepository(names ?? { blocker: "nbf-1-fit", own: "nbf-2" });
+export const stackedRepositoryStandIn = (names?: Branches): StackedRepository => new StackedRepository(names ?? { blocker: "nbf-1-fit", own: "nbf-2" });

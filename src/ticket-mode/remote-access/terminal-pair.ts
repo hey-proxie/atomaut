@@ -1,6 +1,6 @@
 // @ts-check
 import { join } from "node:path";
-import { pluginConfigDir } from "../../install/terminal.ts";
+import { pluginConfigDirectory } from "../../install/terminal.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
 import { type Queue, writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "../settings/index.types.ts";
@@ -98,7 +98,7 @@ export async function mintTerminalCode(settings: TicketSettings, port: number | 
 }
 
 function pairingHeaders(settings: TicketSettings, dependencies: MintDependencies): Record<string, string> {
-  const token = pluginToken(pluginConfigDir(dependencies.home, settings.herdrSession), dependencies.read);
+  const token = pluginToken(pluginConfigDirectory(dependencies.home, settings.herdrSession), dependencies.read);
   const headers: Record<string, string> = { "content-type": "application/json", "x-herdr-machine": "1" };
   if (token !== null) headers.authorization = `Bearer ${token}`;
   return headers;

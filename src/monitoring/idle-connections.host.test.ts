@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { connect, createServer, type Server } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import { stringify } from "yaml";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { binary, startStores, stopAll, vector } from "./idle-connections-fixture.ts";
 import { receiveConfig } from "./render.ts";
 import type { StderrSoFar } from "./idle-connections-fixture.types.ts";
@@ -37,7 +37,7 @@ after(() => {
 async function startReceivers(): Promise<number[]> {
   const receive = { logs: await freePort(), metrics: await freePort() };
   const nowhere = { logs: await freePort(), metrics: await freePort() };
-  vector(`data_dir: "${tmpDir("vector-receive-")}"\n${receiveConfig(nowhere, receive)}`);
+  vector(`data_dir: "${temporaryDirectory("vector-receive-")}"\n${receiveConfig(nowhere, receive)}`);
   for (const port of [receive.logs, receive.metrics]) await until("a receiver listens", () => isListening(port));
   return [receive.logs, receive.metrics];
 }
@@ -66,7 +66,7 @@ async function isHoldingIdle(port: number): Promise<boolean> {
 async function sendingTo(idleMs: readonly number[]): Promise<StderrSoFar> {
   const sinks = await Promise.all(idleMs.map(async (ms) => [`closes_at_${ms}`, { type: "http", inputs: ["lines"], uri: `http://127.0.0.1:${await standIn(ms)}/`,
     encoding: { codec: "json" }, healthcheck: { enabled: false }, batch: { max_events: 1 } }] as const));
-  return vector(stringify({ data_dir: tmpDir("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
+  return vector(stringify({ data_dir: temporaryDirectory("vector-send-"), sources: { lines: { type: "demo_logs", format: "json", interval: 2 } }, sinks: Object.fromEntries(sinks) }));
 }
 
 /** The port of a receiver that answers each request and closes the connection once it has been idle for `idleMs`. */

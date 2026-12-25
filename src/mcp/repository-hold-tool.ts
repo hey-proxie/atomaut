@@ -9,7 +9,7 @@
 import { actionTool, CHANGES } from "./action-tools.ts";
 import type { ActionDependencies } from "./action-tools.types.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, textArgument } from "./tool-arguments.ts";
-import type { Args } from "./tool-arguments.types.ts";
+import type { Arguments } from "./tool-arguments.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 
 /** A clone key as the host file names it: the repository's name (`.github` is one), never a path. */
@@ -38,7 +38,7 @@ export function repositoryHoldTools(dependencies: ActionDependencies): Tool[] {
  * @param dependencies the board
  * @param arguments_ the call's arguments
  */
-async function releaseRepository(dependencies: ActionDependencies, arguments_: Args): Promise<ToolAnswer> {
+async function releaseRepository(dependencies: ActionDependencies, arguments_: Arguments): Promise<ToolAnswer> {
   const repository = textArgument(arguments_, "repo");
   if (!CLONE_KEY.test(repository)) throw new Error("repo must be a clone key, such as agent-org");
   const unconfirmed = confirmRefusal(arguments_, `releasing ${repository}`);

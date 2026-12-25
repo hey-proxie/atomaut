@@ -16,7 +16,7 @@
 import { cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 
 /** This checkout: the tool is its own tree, whatever the project it serves looks like. */
 export const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -31,7 +31,7 @@ const CHECKOUT_PLACEHOLDER = "@@PROJECT@@";
  * It is a link to this checkout, so those paths read the tool under test and not whatever sits at that path elsewhere.
  */
 function buildProject(): string {
-  const root = tmpDirForFile("host-units-project-");
+  const root = temporaryDirectoryForFile("host-units-project-");
   const declaration = join(root, ".agent-org");
   mkdirSync(declaration);
   cpSync(join(FIXTURE_DIR, "units"), join(declaration, "units"), { recursive: true });

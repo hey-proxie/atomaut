@@ -7,7 +7,7 @@
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { firstLine } from "../../agents/herdr-agents.ts";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { defaultTrustDirectories } from "../run-environment/claude-trust.ts";
 
@@ -77,7 +77,7 @@ export async function prepareClaudeReviewer(checkout: string, { exec = realExecA
 
 /** The `GIT_*` variables of this process, which would point a git call at another repository. */
 function gitVariables(): string[] {
-  const scrubbed = sandboxGitEnv();
+  const scrubbed = sandboxGitEnvironment();
   return Object.keys(process.env).filter((name) => !(name in scrubbed));
 }
 

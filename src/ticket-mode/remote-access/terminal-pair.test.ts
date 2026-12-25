@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { terminalLink } from "../board-view/pull-status-and-notes.ts";
 import { finish, markRunning, markStarting } from "../queue/queue-transitions.ts";
 import { enqueue, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
@@ -27,7 +27,7 @@ async function assertNoCodeMinted(answer: Parameters<typeof terminal>[0]): Promi
 
 /** Settings with `terminal` on this machine's loopback, or none, and a state directory of their own. */
 function machine(terminal: string | null = TERMINAL): TicketSettings {
-  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: tmpDir("ticket-terminal-pair-"), tickets: terminal === null ? {} : { terminal } });
+  return parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: temporaryDirectory("ticket-terminal-pair-"), tickets: terminal === null ? {} : { terminal } });
 }
 
 /**
@@ -37,7 +37,7 @@ function machine(terminal: string | null = TERMINAL): TicketSettings {
  * @param options.over the fields that replace the defaults, such as the terminal's request
  */
 function dependencies({ files = {}, over = {} }: DependenciesOptions = {}) {
-  const home = tmpDir("ticket-terminal-home-");
+  const home = temporaryDirectory("ticket-terminal-home-");
   const config = join(home, ".config", "herdr-web-ui-tickets");
   mkdirSync(config, { recursive: true });
   for (const [name, text] of Object.entries(files)) writeFileSync(join(config, name), text);

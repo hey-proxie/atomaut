@@ -7,7 +7,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { stackDepthLine } from "../board-view/step-stack.ts";
 import { reasonOf } from "../board-view/run-reason.ts";
 import { finish, markStarting, planDone } from "./queue-transitions.ts";
@@ -169,7 +169,7 @@ test("A11-557: a step 2 recorded as stacked while step 1 is in review starts on 
   await host.tick();
   const running = store.get().entries[0];
   assert.equal(running.phase, "running", "the next pass starts it");
-  const brief = readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## Steps in review: you are stacked on step 1/);
   assert.ok(brief.includes(`ticket:worktree ${REPO} --from ${BRANCH} --step 2`), "it makes its worktree from step 1's branch as step 2");
   assert.ok(!brief.includes(`link ${STEP_ONE_PR}`) && brief.includes("Run no `gh stack` command") && brief.includes("with no `--base`"), "its pull request opens with no base, and no link is asked for (HEY-184)");
@@ -207,7 +207,7 @@ test("A11-557: the sweep reads the review of step 1's pull request under a stack
   assert.deepEqual([round.phase, round.review, round.ticket.branch, round.stepBase, round.afterRound?.stepBase?.changesRequested], ["queued", [{ repo: REPO, url: STEP_ONE_PR }], BRANCH, undefined, { head: BRANCH, answered: true }], "step 2 is replaced by a round over step 1's pull request, on step 1's branch");
   await host.tick();
   assert.equal(store.get().entries[0].phase, "running", "the round starts");
-  const briefDirectory = ticketDir(settings, "NBF-1");
+  const briefDirectory = ticketDirectory(settings, "NBF-1");
   assert.match(readFileSync(join(briefDirectory, "brief.md"), "utf8"), /Changes were requested on step 1's pull request .* Answer them on step 1's branch nbf-1-stack-it/);
 });
 

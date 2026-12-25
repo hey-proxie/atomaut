@@ -7,16 +7,16 @@ import { existsSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "no
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { limitFault, restarts } from "../../packaging/restart-limit-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
-import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDeps as ServiceDependencies } from "../service.ts";
+import { reloadService, restartService, SERVICE_NAMES, servicePath, serviceState, startService, stopService, unitFor, type ServiceDependencies } from "../service.ts";
 import { done, absent, ROOT, withTerminal, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
 import type { Answer } from "./service-rig-fixture.types.ts";
 
 /** `withTerminal` on `platform` with `answers`, with the plugin in a temporary folder that holds a release and no `node_modules` or `dist`, on the machine's real files for it. */
 function withRelease(answers: Record<string, Answer> = {}) {
   const made = withTerminal("linux", { host: {}, answers: answers });
-  const root = tmpDir("service-plugin-");
+  const root = temporaryDirectory("service-plugin-");
   const environment = { PATH: "/opt/bin:/usr/bin", ATOMAUT_HOME: join(made.home, ".atomaut") };
   made.files.set(join(made.home, ".config", "herdr", "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: root, source: { owner: "devswha", repo: "herdr-web-ui" } }]));
   addRelease(root, "0.5.16-aaaa");
@@ -52,7 +52,7 @@ test("HEY-78: reloading the terminal copies the release its unit names", () => {
 test("HEY-78: a bin link that leads outside releases/ gives no unit, rather than one that runs the unbuilt source", async () => {
   const made = withRelease();
   const link = join(made.root, ".ovis", "server", "bin");
-  const elsewhere = addRelease(tmpDir("service-other-plugin-"), "0.5.16-bbbb");
+  const elsewhere = addRelease(temporaryDirectory("service-other-plugin-"), "0.5.16-bbbb");
   rmSync(link);
   symlinkSync(elsewhere, link);
   await assert.rejects(startService("terminal", made.deps), /has no prebuilt release and no build/);
@@ -130,7 +130,7 @@ test("a tool root with a space is written as is, and one with % is written %%, b
 const systemdAnalyze = spawnSync("systemd-analyze", ["--version"]);
 test("systemd-analyze reads the written unit and reports no WorkingDirectory finding", { skip: systemdAnalyze.error && "systemd-analyze is not on this machine" }, () => {
   const { deps: serviceDependencies } = dependencies("linux", { answers: {}, overrides: { toolRoot: "/opt/a b%c" } });
-  const path = join(tmpDir("unit-"), "atomaut-instance.service");
+  const path = join(temporaryDirectory("unit-"), "atomaut-instance.service");
   writeFileSync(path, unitFor("instance", serviceDependencies).text);
   const verify = spawnSync("systemd-analyze", ["verify", path], { encoding: "utf8" });
   assert.equal(verify.error, undefined);

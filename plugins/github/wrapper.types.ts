@@ -1,5 +1,5 @@
 import type { RoleIdentity, WrapperFile, WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
-import type { ExecOptions, ExecResult, PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult, PluginDependencies } from "../../src/plugins/manifest.ts";
 
 /** A fake `exec` that records what it is asked to run and answers an exec result. */
 export type Exec = (file: string, arguments_: readonly string[], options?: ExecOptions) => ExecResult;

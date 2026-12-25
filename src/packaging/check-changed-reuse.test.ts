@@ -17,7 +17,7 @@ import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, wr
 import { dirname, join } from "node:path";
 import { testEach } from "../lib/test-each.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { PlanGit } from "../../scripts/plan-git.ts";
 import { memoryPlanGit } from "./plan-git-memory.test.support.ts";
 import { fallbackReasonFor } from "../../scripts/rstest/select-tests.ts";
@@ -29,7 +29,7 @@ import { planReuse } from "../../scripts/plan-reuse.ts";
 type Tree = Record<string, string>;
 
 const NODE = "v24.0.0";
-const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { tmpDir } from "../lib/tmp-fixture.ts";\n';
+const IMPORTS = 'import { readdirSync } from "node:fs";\nimport { temporaryDirectory } from "../lib/tmp-fixture.ts";\n';
 
 /** A leaf with a three-hop chain above it, a test that imports the leaf directly, a test that names a data file, a tree reader, one that lists any directory, and one that shares nothing. */
 const TREE: Tree = {
@@ -47,8 +47,8 @@ const TREE: Tree = {
   "src/unrelated.test.ts": 'import { other } from "./other.ts";\nother;\n',
   "plugins/x/index.ts": 'import "./step.ts";\n',
   "plugins/x/step.ts": "export const step = 1;\n",
-  "src/loads.test.ts": `${IMPORTS}readdirSync(tmpDir("x-"));\n`,
-  "src/lib/tmp-fixture.ts": "export const tmpDir = (prefix: string): string => prefix;\n",
+  "src/loads.test.ts": `${IMPORTS}readdirSync(temporaryDirectory("x-"));\n`,
+  "src/lib/tmp-fixture.ts": "export const temporaryDirectory = (prefix: string): string => prefix;\n",
 };
 const SUITE = Object.keys(TREE).filter((path) => path.endsWith(".test.ts")).sort();
 
@@ -66,7 +66,7 @@ interface Repository { root: string; history: MemoryRepository; git: PlanGit; ed
 
 /** A repository of `TREE` on `main` and a `feature` branch off it, as `check:changed` runs in one. */
 function repository(): Repository {
-  const root = tmpDir("check-changed-reuse-");
+  const root = temporaryDirectory("check-changed-reuse-");
   const edit = editAt(root);
   for (const [path, text] of Object.entries(TREE)) edit(path, text);
   const history = new MemoryRepository(root);

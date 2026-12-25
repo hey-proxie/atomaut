@@ -19,10 +19,10 @@ import { reviewerInstance } from "../../review/review-attribution.ts";
 import { defaultRun } from "../../reviewer/reviewer-gate-sync.ts";
 import { machineryFlagOn } from "./canary-state.ts";
 import type { CanaryState } from "./canary-state.types.ts";
-import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDeps, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
+import type { AllowanceSaid, AssistantSaid, FlagReading, LimitTickDependencies, PausedNowOptions, SeatRefusalCheck, SessionAllowance, SessionAllowanceOptions } from "./seat-allowance.types.ts";
 import { readReenqueueState, REVIEWER_STATE_DIR } from "./reenqueue-state.ts";
 
-export type { LimitTickDeps } from "./seat-allowance.types.ts";
+export type { LimitTickDependencies } from "./seat-allowance.types.ts";
 
 /** herdr's own id for a claude session is the transcript's file name; nothing else is let into a path. */
 export const SESSION_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -46,7 +46,7 @@ export const WAKEABLE = Object.freeze(["idle", "done"]);
  * @param options.say writes a line when the account's pause changes
  */
 export function accountPauseTick(labels: readonly string[], { now = Date.now(), run, home, dir: directory = REVIEWER_STATE_DIR, state, session,
-  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDeps & SessionOption = {}): AccountLimit | null {
+  say = (line: string) => process.stdout.write(`${line}\n`) }: LimitTickDependencies & SessionOption = {}): AccountLimit | null {
   if (accountLimitFlag(directory, state) === "off") return null;
   const seen = labels.map((label) => {
     const allowance = sessionAllowance(label, { now, run, home, session });

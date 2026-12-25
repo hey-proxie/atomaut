@@ -7,11 +7,11 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { sandboxGitEnv } from "../../lib/git-sandbox.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { sandboxGitEnvironment } from "../../lib/git-sandbox.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 
 /** #1604: these subtests read a11ign's own resource and corpus ban (the `RESOURCES` declaration in `.agent-org/project.json`), its tracked `packages/` tree and its `REAL_FILE` twin (docs/project-tree-dependency.md, row 1604). The fixture declares a different list and has no `packages/` tree, so they skip there and run wherever the tracked `packages/` tree is present. */
-export const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's project declaration names no fleet, lab or corpus ban and has no packages/ tree: these assert a11ign's own resource list and tracked paths";
 
 /**
@@ -220,7 +220,7 @@ function syntheticBoardPublishLines(): string[] {
  * @param root the fixture project's directory
  */
 export function trackInGit(root: string): void {
-  for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: root, env: sandboxGitEnv() });
+  for (const args of [["init", "-q"], ["add", "-A"]]) execFileSync("git", args, { cwd: root, env: sandboxGitEnvironment() });
 }
 
 function removeFixtureProject(launchDirectory: string, dir: string): void {

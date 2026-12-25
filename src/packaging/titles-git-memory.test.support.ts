@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { TitlesGit, TreeEntry } from "../test-titles/test-titles-cli.ts";
 
 /** Each file's new text, by path; `null` deletes one. */
@@ -20,7 +20,7 @@ export type TitlesRepository = { dir: string; history: MemoryRepository; git: Ti
  * @param head what the branch writes and deletes
  */
 export function memoryTitles(base: Files, head: Files): TitlesRepository {
-  const dir = tmpDir("test-titles-");
+  const dir = temporaryDirectory("test-titles-");
   const history = new MemoryRepository(dir);
   const commit = (files: Files): void => commitFiles(history, files);
   commit(base);

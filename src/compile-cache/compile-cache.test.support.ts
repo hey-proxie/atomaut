@@ -5,7 +5,7 @@
  */
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { runCommand } from "./command.ts";
 import type { CommandDependencies } from "./command.types.ts";
 import type { FolderSpec, Host } from "./compile-cache.test.support.types.ts";
@@ -21,7 +21,7 @@ export const UNUSED = "v22.22.1-x64-9ac5647c-1000";
 export const NODES: NodesInUse = { versions: new Set(["24.21.0"]), unsure: [] };
 
 export function host(extra: Partial<CommandDependencies> = {}): Host {
-  const home = tmpDirForFile("compile-cache-");
+  const home = temporaryDirectoryForFile("compile-cache-");
   const root = join(home, ".cache", "node-compile-cache");
   mkdirSync(root, { recursive: true });
   const pauses: number[] = [];

@@ -23,7 +23,7 @@ import { homeProjectDeclaration } from "./project/project-config.ts";
 import { claimRecordComment } from "./row-claim.ts";
 import { REPO } from "./project/project-identity.ts";
 import type { ClosesDeclaration } from "./acceptance-commands/command-classes-and-declarations.ts";
-import { tmpDir } from "./lib/tmp-fixture.ts";
+import { temporaryDirectory } from "./lib/tmp-fixture.ts";
 
 const NONE: ClosesDeclaration = { kind: "none", reason: "the follow-up is another row" };
 const CLOSES: ClosesDeclaration = { kind: "closes", numbers: [4770] };
@@ -400,7 +400,7 @@ const CHECK_CLI = fileURLToPath(new URL("./closes-mismatch-check.ts", import.met
  */
 function runCheck(world: RunCheckWorld) {
   const body = "Closes: none -- the rest is a later step";
-  const directory = tmpDir("closes-claimed-branch-");
+  const directory = temporaryDirectory("closes-claimed-branch-");
   const fake = join(directory, "gh");
   const isTwoTrackers = world.other !== undefined;
   const repository = isTwoTrackers ? FIXTURE.repo : REPO;

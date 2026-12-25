@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { loadSpanRecord, moveAside, saveSpanRecord, spanRecordPath } from "./file.ts";
 import { emptySpanRecord, observe } from "./record.ts";
 
@@ -13,7 +13,7 @@ const AT = Date.parse("2026-12-17T09:00:00Z");
 const record = observe(emptySpanRecord(AT), { at: AT, holding: [{ id: "A11-253", label: "A11-253 (queuing it), holding back A11-254" }], keepFromMs: 0 });
 
 test("HEY-48: a record is written beside the file and renamed over it, and reads back whole", async () => {
-  const stateDirectory = tmpDir("span-file-");
+  const stateDirectory = temporaryDirectory("span-file-");
   const path = spanRecordPath(stateDirectory, "no-run-spans.json");
   mkdirSync(dirname(path), { recursive: true });
   assert.equal(await saveSpanRecord(path, record), true);
@@ -23,13 +23,13 @@ test("HEY-48: a record is written beside the file and renamed over it, and reads
 });
 
 test("HEY-48: a folder that is not there is not made by a late write, and the write says so", async () => {
-  const path = spanRecordPath(join(tmpDir("span-gone-"), "state"), "no-run-spans.json");
+  const path = spanRecordPath(join(temporaryDirectory("span-gone-"), "state"), "no-run-spans.json");
   assert.equal(await saveSpanRecord(path, record), false);
   assert.equal(existsSync(dirname(path)), false);
 });
 
 test("HEY-48: no file is no record, and a file that is no record throws instead of reading as empty", async () => {
-  const directory = tmpDir("span-load-");
+  const directory = temporaryDirectory("span-load-");
   assert.equal(await loadSpanRecord(join(directory, "none.json")), null);
   const bad = join(directory, "bad.json");
   writeFileSync(bad, JSON.stringify({ since: 1, covered: [], open: {}, spans: [{ id: "A11-1" }] }));
@@ -39,7 +39,7 @@ test("HEY-48: no file is no record, and a file that is no record throws instead 
 });
 
 test("HEY-48: a file that cannot be read is moved aside under the time it was found, and the file is gone for a new record", async () => {
-  const directory = tmpDir("span-aside-");
+  const directory = temporaryDirectory("span-aside-");
   const path = join(directory, "no-run-spans.json");
   mkdirSync(directory, { recursive: true });
   writeFileSync(path, "not a record");

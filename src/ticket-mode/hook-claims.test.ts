@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";
@@ -31,7 +31,7 @@ function assertNeverRetriedPlan(paths: string[]): void {
  * @param options.order the batch's order.json, when it has one
  */
 function planningRun(plans: Record<string, Record<string, string>>, { claims = [SHELL_RUN], order }: PlanningRunOptions = {}) {
-  const directory = tmpDir("ticket-hook-claims-");
+  const directory = temporaryDirectory("ticket-hook-claims-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(PLANNED));
   if (claims !== null) writeFileSync(join(directory, CLAIMS_GIVEN_FILE), JSON.stringify(claims));
   const rows = Object.keys(plans).map((key) => ({ key, planDir: join(directory, "plan", key), urls: [] }));

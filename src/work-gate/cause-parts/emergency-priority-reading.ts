@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { SIGNALS as ORG_HEALTH_SIGNALS } from "../../org-health/thresholds.ts";
 import { hostConfigPath } from "../../host/host-config.ts";
 import { rows as codeHostRows } from "../../plugins/rows.ts";
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { CHAIRMAN_PRIORITY_LABEL, labelsOf } from "../vocabulary.ts";
 import type { GhRun } from "../index.types.ts";
 import type { EmergencyBlockReading, EmergencyPriorityOption, EmergencyReading, EmergencyVerdict, IncidentItem, VerdictOfBodyInput } from "./emergency-priority-reading.types.ts";

@@ -14,7 +14,7 @@ import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
 
 /** Each directory counts as a Region path because the project tree tracks it, since git reads the working directory, which is the project. */
 const TRACKED_DIRS = ["packages", "scripts", "docs", ".github", ".claude"];
@@ -35,8 +35,8 @@ for (const dir of TRACKED_DIRS) {
   mkdirSync(join(PROJECT, dir), { recursive: true });
   writeFileSync(join(PROJECT, dir, "tracked"), "");
 }
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
+execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnvironment() });
+execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnvironment() });
 process.chdir(PROJECT);
 
 export const { declaredClosedRows, fileOverlapReason, lookupBlockersOf, lookupMyRegionFiles, lookupOpenPrFiles } = await import("../../row-claim/file-overlap-rule.ts");

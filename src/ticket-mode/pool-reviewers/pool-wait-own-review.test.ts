@@ -10,7 +10,7 @@ import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { OPENED_FILE } from "../worker-files/worker-files.ts";
 import type { AsyncAct, PullFeedbackOptions, Restore } from "./pool-wait-own-review.types.ts";
 import assert from "node:assert/strict";
@@ -62,7 +62,7 @@ async function waitingOnOwn({ settled = true, feedback = {}, until = "merged", o
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   if (opened) writeFileSync(join(directory, OPENED_FILE), `${JSON.stringify({ repo: REPO, url })}\n`);
   const file = join(directory, "outcome.json");
   writeFileSync(file, JSON.stringify({ kind: "working", reason: `waits for ${url}`, waitingOn: [{ pullRequest: url, until }], until: "2026-12-17T03:00:00Z" }));

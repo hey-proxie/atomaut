@@ -2,8 +2,8 @@
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv as sandboxGitEnvironment } from "../../lib/git-env.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { sandboxGitEnvironment } from "../../lib/git-env.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { RemoteSeed } from "./review-head.types.ts";
 
 /** The pull request's branch in the remote. */
@@ -20,7 +20,7 @@ export const gitIn = (cwd: string, ...arguments_: string[]): string => execFileS
  * A bare remote holding `main` and {@link BRANCH} and no pull reference, and a `clone` of it made when the branch was at `earlier`. The branch is at `head` since, so the clone does not hold that commit. `push` adds a commit to the branch.
  */
 export function remoteWithoutPullRef() {
-  const directory = tmpDir("review-head-");
+  const directory = temporaryDirectory("review-head-");
   const [remote, author, clone] = ["remote.git", "author", "clone"].map((name) => join(directory, name));
   const earlier = seedRemote({ dir: directory, remote, author });
   gitIn(directory, "clone", "--quiet", remote, clone);

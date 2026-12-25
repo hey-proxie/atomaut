@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
@@ -132,7 +132,7 @@ test("(1) NEGATIVE CONTROL: a run count that could not be read is UNREAD, never 
 });
 
 test("(1) NEGATIVE CONTROL: a runner that THROWS on the runs read names nothing and re-queues nothing, and writes no memory of a re-queue", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: "throw" } });
   gate(directory, harness, { now: T0 });
   const second = gate(directory, harness, { now: T0 + 2 * MIN });
@@ -144,7 +144,7 @@ test("(1) NEGATIVE CONTROL: a runner that THROWS on the runs read names nothing 
 });
 
 test("(2) the flag OFF reads and writes nothing: no call to gh, no file", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 } });
   const off = gate(directory, harness, { now: T0, state: emptyCanaryState() });
   assert.deepEqual(off.orders, []);
@@ -155,7 +155,7 @@ test("(2) the flag OFF reads and writes nothing: no call to gh, no file", () => 
 });
 
 test("(2) an entry with no run is dequeued and armed again ONCE, on the tick after it was first seen, with a record on the pull request and one in the day's count", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   let keptBeforeTheAct: string | undefined;
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 }, onDequeue: () => { keptBeforeTheAct = memoryOf(directory).requeued["5227"]?.outcome; } });
   const first = gate(directory, harness, { now: T0 });
@@ -179,7 +179,7 @@ test("(2) an entry with no run is dequeued and armed again ONCE, on the tick aft
 });
 
 test("(3) A REPEAT IS AN INCIDENT: the same pull request with no run AGAIN is not dequeued or armed a second time, and raises the signal", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   let entries = [entry(5227)];
   const harness = queue({ entries: () => entries, runs: { [SHA(5227)]: 0, [SHA(9000)]: 0 } });
   gate(directory, harness, { now: T0 });
@@ -199,7 +199,7 @@ test("(3) A REPEAT IS AN INCIDENT: the same pull request with no run AGAIN is no
 });
 
 test("(3) a re-queue whose dequeue FAILED spends the one: the next occurrence is the repeat, and says the re-queue did not complete", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   const harness = queue({ entries: () => [entry(5227)], runs: { [SHA(5227)]: 0 }, dequeue: "errors-in-body" });
   gate(directory, harness, { now: T0 });
   const tried = gate(directory, harness, { now: T0 + QUEUE_ENTRY_NO_RUN_CONFIRM_MS });
@@ -212,7 +212,7 @@ test("(3) a re-queue whose dequeue FAILED spends the one: the next occurrence is
 });
 
 test("a queue that cannot be read names nothing, writes nothing and says so; a memory that does not parse takes no action", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   const refused = gate(directory, queue({ entries: () => [entry(1)], queueRead: "throw" }), { now: T0 });
   assert.deepEqual(refused.orders, []);
   assert.match(refused.said.join(""), /could not be read \(HTTP 502\)/);
@@ -226,7 +226,7 @@ test("a queue that cannot be read names nothing, writes nothing and says so; a m
 });
 
 test("queue-head-age: the position-1 entry past ten minutes is named WITH whether a run exists, one order a day per pull request; a younger head is not", () => {
-  const directory = tmpDir("queue-no-run-");
+  const directory = temporaryDirectory("queue-no-run-");
   const old = queue({ entries: () => [entry(7, { age: 25, position: 1, sha: SHA(7) }), entry(8, { age: 5, position: 2, state: "QUEUED" })], runs: { [SHA(7)]: 3 } });
   const orders = gate(directory, old, { now: T0 }).orders;
   const head = orders.filter((order) => order.subject === "queue-head-age");
@@ -237,8 +237,8 @@ test("queue-head-age: the position-1 entry past ten minutes is named WITH whethe
   assert.ok(!classesOf(orders).includes("queue-entry-no-run"), "and is not counted");
 
   const young = queue({ entries: () => [entry(7, { age: 4 })], runs: { [SHA(7)]: 0 } });
-  assert.deepEqual(gate(tmpDir("queue-no-run-"), young, { now: T0 }).orders, [], "POSITIVE CONTROL's negative: four minutes is neither named nor counted");
-  assert.deepEqual(gate(tmpDir("queue-no-run-"), queue({ entries: () => [] }), { now: T0 }).orders, [], "an empty queue is clear");
+  assert.deepEqual(gate(temporaryDirectory("queue-no-run-"), young, { now: T0 }).orders, [], "POSITIVE CONTROL's negative: four minutes is neither named nor counted");
+  assert.deepEqual(gate(temporaryDirectory("queue-no-run-"), queue({ entries: () => [] }), { now: T0 }).orders, [], "an empty queue is clear");
 });
 
 test("both new classes are declared in the suppression table as DIGEST, and a first reader is named for each", () => {

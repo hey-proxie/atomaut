@@ -15,7 +15,7 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { ACCOUNT_LIMIT_FILE, ACCOUNT_LIMIT_FLAG } from "../accounts/account-limit.ts";
 import { CANARY_STATE_FILE } from "../org-health/claim-and-tick-readings.ts";
 import { DEFAULT_CANARY_OPTIONS, expireSuppressions, machineryCanaryTick, parseCanaryOptions, withMachineryFlag, type CanaryFacts, type CanaryIo, type Suppression } from "../org-health.ts";
@@ -205,7 +205,7 @@ const writePause = (dir: string, until: number) =>
  * `wakes-held` reads 23 in its first ten minutes, which is the surge the first hour after a pause read as a regression.
  */
 function wakesHeldCanary({ pausedBefore }: { pausedBefore: boolean; }) {
-  const dir = tmpDir("machinery-canary-");
+  const dir = temporaryDirectory("machinery-canary-");
   const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
   if (pausedBefore) writePause(dir, T0 - 5 * MINUTE);
   const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir, options: OPTIONS, io: memory.io });
@@ -245,7 +245,7 @@ test("#5497 (1b) THE SAME NUMBERS WITH NO PAUSE ARE DEGRADED: a flag on a stock 
 });
 
 test("#5497 (1c) A PAUSE THAT BEGINS INSIDE THE HOUR AFTER THE FLAG IS ON IS READ: only the hour BEFORE is held, so the pause that starts after the switch is not unknown", () => {
-  const dir = tmpDir("machinery-canary-");
+  const dir = temporaryDirectory("machinery-canary-");
   const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
   const tickWith = (minute: number, deferredWakes: number) => machineryCanaryTick({ now: T0 + minute * MINUTE, facts: facts({ deferredWakes }), dir, options: OPTIONS, io: memory.io });
   watchWakesHeld(memory, tickWith);
@@ -259,7 +259,7 @@ test("#5497 (1c) A PAUSE THAT BEGINS INSIDE THE HOUR AFTER THE FLAG IS ON IS REA
 });
 
 test("#5497 (1d) AN UNREADABLE ACCOUNT RECORD HOLDS THE HOUR, the gate's fail-closed rule: a sample taken while the file cannot be read is held, and a flag OFF holds nothing", () => {
-  const dir = tmpDir("machinery-canary-");
+  const dir = temporaryDirectory("machinery-canary-");
   writeFileSync(join(dir, ACCOUNT_LIMIT_FILE), "{not json");
   const memory = memoryIo(JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: ACCOUNT_LIMIT_FLAG, on: true, signals: [] })));
   machineryCanaryTick({ now: T0, facts: facts(), dir, options: OPTIONS, io: memory.io });
@@ -309,7 +309,7 @@ test("#5100 (3c) THE GATE'S OWN HOLD IS THE SUPPRESSION: `incidentSuppressions` 
   assert.equal(suppression.order, order, "matched on session AND subject AND cause");
   assert.equal(suppression.claimedRow, null, "no row can be working a GitHub incident");
 
-  const dir = tmpDir("machinery-canary-");
+  const dir = temporaryDirectory("machinery-canary-");
   const memory = memoryIo();
   const run = () => "";
   const call = (nowMs: number) => machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: { runs: [] } as any, suppressions: [suppression], now: nowMs, dir, run, io: memory.io });
@@ -354,7 +354,7 @@ test("#5100 A STATE FILE THAT IS NOT THE SHAPE STOPS THE CANARY AND SAYS SO: the
 });
 
 test("#5100 THE STATE LANDS IN THE STATE DIRECTORY through the real IO, whole", () => {
-  const dir = tmpDir("machinery-canary-");
+  const dir = temporaryDirectory("machinery-canary-");
   machineryCanaryNow({ unread: [], unarmed: [], releaseRuns: null, now: T0, dir, run: () => "" });
   const state = parseCanaryState(readFileSync(join(dir, CANARY_STATE_FILE), "utf8"));
   assert.equal(state.samples.length, 1);

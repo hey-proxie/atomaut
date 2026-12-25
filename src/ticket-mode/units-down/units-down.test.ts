@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import type { IncomingMessage } from "node:http";
 import { join } from "node:path";
 import { fakePortHost, oldCopy, UID } from "../../install/terminal-holder/port-host-fixture.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MONITORING_DIR } from "../../monitoring/journal.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
@@ -71,7 +71,7 @@ function machine(host = "agents", processes = fakePortHost({ listeners: [] })) {
   return { state, seams, ports: processes.ports };
 }
 
-function board(seams: UnitsDownSeams, monitoring: MonitoringSettings | null = null, stateDirectory = tmpDir("units-down-")) {
+function board(seams: UnitsDownSeams, monitoring: MonitoringSettings | null = null, stateDirectory = temporaryDirectory("units-down-")) {
   const clock = { at: START };
   const context = { settings: { stateDir: stateDirectory, monitoring }, now: () => clock.at, calls: createCallLedger(() => clock.at), deps: { unitsDown: seams } } as never;
   const sync = async () => { await syncFailureAlerts(context); return loadSignals(stateDirectory); };
@@ -151,7 +151,7 @@ test("HEY-330: a unit of the tool's and one of the monitoring stack are ours, al
 
 test("HEY-330: a unit that runs again has no item at the next refresh, also while Grafana cannot be read", async () => {
   const grafana = await store();
-  const tokenFile = join(tmpDir("units-down-token-"), "token");
+  const tokenFile = join(temporaryDirectory("units-down-token-"), "token");
   writeFileSync(tokenFile, "made-up-token\n");
   grafana.state.status = 500;
   const made = machine();

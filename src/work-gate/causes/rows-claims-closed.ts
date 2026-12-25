@@ -4,7 +4,7 @@ import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
 import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
-import { capturingStderr, defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { capturingStderr, defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { ROW_LABELS, aimOf, labelledRows, labelsOf, scopesOf } from "../vocabulary.ts";
 import type { ClosedClaimAgent, ClosedClaimDebris, ClosedClaimedRowsOptions, ClosedClaimKept, ClosedClaimStrip, ClosedLabelRow, ClosedLabelRowsOfOptions, ClosedLabelRowsRead, ClosedLabelRowsWhenListed, ClosedRowHoldQuery, FailedCommand, KeyedClosedClaimedRow, RefusedRead, TrackerCommandRunner } from "../rows-claims-closed.types.ts";

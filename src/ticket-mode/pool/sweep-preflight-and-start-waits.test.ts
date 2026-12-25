@@ -18,7 +18,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
@@ -193,7 +193,7 @@ async function plannedWith(plan: string, ticket: Partial<Ticket> = {}) {
   const queue = made.store.get();
   made.store.set({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ticket: { ...entry.ticket, ...ticket } })) });
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   writeFileSync(join(directory, "plan", "NBF-1-0001-plan-fit.md"), plan);
   await endWith({ pool: made.pool, status: made.status }, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();

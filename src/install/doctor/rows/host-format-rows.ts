@@ -2,7 +2,7 @@
  * The `host file format` row (HEY-399): the number the host file has beside the one this version writes. A higher one is a roll-back, which warns, since the commands and the board read it all the same.
  */
 import { FORMAT_VERSION, formatOf } from "../../migration/host-format.ts";
-import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import type { DoctorDependencies } from "../doctor-dependencies.types.ts";
 import { failed, ok, warned } from "./check-row.ts";
 import type { Check } from "./check-row.types.ts";
 import { hostText } from "./host-file-rows.ts";
@@ -13,7 +13,7 @@ const NAME = "host file format";
  * The format row; none for a file that cannot be read or parsed.
  * @param deps the doctor's readings
  */
-export function hostFormatChecks(deps: DoctorDeps): Check[] {
+export function hostFormatChecks(deps: DoctorDependencies): Check[] {
   const format = formatInFile(deps);
   if (format === undefined) return [];
   if (format === null) return [failed(NAME, "formatVersion is not a whole number of 1 or more, so no migration runs on the file", "set formatVersion in host.json to the number its shape has, or remove it")];
@@ -25,7 +25,7 @@ export function hostFormatChecks(deps: DoctorDeps): Check[] {
  * The format number of the host file: null for a value that is none, and undefined for a file that cannot be read or parsed, which the `host file` row says.
  * @param deps the doctor's readings
  */
-export function formatInFile(deps: DoctorDeps): number | null | undefined {
+export function formatInFile(deps: DoctorDependencies): number | null | undefined {
   try {
     const text = hostText(deps);
     return text === null ? undefined : formatOf(JSON.parse(text));

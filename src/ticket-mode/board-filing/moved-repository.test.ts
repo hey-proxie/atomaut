@@ -7,15 +7,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { Connection } from "../remote-access/connections.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OwningBoardDeps as OwningBoardDependencies } from "../repo-holds/owning-board.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { OwningBoardDependencies } from "../repo-holds/owning-board.ts";
 import type { ForwardAnswer, ForwardRequest } from "../remote-access/remote-proxy.ts";
-import { ticketDir } from "../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { FOUND_FILE, findingHash } from "./found.ts";
 import { loadHeld } from "./held.ts";
 import { loadLedger } from "./ledger.ts";
@@ -41,7 +41,7 @@ const FILED = { status: 200, body: JSON.stringify({ key: "B-9", url: "https://tr
  * @param options what the test changes
  */
 function boardOf(findings: unknown, options: Options = {}) {
-  const stateDirectory = tmpDir("moved-repo-");
+  const stateDirectory = temporaryDirectory("moved-repo-");
   const tracker = createFakeTracker([fakeTicket("X-1", { team: "X", title: "The run's ticket" }), fakeTicket("X-2", { team: "X", title: "Another" })]);
   tracker.setFiling({ teams: ["X"], labels: { X: ["Ticket mode"] } });
   const entry = { ticket: { key: "X-1" }, phase: "finished", repos: options.repos ?? ["agent-org"] } as unknown as Entry;
@@ -58,8 +58,8 @@ function boardOf(findings: unknown, options: Options = {}) {
       return (options.answer ?? (async () => FILED))(request);
     },
   };
-  mkdirSync(ticketDir(settings as never, "X-1"), { recursive: true });
-  const file = join(ticketDir(settings as never, "X-1"), FOUND_FILE);
+  mkdirSync(ticketDirectory(settings as never, "X-1"), { recursive: true });
+  const file = join(ticketDirectory(settings as never, "X-1"), FOUND_FILE);
   writeFileSync(file, JSON.stringify(findings));
   utimesSync(file, WRITTEN / 1000, WRITTEN / 1000);
   const said: string[] = [];

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSignalItems } from "../../mcp/attention/board-signal-items.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
@@ -78,9 +78,9 @@ function boardOverHistory() {
  * checkout that declares messaging as `declaration`, and the fake provider with a channel. `publish` is a project putting this week's reading up; `read` is a refresh at the clock's time, and `weeks` moves the clock on.
  */
 function boardOver({ declaration = DECLARED as Record<string, unknown>, repositories = [A11IGN] as readonly string[], hostHasRead = true } = {}) {
-  const stateDirectory = tmpDir("readings-state-");
-  const home = tmpDir("readings-home-");
-  const checkout = tmpDir("readings-checkout-");
+  const stateDirectory = temporaryDirectory("readings-state-");
+  const home = temporaryDirectory("readings-home-");
+  const checkout = temporaryDirectory("readings-checkout-");
   mkdirSync(join(checkout, ".agent-org"), { recursive: true });
   writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify(declaration));
   const provider = createFakeProvider({ capabilities: { destinations: 2 } });
@@ -220,7 +220,7 @@ test("A11-548: a week with no artifact, a refused code host and one that cannot 
 
 test("A11-548: a reading handed over by reading:put is told and judged as an artifact's is, and the same name and period from both is one", async () => {
   const board = boardOver();
-  const file = join(tmpDir("readings-put-"), "reading.json");
+  const file = join(temporaryDirectory("readings-put-"), "reading.json");
   writeFileSync(file, JSON.stringify({ ...GOOD, name: "token-cost", title: "Calls and dollars", period: "2026-11-23", misses: [{ id: "calls", label: "Calls per merged pull request", value: "81", target: "at most 70" }] }));
   assert.equal(putReading(file, board.stateDir).code, 0);
   board.publish(readingOf("2026-11-23"));

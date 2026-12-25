@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { reasonOf } from "../board-view/run-reason.ts";
-import { herdrName, ticketDir } from "./pool.ts";
+import { herdrName, ticketDirectory } from "./pool.ts";
 import { approve, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -63,7 +63,7 @@ test("an attached plan is stamped with the updatedAt and description hash its pl
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
   world.edit("NBF-1", FIT_AND_REPLAY);
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   writeFileSync(join(directory, "plan", "NBF-1-adr-0001-zoom.md"), "# ADR\n");
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
@@ -84,7 +84,7 @@ test("a ticket edited after planning is re-planned before its worker starts, and
   const { pool, store, entry, settings, fakeHerdr } = made;
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   await endWith(made, { dir: directory, name: herdrName("NBF-1"), outcome: { kind: "planned" } });
   await settled();
@@ -130,7 +130,7 @@ test("a re-plan detaches the stale plan and the files its stamp lists, and no ot
   await freeTheSlot(made);
   assert.deepEqual(world.detached, [{ key: "NBF-2", titles: ["NBF-2-adr-0001-zoom.md", PLAN_NAME("NBF-2")] }], "the two files its stamp lists, the stamped plan last");
   assert.deepEqual(world.files.get("NBF-2")!.keys().toArray(), ["notes.md"], "a person's own attachment is left alone");
-  const directory = ticketDir(made.settings, "NBF-2");
+  const directory = ticketDirectory(made.settings, "NBF-2");
   const previousPlanPath = join(directory, "previous-plan", PLAN_NAME("NBF-2"));
   assert.equal(readFileSync(previousPlanPath, "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
   assert.equal(readFileSync(join(directory, "previous-plan", "NBF-2-adr-0001-zoom.md"), "utf8"), "# ADR\n");
@@ -150,7 +150,7 @@ test("an unstamped plan is never marked stale or re-planned: nothing records the
   await freeTheSlot(made);
   assert.deepEqual([made.entry("NBF-2").phase, made.entry("NBF-2").plan], ["running", undefined], "worked from the plan it has, on the new text");
   assert.deepEqual(world.detached, []);
-  const nbf2BriefPath = join(ticketDir(made.settings, "NBF-2"), "brief.md");
+  const nbf2BriefPath = join(ticketDirectory(made.settings, "NBF-2"), "brief.md");
   assert.ok(readFileSync(nbf2BriefPath, "utf8").includes(FIT_AND_REPLAY));
 });
 
@@ -180,7 +180,7 @@ test("a description change while a worker runs is prompted to it, and its next r
   const world = followed(["NBF-1"]);
   const { pool, fakeHerdr, entry, status, settings, root, store } = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
   await pool.tick();
-  const directory = ticketDir(settings, "NBF-1");
+  const directory = ticketDirectory(settings, "NBF-1");
   fakeHerdr.calls.length = 0;
   await pool.refreshTracker();
   assert.equal(fakeHerdr.calls.some((commandArguments) => commandArguments.includes("prompt")), false, "an unchanged ticket sends nothing");
@@ -241,12 +241,12 @@ test("a blocker's merged findings appear in the dependent's planning brief, and 
   await made.pool.refreshTracker();
   assert.equal(learnsLine(made.entry("NBF-1")), "learns from A11-165 (#3 merged)");
   assert.deepEqual(learnsFrom(made.entry("NBF-1")).map(({ url }) => url), [ANNOUNCEMENT_PULL], "linked to the pull request");
-  const file = join(ticketDir(made.settings, "NBF-1"), "blockers", "A11-165-a11ign-announcement-emulator-3.md");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "blockers", "A11-165-a11ign-announcement-emulator-3.md");
   assert.deepEqual(made.entry("NBF-1").learned, { [ANNOUNCEMENT_PULL]: { key: "A11-165", number: 3, title: "feat: scripted replay", file } });
   await made.pool.refreshTracker();
   assert.equal(gh.host.calls.filter((call) => call === `readMergedFindings ${ANNOUNCEMENT_PULL}`).length, 1, "read once");
   await made.pool.tick();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`## Its blockers and what they found`) && brief.includes(`  - merged, "feat: scripted replay", ${ANNOUNCEMENT_PULL}: needs a line. What it found is in \`${file}\`.`));
   assert.ok(brief.includes("`## What the blockers found` section, before `## Paths`"));

@@ -29,8 +29,8 @@ const ROOT_NAME = /((^|_)(ROOT|CHECKOUT|SRC|DIR)|Root|Checkout)$/;
 const KEEPS_START: ReadonlySet<string> = new Set(["join", "resolve", "dirname", "normalize", "realpathSync", "fileURLToPath", "String"]);
 /** The operators whose answer is one of their sides; a comparison answers neither. */
 const EITHER_SIDE: ReadonlySet<ts.SyntaxKind> = new Set([ts.SyntaxKind.BarBarToken, ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.AmpersandAmpersandToken]);
-/** The tree's makers of a temporary directory (`tmpDir`, `tmpDirForFile`): the one imported call whose answer is known not to be the repository. */
-const TEMPORARY_MAKER = /^tmp/;
+/** The tree's makers of a temporary directory (`temporaryDirectory`, `temporaryDirectoryForFile`): the one imported call whose answer is known not to be the repository. */
+const TEMPORARY_MAKER = /^temporary/;
 const MAX_BINDINGS = 12;
 
 /** The repository directories the test file `source` lists: none, some, or the whole tree when a listed path cannot be read. `sourceAt` reads the files it imports from. */

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { boardKeyPath } from "./remote-access/board-key.ts";
 import { loopMinutesPath } from "./instance-health/loop-minutes.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
@@ -34,7 +34,7 @@ const NO_READINGS: LoopReadings = { minutes: [], draws: [] };
  */
 function instance(options: ChecksFixtureOptions = {}): ChecksInstance {
   const { records = [], readings = NO_READINGS } = options;
-  const directory = tmpDir("ticket-checks-");
+  const directory = temporaryDirectory("ticket-checks-");
   const state = join(directory, "state");
   mkdirSync(join(state, "tickets"), { recursive: true });
   const checks = Object.fromEntries(records.map((check) => [check.id, check]));

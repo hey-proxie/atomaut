@@ -6,7 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { enqueue, retry, type Outcome, type Queue } from "./queue-entries-and-outcomes.ts";
 import { approve, checkRound, conflictRound, holdForSession, keepCheckHeads, recordCheckHeads, respond, feedbackRound, MAX_FEEDBACK_ROUNDS, markPublishRunning, markPublishStarting, publishDone, publishFailed, queuePublish, finish, markResumed, markRunning, markStarting, park, recordTrackerStates, pauseQueue, resumeQueue } from "./queue-transitions.ts";
@@ -122,7 +122,7 @@ test("a publish run holds a slot while it is live, starts while workers are paus
   assert.deepEqual([done.publish?.phase, done.publish?.workspace, done.publish?.pane], ["finished", undefined, undefined]);
   const failed = publishFailed(running, "no channel for nbl-ui-netbox", 50);
   assert.deepEqual([entryOfA(failed).published, failed.publish?.failure], [undefined, "no channel for nbl-ui-netbox"]);
-  const path = join(tmpDir("ticket-queue-publish-"), "queue.json");
+  const path = join(temporaryDirectory("ticket-queue-publish-"), "queue.json");
   saveQueue(path, done);
   assert.deepEqual(loadQueue(path, 3).publish, done.publish, "the publish run survives a restart of the board");
 });

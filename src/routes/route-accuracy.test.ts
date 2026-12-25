@@ -7,8 +7,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { criteriaOf, formatRouteAccuracy, isMechanicalDiff, MECHANICAL_MAX_FILES, MECHANICAL_MAX_LINES, mergesOf, MIN_SAMPLE, rowOfMergeSubject, routeAccuracy, routingDecisionsIn, truthScore } from "./route-accuracy.ts";
 import type { AccuracyReading, Criteria, CriteriaExample, Level3Options, Level3Rows, MergedDiff, RoutingDecision } from "./route-accuracy.types.ts";
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
-// eslint-disable-next-line unicorn/name-replacements -- tmpDirForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectoryForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
 
 /**
  * The criteria's examples as sizes, level 1 first. `SCORE_LEVEL_DATA` carries them as text such as "2 files, +3 -3", which is 2 files and 6 lines.

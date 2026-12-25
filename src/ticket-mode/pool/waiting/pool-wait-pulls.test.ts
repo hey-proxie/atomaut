@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFakeCodeHost, fakePullUrl } from "../../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
@@ -17,7 +17,7 @@ import { logOf } from "../../queue/run-log.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import { doesRequeueOnLoss } from "../../queue/queue-readopt.ts";
-import type { PoolDeps as PoolDependencies } from "../pool-seams.types.ts";
+import type { PoolDependencies } from "../pool-seams.types.ts";
 import type { EntryChange, HerdrRefusal, RestoreStderr, RunPasses, WaitingRunOptions } from "./pool-wait-pulls.types.ts";
 import assert from "node:assert/strict";
 
@@ -212,7 +212,7 @@ const pullRoundWith = async (tickets: Record<string, unknown>) => {
   await pool.tick();
   await flush();
   const entry = fixture.store.get().entries[0];
-  const directory = ticketDir(fixture.settings, "NBF-1");
+  const directory = ticketDirectory(fixture.settings, "NBF-1");
   return { entry, ready: existsSync(join(directory, READY_FILE)), record: existsSync(join(directory, OPENED_FILE)) ? readFileSync(join(directory, OPENED_FILE), "utf8") : null, opened };
 };
 
@@ -357,7 +357,7 @@ async function waitingRun({ waits, feedback = {}, state = "open", refusePrompts 
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
-  const file = join(ticketDir(made.settings, "NBF-1"), "outcome.json");
+  const file = join(ticketDirectory(made.settings, "NBF-1"), "outcome.json");
   const write = async (outcome: Record<string, unknown>) => {
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
@@ -370,7 +370,7 @@ async function waitingRun({ waits, feedback = {}, state = "open", refusePrompts 
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
   const pull = host.pullAt(url)!;
-  return { ...made, host, url, pull, refusal, write, prompts, pass, passes, dir: ticketDir(made.settings, "NBF-1"), run: () => made.entry("NBF-1") };
+  return { ...made, host, url, pull, refusal, write, prompts, pass, passes, dir: ticketDirectory(made.settings, "NBF-1"), run: () => made.entry("NBF-1") };
 }
 
 test("A11-282: a run stopped while herdr answers the prompt is not ended needs-human by the watch that standing review would have ended", async () => {

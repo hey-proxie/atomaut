@@ -1,11 +1,11 @@
 import { READS_OUTSIDE, isTouchingDiff } from "../../ci/ci-failure-class.ts";
 import { UNQUEUED_MINUTES } from "../../org-health.ts";
 import { machineryFlagOn } from "../../org-health/fleet-build-readings.ts";
-import { queueEjectionOf, ejectionQueryArgs as ejectionQueryArguments } from "../../pulls/pr-armed-state.ts";
+import { queueEjectionOf, ejectionQueryArguments } from "../../pulls/pr-armed-state.ts";
 import { summarizeTestLog, testIdentity } from "../../queue/parent-recheck-summary.ts";
 import { TRACKER } from "../../ticket-port/github-adapter.ts";
 import { armedAlready, blockerVerdict } from "../../pulls/arm-pr.ts";
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rows } from "../../plugins/rows.ts";
 import { MS_PER_MINUTE } from "../vocabulary.ts";
 import { attempt } from "../../lib/attempt.ts";

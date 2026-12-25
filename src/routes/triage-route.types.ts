@@ -1,5 +1,5 @@
 import type { triageOrder } from "./triage-provider.ts";
-import type { Label, Said, Triage, TriageDeps as TriageDependencies } from "./triage-provider.types.ts";
+import type { Label, Said, Triage, TriageDependencies } from "./triage-provider.types.ts";
 
 /** `startFresh` is the gate's own mark of a row the chairman prioritised (#4524): the one structured chairman direction an order carries. */
 export type GateOrder = { session: string; causeKey: string; prompt: string; cause?: string; resume?: boolean; decision?: boolean; startFresh?: boolean };

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { toolRootsInUse } from "../queue/queue-pins.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -27,7 +27,7 @@ const QUEUE: Queue = {
 
 /** A board's folder, with how to open its files as a starting board does; `said` is what the opens logged. */
 function folder() {
-  const directory = tmpDir("queue-files-");
+  const directory = temporaryDirectory("queue-files-");
   const path = join(directory, "queue.json");
   const said: string[] = [];
   return { directory, path, said, database: join(directory, "board.db"), open: (): QueueFiles => openQueueFiles({ path, max: MAX, log: (line) => void said.push(line) }) };

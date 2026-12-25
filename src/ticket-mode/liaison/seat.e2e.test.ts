@@ -12,7 +12,7 @@ import { chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { boardSeat, SESSION } from "./seat.test.support.ts";
 import { LIAISON_SEAT } from "./seat.ts";
 
@@ -23,7 +23,7 @@ test("scenario 3: the stop intent, `interrupt:session liaison`, reaches the seat
   await board.sweep();
   board.status.set(LIAISON_SEAT, "working");
   const listing = board.herdr.run(["--session", SESSION, "workspace", "list"]);
-  const dir = tmpDir("liaison-stop-");
+  const dir = temporaryDirectory("liaison-stop-");
   const log = join(dir, "calls");
   writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *"workspace list"*) echo '${listing}';; esac\n`);
   chmodSync(join(dir, "herdr"), 0o755);

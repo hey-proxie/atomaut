@@ -14,10 +14,10 @@ import { MAX_UNCHANGED_SECONDS, probeOnce, probePaths, refreshTickSnapshot, slug
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeReading } from "../plugins/contracts/code-host-rows-readouts.ts";
-import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
-import { HandedVars } from "../handed-env.test.support.ts";
+import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { HandedVariables } from "../handed-env.test.support.ts";
 
-const SCRATCH = tmpDirForFile("tick-snapshot-project-");
+const SCRATCH = temporaryDirectoryForFile("tick-snapshot-project-");
 const PROJECT = join(SCRATCH, "project");
 cpSync(fileURLToPath(new URL("./fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
 const HOST_FILE = join(SCRATCH, "host.json");
@@ -72,7 +72,7 @@ test("#4148: a probe sends the held tag and reads 304 as unchanged, 200 with a n
   assert.equal(send("absent", unreadable(404)).asked.etag, undefined, "and `absent` is never sent as a tag");
 });
 
-const configDir = () => tmpDir("tick-snapshot-cfg-");
+const configDir = () => temporaryDirectory("tick-snapshot-cfg-");
 const gen = (dir: string, repo: string) => {
   const path = join(dir, "read-cache", "gen", slugOf(repo));
   return existsSync(path) ? readFileSync(path, "utf8").trim().split(" ").map(Number) : null;
@@ -109,7 +109,7 @@ test("#4148: the home repository's generation is also written under `default`, t
 
 test("#4148: the tick sets A11Y_TICK_SNAPSHOT only when the refresh RAN, and says so in one line", () => {
   const project = { tracker: [{ repo: "a11ign/a11ign" }], code: [{ repo: "a11ign/a11ign" }, { repo: REPO }], repo: "a11ign/a11ign" } as never;
-  const env = new HandedVars({ A11Y_TICK_SNAPSHOT: "stale" });
+  const env = new HandedVariables({ A11Y_TICK_SNAPSHOT: "stale" });
   const seen: string[][] = [];
   const said = refreshSnapshotOrSay({ declaration: () => project, configDir: "/cfg", env, refresh: ({ repos }) => { seen.push(repos); return [`${repos[0]}: unchanged (304) generation 1`, `${repos[1]}: CHANGED (200 new tag) generation 2`]; } });
   assert.deepEqual(seen, [["a11ign/a11ign", REPO]], "the declared repositories, each once");

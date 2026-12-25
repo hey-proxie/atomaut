@@ -19,7 +19,7 @@ const MINUTE_MS = 60_000;
 export const RECORD_WAKE_WINDOW_MS = 90 * MINUTE_MS;
 
 /**
- * Every well-formed record on disk, in `dirs` (by default the one directory, `labJobRecordDir()`), one per `invocation`: the first seen wins,
+ * Every well-formed record on disk, in `dirs` (by default the one directory, `labJobRecordDirectory()`), one per `invocation`: the first seen wins,
  * so a record in two of them is one record. An ABSENT directory is an empty answer (nothing was ever dispatched with a row, which is
  * a fact); a directory that exists and cannot be read THROWS, so a caller never reads "could not look" as "nothing ended". A
  * single unreadable or malformed file is skipped and NAMED through `skipped`, since one bad record must not hide the others.
@@ -30,7 +30,7 @@ export const RECORD_WAKE_WINDOW_MS = 90 * MINUTE_MS;
  * @param options.read reads a file's text
  * @param options.skipped told the name of each file that is skipped
  */
-export function readLabJobRecords({ dirs: directories = [labJobRecordDir()], list = readdirSync, read = readFileSync, skipped = () => {} }: LabJobReadSeams = {}): LabJobRecord[] {
+export function readLabJobRecords({ dirs: directories = [labJobRecordDirectory()], list = readdirSync, read = readFileSync, skipped = () => {} }: LabJobReadSeams = {}): LabJobRecord[] {
   const byInvocation = new Map<string, LabJobRecord>();
   const all = directories.flatMap((directory) => readRecordsIn({ dir: directory, list, read, skipped }));
   for (const record of all) if (!byInvocation.has(record.invocation)) byInvocation.set(record.invocation, record);
@@ -62,7 +62,7 @@ function listedFilesOf(directory: string, list: typeof readdirSync): string[] {
  * on a host that declares none. `run-job.yml` in `a11ign/control` writes here because it asks `atomaut state:path lab-jobs`, which answers
  * from the same `stateEntryPath`, and spells no path of its own.
  */
-export function labJobRecordDir(): string {
+export function labJobRecordDirectory(): string {
   return stateEntryPath("lab-jobs");
 }
 

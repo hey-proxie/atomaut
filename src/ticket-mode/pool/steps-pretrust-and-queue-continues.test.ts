@@ -19,7 +19,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { promptNote } from "../board-view/run-reason.ts";
 import { ADD_DIR, ADD_DIR_TRUST } from "../pane-screen/safety-prompt-fixture.ts";
-import { publishFolder, ticketDir, ticketFolder } from "./pool.ts";
+import { publishFolder, ticketDirectory, ticketFolder } from "./pool.ts";
 import { replace, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { writerFolder } from "../ticket-source/ticket-paths.ts";
@@ -74,7 +74,7 @@ async function sweptWithPlan(port: ReviewerPort, pulls: Record<number, unknown>,
 }
 
 function writePlanFile(context: ReturnType<typeof setup>, plan: string) {
-  const directory = join(ticketDir(context.settings, "NBF-1"), "paths");
+  const directory = join(ticketDirectory(context.settings, "NBF-1"), "paths");
   mkdirSync(directory, { recursive: true });
   writeFileSync(join(directory, "attachment-2-NBF-1-plan-x.md"), plan);
 }
@@ -264,12 +264,12 @@ test("A11-468: a run whose pane shows the add-dir trust dialog is sent no key an
 test("A11-511: a run whose pane shows the add-dir trust dialog for its own directory is named a pretrust defect, sent no key, and logged once over two passes", async () => {
   const { value: made, said } = await saidWhile(async () => {
     const blocked = await blockedOn("");
-    blocked.screen.text = ADD_DIR_TRUST.replace(ADD_DIR, () => ticketDir(blocked.settings, "NBF-1"));
+    blocked.screen.text = ADD_DIR_TRUST.replace(ADD_DIR, () => ticketDirectory(blocked.settings, "NBF-1"));
     await blocked.pool.tick();
     await blocked.pool.tick();
     return blocked;
   });
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   assert.deepEqual([keysSent(made.fakeHerdr.calls), promptsSent(made.fakeHerdr.calls)], [[], []], "trusting a directory stays a person's call");
   const sentence = `Claude Code is asking to trust ${directory}, a folder the board made and pre-trusted: a defect of the board's pre-trust (A11-511); answer it in the terminal`;
   assert.deepEqual([made.entry("NBF-1").waiting, made.entry("NBF-1").prompt], [true, sentence]);
@@ -347,7 +347,7 @@ test("HEY-225: Queue continues a run whose words name no step, with what merged 
   const queued = made.entry("NBF-1");
   assert.deepEqual([queued.phase, queued.steps, queued.continues], ["queued", [], { prs: [STEP_1_PR], remains: "the settings page" }], "no step is invented");
   await made.pool.tick();
-  const brief = readFileSync(join(ticketDir(made.settings, "NBF-1"), "brief.md"), "utf8");
+  const brief = readFileSync(join(ticketDirectory(made.settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## What already merged/);
   assert.ok(brief.includes(`- ${STEP_1_PR}`) && brief.includes("What remains, as the last run declared: the settings page."), "its brief names the merged pull request and what remains");
 });

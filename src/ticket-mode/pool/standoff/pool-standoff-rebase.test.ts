@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
 import { STALE_BLOCK_MINUTES, isStaleBlockNote } from "../../board-view/stale-block.ts";
 import { herdrName } from "../pool-herdr.ts";
 import { VERDICT_RETRY_MS } from "../../pool-reviewers/pool-reviewers.ts";
@@ -13,7 +13,7 @@ import { clock, MINUTE, PLANNER, refusedFile, settled, standoffRun, trackerWith 
 import { logOf } from "../../queue/run-log.ts";
 import { readReviewerMemory, reviewerMemoryPath, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import type { RebaseRunOptions, RefusalWord } from "./pool-standoff-rebase.types.ts";
 
 const REPLY = "Rebased onto main; the finding is answered in the description.";
@@ -42,7 +42,7 @@ async function rebased(over: RebaseRunOptions = {}, reply: string | null = REPLY
   if (reply !== null) run.reply(reply);
   Object.assign(reviewer, { repostVerdict: async (_ref: unknown, file: string) => { reviewer.reposted.push({ ref, file }); return { refusal: "a second review at an equal patch", final: true }; } });
   const refuse = async (word: RefusalWord = "not convinced") => {
-    const file = join(tmpDir("rebase-verdict-"), "refused-verdict.md");
+    const file = join(temporaryDirectory("rebase-verdict-"), "refused-verdict.md");
     writeFileSync(file, refusedFile(word).replace("`h1`", "`h2`"));
     utimesSync(file, new Date(clock.ms), new Date(clock.ms));
     reviewer.wrote(ref, file);
@@ -109,7 +109,7 @@ test("HEY-250: no reviewer is started for the head again, no verdict is reposted
 
 test("HEY-250: a retry an older board saved for the head is dropped and starts nothing", async () => {
   const run = await rebased();
-  const file = join(tmpDir("rebase-verdict-"), "refused-verdict.md");
+  const file = join(temporaryDirectory("rebase-verdict-"), "refused-verdict.md");
   writeFileSync(file, refusedFile("not convinced"));
   run.reviewer.wrote(run.ref, file);
   const pool = run.restartWith((kept) => kept.reposts.set(run.key, { attempts: 3, reason: "a second review at an equal patch", retryAt: clock.ms }));
@@ -146,7 +146,7 @@ test("HEY-250: a reply that disputes a decision sends the stand-off to the decid
 test("HEY-250: after an amended decision one re-review starts at the new head, briefed with the change, and a second refusal is recorded once more", async () => {
   const plan = "# Plan\n\n## Key decisions\n\n- The bundle stays under 200 KB.\n";
   const run = await rebased({ tickets: PLANNER, tracker: trackerWith(DESCRIPTION), plan }, "Plan cannot be met: the plan's 200 KB limit.");
-  const directory = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDirectory(run.fixture.settings, "NBF-1");
   await run.refuse();
   await run.pool.watchFeedback();
   clock.ms += MINUTE;

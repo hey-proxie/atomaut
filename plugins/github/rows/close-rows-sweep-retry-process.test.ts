@@ -6,7 +6,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "n
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
-import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 import type { SweepScript } from "./close-rows-sweep-retry-process.types.ts";
 
 const SWEEP = fileURLToPath(new URL("../../../src/close-rows-sweep.ts", import.meta.url));
@@ -17,7 +17,7 @@ const SWEEP = fileURLToPath(new URL("../../../src/close-rows-sweep.ts", import.m
  * It runs the real sweep as a process, so the plugin's refusal, which carries the HTTP 502 the retry reads, is what the sweep sees.
  */
 function runSweep({ seq, on }: SweepScript) {
-  const directory = tmpDir("close-rows-sweep-retry-");
+  const directory = temporaryDirectory("close-rows-sweep-retry-");
   const calls = join(directory, "calls.log");
   const binDirectory = join(directory, "bin");
   const fakeGh = join(binDirectory, "gh");

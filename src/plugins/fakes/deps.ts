@@ -1,7 +1,7 @@
 // @ts-check
 import type { ReviewerHelpers } from "../manifest.types.ts";
 import type { PublishingHelpers } from "../manifest.types.ts";
-import type { PluginDeps as PluginDependencies } from "../manifest.types.ts";
+import type { PluginDependencies } from "../manifest.types.ts";
 import type { MessagingHelpers } from "../manifest.types.ts";
 import type { ExecResult } from "../manifest.types.ts";
 import { corePolicy } from "../policy.ts";
@@ -61,7 +61,7 @@ const unansweredSeams = (): Pick<PluginDependencies, "fetch" | "exec" | "execAsy
  *
  * @param over the seams a test replaces, each by its name
  */
-export function fakePluginDeps(over: Partial<PluginDependencies> = {}): PluginDependencies {
+export function fakePluginDependencies(over: Partial<PluginDependencies> = {}): PluginDependencies {
   return {
     env: {}, stateDir: "/state", log: () => undefined, pick: "assigned", clones: {}, policy: corePolicy(),
     ...unansweredSeams(),

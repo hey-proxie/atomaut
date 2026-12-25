@@ -18,7 +18,7 @@ export { TMPDIR_ENV } from "../../test-host/session-tmp.ts";
  * @param given.runTmpBase the base directory of each run's private TMPDIR, when the pool gives runs one
  * @param entry the queue entry of the run: its ticket, and its batch when it is one
  */
-export function runEnvOf({ hostFile, runTmpBase }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
+export function runEnvironmentOf({ hostFile, runTmpBase }: RunEnvironmentOptions, entry: Pick<Entry, "batch" | "ticket">): Record<string, string> {
   const runId = entry.batch ?? entry.ticket.key;
   return {
     ...(entry.batch === undefined ? { [TICKET_ENV.key]: runId, [TICKET_ENV.branch]: entry.ticket.branch } : {}),

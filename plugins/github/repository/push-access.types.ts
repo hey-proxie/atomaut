@@ -1,4 +1,4 @@
-import type { ExecOptions, PluginDeps as PluginDependencies } from "../../../src/plugins/manifest.ts";
+import type { ExecOptions, PluginDependencies } from "../../../src/plugins/manifest.ts";
 
 /** Where the dry run is made from: a checkout on this host, and its `origin` address, which says whether to go over SSH. */
 export type PushFrom = Readonly<{ checkout: string; origin: string }>;

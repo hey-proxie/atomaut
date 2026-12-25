@@ -9,8 +9,8 @@ import { execFile } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
+import { activatePlugins, realPluginDependencies } from "../plugins/active.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { readSides } from "../test-titles/test-titles-cli.ts";
@@ -27,7 +27,7 @@ const GIT_MS = 60_000;
 const USAGE = "usage: ticket:paperwork https://github.com/<owner>/<repo>/pull/<number> [--ticket <KEY>]\n";
 
 const git: ReadSeams["git"] = async (clone, arguments_) => {
-  const { stdout } = await promisify(execFile)("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnv(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 });
+  const { stdout } = await promisify(execFile)("git", ["-C", clone, ...arguments_], { encoding: "utf8", env: sandboxGitEnvironment(), timeout: GIT_MS, maxBuffer: 64 * 1024 * 1024 });
   return stdout;
 };
 
@@ -67,7 +67,7 @@ async function paperworkOf(url: string, ticket: string) {
 
 async function seamsOf(ticket: string, settings: TicketSettings): Promise<ReadSeams> {
   await loadReviewerGate();
-  const dependencies = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, review: gateReviewJudge });
   const active = await activatePlugins(settings.providers, defaultCatalog(), { deps: dependencies, blocks: ticket === "" ? ["codeHost"] : ["codeHost", "tracker"] });
   const host = active.codeHost();
   return {

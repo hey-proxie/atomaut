@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { isAskingForWork, DECISIONS_CHANGED, decisionsChange, linesToQuote, isLinksOnly, isStartAnywayOnly, hasReason, unquotedLines } from "./decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "./decisions-files.ts";
 import type { DecisionsRound } from "./decisions-change.types.ts";
@@ -126,7 +126,7 @@ test("A11-305: the quote is found through quote marks, backticks, list marks and
  */
 function decisionsRound(given: DecisionsRound = {}) {
   const { outcome = { kind: "reviewed" }, heads = { [URL]: "h1" } } = given;
-  const directory = tmpDir("ticket-hook-decisions-");
+  const directory = temporaryDirectory("ticket-hook-decisions-");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
   writeFileSync(join(directory, DECISIONS_ROUND_FILE), JSON.stringify({ added: [NEW_LINE], heads }));
   return directory;
@@ -167,7 +167,7 @@ test("A11-305: a push to any pull request answers the change, with no quote", ()
 test("A11-305: only reviewed is held to it, and a needs-human on the escalation list stands", () => {
   const stops = decisionsRound({ outcome: { kind: "needs-human", reason: "the decision needs a new licence", escalation: "legal" } });
   assert.equal(stopVerdict(stops, { ...unmoved, lastMessage: "Stopping." }).code, 0);
-  const none = tmpDir("ticket-hook-decisions-none-");
+  const none = temporaryDirectory("ticket-hook-decisions-none-");
   writeFileSync(join(none, "outcome.json"), JSON.stringify({ kind: "reviewed" }));
   assert.equal(stopVerdict(none, { pull: () => null, lastMessage: "Fine." }).code, 0, "a round with no change of the Decisions is judged as before");
 });

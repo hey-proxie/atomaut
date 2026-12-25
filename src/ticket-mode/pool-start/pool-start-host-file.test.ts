@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
@@ -101,7 +101,7 @@ test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings"
 });
 
 test("the read the instance passes is true for a file, and false for a missing path and a directory", () => {
-  const directory = tmpDir("ticket-host-file-");
+  const directory = temporaryDirectory("ticket-host-file-");
   writeFileSync(join(directory, "host.json"), "{}\n");
   assert.deepEqual([isHostFileReadable(join(directory, "host.json")), isHostFileReadable(join(directory, "absent.json")), isHostFileReadable(directory)], [true, false, false]);
 });

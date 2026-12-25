@@ -14,7 +14,7 @@ import { join } from "node:path";
 import "../packaging/host-units-project.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import type { RestartPassOptions, Rig } from "./long-running-restart.types.ts";
 
 const RECEIVER = "acme-event-receiver.service";
@@ -40,7 +40,7 @@ const installTool = (agentOrgHome: string): void => {
  * What each seam was asked is kept in `reads`, `changes` and `cwdReads`, and what the pass said in `said` and `warned`.
  */
 function rig({ tool = OLD_CHECKOUT, linked = true, installed = [RECEIVER, OTEL, TICK, TIMER], unreadable = [] }: Rig = {}) {
-  const root = realpathSync(tmpDir("long-running-restart-"));
+  const root = realpathSync(temporaryDirectory("long-running-restart-"));
   const agentOrgHome = join(root, "agent-org-home");
   if (linked) installTool(agentOrgHome);
   const installedDirectory = join(root, "installed");

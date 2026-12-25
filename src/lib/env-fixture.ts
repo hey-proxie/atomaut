@@ -5,7 +5,7 @@
 import type { SavedVariable, TestBody } from "./environment-fixture.types.ts";
 
 /** Run `body` with `variables` laid over this process's environment, and put each back as it was. */
-export function withEnv(variables: Record<string, string>, body: TestBody): void {
+export function withEnvironment(variables: Record<string, string>, body: TestBody): void {
   const before = Object.keys(variables).map((name) => ({ name, value: process.env[name] }));
   try {
     Object.assign(process.env, variables);

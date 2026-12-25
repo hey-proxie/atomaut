@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../../messaging/providers/fake-provider.ts";
 import { readLedgerLines } from "../../messaging/ledger/ledger.ts";
 import { AUDIENCE } from "../../messaging/providers/provider-contract.ts";
@@ -29,8 +29,8 @@ async function assertNothingSent(declaration: Record<string, unknown>): Promise<
 
 /** A host: a project checkout declaring `declaration` (the project's `.agent-org/project.json`), a home for the ledger, and what the announcer says. The provider has an announcements channel of its own unless `channel` is `false`. */
 function host({ declaration = DECLARED, channel }: HostOptions = {}) {
-  const home = tmpDir("readings-home-");
-  const checkout = tmpDir("readings-checkout-");
+  const home = temporaryDirectory("readings-home-");
+  const checkout = temporaryDirectory("readings-checkout-");
   if (declaration !== null) {
     mkdirSync(join(checkout, ".agent-org"), { recursive: true });
     writeFileSync(join(checkout, ".agent-org", "project.json"), JSON.stringify(declaration));

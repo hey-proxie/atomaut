@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { entriesOf, grownEntries, renamedSince, type Entries } from "./moved-entries-fixture.ts";
 
 const OLD = "src/a.test.ts";
@@ -17,7 +17,7 @@ const NEW = "src/sub/renamed.test.ts";
 const SAME_NAME = "src/sub/a.test.ts";
 
 /** What a change from `OLD` at 100 to `current` may not list, in the checkout at `repo` (empty unless a test fills it), where git named `renamed`. */
-const grown = (current: Entries, renamed?: ReadonlyMap<string, string>, repo = tmpDir("moved-entries-")): string[] =>
+const grown = (current: Entries, renamed?: ReadonlyMap<string, string>, repo = temporaryDirectory("moved-entries-")): string[] =>
   grownEntries({ earlier: { [OLD]: 100 }, current, repo, renamed });
 
 const gitNamed = new Map([[NEW, OLD]]);
@@ -35,7 +35,7 @@ test("ACCEPTANCE: where git names no rename, the same basename with the very num
 });
 
 test("NEGATIVE CONTROL: the old file still there, or still listed, gives no other path its entry, and one entry answers for one path", () => {
-  const repo = tmpDir("moved-entries-");
+  const repo = temporaryDirectory("moved-entries-");
   mkdirSync(join(repo, "src"));
   writeFileSync(join(repo, OLD), "");
   assert.deepEqual(grown({ [SAME_NAME]: 100 }, undefined, repo), [SAME_NAME]);
@@ -44,7 +44,7 @@ test("NEGATIVE CONTROL: the old file still there, or still listed, gives no othe
 });
 
 test("the same rule holds a list of paths alone: a moved file keeps its place, and a new one is refused", () => {
-  const change = { earlier: entriesOf([OLD]), repo: tmpDir("moved-entries-") };
+  const change = { earlier: entriesOf([OLD]), repo: temporaryDirectory("moved-entries-") };
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([NEW]), renamed: gitNamed }), []);
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([SAME_NAME]) }), []);
   assert.deepEqual(grownEntries({ ...change, current: entriesOf([NEW]) }), [NEW]);

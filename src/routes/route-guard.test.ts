@@ -8,8 +8,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../failures/failure-ledger.ts";
-// eslint-disable-next-line unicorn/name-replacements -- tmpDirForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
-import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+// eslint-disable-next-line unicorn/name-replacements -- temporaryDirectoryForFile is exported by lib/tmp-fixture.ts and used by many tests, so its name is changed in one repository-wide step, not in this folder
+import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
 import { TRACKER_EPIC } from "../decision-confidence-post.ts";
@@ -29,7 +29,7 @@ const NOW = Date.parse("2026-10-10T12:00:00Z");
 /** The report's floor for a readable rate; handed in, as the CLI hands in the report's own `MIN_RATE_ROWS`. */
 const MIN_ROWS = 8;
 const WINDOW = { now: NOW, windowMs: DAY };
-const scratch = tmpDirForFile("route-guard-");
+const scratch = temporaryDirectoryForFile("route-guard-");
 const files = { next: 0 };
 const fresh = (name: string) => {
   files.next += 1;

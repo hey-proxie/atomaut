@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { createServer } from "node:http";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
@@ -36,7 +36,7 @@ async function assertPageServesBoardHealth(): Promise<void> {
 
 /** This machine's instance, answering `BOARD` on its `/api/health`, and the page's service in front of it, with `loop` as its own reading when one is given. */
 async function services(loop?: LoopReader) {
-  const stateDirectory = tmpDir("ticket-ui-health-");
+  const stateDirectory = temporaryDirectory("ticket-ui-health-");
   const key = boardKey(boardKeyPath(stateDirectory));
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   let instancePort = 0;

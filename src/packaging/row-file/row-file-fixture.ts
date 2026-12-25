@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { OUT_OF_RELEASE_LABEL as OUT_OF_RELEASE } from "../../project/project-vocabulary.ts";
-import { trackedTopLevelDirs } from "../../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { appendFiledBy } from "../../row-file/issue-body-and-region-checks.ts";
@@ -18,7 +18,7 @@ import { withGitSandbox } from "../../lib/git-sandbox.ts";
 import { RESOURCES } from "../../project/project-vocabulary.ts";
 
 /** Skipped only where the project checkout has no tracked packages/ tree. */
-export const SKIP_NO_PACKAGES = trackedTopLevelDirs().includes("packages") ? false
+export const SKIP_NO_PACKAGES = trackedTopLevelDirectories().includes("packages") ? false
   : "the project checkout has no tracked packages/ tree: this reader is agent-org's own product tree and belongs to row 5 of this series";
 
 /** Skipped only where the project declares no vocabulary.resources. */

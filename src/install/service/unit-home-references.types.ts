@@ -1,6 +1,6 @@
 // @ts-check
 /** The types of `unit-home-references.ts` and its test: what a pass over the units works with, and what one update reports. */
-import type { ServiceDeps as ServiceDependencies, WarnLine } from "./index.types.ts";
+import type { ServiceDependencies, WarnLine } from "./index.types.ts";
 
 /** The machine a pass runs on: its platform, and the person's home folder. */
 export type Machine = Pick<ServiceDependencies, "platform" | "home">;

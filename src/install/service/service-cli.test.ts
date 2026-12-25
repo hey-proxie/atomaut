@@ -2,7 +2,7 @@
 // no-token: none -- runs `stop` and `status` of herdr in this process against a HOME and a host file that do not exist, so each refuses before it reaches herdr or a service manager
 import { test } from "node:test";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { CommandAnswer } from "./service-cli.types.ts";
 import { crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
 import { runCommand } from "../shell-command/command-exit.ts";
@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 
 /** What `service-cli.ts` does with `arguments_`, in this process. That it runs as a program is shown in `service-cli.e2e.test.ts`. */
 function agentOrg(arguments_: string[]) {
-  const home = tmpDir("service-cli-");
+  const home = temporaryDirectory("service-cli-");
   const env = { HOME: home, ATOMAUT_HOST: join(home, "no-such-host.json") };
   return inProcess(crashingAsNode(() => runCommand(arguments_.join(" "), () => main(arguments_))), env);
 }

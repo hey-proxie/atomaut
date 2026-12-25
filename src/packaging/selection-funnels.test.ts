@@ -10,7 +10,7 @@
  * - the command table (`src/commands.ts`, about 990 tests) held two plugins' programs as relative path literals, which the graph reads as imports (HEY-237): it names them with `pluginProgram` now
  *   and reaches no file.
  * - the plugins' deps (`code-host-slot.ts`, `fakes/deps.ts`) loaded the messaging files and the publish protocol to hand helpers that no code host and no test uses (HEY-237): row mode's code host and the fake
- *   hand helpers that refuse by name, and `realPluginDeps` hands the real ones.
+ *   hand helpers that refuse by name, and `realPluginDependencies` hands the real ones.
  * - the registry (`built-in.ts`) loaded all six contracts for their versions and the whole fake tracker for its writer's tools: they are in `contracts/versions.ts` and `fakes/tracker-writing.ts`.
  * - the reviewer gate's removal log loaded the `worktree:whose` command, and with it the scope check, to read a stamp: that is `worktree-owner-file.ts`.
  *
@@ -23,7 +23,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { chainToRowMode } from "../lib/import-cycles.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -52,7 +52,7 @@ type Forward = ReadonlyMap<string, string[]>;
 const forward: Forward = readForward();
 
 function readForward(): Forward {
-  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 1 << 26 });
+  const listed = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], { cwd: ROOT, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: 1 << 26 });
   const sources = loadSources(ROOT, listed.split("\n").filter((path) => GRAPH_FILE.test(path)));
   return new Map(sources.map((source) => [source.path, readImportsOf(ROOT, source)]));
 }

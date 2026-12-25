@@ -5,7 +5,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { blankComments } from "./blank-comments.ts";
-import { sandboxGitEnv } from "./git-env.ts";
+import { sandboxGitEnvironment } from "./git-env.ts";
 import { pnpmCliInvocation } from "./npm-cli-executable.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
 import { compareCodeUnits } from "./code-unit-order.ts";
@@ -26,7 +26,7 @@ const MARKER_CALL = /\bdeclareTreeWideGuard\(/;
  * @param given.lsFiles the tracked `*.test.ts` paths, one per line, from `git ls-files` by default
  * @param given.readFile how a path's text is read from the checkout by default
  */
-export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync("git", ["ls-files", "*.test.ts"], { cwd, encoding: "utf8", env: sandboxGitEnv() }),
+export function treeWideGuardFilesIn(cwd: string, { lsFiles = () => execFileSync("git", ["ls-files", "*.test.ts"], { cwd, encoding: "utf8", env: sandboxGitEnvironment() }),
   readFile = (path: string) => readFileSync(join(cwd, path), "utf8") }: GuardListingSeams = {}): string[] {
   return lsFiles().split("\n").filter(Boolean).filter((path) => doesDeclareTreeWideGuard(readFile(path))).toSorted(compareCodeUnits);
 }

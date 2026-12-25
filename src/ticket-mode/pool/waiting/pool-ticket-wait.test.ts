@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import { herdrName } from "../pool.ts";
-import { ticketDir } from "../../ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import type { TicketSource } from "../../ticket-source/source.ts";
 import { withoutKeys } from "../../../lib/without-keys.ts";
@@ -109,7 +109,7 @@ async function deadlock(source: TicketSource & Partial<ReturnType<typeof createF
   made.status.set(herdrName(WAITER), "working");
   await made.pool.tick();
   const write = async (key: string, outcome: Record<string, unknown>) => {
-    const file = join(ticketDir(made.settings, key), "outcome.json");
+    const file = join(ticketDirectory(made.settings, key), "outcome.json");
     writeFileSync(file, JSON.stringify(outcome));
     utimesSync(file, new Date(clock), new Date(clock));
     made.status.set(herdrName(key), "idle");

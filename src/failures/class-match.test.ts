@@ -13,7 +13,7 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { DecisionDependencies } from "../decisions/decision-provider.types.ts";
 import { decisionLogPathFrom } from "../decisions/decision-provider.ts";
 import { parseHostConfig } from "../host/host-config.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -48,7 +48,7 @@ async function assertSwitchedOffNoAsk(switches: DecisionDependencies["switches"]
 }
 
 function rig(options: RigOptions = {}) {
-  const directory = tmpDir("class-match-");
+  const directory = temporaryDirectory("class-match-");
   const net = fakeFetch(options.reply ?? { body: choice("copy-drift", 0.95) });
   const lines: string[] = [];
   const reads: string[] = [];
@@ -308,7 +308,7 @@ const byNumber = (left: number, right: number): number => left - right;
 const listingsRead = (world: FakeRowsWorld): string[] => world.calls.filter((call) => call.startsWith("closedClassRowsOf") || call.startsWith("closedRowsTitledOf"));
 
 function tick(rows: Listed[], options: TickOptions = {}) {
-  const directory = tmpDir("class-match-tick-");
+  const directory = temporaryDirectory("class-match-tick-");
   const statePath = join(directory, "asked.json");
   if (options.asked !== undefined) writeFileSync(statePath, JSON.stringify(options.asked));
   const world = tracker(rows);
@@ -367,7 +367,7 @@ const readsListings = (match?: MatchIo): number => {
 test("a caller that gives no match io reads no listing and asks nobody, so a host without the provider is as it was", () => {
   const asks: unknown[] = [];
   const without = readsListings();
-  const withMatch = readsListings({ statePath: join(tmpDir("class-match-off-"), "asked.json"), ask: (...a) => { asks.push(a); }, outcome: () => {} });
+  const withMatch = readsListings({ statePath: join(temporaryDirectory("class-match-off-"), "asked.json"), ask: (...a) => { asks.push(a); }, outcome: () => {} });
   assert.equal(withMatch, without + 1, "the listing is the one read `match` adds");
   assert.deepEqual(asks, [], "and an empty listing asks nobody");
 });
@@ -402,7 +402,7 @@ test("an applied label is `removed` the tick a human takes it off, `kept` after 
 test("the child applies the label the provider names, creating it first, and writes nothing for none-of-these", async () => {
   const rigged = rig({ triage: JEV, reply: [{ body: choice("copy-drift", 0.95) }, { body: choice(NONE_OF_THESE, 0.95) }] });
   const world = tracker([{ number: 10, title: "copies drifted" }, { number: 11, title: "a red PR" }]);
-  const directory = tmpDir("class-match-child-");
+  const directory = temporaryDirectory("class-match-child-");
   const statePath = join(directory, "asked.json");
   const index = parseFailureClasses(CLASS_INDEX)!;
   const applied = await labelUnclassedRows([{ number: 10, title: "copies drifted" }, { number: 11, title: "a red PR" }], { run: NO_GH, repo: "o/r", index, deps: rigged.deps, statePath, now: () => 5 });
@@ -417,7 +417,7 @@ test("the child with no provider labels nothing and a refused label call does no
   const none = rig();
   const world = tracker([{ number: 10, title: "copies drifted" }, { number: 11 }]);
   const index = parseFailureClasses(CLASS_INDEX)!;
-  const statePath = join(tmpDir("class-match-child-"), "asked.json");
+  const statePath = join(temporaryDirectory("class-match-child-"), "asked.json");
   assert.deepEqual(await labelUnclassedRows([{ number: 10, title: "copies drifted" }], { run: NO_GH, repo: "o/r", index, deps: none.deps, statePath }), { 10: null });
   assert.deepEqual([world.labelsCreated, world.rows.get(10)!.labels], [[], ["defect"]], "no provider, no label made and none put on");
 
@@ -441,7 +441,7 @@ async function readAndSettle(read: ReadAction): Promise<void> {
 
 test("the whole path, on the 2026-10-09 rows: the tick queues three at a time, the child labels the six copy-drift rows and not #4607", async () => {
   const rows = COPY_DRIFT_ROWS.map(([number, title]) => ({ number, title }));
-  const directory = tmpDir("class-match-e2e-");
+  const directory = temporaryDirectory("class-match-e2e-");
   const world = tracker(rows);
   const answering = (async (_u: string, init: any) => {
     const title: string = JSON.parse(init.body).state.title;

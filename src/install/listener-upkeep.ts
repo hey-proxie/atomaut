@@ -7,7 +7,7 @@ import { attempt, messageOf } from "../lib/attempt.ts";
 import { listenerWanted } from "../messaging/listener-wanted.ts";
 import { hostFilePath } from "./paths.ts";
 import type { ConventionsUpdate } from "./programs/plugin-install.types.ts";
-import { type ServiceDeps as ServiceDependencies, didUnloadLaunchdService } from "./service.ts";
+import { type ServiceDependencies, didUnloadLaunchdService } from "./service.ts";
 
 const NOTHING: ConventionsUpdate = Object.freeze({ said: [], failed: [] });
 

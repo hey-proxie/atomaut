@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { withFieldAt } from "./fixtures/document-edits.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { assetName, checksumLine, refusePack, releasedTag, releasedTags, taggedCommitOf } from "../../scripts/ui-asset.ts";
 import { builtUi } from "./ui-asset-build.test.support.ts";
 import { memoryHistory, releaseOnTopOf, tagsThatAreNoRelease, type History } from "./ui-asset-releases.test.support.ts";
@@ -66,7 +66,7 @@ test("a merge's first parent is the one a release is found by, and a first commi
 });
 
 test("pack refuses before it writes or runs anything: no index.html, and a tag that is neither a release nor `dry-run`", () => {
-  const root = tmpDir("ui-asset-pack-");
+  const root = temporaryDirectory("ui-asset-pack-");
   const empty = join(root, "empty");
   mkdirSync(empty);
   assert.throws(() => refusePack(empty, "v0.5.0"), /holds no index\.html, so it is not a build of the board UI/);

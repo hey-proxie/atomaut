@@ -7,10 +7,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { OUTCOME_FILE } from "./worker-files/worker-files.ts";
-import { ticketDir } from "./ticket-source/ticket-paths.ts";
+import { ticketDirectory } from "./ticket-source/ticket-paths.ts";
 import { dismiss, enqueue, remove, retry, type Outcome, type Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { batchPlanDone, checkRound, feedbackRound, finish, markRunning, markStarting, observe, planDone, publishDone, recordPullStates, respond, MAX_FEEDBACK_ROUNDS } from "./queue/queue-transitions.ts";
 import { queueNextStep } from "./queue/queue-next-step.ts";
@@ -112,7 +112,7 @@ test("a ticket still on the queue keeps its log, however many tickets have ended
 
 test("the log is saved with the queue and read back unchanged", () => {
   const queue = dismiss(finishedA(), "A", 4);
-  const path = join(tmpDir("run-log-"), "queue.json");
+  const path = join(temporaryDirectory("run-log-"), "queue.json");
   saveQueue(path, queue);
   assert.deepEqual(loadQueue(path, 2).runLog, queue.runLog);
   assert.ok(logOf(loadQueue(path, 2), "A").length >= 4);
@@ -244,8 +244,8 @@ test("a reason is the first line of what was said, cut to a short line", () => {
  * @param outcome the outcome record, written as JSON
  */
 function writeOutcome(made: ReturnType<typeof poolFixture>, key: string, outcome: Record<string, unknown>): void {
-  mkdirSync(ticketDir(made.settings, key), { recursive: true });
-  writeFileSync(join(ticketDir(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
+  mkdirSync(ticketDirectory(made.settings, key), { recursive: true });
+  writeFileSync(join(ticketDirectory(made.settings, key), OUTCOME_FILE), JSON.stringify(outcome));
 }
 
 test("the pool logs what it does to a run: queued, started on this instance, finished, and dismissed", async () => {

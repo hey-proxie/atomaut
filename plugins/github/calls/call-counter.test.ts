@@ -2,7 +2,7 @@
 // no-token: none -- the counter is handed a clock and an `exec` that spawns nothing
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { countingDependencies, createCallCounter, kindOf, MINUTE_MS, SWEEP_MS } from "./call-counter.ts";
 
 const START = Date.parse("2026-10-28T00:00:00Z");
@@ -71,7 +71,7 @@ test("a minute that passes is logged with its count when the next call arrives, 
 test("deps whose gh is counted: every gh the plugin starts is one call, sync or async, and no other program is", async () => {
   const { made } = counter();
   const seen: string[] = [];
-  const base = fakePluginDeps({ exec: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return { status: 0, stdout: "", stderr: "" }; }, execAsync: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } });
+  const base = fakePluginDependencies({ exec: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return { status: 0, stdout: "", stderr: "" }; }, execAsync: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } });
   const dependencies = countingDependencies(base, made);
   dependencies.exec("gh", ["pr", "view"]);
   dependencies.exec("git", ["status"]);

@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { MEMINFO_ENV } from "../../host/spawn-memory-floor.ts";
 import { liveMemorySeams, parseMeminfo, RUNS_CGROUP_ENV } from "./reading.ts";
 import { runLabel } from "./words.ts";
@@ -20,7 +20,7 @@ SwapFree:        8283750 kB
 
 /** A file of `meminfo` and a runs' slice directory, with each scope's `memory.current` as `scopes` say (null: the scope has no such file). */
 function host(scopes: Readonly<Record<string, string | null>>, meminfo: string = MEMINFO) {
-  const root = tmpDir("host-memory-");
+  const root = temporaryDirectory("host-memory-");
   const slice = join(root, "agent-org-runs.slice");
   mkdirSync(slice);
   writeFileSync(join(slice, "memory.current"), "999\n");

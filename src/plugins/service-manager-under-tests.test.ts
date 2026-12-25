@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASE_ENV, RUN_ROOT_ENV } from "../test-host/private-tmp.ts";
 import { TEST_GH_GUARD_ENV } from "../test-host/test-run-markers.ts";
 import { assertServiceManagerAllowed, refuseServiceManager, SERVICE_UNITS_ENV } from "./service-manager-under-tests.ts";
@@ -82,7 +82,7 @@ test("no form of sudo's flags hides the manager behind it", () => {
 
 /** A directory holding an executable file for each of `names`, standing for a program. */
 function programs(...names: string[]): string {
-  const directory = tmpDir("stand-ins-");
+  const directory = temporaryDirectory("stand-ins-");
   for (const name of names) {
     writeFileSync(join(directory, name), "");
     chmodSync(join(directory, name), 0o755);
@@ -105,7 +105,7 @@ test("a stand-in is found under the runs' base by a child given only PATH and HO
 });
 
 test("a link in the temporary directory to a program outside it is no stand-in", () => {
-  const directory = tmpDir("stand-in-link-");
+  const directory = temporaryDirectory("stand-in-link-");
   symlinkSync(process.execPath, join(directory, "systemctl"));
   assertRefusedEach({ link: systemctl("--user stop atomaut-instance.service", { ...RUN, PATH: directory }) });
 });
@@ -117,7 +117,7 @@ test("behind a real sudo a stand-in on PATH covers nothing, and a stand-in sudo 
 });
 
 test("the refusal names the call, the test file and the variable to set", () => {
-  const runRoot = tmpDir("run-root-");
+  const runRoot = temporaryDirectory("run-root-");
   const temporary = join(runRoot, "src@-install@-some.test.ts", "made");
   mkdirSync(temporary, { recursive: true });
   const refusal = systemctl("--user stop atomaut-ui.service", { [RUN_ROOT_ENV]: runRoot, TMPDIR: temporary, PATH: "/nowhere" }) ?? "";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { changesOf, SAID_FILE, sayRowChanges } from "./plugin-row-changes.ts";
 
 const failing = (detail: string) => ({ name: "merge flow", ok: false, detail, fix: "add the flow" });
@@ -28,7 +28,7 @@ test("A11-274: a plugin not checked in a run keeps what was said of it, and a ro
 });
 
 test("A11-274: what was said is kept in the state folder, so a board that restarts says nothing it has said; an unreadable record says it again", () => {
-  const directory = tmpDir("plugin-row-changes-");
+  const directory = temporaryDirectory("plugin-row-changes-");
   const said: string[] = [];
   const rows = { github: [failing("a11ign/.github: no merge queue")] };
   sayRowChanges(directory, rows, (line) => { said.push(line); });

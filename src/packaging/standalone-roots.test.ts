@@ -11,9 +11,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOME_CHECKOUT, HOST_ENV } from "../project/project-config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import { linkToolchain } from "./copied-tool-fixture.ts";
-import { snapshotDirFor } from "../board/board-snapshot-scope.ts";
+import { snapshotDirectoryFor } from "../board/board-snapshot-scope.ts";
 
 /** The PROJECT's checkout, which the fixtures copy from. */
 const REPO = HOME_CHECKOUT;
@@ -100,7 +100,7 @@ function fixtureProject(): string {
   writeFileSync(join(checkout, "docs/owned-path-facts.json"), JSON.stringify(FIXTURE_FACTS));
   writeFileSync(join(checkout, FIXTURE_ROOT_FILE), "x\n");
   const git = (...args: string[]) => {
-    const run = spawnSync("git", ["-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8", env: sandboxGitEnv() });
+    const run = spawnSync("git", ["-C", checkout, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8", env: sandboxGitEnvironment() });
     assert.equal(run.status, 0, run.stderr);
   };
   git("init", "-q");
@@ -171,7 +171,7 @@ const MODULES: Module[] = [
   { name: "work-gate REPO_CHECKOUT", file: "work-gate/reads.ts", answer: "m.REPO_CHECKOUT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
   { name: "board-snapshot-scope SNAPSHOT_DIR", file: "board/board-snapshot-scope.ts", answer: "m.SNAPSHOT_DIR",
-    expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: snapshotDirFor(REPO) },
+    expectedInFixture: (checkout) => join(checkout, "runs", "board-snapshots"), expectedInTree: snapshotDirectoryFor(REPO) },
   { name: "host-units REPO_ROOT", file: "host-units/shipped-unit-texts-and-declarations.ts", answer: "m.REPO_ROOT",
     expectedInFixture: (checkout) => checkout, expectedInTree: REPO },
 ];

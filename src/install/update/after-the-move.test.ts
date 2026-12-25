@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
@@ -110,7 +110,7 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
 function releasedTerminal() {
   const rig = updateFixture({ states: { terminal: "running" } });
   rig.release("0.1.0");
-  const plugin = tmpDir("update-plugin-");
+  const plugin = temporaryDirectory("update-plugin-");
   addRelease(plugin, "0.5.16-aaaa");
   const environment = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
   rig.files.set("/opt/bin/bun", "");
@@ -176,18 +176,18 @@ test("the update registers the watchdog service on a machine that runs the insta
 });
 
 test("the update leaves the watchdog alone where it is registered (a person's stop of it stays a stop), and where there is no instance service to watch", () => {
-  const registered = stubServices(tmpDir("watchdog-wiring-"));
+  const registered = stubServices(temporaryDirectory("watchdog-wiring-"));
   registered.files.set(unitFor("instance", registered.services).path, "x");
   registered.files.set(unitFor("watchdog", registered.services).path, "x");
   assert.deepEqual(watchdogWiring(registered.services).watchdog(), { said: [], failed: [] });
   assert.deepEqual(registered.calls.filter((call) => /enable|restart/.test(call)), [], "a registered watchdog is not enabled or restarted");
-  const alone = stubServices(tmpDir("watchdog-wiring-"));
+  const alone = stubServices(temporaryDirectory("watchdog-wiring-"));
   assert.deepEqual(watchdogWiring(alone.services).watchdog(), { said: [], failed: [] });
   assert.equal(alone.files.has(unitFor("watchdog", alone.services).path), false, "a machine with no instance service gets no watchdog");
 });
 
 test("a watchdog that cannot be registered is said as an error with the command that does it, and fails nothing", () => {
-  const stub = stubServices(tmpDir("watchdog-wiring-"));
+  const stub = stubServices(temporaryDirectory("watchdog-wiring-"));
   stub.files.set(unitFor("instance", stub.services).path, "x");
   const refusing = { ...stub.services, run: (): RunResult => ({ status: 1, stdout: "", stderr: "Failed to connect to bus" }) };
   const { said, failed } = watchdogWiring(refusing).watchdog();

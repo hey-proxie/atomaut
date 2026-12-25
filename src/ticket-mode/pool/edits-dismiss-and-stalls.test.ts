@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
-import { batchDirectory, herdrName, parseOutcome, ticketDir } from "./pool.ts";
+import { batchDirectory, herdrName, parseOutcome, ticketDirectory } from "./pool.ts";
 import { BACKGROUND_GONE_MS, retry } from "../queue/queue-entries-and-outcomes.ts";
 import { doneTracker, doneRun, endWith } from "./tracker-and-writer-fixture.test.support.ts";
 import { settled, endedOn, setup, PLANNER, closes, BATCH_PLANNER, BATCH, plannedBatch, put, agentIs, captureStderr } from "./run-setup-fixture.test.support.ts";
@@ -84,7 +84,7 @@ test("A11-91: a parked run whose worker rewrites the same outcome, with its prop
   const outcome = { kind: "needs-human", reason: "which title?", edit: { title: "Right title", why: "the title is wrong" } };
   const made = await endedOn(outcome, { max: 1, keys: ["NBF-1"], tickets: {}, options: { source: doneTracker().tracker } });
   await settled();
-  const directory = ticketDir(made.settings, "NBF-1");
+  const directory = ticketDirectory(made.settings, "NBF-1");
   writeFileSync(join(directory, "stop-refusals"), "2");
   writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
   await made.pool.tick();
@@ -111,7 +111,7 @@ test("Dismiss takes a finished run off the board, closing its workspace when it 
   await closed.pool.dismiss("NBF-1");
   assert.equal(closed.fakeHerdr.calls.length, calls, "a run whose workspace is closed already asks nothing of herdr");
   assert.deepEqual(closed.store.get().entries, []);
-  const outcomePath = join(ticketDir(closed.settings, "NBF-1"), "outcome.json");
+  const outcomePath = join(ticketDirectory(closed.settings, "NBF-1"), "outcome.json");
   assert.ok(existsSync(outcomePath), "the run's files stay: only the board's record goes");
 });
 
@@ -170,7 +170,7 @@ test("A11-80: a working outcome is read with its reason and does not end the run
   await agentIs({ pool, status }, herdrName("NBF-1"), "working");
   assert.equal(entry("NBF-1").phase, "running", "its Monitor woke it");
   const prs = [{ repo: "nbl-ui-netbox", url: "https://github.com/o/nbl-ui-netbox/pull/7" }];
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "draft-pr", prs }));
   status.set(herdrName("NBF-1"), "idle");
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").outcome, entry("NBF-1").working], ["finished", { kind: "draft-pr", prs }, undefined], "the later outcome replaces the note");
@@ -184,7 +184,7 @@ test("A11-80: a working run idle with no newer outcome for tickets.stallMinutes 
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
-  await endWith({ pool, status }, { dir: ticketDir(settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "working", reason: "the roll is still running" } });
+  await endWith({ pool, status }, { dir: ticketDirectory(settings, "NBF-1"), name: herdrName("NBF-1"), outcome: { kind: "working", reason: "the roll is still running" } });
   clock += 30 * 60_000 - 1;
   await pool.tick();
   assert.equal(entry("NBF-1").working?.stalled, undefined, "not before the stall time");
@@ -221,8 +221,8 @@ async function idleWithWork(screen: string, { refuseRead = false, wait = {} }: I
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
-  writeFileSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "working", reason: "the roll is still running", ...wait }));
-  utimesSync(join(ticketDir(made.settings, "NBF-1"), "outcome.json"), new Date(clock), new Date(clock));
+  writeFileSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "working", reason: "the roll is still running", ...wait }));
+  utimesSync(join(ticketDirectory(made.settings, "NBF-1"), "outcome.json"), new Date(clock), new Date(clock));
   made.status.set(herdrName("NBF-1"), "idle");
   made.screen.text = screen;
   if (refuseRead) made.fakeHerdr.refused.add("read");
@@ -314,7 +314,7 @@ test("A11-85: background work seen again clears the mark, so a later gone is a n
   screen.text = PANE("1 shell");
   await pool.tick();
   assert.deepEqual([entry("NBF-1").working?.stalled, entry("NBF-1").working?.resumed], [undefined, undefined], "seen again: the mark is cleared");
-  const outcome = join(ticketDir(settings, "NBF-1"), "outcome.json");
+  const outcome = join(ticketDirectory(settings, "NBF-1"), "outcome.json");
   writeFileSync(outcome, JSON.stringify({ kind: "working", reason: "the second play is running" }));
   const later = new Date(Date.now() + 60_000);
   utimesSync(outcome, later, later);
@@ -334,7 +334,7 @@ test("A11-85: background work seen again clears the mark, so a later gone is a n
 
 test("A11-80: a parked run whose worker, woken between two looks, writes working is live again with that note, not ended", async () => {
   const { pool, entry, settings } = await endedOn({ kind: "needs-human", reason: "which colour?" });
-  writeFileSync(join(ticketDir(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "working", reason: "rebuilding with the colour the person chose" }));
+  writeFileSync(join(ticketDirectory(settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "working", reason: "rebuilding with the colour the person chose" }));
   await pool.tick();
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").outcome, entry("NBF-1").working?.reason], ["running", undefined, "rebuilding with the colour the person chose"]);
 });

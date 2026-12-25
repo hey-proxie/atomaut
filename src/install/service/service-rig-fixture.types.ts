@@ -1,4 +1,4 @@
-import type { RunResult, ServiceDeps as ServiceDependencies } from "../service.ts";
+import type { RunResult, ServiceDependencies } from "../service.ts";
 
 /** A stand-in's answer to one command: its result, given the arguments it was run with. */
 export type Answer = (arguments_: string[]) => RunResult;

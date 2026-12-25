@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import type { DeletionEvidence, GuardGit, MergeParents } from "./trunk-revert-guard.types.ts";
 
 export type { GuardGit } from "./trunk-revert-guard.types.ts";
@@ -20,7 +20,7 @@ export type { GuardGit } from "./trunk-revert-guard.types.ts";
  */
 export const EXIT = { PASS: 0, REFUSE: 1, CANNOT_ASK: 2 };
 
-const liveGit: GuardGit = { fetchOrigin: () => void execFileSync("git", ["fetch", "origin", "--quiet"], { stdio: "pipe", env: sandboxGitEnv() }), git };
+const liveGit: GuardGit = { fetchOrigin: () => void execFileSync("git", ["fetch", "origin", "--quiet"], { stdio: "pipe", env: sandboxGitEnvironment() }), git };
 
 /**
  * The fetch runs right before the diff, not only at checkout: a stale local `origin/main` once made a legitimate file read as an unexplained deletion.
@@ -143,7 +143,7 @@ export function branchTouchedPaths(p1: string, p2: string, options: { paths: str
 }
 
 function git(commandArguments: string[]) {
-  return execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnv() }).trim();
+  return execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() }).trim();
 }
 
 /**

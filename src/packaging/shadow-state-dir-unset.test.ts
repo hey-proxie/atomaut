@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { SHADOW_COPY_MARKER, SHADOW_STATE_DIR_ENV } from "../host/host-config.ts";
 
 const FIXTURE_HOME = "/home/fixture";
 
 /** A directory the way the runner leaves one, which nothing names. */
-const root = realpathSync(tmpDir("a11y-shadow-state-dir-"));
+const root = realpathSync(temporaryDirectory("a11y-shadow-state-dir-"));
 const copy = join(root, "copy");
 mkdirSync(copy);
 writeFileSync(join(copy, SHADOW_COPY_MARKER), "made by the runner\n");

@@ -15,7 +15,7 @@ import { attempt, messageOf } from "../lib/attempt.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import { previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
-import { realPluginDeps } from "./active.ts";
+import { realPluginDependencies } from "./active.ts";
 import { unreadMajorRefusal, doesReadConcernContract } from "./version.ts";
 import { configLines, planConfig, planDisable, planEnable, planInstall, PluginCommandRefusal, planUninstall } from "./manage.ts";
 import { messagingStateOf } from "./messaging-state.ts";
@@ -23,7 +23,7 @@ import { defaultCatalog } from "./registry.ts";
 import { formatList, viewConcerns } from "./view.ts";
 import { gateHelpers } from "./reviewing-gate.ts";
 import type { ImportModule } from "./loader.types.ts";
-import type { StepResult, PluginSettings, PluginModule, PluginDeps as PluginDependencies, CatalogPlugin, Catalog } from "./manifest.types.ts";
+import type { StepResult, PluginSettings, PluginModule, PluginDependencies, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
 import type { ChangeInput, MachineNamed, Outgoing, PlanWrite, PluginCliDependencies, ReleaseStep, SaveOrRestoreInput, Consent, Invocation, Release, WriteOptions, Written } from "./cli.types.ts";
 import type { Providers } from "../ticket-mode/providers/providers.types.ts";
@@ -236,7 +236,7 @@ export async function loadOutgoing(plugin: CatalogPlugin, settings: PluginSettin
   if (plugin.where !== "bundled" || plugin.dir === null || plugin.entry === null) return { machineName: null, release: () => ({ ok: true, detail: "" }) };
   if (!doesReadConcernContract(plugin.concern, plugin.contract)) throw new PluginCommandRefusal(unreadMajorRefusal(plugin.name, plugin.concern, { version: plugin.contract }));
   const module = (await importModule(pathToFileURL(join(plugin.dir, plugin.entry)).href)) as PluginModule;
-  const dependencies = realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
+  const dependencies = realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: join(homedir(), ".local", "state", "atomaut"), pick: "assigned" });
   const machineName = module.release === undefined ? null : await nameOfBuilt(module, settings, dependencies);
   return {
     machineName,

@@ -6,7 +6,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "./tmp-fixture.ts";
+import { temporaryDirectory } from "./tmp-fixture.ts";
 import { agreement, installedReleaseCycleMs, readFacts, readInstalledTool, readToolCheckout, releaseCycleMs, TAG_LAG_MINUTES } from "./tool-version-agreement.ts";
 import { UPDATE_INTERVAL_SECONDS } from "../install/tool-copy/tool-versions.ts";
 import type { RunnerFact } from "./runner-comparison.types.ts";
@@ -22,7 +22,7 @@ const CYCLE = 29 * MINUTE;
  * @param name the version folder `current` points at
  */
 function install(name: string): InstalledLink {
-  const root = tmpDir("tool-version-installed-");
+  const root = temporaryDirectory("tool-version-installed-");
   const folder = join(root, "tool", "versions", name);
   mkdirSync(join(folder, "src"), { recursive: true });
   writeFileSync(join(folder, "src", "bin.ts"), "");

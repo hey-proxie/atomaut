@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
@@ -53,7 +53,7 @@ function poolStartingAt(session: string, starts: ClaudeStartReader) {
 
 /** A pool context that holds only what the reader asks of it: the `sessions` by workspace, where the transcripts are, and a clock. */
 function poolWith(sessions: Record<string, string>) {
-  const transcripts = tmpDir("transcript-background-");
+  const transcripts = temporaryDirectory("transcript-background-");
   const project = join(transcripts, "-ticket-folder");
   mkdirSync(project, { recursive: true });
   const context = { claudeSessions: new Map(Object.entries(sessions)), transcripts, now: () => 1_000 } as unknown as PoolContext;

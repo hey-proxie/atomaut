@@ -5,12 +5,12 @@
  */
 import { test } from "node:test";
 import { statSync, utimesSync } from "node:fs";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
 import { syncStalls } from "../stalls/sweep.ts";
 import { dropMoveRecord, saveMoveRecord } from "./move-record.ts";
 import { movedSignals, syncRepositoryMoves } from "./moved-signals.ts";
@@ -30,7 +30,7 @@ const runOf = (key: string, over: Partial<Entry> = {}): Entry =>
 
 /** A board over a queue of two held runs and a running one, whose holds a test changes. */
 function boardOf() {
-  const stateDirectory = tmpDir("repo-moves-");
+  const stateDirectory = temporaryDirectory("repo-moves-");
   const queue: HeldQueue = {
     entries: [runOf("X-1"), runOf("X-2"), runOf("X-3", { phase: "running", startedAt: NOW })], repoHolds: { "agent-org": TRANSFER }, max: 3, paused: false,
   };

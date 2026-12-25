@@ -11,7 +11,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { parse as parseYaml } from "yaml";
 import { runArmPr, EXIT, looksPoolRefused, refusalScope } from "../pulls/arm-pr.ts";
 import type { Pool } from "../gh/api-pool.ts";
@@ -47,7 +47,7 @@ const jobs = () => (parseYaml(readFileSync(WORKFLOW, "utf8")) as { jobs: Record<
 const MINTING_JOBS = ["arm", "sweep"] as const;
 
 /** These subtests read a11ign's own auto-arm.yml. The fixture project's copy is a stub with no arm or sweep jobs, so they skip there and run wherever the tracked packages/ tree is present. */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture's auto-arm.yml is a stub with no #4198 arm or sweep jobs: this asserts a11ign's own arming workflow, which only the a11ign checkout carries";
 
 function assertMintsAutoArmIdentity(jobName: string): void {

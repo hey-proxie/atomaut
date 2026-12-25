@@ -1,13 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- `gh` and `git` are a fake `exec`: no GitHub CLI runs, and no extension or remote is asked of the machine
 import { test } from "node:test";
-import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
+import { fakePluginDependencies } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
 import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
 import { stackChecks } from "./checks.ts";
 import type { AskedCommand, AskedWithEnvironment, Stacks } from "./checks.types.ts";
 import type { ExecResult, ExecOptions } from "../../../src/plugins/manifest.types.ts";
-import type { PluginDeps } from "../../../src/plugins/manifest.ts";
+import type { PluginDependencies } from "../../../src/plugins/manifest.ts";
 import assert from "node:assert/strict";
 
 const LISTING = "gh stack  github/gh-stack  v0.2.1\n";
@@ -34,7 +34,7 @@ function machine({ listing = LISTING, stacks = ENABLED as Stacks, origin = null 
     const repository = arguments_[1].split("/").slice(1, 3).join("/");
     return stacks(repository);
   };
-  return { asked, deps: fakePluginDeps({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)), env: environment, clones: { netbox: "/src/netbox" } }) };
+  return { asked, deps: fakePluginDependencies({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)), env: environment, clones: { netbox: "/src/netbox" } }) };
 }
 
 test("A11-106: doctor fails a missing gh stack with the install command for the workers' account, and passes when it is listed", async () => {
@@ -59,7 +59,7 @@ test("A11-500: a missing stacking extension is repaired by the install the updat
     }
     return { status: 0, stdout: listing, stderr: "" };
   };
-  const dependencies = fakePluginDeps({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)) });
+  const dependencies = fakePluginDependencies({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)) });
   const [withoutRepair] = await stackChecks({ gh: WORKERS }, dependencies);
   assert.equal(withoutRepair.repair, undefined, "deps that give no repairs build none");
   const [missing] = await stackChecks({ gh: WORKERS }, { ...dependencies, repairs: fakePluginRepairs() });
@@ -87,7 +87,7 @@ test("A11-106: the checks ask gh as the workers' account, and name the install c
 const enoentExec = (): ExecResult => ({ status: null, stdout: "", stderr: "spawn gh ENOENT" });
 
 test("A11-106: the checks say gh could not list its extensions, rather than that the extension is missing", async () => {
-  const [check] = await stackChecks({}, fakePluginDeps({ exec: enoentExec, execAsync: () => Promise.resolve(enoentExec()) }));
+  const [check] = await stackChecks({}, fakePluginDependencies({ exec: enoentExec, execAsync: () => Promise.resolve(enoentExec()) }));
   assert.equal(check.ok, false);
   assert.match(check.detail, /could not list its extensions.*spawn gh ENOENT/);
   assert.equal(check.fix, "install the GitHub CLI and put `gh` on PATH, then run `atomaut onboard`");
@@ -134,7 +134,7 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
 });
 
 /** `deps` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
-function cloning(deps: PluginDeps, names: readonly string[]) {
+function cloning(deps: PluginDependencies, names: readonly string[]) {
   const execAsync: typeof deps.execAsync = (file, arguments_, options) => {
     if (file !== "git") return deps.execAsync(file, arguments_, options);
     const folder = String(options?.cwd ?? arguments_[1]).split("/").at(-1);

@@ -20,7 +20,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { readHandoffs, handoffQueuePath } from "../wake/seat-reset.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { HOUR, AT_TEARDOWN, queueWith, scratch, order } from "./wake-stranded-order.test.support.ts";
 
 const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
@@ -69,7 +69,7 @@ function tick(present: string[] | null, queued: object[], { teardown = true } = 
     const before = readFileSync(queue, "utf8");
     const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
       input: "", encoding: "utf8",
-      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDir() } });
+      env: { HOME: dir, PATH: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() } });
     const after = readFileSync(queue, "utf8");
     return { ...ran, before, after, waiting: readHandoffs(handoffQueuePath(ledger)), left: existsSync(queue) };
   });

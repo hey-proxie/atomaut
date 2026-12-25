@@ -3,7 +3,7 @@
  */
 import { REPO_CHECKOUT, webhookMode } from "../reads.ts";
 import { MAX_ROW_ORDERS_PER_TICK, scopesOf, labelsOf, sessionOf } from "../vocabulary.ts";
-import { defaultRun, repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
+import { defaultRun, repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { shouldBeMerging } from "../causes/pr-checks.ts";
 import { dispatchedLabJobsOrSay } from "../tick/tick-decisions-and-flags.ts";
 import { redPrFacts } from "../tick.ts";

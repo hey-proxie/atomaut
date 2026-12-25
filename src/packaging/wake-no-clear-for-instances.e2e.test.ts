@@ -19,7 +19,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 
 const PROMPT_SESSION = fileURLToPath(new URL("../sessions/prompt-session.ts", import.meta.url));
 const STUB_MODE = 0o755;
@@ -42,7 +42,7 @@ function runPromptSession(dir: string, label: string) {
   const log = join(dir, "calls");
   installStubs(dir, label);
   const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-    encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir() },
+    encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() },
   });
   return { out: res.stdout, err: res.stderr, status: res.status,
     calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };

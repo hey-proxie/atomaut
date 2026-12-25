@@ -238,17 +238,17 @@ Acceptance run on the row's branch with the fixture copy, before any change: `VE
 
 - `tests-project`: the test names a path under `packages/`, a tracked top-level directory of a11ign's checkout that the fixture does not have.
 - `declaration`: the test needs `vocabulary.resources` in `.agent-org/project.json`, which the fixture declares as `[]`, so the fleet and lab routing patterns (`FLEET_LAB_PATTERNS`) are empty.
-- `project-content`: the test reads the tracked `docs/` directory. The fixture has `docs/`, but the Acceptance copy runs `git init` and never stages it, so `trackedTopLevelDirs()` finds nothing.
+- `project-content`: the test reads the tracked `docs/` directory. The fixture has `docs/`, but the Acceptance copy runs `git init` and never stages it, so `trackedTopLevelDirectories()` finds nothing.
 
 Skips. Each skip is conditional on its reader being absent, and it names the reason only when it fires. In a11ign's checkout the check runs:
 
-- `SKIP_NO_PACKAGES` (set in the four files that hold `tests-project` rows) is `false` wherever `trackedTopLevelDirs()` lists `packages/`.
+- `SKIP_NO_PACKAGES` (set in the four files that hold `tests-project` rows) is `false` wherever `trackedTopLevelDirectories()` lists `packages/`.
 - `SKIP_NO_RESOURCES` (`row-file.test.ts`) is `false` wherever `RESOURCES` declares at least one resource.
 
 Results:
 
 - The Acceptance as written, after the skips and with the copy staged and committed (the amendment of 2026-10-16T16:20Z): `VERDICT pass: 164 tests in 5 files (86 skipped)`.
-- Before that amendment, the Acceptance copied the fixture without committing it, and the 4 `project-content` subtests below stayed red: `VERDICT fail: 4 of 164 tests failed in 5 files`. Their reader is the fixture's `docs/`, which the fixture supplies, so they were not skipped. Committing the copy is what lets `trackedTopLevelDirs()` read it.
+- Before that amendment, the Acceptance copied the fixture without committing it, and the 4 `project-content` subtests below stayed red: `VERDICT fail: 4 of 164 tests failed in 5 files`. Their reader is the fixture's `docs/`, which the fixture supplies, so they were not skipped. Committing the copy is what lets `trackedTopLevelDirectories()` read it.
 - The same five files against a11ign's host (`ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json`, the Acceptance's other variables unset as in the Acceptance): `VERDICT pass: 250 tests in 5 files`, with no skips. The ordinary case runs.
 
 | Subtest file | Subtest | Reader | Class | Action |
@@ -350,7 +350,7 @@ Acceptance (the row's five-file command, copy committed) before any change: `VER
 
 After: `VERDICT pass: 57 tests in 5 files (26 skipped)`, EXIT=0. That is the five-file run before the four remaining families were skipped; those four are run below. The CI-runnable block in `.acceptance/agent~agent-org-stands-alone-agent-org-1604.md` leaves out the two token-needing files, and also `public-claim.test.ts`: `pr:open` refuses that line because `public-claim` reaches `board-data.ts:96` through `reported`, which needs a token. On the fixture, the same two files give `VERDICT pass: 17 tests in 2 files (14 skipped)`, EXIT=0. The three-file block gave `VERDICT pass: 32 tests in 3 files (26 skipped)`, EXIT=0, before `public-claim` was taken out. `tsc --noEmit` exits 0.
 
-Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` is `false` wherever `trackedTopLevelDirs()` lists `packages/`, and otherwise a named reason. `live-tree-independence.test.ts` takes the same guard on its existing `SKIP` constant, so it keeps `skipReason(...)` on a checkout that has `packages/`. The skip markers were checked against the TypeScript AST, so each sits on a real call header.
+Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, where `SKIP_FIXTURE` is `false` wherever `trackedTopLevelDirectories()` lists `packages/`, and otherwise a named reason. `live-tree-independence.test.ts` takes the same guard on its existing `SKIP` constant, so it keeps `skipReason(...)` on a checkout that has `packages/`. The skip markers were checked against the TypeScript AST, so each sits on a real call header.
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|
@@ -434,7 +434,7 @@ Before any change, on this branch's base `ff498ea4`: `VERDICT fail: 54 of 286 te
 
 On a11ign's own checkout, with `ATOMAUT_HOST` at its host declaration and no fixture, the same fifteen files give `VERDICT pass: 287 tests in 15 files`, with no skips. Every guard below evaluates to `false` there, because a11ign's `packages/` tree is tracked.
 
-Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false : "<reason>"`, as in agent-org#1604. The reason is named in the file beside the guard. The guard is not the fixture's content: nothing is added to `src/packaging/fixtures/project-tree/`.
+Every skip is a subtest, guarded `{ skip: SKIP_FIXTURE }` where `SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false : "<reason>"`, as in agent-org#1604. The reason is named in the file beside the guard. The guard is not the fixture's content: nothing is added to `src/packaging/fixtures/project-tree/`.
 
 | File | Skipped | Why the fixture cannot pass it (reason in the file) |
 |---|---|---|
@@ -464,7 +464,7 @@ Acceptance (the row's two-file command, run verbatim) before any change: `VERDIC
 
 After: `VERDICT pass: 15 tests in 2 files (18 skipped)`, EXIT=0. The 15 that run are the 13 work-gate tests and the 2 reviewer tests that do not read a11ign's checkout, unchanged.
 
-Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engineer-brief.test.ts` uses (`trackedTopLevelDirs()` lists `packages/` on a11ign's checkout, and otherwise the named reason applies).
+Skips. Each is `{ skip: SKIP_FIXTURE }` on a `test(` call, the guard `wake-engineer-brief.test.ts` uses (`trackedTopLevelDirectories()` lists `packages/` on a11ign's checkout, and otherwise the named reason applies).
 
 | Subtest file | Subtests skipped | Reader | Class |
 |---|---|---|---|

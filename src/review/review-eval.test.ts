@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import {
@@ -19,7 +19,7 @@ import {
 import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewRequest, SeenReview } from "./review-eval.types.ts";
 
 const SET = SETS["blind-2026-10-12"];
-const workDirectory = () => tmpDir("review-eval-test-");
+const workDirectory = () => temporaryDirectory("review-eval-test-");
 const never = () => { throw new Error("the reviewer must not be asked"); };
 const live = () => { throw new Error("a recorded entry reads nothing live"); };
 const opposite = (label: Label): Label => (label === "convinced" ? "not convinced" : "convinced");
