@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readPrimaryDrift } from "./update-primary.ts";
 
-/** `git` as it answers for a primary with odd dirty names: NUL-separated when asked with `-z`, else quoted and escaped by line. */
+/** `git` as it answers for a primary with odd dirty names: NUL-separated when its `args` hold `-z`, else quoted and escaped by line. */
 const fakeRun = (args: string[]): string => {
   if (args[0] === "rev-parse") return "sha\n";
   if (args[0] === "rev-list") return "0\n";

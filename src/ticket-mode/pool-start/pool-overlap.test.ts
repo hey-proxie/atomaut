@@ -17,7 +17,7 @@ import { readCommittedFiles } from "./pool-overlap.ts";
 const REPO = "agent-org";
 const ticket = (key: string) => ({ key, title: key, description: "", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 
-/** `git` as it answers for a worktree with odd file names: NUL-separated when asked with `-z`, else quoted and escaped by line. */
+/** `git` as it answers for a worktree with odd file names: NUL-separated when its `args` hold `-z`, else quoted and escaped by line. */
 const fakeGit: Git = async (_cwd, args) => {
   const nul = args.includes("-z");
   if (args[0] === "rev-parse") return "sha\n";
@@ -27,7 +27,7 @@ const fakeGit: Git = async (_cwd, args) => {
     : ' M "a file.ts"\n?? "caf\\303\\251.ts"\n?? "x -> y.ts"\nR  "old name.ts" -> "new name.ts"\n';
 };
 
-/** The queue once the files of a running run's worktree are read, with a second run queued. */
+/** The queue once the files of a running run's worktree, made under `root`, are read, with a second run queued. */
 async function readQueue(root: string) {
   const choice = { model: "opus", effort: "high" };
   let held = resumeQueue(enqueue(emptyQueue(2), [ticket("A11-1"), ticket("A11-2")], { choice, now: 1 }));
@@ -57,6 +57,6 @@ test("HEY-376: a queued run whose plan claims such a file is held by the run tha
   const [holder, queued] = await readQueue(root);
   for (const file of ["a file.ts", "café.ts"]) {
     const paths = parsePaths(`## Paths\n- \`${REPO}:${file}\`\n`);
-    assert.equal(overlapWait({ ...queued, paths }, [holder])?.path, `${REPO}:${file}`, file);
+    assert.equal(overlapWait({ ...queued, paths }, [holder])?.path, file, file);
   }
 }));

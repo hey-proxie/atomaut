@@ -11,10 +11,16 @@
 export function statusPaths(output: string): string[] {
   const paths: string[] = [];
   const fields = output.split("\0").values();
-  for (const entry of fields) {
-    if (entry === "") continue;
-    paths.push(entry.slice(3));
-    if (/[RC]/.test(entry.slice(0, 2))) fields.next();
-  }
+  for (const entry of fields) if (entry !== "") paths.push(pathOf(entry, fields));
   return paths;
+}
+
+/**
+ * The path `entry` names, after taking the old name of a rename or copy out of `rest`, the fields still to be read.
+ * @param entry one entry's field: its status letters, a space and its path
+ * @param rest the fields after it
+ */
+function pathOf(entry: string, rest: Iterator<string>): string {
+  if (/[RC]/.test(entry.slice(0, 2))) rest.next();
+  return entry.slice(3);
 }
