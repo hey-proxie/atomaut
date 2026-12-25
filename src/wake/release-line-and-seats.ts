@@ -1,4 +1,3 @@
-import { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags } from "../ticket-mode/liaison/seat-launch.ts";
 export { startAbsentSeats } from "./release-line-and-seats/absent-seat-starts.ts";
 export { checkChairmanPath } from "./release-line-and-seats/chairman-selftest-step.ts";
 export { CLEAN_CYCLES_TARGET, activeDrain, drainInForce, isReleaseLine, drainedRoles, cyclesReport, consecutiveClean } from "./release-line-and-seats/drain-and-cycle-count.ts";
@@ -15,4 +14,4 @@ export { settleGoneKept, slugOf, keyedClone } from "./release-line-and-seats/kep
 export type { KeptClaim } from "./release-line-and-seats/kept-trees-and-claim-target.ts";
 
 
-export { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags };
+export { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags } from "../ticket-mode/liaison/seat-launch.ts";

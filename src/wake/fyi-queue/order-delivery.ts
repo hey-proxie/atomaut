@@ -9,14 +9,15 @@ import { armOf, tripsArmOf } from "../../worker-profile.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
 import { isAbsentReviewerSeat } from "../../seat/seat-retire-reset.ts";
-import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable, type ClaimOrders, type HostLoad, type LaunchFacts, type OrderClock } from "../fyi-delivery-and-limits.ts";
+import { CONTEXT_ACTION, CONTINUATION_ESCALATE_TO, MAX_DELIVERIES, continuationOf, endedSeatLine, engineerStarts, escalatedContinuation, postOutsideVerdictsOf, recordCapped, targetFor, whyUnavailable, type LaunchFacts, type OrderClock } from "../fyi-delivery-and-limits.ts";
+import type { ClaimOrders, HostLoad } from "../fyi-delivery-and-limits.types.ts";
 import { startBudgetOf, type ClaimRefused, type ClaimedRow, type SpawnClaimer, type ToolchainGate } from "../pull-request-spawn-orders.ts";
-import { type ReviewerDeps } from "../reviewer-tokens-and-checkouts.ts";
+import type { ReviewerDependencies } from "../reviewer-tokens-and-checkouts.types.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { AGENT_ABSENT, NO_CLEAR_NOTE, wakeIdOf } from "../../ticket-mode/seat-prompt/seat-delivery.ts";
 import { contextBefore, promptTarget } from "./prompt-delivery.ts";
 
-/** `deliver`'s options: the seams a caller may replace, on top of the reviewer's own (`Partial<ReviewerDeps>`). */
+/** `deliver`'s options: the seams a caller may replace, on top of the reviewer's own (`Partial<ReviewerDependencies>`). */
 type DeliverDeps = {
   run?: (args: string[]) => string; record?: (key: string, delivery?: { recipient?: string; noClear?: boolean; at?: number; }) => void;
   /** agent-org#1392: writes the RESET that ends a capped cause's run when its absent seat is started again (see `isAbsentReviewerSeat`). */
@@ -35,7 +36,7 @@ type DeliverDeps = {
   claimOrders?: ClaimOrders; toolchain?: ToolchainGate;
   /** agent-org#1348: keeps each live reviewer's token past its margin, every tick; returns the reason each refresh failed, labelled. */
   reviewerRefresh?: (live: { label: string; status: string; }[]) => string[];
-} & Partial<ReviewerDeps>;
+} & Partial<ReviewerDependencies>;
 
 /** One order a tick delivers: the session and cause it names, the prompt typed to the seat, and what a resume, an outage or a fresh start carries with it. */
 type GateOrder = { session: string; causeKey: string; prompt: string; cause?: string; title?: string; replaces?: { branch: string; }[]; resume?: boolean; outageNow?: boolean; startFresh?: boolean; briefRole?: string; trust?: ReviewTrust; };
@@ -358,7 +359,7 @@ function continuationNote(continuation: { number: number; escalated: boolean; } 
  * @param registry reads the reviewers this tick has started
  * @param run runs a herdr command and returns what it printed
  */
-function outsideVerdictLines(registry: ReviewerDeps["registry"], run: (args: string[]) => string): string[] {
+function outsideVerdictLines(registry: ReviewerDependencies["registry"], run: (args: string[]) => string): string[] {
   try {
     return postOutsideVerdictsOf(registry?.() ?? {}, run);
   } catch (err) {

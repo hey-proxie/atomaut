@@ -1,5 +1,8 @@
+import type { SpareFamily } from "../arm-pr/session-roster.ts";
+import type { CommandRunner, LabelReading, RefusalOutcome } from "./index.types.ts";
+import type { AfterClaim, CausedFreshOrder, FreshOrder, InvocationSeam, OwnRowOrder, PaneRef, PilotOrder, RoleOutcome, SpawnWorkerOptions, SpawnWorkerOrder, StartedWorker, WhyNoSpawnOptions } from "./pull-request-spawn-orders.types.ts";
 import { flagValue } from "../lib/cli-flags.ts";
-import type { TierProfile } from "../worker-profile.ts";
+
 import { isOneShotOrder } from "../sessions/orchestrator-one-shot.ts";
 import { isCeoOneShotOrder } from "../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
@@ -17,7 +20,7 @@ export { whyNoBrief, whyNoHost } from "./pull-request-spawn-orders/spawn-precond
 export { spawnEnvironment, WORKERS_GH_CONFIG_DIR } from "./pull-request-spawn-orders/spawn-environment.ts";
 import { rowRefOfOrder } from "./pull-request-spawn-orders/order-row-ref.ts";
 export { rowRefOfOrder } from "./pull-request-spawn-orders/order-row-ref.ts";
-import type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.ts";
+import type { ClaimRefused, SpawnClaimer } from "./pull-request-spawn-orders/spawn-seams.ts";
 export type { ClaimRefused, SpawnClaimer, ToolchainGate } from "./pull-request-spawn-orders/spawn-seams.ts";
 import { isPullRequestSpawnOrder, spareLabelForRow, spawnableRole } from "./pull-request-spawn-orders/spawn-role-choice.ts";
 export { isPullRequestSpawnOrder, spareLabelForRow, spawnableRole } from "./pull-request-spawn-orders/spawn-role-choice.ts";
@@ -43,8 +46,8 @@ export { isPullRequestSpawnOrder, spareLabelForRow, spawnableRole } from "./pull
  * @param [ineligibleReason] the pool's, asked for a label this lets through; `undefined` is "none refused", as in {@link route}
  * @param [families] the roster's spare families, a parameter so a test can hand it a fixture
  */
-export function ownRowOnly(order: { session: string; causeKey: string; cause?: string; }, ineligibleReason?: (label: string) => string | null,
-  families: readonly { prefix: string; from: number; }[] = SPARE_FAMILIES): ((label: string) => string | null) | undefined {
+export function ownRowOnly(order: OwnRowOrder, ineligibleReason?: LabelReading,
+  families: readonly SpareFamily[] = SPARE_FAMILIES): LabelReading | undefined {
   const ref = isPilotOrder(order) ? rowRefOfOrder(order) : null;
   const oneShot = isOneShotOrder(order) || isCeoOneShotOrder(order);
   if (ref === null) return oneShot ? () => "a one-shot run names no row, so no seat is its own" : ineligibleReason;
@@ -99,11 +102,10 @@ export { START_BUDGET_DEFERRED, START_BUDGET_MS, startBudgetOf } from "./pull-re
  * @param order.cause the order's cause, when it carries one
  * @param order.causeKey the cause's key, which names the row and its tracker
  */
-export function isPilotOrder(order: { session: string; cause?: string; causeKey?: string; }) {
+export function isPilotOrder(order: PilotOrder) {
   return order.session === "engineers" && (SPAWN_CAUSES.includes(String(order.cause)) || isOneShotOrder(order) || isCeoOneShotOrder(order)
     || isPullRequestSpawnOrder(order));
 }
-
 
 /**
  * Does this order ask for a fresh engineer ABOVE the pilot's pace limits (#4524, the chairman, 2026-10-09)?
@@ -119,18 +121,9 @@ export function isPilotOrder(order: { session: string; cause?: string; causeKey?
  * @param order.cause the order's cause, when it carries one
  * @param order.startFresh whether the chairman's row asks for a fresh engineer
  */
-export function startsFresh(order: { session: string; cause?: string; startFresh?: boolean; }): boolean {
+export function isStartingFresh(order: FreshOrder): boolean {
   return order.startFresh === true && isPilotOrder(order);
 }
-
-
-/** The seams and the agents and roles the spawn runs through: `agents` and `roster` are required, the rest default as in production. */
-type SpawnWorkerOptions = {
-  agents: { label: string; status: string; }[]; roster: string[];
-  run?: (args: string[]) => string; env?: Record<string, string>; drained?: readonly string[]; isFile?: (path: string) => boolean;
-  claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer;
-  memory?: () => string | null; claimRefused?: ClaimRefused; toolchain?: ToolchainGate;
-};
 
 /**
  * Start a fresh process for an engineer role that has none, and return the address it answers to.
@@ -181,7 +174,8 @@ type SpawnWorkerOptions = {
  * @param options.toolchain the gate on a claimed tree
 
  */
-export function spawnWorker(order: { session: string; causeKey: string; cause?: string; title?: string; replaces?: { branch: string; }[]; as?: string; startFresh?: boolean; }, options: SpawnWorkerOptions): { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; } | { refusal: string; } {
+export function spawnWorker(order: SpawnWorkerOrder, options: SpawnWorkerOptions): StartedWorker | RefusalOutcome {
+  // eslint-disable-next-line unicorn/name-replacements -- the spawn tests read this function's text by its call shapes, so the option keeps its name
   const { run = defaultRun, env = spawnEnvironment(), claimer, claimRefused, toolchain, isFile = isRegularFile } = options;
   const role = roleOrRefusal(order, options);
   if ("refusal" in role) return role;
@@ -194,7 +188,7 @@ export function spawnWorker(order: { session: string; causeKey: string; cause?: 
   return spawnAfterClaim(order, { role: role.role, env, claimed, run, claimer, toolchain });
 }
 
-function roleOrRefusal(order: Parameters<typeof spawnWorker>[0], options: SpawnWorkerOptions): { role: string; } | { refusal: string; } {
+function roleOrRefusal(order: Parameters<typeof spawnWorker>[0], options: SpawnWorkerOptions): RoleOutcome | RefusalOutcome {
   const { agents, roster, drained = [], memory, claimable } = options;
   const role = order.as === undefined ? spawnableRole(order, agents, { roster, drained }) : { role: order.as };
   if ("refusal" in role) return role;
@@ -203,13 +197,10 @@ function roleOrRefusal(order: Parameters<typeof spawnWorker>[0], options: SpawnW
   return role;
 }
 
-function claimRefusal(order: Parameters<typeof spawnWorker>[0], refusal: string, claimRefused: ClaimRefused | undefined): { refusal: string; } {
+function claimRefusal(order: Parameters<typeof spawnWorker>[0], refusal: string, claimRefused: ClaimRefused | undefined): RefusalOutcome {
   claimRefused?.(order, refusal);
   return { refusal: `no spawn: ${refusal}` };
 }
-
-/** Everything the post-claim spawn needs beyond the order: the roster role, the pane's environment, the claim, and the seams it runs through. */
-type AfterClaim = { role: string; env: Record<string, string>; claimed: ClaimedRow | undefined; run: (args: string[]) => string; claimer?: SpawnClaimer; toolchain?: ToolchainGate; };
 
 /**
  * Everything after the claim: the toolchain gate (#1169), the pane, the invocation, and the start itself -- a refusal
@@ -219,7 +210,7 @@ type AfterClaim = { role: string; env: Record<string, string>; claimed: ClaimedR
  * @param after the roster role, the environment, the claim and the seams
  * @returns the started worker, or the refusal with the claim released and any workspace closed
  */
-function spawnAfterClaim(order: Parameters<typeof spawnWorker>[0], after: AfterClaim): { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; } | { refusal: string; } {
+function spawnAfterClaim(order: Parameters<typeof spawnWorker>[0], after: AfterClaim): StartedWorker | RefusalOutcome {
   const { role, env, claimed, run } = after;
   const gated = toolchainRefusal(order, after);
   if (gated !== null) return { refusal: unwindSpawn(after, gated) };
@@ -237,7 +228,7 @@ function spawnAfterClaim(order: Parameters<typeof spawnWorker>[0], after: AfterC
  */
 function toolchainRefusal(order: Parameters<typeof spawnWorker>[0], after: AfterClaim): string | null {
   const { claimed, toolchain } = after;
-  const unready = toolchain !== undefined && claimed !== undefined ? toolchain.reason(claimed.worktree, claimed.install) : null;
+  const unready = toolchain === undefined || claimed === undefined ? null : toolchain.reason(claimed.worktree, claimed.install);
   if (toolchain === undefined || unready === null) return null;
   toolchain.refused(order, unready);
   return `no spawn: ${unready}`;
@@ -252,7 +243,7 @@ function toolchainRefusal(order: Parameters<typeof spawnWorker>[0], after: After
  * @param pane.workspace the workspace the pane is in
  * @returns the started worker, or the refusal with the claim released and the workspace closed
  */
-function startInPane(order: Parameters<typeof spawnWorker>[0], after: AfterClaim, pane: { pane: string; workspace: string; }): { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; } | { refusal: string; } {
+function startInPane(order: Parameters<typeof spawnWorker>[0], after: AfterClaim, pane: PaneRef): StartedWorker | RefusalOutcome {
   const { role, claimed, run, claimer } = after;
   const seam = invocationSeamOf(order, claimed, claimer);
   const invocation = spawnInvocation({ ...order, cause: seam.cause }, role, { pane: pane.pane, override: {}, tier: seam.tier, claimedWorktree: claimed?.worktree });
@@ -265,15 +256,15 @@ function startInPane(order: Parameters<typeof spawnWorker>[0], after: AfterClaim
 /**
  * Starts the role's process with `run`: the reason herdr refused it, or null when it started.
  * @param run the herdr call
- * @param args the arguments that start the agent
+ * @param commandArguments the arguments that start the agent
  * @param role the role being started
  */
-function startedOrWhy(run: (args: string[]) => string, args: string[], role: string): string | null {
+function startedOrWhy(run: CommandRunner, commandArguments: string[], role: string): string | null {
   try {
-    run(args);
+    run(commandArguments);
     return null;
-  } catch (err) {
-    return `herdr refused to start "${role}" (${herdrReason(err)})`;
+  } catch (error) {
+    return `herdr refused to start "${role}" (${herdrReason(error)})`;
   }
 }
 
@@ -286,7 +277,7 @@ function startedOrWhy(run: (args: string[]) => string, args: string[], role: str
  */
 function unwindSpawn(after: AfterClaim, refusal: string, workspace?: string): string {
   const { role, env, claimed, run, claimer } = after;
-  return `${refusal}${workspace ? closedNote(run, workspace) : ""}` + `${claimed && claimer ? claimer.release(claimed, role, env) : ""}`;
+  return `${refusal}${workspace ? closedNote(run, workspace) : ""}${claimed && claimer ? claimer.release(claimed, role, env) : ""}`;
 }
 
 /**
@@ -298,7 +289,7 @@ function unwindSpawn(after: AfterClaim, refusal: string, workspace?: string): st
  * @param claimer the claimer that took it, when the caller has one
  * @returns the cause the invocation declares, and the tier's profile or `null`
  */
-function invocationSeamOf(order: Parameters<typeof spawnWorker>[0], claimed: ClaimedRow | undefined, claimer?: SpawnClaimer): { cause: string; tier: TierProfile | null; } {
+function invocationSeamOf(order: Parameters<typeof spawnWorker>[0], claimed: ClaimedRow | undefined, claimer?: SpawnClaimer): InvocationSeam {
   const oneShot = isOneShotOrder(order) || isCeoOneShotOrder(order);
   return { cause: oneShot ? SPAWN_CAUSES[0] : String(order.cause), tier: claimed === undefined ? null : claimer?.tier?.(claimed) ?? null };
 }
@@ -315,7 +306,7 @@ function invocationSeamOf(order: Parameters<typeof spawnWorker>[0], claimed: Cla
  * @param seams.memory says why a new process must not start on this host now, or null
  * @param seams.claimable says why the claim would refuse the order's row, or null
  */
-function whyNoSpawn(order: { causeKey: string; startFresh?: boolean; }, { memory, claimable }: { memory?: () => string | null; claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; }): string | null {
+function whyNoSpawn(order: CausedFreshOrder, { memory, claimable }: WhyNoSpawnOptions): string | null {
   return memory?.() ?? claimable?.(order) ?? null;
 }
 

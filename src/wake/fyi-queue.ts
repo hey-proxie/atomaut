@@ -1,3 +1,4 @@
+import type { EndingRecord } from "./fyi-queue.types.ts";
 import { readFileSync } from "node:fs";
 export { handoffBacklog, waitedFor } from "../ticket-mode/seat-prompt/handoff-queue.ts";
 export { CLEAR_SETTLE_MS, clearContext, compactContext, prepareContext } from "../ticket-mode/seat-prompt/context-reset.ts";
@@ -29,7 +30,7 @@ export function authorOf(prompt: string): string | null {
  * @param path the file of endings
  * @param read reads the file, `readFileSync` by default
  */
-export function readReviewerEndings(path: string, read: typeof readFileSync = readFileSync): { session: string; at: string; }[] {
+export function readReviewerEndings(path: string, read: typeof readFileSync = readFileSync): EndingRecord[] {
   const text = endingsTextOf(path, read);
   if (text === null) return [];
   return text.split("\n").filter((line) => line.trim() !== "").flatMap(endingOfLine);
@@ -38,13 +39,13 @@ export function readReviewerEndings(path: string, read: typeof readFileSync = re
 function endingsTextOf(path: string, read: typeof readFileSync): string | null {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return null;
+    throw error;
   }
 }
 
-function endingOfLine(line: string): { session: string; at: string; }[] {
+function endingOfLine(line: string): EndingRecord[] {
   try {
     return [JSON.parse(line)];
   } catch {

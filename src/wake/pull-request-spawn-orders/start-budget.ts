@@ -4,7 +4,7 @@
 
 /**
  * agent-org#1025: THE SPAWNS OF ONE TICK SHARE A START BUDGET. `defaultRun` waits up to 30 s on each `herdr agent start`, and a chairman row
- * ({@link startsFresh}) or a reviewer is not held by {@link MAX_SPAWNS_PER_TICK}, so a tick that starts three waits three timeouts in turn: the
+ * ({@link isStartingFresh}) or a reviewer is not held by {@link MAX_SPAWNS_PER_TICK}, so a tick that starts three waits three timeouts in turn: the
  * 402 s tick of the row read three `agent start` calls at 30,024 to 30,031 ms, within 7 ms of `timeout: 30_000`, which is the timeout and not a start.
  *
  * A start that would BEGIN with the budget already spent is deferred to the next tick (its order is refused, which writes nothing to the ledger, so a

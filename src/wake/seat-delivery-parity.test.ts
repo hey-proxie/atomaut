@@ -7,6 +7,8 @@
  *
  * On the row-mode side, so that a change to `wake/` runs it and the ticket side imports no `wake/` module. ADR 0019 step 6 deletes it with `src/wake/`.
  */
+
+import type { QueueDelivery, SeatOrder } from "./seat-delivery-parity.types.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -27,28 +29,25 @@ after(() => {
   rmSync(scratch, { recursive: true, force: true });
 });
 
-type Order = { prompt: string; resume?: boolean; };
-type Deliver = (queuePath: string, run: (args: string[]) => string) => { sent: string[]; };
-
 const agents = (status: string) => [{ label: "liaison", status }];
 const clock = { now: () => NOW, lastOrderAt: () => null, recordOrder: () => {} };
 const fakes = { sleep: () => {}, contextRoot: scratch, clock };
 
-const byTick = (status: string): Deliver => (queuePath, run) =>
+const byTick = (status: string): QueueDelivery => (queuePath, run) =>
   deliverHandoffs(readHandoffs(queuePath), { agents: agents(status), roster: [] }, { ...fakes, run, queuePath, now: NOW });
-const toSeat = (status: string): Deliver => (queuePath, run) =>
+const toSeat = (status: string): QueueDelivery => (queuePath, run) =>
   deliverToSeat(readHandoffs(queuePath), agents(status), { ...fakes, label: "liaison", run, queuePath, now: NOW });
 
 /** What `deliver` says to the seat from a fresh queue of `orders`, kept in the scratch directory `name`, the lines it logs as sent and the queue it leaves, as the bytes on disk. */
-function delivered(name: string, orders: Order[], deliver: Deliver) {
+function delivered(name: string, orders: SeatOrder[], deliver: QueueDelivery) {
   const queuePath = join(scratch, name, "queue");
   for (const order of orders) queueHandoff(queuePath, { session: "liaison", decision: true, now: NOW - 600_000, ...order });
   const calls: string[][] = [];
-  const { sent } = deliver(queuePath, (args) => { calls.push(args); return ""; });
-  return { calls: calls.filter((args) => args.includes(herdrAgentName("liaison"))), sent, queue: readFileSync(queuePath, "utf8") };
+  const { sent } = deliver(queuePath, (commandArguments) => { calls.push(commandArguments); return ""; });
+  return { calls: calls.filter((commandArguments) => commandArguments.includes(herdrAgentName("liaison"))), sent, queue: readFileSync(queuePath, "utf8") };
 }
 
-const CASES: [string, string, Order[]][] = [
+const CASES: [string, string, SeatOrder[]][] = [
   ["one order", "idle", [{ prompt: "tell <you> this" }]],
   ["two orders", "idle", [{ prompt: "the first" }, { prompt: "the second" }]],
   ["a resumed order", "done", [{ prompt: "carry on", resume: true }]],

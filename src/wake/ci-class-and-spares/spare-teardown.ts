@@ -12,11 +12,13 @@ import { parseWorktreeList, isWorkingTreeClean, mergeStatus, detachedMergeStatus
 import { worktreeOwner } from "../../worktree/worktree-owner.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
 import { listingIsComplete, firstLine, herdrReason } from "../../agents/herdr-agents.ts";
-import { defaultGh, type SpareInstance } from "../exit-and-limits.ts";
+import { defaultGh } from "../exit-and-limits.ts";
+import type { SpareInstance } from "../exit-and-limits.types.ts";
 import { keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { cycleVerdict, spareDecision, spareInstances, type SpareWorktree } from "../merge-queue-wait.ts";
-import { absentInstanceCycle, appendSpareCycle, readSpareRegistry, type SpareCycle } from "../fyi-delivery-and-limits.ts";
+import { absentInstanceCycle, appendSpareCycle, readSpareRegistry } from "../fyi-delivery-and-limits.ts";
+import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { sparePathsFrom } from "../session-endings.ts";
 import { rows } from "../../plugins/rows.ts";
 import { defaultRun, defaultGit } from "../../reviewer/reviewer-gate-sync.ts";

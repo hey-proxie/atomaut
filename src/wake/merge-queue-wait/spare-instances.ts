@@ -5,7 +5,8 @@ import { readFileSync } from "node:fs";
 import { roleBriefPath } from "../../project/project-roles.ts";
 import { familyMember } from "../../pulls/arm-pr.ts";
 import { SESSION_PREFIX } from "../../project/project-vocabulary.ts";
-import { WAKEABLE, type SpareInstance } from "../exit-and-limits.ts";
+import { WAKEABLE } from "../exit-and-limits.ts";
+import type { SpareInstance } from "../exit-and-limits.types.ts";
 
 /**
  * The engineer roles `sessions.json` MARKS spare, in file order: the only roles this file ever ends a process

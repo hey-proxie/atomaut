@@ -5,7 +5,7 @@ import { readFileSync, appendFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
-import type { ClaimOrders } from "../fyi-delivery-and-limits.ts";
+import type { ClaimOrders } from "../fyi-delivery-and-limits.types.ts";
 
 /**
  * Where the arm of each new per-row worker and every continuation are written: a file BESIDE the wake ledger, one JSON object per line. NOT A LINE IN

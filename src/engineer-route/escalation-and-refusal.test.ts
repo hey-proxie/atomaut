@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { escalationsNow, instanceRefused } from "../wake.ts";
+import { escalationsNow, isInstanceRefused } from "../wake.ts";
 import { HAIKU_MODEL_ID } from "../worker-profile.ts";
 
 const armLine = (session: string, row: number) => JSON.stringify({ kind: "arm", at: 1, session, row, model: HAIKU_MODEL_ID });
@@ -40,11 +40,11 @@ test("#5110 instanceRefused reads the named session's stop_reason: a refusal is 
   const reader = { readText: (file: string) => readFileSync(file, "utf8"), readHead: (file: string) => readFileSync(file, "utf8") };
   writeFileSync(join(project, "a.jsonl"), transcript("worker-77", "refusal"));
   writeFileSync(join(project, "b.jsonl"), transcript("worker-78", "end_turn"));
-  assert.equal(instanceRefused("worker-77", dir, reader), true);
-  assert.equal(instanceRefused("worker-78", dir, reader), false, "the control: an ordinary end of turn");
-  assert.equal(instanceRefused("worker-none", dir, reader), false, "no transcript names it");
+  assert.equal(isInstanceRefused("worker-77", dir, reader), true);
+  assert.equal(isInstanceRefused("worker-78", dir, reader), false, "the control: an ordinary end of turn");
+  assert.equal(isInstanceRefused("worker-none", dir, reader), false, "no transcript names it");
   writeFileSync(join(project, "c.jsonl"), `${transcript("worker-79", "refusal")}${turn("end_turn")}\n`);
-  assert.equal(instanceRefused("worker-79", dir, reader), false, "a refusal earlier, then a normal end: the latest response decides");
+  assert.equal(isInstanceRefused("worker-79", dir, reader), false, "a refusal earlier, then a normal end: the latest response decides");
   writeFileSync(join(project, "d.jsonl"), `${transcript("worker-80", "end_turn")}${turn("refusal")}\n`);
-  assert.equal(instanceRefused("worker-80", dir, reader), true, "a normal end earlier, then a refusal: refused now");
+  assert.equal(isInstanceRefused("worker-80", dir, reader), true, "a normal end earlier, then a refusal: refused now");
 });

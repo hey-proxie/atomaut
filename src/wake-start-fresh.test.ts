@@ -9,7 +9,7 @@ import { deliver as settlingDeliver } from "./wake/fyi-queue.ts";
 import { parseOrders } from "./wake/seat-reset.ts";
 import { refusalReport } from "./wake/merge-queue-wait.ts";
 import { sayClaimRefusal, spawnClaimability } from "./wake/release-line-and-seats.ts";
-import { startsFresh, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
+import { isStartingFresh, type SpawnClaimer } from "./wake/pull-request-spawn-orders.ts";
 import { startedPanes } from "./packaging/started-pane.ts";
 import { testEach } from "./lib/test-each.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -119,10 +119,10 @@ test("#4524: an idle engineer still takes the chairman order, and nothing new is
 });
 
 test("#4524: the flag lifts nothing for an order the pilot would not take", () => {
-  assert.equal(startsFresh({ session: "engineers", cause: "ready-row-unclaimed", startFresh: true }), true);
-  assert.equal(startsFresh({ session: "engineers", cause: "ready-row-unclaimed" }), false, "no flag");
-  assert.equal(startsFresh({ session: "engineers", cause: "draft-awaiting-verdict", startFresh: true }), false, "not a pilot cause");
-  assert.equal(startsFresh({ session: "ceo", cause: "ready-row-unclaimed", startFresh: true }), false, "not the engineer pool");
+  assert.equal(isStartingFresh({ session: "engineers", cause: "ready-row-unclaimed", startFresh: true }), true);
+  assert.equal(isStartingFresh({ session: "engineers", cause: "ready-row-unclaimed" }), false, "no flag");
+  assert.equal(isStartingFresh({ session: "engineers", cause: "draft-awaiting-verdict", startFresh: true }), false, "not a pilot cause");
+  assert.equal(isStartingFresh({ session: "ceo", cause: "ready-row-unclaimed", startFresh: true }), false, "not the engineer pool");
 });
 
 test("#4524: the field survives the gate-to-wake hand-off (`parseOrders`)", () => {

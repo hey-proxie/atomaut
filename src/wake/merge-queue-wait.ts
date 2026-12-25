@@ -1,9 +1,12 @@
+import type { CommandRunner, TranscriptReader, TurnCounts } from "./index.types.ts";
+import type { ClearBeforeOptions, ClearBeforeOutcome } from "./merge-queue-wait.types.ts";
 import { loadavg, availableParallelism } from "node:os";
 import { join } from "node:path";
 import { transcriptCounts } from "../routes/engineer-escalation.ts";
 import { prepareContext } from "./fyi-queue.ts";
 import { sessionsFile } from "./seat-reset.ts";
-import { CONTEXT_ACTION, NO_CLOCK, TRANSCRIPT_READER, newestTranscriptRead, type HostLoad, type OrderClock } from "./fyi-delivery-and-limits.ts";
+import { CONTEXT_ACTION, NO_CLOCK, TRANSCRIPT_READER, newestTranscriptRead } from "./fyi-delivery-and-limits.ts";
+import type { HostLoad } from "./fyi-delivery-and-limits.types.ts";
 export { orderClockIn } from "../ticket-mode/seat-prompt/order-clock.ts";
 export { MERGE_QUEUE_WAIT_LIMIT_MS, refusalReport, splitRefusals, startBudgetDeferrals } from "./merge-queue-wait/refusal-reading.ts";
 export { deferralAges, readDeferralHistory, stalledOrdersOf } from "./merge-queue-wait/deferral-history.ts";
@@ -25,7 +28,7 @@ export { rowComments, sessionStateOf } from "./merge-queue-wait/row-label-reask.
  * @param reader.readText reads a transcript file's text.
  * @param reader.readHead reads the first lines of a transcript file.
  */
-export function instanceCounts(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: { readText: (file: string) => string; readHead: (file: string) => string; } = TRANSCRIPT_READER): { turns: number | null; compactions: number | null; } | null {
+export function instanceCounts(label: string, root: string = join(process.env.HOME ?? "", ".claude", "projects"), reader: TranscriptReader = TRANSCRIPT_READER): TurnCounts | null {
   return newestTranscriptRead(label, root, { reader, pick: transcriptCounts });
 }
 
@@ -40,7 +43,7 @@ export function instanceCounts(label: string, root: string = join(process.env.HO
  * @param options.sessions the roster file.
  * @param options.clock the clock the wait is measured on.
  */
-export function clearBeforeOrder(run: (args: string[]) => string, label: string, { sleep, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK }: { sleep?: (ms: number) => void; contextRoot?: string; sessions?: string | URL; clock?: OrderClock; } = {}): { sent: boolean; refusal: string | null; } {
+export function clearBeforeOrder(run: CommandRunner, label: string, { sleep, contextRoot, sessions = sessionsFile(), clock = NO_CLOCK }: ClearBeforeOptions = {}): ClearBeforeOutcome {
   const { action, refusal } = prepareContext(run, label, { sleep, contextRoot, sessions, clock });
   return { sent: action === CONTEXT_ACTION.CLEARED, refusal };
 }
@@ -52,10 +55,11 @@ export function clearBeforeOrder(run: (args: string[]) => string, label: string,
 export const HOST_LOAD_ENV = "A11Y_HOST_LOAD";
 
 /**
- * @param env the environment, where a test may name the load.
+ * @param environment the environment, where a test may name the load.
  * @returns what the tick reads of this host: the production seam `deliver` is handed (#3560).
  */
-export function readHostLoad(env: Record<string, string | undefined> = process.env): HostLoad {
-  const named = Number(env[HOST_LOAD_ENV]);
-  return { load: env[HOST_LOAD_ENV] ? named : loadavg()[0], cores: availableParallelism() };
+export function readHostLoad(environment: Record<string, string | undefined> = process.env): HostLoad {
+  const named = Number(environment[HOST_LOAD_ENV]);
+  const namedText = environment[HOST_LOAD_ENV];
+  return { load: namedText ? named : loadavg()[0], cores: availableParallelism() };
 }

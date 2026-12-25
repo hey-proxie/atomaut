@@ -8,14 +8,16 @@ import { SESSION_PREFIX, READY_LABEL } from "../../project/project-vocabulary.ts
 import { holderWorkAtRisk, workAtRisk, gitRun, KEPT_CLAIMS_FILE, readJsonObject } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { pathExists, statMtime, writeJsonObject } from "../../claims/claim-stall.ts";
 import { firstLine, herdrAgentName } from "../../agents/herdr-agents.ts";
-import { guardedGh, rowMention, type SpareInstance } from "../exit-and-limits.ts";
+import { guardedGh, rowMention } from "../exit-and-limits.ts";
+import type { SpareInstance } from "../exit-and-limits.types.ts";
 import { CLAIM_LANDED, ROW_CLAIM, defaultExec, type Exec } from "../release-line-and-seats/claim-spawner.ts";
 import { type KeptClaim, keyedClone } from "../release-line-and-seats/kept-trees-and-claim-target.ts";
 import { launchWorktree, verdictLine } from "../release-line-and-seats/claim-launch-and-release.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
 import { spawnEnvironment } from "../pull-request-spawn-orders.ts";
 import { isSpareRole } from "../merge-queue-wait.ts";
-import { appendSpareCycle, readSpareRegistry, type SpareCycle } from "../fyi-delivery-and-limits.ts";
+import { appendSpareCycle, readSpareRegistry } from "../fyi-delivery-and-limits.ts";
+import type { SpareCycle } from "../fyi-delivery-and-limits.types.ts";
 import { sparePathsFrom } from "../session-endings.ts";
 import { rows } from "../../plugins/rows.ts";
 import { attempt } from "../../lib/attempt.ts";
