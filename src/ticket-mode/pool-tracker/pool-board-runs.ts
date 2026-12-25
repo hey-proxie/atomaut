@@ -20,7 +20,7 @@ import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { ASKED_FILE, OUTCOME_FILE, PUBLISHED_FILE, STOP_ACTIVE_FILE, STOP_ACTIVE_MS, WAITING_FILE } from "../worker-files/worker-files.ts";
-import { publishRetryable, retryIdOf, retryPublish, retryWriter, writerRetryable } from "../outside-calls/failed-retry.ts";
+import { isPublishRetryable, retryIdOf, retryPublish, retryWriter, isWriterRetryable } from "../outside-calls/failed-retry.ts";
 import { noteFiled } from "../tracker-upkeep/sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
@@ -393,7 +393,7 @@ export function endWriter(ctx: PoolContext, run: WriterRun, failure: string): vo
 }
 
 /**
- * Queue the finished writer run `id` of the pool `ctx` again once, as `<id>-retry`, when it failed and {@link writerRetryable} holds (A11-494): the board's one automatic retry, whatever the cause. `filedProblem` is why
+ * Queue the finished writer run `id` of the pool `ctx` again once, as `<id>-retry`, when it failed and {@link isWriterRetryable} holds (A11-494): the board's one automatic retry, whatever the cause. `filedProblem` is why
  * the record of the tickets it made could not be read, or null. The failed run keeps its record, and the log says why it failed, or why the retry was refused.
  * A run the board began filing for is never queued again (HEY-285): it records an id before each create, so the ticket may be at the tracker, whatever the record of keys holds and however the run ended.
  */
@@ -407,7 +407,7 @@ export function retryWriterOnce(ctx: PoolContext, id: string, filedProblem: stri
 
 /** Why the ended writer `run` of the pool `ctx` is not queued again, as its log line ends, or null when it is. `filedProblem` is why the record of its tickets could not be read, or null. */
 function notTriedAgain(ctx: PoolContext, run: WriterRun, filedProblem: string | null): string | null {
-  if (filedProblem !== null || !writerRetryable(run)) return ": not queued again";
+  if (filedProblem !== null || !isWriterRetryable(run)) return ": not queued again";
   return existsSync(join(writerPlace(ctx, run).dir, FILING_FILE)) ? " after the board began filing its tickets: not queued again" : null;
 }
 
@@ -460,12 +460,12 @@ export function recordPublishFailure(ctx: PoolContext, failure: string): void {
 }
 
 /**
- * Start the failed publish run of the pool `ctx` again once, when {@link publishRetryable} holds (A11-494): it was never seen working and wrote no links file, so it posted nothing. The run records why it failed, and the
+ * Start the failed publish run of the pool `ctx` again once, when {@link isPublishRetryable} holds (A11-494): it was never seen working and wrote no links file, so it posted nothing. The run records why it failed, and the
  * log says it.
  */
 export function retryPublishOnce(ctx: PoolContext): void {
   const { publish } = ctx.store.get();
-  if (publish === undefined || !publishRetryable(publish) || existsSync(join(publishPlace(ctx, publish).dir, PUBLISHED_FILE))) return;
+  if (publish === undefined || !isPublishRetryable(publish) || existsSync(join(publishPlace(ctx, publish).dir, PUBLISHED_FILE))) return;
   update(ctx, (queue) => retryPublish(queue, ctx.now()));
   log("the publish run is started again once");
 }

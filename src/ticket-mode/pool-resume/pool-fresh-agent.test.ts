@@ -8,7 +8,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { FallbackSite } from "../outside-calls/fallback-once.ts";
+import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";
 
 const KEY = "A11-510";
 const BASE = { key: "A11-509", repo: "agent-org", branch: "admin/a11-509", sha: "1".repeat(40) };

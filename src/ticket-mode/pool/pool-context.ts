@@ -20,7 +20,7 @@ import { newHostAlertState, type HostAlertState } from "../run-environment/host-
 import { newClaudeLoginState, type ClaudeLoginState } from "../claude-account/claude-login-hold.ts";
 import { newLegacySweepState, type LegacySweepState } from "../run-environment/legacy-tmp.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
-import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
+import { codexSessionsDirectory } from "../outcomes/reviewer-tokens.ts";
 import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
 import { attempt } from "../../lib/attempt.ts";
@@ -41,7 +41,8 @@ import { IdleReason } from "../background-work/idle-reason.ts";
 import { type FlakeLog, flakesPath, flakesViewOf, recordFlakes } from "../pull-reading/flakes.ts";
 import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
-import { callOutcomes, type CallLedger } from "../outside-calls/call-outcomes.ts";
+import { callOutcomes } from "../outside-calls/call-outcomes.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { fixReadsOf } from "../main-red/fix-owners.ts";
 import type { FixReads } from "../main-red/fix-owners.types.ts";
@@ -308,7 +309,7 @@ function boardStateOf(deps: PoolDeps, store: QueueStore, seams: ReturnType<typeo
 function poolPathsOf(deps: PoolDeps, settings: TicketSettings) {
   const hostFile = deps.hostFile ?? (process.env[HOST_FILE_ENV] || undefined);
   const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
-  const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
+  const codexSessions = deps.codexSessionsRoot ?? codexSessionsDirectory();
   const { git } = deps;
   const trustDirs = deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings));
   return { hostFile, transcripts, codexSessions, git, trustDirs };

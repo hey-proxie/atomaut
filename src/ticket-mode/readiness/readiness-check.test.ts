@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import type { OutcomeRecord } from "../outcomes/outcome-record.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { checkPaths, historiesOf, LINK_RATIO, linkOf, MAX_SET, MIN_PER_GROUP, pickSet, publicResultOf, verdictOf, type CheckedTicket, type CheckResult, type PublicResult } from "./readiness-check.ts";
 import { SCHEMA } from "../config-schema/config-schema.ts";

@@ -13,7 +13,8 @@ import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { recordReplacedRound } from "../pool-settle/pool-settle.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
-import { fallbackLeft, type FallbackSite, requeueFresh } from "../outside-calls/fallback-once.ts";
+import { isFallbackLeft, requeueFresh } from "../outside-calls/fallback-once.ts";
+import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";
 import { find, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Where a fresh agent is the fallback of (`site`), and `why` the board replaced the agent before it, as its brief says. */
@@ -26,7 +27,7 @@ type Replacement = Readonly<{ site: FallbackSite; why: string }>;
 export function freshAgentOnce(ctx: PoolContext, entry: Entry, run: Replacement): boolean {
   const key = entry.ticket.key;
   const live = find(ctx.store.get(), key);
-  if (live === undefined || !replaceable(live) || !fallbackLeft(live, run.site)) return false;
+  if (live === undefined || !replaceable(live) || !isFallbackLeft(live, run.site)) return false;
   recordReplacedRound(ctx, live);
   closeReplaced(ctx, live);
   forgetRun(ctx, runPlace(ctx, live).name);

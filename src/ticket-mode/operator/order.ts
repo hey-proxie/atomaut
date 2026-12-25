@@ -10,19 +10,14 @@ import { checkAgainstSchema, type JsonSchema } from "../../lib/json-schema-check
 import type { ExecResult } from "../../plugins/manifest.ts";
 import { objectIn, replyOf } from "../retro/retro-prompt.ts";
 import { LINK_KINDS } from "../ticket-source/source.ts";
-import { type Action, ACTIONS, nameOf, type Offered, type Route, ROUTES } from "./items.ts";
-import type { OperatorState } from "./ledger.ts";
+import { ACTIONS, nameOf, ROUTES } from "./items.ts";
+import type { Entry, Offered } from "./index.types.ts";
+import type { Answer, Read, Reading } from "./order.types.ts";
 
 /** The most characters of an item's reason the order carries, and of a comment's body, and the most entries an answer may have. */
 const REASON_CHARS = 400;
 export const BODY_CHARS = 2000;
 const MAX_ENTRIES = 24;
-
-/** One entry of the answer, as the model gives it. */
-export type Entry = Readonly<{ item: number; do: Action | "leave"; route?: Route; other?: string; kind?: (typeof LINK_KINDS)[number]; body?: string; why: string }>;
-
-/** The answer: its entries. */
-type Answer = Readonly<{ actions: readonly Entry[] }>;
 
 /** The answer's JSON schema, as far as `checkAgainstSchema` reads one. */
 export const ANSWER_SCHEMA: JsonSchema = {
@@ -48,7 +43,7 @@ const INSTRUCTIONS = [
 const SHAPE = `Answer with JSON only, no prose: {"actions": [{"item": <number>, "do": "<action>", "why": "<one line>", "route": "<with leave>", "other": "<ticket key, with link>", "kind": "<with link>", "body": "<with comment>"}]}`;
 
 const oneLine = (text: string, max: number): string => {
-  const line = text.replace(/\s+/g, " ").trim();
+  const line = text.replaceAll(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 };
 
@@ -62,12 +57,6 @@ function lineOf({ n, item, allowed }: Offered): string {
   return `${n}. [${item.kind}] ${nameOf({ kind: item.kind, key: item.key })}: ${oneLine(item.reason, REASON_CHARS)} | act: ${oneLine(item.act, 200)} | allowed: ${[...allowed, "leave"].join(", ")}`;
 }
 
-/** How a run's `result` ended and what it cost, and, when it ended `ok`, the answer's entries. */
-export type Reading = Readonly<{ state: OperatorState; costUsd: number; entries: readonly Entry[] }>;
-
-/** What the reply of a run came to: its entries, or the state that ended it without any. */
-type Read = Readonly<{ state: "ok"; entries: readonly Entry[] }> | Readonly<{ state: Exclude<OperatorState, "ok" | "asking"> }>;
-
 /**
  * How `claude`'s `run` ended, its cost, and the entries of its answer when it is one the board will read: the run's budget stop and its timeout and failure first (each named, each with no entry), then the reply's object, then its shape. PURE.
  */
@@ -80,8 +69,8 @@ export function readRun(run: ExecResult): Reading {
 /** What `run` came to, given its parsed `result`: a budget stop, a timeout or a failure, else what its reply holds. PURE. */
 function answerOf(run: ExecResult, result: Record<string, unknown> | null): Read {
   if (result?.subtype === "error_max_budget_usd") return { state: "over-budget" };
-  if (run.status === null) return { state: cutAtTimeout(run) ? "timeout" : "exit-nonzero" };
-  if (run.status !== 0 || result === null || result.is_error === true) return { state: "exit-nonzero" };
+  if (run.status === null) return { state: isCutAtTimeout(run) ? "timeout" : "exit-nonzero" };
+  if (result === null || run.status !== 0 || result.is_error === true) return { state: "exit-nonzero" };
   return entriesOf(replyOf(run.stdout));
 }
 
@@ -108,7 +97,7 @@ const CONDITIONAL: readonly (keyof Entry)[] = ["route", "other", "kind", "body"]
 /** Why `entry` has the wrong fields for its `do`: one missing, or one given that its `do` does not take. Null when it has the right ones. PURE. */
 function shapeProblem(entry: Entry): string | null {
   const wanted = FIELDS_OF[entry.do] ?? [];
-  const wrong = CONDITIONAL.find((field) => (entry[field] !== undefined) !== wanted.includes(field));
+  const wrong = CONDITIONAL.find((field) => (wanted.includes(field) ? entry[field] === undefined : entry[field] !== undefined));
   return wrong === undefined ? null : `${wrong} ${wanted.includes(wrong) ? "is missing" : "is given"} with ${entry.do}`;
 }
 
@@ -123,7 +112,7 @@ function resultOf(stdout: string): Record<string, unknown> | null {
 }
 
 /** Whether `run` was ended by the bound it was given (node's `ETIMEDOUT` kill, or a signal), rather than failing to start. PURE. */
-const cutAtTimeout = (run: ExecResult): boolean => run.spawnError?.includes("ETIMEDOUT") === true || (typeof run.signal === "string" && run.signal !== "");
+const isCutAtTimeout = (run: ExecResult): boolean => run.spawnError?.includes("ETIMEDOUT") === true || (typeof run.signal === "string" && run.signal !== "");
 
 /** The dollars the parsed `result` says the run cost, or 0. PURE. */
 const costOf = (result: Record<string, unknown> | null): number => (typeof result?.total_cost_usd === "number" && Number.isFinite(result.total_cost_usd) && result.total_cost_usd >= 0 ? result.total_cost_usd : 0);

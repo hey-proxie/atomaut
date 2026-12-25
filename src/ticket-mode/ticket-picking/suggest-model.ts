@@ -4,7 +4,8 @@
  */
 
 import { existsSync, statSync } from "node:fs";
-import { latestOutcomes, type OutcomeRecord, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
+import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import { firstPassOf } from "../outcomes/rollup.ts";
 import { repositoryOfProject } from "./project-repo.ts";
 import type { Ticket } from "../ticket-source/source.ts";

@@ -1,10 +1,11 @@
 // @ts-check
 
 import { isTransient, MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
-import { CRASH_RETRIES, type CrashRetry, crashRetryAfter, fallbackRetry, retryDue } from "../outside-calls/crash-retry.ts";
+import { CRASH_RETRIES, crashRetryAfter, fallbackRetry, isRetryDue } from "../outside-calls/crash-retry.ts";
+import type { CrashRetry } from "../outside-calls/crash-retry.types.ts";
 import { retryTime } from "../queue/start-reads.ts";
 import { type Entry, find, replace, retry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { FAILED_RETRY, fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
+import { FAILED_RETRY, isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { crashed, log, messageOf, update } from "../pool/pool-state.ts";
@@ -83,7 +84,7 @@ export function retryClosedRun(ctx: PoolContext, keys: readonly string[], err: u
 
 /** Where the retries of `entry`, which crashed on `err` at `now`, stand: the transient schedule, or the ticket's one automatic retry for any other crash while it has it left (A11-494). PURE. */
 const retryAfterCrash = (entry: Entry, err: unknown, now: number): CrashRetry | undefined =>
-  (isTransient(err) || !fallbackLeft(entry, FAILED_RETRY) ? crashRetryAfter(err, entry.crashRetry, now) : fallbackRetry(entry.crashRetry, now));
+  (isTransient(err) || !isFallbackLeft(entry, FAILED_RETRY) ? crashRetryAfter(err, entry.crashRetry, now) : fallbackRetry(entry.crashRetry, now));
 
 /**
  * Whether a run ended crashed and has a retry scheduled whose back-off has passed at `now`. PURE.
@@ -95,7 +96,7 @@ const retryAfterCrash = (entry: Entry, err: unknown, now: number): CrashRetry | 
  * @param now the current time
  */
 const isCrashRetryDue = ({ phase, outcome, crashRetry }: Entry, now: number): boolean =>
-  phase === "finished" && outcome?.kind === "crashed" && crashRetry !== undefined && retryDue(crashRetry, now);
+  phase === "finished" && outcome?.kind === "crashed" && crashRetry !== undefined && isRetryDue(crashRetry, now);
 
 /**
  * Queue again each crashed run whose back-off has passed, as a person's Retry does, and log the retry on the run's log. The queued run keeps the count of its retries, so this pass makes no third retry: a third transient crash waits for `recoverCrashed` (A11-399). A run a person has

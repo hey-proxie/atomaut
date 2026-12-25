@@ -1,7 +1,7 @@
 // @ts-check
 /** What a write that must answer in time knows of the calls it is making (HEY-272). `createOutsideClient` notes each call made inside a {@link watched} scope, and the keeper asks: the answer "not yet" names Linear only from that, and whether a failed write is tried again is read from the last call's failure, never from the wording of an answer. */
 import { AsyncLocalStorage } from "node:async_hooks";
-import type { CallService } from "../outside-calls/call-outcomes.ts";
+import type { CallService } from "../outside-calls/call-outcomes.types.ts";
 
 /** One try of a write, as its calls go. */
 export class Watch {

@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { appendOutcome, type OutcomeRecord, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
+import type { OutcomeRecord } from "../outcomes/index.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { kindOf, suggestionOf, suggestionView } from "./suggest-model.ts";
 

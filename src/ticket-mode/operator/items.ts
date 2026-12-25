@@ -10,15 +10,10 @@
  * `leave` is allowed on every offered item: it takes no action, and names where the item goes (the deciding agent for a judgment call, the chairman for an item of the escalation list the sort missed, the filer for a defect that needs a ticket).
  */
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
-import type { AttentionItem, AttentionKind } from "../../mcp/needs-attention.ts";
 import { DEAD_BLOCKER_TARGET } from "../dead-blockers/detect.ts";
-import { actingsOn, type ItemRef, type OperatorLedger, type Routed } from "./ledger.ts";
-
-/** What the operator is offered besides `needs_attention`'s kinds: a ticket the board filed that is open, off the board and unqueued. */
-export type OperatorKind = AttentionKind | "filed-unqueued";
-
-/** One item of the operator's list: `needs_attention`'s, or `filed-unqueued`. */
-export type OperatorItem = Readonly<Omit<AttentionItem, "kind"> & { kind: OperatorKind }>;
+import { actingsOn } from "./ledger.ts";
+import type { ItemRef, OperatorItem, Routed } from "./index.types.ts";
+import type { Context, Sorted, Sorting, Verdict } from "./items.types.ts";
 
 /** The actions the board carries out. */
 export const ACTIONS = ["respond", "retry", "rerun", "queue", "rebase", "link", "comment"] as const;
@@ -27,27 +22,6 @@ export type Action = (typeof ACTIONS)[number];
 /** Where an item the model leaves goes. */
 export const ROUTES = ["deciding-agent", "chairman", "filer"] as const;
 export type Route = (typeof ROUTES)[number];
-
-/** One item offered to the model: the item, the actions the board allows for it, and the pull requests `rerun` and `rebase` apply to. */
-export type Offer = Readonly<{ item: OperatorItem; allowed: readonly Action[]; pulls: readonly string[] }>;
-
-/** An {@link Offer} with its number in the order the model is given. */
-export type Offered = Offer & Readonly<{ n: number }>;
-
-/** What the sort made of the list. */
-export type Sorted = Readonly<{ offered: readonly Offered[]; routed: readonly Routed[] }>;
-
-/** What the sort needs beyond the list: the pull requests an item's `rerun` applies to, and whether a pull request was opened by a dependency bot. */
-export type Sorting = Readonly<{
-  ledger: OperatorLedger; now: number;
-  /** The open pull requests with a red check of the run of `key`. */
-  redPullsOf: (key: string) => readonly string[];
-  /** Whether the pull request at `url` was opened by a dependency bot: false when that cannot be read. */
-  isBotPull: (url: string) => Promise<boolean>;
-}>;
-
-/** What the sort made of one item: an offer, a route, or neither (it waits, or the board's machinery has it). */
-type Verdict = Readonly<{ offer?: Offer; route?: Routed }>;
 
 /** The kinds that are a person's, and why each is. */
 const PERSONS: Readonly<Record<string, string>> = {
@@ -114,8 +88,8 @@ const toChairman = (ref: ItemRef, why: string): Routed => ({ ...ref, to: "chairm
 /** The offer for `item`, with the pull requests `sorting` can name for it, or none when the board allows it no action. */
 async function offerOf(item: OperatorItem, sorting: Sorting): Promise<Verdict> {
   const pulls = await pullsOf(item, sorting);
-  const red = item.kind === "pull-red";
-  const allowed = allowedFor(item, { botPull: !red && pulls.length > 0, redPulls: red ? pulls.length : 0 });
+  const isRed = item.kind === "pull-red";
+  const allowed = allowedFor(item, { botPull: !isRed && pulls.length > 0, redPulls: isRed ? pulls.length : 0 });
   return allowed.length === 0 ? {} : { offer: { item, allowed, pulls } };
 }
 
@@ -123,12 +97,9 @@ async function offerOf(item: OperatorItem, sorting: Sorting): Promise<Verdict> {
 async function pullsOf(item: OperatorItem, sorting: Sorting): Promise<readonly string[]> {
   if (item.kind === "pull-red") return item.key === null ? [] : sorting.redPullsOf(item.key);
   const { target } = item;
-  if (!BOT_PULL_KINDS.has(item.kind) || target === undefined || !target.startsWith("https://")) return [];
+  if (target === undefined || !BOT_PULL_KINDS.has(item.kind) || !target.startsWith("https://")) return [];
   return (await sorting.isBotPull(target)) ? [target] : [];
 }
-
-/** What the allowed actions of an item depend on beyond its kind: whether its target is a dependency bot's pull request, and how many red pull requests its run has. */
-export type Context = Readonly<{ botPull: boolean; redPulls: number }>;
 
 /**
  * The actions the board allows for `item`, before `leave`: by its kind (the plan's table), `rebase` and `rerun` for a pull request a dependency bot opened, `rerun` for a red pull request only when it has a red pull to name, and `link` and `comment`
@@ -136,7 +107,7 @@ export type Context = Readonly<{ botPull: boolean; redPulls: number }>;
  */
 export function allowedFor(item: OperatorItem, context: Context): readonly Action[] {
   const own = ownActions(item, context);
-  const keyed: readonly Action[] = item.key !== null && item.kind !== "filing-held" ? ["link", "comment"] : [];
+  const keyed: readonly Action[] = item.key === null || item.kind === "filing-held" ? [] : ["link", "comment"];
   return own.length === 0 ? [] : ACTIONS.filter((action) => [...own, ...keyed].includes(action));
 }
 

@@ -16,7 +16,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { type StateMove } from "../../plugins/contracts/tracker-records.ts";
-import { type RoundEnd } from "../outcomes/round-end.ts";
+import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import { headCommitsOf, blockedPullsOf, pullFilesOf } from "./pull-reads.ts";
 import { roundEndsAt, recordedRound, reportedUnread, appendOutcomes } from "./round-records.ts";
 

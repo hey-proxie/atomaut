@@ -2,7 +2,7 @@
  * Merging a stacked review round's blocker branch into the round's branch before the round starts, and the feedback a conflicting or held merge leaves for the round.
  */
 import { type Entry, replace } from "../queue/queue-entries-and-outcomes.ts";
-import { fallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
+import { isFallbackLeft, withFallback } from "../outside-calls/fallback-once.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { mergeCommand } from "../pool-settle/pool-outcome.ts";
@@ -38,7 +38,7 @@ const carriesMergeNote = (entry: Entry): boolean => withConflict(entry, "") !== 
  */
 export function heldMergeOnce(ctx: PoolContext, entry: Entry, held: string): string | null {
   const base = entry.stackBase;
-  if (base === undefined || !fallbackLeft(entry, "blocker-merge") || !carriesMergeNote(entry)) return null;
+  if (base === undefined || !isFallbackLeft(entry, "blocker-merge") || !carriesMergeNote(entry)) return null;
   update(ctx, (queue) => replace(queue, entry.ticket.key, (each) => withFallback(each, "blocker-merge")));
   log(`${entry.ticket.key}: ${held}, so its round starts anyway, once, with the merge left to its worker, instead of parking it for a person`);
   return `The board could not merge ${base.key}'s branch into yours before this round: ${held}. Merge it first in \`${base.repo}\` with \`${mergeCommand(base.branch)}\`, resolve what it reports and push, then answer the rest of this round.`;

@@ -1,7 +1,7 @@
 // @ts-check
 
-import { networkUpSince } from "../outside-calls/call-outcomes.ts";
-import { RECOVERY_RESTARTS, recentRestarts, recoveryDue, restartFreeAt } from "../outside-calls/crash-retry.ts";
+import { isNetworkUpSince } from "../outside-calls/call-outcomes.ts";
+import { RECOVERY_RESTARTS, recentRestarts, isRecoveryDue as crashRecoveryDue, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { type Entry, replace, retry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -17,10 +17,10 @@ import { log, update } from "../pool/pool-state.ts";
  * @param now the current time, in milliseconds
  */
 const isRecoveryDue = ({ phase, outcome, crashRetry, trackerState }: Entry, now: number): boolean =>
-  phase === "finished" && outcome?.kind === "crashed" && !SETTLED.has(trackerState ?? "") && crashRetry !== undefined && recoveryDue(crashRetry, now) && restartFreeAt(crashRetry.recovery, now) === undefined;
+  phase === "finished" && outcome?.kind === "crashed" && !SETTLED.has(trackerState ?? "") && crashRetry !== undefined && crashRecoveryDue(crashRetry, now) && restartFreeAt(crashRetry.recovery, now) === undefined;
 
 /**
- * Queue again each crashed run whose recovery is due, as a person's Retry does, once the board's own calls to Linear and GitHub work again after the run's crash (`networkUpSince`), and log it on the run's log. The queued run keeps its
+ * Queue again each crashed run whose recovery is due, as a person's Retry does, once the board's own calls to Linear and GitHub work again after the run's crash (`isNetworkUpSince`), and log it on the run's log. The queued run keeps its
  * count and the restarts of the window, and carries no earliest start, so a further transient crash waits for the next back-off. A run whose ticket was completed or closed meanwhile, or that a person has retried, dismissed or removed
  * since, is left as it is. Called each pass, after `retryCrashed` and before the fill that starts the run.
  * A run that crashed on nothing but network errors has no reason of its own to stay stopped.
@@ -28,7 +28,7 @@ const isRecoveryDue = ({ phase, outcome, crashRetry, trackerState }: Entry, now:
  */
 export function recoverCrashed(ctx: PoolContext): void {
   const { now, store, calls } = ctx;
-  const canStart = (entry: Entry): boolean => isRecoveryDue(entry, now()) && retryRefusal(entry) === null && networkUpSince(calls, entry.finishedAt ?? Number.POSITIVE_INFINITY);
+  const canStart = (entry: Entry): boolean => isRecoveryDue(entry, now()) && retryRefusal(entry) === null && isNetworkUpSince(calls, entry.finishedAt ?? Number.POSITIVE_INFINITY);
   const due = store.get().entries.flatMap((entry) => (canStart(entry) ? [{ key: entry.ticket.key, retries: entry.crashRetry! }] : []));
   for (const { key, retries } of due) queueRecoveredRun(ctx, key, retries);
 }

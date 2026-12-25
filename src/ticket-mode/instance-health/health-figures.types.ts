@@ -1,5 +1,5 @@
 import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
-import type { CallFigures, CallFigure } from "../outside-calls/call-outcomes.ts";
+import type { CallFigures, CallFigure } from "../outside-calls/call-outcomes.types.ts";
 import type { LoopReading, LoopSpan } from "./loop-delay.types.ts";
 
 /** A loop delay over a stretch: p50 and p99 in ms. */

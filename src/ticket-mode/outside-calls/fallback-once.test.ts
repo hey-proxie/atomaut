@@ -7,7 +7,7 @@ import { finish, markRunning, markStarting, planDone, resumeQueue } from "../que
 import { requeueStarting } from "../queue/queue-readopt.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
-import { fallbackLeft, feedbackAfterReplaced, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
+import { isFallbackLeft, feedbackAfterReplaced, replacedLine, replacedThisStart, requeueFresh, withFallback } from "./fallback-once.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -21,11 +21,11 @@ function running(): Queue {
 
 test("A11-490: a site's fallback is left until it is taken, and taking it twice records it once", () => {
   const entry = { fallbacks: undefined };
-  assert.equal(fallbackLeft(entry, "no-outcome"), true);
+  assert.equal(isFallbackLeft(entry, "no-outcome"), true);
   const once = withFallback(entry, "no-outcome");
   assert.deepEqual(once.fallbacks, ["no-outcome"]);
-  assert.equal(fallbackLeft(once, "no-outcome"), false);
-  assert.equal(fallbackLeft(once, "idle-after-resume"), true, "each site has its own");
+  assert.equal(isFallbackLeft(once, "no-outcome"), false);
+  assert.equal(isFallbackLeft(once, "idle-after-resume"), true, "each site has its own");
   assert.equal(withFallback(once, "no-outcome"), once, "taken already: the same entry back");
 });
 
@@ -70,6 +70,6 @@ test("A11-490: a fresh agent caught starting by a restart is still the fresh age
 test("A11-492: the fresh planner is a site of its own, recorded once", () => {
   const once = withFallback({ fallbacks: ["no-outcome" as const] }, "fresh-planner");
   assert.deepEqual(once.fallbacks, ["no-outcome", "fresh-planner"]);
-  assert.equal(fallbackLeft(once, "fresh-planner"), false);
+  assert.equal(isFallbackLeft(once, "fresh-planner"), false);
   assert.equal(withFallback(once, "fresh-planner"), once, "taken already: the same entry back");
 });

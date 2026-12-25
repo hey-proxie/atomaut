@@ -18,27 +18,13 @@ import type { BoardClient } from "../../mcp/board-client.ts";
 import type { Tool, ToolAnswer } from "../../mcp/protocol.ts";
 import { pullRerunTools } from "../../mcp/pull-rerun-tools.ts";
 import { trackerTools } from "../../mcp/tracker-tools.ts";
-import { type Action, nameOf, type Offered, refOf } from "./items.ts";
-import type { ItemRef, Refused, Routed, Taken } from "./ledger.ts";
-import { BODY_CHARS, type Entry } from "./order.ts";
+import { type Action, nameOf, refOf } from "./items.ts";
+import type { Carried, Entry, ItemRef, Offered } from "./index.types.ts";
+import type { Caps, Calls, EntryCalls, KeyCalls, PullCalls, Refusal, Step, Taking } from "./carry-out.types.ts";
+import { BODY_CHARS } from "./order.ts";
 
 /** The identity the operator's Decisions entries and log lines carry. */
 export const OPERATOR = "operator";
-
-/** What carrying out an answer did: the actions taken, the entries refused, the items left with a route, and the log lines to say, in order. */
-export type Carried = Readonly<{ actions: Taken[]; refused: Refused[]; left: Routed[]; lines: string[] }>;
-
-/** What carrying out needs: the chairman's tools by name, and M, the most actions one run takes. */
-export type Caps = Readonly<{ tools: ReadonlyMap<string, Tool>; actionsPerRun: number }>;
-
-/** One entry to carry out, with the items it may name and the caps. */
-type Step = Readonly<{ entry: Entry; offered: readonly Offered[]; caps: Caps }>;
-
-/** One entry refused: the item it was for, the entry, why, and whether the board's own tool was called and refused it (an attempt on the item). */
-type Refusal = Readonly<{ ref: ItemRef; entry: Entry; why: string; tried?: true }>;
-
-/** The tool calls an entry makes, or why it makes none. */
-type Calls = readonly Readonly<Record<string, unknown>>[] | string;
 
 /** The item an entry names that was not offered, in the ledger. */
 const NOT_OFFERED: ItemRef = { kind: "not-offered", key: null };
@@ -46,17 +32,17 @@ const NOT_OFFERED: ItemRef = { kind: "not-offered", key: null };
 /** The tool each action calls. */
 const TOOL_OF: Readonly<Record<Action, string>> = { respond: "respond", retry: "retry", queue: "queue", link: "link", comment: "comment", rerun: "rerun_checks", rebase: "ask_rebase" };
 
-const oneLine = (text: string): string => text.replace(/\s+/g, " ").trim();
+const oneLine = (text: string): string => text.replaceAll(/\s+/g, " ").trim();
 
 /** `build` over the ticket key of `offered`, or why there is none. PURE. */
-const withKey = (offered: Offered, build: (key: string) => Calls): Calls => (offered.item.key === null ? "the item names no ticket" : build(offered.item.key));
+const withKey = (offered: Offered, build: KeyCalls): Calls => (offered.item.key === null ? "the item names no ticket" : build(offered.item.key));
 
 /** `build` over the pull requests of `offered`, or why there are none for the `word` the action is called. PURE. */
-const withPulls = (offered: Offered, word: string, build: (pulls: readonly string[]) => Calls): Calls =>
+const withPulls = (offered: Offered, word: string, build: PullCalls): Calls =>
   (offered.pulls.length === 0 ? `the item names no pull request to ${word}` : build(offered.pulls));
 
 /** The calls of each action: a run action needs the item's ticket key, `rerun` and `rebase` a pull request to name. */
-const CALLS_OF: Readonly<Record<Action, (entry: Entry, offered: Offered) => Calls>> = {
+const CALLS_OF: Readonly<Record<Action, EntryCalls>> = {
   respond: (_entry, offered) => withKey(offered, (key) => [{ key }]),
   retry: (_entry, offered) => withKey(offered, (key) => [{ key }]),
   queue: (_entry, offered) => withKey(offered, (key) => [{ keys: [key] }]),
@@ -120,15 +106,12 @@ async function act(done: Carried, item: Offered, step: Step): Promise<void> {
 /** The answers of `tool` called once for each of `calls`, in order. */
 async function callEach(tool: Tool, calls: readonly Readonly<Record<string, unknown>>[]): Promise<ToolAnswer[]> {
   const answers: ToolAnswer[] = [];
-  for (const args of calls) answers.push(await tool.call(args));
+  for (const toolArguments of calls) answers.push(await tool.call(toolArguments));
   return answers;
 }
 
 /** The `answers` of a tool's calls as one line. PURE. */
 const sentenceOf = (answers: readonly ToolAnswer[]): string => oneLine(answers.map(({ text }) => text).join("; "));
-
-/** An entry taken on an item: the item `ref`, the `entry` and the tool's `answers`. */
-type Taking = Readonly<{ ref: ItemRef; entry: Entry; answers: readonly ToolAnswer[] }>;
 
 /** `taking` recorded in `done` and said. */
 function take(done: Carried, taking: Taking): void {

@@ -6,7 +6,7 @@ import type { CancelledStop } from "./cancelled-rerun-words.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "./pull-declared.ts";
 import type { CiView } from "./ci-note.ts";
 import type { OverlapStackRecord } from "./overlap-stack.ts";
-import type { CrashRetry } from "../outside-calls/crash-retry.ts";
+import type { CrashRetry } from "../outside-calls/crash-retry.types.ts";
 
 /** An event a worker declared it waits on (A11-245), as the board reads it: a ticket by its key and a pull request by its address name a ticket's run; a fleet job, a CI run and an ask for the person's session name none. */
 type ViewWait = Readonly<{ kind: "ticket"; key: string }> | Readonly<{ kind: "pullRequest"; url: string }> | Readonly<{ kind: "fleetJob" | "ciRun" | "session" | "fleetLease" | "fleetFree" }>;

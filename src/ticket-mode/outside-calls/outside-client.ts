@@ -2,7 +2,8 @@
 import { basename } from "node:path";
 import { watchCall, type WatchedCall } from "../accepted-writes/scope.ts";
 import { boardWrites, type PersonWrites } from "./person-writes.ts";
-import { callOutcomes, type CallLedger, type CallService } from "./call-outcomes.ts";
+import { callOutcomes } from "./call-outcomes.ts";
+import type { CallLedger, CallService } from "./call-outcomes.types.ts";
 
 /**
  * What a failure is, as far as trying again goes. `network`: the service was not reached or did not answer (a reset, a refused connection, a DNS failure, `fetch failed`, an undici socket error, a timeout).

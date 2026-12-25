@@ -2,7 +2,7 @@
 // no-token: none -- every attempt is a function the test gives; nothing reaches a network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createCallLedger, networkUpSince } from "./call-outcomes.ts";
+import { createCallLedger, isNetworkUpSince } from "./call-outcomes.ts";
 import { BREAKER_FAILURES, BREAKER_OPEN_MS, OUTAGE_COUNTED_ONCE_MS, RETRY_WAITS_MS, ServiceUnavailable, countProgram, createOutsideClient, failureKindOf, isTransient, programKindOf } from "./outside-client.ts";
 import { isTransient as attachIsTransient } from "./attach-retry.ts";
 import { isRetryableWrite } from "./result-write-retry.ts";
@@ -161,7 +161,7 @@ test("A11-399: a call the breaker refuses part-way moves no last-call time, so a
   const client = createOutsideClient({ ledger, now: () => clock, sleep: async () => { clock += 100; ledger.record("linear", false); clock += 100; }, breakerFailures: 2 });
   await assert.rejects(client.call("linear", async () => { clock += 10; throw reset(); }), ServiceUnavailable);
   assert.deepEqual(ledger.figures().linear, { calls: 3, failures: 1, failuresPer100: 33.3 }, "the refused call is counted once, as failed");
-  assert.equal(networkUpSince(ledger, 500), true, "its last failed attempt came before the good call");
+  assert.equal(isNetworkUpSince(ledger, 500), true, "its last failed attempt came before the good call");
 });
 
 test("Every attempt is told to the caller: whether it failed, why, and the wait before the next", async () => {
@@ -187,7 +187,7 @@ test("A11-399: a retry that got through is not a call of its own, but it shows t
   });
   assert.equal(await call, "answered");
   assert.deepEqual(ledger.figures().linear, { calls: 1, failures: 0, failuresPer100: 0 }, "the call worked on its retry (A11-345)");
-  assert.equal(networkUpSince(ledger, 500), true, "the answered retry is the ledger's latest call");
+  assert.equal(isNetworkUpSince(ledger, 500), true, "the answered retry is the ledger's latest call");
 });
 
 /** A connect timeout as Node's `fetch` throws it when the host has no route. */

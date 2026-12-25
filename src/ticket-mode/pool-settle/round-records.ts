@@ -6,8 +6,9 @@ import { log, update } from "../pool/pool-state.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
 import { readTurns } from "../outcomes/round-tokens.ts";
-import { type RoundEnd, roundEndsOf } from "../outcomes/round-end.ts";
-import { type OutcomeRun } from "../outcomes/outcome-record.ts";
+import { roundEndsOf } from "../outcomes/round-end.ts";
+import type { RoundEnd } from "../outcomes/round-end.types.ts";
+import type { OutcomeRun } from "../outcomes/index.types.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 

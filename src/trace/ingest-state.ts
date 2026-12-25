@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { attempt } from "../lib/attempt.ts";
-import type { Rec } from "../ticket-mode/outcomes/jsonl-records.ts";
+import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 
 /**
  * Raise this when a fix to what a turn carries must reach turns already stored: another version's state is a cold start, which reads every transcript from byte 0, and

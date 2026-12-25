@@ -12,7 +12,8 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { queueFileOf } from "../../install/instance-queue.ts";
-import { isRunRecord, KEEP_DAYS, ledgerPath, loadLedger, type OperatorLedger, type RunRecord } from "../operator/ledger.ts";
+import { isRunRecord, KEEP_DAYS, ledgerPath, loadLedger } from "../operator/ledger.ts";
+import type { OperatorLedger, RunRecord } from "../operator/index.types.ts";
 import { inTransaction, openBoardDatabase } from "./database.ts";
 import { DATABASE_FILE } from "./outside-file.ts";
 

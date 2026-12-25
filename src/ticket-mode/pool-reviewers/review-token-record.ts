@@ -2,9 +2,10 @@
  * Records a review the board sees in the outcome record of the run that holds its pull request: the reviewer's Codex tokens for that review, read from its sessions, and the record appended.
  */
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { holdsReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter, type SeenReview } from "../outcomes/review-end.ts";
+import { hasReview, recordOutcomeRun, reviewEndOf, reviewTurnsAfter } from "../outcomes/review-end.ts";
+import type { SeenReview } from "../outcomes/review-end.types.ts";
 import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
-import { type TranscriptRead } from "../outcomes/round-tokens.ts";
+import type { TranscriptRead } from "../outcomes/index.types.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -51,7 +52,7 @@ function keepUntilSettled(recorded: Promise<void>): void {
  */
 export async function recordReview(ctx: PoolContext, seen: SeenReview): Promise<void> {
   const held = heldBy(ctx, seen.pr);
-  if (held?.outcomeRun === undefined || holdsReview(held.outcomeRun, seen)) return;
+  if (held?.outcomeRun === undefined || hasReview(held.outcomeRun, seen)) return;
   const read = await readTurnsOf(ctx, held.outcomeRun, seen);
   const entry = ctx.store.get().entries.find(({ ticket }) => ticket.key === held.ticket.key);
   const ended = entry === undefined ? null : reviewEndOf(entry, seen, { read, now: ctx.now() });

@@ -14,7 +14,7 @@
  * by then. Its first line is not compared, since a dialog with a clock or a counter in it would never match.
  */
 import { type PoolContext } from "../pool/pool-context.ts";
-import { fallbackLeft } from "../outside-calls/fallback-once.ts";
+import { isFallbackLeft } from "../outside-calls/fallback-once.ts";
 import { freshAgentOnce, replaceable } from "./pool-fresh-agent.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
 import { type Entry, find } from "../queue/queue-entries-and-outcomes.ts";
@@ -85,7 +85,7 @@ function logDialog(ctx: PoolContext, entry: Entry, prompt: Extract<PanePrompt, {
 /** Whether the run of `entry`, as the pool `ctx` holds it now, would get a fresh agent for the dialog on its next pass: then this pass does not mark it as waiting for a person. */
 function mayRestart(ctx: PoolContext, entry: Entry): boolean {
   const live = find(ctx.store.get(), entry.ticket.key);
-  return live !== undefined && replaceable(live) && fallbackLeft(live, SITE);
+  return live !== undefined && replaceable(live) && isFallbackLeft(live, SITE);
 }
 
 /** What the pool `ctx` remembers of the dialogs it read, made on first use. */

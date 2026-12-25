@@ -3,9 +3,11 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { writeFileSync } from "node:fs";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { batchShare, inputOutputOf, readTurns, roundTokens, type Turn } from "./round-tokens.ts";
+import { batchShare, inputOutputOf, readTurns, roundTokens } from "./round-tokens.ts";
+import type { Turn } from "./index.types.ts";
+import type { RecordedUsage } from "./round-tokens.types.ts";
 
-const record = (id: string, at: number, { usage, model = "claude-opus-5-5" }: { usage: Record<string, number>; model?: string }) =>
+const record = (id: string, at: number, { usage, model = "claude-opus-5-5" }: RecordedUsage) =>
   JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { id, model, usage } });
 
 function transcript(lines: readonly string[]): string {
@@ -45,7 +47,7 @@ test("a round counts only the turns written after the previous round ended", () 
     { id: "m1", at: 10, model: "a", tokens: tokens(1, 1) },
     { id: "m2", at: 20, model: "a", tokens: tokens(2, 2) },
     { id: "m3", at: 30, model: "b", tokens: tokens(4, 4) },
-    { id: "m4", at: Number.NaN, model: "a", tokens: tokens(8, 8) },
+    { id: "m4", at: NaN, model: "a", tokens: tokens(8, 8) },
   ];
   assert.deepEqual(roundTokens(turns, undefined), { a: tokens(11, 11), b: tokens(4, 4) }, "the first round takes every turn, one with no time too");
   assert.deepEqual(roundTokens(turns, 20), { b: tokens(4, 4) }, "a later round takes none an earlier one counted");
