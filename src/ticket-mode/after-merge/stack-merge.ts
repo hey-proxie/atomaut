@@ -5,18 +5,13 @@
  * agent, `#2002 queued by <login> at <time>`, so a verifier can fail the check citing it.
  */
 import type { StackSettle } from "../../plugins/contracts/code-host.ts";
+import type { StackReading, StackWatch } from "./stack-merge.types.ts";
 
 /** The most stacked pull requests a person settled that a handoff names: the rest are counted. */
 const HANDOFF_NAMES = 5;
 
 /** How a settle is said: what the account did to the pull request. */
 const SETTLE_WORDS: Readonly<Record<StackSettle["how"], string>> = { queued: "queued", "auto-merge": "set to auto-merge", merged: "merged" };
-
-/** What a window read: `passed` is the evidence of the bot's settle that passes it, `people` what the handoff adds about the settles of people (empty when there were none). */
-export type StackReading = Readonly<{ passed: string } | { people: string }>;
-
-/** A repository a `stack-merge` check watches, and the earliest time a watch of it began. */
-export type StackWatch = Readonly<{ repository: string; since: number }>;
 
 /**
  * A date as the evidence says it: the day and the minute, in UTC.
@@ -40,7 +35,7 @@ const settleWords = (settle: StackSettle): string => `#${settle.number} ${SETTLE
  * @param began when the window began, in epoch milliseconds
  */
 export function stackReading(settles: readonly StackSettle[], repository: string, began: number): StackReading {
-  const inWindow = settles.filter((settle) => settle.at >= began).sort((a, b) => a.at - b.at);
+  const inWindow = settles.filter((settle) => settle.at >= began).toSorted((a, b) => a.at - b.at);
   const bot = inWindow.find((settle) => settle.bot);
   if (bot === undefined) return { people: peopleWords(repository, inWindow) };
   return { passed: `${repository}#${bot.number} ${SETTLE_WORDS[bot.how]} by ${bot.actor} (a bot) at ${stamp(bot.at)}` };

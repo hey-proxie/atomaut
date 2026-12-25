@@ -8,6 +8,7 @@ import type { RunEvent } from "../queue/run-log.ts";
 import { closeObserved, filedKeys, observed, observedChecks, parseObserve, watchesSweep, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
 import { emptyChecks, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { WakeRunEvent } from "./observe.test.types.ts";
 
 const LISTED = 10_000;
 const PULL = "https://github.com/a11ign/lab/pull/12";
@@ -28,20 +29,23 @@ const watching = (spec: ObserveSpec, filed?: readonly string[]): CheckRecord => 
 const facts = (over: Partial<ObserveFacts> = {}): ObserveFacts => ({ dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, ...over });
 const filedTicket = (ticket: string): DependencyEntry => ({ state: "filed", ticket, queue: true, queued: true });
 const runLog = (logs: Record<string, readonly RunEvent[]>): Pick<Queue, "entries" | "runLog"> => ({ entries: [], runLog: logs });
+/** What `check` says observed in the queue `queue`. */
+const observedIn = (check: CheckRecord, queue: Pick<Queue, "entries" | "runLog">) => observed(check, facts({ queue }));
+/** What `check` says observed when the run log is `runs`. */
+const observedRuns = (check: CheckRecord, runs: Record<string, readonly RunEvent[]>) => observedIn(check, runLog(runs));
 /**
  * A `wake` event of a run's log: a finished fleet job's prompt, taken by herdr after the board began to watch, unless `over` says otherwise.
  * @param over the fields that differ from the default event
  */
-const wakeEvent = (over: Partial<Extract<RunEvent, { kind: "wake" }>> = {}): RunEvent => ({ kind: "wake", at: LISTED + 5, why: "finished", wait: "fleetJob fj-1", accepted: true, ...over });
+const wakeEvent = (over: Partial<WakeRunEvent> = {}): RunEvent => ({ kind: "wake", at: LISTED + 5, why: "finished", wait: "fleetJob fj-1", accepted: true, ...over });
 const merged = (url: string, at: number): RunEvent => ({ kind: "merged", url, at });
 /**
- * A queue whose one run is ticket `key`, its worker woken at `at` for `why` on a fleet job wait.
- * @param key the ticket of the one run
+ * A queue whose one run is ticket `A11-275`, its worker woken at `at` for `why` on a fleet job wait.
  * @param at when the worker was woken
  * @param why why the worker was woken
  */
-const woken = (key: string, at: number, why: "finished" | "failed" | "late" = "finished") => ({
-  entries: [{ ticket: { key }, working: { reason: "waiting", at: 0, waits: [{ kind: "fleetJob", id: "fj-1" }], ended: [{ kind: "fleetJob", id: "fj-1" }], woke: { at, why } } }],
+const woken = (at: number, why: "finished" | "failed" | "late" = "finished") => ({
+  entries: [{ ticket: { key: "A11-275" }, working: { reason: "waiting", at: 0, waits: [{ kind: "fleetJob", id: "fj-1" }], ended: [{ kind: "fleetJob", id: "fj-1" }], woke: { at, why } } }],
 }) as unknown as Pick<Queue, "entries" | "runLog">;
 
 test("A11-277: a ticket the dependency sweep files after the board began to watch passes the check, and one filed already does not", () => {
@@ -55,8 +59,10 @@ test("A11-277: a ticket the dependency sweep files after the board began to watc
 
 test("A11-277: a sweep-ticket check for one package passes only on that package's ticket", () => {
   const check = watching({ kind: "sweep-ticket", scope: "a11ign/atomaut:TypeScript" }, []);
-  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/atomaut:typescript-eslint@9": filedTicket("A11-302") } })), null, "a package whose name only starts the same");
-  assert.equal(observed(check, facts({ dependencyTickets: { "a11ign/atomaut:typescript@7": filedTicket("A11-301") } })), "A11-301 filed by the dependency sweep for a11ign/atomaut:typescript@7");
+  const eslintFiled = { "a11ign/atomaut:typescript-eslint@9": filedTicket("A11-302") };
+  assert.equal(observed(check, facts({ dependencyTickets: eslintFiled })), null, "a package whose name only starts the same");
+  const typescriptFiled = { "a11ign/atomaut:typescript@7": filedTicket("A11-301") };
+  assert.equal(observed(check, facts({ dependencyTickets: typescriptFiled })), "A11-301 filed by the dependency sweep for a11ign/atomaut:typescript@7");
 });
 
 test("A11-277: a review on the named pull request's head passes the check; none, or another pull request's, does not", () => {
@@ -69,23 +75,23 @@ test("A11-277: a review on the named pull request's head passes the check; none,
 test("A11-277: a merge in the repository on a run with no person's action passes the check; a merge on a run a person answered, or before the board watched, does not", () => {
   const check = watching({ kind: "queue-merge", repository: "a11ign/agent-org" });
   const ours = "https://github.com/a11ign/agent-org/pull/1920";
-  assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [merged(ours, LISTED - 1)] }) })), null, "a merge before the board began to watch");
-  assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [merged("https://github.com/a11ign/lab/pull/40", LISTED + 1)] }) })), null, "a merge in another repository");
+  assert.equal(observedRuns(check, { "A11-270": [merged(ours, LISTED - 1)] }), null, "a merge before the board began to watch");
+  assert.equal(observedRuns(check, { "A11-270": [merged("https://github.com/a11ign/lab/pull/40", LISTED + 1)] }), null, "a merge in another repository");
   for (const person of [{ kind: "answered", by: "answer", at: 1 }, { kind: "answered", by: "terminal", at: 1 }, { kind: "round", cause: "talk", reason: null, at: 1 }, { kind: "round", cause: "asked", reason: null, at: 1 }, { kind: "pane-input", by: "person", sent: "keys esc", at: 1 }] as const) {
-    assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [person, merged(ours, LISTED + 1)] }) })), null, `a run with ${person.kind} ${"by" in person ? person.by : person.cause}`);
+    assert.equal(observedRuns(check, { "A11-270": [person, merged(ours, LISTED + 1)] }), null, `a run with ${person.kind} ${"by" in person ? person.by : person.cause}`);
   }
   const board = { kind: "round", cause: "feedback", reason: "red checks", at: 1 } as const;
-  assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [board, merged(ours, LISTED + 1)] }) })), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a round the board started is no person's");
+  assert.equal(observedRuns(check, { "A11-270": [board, merged(ours, LISTED + 1)] }), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a round the board started is no person's");
   const typed = { kind: "pane-input", by: "board", sent: "text the host's memory is short", at: 1 } as const;
-  assert.equal(observed(check, facts({ queue: runLog({ "A11-270": [typed, merged(ours, LISTED + 1)] }) })), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a line the board typed is no person's (HEY-141)");
+  assert.equal(observedRuns(check, { "A11-270": [typed, merged(ours, LISTED + 1)] }), "a11ign/agent-org #1920 merged with no person (run A11-270)", "a line the board typed is no person's (HEY-141)");
 });
 
 test("A11-277: the board waking a worker on its finished or failed wait after it began to watch passes the check; a late wake, an earlier one, or another kind of wait does not", () => {
-  assert.equal(observed(watching({ kind: "wake" }), facts({ queue: woken("A11-275", LISTED + 5) })), "A11-275 woken by the board on fleet job fj-1");
-  assert.equal(observed(watching({ kind: "wake", wait: "fleetJob" }), facts({ queue: woken("A11-275", LISTED + 5, "failed") })), "A11-275 woken by the board on fleet job fj-1");
-  assert.equal(observed(watching({ kind: "wake" }), facts({ queue: woken("A11-275", LISTED - 5) })), null, "a wake from before the board watched");
-  assert.equal(observed(watching({ kind: "wake" }), facts({ queue: woken("A11-275", LISTED + 5, "late") })), null, "a wait that passed its deadline is no wake on an event");
-  assert.equal(observed(watching({ kind: "wake", wait: "ciRun" }), facts({ queue: woken("A11-275", LISTED + 5) })), null, "a wake on another kind of wait");
+  assert.equal(observedIn(watching({ kind: "wake" }), woken(LISTED + 5)), "A11-275 woken by the board on fleet job fj-1");
+  assert.equal(observedIn(watching({ kind: "wake", wait: "fleetJob" }), woken(LISTED + 5, "failed")), "A11-275 woken by the board on fleet job fj-1");
+  assert.equal(observedIn(watching({ kind: "wake" }), woken(LISTED - 5)), null, "a wake from before the board watched");
+  assert.equal(observedIn(watching({ kind: "wake" }), woken(LISTED + 5, "late")), null, "a wait that passed its deadline is no wake on an event");
+  assert.equal(observedIn(watching({ kind: "wake", wait: "ciRun" }), woken(LISTED + 5)), null, "a wake on another kind of wait");
 });
 
 test("A11-277: a check not open, or not watched, is never passed by the board, and evidence is cut to the length a close takes", () => {
@@ -121,11 +127,10 @@ test("A11-277: the dependency sweep's filed keys are recorded once on each open 
 });
 
 test("HEY-43: an accepted `wake` event in the log passes the check of a run whose card is gone; a refused one, a late one and one from before the board watched do not", () => {
-  const logged = (...events: RunEvent[]) => facts({ queue: runLog({ "A11-275": events }) });
-  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent())), "A11-275 woken by the board on fleetJob fj-1 (finished)");
-  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ accepted: false, refusal: "busy" }))), null, "a prompt herdr refused woke nobody");
-  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ why: "late" }))), null, "a wait that passed its deadline is no wake on an event");
-  assert.equal(observed(watching({ kind: "wake" }), logged(wakeEvent({ at: LISTED - 5 }))), null, "a wake from before the board watched");
+  assert.equal(observedRuns(watching({ kind: "wake" }), { "A11-275": [wakeEvent()] }), "A11-275 woken by the board on fleetJob fj-1 (finished)");
+  assert.equal(observedRuns(watching({ kind: "wake" }), { "A11-275": [wakeEvent({ accepted: false, refusal: "busy" })] }), null, "a prompt herdr refused woke nobody");
+  assert.equal(observedRuns(watching({ kind: "wake" }), { "A11-275": [wakeEvent({ why: "late" })] }), null, "a wait that passed its deadline is no wake on an event");
+  assert.equal(observedRuns(watching({ kind: "wake" }), { "A11-275": [wakeEvent({ at: LISTED - 5 })] }), null, "a wake from before the board watched");
 });
 
 test("HEY-43: a `wake` check of one kind of wait reads each item of a logged wake, by its first word", () => {

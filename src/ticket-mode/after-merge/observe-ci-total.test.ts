@@ -24,8 +24,9 @@ const spec = (window = "14d"): ObserveSpec => {
 const theCheck = (file: ChecksFile) => file.checks["HEY-26#1"]!;
 
 /** The state and result of the check after its two weeks of `first` and `second` minutes ended. */
-function judged(first: number, second: number): unknown[] {
-  const check = theCheck(watchWindows(fileWith(), factsOf(first, second), END));
+function judged(second: number): unknown[] {
+  const weeks = factsOf(3200, second);
+  const check = theCheck(watchWindows(fileWith(), weeks, END));
   return [check.state, check.result];
 }
 
@@ -55,8 +56,8 @@ test("a falling week passes and cites both totals", () => {
 });
 
 test("a week that does not fall fails and cites both totals: equal or higher", () => {
-  assert.deepEqual(judged(3200, 3200), ["failed", "week of 2026-11-09: 3200 weighted min; week of 2026-11-16: 3200"]);
-  assert.deepEqual(judged(3200, 3300), ["failed", "week of 2026-11-09: 3200 weighted min; week of 2026-11-16: 3300"]);
+  assert.deepEqual(judged(3200), ["failed", "week of 2026-11-09: 3200 weighted min; week of 2026-11-16: 3200"]);
+  assert.deepEqual(judged(3300), ["failed", "week of 2026-11-09: 3200 weighted min; week of 2026-11-16: 3300"]);
 });
 
 test("a week still running is not compared: the check stays open to the last moment of the second week, though its written window has passed", () => {
@@ -78,9 +79,13 @@ test("the window starts at the install: nothing from the install week counts, an
   assert.equal(theCheck(waiting).observe!.began, undefined);
   const begun = watchWindows(waiting, factsOf(4000, 3200, { installed: () => true }), INSTALLED);
   assert.equal(theCheck(begun).observe!.began, INSTALLED);
-  assert.equal(theCheck(watchWindows(begun, factsOf(4000, 3200), END)).result, "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 3200", "the install week's 9000s are in neither total");
+  const spent = factsOf(4000, 3200);
+  assert.equal(theCheck(watchWindows(begun, spent, END)).result, "week of 2026-11-09: 4000 weighted min; week of 2026-11-16: 3200", "the install week's 9000s are in neither total");
   const monday = Date.parse("2026-11-09T00:00:00Z");
-  assert.equal(theCheck(watchWindows(fileWith(monday), factsOf(4000, 3200), monday + 14 * DAY + 6 * HOUR)).state, "passed");
+  const weeksLater = factsOf(4000, 3200);
+  const weeksEnd = monday + 14 * DAY + 6 * HOUR;
+  const mondayFile = fileWith(monday);
+  assert.equal(theCheck(watchWindows(mondayFile, weeksLater, weeksEnd)).state, "passed");
 });
 
 test("a ledger that cannot be read keeps the check until its window ends, then hands it to an agent", () => {

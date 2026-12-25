@@ -4,8 +4,10 @@
  */
 import type { LoopMinute } from "../instance-health/loop-minutes.ts";
 import type { StoredDraw } from "../page-reports/page-draws.ts";
-import type { LoopReadings } from "./loop-hour.ts";
-import { SIDEBAR_PAGE_READS, type SidebarPage } from "./sidebar-reads.ts";
+import type { LoopReadings } from "./loop-hour.types.ts";
+import type { HourShape } from "./loop-hour-fixture.types.ts";
+import { SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
+import type { SidebarPage } from "./index.types.ts";
 
 export const MINUTE = 60_000;
 /** The end of the hour the fixtures make. */
@@ -15,13 +17,10 @@ const SPACING_MS = 60_001;
 export const PAGES = Object.keys(SIDEBAR_PAGE_READS) as SidebarPage[];
 const EVERY_PATH = [...new Set(PAGES.flatMap((page) => SIDEBAR_PAGE_READS[page]))];
 
-/** How a fixture's hour differs from a fast one with a run live: `minute` changes the line that ended `ago` minutes before the newest, or drops it (null). */
-export type HourShape = Readonly<{ minute?: (ago: number, line: LoopMinute) => LoopMinute | null; opened?: readonly SidebarPage[]; end?: number }>;
-
 /** The readings of the hour that ends at `end`: a run live in each minute, every read 10 ms, the board's hour figure 30 ms, and each of `opened` drawn half way through. `minute` reshapes a line. */
 export function hourOf({ minute = (_ago, line) => line, opened = PAGES, end = NOW }: HourShape = {}): LoopReadings {
   const minutes = Array.from({ length: 60 }, (_, ago) => minute(ago, fastLine(end - ago * SPACING_MS))).filter((line) => line !== null);
-  return { minutes: minutes.reverse(), draws: opened.map((page): StoredDraw => ({ page, kind: "navigation", ms: 200, skeleton: false, at: end - 30 * MINUTE })) };
+  return { minutes: minutes.toReversed(), draws: opened.map((page): StoredDraw => ({ page, kind: "navigation", ms: 200, skeleton: false, at: end - 30 * MINUTE })) };
 }
 
 /** A minute that ended at `at`, with a run live and everything fast. */

@@ -5,10 +5,7 @@
  * THE `loop-hour` CHECK JUDGES A PAGE BY THESE PATHS, since the instance times a read by its path and is told nothing of the page that sent it. `ui/src/shell/sidebar-reads.test.tsx` opens each page and holds the
  * table to what it sends, so a read added to a page fails there until it is named here. A path stands for every read of it, whatever its query, except the plugins' forced re-check (`?check`), which is timed apart.
  */
-import type { PageName } from "../page-reports/page-reports.ts";
-
-/** A page the sidebar lists. A run's own page is reached from the Runs page and has no link there. */
-export type SidebarPage = Exclude<PageName, "Run detail">;
+import type { SidebarPage } from "./index.types.ts";
 
 /** `/api/pick` is read for the words of an empty list only. */
 const EMPTY_LIST_READ = "/api/pick";

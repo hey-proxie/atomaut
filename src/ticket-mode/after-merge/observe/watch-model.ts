@@ -7,7 +7,7 @@ import type { Queue } from "../../queue/queue-entries-and-outcomes.ts";
 import type { RunEventKind } from "../../queue/run-log.ts";
 import type { StackSettle } from "../../../plugins/contracts/code-host.ts";
 import type { CheckRecord } from "../checks.ts";
-import type { LoopReadings } from "../loop-hour.ts";
+import type { LoopReadings } from "../loop-hour.types.ts";
 
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;

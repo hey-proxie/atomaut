@@ -2,6 +2,7 @@
 import type { Check } from "../../install/doctor/rows/check-row.ts";
 import type { ExecResult } from "../../plugins/manifest.ts";
 import type { DoctorLine } from "./observe.ts";
+import type { DoctorFailure, DoctorLines, ExecAsync } from "./host-doctor.types.ts";
 
 /**
  * A check as the child prints it: its name, whether it is ok and what it says, with whether it is only a warning and the command that fixes it: `name`, `ok`, `detail`, `warning`, `fix` and, of a row that looks back over time, `at`. PURE.
@@ -40,7 +41,7 @@ const isLine = (value: unknown): value is DoctorLine => {
  * The lines of this host's doctor, from a child run with `execAsync`, which the board waits for. Never throws: a child that fails answers its reason.
  * @param execAsync runs a file with arguments and a timeout, and answers what it printed
  */
-export async function hostDoctorLines(execAsync: (file: string, args: readonly string[], options: { timeoutMs: number }) => Promise<ExecResult>): Promise<ReturnType<typeof doctorLinesOf>> {
+export async function hostDoctorLines(execAsync: ExecAsync): Promise<DoctorLines | DoctorFailure> {
   return doctorLinesOf(await execAsync(process.execPath, ["--input-type=module", "-e", DOCTOR_PROGRAM], { timeoutMs: DOCTOR_MS }));
 }
 
@@ -62,7 +63,7 @@ const cleanLinesOf = (answer: ExecResult, last: string): readonly DoctorLine[] |
  * The doctor's lines from what the child answered, or the reason there are none. PURE.
  * @param answer what the child exited with and printed
  */
-export function doctorLinesOf(answer: ExecResult): Readonly<{ lines: readonly DoctorLine[] }> | Readonly<{ failure: string }> {
+export function doctorLinesOf(answer: ExecResult): DoctorLines | DoctorFailure {
   const lines = cleanLinesOf(answer, answer.stdout.trimEnd().split("\n").at(-1) ?? "");
   if (lines !== undefined) return { lines };
   const said = (answer.spawnError ?? answer.stderr).split("\n").find((line) => line.trim() !== "");

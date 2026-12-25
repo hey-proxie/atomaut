@@ -6,6 +6,7 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { heldBySweep, hasAcceptanceFile, isInstalled, mergesIn, ownRepositoryOf, OTHER_REPOSITORY_GRACE_MS } from "./installed.ts";
+import type { MergeAt } from "./installed.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "./tool-release-fixture.ts";
 
 /** A tool folder of the repository `repository`, whose release holds the acceptance files named `accepted`. */
@@ -56,7 +57,7 @@ test("HEY-317: the word before the dash need not be admin", () => {
 test("A11-302: a change merged into the tool's repository is installed only when the running release holds it; one merged into another repository, once its own release has had an hour", () => {
   const root = toolFolder("a11ign/agent-org", ["admin~a11-301-x.md"]);
   let now = 10_000_000;
-  const merges: Record<string, { url: string; at: number }[]> = { "A11-301": [{ url: OWN, at: now - 1 }], "A11-302": [{ url: OWN, at: now - 1 }], "A11-303": [{ url: OTHER, at: now - 1000 }], "A11-304": [{ url: OWN, at: now - 1 }, { url: OTHER, at: now - 2 * OTHER_REPOSITORY_GRACE_MS }] };
+  const merges: Record<string, MergeAt[]> = { "A11-301": [{ url: OWN, at: now - 1 }], "A11-302": [{ url: OWN, at: now - 1 }], "A11-303": [{ url: OTHER, at: now - 1000 }], "A11-304": [{ url: OWN, at: now - 1 }, { url: OTHER, at: now - 2 * OTHER_REPOSITORY_GRACE_MS }] };
   const justMerged = { url: OWN, at: now + OTHER_REPOSITORY_GRACE_MS };
   const reads = { toolRoot: root, now: () => now, merges: (key: string) => merges[key] ?? [], held: new Set<string>() };
   assert.equal(isInstalled(reads, "A11-301"), true, "the release holds the pull request");
@@ -79,24 +80,26 @@ test("A11-302: the merges of a ticket are read out of its run log", () => {
 const merge = (commit?: string) => ({ url: `https://github.com/${TOOL_REPOSITORY}/pull/2526`, at: 0, ...(commit === undefined ? {} : { commit }) });
 
 /** Whether `A11-1`, whose run log holds `merges`, is installed in the tool folder `toolRoot`, as one sweep reads it. */
-async function installedIn(toolRoot: string, merges: readonly ReturnType<typeof merge>[]): Promise<boolean> {
+async function isInstalledIn(toolRoot: string, merges: readonly ReturnType<typeof merge>[]): Promise<boolean> {
   const reads = { toolRoot, merges: () => merges };
-  return isInstalled({ ...reads, now: () => 1, held: await heldBySweep(reads, ["A11-1"]) }, "A11-1");
+  const held = await heldBySweep(reads, ["A11-1"]);
+  return isInstalled({ ...reads, now: () => 1, held }, "A11-1");
 }
 
 test("HEY-355: with no acceptance file naming the ticket, a merge commit the running version holds is installed, and one it does not hold is not, whatever an older merge of the same number says", async () => {
   const { root, released, unreleased } = await toolRelease();
-  assert.equal(await installedIn(root, [merge(released)]), true);
-  assert.equal(await installedIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
-  assert.equal(await installedIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
-  assert.equal(await installedIn(root, [merge("0".repeat(40))]), false, "a commit the mirror does not hold");
+  assert.equal(await isInstalledIn(root, [merge(released)]), true);
+  assert.equal(await isInstalledIn(root, [merge(unreleased)]), false, "the history holds an older repository's #2526, not this one");
+  assert.equal(await isInstalledIn(root, [merge(released), merge(unreleased)]), false, "every merge must be installed");
+  const unheld = [merge("0".repeat(40))];
+  assert.equal(await isInstalledIn(root, unheld), false, "a commit the mirror does not hold");
 });
 
 test("HEY-355: a merge with no commit keeps the file's answer, and the acceptance file still counts", async () => {
   const { root } = await toolRelease();
-  assert.equal(await installedIn(root, [merge()]), false);
+  assert.equal(await isInstalledIn(root, [merge()]), false);
   writeFileSync(join(root, ".acceptance", "a11-1-x.md"), "x");
-  assert.equal(await installedIn(root, [merge()]), true);
+  assert.equal(await isInstalledIn(root, [merge()]), true);
 });
 
 test("HEY-355: a history that cannot be read keeps the file's answer", async () => {

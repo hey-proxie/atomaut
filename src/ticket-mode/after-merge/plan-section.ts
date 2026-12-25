@@ -6,6 +6,7 @@ import { linesOf, sectionEnd, type Line } from "../decisions/ticket-decisions.ts
 import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
 import { lineKey, doesNameLine, isPlannedRunnerNeeded, type Runner } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
+import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
 export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";
@@ -83,7 +84,6 @@ const FIELD = /^(\w+):\s*(.*)$/;
 const RUNNERS: readonly string[] = ["board", "agent", "person"] satisfies readonly Runner[];
 
 /** A check's bullet as written: its quoted line, the fields under it by lower-case name, and the names of the fields that went on past their own line. */
-type Written = { line: string; fields: Map<string, string>; spilled: Set<string> };
 
 /**
  * The value of a field, without the code span it may be written in. PURE.
@@ -98,10 +98,9 @@ const unquoted = (value: string): string => value.trim().replace(/^`+\s?(.*?)\s?
 const indentOf = (text: string): number => text.length - text.trimStart().length;
 
 /** The fields of one check as a plan writes them, before they are held to the rules: the values of `Runner:`, `Escalation:`, `Observe:`, `Pass:`, `Window:` and `Evidence:` by lower-case name. */
-export type CheckFields = ReadonlyMap<string, string>;
 
 /** The chairman's session, which no field of a check may name as who runs it. */
-const CHAIRMAN_SESSION = /\bchairman(?:'s|\u2019s)?\s+session\b/i;
+const CHAIRMAN_SESSION = /\bchairman(?:'s|’s)?\s+session\b/i;
 
 /**
  * A written check read as one the board can record, or why it is not. PURE.
@@ -124,7 +123,6 @@ export function plannedFrom(line: string, fields: CheckFields, spilled: Readonly
   return earlyRefusal(line, fields, value) ?? plannedObserved({ line, fields, spilled, value });
 }
 
-type CheckInput = Readonly<{ line: string; fields: CheckFields; spilled: ReadonlySet<string>; value: (name: string) => string | undefined }>;
 
 function plannedObserved(check: CheckInput): PlannedCheck | string {
   const { line, fields, value } = check;
@@ -136,7 +134,7 @@ function plannedObserved(check: CheckInput): PlannedCheck | string {
   return boardObserveRefusal(line, runner, observe) ?? plannedWithEvidence({ ...check, runner, observe });
 }
 
-function plannedWithEvidence(check: CheckInput & Readonly<{ runner: string; observe: ObserveSpec | string | undefined }>): PlannedCheck | string {
+function plannedWithEvidence(check: PlannedCheckInput): PlannedCheck | string {
   const { line, fields, spilled, value, runner, observe } = check;
   const evidence = fields.get("evidence") ?? "";
   const evidenceRefusal = evidenceRefusalOf(line, evidence, spilled);
@@ -179,20 +177,25 @@ function writtenChecks(lines: readonly Line[]): Written[] | string {
   if (refusal !== null) return refusal;
   const written: Written[] = [];
   let cursor: Cursor = { top: -1, field: null };
-  lines.forEach((each) => {
+  for (const each of lines) {
     cursor = writtenLine(each, written, cursor);
-  });
+  }
   return written;
 }
 
-/** Where the reading of a section stands: the indent of the current top-level bullet, and the field the bullets under it are on. */
-type Cursor = { top: number; field: string | null };
-
+/**
+ * Reads one line of the section onward from `cursor`: where the reading of the section stands, the indent of the current top-level bullet and the field the bullets under it are on.
+ * @param line the line, with its text and whether it is in a fence
+ * @param line.text the line's text
+ * @param line.fenced whether the line is inside a code fence
+ * @param written the checks written so far, which the line may add to or continue
+ * @param cursor where the reading of the section stands before this line
+ */
 function writtenLine({ text, fenced }: Line, written: Written[], cursor: Cursor): Cursor {
   if (fenced || text.trim() === "") return cursor;
   const bullet = BULLET.exec(text);
   const last = written.at(-1);
-  if (startsNewCheck(bullet, cursor.top)) return startCheck(bullet, written);
+  if (isStartOfCheck(bullet, cursor.top)) return startCheck(bullet, written);
   if (bullet !== null && last !== undefined) return readField(bullet, last, cursor);
   if (last !== undefined && cursor.field !== null && indentOf(text) > cursor.top) last.spilled.add(cursor.field);
   return cursor;
@@ -216,12 +219,11 @@ function readField(bullet: RegExpExecArray, last: Written, cursor: Cursor): Curs
  * @param top the current top level's indent, or -1 before any check
  * @returns whether the bullet starts a new check
  */
-function startsNewCheck(bullet: RegExpExecArray | null, top: number): bullet is RegExpExecArray {
+function isStartOfCheck(bullet: RegExpExecArray | null, top: number): bullet is RegExpExecArray {
   if (bullet === null) return false;
   return top === -1 || bullet[1].length <= top;
 }
 
-type BulletRead = Readonly<{ refusal: string | null; top: number }>;
 
 function bulletRefusal(lines: readonly Line[]): string | null {
   let read: BulletRead = { refusal: null, top: -1 };
@@ -235,7 +237,7 @@ function bulletRefusal(lines: readonly Line[]): string | null {
 function bulletLine({ text, fenced }: Line, top: number): BulletRead {
   if (fenced || text.trim() === "") return { refusal: null, top };
   const bullet = BULLET.exec(text);
-  if (!startsNewCheck(bullet, top)) return { refusal: null, top };
+  if (!isStartOfCheck(bullet, top)) return { refusal: null, top };
   const refusal = QUOTE.exec(bullet[2]) === null ? `its bullet "${bullet[2]}" is not \`\` - \`<the After-merge line>\` \`\`` : null;
   return { refusal, top: bullet[1].length };
 }
@@ -253,10 +255,10 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
   const read = plannedChecks(plans);
   if ("refusal" in read) return read.refusal;
   const ticketLines = afterMergeLines(description);
-  const known = (quoted: string): boolean => moves.some(({ line }) => lineKey(line) === lineKey(quoted)) || ticketLines.some(({ line }) => doesNameLine(quoted, line));
-  const stranger = read.checks.find(({ line }) => !known(line));
+  const isKnown = (quoted: string): boolean => moves.some(({ line }) => lineKey(line) === lineKey(quoted)) || ticketLines.some(({ line }) => doesNameLine(quoted, line));
+  const stranger = read.checks.find(({ line }) => !isKnown(line));
   if (stranger !== undefined) return `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section quotes "${stranger.line}", which is not one of the ticket's After-merge lines`;
-  const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && !read.checks.some((check) => doesNameLine(check.line, line)));
+  const unlisted = ticketLines.find(({ line, owner }) => isPlannedRunnerNeeded(owner) && !isBoardMoved(line) && read.checks.every((check) => !doesNameLine(check.line, line)));
   return unlisted === undefined ? null
     : `the ticket's After-merge line "${unlisted.line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
 }
@@ -265,7 +267,7 @@ export function afterMergeChecksRefusal(plans: readonly string[], description: s
  * The checks the plans' `## After-merge checks` sections name, in order, or why one is not one the board can record. A line named twice is decided by its last bullet. PURE.
  * @param plans the texts of the plans
  */
-export function plannedChecks(plans: readonly string[]): { checks: PlannedCheck[] } | { refusal: string } {
+export function plannedChecks(plans: readonly string[]): PlannedChecksReading {
   const checks: PlannedCheck[] = [];
   for (const plan of plans) {
     const refusal = pushPlanChecks(checks, plan);
@@ -281,7 +283,7 @@ function pushPlanChecks(checks: PlannedCheck[], plan: string): string | null {
   return null;
 }
 
-function planRead(plan: string): { checks: PlannedCheck[] } | { refusal: string } {
+function planRead(plan: string): PlannedChecksReading {
   const written = writtenChecks(sectionLines(plan));
   if (typeof written === "string") return { refusal: `the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section is not one the board can read: ${written}` };
   const checks: PlannedCheck[] = [];
@@ -307,8 +309,8 @@ function pushPlannedCheck(checks: PlannedCheck[], each: Written): string | null 
  * @param value how a field's value is read, without the code span it may be written in
  * @returns the refusal, or null
  */
-function earlyRefusal(line: string, fields: CheckFields, value: (name: string) => string | undefined): string | null {
-  const named = [...fields.entries()].find(([, text]) => CHAIRMAN_SESSION.test(text));
+function earlyRefusal(line: string, fields: CheckFields, value: FieldValue): string | null {
+  const named = fields.entries().find(([, text]) => CHAIRMAN_SESSION.test(text));
   if (named !== undefined) return `"${line}" names the chairman's session in its ${named[0]}, which runs no check: the org verifies its own work, so give the line the runner \`board\` or \`agent\``;
   const runner = value("runner") ?? "";
   if (runner.toLowerCase() === "session") return `"${line}" has the runner "${runner}", which is no runner: the person's session runs no check. Use \`board\` (with \`Observe:\`) for what the board can see, \`agent\` for a verifier run after release, or \`person\` with an \`Escalation:\` item`;
@@ -329,7 +331,7 @@ function earlyRefusal(line: string, fields: CheckFields, value: (name: string) =
  * @param need.fields the check's fields as written
  * @returns the refusal, or null
  */
-function observeRefusalOf(need: { line: string; runner: string; observeText: string | undefined; fields: CheckFields; }): string | null {
+function observeRefusalOf(need: ObserveRefusalNeed): string | null {
   const { line, runner, observeText, fields } = need;
   const givesObserve = observeText !== undefined || fields.has("pass") || (runner !== "agent" && fields.has("window"));
   if (runner !== "board" && givesObserve) return `"${line}" is the ${runner}'s and names what the board observes (Observe, Pass or Window), which only a \`board\` runner does`;
@@ -344,8 +346,8 @@ function observeRefusalOf(need: { line: string; runner: string; observeText: str
  * @returns the refusal, or null
  */
 function boardObserveRefusal(line: string, runner: string, observe: ObserveSpec | string | undefined): string | null {
-  const unreadable = observe === undefined || typeof observe === "string";
-  if (runner === "board" && unreadable) return `"${line}" is the board's and its observe spec ${observe ?? "is missing"}`;
+  const isUnreadable = observe === undefined || typeof observe === "string";
+  if (runner === "board" && isUnreadable) return `"${line}" is the board's and its observe spec ${observe ?? "is missing"}`;
   return null;
 }
 
@@ -369,7 +371,7 @@ function evidenceRefusalOf(line: string, evidence: string, spilled: ReadonlySet<
  * @param value how a field's value is read, without the code span it may be written in
  * @returns the delay, its refusal, or undefined
  */
-function agentWindow(runner: string, fields: CheckFields, value: (name: string) => string | undefined): number | string | undefined {
+function agentWindow(runner: string, fields: CheckFields, value: FieldValue): number | string | undefined {
   return runner === "agent" && fields.has("window") ? parseWindow(value("window")) : undefined;
 }
 
@@ -384,6 +386,6 @@ function agentWindow(runner: string, fields: CheckFields, value: (name: string) 
  * @param check.delay the agent's window delay, or undefined
  * @returns the planned check
  */
-function plannedCheck(check: { line: string; runner: string; escalation: string | undefined; observe: ObserveSpec | string | undefined; evidence: string; delay: number | undefined; }): PlannedCheck {
+function plannedCheck(check: PlannedCheckFields): PlannedCheck {
   return { line: check.line, runner: check.runner as Runner, ...(check.escalation === undefined ? {} : { escalation: check.escalation }), ...(typeof check.observe === "object" ? { observe: check.observe } : {}), evidence: check.evidence, ...(check.delay === undefined ? {} : { window: check.delay }) };
 }

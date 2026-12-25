@@ -13,7 +13,9 @@
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import type { LoopMinute } from "../instance-health/loop-minutes.ts";
 import type { StoredDraw } from "../page-reports/page-draws.ts";
-import { PAGE_OWN_READS, SIDEBAR_PAGE_READS, type SidebarPage } from "./sidebar-reads.ts";
+import { PAGE_OWN_READS, SIDEBAR_PAGE_READS } from "./sidebar-reads.ts";
+import type { SidebarPage } from "./index.types.ts";
+import type { Half, Hour, LoopHourVerdict, LoopReadings, PageReading, PathRead, Result } from "./loop-hour.types.ts";
 
 const MINUTE_MS = 60_000;
 /** How many minutes make the hour. */
@@ -24,17 +26,6 @@ const OVERDUE_MS = 90_000;
 const LOOP_LIMIT_MS = 100;
 /** A page's slowest read passes under this. */
 const READ_LIMIT_MS = 200;
-
-export type Result = "passed" | "failed" | "undecided";
-/** What one half came to, and the words that say why: the reading it passed or failed on, or what it lacks. */
-export type Half = Readonly<{ result: Result; words: string }>;
-/** A page's slowest read in the hour, or null for a page that is unmeasured. */
-export type PageReading = Readonly<{ page: SidebarPage; slowest: Readonly<{ path: string; p99Ms: number }> | null }>;
-/** The verdict over the hour from `from` to `to`. `why` says what kept it from being decided, and is empty once it is. */
-export type LoopHourVerdict = Readonly<{ result: Result; why: string; from: number; to: number; loop: Half; navigation: Half; pages: readonly PageReading[] }>;
-
-/** What the verdict is worked out from: the instance's minutes and the pages' draw reports. */
-export type LoopReadings = Readonly<{ minutes: readonly LoopMinute[]; draws: readonly StoredDraw[] }>;
 
 /** The verdict over the hour that ends at `now`, from the instance's `minutes` and the pages' `draws`. PURE. */
 export function loopHourVerdict({ minutes, draws }: LoopReadings, now: number): LoopHourVerdict {
@@ -59,12 +50,9 @@ function pageReadings(hour: Hour, draws: readonly StoredDraw[]): PageReading[] {
   return (Object.keys(SIDEBAR_PAGE_READS) as SidebarPage[]).map((page) => (opened.has(page) ? readingOf(page, hour.minutes) : { page, slowest: null }));
 }
 
-/** The last hour of minutes: those that fall in it, when it ends, and how many of its minutes had no run live or no line at all. */
-type Hour = Readonly<{ minutes: readonly LoopMinute[]; to: number; gap: number }>;
-
 /** The hour of `minutes` that ends at the newest of them, while the instance is writing them; once a minute is overdue it ends at `now`, and the silence is part of the gap. PURE. */
 function lastHourOf(minutes: readonly LoopMinute[], now: number): Hour {
-  const newestFirst = minutes.filter(({ at }) => at <= now).sort((a, b) => b.at - a.at);
+  const newestFirst = minutes.filter(({ at }) => at <= now).toSorted((a, b) => b.at - a.at);
   const overdue = newestFirst.length === 0 ? HOUR_MINUTES : silentMinutes(now - newestFirst[0].at);
   const inHour = placedInHour(newestFirst, overdue);
   const live = inHour.filter((minute) => minute.live > 0).length;
@@ -91,31 +79,30 @@ const minutesApart = (later: number, earlier: number): number => Math.round((lat
 
 /** The loop half over `minutes`, which hold at least one: undecided while any lacks the board's figure, else judged on the highest of them. PURE. */
 function loopHalf(minutes: readonly LoopMinute[]): Half {
-  const readings = minutes.flatMap(({ at, boardHourP99Ms }) => (typeof boardHourP99Ms === "number" ? [{ at, ms: boardHourP99Ms }] : []));
+  const readings = minutes.filter(({ boardHourP99Ms }) => typeof boardHourP99Ms === "number").map(({ at, boardHourP99Ms }) => ({ at, ms: Number(boardHourP99Ms) }));
   const unrecorded = minutes.length - readings.length;
   if (unrecorded > 0) return { result: "undecided", words: `the board's hour figure was not recorded for ${counted(unrecorded, "minute")}` };
-  const worst = readings.reduce((most, reading) => (reading.ms > most.ms ? reading : most));
+  const [worst] = readings.toSorted((a, b) => b.ms - a.ms);
   return { result: worst.ms < LOOP_LIMIT_MS ? "passed" : "failed", words: `highest 1-hour event-loop p99 ${duration(worst.ms)} at ${clock(worst.at)}` };
 }
 
-/** The `page`'s slowest read over `minutes`, those the request thread answered and those it forwarded alike; null when none of its reads, or none of its own ({@link timedItsOwn}), was timed. PURE. */
+/** The `page`'s slowest read over `minutes`, those the request thread answered and those it forwarded alike; null when none of its reads, or none of its own ({@link hasOwnTiming}), was timed. PURE. */
 function readingOf(page: SidebarPage, minutes: readonly LoopMinute[]): PageReading {
-  const reads = SIDEBAR_PAGE_READS[page].flatMap((path) => {
-    const durations = minutes.flatMap((minute) => [...(minute.reads[path] ?? []), ...(minute.forwarded?.[path] ?? [])]);
-    return durations.length === 0 ? [] : [{ path, p99Ms: nearestRank(durations, 0.99) }];
-  });
-  return { page, slowest: timedItsOwn(page, reads) ? (reads.sort((a, b) => b.p99Ms - a.p99Ms)[0] ?? null) : null };
+  const reads = SIDEBAR_PAGE_READS[page].map((path) => ({ path, durations: minutes.flatMap((minute) => [...(minute.reads[path] ?? []), ...(minute.forwarded?.[path] ?? [])]) }))
+    .filter(({ durations }) => durations.length > 0)
+    .map(({ path, durations }) => ({ path, p99Ms: nearestRank(durations, 0.99) }));
+  return { page, slowest: hasOwnTiming(page, reads) ? (reads.toSorted((a, b) => b.p99Ms - a.p99Ms)[0] ?? null) : null };
 }
 
 /** Whether `reads` hold one that only a visit to `page` or its neighbours makes: the shell's reads alone say nothing of the page. True for a page that has no read of its own. PURE. */
-function timedItsOwn(page: SidebarPage, reads: readonly Readonly<{ path: string }>[]): boolean {
+function hasOwnTiming(page: SidebarPage, reads: readonly PathRead[]): boolean {
   const own = PAGE_OWN_READS[page];
   return own.length === 0 || reads.some(({ path }) => own.includes(path));
 }
 
 /** The navigation half over `pages`: a slow page fails it, whatever else is unmeasured; else an unmeasured page leaves it undecided. PURE. */
 function navigationHalf(pages: readonly PageReading[]): Half {
-  const slow = pages.flatMap(({ page, slowest }) => (slowest !== null && slowest.p99Ms >= READ_LIMIT_MS ? [`${page} ${slowest.path} p99 ${duration(slowest.p99Ms)}`] : []));
+  const slow = pages.filter(({ slowest }) => slowest !== null && slowest.p99Ms >= READ_LIMIT_MS).map(({ page, slowest }) => `${page} ${slowest?.path} p99 ${duration(slowest?.p99Ms ?? 0)}`);
   if (slow.length > 0) return { result: "failed", words: slow.join(", ") };
   const unmeasured = pages.filter(({ slowest }) => slowest === null).map(({ page }) => shortName(page));
   if (unmeasured.length > 0) return { result: "undecided", words: `unmeasured: ${unmeasured.join(", ")}` };
@@ -148,7 +135,7 @@ const halfWords = (name: string, { result, words }: Half): string => `${name} ${
  */
 export function verdictEvidence(verdict: LoopHourVerdict): string {
   const halves = [{ name: "loop", half: verdict.loop }, { name: "navigation", half: verdict.navigation }];
-  const failedFirst = halves.sort((a, b) => Number(b.half.result === "failed") - Number(a.half.result === "failed"));
+  const failedFirst = halves.toSorted((a, b) => Number(b.half.result === "failed") - Number(a.half.result === "failed"));
   const pages = verdict.pages.map(({ page, slowest }) => `${shortName(page)} ${slowest === null ? "unmeasured" : slowest.p99Ms}`);
   return `${hourWords(verdict)}; ${failedFirst.map(({ name, half }) => halfWords(name, half)).join("; ")}; page p99 ms: ${pages.join(", ")}`;
 }

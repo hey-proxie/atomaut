@@ -30,6 +30,27 @@ const NO_SECTION = "# Plan\n\n## Approach\n\nDo it.\n\n## Paths\n\n- `atomaut:sr
 const BOARD_MAJOR = `- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: \`sweep-ticket a11ign/atomaut:typescript\`\n  - Evidence: the ticket the dependency sweep filed for the next TypeScript major`;
 const AGENT_OWNED = `- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the board's log for the next stacked step, quoted`;
 
+
+/**
+ * The refusal a plan gives for a line of the ticket with no runner in the plan.
+ * @param line the ticket line
+ */
+const missing = (line: string) => `the ticket's After-merge line "${line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
+/** A plan section with the `OWNERLESS` line, observed as `observe`, with the extra fields `extra`. */
+const section = (observe: string, extra: string) => planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n${extra}  - Evidence: the pull request that passed it\n`);
+/** The observe spec a plan's section gives for `observe`, or the refusal it draws. */
+const spec = (observe: string) => {
+  const read = plannedChecks([planWith(`- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n  - Evidence: x`)]);
+  return "checks" in read ? read.checks[0].observe : read.refusal;
+};
+/** The lines of a ticket whose After-merge section holds `line`. */
+const ticket = (line: string) => ["Fix it.", "", "## Done-when", "", "### After merge", "", `* ${line}`, ""].join("\n");
+
+/** The curly quotes and apostrophe the test writes in place of the straight ones. */
+const LEFT_QUOTE = "\u{201C}";
+const RIGHT_QUOTE = "\u{201D}";
+const CURLY_APOSTROPHE = "\u{2019}";
+
 test("A11-277: a section's checks are read with their runner, escalation item, observe spec and evidence, a line holding backticks quoted in double backticks", () => {
   const read = plannedChecks([planWith(`${BOARD_MAJOR}\n- \`\`${RELEASE_LINE}\`\`\n  - Runner: person\n  - Escalation: outward\n  - Evidence: the release note, posted`)]);
   assert.deepEqual(read, { checks: [
@@ -41,10 +62,9 @@ test("A11-277: a section's checks are read with their runner, escalation item, o
 });
 
 test("A11-302: a plan that leaves any After-merge line out of its section is refused, naming the line, whoever the line names", () => {
-  const missing = (line: string) => `the ticket's After-merge line "${line}" has no runner in the plan: add it to the plan's \`${AFTER_MERGE_CHECKS_HEADING}\` section with its runner (\`board\`, \`agent\` or \`person\`)`;
   assert.equal(afterMergeChecksRefusal([NO_SECTION], TICKET, []), missing(OWNERLESS));
   assert.equal(afterMergeChecksRefusal([planWith(BOARD_MAJOR)], TICKET, []), missing(OWNED), "a line that names the chairman's session is refused until the plan gives it a runner");
-  assert.equal(afterMergeChecksRefusal([NO_SECTION], TICKET.replace(OWNERLESS, `The chairman: ${OWNERLESS}`), []), missing(`The chairman: ${OWNERLESS}`), "a line that names its owner needs a runner too");
+  assert.equal(afterMergeChecksRefusal([NO_SECTION], TICKET.replace(OWNERLESS, () => `The chairman: ${OWNERLESS}`), []), missing(`The chairman: ${OWNERLESS}`), "a line that names its owner needs a runner too");
   assert.equal(afterMergeChecksRefusal([NO_SECTION, planWith(`${BOARD_MAJOR}\n${AGENT_OWNED}`)], TICKET, []), null, "POSITIVE CONTROL: the section in another of the plan's files gives each line a runner");
   assert.equal(afterMergeChecksRefusal([NO_SECTION], "## Done-when\n\n### After merge\n\n* None.\n", []), null, "a ticket with no After-merge line has nothing to name");
 });
@@ -75,7 +95,7 @@ const REFUSED: readonly (readonly [bullets: string, says: RegExp])[] = [
   [`- \`${OWNED}\`\n  - Runner: Session\n  - Evidence: x`, /has the runner "Session", which is no runner/],
   [`- \`${OWNED}\`\n  - Runner: Chairman session\n  - Evidence: x`, /names the chairman's session in its runner, which runs no check: the org verifies its own work, so give the line the runner `board` or `agent`$/],
   [`- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the Chairman session reads the log`, /names the chairman's session in its evidence, which runs no check/],
-  [`- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the chairman\u2019s session reads the log`, /names the chairman's session in its evidence/],
+  [`- \`${OWNED}\`\n  - Runner: agent\n  - Evidence: the chairman${CURLY_APOSTROPHE}s session reads the log`, /names the chairman's session in its evidence/],
 ];
 
 test("A11-277: a section with an unknown runner, an off-list escalation id, an unknown observe spec, or a quoted line that is not an After-merge line is refused", () => {
@@ -93,7 +113,6 @@ test("A11-302: the windowed specs are read from Observe, Pass and Window, and a 
 });
 
 test("HEY-23: a plan's After-merge section may name `stack-merge <owner/repo>` with Pass: present and a window, and the plan check refuses it with no repository or with Pass: absent, naming the form", () => {
-  const section = (observe: string, extra: string) => planWith(`${AGENT_OWNED}\n- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n${extra}  - Evidence: the pull request that passed it\n`);
   const refusal = (observe: string, extra: string) => afterMergeChecksRefusal([section(observe, extra)], TICKET, []) ?? "";
   assert.equal(afterMergeChecksRefusal([section("`stack-merge a11ign/agent-org`", "  - Pass: present\n  - Window: 30d\n")], TICKET, []), null);
   assert.match(refusal("stack-merge", "  - Pass: present\n  - Window: 30d\n"), /is not `stack-merge <owner\/repo>`/);
@@ -101,10 +120,6 @@ test("HEY-23: a plan's After-merge section may name `stack-merge <owner/repo>` w
 });
 
 test("A11-277: each of the four observe specs is read, and a malformed argument is not", () => {
-  const spec = (observe: string) => {
-    const read = plannedChecks([planWith(`- \`${OWNERLESS}\`\n  - Runner: board\n  - Observe: ${observe}\n  - Evidence: x`)]);
-    return "checks" in read ? read.checks[0].observe : read.refusal;
-  };
   assert.deepEqual(spec("sweep-ticket"), { kind: "sweep-ticket" });
   assert.deepEqual(spec("`review https://github.com/a11ign/lab/pull/12`"), { kind: "review", url: "https://github.com/a11ign/lab/pull/12" });
   assert.deepEqual(spec("queue-merge a11ign/agent-org"), { kind: "queue-merge", repository: "a11ign/agent-org" });
@@ -151,11 +166,11 @@ async function settledPlan(text: string) {
   const attached: string[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, keywords: fake.keywords, download: fake.download, attachPlan: async (key) => { attached.push(key); return null; } };
   const made = poolFixture({ keys: ["A11-277"], max: 1, source, planFirst: ["A11-277"], descriptions: { "A11-277": TICKET },
-    tickets: { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
+    tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } } });
   await made.pool.tick();
-  const dir = ticketDir(made.settings, "A11-277");
-  writeFileSync(join(dir, "plan", "A11-277-0001-plan-checks.md"), text);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  const directory = ticketDir(made.settings, "A11-277");
+  writeFileSync(join(directory, "plan", "A11-277-0001-plan-checks.md"), text);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   made.status.set(herdrName("A11-277"), "idle");
   await made.pool.tick();
   await settled();
@@ -182,20 +197,21 @@ const checkOf = (quoted: string): string => planWith(`- ${quoted}\n  - Runner: a
 test("A11-288: a ticket line with inner double quotes and a backtick is matched by its copy in double backticks, with curly quotes, with an escaped quote, and with a doubled space", () => {
   const copies = {
     "double backticks": `\`\`${QUOTED_LINE}\`\``,
-    "curly quotes": `\`\`${QUOTED_LINE.replace(/"The UI build is missing"/, "\u201CThe UI build is missing\u201D")}\`\``,
-    "escaped quote": `\`\`${QUOTED_LINE.replace(/"/g, '\\"')}\`\``,
+    "curly quotes": `\`\`${QUOTED_LINE.replace(/"The UI build is missing"/, () => `${LEFT_QUOTE}The UI build is missing${RIGHT_QUOTE}`)}\`\``,
+    "escaped quote": `\`\`${QUOTED_LINE.replaceAll('"', String.raw`\"`)}\`\``,
     "doubled space": `\`\`${QUOTED_LINE.replace("none shows", "none  shows")}\`\``,
     "no inner backticks": `\`\`${QUOTED_LINE.replaceAll("`", "")}\`\``,
   };
   for (const [what, copy] of Object.entries(copies)) assert.equal(afterMergeChecksRefusal([checkOf(copy)], QUOTED_TICKET, []), null, what);
-  assert.match(afterMergeChecksRefusal([checkOf(`\`\`${QUOTED_LINE.replace("missing", "present")}\`\``)], QUOTED_TICKET, []) ?? "", /which is not one of the ticket's After-merge lines$/, "POSITIVE CONTROL: a word changed is another line");
+  const presentLine = checkOf(`\`\`${QUOTED_LINE.replace("missing", "present")}\`\``);
+  assert.match(afterMergeChecksRefusal([presentLine], QUOTED_TICKET, []) ?? "", /which is not one of the ticket's After-merge lines$/, "POSITIVE CONTROL: a word changed is another line");
 });
 
 test("A11-288: a moved line with inner quotes matches its copy in the plan's section", () => {
   const line = "The banner says \"UI build missing\" no more.";
   const ticket = ["Fix it.", "", "## Done-when", "", "### Before merge", "", `* ${line}`, "", "### After merge", "", "* Chairman session: a release lands.", ""].join("\n");
   const move = { line, reason: "release" as const, who: "Chairman session" };
-  const section = planWith(`- \`Chairman session: a release lands.\`\n  - Runner: agent\n  - Evidence: the log\n- \`${line.replace(/"/g, "\u201C")}\`\n  - Runner: agent\n  - Evidence: the log`);
+  const section = planWith(`- \`Chairman session: a release lands.\`\n  - Runner: agent\n  - Evidence: the log\n- \`${line.replaceAll('"', () => LEFT_QUOTE)}\`\n  - Runner: agent\n  - Evidence: the log`);
   assert.equal(afterMergeChecksRefusal([section], ticket, [move]), null);
   assert.match(afterMergeChecksRefusal([section], ticket, []) ?? "", /which is not one of the ticket's After-merge lines$/, "POSITIVE CONTROL: not moved, it is a Before-merge line");
 });
@@ -220,7 +236,7 @@ test("A11-302: both planner briefs carry the section's exact format and its work
 });
 
 test("A11-302: the brief's worked examples, written into a plan outside their fence, are a section the board takes, and each is a runner the board records", () => {
-  const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```")[0];
+  const example = AFTER_MERGE_CHECKS_FORMAT.split("```md\n").at(-1)!.split("\n```", 1)[0];
   const lines = ["For a week after release, no run is lost in a restart.", "The next release's settings page shows the new field."];
   const ticket = ["Fix it.", "", "## Done-when", "", "### After merge", "", ...lines.map((line) => `* ${line}`), ""].join("\n");
   const plan = `# Plan\n\n${example}\n\n## Paths\n\n- \`atomaut:src/a.ts\`\n`;
@@ -237,7 +253,7 @@ test("A11-288: a plan's copy of a moved line, with other quotes, still names the
   const line = "The banner says \"UI build missing\" no more.";
   const moved = withMoves(["Fix it.", "", "## Done-when", "", "### Before merge", "", `* ${line}`, "", "### After merge", "", "* Chairman session: a release lands.", ""].join("\n"), [{ line, reason: "release", who: "Chairman session" }], "2026-10-25");
   const [, boardMoved] = afterMergeLines(moved);
-  const copy = line.replace(/"/g, "\u201C");
+  const copy = line.replaceAll('"', () => LEFT_QUOTE);
   assert.equal(doesNameLine(copy, boardMoved.line), true);
   assert.equal(doesNameLine(copy.replace("no more", "any more"), boardMoved.line), false, "POSITIVE CONTROL: a word changed is another line");
   const file = seedChecks({ checks: {} }, [{ ticket: { key: "NBF-1" }, afterMerge: [boardMoved] }], { now: 1, planned: new Map([["NBF-1", [{ line: copy, runner: "person" as const, escalation: "outward", evidence: "the release note" }]]]) });
@@ -246,7 +262,6 @@ test("A11-288: a plan's copy of a moved line, with other quotes, still names the
 });
 
 test("A11-302: only a line that names nobody, a session or the person must be given its runner by the plan; any other named role runs as an agent", () => {
-  const ticket = (line: string) => ["Fix it.", "", "## Done-when", "", "### After merge", "", `* ${line}`, ""].join("\n");
   for (const line of ["No ticket is lost.", "Chairman session: it shows.", "On the agents host: it shows.", "The chairman: confirm the invoice is paid.", "The person: confirm it."]) {
     assert.match(afterMergeChecksRefusal([NO_SECTION], ticket(line), []) ?? "", /has no runner in the plan/, line);
   }

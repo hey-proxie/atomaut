@@ -3,12 +3,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
-import { handOverdueToAgent, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf, waitsOnPerson } from "./dispatch.ts";
+import { handOverdueToAgent, markOverdue, markShownToPerson, OVERDUE_MS, personItemOf, isWaitingOnPerson } from "./dispatch.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 
 const check = (id: string, fields: Partial<CheckRecord> = {}): CheckRecord => ({
-  id, key: id.split("#")[0], url: null, line: "The next major arrives as a ticket.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...fields,
+  id, key: id.split("#", 1)[0], url: null, line: "The next major arrives as a ticket.", owner: null, runner: "agent", listedAt: 1_000, state: "open", ...fields,
 });
 
 const fileOf = (...checks: CheckRecord[]): ChecksFile => ({ checks: Object.fromEntries(checks.map((one) => [one.id, one])) });
@@ -18,9 +18,9 @@ test("A11-302: only a person check on an item of the escalation list waits under
   const offList = check("A11-233#2", { owner: "The chairman", runner: "person" });
   const unknownItem = check("A11-233#3", { owner: "The chairman", runner: "person", escalation: "lunch" });
   const others = [check("A11-178#1"), check("A11-245#1", { runner: "board" }), check("A11-190#1", { runner: "session" })];
-  assert.deepEqual([onList, offList, unknownItem, ...others].map(waitsOnPerson), [true, false, false, false, false, false]);
+  assert.deepEqual([onList, offList, unknownItem, ...others].map(isWaitingOnPerson), [true, false, false, false, false, false]);
   assert.equal(personItemOf(onList)?.id, "legal");
-  assert.equal(waitsOnPerson(check("A11-233#4", { runner: "person", escalation: "legal", state: "passed" })), false, "a closed check waits on no one");
+  assert.equal(isWaitingOnPerson(check("A11-233#4", { runner: "person", escalation: "legal", state: "passed" })), false, "a closed check waits on no one");
 });
 
 test("A11-302: a Needs-you check is shown at the first sweep that lists it, and an agent's check is shown to no one", () => {

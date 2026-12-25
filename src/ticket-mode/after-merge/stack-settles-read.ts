@@ -4,15 +4,10 @@
  */
 import type { CodeHost, StackSettle } from "../../plugins/contracts/code-host.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
+import type { StackReads } from "./stack-settles-read.types.ts";
 
 /** A repository's stacked pull request settles are read at most this often: the read lists its pull requests, which a sweep each minute should not. */
 export const STACK_SETTLES_EVERY_MS = 5 * 60_000;
-
-/** What was last read of a repository: when, from what time on, and what it answered (null: it could not be asked). */
-export type KeptSettles = Readonly<{ at: number; since: number; settles: readonly StackSettle[] | null }>;
-
-/** What a read needs: the code host, what was kept by repository, and the clock. */
-export type StackReads = Readonly<{ codeHost: Pick<CodeHost, "readStackSettles">; kept: Map<string, KeptSettles>; now: () => number }>;
 
 /**
  * The stacked pull requests of `repository` settled at or after `since`, from what was kept when that read reached back as far and is not older than {@link STACK_SETTLES_EVERY_MS}, else from the code host. Null when it cannot be asked.
@@ -40,8 +35,8 @@ async function asked(codeHost: Pick<CodeHost, "readStackSettles">, repository: s
   try {
     const settles = await codeHost.readStackSettles?.(repository, since);
     return answered(repository, settles);
-  } catch (err) {
-    log(`the stacked pull requests of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(err)}`);
+  } catch (error) {
+    log(`the stacked pull requests of ${repository} could not be read for the After-merge checks that watch them: ${messageOf(error)}`);
     return null;
   }
 }
@@ -54,6 +49,6 @@ async function asked(codeHost: Pick<CodeHost, "readStackSettles">, repository: s
  */
 function answered(repository: string, settles: readonly StackSettle[] | null | undefined): readonly StackSettle[] | null {
   if (settles === undefined) log(`the code host cannot read the stacked pull requests of ${repository}, so the After-merge checks that watch them stay open`);
-  if (settles === null) log(`the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
+  else if (settles === null) log(`the code host could not read the stacked pull requests of ${repository} for the After-merge checks that watch them`);
   return settles ?? null;
 }

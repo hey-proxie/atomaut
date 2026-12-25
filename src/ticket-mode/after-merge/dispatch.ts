@@ -2,6 +2,7 @@
 import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
 import { isWindowed, openWatchOf, windowEnd, type Watch } from "./observe.ts";
 import type { CheckRecord, ChecksFile } from "./checks.ts";
+import type { CheckChange } from "./dispatch.types.ts";
 
 /** How long an open check waits on its runner before it is marked overdue or handed on. */
 export const OVERDUE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -17,14 +18,14 @@ export const personItemOf = (check: CheckRecord): EscalationItem | undefined => 
  * Whether an open check waits on the person under Needs you. PURE.
  * @param check the check to look at
  */
-export const waitsOnPerson = (check: CheckRecord): boolean => personItemOf(check) !== undefined;
+export const isWaitingOnPerson = (check: CheckRecord): boolean => personItemOf(check) !== undefined;
 
 /** The file with `sentAt` set to `now` on every check the sweep shows under Needs you for the first time. Returns `file` itself when every one was shown already. PURE. */
 export const markShownToPerson = (file: ChecksFile, now: number): ChecksFile =>
-  withChanged(file, (check) => (waitsOnPerson(check) && check.sentAt === undefined ? { ...check, sentAt: now } : null));
+  withChanged(file, (check) => (isWaitingOnPerson(check) && check.sentAt === undefined ? { ...check, sentAt: now } : null));
 
 /** The checks in `file` that `change` gives a new record, merged over it; `file` itself when it gives none. */
-function withChanged(file: ChecksFile, change: (check: CheckRecord) => CheckRecord | null): ChecksFile {
+function withChanged(file: ChecksFile, change: CheckChange): ChecksFile {
   const changed = Object.values(file.checks).flatMap((check) => change(check) ?? []);
   return changed.length === 0 ? file : { checks: { ...file.checks, ...Object.fromEntries(changed.map((check) => [check.id, check])) } };
 }
@@ -34,10 +35,10 @@ function withChanged(file: ChecksFile, change: (check: CheckRecord) => CheckReco
  * @param check the check to look at
  * @param now the current time, in milliseconds
  */
-const fallsOverdue = (check: CheckRecord, now: number): boolean => waitsOnPerson(check) && check.overdueAt === undefined && check.sentAt !== undefined && now - check.sentAt >= OVERDUE_MS;
+const isNewlyOverdue = (check: CheckRecord, now: number): boolean => isWaitingOnPerson(check) && check.overdueAt === undefined && check.sentAt !== undefined && now - check.sentAt >= OVERDUE_MS;
 
 /** The file with every Needs-you check that has waited {@link OVERDUE_MS} on the person, and was never overdue, marked overdue at `now`. Returns `file` itself when none falls overdue. PURE. */
-export const markOverdue = (file: ChecksFile, now: number): ChecksFile => withChanged(file, (check) => (fallsOverdue(check, now) ? { ...check, overdueAt: now } : null));
+export const markOverdue = (file: ChecksFile, now: number): ChecksFile => withChanged(file, (check) => (isNewlyOverdue(check, now) ? { ...check, overdueAt: now } : null));
 
 /**
  * The file with every open `board` check that watches an event that has to happen (the first four specs), and has watched {@link OVERDUE_MS} without seeing it, handed to an agent (A11-302): the verifier run does what the line says,
@@ -60,5 +61,5 @@ export function handOverdueToAgent(file: ChecksFile, now: number): ChecksFile {
  */
 function eventWatchOf(check: CheckRecord): Watch | null {
   const watch = openWatchOf(check);
-  return watch !== null && !isWindowed(watch.spec) ? watch : null;
+  return watch === null || isWindowed(watch.spec) ? null : watch;
 }
