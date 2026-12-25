@@ -16,10 +16,12 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { OUTSIDE_ARM_FLAG, outsideArmOn } from "../pulls/arm-pr.ts";
-import { outsideArmPass, outsideArmVerdict, type OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
+import { main as sweep, outsideArmPass, outsideArmVerdict, type OutsideArmPr } from "../pulls/auto-arm-sweep.ts";
+import { main as stalled } from "../queue/queue-stalled.ts";
+import { answeringPrograms, type StandIn } from "../lib/stand-in-programs.test.support.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { FakeRowPull } from "../plugins/fakes/code-host-rows.ts";
@@ -202,19 +204,29 @@ test("the gate's half takes the tick's list as it is (label objects, no `state`)
   assert.deepEqual(scene.writes(), [], "the tick's list was the list: `readOutsideArmListed` was refused above and not reached, and nothing was written");
 });
 
-function assertOffSaysSoForScript(script: string): void {
-  const result = spawnSync(process.execPath, [fileURLToPath(new URL(`../${script}`, import.meta.url)), `--outside-switches=${off}`], {
-    cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
-  });
-  assert.equal(result.status, 0, `${script}: ${result.stderr}`);
-  assert.match(result.stdout, /outside\.arm is off/, script);
+/** A `gh`, the `file` asked for, that is not there: what a PATH with no `gh` gives. */
+const noGh: StandIn = ({ file }) => (file === "gh" ? { error: "ENOENT" } : undefined);
+
+/** `ran`, the run of `script`, ended well and said the switch is off. */
+function assertOffSaysSo(ran: { status: number; stdout: string; stderr: string }, script: string): void {
+  assert.equal(ran.status, 0, `${script}: ${ran.stderr}`);
+  assert.match(ran.stdout, /outside\.arm is off/, script);
 }
 
-test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", () => {
-  for (const script of ["pulls/auto-arm-sweep.ts", "queue/queue-stalled.ts"]) assertOffSaysSoForScript(script);
-  const ranOn = spawnSync(process.execPath, [fileURLToPath(new URL("../pulls/auto-arm-sweep.ts", import.meta.url)), `--outside-switches=${on}`], {
-    cwd: HOME_CHECKOUT, encoding: "utf8", env: { ...process.env, GITHUB_REPOSITORY: REPO, PATH: "/nonexistent" },
-  });
+/**
+ * The command at `script` run in this process over the declaration at `switches`.
+ * @param script the command's file under `src/`
+ * @param main the command's entry
+ * @param switches the declaration it is handed
+ */
+const ranIn = (script: string, main: () => unknown, switches: string) =>
+  answeringPrograms(noGh, () => inProcess(asProgram(new URL(`../${script}`, import.meta.url), [`--outside-switches=${switches}`], main), { GITHUB_REPOSITORY: REPO }, HOME_CHECKOUT));
+
+test("the sweep and the stalled report, given an OFF declaration, say so and run nothing (no `gh` is on the PATH, so any read would fail the run)", async () => {
+  for (const [script, main] of [["pulls/auto-arm-sweep.ts", sweep], ["queue/queue-stalled.ts", stalled]] as const) {
+    assertOffSaysSo(await ranIn(script, main, off), script);
+  }
+  const ranOn = await ranIn("pulls/auto-arm-sweep.ts", sweep, on);
   assert.equal(ranOn.status, 2, "CANNOT_ASK: it tried to list pull requests");
   assert.doesNotMatch(ranOn.stdout, /outside\.arm is off/);
 });

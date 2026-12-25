@@ -7,23 +7,20 @@
  * `readPatchId` reading `compare/main...<head>` for a head a review named and a force-push had removed. The read caught the refusal and
  * returned `null`, which was right, but `defaultRun` inherits stderr, so `gh`'s own line went to the journal beside it.
  *
- * (1) is the RED control: the REAL `defaultRun` with a `gh` that answers 404, run in a child so its inherited stderr can be read. A stub `run`
+ * (1) is the RED control: the REAL `defaultRun` with a `gh` that answers 404, run here with its stderr captured. A stub `run`
  *     cannot show it, since a stub never writes to the child's stderr. (2) and (3) are the two directions of the classification: a stale sha
  *     is silent, any other refusal is ONE line per tick that names the repository, the path and the status. (4) pins that a 404 of a read
  *     that is not of a sha still reaches stderr, so the capture is not a way of silencing every `gh`.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { inRepo } from "./work-gate/reads/read-memo-and-exit.ts";
+import { defaultRun, inRepo } from "./work-gate/reads/read-memo-and-exit.ts";
 import { readCommitShas, readFailingChecks, withPatchIds } from "./work-gate/causes/pr-reviews.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeRowsWorld } from "./plugins/fakes/code-host-rows.ts";
+import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { inProcess } from "./lib/in-process-command.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -49,8 +46,6 @@ function assertRefusalToldOncePerTick(refusal: Error, says: string) {
     `${says}: told once, so the same fault in the same tick is not told again`);
 }
 
-const PR_REVIEWS = fileURLToPath(new URL("./work-gate/causes/pr-reviews.ts", import.meta.url));
-const READS = fileURLToPath(new URL("./work-gate/reads/read-memo-and-exit.ts", import.meta.url));
 const HEAD = "a".repeat(40);
 const STALE = "c8fe8f58";
 const ALSO_STALE = "b".repeat(8);
@@ -95,42 +90,44 @@ function redirectStderr(told: string[]) {
   return () => { process.stderr.write = write; };
 }
 
-function inTempDir(body: (dir: string) => void) {
-  const dir = mkdtempSync(join(tmpdir(), "refused-read-"));
-  try {
-    body(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
 
 const enriched = (pr: object) => (pr as { patchIds?: Record<string, string> }).patchIds;
 
-test("(1) the REAL `defaultRun`: a refused compare of a stale head prints nothing, and a refused list of commits is told", () => {
-  inTempDir((dir) => {
-    writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in\n  *"...${HEAD}") cat <<'EOF'\n${DIFF}EOF\n;;\n`
-      + "  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac\n");
-    chmodSync(join(dir, "gh"), 0o755);
-    const script = `import { withPatchIds, readCommitShas } from ${JSON.stringify(PR_REVIEWS)};
-import { defaultRun, inRepo } from ${JSON.stringify(READS)};
-      const pr = ${JSON.stringify(reviewedAtStaleHeads())};
-      inRepo("o/r", () => {
-        const [read] = withPatchIds([pr], defaultRun, null);
-        process.stdout.write(JSON.stringify(Object.keys(read.patchIds ?? {})) + "\\n");
-        readCommitShas(4, defaultRun);
-        try { defaultRun(["api", "repos/o/r/labels/nope"]); } catch { /* the caller of a read that is not of a sha handles it */ }
-      });`;
-    const child = spawnSync(process.execPath, ["--input-type=module", "-e", script],
-      { encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GH_REPO: "o/r" } });
-    assert.equal(child.status, 0, child.stderr);
-    assert.equal(child.stdout.trim(), JSON.stringify([HEAD]), "the pull request is enriched at its head alone");
-    const lines = child.stderr.split("\n").filter(Boolean);
-    assert.equal(lines.filter((line) => line.startsWith("gh: Not Found (HTTP 404)")).length, 1,
-      `only the label read (4) reaches the journal as gh's own line: ${lines.join(" | ")}`);
-    assert.equal(lines.filter((line) => line.startsWith("REFUSED READ in o/r:") && line.includes("repos/o/r/pulls/4/commits")).length, 1,
-      "the commits of a pull request are not a sha: its 404 is a fault and is told, naming the repository and the path");
-    assert.equal(lines.length, 2, `nothing else: ${lines.join(" | ")}`);
+/** A `gh`, the `file` asked for, that answers the head's compare by its `args` and 404s everything else. */
+const onlyTheHeadCompares: StandIn = ({ file, args }) => {
+  if (file !== "gh") return undefined;
+  return args.join(" ").endsWith(`...${HEAD}`) ? { stdout: DIFF } : { status: 1, stderr: "gh: Not Found (HTTP 404)\n" };
+};
+
+/** The two readers over the REAL `defaultRun`, then a read that is not of a sha. */
+function readWithTheRealRunner(): void {
+  forgetActivation();
+  inRepo("o/r", () => {
+    const [read] = withPatchIds([reviewedAtStaleHeads()], defaultRun, null);
+    process.stdout.write(`${JSON.stringify(Object.keys((read as { patchIds?: Record<string, string> }).patchIds ?? {}))}\n`);
+    readCommitShas(4, defaultRun);
+    readALabelThatIsNotThere();
   });
+}
+
+/** The read that is not of a sha: its caller handles the refusal. */
+function readALabelThatIsNotThere(): void {
+  try {
+    defaultRun(["api", "repos/o/r/labels/nope"]);
+  } catch {
+    return;
+  }
+}
+
+test("(1) the REAL `defaultRun`: a refused compare of a stale head prints nothing, and a refused list of commits is told", async () => {
+  const ran = await answeringPrograms(onlyTheHeadCompares, () => inProcess(readWithTheRealRunner, { GH_REPO: "o/r" }));
+  assert.equal(ran.stdout.trim(), JSON.stringify([HEAD]), "the pull request is enriched at its head alone");
+  const lines = ran.stderr.split("\n").filter(Boolean);
+  assert.equal(lines.filter((line) => line.startsWith("gh: Not Found (HTTP 404)")).length, 1,
+    `only the label read (4) reaches the journal as gh's own line: ${lines.join(" | ")}`);
+  assert.equal(lines.filter((line) => line.startsWith("REFUSED READ in o/r:") && line.includes("repos/o/r/pulls/4/commits")).length, 1,
+    "the commits of a pull request are not a sha: its 404 is a fault and is told, naming the repository and the path");
+  assert.equal(lines.length, 2, `nothing else: ${lines.join(" | ")}`);
 });
 
 test("(2) a stale evidence head (404 or 422 on a compare or a commit path) says nothing and the pull request keeps the head's own reading", () => {
