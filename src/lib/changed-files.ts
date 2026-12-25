@@ -18,6 +18,7 @@ import { pathToFileURL } from "node:url";
 
 import { sandboxGitEnv } from "./git-env.ts";
 import { refuseUnknownFlags } from "./cli-flags.ts";
+import type { ChangedFilesOptions } from "./changed-files.types.ts";
 
 /**
  * The CLI half, for the workflow steps that cannot import this module: it prints one path per line.
@@ -54,10 +55,10 @@ function refuseRangeFlags(ranges: string[]): void {
  * @param options.repoRoot the directory git runs in; the current one by default
  * @param options.pathspec the paths to narrow to, given after `--`; all paths by default
  */
-export function changedFiles(range: string[], { repoRoot = process.cwd(), pathspec = [] }: { repoRoot?: string; pathspec?: string[]; } = {}): string[] {
-  const args = ["diff", "--name-only", "--no-renames", ...range,
+export function changedFiles(range: string[], { repoRoot: repositoryRoot = process.cwd(), pathspec = [] }: ChangedFilesOptions = {}): string[] {
+  const arguments_ = ["diff", "--name-only", "--no-renames", ...range,
     ...(pathspec.length > 0 ? ["--", ...pathspec] : [])];
-  return execFileSync("git", args, { cwd: repoRoot, env: sandboxGitEnv(), encoding: "utf8" })
+  return execFileSync("git", arguments_, { cwd: repositoryRoot, env: sandboxGitEnv(), encoding: "utf8" })
     .split("\n").filter(Boolean);
 }
 

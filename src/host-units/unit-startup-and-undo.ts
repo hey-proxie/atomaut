@@ -5,7 +5,7 @@ import type { UnitWrites } from "./unit-install-types.types.ts";
 import { join } from "node:path";
 import { startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
 import { startAfresh } from "./forget-failures.ts";
-import { endedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
+import { isEndedOnPurpose, type WindowEnd, unitState } from "./host-drift-findings-and-notes.ts";
 import type { ReloadSeams, StartupSeams, UndoSeams, UnitStartSeams } from "./unit-startup-and-undo.types.ts";
 import type { LineSink } from "./unit-node.types.ts";
 
@@ -92,7 +92,7 @@ function startUnit(started: string, dependencies: UnitStartSeams, out: LineSink)
  */
 function windowEndedOnPurpose(unit: string, dependencies: Parameters<typeof unitState>[1]): WindowEnd | null {
   const state = unitState(unit, dependencies);
-  return endedOnPurpose(state) ? state.windowEnded ?? null : null;
+  return isEndedOnPurpose(state) ? state.windowEnded ?? null : null;
 }
 
 /**

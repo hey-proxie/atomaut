@@ -21,4 +21,5 @@ function write(path: string, text: string): void {
   writeFileSync(path, text);
 }
 
+// eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
 export const ghSpawn = `execFile${"Sync"}("g${"h"}", []);`;

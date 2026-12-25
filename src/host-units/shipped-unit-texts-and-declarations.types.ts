@@ -1,5 +1,5 @@
 import type { HostModeReading } from "./host-mode.types.ts";
-import type { HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
+import type { HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import type { readdirSync } from "node:fs";
 
 /** The options of listing the shipped units: the reader, the project's own units directory, the prefix, the declared keys, the host, the environment and the exposure provider. */

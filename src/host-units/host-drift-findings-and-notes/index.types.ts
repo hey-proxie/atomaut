@@ -3,6 +3,7 @@
  */
 import type { Repair } from "../../plugins/manifest.ts";
 
+/** One problem the host check found: the unit it is about, what is wrong, and the facts a repair needs. */
 export type Finding = {unit: string, problem: string, detail: string, revertsIdentity?: boolean, runnerVersions?: boolean, manualFix?: boolean, hostProgram?: boolean, seatAbsent?: boolean, removesUnit?: boolean, noProjectUnits?: boolean, unitsUnreadable?: boolean, shippedOnRef?: string, supersededScript?: string, missingProgram?: string, installedCopy?: InstalledCopyState, repair?: Repair};
 
 /**
@@ -10,9 +11,11 @@ export type Finding = {unit: string, problem: string, detail: string, revertsIde
  */
 export type InstalledCopyState = "current" | "stale" | "unshipped";
 
+/** When a timer window ended: the cause, the number of ticks it ran, and the time it stopped. */
 export type WindowEnd = { cause: string, ticks: number, at: string };
 
 /** A file an install owns: where it goes, what it must hold, and `moved`, the line an install says beside its own when replacing the file is worth one. */
 export type OwnedIdentityFile = { label: string; target: string; mode: number; expected: string | null; moved?: string; };
 
+/** Where an orphaned unit came from: retired, never on a ref, unreadable, or unmerged at a commit. */
 export type OrphanOrigin = { state: "retired" | "never" | "unreadable" } | { state: "unmerged", sha: string };

@@ -14,7 +14,7 @@ import { readAgents } from "../agents/herdr-agents.ts";
 import { persistentRoles } from "../project/project-roles.ts";
 import { kernelNotes } from "../host-kernel.ts";
 import { GITHUB_ROLES, type GithubRole, HostConfigRefusal, homeHostConfig, roleIdentity, stateEntryPath } from "../host/host-config.ts";
-import { compileCacheNotes, endedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
+import { compileCacheNotes, isEndedOnPurpose, hostIdentityNotes, ownedIdentityFiles, readToolVersionAgreement, requiredWrapper, seatWrapperNotes, type Finding, unitState, wrapperFile, wrapperOf } from "./host-drift-findings-and-notes.ts";
 import { shippedUnitNames, textOf, type HostConfig } from "./shipped-unit-texts-and-declarations.ts";
 import { changedLines, keepPrevious, textIfThere, withoutSecret } from "./keep-previous.ts";
 import { sessionModelNotes } from "./session-model-reading.ts";
@@ -49,7 +49,7 @@ export function hostNotes(): Finding[] {
  */
 export function windowEndNotes(dependencies: Parameters<typeof unitState>[1] = {}): Finding[] {
   return shippedUnitNames(dependencies).filter((unit) => unit.endsWith(".timer")).map((unit) => unitState(unit, dependencies))
-    .filter(endedOnPurpose).map((state) => ({ unit: state.unit, problem: "EXPECTED DISABLED -- ITS WINDOW ENDED",
+    .filter(isEndedOnPurpose).map((state) => ({ unit: state.unit, problem: "EXPECTED DISABLED -- ITS WINDOW ENDED",
       detail: `its window record holds a \`stop\` row (${state.windowEnded?.cause}, ${state.windowEnded?.ticks} ticks, ${state.windowEnded?.at}) `
         + "and no marker newer than it, so `disabled` is where it was meant to end. Not a failure: `host:install` skips it "
         + "(`SKIPPED -- its window ended`), and it is armed again by `shadow-window.ts --arm`, after which this note goes and `NOT ENABLED` returns if it is still off." }));

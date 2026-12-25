@@ -1,8 +1,7 @@
-/** What a piece of work came to: its value, or what it threw. The caller checks `ok` and decides what a failure means. */
-export type Attempted<T> = { ok: true; value: T } | { ok: false; error: unknown };
+import type { AttemptAsyncWork, Attempted, AttemptWork } from "./attempt.types.ts";
 
 /** Runs `work` and returns its value, or what it threw, as an `Attempted`. Nothing it throws escapes. */
-export function attempt<T>(work: () => T): Attempted<T> {
+export function attempt<T>(work: AttemptWork<T>): Attempted<T> {
   try {
     return { ok: true, value: work() };
   } catch (error) {
@@ -11,7 +10,7 @@ export function attempt<T>(work: () => T): Attempted<T> {
 }
 
 /** Awaits `work` and returns its value, or what it threw or rejected with, as an `Attempted`. Nothing it throws escapes. */
-export async function attemptAsync<T>(work: () => Promise<T> | T): Promise<Attempted<T>> {
+export async function attemptAsync<T>(work: AttemptAsyncWork<T>): Promise<Attempted<T>> {
   try {
     return { ok: true, value: await work() };
   } catch (error) {
@@ -21,5 +20,5 @@ export async function attemptAsync<T>(work: () => Promise<T> | T): Promise<Attem
 
 /** The message of `error`, what was thrown: an `Error`'s `message`, or anything else as a string. */
 export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error);
+  return Error.isError(error) ? error.message : String(error);
 }

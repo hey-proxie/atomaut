@@ -10,13 +10,13 @@ import { isActive, resolveProviders } from "../ticket-mode/providers/providers.t
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir as toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
-import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
+import type { BeforeTick, HostConfig, ShippedContext, ShippedDeps } from "./shipped-unit-texts-and-declarations/index.types.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
-import { HOST_ENV, WORK_TICK_TEMPLATE, namesToolCommand, toolForm, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
+import { HOST_ENV, WORK_TICK_TEMPLATE, isToolCommand, toolForm, withoutWorkTickUpdate } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedHostScriptsSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader } from "./shipped-unit-texts-and-declarations.types.ts";
 
-export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDeps, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/unit-declaration-types.ts";
+export type { BeforeTick, EventsDeclaration, HostConfig, ShippedContext, ShippedDeps, UnitsDeclaration } from "./shipped-unit-texts-and-declarations/index.types.ts";
 export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
 export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickToolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
@@ -395,7 +395,7 @@ function beforeTickOf(project: HostConfig["projects"][number], host: HostConfig,
   const settings = settingsOf(project);
   const command = readBeforeTick(settings, read as Utf8FileReader);
   if (command === null) return null;
-  if (namesToolCommand(command) && id !== host.primary) {
+  if (isToolCommand(command) && id !== host.primary) {
     throw new HostConfigRefusal("beforeTick", `\`${command}\` runs the tool, which serves the host's primary project (\`${host.primary}\`) and not \`${id}\``, { source: join(settings, PROJECT_DECLARATION_PATH) });
   }
   return { checkout, command };

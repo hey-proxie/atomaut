@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
-import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding, WindowEnd } from "./finding-types.ts";
+import { identityDeclarations, INSTALLED_DIR, shippedUnitText, startedByEnable, textOf, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
+import type { Finding } from "./index.types.ts";
+import type { InstalledCopy, ProcessFailure, SystemctlRunner, UnitAnswers, UnitState, UnitStateOptions, UnitTimerState } from "./systemd-unit-state.types.ts";
 import { windowEnd } from "./unit-window-end.ts";
 
 /**
@@ -15,7 +16,7 @@ import { windowEnd } from "./unit-window-end.ts";
  * @param state.enabled the object with `enabled`, `windowEnded`
  * @param state.windowEnded the object with `enabled`, `windowEnded`
  */
-export const endedOnPurpose = (state: { enabled: string | null; windowEnded?: WindowEnd | null; }) => state.enabled === "disabled" && Boolean(state.windowEnded);
+export const isEndedOnPurpose = (state: UnitTimerState) => state.enabled === "disabled" && Boolean(state.windowEnded);
 
 /**
  * THE FINDINGS, one line each, or an empty list when the host matches the repository.
@@ -30,8 +31,8 @@ export const endedOnPurpose = (state: { enabled: string | null; windowEnded?: Wi
  * An enable without `--now` leaves a timer enabled and not running, with no next firing, which a single "is it on?" boolean would miss.
  * @param states the state of each shipped unit, as `unitState` reports it
  */
-export function unitDrift(states: ReturnType<typeof unitState>[]): Finding[] {
-  return (states ?? []).flatMap((state) => unitDriftOf(state));
+export function unitDrift(states: ReturnType<typeof unitState>[] = []): Finding[] {
+  return states.flatMap((state) => unitDriftOf(state));
 }
 
 function unitDriftOf(state: ReturnType<typeof unitState>): Finding[] {
@@ -41,7 +42,7 @@ function unitDriftOf(state: ReturnType<typeof unitState>): Finding[] {
   }
   if (state.current === false) return staleFindings(state);
   if (state.enabled === null && state.active === null) return [];
-  if (endedOnPurpose(state)) return [];
+  if (isEndedOnPurpose(state)) return [];
   if (!state.unit.endsWith(".timer")) return longRunningDrift(state);
   return timerFindings(state);
 }
@@ -87,44 +88,35 @@ function timerFindings(state: ReturnType<typeof unitState>): Finding[] {
  *
  * It is null, not false, when the unit is not installed: a differing copy and a missing copy are different findings with different remedies.
  * @param unit the unit's file name, such as `x.timer`
- * @param deps the shipped and installed paths, the readers, and `systemctl`
+ * @param dependencies the shipped and installed paths, the readers, and `systemctl`
  */
-export function unitState(unit: string, deps: ShippedDeps & {
-    shippedDir?: string; installedDir?: string;
-    read?: typeof readFileSync; exists?: typeof existsSync;
-    systemctl?: (args: string[]) => string;
-} = {}): {
-    unit: string; present: boolean; current: boolean | null; identityRevert: string[];
-    enabled: string | null; active: string | null; windowEnded?: WindowEnd | null;
-} {
-  return unitStateOf(unit, deps);
+export function unitState(unit: string, dependencies: UnitStateOptions = {}): UnitState {
+  return unitStateOf(unit, dependencies);
 }
 
-type UnitStateDeps = NonNullable<Parameters<typeof unitState>[1]>;
-
-function unitStateOf(unit: string, deps: UnitStateDeps): ReturnType<typeof unitState> {
-  const { present, current, identityRevert } = installedCopyOf(unit, deps);
-  if (!startedByEnable(unit, unitPrefix(deps))) {
+function unitStateOf(unit: string, dependencies: UnitStateOptions): UnitState {
+  const { present, current, identityRevert } = installedCopyOf(unit, dependencies);
+  if (!startedByEnable(unit, unitPrefix(dependencies))) {
     return { unit, present, current, identityRevert, enabled: null, active: null };
   }
-  const asked = askSystemd(unit, deps);
+  const asked = askSystemd(unit, dependencies);
   if (!unit.endsWith(".timer")) return { unit, present, current, identityRevert, ...asked };
-  return { unit, present, current, identityRevert, ...asked, windowEnded: windowEnd(unit, deps) };
+  return { unit, present, current, identityRevert, ...asked, windowEnded: windowEnd(unit, dependencies) };
 }
 
-function installedCopyOf(unit: string, deps: UnitStateDeps): { present: boolean; current: boolean | null; identityRevert: string[]; } {
-  const { installedDir = INSTALLED_DIR, read = readFileSync, exists = existsSync } = deps;
-  const installedPath = join(installedDir, unit);
+function installedCopyOf(unit: string, dependencies: UnitStateOptions): InstalledCopy {
+  const { installedDir: installedDirectory = INSTALLED_DIR, read = readFileSync, exists = existsSync } = dependencies;
+  const installedPath = join(installedDirectory, unit);
   const present = exists(installedPath);
-  const shippedText = shippedUnitText(unit, deps);
+  const shippedText = shippedUnitText(unit, dependencies);
   const installedText = present ? textOf(installedPath, read) : null;
   const current = present ? shippedText !== null && shippedText === installedText : null;
   const identityRevert = installedOnlyIdentity(shippedText, installedText);
   return { present, current, identityRevert };
 }
 
-function askSystemd(unit: string, deps: UnitStateDeps): { enabled: string | null; active: string | null; } {
-  const { systemctl = defaultSystemctl } = deps;
+function askSystemd(unit: string, dependencies: UnitStateOptions): UnitAnswers {
+  const { systemctl = defaultSystemctl } = dependencies;
   return { enabled: ask(systemctl, "is-enabled", unit), active: ask(systemctl, "is-active", unit) };
 }
 
@@ -155,7 +147,7 @@ function identityLines(text: string | null): string[] {
  * A SHIPPED SERVICE WHOSE LAST RUN FAILED (HEY-35). A timer stays `active` while the service it starts fails every time, so no other finding here sees it: a janitor that had never run read as a
  * host with nothing wrong. `manualFix`, because no install clears it. `units` are the names to ask about, through `systemctl`.
  */
-export function failedUnits(units: readonly string[], systemctl: (args: string[]) => string = defaultSystemctl): Finding[] {
+export function failedUnits(units: readonly string[], systemctl: SystemctlRunner = defaultSystemctl): Finding[] {
   return units.filter((unit) => unit.endsWith(".service") && ask(systemctl, "is-failed", unit) === "failed")
     .map((unit) => ({ unit, problem: "UNIT FAILED", manualFix: true, detail: `its last run failed: read \`journalctl --user -u ${unit}\`. NOT fixed by the remedy: the finding goes when a run succeeds.` }));
 }
@@ -169,11 +161,11 @@ export function failedUnits(units: readonly string[], systemctl: (args: string[]
  * @param unit the unit's name
  * @returns the word systemd used, or null when systemd could not be asked at all
  */
-function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
+function ask(systemctl: SystemctlRunner, verb: string, unit: string): string | null {
   try {
     return systemctl([verb, unit]).trim() || null;
   } catch (error) {
-    const out = String((error as { stdout?: unknown })?.stdout ?? "").trim();
+    const out = String((error as ProcessFailure)?.stdout ?? "").trim();
     return out === "" ? null : out;
   }
 }
@@ -210,7 +202,7 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
  * exists on machines with no user manager running (a container, a CI runner) and answers there too.
  * @param systemctl the function that runs `systemctl` with an argument list
  */
-export function systemdUserAvailable(systemctl: (args: string[]) => string = defaultSystemctl) {
+export function systemdUserAvailable(systemctl: SystemctlRunner = defaultSystemctl) {
   try {
     systemctl(["show-environment"]);
     return true;
@@ -219,7 +211,7 @@ export function systemdUserAvailable(systemctl: (args: string[]) => string = def
   }
 }
 
-export const defaultSystemctl = (args: string[]) => {
-  assertServiceManagerAllowed("systemctl", ["--user", ...args]);
-  return execFileSync("systemctl", ["--user", ...args], { encoding: "utf8", ...(args[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
+export const defaultSystemctl = (arguments_: string[]) => {
+  assertServiceManagerAllowed("systemctl", ["--user", ...arguments_]);
+  return execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8", ...(arguments_[0] === "reset-failed" ? { stdio: "pipe" as const } : {}) });
 };

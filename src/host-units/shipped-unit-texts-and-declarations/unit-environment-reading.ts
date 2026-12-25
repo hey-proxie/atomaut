@@ -1,6 +1,8 @@
 /**
  * What a unit's `Environment=` lines leave in force: a unit's logical lines, and the words of each assignment, read the way systemd reads them.
  */
+import type { EnvironmentDeclaration, EnvironmentWords, UnitScan } from "./unit-environment-reading.types.ts";
+
 /** The variable that says which `gh` config, and so which account, a unit acts as. */
 const IDENTITY_ENV = "GH_CONFIG_DIR";
 
@@ -18,8 +20,8 @@ export const identityDeclarations = (unitText: string | null) => environmentDecl
  * @param unitText the unit's text, or null when it cannot be read
  * @param variable the variable whose declarations are read
  */
-export function environmentDeclarations(unitText: string | null, variable: string): { value: string; line: string; }[] {
-  let declared: { value: string; line: string }[] = [];
+export function environmentDeclarations(unitText: string | null, variable: string): EnvironmentDeclaration[] {
+  let declared: EnvironmentDeclaration[] = [];
   for (const line of logicalLines(unitText)) {
     const assignment = /^Environment\s*=(.*)$/.exec(line);
     if (assignment) declared = declaredAfter(declared, { words: systemdWords(assignment[1]), line }, variable);
@@ -27,12 +29,12 @@ export function environmentDeclarations(unitText: string | null, variable: strin
   return declared;
 }
 
-function declaredAfter(declared: { value: string; line: string }[], { words, line }: { words: string[]; line: string }, variable: string): { value: string; line: string }[] {
+function declaredAfter(declared: EnvironmentDeclaration[], { words, line }: EnvironmentWords, variable: string): EnvironmentDeclaration[] {
   if (words.length === 0) return [];
-  return [...declared, ...words.flatMap((word) => {
-    const eq = word.indexOf("=");
-    return eq > 0 && word.slice(0, eq) === variable ? [{ value: word.slice(eq + 1), line }] : [];
-  })];
+  const assigned = words
+    .filter((word) => word.indexOf("=") > 0 && word.slice(0, word.indexOf("=")) === variable)
+    .map((word) => ({ value: word.slice(word.indexOf("=") + 1), line }));
+  return [...declared, ...assigned];
 }
 
 /**
@@ -48,8 +50,6 @@ function systemdWords(text: string): string[] {
   while (scan.next < text.length) scan = readUnitChar(text, scan);
   return scan.word === null ? scan.words : [...scan.words, scan.word];
 }
-
-type UnitScan = { words: string[]; word: string | null; quote: string | null; next: number };
 
 function readUnitChar(text: string, scan: UnitScan): UnitScan {
   const { words, word, quote, next } = scan;
@@ -76,6 +76,7 @@ function escapedCharacter(char: string): string {
  * space), and a `#` or `;` line is a comment, so a commented-out declaration is not one.
  * @param unitText @returns {string[]}
  */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null unit text is a real input (a unit that cannot be read), and a default parameter covers only undefined
 export function logicalLines(unitText: string | null | undefined): string[] {
   let pending = "";
   const joined = String(unitText ?? "").split("\n").map((raw) => {

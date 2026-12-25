@@ -6,12 +6,13 @@ import { join } from "node:path";
 import { activeCodeHost } from "../../plugins/active.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
 import { runsAnotherCopy } from "../../install/shell-command/shell-command.ts";
-import { installedToolLink, toolDir } from "../../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDir as toolDirectory } from "../../install/tool-copy/tool-versions.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
 import { binDirectory, leadsDirectory, leadsListText, shippedContext, shippedScriptText, textOf, workersDirectory, type ShippedDeps } from "../shipped-unit-texts-and-declarations.ts";
-import type { Finding, OwnedIdentityFile } from "./finding-types.ts";
-import { credentialHelperDrift, defaultGitConfig } from "./git-identity-notes.ts";
+import type { Finding, OwnedIdentityFile } from "./index.types.ts";
+import { credentialHelperDrift } from "./git-identity-notes.ts";
+import type { AccountTextInput, CopyMismatchInput, HostIdentityDependencies, OwnedIdentityDependencies, SeatWrapperDependencies, WrapperOfOptions } from "./identity-files-findings.types.ts";
 
 /**
  * What `~/workers/README.md` says. Generated here and not shipped as a file because the host is the only
@@ -42,23 +43,11 @@ export function requiredWrapper(): CodeHostWrapper {
 /**
  * THE ROUTING WRAPPER IS THE CODE HOST PLUGIN'S (A11-160): the text, the install target and the rules about writing it are asked of the wrapper of the code host this process activated, or of `deps.wrapper`
  * (a test's). `null` is a code host that installs none, which this host then owns no `gh` file for.
- * @param deps the optional settings, the wrapper among them
- * @param deps.wrapper the code host's routing wrapper, used instead of the active one
+ * @param options the optional settings, the wrapper among them
+ * @param options.wrapper the code host's routing wrapper, used instead of the active one
  */
-export function wrapperOf({ wrapper }: { wrapper?: CodeHostWrapper } = {}): CodeHostWrapper | null {
+export function wrapperOf({ wrapper }: WrapperOfOptions = {}): CodeHostWrapper | null {
   return wrapper ?? activeCodeHost().wrapper ?? null;
-}
-
-/**
- * The routing wrapper as an owned file: where it is installed (`scriptDir`, the host's bin directory unless a caller moved it) and the text the plugin renders for this host. `expected` is `null` when the
- * plugin's shipped copy cannot be read. THROWS what the render refuses (a placeholder no value fills).
- * @param wrapper the routing wrapper to render and install
- * @param deps the host, and the folder the wrapper is installed in
- */
-export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ownedIdentityFiles>[0] = {}): { label: string; target: string; mode: number; expected: string | null; } {
-  const { scriptDir = binDirectory(deps) } = deps;
-  const { mode, expected } = wrapper.file(wrapperInputsOf(deps.host ?? homeHostConfig()));
-  return { label: "gh", target: join(scriptDir, "gh"), mode, expected };
 }
 
 /**
@@ -68,15 +57,12 @@ export function wrapperFile(wrapper: CodeHostWrapper, deps: Parameters<typeof ow
  * **ONE FINDING PER FILE, AND `host:install` FIXES EVERY ONE.** Unlike `supersededHostScripts`, these are
  * files the remedy writes, so the shared remedy line is honest for them.
  * The identity files are copies, not symlinks: `gh` is on every agent's PATH, and a link into a working tree that may be mid-rebase would break it for the whole org.
- * @param deps the host, the shipped files and the readers they are compared through
+ * @param dependencies the host, the shipped files and the readers they are compared through
  */
-export function hostIdentityDrift(deps: Parameters<typeof ownedIdentityFiles>[0] & {
-    gitConfigPath?: string;
-    gitConfig?: typeof defaultGitConfig;
-} = {}): Finding[] {
-  const { read = readFileSync } = deps;
-  const files = ownedIdentityFiles(deps).flatMap((owned) => identityFileDrift(owned, read));
-  return [...files, ...credentialHelperDrift(deps)];
+export function hostIdentityDrift(dependencies: HostIdentityDependencies = {}): Finding[] {
+  const { read = readFileSync } = dependencies;
+  const files = ownedIdentityFiles(dependencies).flatMap((owned) => identityFileDrift(owned, read));
+  return [...files, ...credentialHelperDrift(dependencies)];
 }
 
 function identityFileDrift({ label, target, expected }: OwnedIdentityFile, read: typeof readFileSync): Finding[] {
@@ -89,7 +75,7 @@ function identityFileDrift({ label, target, expected }: OwnedIdentityFile, read:
   return [copyMismatchFinding({ label, target, installed })];
 }
 
-function copyMismatchFinding({ label, target, installed }: { label: string; target: string; installed: string | null; }): Finding {
+function copyMismatchFinding({ label, target, installed }: CopyMismatchInput): Finding {
   return { unit: target, problem: installed === null ? "NOT INSTALLED" : "DIVERGED",
     detail: installed === null
       ? `the repository ships ${label} and this host has no copy at ${target}.`
@@ -101,31 +87,40 @@ function copyMismatchFinding({ label, target, installed }: { label: string; targ
 /**
  * The files this repository owns on the host for the identity policy, each with the text it must hold.
  * `expected` is `null` when the shipped source cannot be read, which is NOT the empty string.
- * @param deps the host, the folders and the shipped files the identity files are taken from
+ * @param dependencies the host, the folders and the shipped files the identity files are taken from
  */
-export function ownedIdentityFiles(deps: ShippedDeps & {
-    shippedDir?: string; scriptDir?: string; workersDir?: string; leadsDir?: string; seatDir?: string;
-    read?: typeof readFileSync; wrapper?: CodeHostWrapper;
-} = {}): OwnedIdentityFile[] {
-  const { scriptDir = binDirectory(deps), workersDir = workersDirectory(deps), leadsDir = leadsDirectory(deps) } = deps;
+export function ownedIdentityFiles(dependencies: OwnedIdentityDependencies = {}): OwnedIdentityFile[] {
+  const { scriptDir: scriptDirectory = binDirectory(dependencies), workersDir: workersFolder = workersDirectory(dependencies), leadsDir: leadsFolder = leadsDirectory(dependencies) } = dependencies;
   return [
-    ...wrapperFiles(deps),
-    ...agentOrgLauncher(scriptDir, deps),
-    ...seatWrapperFiles(deps),
-    ...accountTextFiles({ deps, leadsDir, workersDir }),
+    ...wrapperFiles(dependencies),
+    ...agentOrgLauncher(scriptDirectory, dependencies),
+    ...seatWrapperFiles(dependencies),
+    ...accountTextFiles({ dependencies, leadsFolder, workersFolder }),
   ];
 }
 
-function wrapperFiles(deps: NonNullable<Parameters<typeof ownedIdentityFiles>[0]>): OwnedIdentityFile[] {
-  const wrapper = wrapperOf(deps);
-  return wrapper === null ? [] : [wrapperFile(wrapper, deps)];
+function wrapperFiles(dependencies: OwnedIdentityDependencies): OwnedIdentityFile[] {
+  const wrapper = wrapperOf(dependencies);
+  return wrapper === null ? [] : [wrapperFile(wrapper, dependencies)];
 }
 
-function accountTextFiles({ deps, leadsDir, workersDir }: { deps: NonNullable<Parameters<typeof ownedIdentityFiles>[0]>; leadsDir: string; workersDir: string; }): OwnedIdentityFile[] {
+/**
+ * The routing wrapper as an owned file: where it is installed (`scriptDir`, the host's bin directory unless a caller moved it) and the text the plugin renders for this host. `expected` is `null` when the
+ * plugin's shipped copy cannot be read. THROWS what the render refuses (a placeholder no value fills).
+ * @param wrapper the routing wrapper to render and install
+ * @param dependencies the host, and the folder the wrapper is installed in
+ */
+export function wrapperFile(wrapper: CodeHostWrapper, dependencies: OwnedIdentityDependencies = {}): OwnedIdentityFile {
+  const { scriptDir: scriptDirectory = binDirectory(dependencies) } = dependencies;
+  const { mode, expected } = wrapper.file(wrapperInputsOf(dependencies.host ?? homeHostConfig()));
+  return { label: "gh", target: join(scriptDirectory, "gh"), mode, expected };
+}
+
+function accountTextFiles({ dependencies, leadsFolder, workersFolder }: AccountTextInput): OwnedIdentityFile[] {
   return [
-    { label: "gh-leads-workspaces.txt", target: join(leadsDir, "workspaces.txt"),
-      mode: 0o644, expected: leadsListText(deps) },
-    { label: "workers README", target: join(workersDir, "README.md"), mode: 0o644, expected: WORKERS_README },
+    { label: "gh-leads-workspaces.txt", target: join(leadsFolder, "workspaces.txt"),
+      mode: 0o644, expected: leadsListText(dependencies) },
+    { label: "workers README", target: join(workersFolder, "README.md"), mode: 0o644, expected: WORKERS_README },
   ];
 }
 
@@ -133,38 +128,38 @@ function accountTextFiles({ deps, leadsDir, workersDir }: { deps: NonNullable<Pa
  * The `agent-org` command in `binDir` (#3532): the launcher, so a workspace can say `atomaut <cmd>` from any directory with the project holding no copy of the tool. It runs the installed tool's
  * `current` link when this machine has one, else host.json's `tool` checkout. A host that names a `tool` owns it. One that names none owns only a launcher that is known to run another copy than
  * `current`, so a stale one is brought onto `current`, and none is created or taken over otherwise (A11-310).
- * @param scriptDir the folder the launcher is installed in
- * @param deps the shipped units and the host, as `shippedContext` reads them
+ * @param scriptDirectory the folder the launcher is installed in
+ * @param dependencies the shipped units and the host, as `shippedContext` reads them
  */
-function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFile[] {
-  const { host } = shippedContext(deps);
-  const env = deps.env ?? process.env;
-  const current = installedToolLink(toolDir(env, host().home));
-  const target = join(scriptDir, "atomaut");
-  const read = (path: string): string | null => textOf(path, deps.read ?? readFileSync);
-  const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env, read });
-  if (host().tool === undefined && !stale) return [];
+function agentOrgLauncher(scriptDirectory: string, dependencies: ShippedDeps): OwnedIdentityFile[] {
+  const { host } = shippedContext(dependencies);
+  const environment = dependencies.env ?? process.env;
+  const current = installedToolLink(toolDirectory(environment, host().home));
+  const target = join(scriptDirectory, "atomaut");
+  const read = (path: string): string | null => textOf(path, dependencies.read ?? readFileSync);
+  const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env: environment, read });
+  if (!stale && host().tool === undefined) return [];
   const moved = stale ? `pointed ${target} at ${current}` : undefined;
-  return [{ label: "atomaut launcher", target, mode: 0o755, expected: shippedScriptText("atomaut", deps), moved }];
+  return [{ label: "atomaut launcher", target, mode: 0o755, expected: shippedScriptText("atomaut", dependencies), moved }];
 }
 
 /**
  * The seat wrapper as an owned file. OWNED ONLY WHERE THE CALLER MEANT THE REAL HOST: a caller that moved `scriptDir` (a fixture) and named no
  * `seatDir` is not asking about the real home's `~/.opencode/bin`, and owning it would let a test overwrite the wrapper every pane runs.
- * @param deps the shipped scripts, and the seat folder when a caller names one
+ * @param dependencies the shipped scripts, and the seat folder when a caller names one
  */
-function seatWrapperFiles(deps: ShippedDeps & { scriptDir?: string; seatDir?: string; }): { label: string; target: string; mode: number; expected: string | null; }[] {
-  if (deps.seatDir === undefined && deps.scriptDir !== undefined) return [];
-  const dir = deps.seatDir ?? seatWrapperDirectory(deps);
-  return [{ label: "claude seat wrapper", target: join(dir, "claude"), mode: 0o755, expected: shippedScriptText("claude", deps) }];
+function seatWrapperFiles(dependencies: SeatWrapperDependencies): OwnedIdentityFile[] {
+  if (dependencies.seatDir === undefined && dependencies.scriptDir !== undefined) return [];
+  const directory = dependencies.seatDir ?? seatWrapperDirectory(dependencies);
+  return [{ label: "claude seat wrapper", target: join(directory, "claude"), mode: 0o755, expected: shippedScriptText("claude", dependencies) }];
 }
 
 /**
  * Where the `claude` seat wrapper is installed: the first directory on a pane's PATH, which is `~/.opencode/bin` (`~/.zshenv` puts it ahead of
  * `~/.local/bin`). NOT `binDir`: `~/.local/bin/claude` is a symlink into `~/.local/share/claude/versions/<v>` and the CLI's self-update rewrites
  * it, so a wrapper installed there is replaced by the next update, and the wrapper execs that symlink to follow one.
- * @param deps @returns {string}
+ * @param dependencies @returns {string}
  */
-export function seatWrapperDirectory(deps: ShippedDeps): string {
-  return join((deps.host ?? homeHostConfig()).home, ".opencode", "bin");
+export function seatWrapperDirectory(dependencies: ShippedDeps): string {
+  return join((dependencies.host ?? homeHostConfig()).home, ".opencode", "bin");
 }
