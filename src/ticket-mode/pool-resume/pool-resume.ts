@@ -12,6 +12,7 @@
  *
  * WHAT A BOOT OR A HERDR RESTART OWES OUTLIVES THE INSTANCE (HEY-357). `restarts.json` lists the runs still to be resumed ({@link owedAfter}) until each is dealt with, and a later pass, a new instance's included,
  * judges each by the restart that owes it, not by its own start. After a boot a run's own background shells are gone, so only a declared wait on something outside the host keeps it waiting.
+ * The look at the reviewers such a restart took is owed the same way, until it ends (HEY-382).
  *
  * A PANE THAT LOST THE RUN'S ENVIRONMENT IS STARTED AGAIN BEFORE IT IS PROMPTED (A11-279). herdr restores a pane's directory and session, not the `--env` the board gave `workspace create`, and a prompt cannot give a running Claude its
  * `ATOMAUT_TICKET`. So a run about to be resumed has its Claude process's environment read ({@link lostEnvironment}); one that lacks a key of {@link runEnvOf} is queued for `reseatRuns` (pool-reseat.ts), which starts it again
@@ -39,7 +40,7 @@ import { subjectOf } from "../wait-on/wait-types.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleRun, type Restart, type RestartRead } from "./restart-reading.ts";
+import { readRestartOwed, readRestartRecord, restartsPath, settleOwed, settleResumed, settleReviewerLook, settleRun, type Restart, type RestartRead } from "./restart-reading.ts";
 import { lostEnvironment, noteLostEnvironment } from "./lost-environment.ts";
 import { outsideWaitAnswer } from "./outside-wait.ts";
 import { awaitsOutcome } from "./awaits-outcome.ts";
@@ -117,9 +118,20 @@ const nothingToDo = ({ restart, owed }: RestartRead): boolean => restart === nul
  * resume of the runs of `ctx` left at a prompt and not waited for, so a slow code host delays no run's prompt. `read` is what this pass read of the restart.
  */
 function afterRestart(ctx: PoolContext, status: ReadonlyMap<string, string>, read: RestartRead): Promise<ReadonlySet<string>> {
-  const { restart } = read;
-  if (restart !== null) void restartReviewersAfter(ctx, { restart, herdrStartedAt: readRestartRecord(restartsPath(ctx))?.herdrStartedAt ?? null });
+  const { restart, reviewers } = read;
+  if (restart !== null) lookAtReviewers(ctx, restart, reviewers);
   return promptAfter(ctx, status, read);
+}
+
+/**
+ * Starts the look at the reviewers after `restart`, which settles the look `owed` when it ends. An instance's own start that finds one owed makes it as the boot or herdr restart that owes it: the instance
+ * before was replaced while it looked (HEY-382).
+ */
+function lookAtReviewers(ctx: PoolContext, restart: Restart, owed: OwedRun | undefined): void {
+  const resumed = restart === "instance" ? owed : undefined;
+  const settle = owed === undefined ? undefined : () => settleReviewerLook(ctx, owed);
+  const herdrStartedAt = readRestartRecord(restartsPath(ctx))?.herdrStartedAt ?? null;
+  void restartReviewersAfter(ctx, { restart: resumed?.restart ?? restart, herdrStartedAt, resumedAt: resumed?.at, settle });
 }
 
 /**

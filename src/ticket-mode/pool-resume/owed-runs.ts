@@ -1,16 +1,16 @@
 /**
  * The runs a boot or a herdr restart still owes a resume (HEY-357), by ticket key, as `restarts.json` keeps them: the board resumes them one pass at a time, and an instance that is replaced in between would
- * otherwise read its own start and leave a run waiting on a shell the boot killed. The record's reads and writes are `restart-reading.ts`; here is who is owed and when that ends. PURE.
+ * otherwise read its own start and leave a run waiting on a shell the boot killed. The same record keeps the one reviewer look such a restart owes until that look ends (HEY-382). The record's reads and writes are `restart-reading.ts`; here is who is owed and when that ends. PURE.
  */
 import { type Entry, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Why this pass is a restart: the host booted, herdr's service started again, or this instance started. */
 export type Restart = "boot" | "herdr" | "instance";
 
-/** What a pass reads: which restart it comes after, or none, and the runs a restart still owes a resume (HEY-357), this pass's included even when the record could not be written. */
-export type RestartRead = Readonly<{ restart: Restart | null; owed: OwedRuns }>;
+/** What a pass reads: which restart it comes after, or none, the runs a restart still owes a resume (HEY-357) and the reviewer look it still owes (HEY-382), this pass's included even when the record could not be written. */
+export type RestartRead = Readonly<{ restart: Restart | null; owed: OwedRuns; reviewers?: OwedRun }>;
 
-/** One owed run: the restart that owes it, and when the board read it. */
+/** One owed run, or the owed reviewer look: the restart that owes it, and when the board read it. */
 export type OwedRun = Readonly<{ restart: "boot" | "herdr"; at: number }>;
 
 /** The owed runs, by ticket key. */
