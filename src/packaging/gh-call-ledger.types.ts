@@ -1,4 +1,4 @@
-import type { Ran } from "./gh-wrapper-run.test.support.ts";
+import type { Ran } from "./gh-wrapper-run.test.support.types.ts";
 
 /** One call as a test describes it before it is written as a ledger line: who asked, what for, and what it cost. */
 export type LedgerLine = { caller: string; command: string; resource: string; cost: string; status?: number; account?: string };

@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { renderedWrapper, runSh } from "./gh-wrapper-run.test.support.ts";
+import type { AgedEntry, GenerationFile } from "./gh-read-cache.test.support.types.ts";
 
 const WORKERS = "a11ign-ai-workers";
 const NOW = "2026-10-08T15:00:00Z";
@@ -16,23 +17,23 @@ const WRAPPER = renderedWrapper("gh-read-cache-render-");
 /** A stub `gh-real` that numbers its calls, so the SECOND answer of an uncached read differs from the first and a cache hit is the first one repeated. */
 export const host = () => {
   const root = temporaryDirectory("gh-read-cache-4148-");
-  const cfg = configured(root);
+  const config = configured(root);
   const log = join(root, "calls.log");
   const stub = numberingStub(root, log);
-  const rc = join(cfg, "read-cache");
-  const call = (extra: Record<string, string>, ...args: string[]) => runSh([WRAPPER, ...args], { cwd: extra.CWD ?? root,
-    env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: cfg, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
+  const rc = join(config, "read-cache");
+  const call = (extra: Record<string, string>, ...commandArguments: string[]) => runSh([WRAPPER, ...commandArguments], { cwd: extra.CWD ?? root,
+    env: { PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, GH_CONFIG_DIR: config, A11Y_GH_LEDGER_NOW: NOW, ...extra } });
   const calls = () => linesOf(log);
-  const ledgerLines = () => linesOf(join(cfg, "gh-calls.tsv"));
-  return { root, cfg, rc, call, calls, ledgerLines, age: (seconds: number) => ageAll(join(rc, "e"), seconds) };
+  const ledgerLines = () => linesOf(join(config, "gh-calls.tsv"));
+  return { root, cfg: config, rc, call, calls, ledgerLines, age: (seconds: number) => ageAll(join(rc, "e"), seconds) };
 };
 
 /** The config folder under `root`, signed in as the workers' account. */
 function configured(root: string): string {
-  const cfg = join(root, "cfg");
-  mkdirSync(cfg);
-  writeFileSync(join(cfg, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
-  return cfg;
+  const config = join(root, "cfg");
+  mkdirSync(config);
+  writeFileSync(join(config, "hosts.yml"), `github.com:\n    user: ${WORKERS}\n    oauth_token: not-a-token\n`);
+  return config;
 }
 
 /**
@@ -45,7 +46,7 @@ function numberingStub(root: string, log: string): string {
   writeFileSync(stub, ["#!/bin/sh",
     `echo "$*" >> "${log}"`,
     `n=$(wc -l < "${log}" | tr -d ' ')`,
-    `printf '${HIT}%s\\n' "$n"`,
+    String.raw`printf '${HIT}%s\n' "$n"`,
     `echo "stderr-of-call-$n" >&2`,
     `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
   return stub;
@@ -58,15 +59,15 @@ function ageAll(folder: string, seconds: number): void {
   for (const name of readdirSync(folder)) ageEntry({ path: join(folder, name), seconds });
 }
 
-function ageEntry({ path, seconds }: { path: string; seconds: number }): void {
+function ageEntry({ path, seconds }: AgedEntry): void {
   const [first, ...rest] = readFileSync(path, "utf8").split("\n");
-  const [, gen] = first.split(" ");
+  const [, gen] = first.split(" ", 2);
   writeFileSync(path, [`${Math.floor(Date.now() / 1000) - seconds} ${gen}`, ...rest].join("\n"));
 }
 
 export type Host = ReturnType<typeof host>;
 
-export const writeGeneration = ({ rc, slug, counter, verifiedSecondsAgo }: { rc: string; slug: string; counter: number; verifiedSecondsAgo: number }) => {
+export const writeGeneration = ({ rc, slug, counter, verifiedSecondsAgo }: GenerationFile) => {
   mkdirSync(join(rc, "gen"), { recursive: true });
   writeFileSync(join(rc, "gen", slug), `${counter} ${Math.floor(Date.now() / 1000) - verifiedSecondsAgo}\n`);
 };
@@ -90,4 +91,4 @@ export const storedThenAged = async (sandbox: ReturnType<typeof host>, tick: Rec
  *
  * @param h the host whose ledger is read
  */
-export const verdictOf = (h: Host) => h.ledgerLines().map((line) => line.split("\t")[9]);
+export const verdictOf = (h: Host) => h.ledgerLines().map((line) => line.split("\t", 10)[9]);

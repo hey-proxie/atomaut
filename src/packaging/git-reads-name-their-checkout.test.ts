@@ -28,10 +28,9 @@ import { REPO } from "../project/project-identity.ts";
 import { toolSources, type ToolFile } from "./tool-source.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { BalanceRequest, BalanceScan, BalanceStep, CallSite, StringScan, UnnamedCallReason } from "./git-reads-name-their-checkout.types.ts";
 
 afterEach(() => forgetActivation());
-
-interface CallSite { file: string; line: number; call: string }
 
 /**
  * Index just past the string literal starting at `at`, an interpolation of a template included. Throws on an unterminated one.
@@ -48,7 +47,7 @@ function skipString(text: string, at: number): number {
   throw new Error(`unterminated string at ${at}`);
 }
 
-function cursorPastCharacter({ text, cursor, quote }: { text: string; cursor: number; quote: string }): number {
+function cursorPastCharacter({ text, cursor, quote }: StringScan): number {
   if (text[cursor] === "\\") return cursor + 2;
   if (quote === "`" && text[cursor] === "$" && text[cursor + 1] === "{") return skipBalanced({ text, at: cursor + 1, open: "{", close: "}" });
   return cursor + 1;
@@ -65,15 +64,12 @@ const GIT_CALL = /\b[A-Za-z_$][\w$]*\(\s*(["'])git\1/g;
  */
 export function gitCallSites({ path, text }: ToolFile): CallSite[] {
   const code = stripComments(text);
-  return [...code.matchAll(GIT_CALL)].map((match) => {
+  return code.matchAll(GIT_CALL).map((match) => {
     const open = (match.index ?? 0) + match[0].indexOf("(");
     const call = code.slice(match.index, skipBalanced({ text: code, at: open, open: "(", close: ")" }));
     return { file: path, line: code.slice(0, match.index).split("\n").length, call };
-  });
+  }).toArray();
 }
-
-/** The state of a bracket scan: the index being read, the depth of open brackets, and the index past the closing bracket once it has closed. */
-interface BalanceScan { cursor: number; depth: number; closedAt: number | null }
 
 /**
  * Index just past the bracket pair opening at `at`, strings skipped. Throws when it never closes: a parse that fails must be loud.
@@ -83,16 +79,16 @@ interface BalanceScan { cursor: number; depth: number; closedAt: number | null }
  * @param options.open the opening bracket character
  * @param options.close the closing bracket character
  */
-function skipBalanced({ text, at, open, close }: { text: string; at: number; open: string; close: string }): number {
+function skipBalanced({ text, at, open, close }: BalanceRequest): number {
   let scan: BalanceScan = { cursor: at, depth: 0, closedAt: null };
   while (scan.closedAt === null && scan.cursor < text.length) scan = stepBalanced({ text, scan, open, close });
   if (scan.closedAt === null) throw new Error(`unbalanced ${open}${close} at ${at}`);
   return scan.closedAt;
 }
 
-function stepBalanced({ text, scan, open, close }: { text: string; scan: BalanceScan; open: string; close: string }): BalanceScan {
+function stepBalanced({ text, scan, open, close }: BalanceStep): BalanceScan {
   const char = text[scan.cursor];
-  if (char === '"' || char === "'" || char === "`") return { ...scan, cursor: skipString(text, scan.cursor) };
+  if (['"', "'", "`"].includes(char)) return { ...scan, cursor: skipString(text, scan.cursor) };
   const opened = char === open ? scan.depth + 1 : scan.depth;
   const depth = char === close ? opened - 1 : opened;
   if (char === close && depth === 0) return { ...scan, depth, closedAt: scan.cursor + 1 };
@@ -105,31 +101,16 @@ function stepBalanced({ text, scan, open, close }: { text: string; scan: Balance
  * @param site.call the call's text, as written
  */
 export function namesItsCheckout({ call }: CallSite): boolean {
-  const named = /\bcwd\b|["']-C["']|\bPROJECT_GIT\b|\bgitInvocation\(/.test(call);
-  return named && !/process\.cwd\(\)/.test(call);
+  const isNamed = /\bcwd\b|["']-C["']|\bPROJECT_GIT\b|\bgitInvocation\(/.test(call);
+  return isNamed && !/process\.cwd\(\)/.test(call);
 }
-
-/**
- * `session`: a CLI, hook or test library an author runs from THEIR OWN worktree of the project, so the working directory IS the checkout
- * it means, and nothing the tick runs reaches it. `param`: the checkout arrives some other way than this call's text (a seam, a `dir`
- * argument, the spawner's `cwd`, a `--file` or a temp path), so the call reads no repository of its own choosing. `filed`: it reads the
- * PROJECT, the tick can reach it, and it names no checkout: a DEFECT, held here only until its own row lands, and removed with it.
- */
-type Kind = "session" | "param" | "filed";
-
-/**
- * One entry per class of UNNAMED call in a file: the file, a fragment of the call's text that picks it out, its kind and why. An entry
- * claims every unnamed call in that file whose text carries the fragment, so a file given a whole-file fragment (`"git"`) also claims
- * the next `git` call added to it: the reason is about the FILE's purpose, and a new call of another purpose needs its own file or entry.
- */
-interface Reason { file: string; call: string; kind: Kind; reason: string }
 
 /**
  * `git` calls that name no checkout in their own text, each with why that is right (or, for `filed`, the row that fixes it). The
  * classification was made by reading each call's callers and the units that run the tick (measured 2026-10-04, #3363); the import
  * closure of the tick was computed by regular expression and its string-reference edges checked by hand, not by a full parse.
  */
-const UNNAMED_CALLS: Reason[] = [
+const UNNAMED_CALLS: UnnamedCallReason[] = [
   { file: "src/acceptance-commands/suite-and-checkout-commands/acceptance-path-existence.ts", call: '"ls-files"', kind: "session", reason: "reached only by `unresolvedAcceptancePaths`, whose one caller is `row-file`, which an author runs in their own worktree" },
   { file: "src/worktree/branch-inventory-report.ts", call: '"git"', kind: "session", reason: "the `branches:inventory` CLI, run by an operator standing in the project tree; no unit or workflow runs it" },
   { file: "src/ticket-mode/local-review-command.ts", call: '"git"', kind: "session", reason: "the `ticket:review-local` CLI, run by a ticket worker standing in its own worktree, whose diff is the one reviewed; no importer" },
@@ -167,14 +148,14 @@ const claimedBy = (site: CallSite) => UNNAMED_CALLS.filter((r) => r.file === sit
 test("#3363 (2) POPULATION: every `git` call under src/ names a checkout or is listed, with its kind and reason", () => {
   assert.ok(sites.length > 30, `the parser found the population (${sites.length} sites)`);
   const orphans = unnamed.filter((site) => claimedBy(site).length === 0)
-    .map((s) => `${s.file}:${s.line}  ${s.call.replace(/\s+/g, " ").slice(0, 110)}`);
+    .map((s) => `${s.file}:${s.line}  ${s.call.replaceAll(/\s+/g, " ").slice(0, 110)}`);
   assert.deepEqual(orphans, [], "a git call that names no checkout and has no reason asks whichever repository the tick is in");
   const ambiguous = unnamed.filter((site) => claimedBy(site).length > 1).map((s) => `${s.file}:${s.line}`);
   assert.deepEqual(ambiguous, [], "one reason per entry: a call matched by two entries is an entry that is not one reason");
 });
 
 test("#3363 (4) CONTROL: every table entry still names a call site that exists, and gives a reason", () => {
-  const stale = UNNAMED_CALLS.filter((r) => !unnamed.some((s) => s.file === r.file && s.call.includes(r.call)));
+  const stale = UNNAMED_CALLS.filter((r) => unnamed.every((s) => !(s.file === r.file && s.call.includes(r.call))));
   assert.deepEqual(stale.map((r) => `${r.file}: ${r.call}`), [], "an entry for a call that is gone, or that now names its checkout, is dead weight");
   assert.deepEqual(UNNAMED_CALLS.filter((r) => r.reason.trim().length < 20).map((r) => r.file), [], "a reason");
   assert.deepEqual(filedWithoutRow(UNNAMED_CALLS), [], "a DEFECT held in this table names the row that fixes it, so it is a ratchet and not an exemption");
@@ -184,12 +165,13 @@ test("#3363 (4) CONTROL: every table entry still names a call site that exists, 
  * The files whose `filed` entry names no row (`#<n>:` first): a defect held without its fix is an exemption.
  * @param table the reason entries to check
  */
-const filedWithoutRow = (table: Reason[]) => table.filter((r) => r.kind === "filed" && !/^#\d+:/.test(r.reason)).map((r) => r.file);
+const filedWithoutRow = (table: UnnamedCallReason[]) => table.filter((r) => r.kind === "filed" && !/^#\d+:/.test(r.reason)).map((r) => r.file);
+
+const filedEntry = (reason: string): UnnamedCallReason => ({ file: "src/x.mjs", call: '"git"', kind: "filed", reason });
 
 test("#3366 (4) CONTROL: the filed-row check flags a `filed` entry with no row and passes one with a row (the table itself holds none once the defects land)", () => {
-  const entry = (reason: string): Reason => ({ file: "src/x.mjs", call: '"git"', kind: "filed", reason });
-  assert.deepEqual(filedWithoutRow([entry("a defect with no row named here")]), ["src/x.mjs"]);
-  assert.deepEqual(filedWithoutRow([entry("#3366: a defect with its row named here")]), []);
+  assert.deepEqual(filedWithoutRow([filedEntry("a defect with no row named here")]), ["src/x.mjs"]);
+  assert.deepEqual(filedWithoutRow([filedEntry("#3366: a defect with its row named here")]), []);
 });
 
 const OLD_DEFAULT_GIT = `
@@ -235,44 +217,46 @@ function hostFor(liveHead: string): void {
   substituteCodeHost(host);
 }
 
-/** The git of a checkout whose `origin` is `url` and whose `origin/main` is `head`, as `git-reads-name-their-checkout.e2e.test.ts` holds it to git. */
-const checkoutOf = (url: string, head: string) => (args: string[]): string => {
-  if (args[0] === "rev-parse") return `${head}\n`;
-  if (args.join(" ") === "remote get-url origin") return `${url}\n`;
-  throw new Error(`the stand-in git does not answer ${args.join(" ")}`);
+/** The git of a checkout whose `origin` is `url` and whose `origin/main` is `HEAD`, as `git-reads-name-their-checkout.e2e.test.ts` holds it to git. */
+const checkoutOf = (url: string) => (commandArguments: string[]): string => {
+  if (commandArguments[0] === "rev-parse") return `${HEAD}\n`;
+  if (commandArguments.join(" ") === "remote get-url origin") return `${url}\n`;
+  throw new Error(`the stand-in git does not answer ${commandArguments.join(" ")}`);
 };
 const HEAD = "1".repeat(40);
+/**
+ * A git whose `origin` cannot be read: it answers `rev-parse` and refuses every other question.
+ * @param commandArguments the git arguments the call runs with
+ */
+const originUnreadableGit = (commandArguments: string[]) => {
+  if (commandArguments[0] === "rev-parse") return `${"1".repeat(40)}\n`;
+  throw new Error("fatal: No such remote 'origin'");
+};
 
 test("#3363 (3) a base whose repository is NOT the project's is refused as the wrong checkout, naming the origin, and not as stale", () => {
   const live = "f".repeat(40);
   assert.notEqual(HEAD, live);
   hostFor(live);
-  const attempt = () => assertBaseIsLive({ git: checkoutOf(TOOL_URL, HEAD), repo: REPO, base: "origin/main" });
-  assert.throws(attempt, (e: Error) => e.message.includes(TOOL_URL) && e.message.includes(REPO) && /wrong checkout/.test(e.message)
-    && !/this checkout is stale/.test(e.message) && e.message.includes(HEAD) && e.message.includes(live));
+  assert.throws(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL), repo: REPO, base: "origin/main" }), (error: Error) => error.message.includes(TOOL_URL) && error.message.includes(REPO) && /wrong checkout/.test(error.message)
+    && !/this checkout is stale/.test(error.message) && error.message.includes(HEAD) && error.message.includes(live));
 });
 
 test("#3363 (3)/(4) CONTROL: a base that IS the project's and genuinely behind STILL refuses with the stale wording", () => {
   const live = "e".repeat(40);
   hostFor(live);
-  const attempt = () => assertBaseIsLive({ git: checkoutOf(REPO_URL, HEAD), repo: REPO, base: "origin/main" });
-  assert.throws(attempt, (e: Error) => /this checkout is stale/.test(e.message) && !/wrong checkout/.test(e.message)
-    && e.message.includes(HEAD) && e.message.includes(live));
+  assert.throws(() => assertBaseIsLive({ git: checkoutOf(REPO_URL), repo: REPO, base: "origin/main" }), (error: Error) => /this checkout is stale/.test(error.message) && !/wrong checkout/.test(error.message)
+    && error.message.includes(HEAD) && error.message.includes(live));
 });
 
 test("#3363 (3) CONTROL: a base that IS the live head reads, whatever the origin says", () => {
   hostFor(HEAD);
-  assert.doesNotThrow(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL, HEAD), repo: REPO, base: "origin/main" }));
+  assert.doesNotThrow(() => assertBaseIsLive({ git: checkoutOf(TOOL_URL), repo: REPO, base: "origin/main" }));
 });
 
 test("#3363 (3) an origin that cannot be read claims NEITHER cause: absence is not proof of stale", () => {
-  const git = (args: string[]) => {
-    if (args[0] === "rev-parse") return `${"1".repeat(40)}\n`;
-    throw new Error("fatal: No such remote 'origin'");
-  };
   hostFor("2".repeat(40));
-  assert.throws(() => assertBaseIsLive({ git, repo: REPO, base: "origin/main" }),
-    (e: Error) => /could not be read/.test(e.message) && /No such remote/.test(e.message) && !/wrong checkout/.test(e.message));
+  assert.throws(() => assertBaseIsLive({ git: originUnreadableGit, repo: REPO, base: "origin/main" }),
+    (error: Error) => /could not be read/.test(error.message) && /No such remote/.test(error.message) && !/wrong checkout/.test(error.message));
 });
 
 test("#3363 (3) which remote URLs name the project: ssh and https, with or without `.git`, and never a longer or nested name", () => {
@@ -281,9 +265,9 @@ test("#3363 (3) which remote URLs name the project: ssh and https, with or witho
     try {
       assertBaseIsLive({ git: (a) => (a[0] === "rev-parse" ? "1".repeat(40) : url), repo: REPO, base: "origin/main" });
       return "no refusal";
-    } catch (e) { return /wrong checkout/.test((e as Error).message) ? "wrong" : "stale"; }
+    } catch (error) { return /wrong checkout/.test((error as Error).message) ? "wrong" : "stale"; }
   };
-  const [owner, name] = REPO.split("/");
+  const [owner, name] = REPO.split("/", 2);
   for (const url of [`https://github.com/${REPO}`, `https://github.com/${REPO}.git`, `git@github.com:${REPO}.git`, `https://github.com/${REPO}/`]) {
     assert.equal(verdict(url), "stale", url);
   }
@@ -294,6 +278,6 @@ test("#3363 (3) which remote URLs name the project: ssh and https, with or witho
 
 test("a remote whose owner only ends in the project's owner is another repository", () => {
   hostFor("2".repeat(40));
-  const git = checkoutOf(`https://github.com/not-${REPO}.git`, HEAD);
+  const git = checkoutOf(`https://github.com/not-${REPO}.git`);
   assert.throws(() => assertBaseIsLive({ git, repo: REPO, base: "origin/main" }), /wrong checkout/);
 });

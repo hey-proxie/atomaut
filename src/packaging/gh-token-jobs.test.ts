@@ -11,8 +11,7 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { localImports } from "../lib/local-import-closure.ts";
 import { SPAWNS_GH } from "../acceptance-commands/command-classes-and-declarations.ts";
-
-type Job = { name: string; globs: string[]; hasToken: boolean };
+import type { FixtureCheck, Job } from "./gh-token-jobs.test.types.ts";
 
 /**
  * The jobs of the project at `root` whose tests can reach a `gh` spawn and declare no GH_TOKEN.
@@ -22,7 +21,8 @@ type Job = { name: string; globs: string[]; hasToken: boolean };
  */
 function offendersAt(root: string): string[] {
   const offenders: string[] = [];
-  for (const job of jobs(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"))) {
+  const ciText = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
+  for (const job of jobs(ciText)) {
     const reaching = filesReachingGh(root, job);
     if (reaching.length > 0 && !job.hasToken) {
       offenders.push(`${job.name} (via ${reaching.map((f) => f.slice(root.length + 1)).join(", ")})`);
@@ -54,11 +54,11 @@ function filesReachingGh(root: string, job: Job): string[] {
  */
 function jobs(ciText: string): Job[] {
   const found: Job[] = [];
-  let cur: Job | null = null;
+  let current: Job | null = null;
   for (const line of ciText.split("\n")) {
-    cur = readJobLine(found, cur, line);
+    current = readJobLine(found, current, line);
   }
-  if (cur) found.push(cur);
+  if (current) found.push(current);
   return found;
 }
 
@@ -66,12 +66,12 @@ function jobs(ciText: string): Job[] {
  * Reads one line of a ci.yml into the job it belongs to, closing the previous job into `found` at a job header.
  *
  * @param found the jobs already closed, which a job header appends the previous job to
- * @param cur the job the lines so far belong to, or null before the first job header
+ * @param current the job the lines so far belong to, or null before the first job header
  * @param line one line of a ci.yml
  */
-function readJobLine(found: Job[], cur: Job | null, line: string): Job | null {
+function readJobLine(found: Job[], current: Job | null, line: string): Job | null {
   const head = /^ {2}([a-zA-Z][\w-]*):\s*$/.exec(line);
-  const job = head ? openJob(found, cur, head[1]) : cur;
+  const job = head ? openJob(found, current, head[1]) : current;
   if (job === null) return null;
   if (/GH_TOKEN:/.test(line)) job.hasToken = true;
   for (const m of line.matchAll(/["'](packages\/[^"']*\.test\.ts)["']/g)) job.globs.push(m[1]);
@@ -97,11 +97,11 @@ function openJob(found: Job[], previous: Job | null, name: string): Job {
  * @param glob a test glob from a ci.yml job, relative to `root`
  */
 function filesMatching(root: string, glob: string): string[] {
-  const dir = join(root, dirname(glob));
-  if (!existsSync(dir)) return [];
+  const directory = join(root, dirname(glob));
+  if (!existsSync(directory)) return [];
   const pattern = new RegExp(`^${dirname(glob) === glob ? glob : glob.slice(dirname(glob).length + 1)}$`
-    .replace(/\*/g, "[^/]*").replace(/\./g, "\\.").replace(/\[\^\/\]\\\*/g, "[^/]*"));
-  return readdirSync(dir).filter((f) => pattern.test(f)).map((f) => join(dir, f));
+    .replaceAll('*', "[^/]*").replaceAll('.', String.raw`\.`).replaceAll(String.raw`[^/]\*`, "[^/]*"));
+  return readdirSync(directory).filter((f) => pattern.test(f)).map((f) => join(directory, f));
 }
 
 /**
@@ -128,20 +128,20 @@ const GH = ["g", "h"].join("");
 /**
  * Runs `check` against a fixture project and removes it, whatever `check` does.
  *
- * @param boardEnv the env line the board job declares, such as `GH_TOKEN: ...`, or empty for none
+ * @param boardEnvironment the env line the board job declares, such as `GH_TOKEN: ...`, or empty for none
  * @param check the assertions to run, given the fixture's root directory
  */
-function withFixture(boardEnv: string, check: (root: string) => void): void {
-  const root = fixtureProject(boardEnv);
+function withFixture(boardEnvironment: string, check: FixtureCheck): void {
+  const root = fixtureProject(boardEnvironment);
   try { check(root); } finally { rmSync(root, { recursive: true, force: true }); }
 }
 
 /**
  * (#3233) A project built here, not a11ign's checkout: the verdict is about the walker, not about a11ign's jobs.
  *
- * @param boardEnv the env line the board job declares, or empty for none
+ * @param boardEnvironment the env line the board job declares, or empty for none
  */
-function fixtureProject(boardEnv: string): string {
+function fixtureProject(boardEnvironment: string): string {
   const root = mkdtempSync(join(tmpdir(), "gh-token-jobs-project-"));
   const tests = join(root, "packages/lab/src/packaging");
   mkdirSync(tests, { recursive: true });
@@ -153,7 +153,7 @@ function fixtureProject(boardEnv: string): string {
   writeFileSync(join(root, ".github/workflows/ci.yml"), [
     "jobs:",
     "  board:",
-    ...(boardEnv ? ["    env:", `      ${boardEnv}`] : []),
+    ...(boardEnvironment ? ["    env:", `      ${boardEnvironment}`] : []),
     "    steps:",
     "      - run: node --test \"packages/lab/src/packaging/board-*.test.ts\"",
     "  ts:",
@@ -192,24 +192,24 @@ test("a job whose tests can reach a `gh` spawn is an offender until it declares 
 });
 
 test("#1449: the walker reaches a gh spawn made through `execFile`, and not an `execFile` of another command", () => {
-  const dir = mkdtempSync(join(tmpdir(), "gh-token-jobs-"));
+  const directory = mkdtempSync(join(tmpdir(), "gh-token-jobs-"));
   try {
-    assertExecFileSpawnsCounted(dir);
+    assertExecFileSpawnsCounted(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 /**
- * Writes a `gh` spawn and a spawn of another command into `dir`, and checks that only the first one is reached.
+ * Writes a `gh` spawn and a spawn of another command into `directory`, and checks that only the first one is reached.
  *
- * @param dir an empty directory the two fixture files are written into
+ * @param directory an empty directory the two fixture files are written into
  */
-function assertExecFileSpawnsCounted(dir: string): void {
-  const entry = join(dir, "spawns.mjs");
+function assertExecFileSpawnsCounted(directory: string): void {
+  const entry = join(directory, "spawns.mjs");
   writeFileSync(entry, `import { execFile } from "node:child_process";\nexecFile("${["g", "h"].join("")}", ["issue", "list"], () => {});\n`);
   assert.ok(reachesGh(entry), "an execFile spawn of gh must count, or a job running it is missed");
-  const control = join(dir, "other.mjs");
+  const control = join(directory, "other.mjs");
   writeFileSync(control, `import { execFile } from "node:child_process";\nexecFile("${["gi", "t"].join("")}", ["status"], () => {});\n`);
   assert.equal(reachesGh(control), false, "CONTROL: an execFile spawn of another command does not");
 }
