@@ -10,6 +10,7 @@ import { printDiagnostic, processState } from "../routes/triage-provider.ts";
 import { type ClosedRow, measuresOf, pullOutcome, readClosedRows } from "../trace/haiku-tier-report.ts";
 import { defaultStore } from "../trace/otel-receiver.ts";
 import type { TraceEvent } from "../trace/store.ts";
+import { eventOfLine } from "../trace/store/store-reading.ts";
 
 /** How many closed rows one tick writes for. The first run on a host meets every routed row since the log began; the rest are owed still and go on the next tick. */
 export const ROWS_PER_TICK = 25;
@@ -98,23 +99,27 @@ export function readStoreFor(path: string, prefixes: readonly string[], chunkByt
   if (!existsSync(path)) return [];
   const needles = [COMPACTION, ...prefixes.map((prefix) => Buffer.from(`"id":"${prefix}`))];
   const last = new Map<string, TraceEvent>();
-  scanLines(path, chunkBytes, storeLineTaker(last, needles));
+  scanLines(path, chunkBytes, (fd) => storeLineTaker({ fd, last, needles }));
   return [...last.values()];
 }
 
-function storeLineTaker(last: Map<string, TraceEvent>, needles: Buffer[]): (line: Buffer) => void {
+function storeLineTaker({ fd, last, needles }: { fd: number; last: Map<string, TraceEvent>; needles: Buffer[]; }): (line: Buffer) => void {
+  let next = 0;
   return (line) => {
+    const offset = next;
+    next += line.length + 1;
     if (line.length === 0 || !needles.some((needle) => line.includes(needle))) return;
-    const event = JSON.parse(line.toString("utf8")) as TraceEvent;
+    const event = eventOfLine(line, { fd, offset });
+    if (event === null) return;
     last.delete(event.id);
     last.set(event.id, event);
   };
 }
 
-function scanLines(path: string, chunkBytes: number, take: (line: Buffer) => void): void {
+function scanLines(path: string, chunkBytes: number, takerOf: (fd: number) => (line: Buffer) => void): void {
   const fd = openSync(path, "r");
   try {
-    takeAllLines(fd, chunkBytes, take);
+    takeAllLines(fd, chunkBytes, takerOf(fd));
   } finally {
     closeSync(fd);
   }

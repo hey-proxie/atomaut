@@ -2,7 +2,7 @@
 /**
  * The memory the trace jobs take from the board's jobserver (HEY-249): the ingest and the pages publisher hold a lease of what they were measured to need, so the board counts them as it counts a run.
  *
- * THE NEED IS MEASURED. `trace.ts` writes its own peak at the end of a run, the largest per job per day, for {@link DAYS_KEPT} days. The daily maximum matters because the ingest is light most of the time and heavy once an hour.
+ * THE NEED IS MEASURED. `trace.ts` writes its own peak at the end of a run, the largest per job per day, for {@link DAYS_KEPT} days. The daily maximum matters because a job is not the same size on every run.
  *
  * A JOB THAT DOES NOT FIT IS PUT OFF, not queued and not failed: its timer asks again, and a queued one would run into its unit's timeout. The connection holds the lease, so it ends with the process, even a killed one.
  */
@@ -27,7 +27,10 @@ export type TraceLease = keyof typeof LEASES;
 
 const DAYS_KEPT = 7;
 const MS_PER_DAY = 86_400_000;
-const NO_HISTORY_BYTES = 6 * BYTES_PER_GB;
+/** What a lease asks for with no history. The ingest reads only what is new; a publisher reads the whole store to draw its pages. */
+const NO_HISTORY_BYTES: Record<TraceLease, number> = { "trace-ingest": BYTES_PER_GB, "trace-publish": 6 * BYTES_PER_GB };
+/** The name of a job's peaks file, where it is not the job's: the ingest's peaks from before it had an index are many times what it takes now, and would size its lease for a week more. */
+const PEAK_NAMES: Partial<Record<TraceJob, string>> = { ingest: "ingest-indexed" };
 const LEAST_BYTES = BYTES_PER_GB;
 const MARGIN = 1.2;
 /** How much more than its lease a job the kernel killed is taken to need. */
@@ -80,7 +83,7 @@ export function liveTraceShare(env: NodeJS.ProcessEnv = process.env): TraceShare
 /** What the lease `name` asks for: the largest peak of its jobs in `file` that is recent by `now`, with a margin, or a figure for no history; never more than half the `totalBytes` of the host, so it can always be given. */
 export function needOf(name: TraceLease, { file, now, totalBytes }: Readonly<{ file: string; now: () => number; totalBytes: number }>): number {
   const peaks = LEASES[name].flatMap((job) => recent(readHistory(peakFileOf(file, job)), now()).map(([, bytes]) => bytes));
-  const need = peaks.length === 0 ? NO_HISTORY_BYTES : Math.max(LEAST_BYTES, Math.max(...peaks) * MARGIN);
+  const need = peaks.length === 0 ? NO_HISTORY_BYTES[name] : Math.max(LEAST_BYTES, Math.max(...peaks) * MARGIN);
   return Math.round(Math.min(need, totalBytes / 2));
 }
 
@@ -99,7 +102,7 @@ export function recordPeak(job: TraceJob, bytes: number, { file, now }: Readonly
 }
 
 /** The file of the peaks of `job`, beside `file` and named for both. PURE. */
-export const peakFileOf = (file: string, job: TraceJob): string => file.replace(/\.json$/, `-${job}.json`);
+export const peakFileOf = (file: string, job: TraceJob): string => file.replace(/\.json$/, `-${PEAK_NAMES[job] ?? job}.json`);
 
 /** The history in `file`, or none for a file that is absent or unreadable: the need is then the one with no history, the safe side. */
 function readHistory(file: string): History {

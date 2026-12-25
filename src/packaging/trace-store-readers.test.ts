@@ -58,6 +58,7 @@ const ALLOWED: Record<string, string> = {
   "src/crash-recover.ts": "`lastTurnProfiles` runs at boot after a hard crash, where the last line of the file may be torn: it skips a line that does not parse, which `readStore` refuses to do, and keeps the last model and effort per transcript, so an id twice changes nothing",
   "src/trace/otel-receiver.ts": "`loadSeenIds`, the receiver's id scan: it reads the ids of the `source: otel` lines it already appended so it does not append one twice; it sums nothing",
   "src/trace/freshness.ts": "`newestTurnAt`: the tail of the file, for the newest turn's `at`; a maximum, so an id twice and a stored `costUsd` change nothing, and the whole file is 500 MB every five minutes",
+  "src/trace/store/index-catch-up.ts": "`lineAt` reads the one line the index says an event is on, to compare or rule on that event; the index holds each id once, at its last copy, and nothing is summed from the file",
 };
 
 /** The module that IS the reads (`readStore`, `openStore`, `duplicateIds`, the rewrite): left out of the walk here, in code, so it is not an entry in the list a reader of this file would argue with. */

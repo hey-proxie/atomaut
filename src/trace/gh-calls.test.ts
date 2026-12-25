@@ -8,7 +8,7 @@ import { parseLedger } from "../gh-ledger/parse-ledger.ts";
 import { topCallers } from "../gh-ledger/top-callers.ts";
 import { emptyState } from "./ingest-state.ts";
 import { callsOfLedgerText, ghCallLines, ghIngestLines, ingestGhCalls, keyed, summarize } from "./gh-calls.ts";
-import { appendToStore, openStore } from "./store.ts";
+import { openTraceIndex, readStore } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
@@ -127,16 +127,18 @@ test("KEYED: the turn that ISSUED a call is not its next turn: the call is keyed
   assert.deepEqual([call.row, call.keyedBy], [9007, "session"], "a keyer that took the first turn at or after the call's second is on the issuing turn's row, 9001");
 });
 
-/** A host: a scratch store and a ledger each of two accounts, written the way `plugins/github/wrapper/gh` appends. */
-function host(): { root: string, ledgers: Record<"workers" | "leads" | "absent", string>, store: ReturnType<typeof openStore>, state: { current: ReturnType<typeof emptyState> }, run: (now: number, files?: string[]) => ReturnType<typeof ingestGhCalls>["report"] } {
+/** A host: a scratch store and a ledger each of two accounts, written the way `plugins/github/wrapper/gh` appends. `store.events` is what the file holds. */
+function host() {
   const root = tmpDir("gh-calls-3516-");
   mkdirSync(join(root, "workers"));
   mkdirSync(join(root, "leads"));
   const ledgers = { workers: join(root, "workers", "gh-calls.tsv"), leads: join(root, "leads", "gh-calls.tsv"), absent: join(root, "nobody", "gh-calls.tsv") };
-  const store = openStore(join(root, "events.ndjson"));
+  const path = join(root, "events.ndjson");
+  const index = openTraceIndex(path);
+  const store = { get events() { return readStore(path); }, hold: (events: TraceEvent[]) => index.upsert(events) };
   const state = { current: emptyState({ now: 0, since: 0 }) };
   const run = (now: number, files: string[] = [ledgers.workers, ledgers.leads, ledgers.absent]) => {
-    const done = ingestGhCalls({ ledgers: files, store, state: state.current, now });
+    const done = ingestGhCalls({ ledgers: files, index, state: state.current, now });
     state.current = done.state;
     return done.report;
   };
@@ -150,7 +152,7 @@ test("INGEST: running it twice adds nothing, an account with no ledger is said s
   const { ledgers, store, run } = host();
   writeFileSync(ledgers.workers, `${LEDGER}\n`);
   writeFileSync(ledgers.leads, lines(line({ time: "2026-10-04T10:21:00Z", account: LEADS, resource: "graphql?", command: "pr list", workspace: "w2" })));
-  store.events.push(...TURNS);
+  store.hold(TURNS);
   const first = run(NOW);
   assert.deepEqual([first.read, first.calls, first.added, first.absent.length], [2, 7, 7, 1]);
   assert.equal(store.events.filter((event) => event.kind === "gh_call").length, 7);
@@ -193,35 +195,17 @@ test("INGEST: a call whose turn had not been read is keyed on a LATER run, once;
   writeFileSync(ledgers.workers, lines(line({ time: "2026-10-04T10:00:30Z", sessionId: T9001 }), line({ time: "2026-10-04T10:20:00Z", sessionId: T9001 })));
   assert.equal(run(NOW, [ledgers.workers]).rekeyed, 0);
   assert.deepEqual(store.events.map((event) => event.unkeyed), ["no-turn", "no-turn"], "no turn is in the store yet, so both are unkeyed");
-  store.events.push(...TURNS);
+  store.hold(TURNS);
   const later = run(NOW, [ledgers.workers]);
   assert.deepEqual([later.rekeyed, later.added], [1, 0], "only the call a turn now follows is corrected");
-  assert.deepEqual(store.events.filter((event) => event.kind === "gh_call").map((event) => [event.row, event.keyedBy]), [[9001, "session"], [null, null]]);
+  assert.deepEqual(store.events.filter((event) => event.kind === "gh_call").sort((a, b) => a.at - b.at).map((event) => [event.row, event.keyedBy]), [[9001, "session"], [null, null]]);
   assert.equal(run(NOW, [ledgers.workers]).rekeyed, 0, "a keyed call is not asked again");
-});
-
-test("INGEST: with `rekey` off a stored unkeyed call is left as it is and a new call is still appended; the next run with `rekey` on keys the stored one (A11-514)", () => {
-  const { ledgers, store, state } = host();
-  const run = ({ rekey }: { rekey: boolean }) => {
-    const done = ingestGhCalls({ ledgers: [ledgers.workers], store, state: state.current, now: NOW, rekey });
-    state.current = done.state;
-    return done.report;
-  };
-  writeFileSync(ledgers.workers, lines(line({ time: "2026-10-04T10:00:30Z", sessionId: T9001 })));
-  assert.equal(run({ rekey: true }).added, 1);
-  store.events.push(...TURNS);
-  appendFileSync(ledgers.workers, lines(line({ time: "2026-10-04T10:20:00Z", sessionId: T9001, command: "pr list" })));
-  const off = run({ rekey: false });
-  assert.deepEqual([off.added, off.rekeyed], [1, 0], "the new call is added, and the stored one a turn now follows is not superseded, so the store is not rewritten");
-  assert.equal(store.events.find((event) => event.kind === "gh_call")?.keyedBy, null);
-  const on = run({ rekey: true });
-  assert.deepEqual([on.added, on.rekeyed], [0, 1], "a run with `rekey` keys it late; it is not lost");
 });
 
 test("INGEST: a call the time rule left `ambiguous` (a record of before #3589) is corrected to `script` once, and its time-rule fields are gone; a `script` record is not asked again", () => {
   const { ledgers, store, run } = host();
   const [legacy] = calls(line({ time: "2026-10-04T10:00:20Z" }));
-  appendToStore(store, [{ ...legacy, viaShell: true, unkeyed: "ambiguous", candidates: 2 } as unknown as TraceEvent]);
+  store.hold([{ ...legacy, viaShell: true, unkeyed: "ambiguous", candidates: 2 } as unknown as TraceEvent]);
   const first = run(NOW, [ledgers.workers]);
   assert.equal(first.rekeyed, 1, "POSITIVE CONTROL: the legacy record was offered and changed");
   const held = store.events.find((event) => event.id === legacy.id);

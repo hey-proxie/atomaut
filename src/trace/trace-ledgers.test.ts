@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { DEFERRAL_LOG_FILE, deferralLogText } from "../queue/deferral-log.ts";
-import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, readStore } from "./store.ts";
+import { appendToStore, eventsForRow, eventsOfDeferrals, openStore, openTraceIndex, readStore } from "./store.ts";
 import { ingestDeferrals, ingestTranscripts, render } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { LEDGER, ORCHESTRATOR, ROW_REPO, WORKER, at } from "./trace-fixture.ts";
@@ -41,7 +41,7 @@ test("GH LEDGER (#3516): the run reads the gh ledgers after the transcripts, key
   assert.match(text, /6 events \(0 from GitHub\), 3 turns across 1 sessions \(worker-9001\)/, "and a call is not an event of the row's listing, a turn, or a session: `gh-ledger` is a source");
 });
 
-test("LIGHT RUNS (A11-514): the clock's `--ingest` reads the store light between hourly re-keying runs and leaves seat-wake outcomes to the hourly run, which reads it whole", () => {
+test("LIGHT RUNS (HEY-403): no run of the clock's `--ingest` reads the store whole, seat-wake outcomes are settled hourly, and a report reads the store once when it first asks", () => {
   const dir = workerTree("trace-light-run-");
   const shell = "/usr/bin/zsh -c true";
   const ledgerFile = join(dir, "gh-calls.tsv");
@@ -56,15 +56,18 @@ test("LIGHT RUNS (A11-514): the clock's `--ingest` reads the store light between
   const settled = (report: { outcomes?: { failed: string[] } }) => (report.outcomes?.failed ?? []).some((line) => line.includes("a prompt:session log cannot be read"));
 
   const first = run("2026-10-04T12:00:00Z").report;
-  assert.deepEqual([first.rekeyed, first.light, fullReads.length, settled(first)], [true, false, 1, true], "no re-key yet on this store: the run is the hourly one, reads the store whole and settles the wakes");
+  assert.deepEqual([first.hourly, first.light, settled(first)], [true, false, true], "no settlement yet on this store: the run is the hourly one and settles the wakes");
 
   const second = run("2026-10-04T12:05:00Z");
-  assert.deepEqual([second.report.rekeyed, second.report.light, fullReads.length, settled(second.report)], [false, true, 1, false], "five minutes on: a light run, which never reads the store whole and leaves the wakes to the hourly run");
-  assert.equal(second.store.events.some((event) => event.kind === "gh_call"), false, "the light read holds no gh_call event");
-  assert.equal(readFileSync(join(dir, "events.ndjson"), "utf8").split("\n").filter((line) => line.includes('"kind":"gh_call"')).length, 1, "and appends no second copy of the call it holds by id only");
+  assert.deepEqual([second.report.hourly, second.report.light, settled(second.report)], [false, true, false], "five minutes on: a light run, which leaves the wakes to the hourly run");
 
   const third = run("2026-10-04T13:00:00Z").report;
-  assert.deepEqual([third.rekeyed, third.light, fullReads.length, settled(third)], [true, false, 2, true], "an hour after the last re-key: the full run again, whole read and settlement both");
+  assert.deepEqual([third.hourly, third.light, settled(third)], [true, false, true], "an hour after the last settlement: hourly again");
+  assert.equal(fullReads.length, 0, "none of the three runs read the store whole");
+
+  assert.equal(second.store.events.filter((event) => event.kind === "gh_call").length, 1);
+  assert.equal(second.store.events.length > 1, true);
+  assert.equal(fullReads.length, 1, "a report reads it once, however often it asks");
 });
 
 const DEFERRED_PR = "orchestrator/pr-review-blocked/pr-9100";
@@ -84,9 +87,9 @@ test("DEFERRAL (#3510): a span is keyed by its cause key's pull request (subject
 test("DEFERRAL (#3510): the log is ingested INCREMENTALLY through the ingest state: a second run reads nothing, an appended span reads only the new bytes, and a bad line fails the file and moves nothing", () => {
   const dir = tmpDir("trace-deferral-");
   const logFile = join(dir, DEFERRAL_LOG_FILE);
-  const store = openStore(join(dir, "events.ndjson"));
+  const index = openTraceIndex(join(dir, "events.ndjson"));
   const state = { version: 2, firstRunAt: 0, firstRunSince: 0, storeBytes: 0, files: {} };
-  const run = (from: any) => ingestDeferrals({ logs: [logFile], rowRepo: ROW_REPO, store, state: from, now: at("2026-10-04T12:00:00Z") });
+  const run = (from: any) => ingestDeferrals({ logs: [logFile], rowRepo: ROW_REPO, index, state: from, now: at("2026-10-04T12:00:00Z") });
   assert.deepEqual(run(state).report.absent, [logFile], "no log is ABSENT, never an empty one");
   writeFileSync(logFile, deferralLogText([SPAN]));
   const first = run(state);
