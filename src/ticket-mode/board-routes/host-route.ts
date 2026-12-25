@@ -4,6 +4,7 @@ import { availableParallelism, homedir, loadavg } from "node:os";
 import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
 import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
+import type { ReviewLimits } from "../review-limits/limit-words.ts";
 import type { BoardShare } from "../board-load/share.ts";
 import type { Psi } from "../host-pressure/psi.ts";
 import type { HostSample, Resource, Sample } from "../host-pressure/sample.ts";
@@ -39,11 +40,11 @@ export type PressureRead = Readonly<{ held: readonly HeldStart[]; frozen: readon
   state: Pressure; psi: Readonly<Record<Resource, Psi>>; availableBytes: number; totalBytes: number; swapUsedBytes: number; swapTotalBytes: number; load: number; cores: number; services: readonly HostService[]; tokens?: TokenRead; board?: BoardPart;
 }>);
 
-/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), and the pressure. A board with no jobserver serves no `pressure`. */
-export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead }>;
+/** What `GET /api/host` answers: the 1, 5 and 15 minute load, the cores `fill` counts, every service of `SERVICE_NAMES`, the update status file as read, the compile cache's status file as read (an older board serves none), the limits of the reviewer's Codex plan (none from an older board, or one with no atomic reviewer), and the pressure. A board with no jobserver serves no `pressure`. */
+export type HostRead = Readonly<{ load: readonly number[]; cores: number; services: readonly ServiceRow[]; update: StatusFile; compileCache?: CompileCacheRead; pressure?: PressureRead; reviewLimits?: ReviewLimits }>;
 
 /** What the read reads through. `pressure` is absent on a board with no jobserver. */
-export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: () => PressureRead }>;
+export type HostDeps = Readonly<{ load: () => readonly number[]; cores: () => number; state: (name: ServiceName) => Promise<ServiceState>; update: () => StatusFile; compileCache: () => Promise<CompileCacheRead>; pressure?: () => PressureRead; reviewLimits?: () => Promise<ReviewLimits> }>;
 
 /** What the pressure is made of: the last sample and its state, what waits to fit, and what is frozen. */
 export type PressureSource = Readonly<{ sample: Sample; state: PressureState | null; ledger: Ledger; runs?: number; share?: BoardShare | null; held: readonly (Readonly<{ run: string; wait: string; brief: string }>)[]; frozen: readonly Readonly<{ unit: string; since: number; bytes: number }>[] }>;
@@ -100,8 +101,8 @@ export async function hostRoute(deps: HostRouteDeps, method: string, path: strin
  * @param deps what the host is read through
  */
 export async function readHost(deps: HostDeps = defaultHostDeps()): Promise<HostRead> {
-  const [services, compileCache] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name))), deps.compileCache()]);
-  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), compileCache, ...(deps.pressure === undefined ? {} : { pressure: deps.pressure() }) };
+  const [services, compileCache, reviewLimits] = await Promise.all([Promise.all(SERVICE_NAMES.map((name) => serviceRow(deps, name))), deps.compileCache(), deps.reviewLimits?.()]);
+  return { load: deps.load(), cores: deps.cores(), services, update: deps.update(), compileCache, ...(reviewLimits === undefined ? {} : { reviewLimits }), ...(deps.pressure === undefined ? {} : { pressure: deps.pressure() }) };
 }
 
 /**
@@ -120,10 +121,11 @@ async function serviceRow(deps: HostDeps, name: ServiceName): Promise<ServiceRow
 /**
  * This machine's load, cores, services, update and compile cache status files, with the `pressure` the board's jobserver reads.
  * @param pressure the board's pressure reader, absent on a board with no jobserver
+ * @param reviewLimits the reader of the reviewer's limits, absent on a board with no atomic reviewer
  */
-export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
+export function defaultHostDeps(pressure?: () => PressureRead, reviewLimits?: () => Promise<ReviewLimits>): HostDeps {
   const service = defaultServiceDeps();
-  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }) };
+  return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }), ...(reviewLimits === undefined ? {} : { reviewLimits }) };
 }
 
 /**

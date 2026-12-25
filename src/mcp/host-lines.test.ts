@@ -126,3 +126,9 @@ test("HEY-320: with no run finished the line says not read yet, an unreadable fi
   assert.equal(cacheLine({ kind: "unreadable", clearingAllowed: false, why: "bad\nmore" }), "Compile cache: unknown (bad)");
   assert.equal(cacheLine(undefined), undefined);
 });
+
+test("HEY-397: what the board serves of Codex's limits stands under the load line, and a board that serves none adds no line", () => {
+  const reviewLimits = { limits: { kind: "missing" }, pace: { fiveHour: "unknown", week: "unknown" }, fallback: false } as const;
+  assert.deepEqual(hostLines(host({ reviewLimits }), null, { now: 0 })[0]?.split("\n"), ["Host: load 1.0 (1 min) of 16 cores", "Codex limits: not known: no session has been read yet"]);
+  assert.equal(hostLines(host(), null, { now: 0 })[0], "Host: load 1.0 (1 min) of 16 cores");
+});

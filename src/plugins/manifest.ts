@@ -9,6 +9,7 @@
  *
  * A PLUGIN IMPORTS CORE'S TYPES ONLY (ADR 0001). Every runtime helper reaches it through `create(settings, deps)`.
  */
+import type { CodexLimitHelpers } from "../ticket-mode/review-limits/review-limits.ts";
 import type { Secret } from "../messaging/providers/secret.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import type { CallOptions } from "../ticket-mode/outside-calls/outside-client.ts";
@@ -313,6 +314,8 @@ export type ReviewerHelpers = Readonly<{
   gateRefusal(): string | null;
   gate(): ReviewerGate;
   board(): ReviewerBoard;
+  /** Codex's limits (HEY-397): the reading a start is chosen by, when a window is spent, and the line `doctor` says. */
+  codex: CodexLimitHelpers;
 }>;
 
 /** `redactingFetch` of `src/messaging/providers/secret.ts`: a fetch whose failures cannot carry the secret. */

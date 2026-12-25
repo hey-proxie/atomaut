@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
-import type { CodexLimits } from "../limits/codex-limits.ts";
+import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
+import { spentWindows } from "../../../src/ticket-mode/review-limits/limit-rules.ts";
 import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS } from "./engine-choice.ts";
 import { enginesPath, holdEngine, keepSeat, readEngines, seatEngineAt } from "./engine-state.ts";
 
@@ -14,7 +15,7 @@ const RESET = Date.parse("2026-12-26T22:02:00Z");
 const FIVE_HOUR_RESET = Date.parse("2026-12-25T14:00:00Z");
 
 const limits = (week: number, fiveHour = 10): CodexLimits => ({ kind: "read", at: NOW, fiveHour: { usedPercent: fiveHour, resetsAt: FIVE_HOUR_RESET }, week: { usedPercent: week, resetsAt: RESET } });
-const engineAt = (reading: CodexLimits, { now = NOW, holds = {}, fallback = true } = {}) => chooseEngine({ limits: reading, holds, fallback, now });
+const engineAt = (reading: CodexLimits, { now = NOW, holds = {}, fallback = true } = {}) => chooseEngine({ spent: spentWindows(reading, now), holds, fallback, now });
 
 test("Codex while under 3% is not reached, Claude above 97 in either window", () => {
   assert.deepEqual(engineAt(limits(97, 97)), { engine: "codex" });
@@ -52,10 +53,10 @@ test("both spent: the refusal names both and the earlier return", () => {
 });
 
 test("a limit message holds Codex to the later spent reset, or an hour when none is on record", () => {
-  assert.equal(codexHoldUntil(limits(98, 98), NOW), RESET);
-  assert.equal(codexHoldUntil(limits(10, 98), NOW), FIVE_HOUR_RESET);
-  assert.equal(codexHoldUntil(limits(10), NOW), NOW + UNKNOWN_HOLD_MS);
-  assert.equal(codexHoldUntil({ kind: "missing" }, NOW), NOW + UNKNOWN_HOLD_MS);
+  assert.equal(codexHoldUntil(spentWindows(limits(98, 98), NOW), NOW), RESET);
+  assert.equal(codexHoldUntil(spentWindows(limits(10, 98), NOW), NOW), FIVE_HOUR_RESET);
+  assert.equal(codexHoldUntil(spentWindows(limits(10), NOW), NOW), NOW + UNKNOWN_HOLD_MS);
+  assert.equal(codexHoldUntil(spentWindows({ kind: "missing" }, NOW), NOW), NOW + UNKNOWN_HOLD_MS);
 });
 
 test("Claude reviews on a model that did not write the change", () => {

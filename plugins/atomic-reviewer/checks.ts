@@ -1,6 +1,7 @@
 // @ts-check
 import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
+import { namesClaude } from "./engine/engine-choice.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -21,7 +22,7 @@ export const codexStatus = (deps: Pick<PluginDeps, "exec">): number | null => de
 const entryOf = (root: string): string => `\`[projects."${root}"]\``;
 
 /**
- * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks and Codex's trust of the host file's repositories. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
+ * The gate's check (its modules must load, or no reviewer starts a run), Codex's checks, Codex's trust of the host file's repositories and what is left of its limits. They are asked only of an enabled atomic reviewer, since a disabled one needs neither the gate nor Codex.
  * @param settings the plugin's settings: `fallbackEngine`, when set, asks for its row
  * @param deps the reviewer's gate, the process runner and the environment
  */
@@ -29,7 +30,24 @@ export async function atomicChecks(settings: PluginSettings, deps: PluginDeps): 
   await deps.reviewing.loadGate();
   const refusal = deps.reviewing.gateRefusal();
   const gate = refusal === null ? ok("reviewer gate", "the gate's modules load") : failed("reviewer gate", refusal, "fix what it names: no reviewer starts while the gate does not load");
-  return [gate, ...codexChecks(deps), ...trustChecks(deps), ...secondEngineChecks(settings, deps)];
+  return [gate, ...codexChecks(deps), ...trustChecks(deps), await limitsCheck(settings, deps), ...secondEngineChecks(settings, deps)];
+}
+
+const LIMITS_ROW = "codex limits";
+
+/**
+ * What Codex's session files say of the plan's limits (HEY-397), in the words `check_in` says them. It fails only when a limit is spent or runs out before its reset with no second engine set; with one
+ * set that is a warning, since reviews go on. A reading that is old, missing or unreadable passes with a warning, so it never fails a host that has not reviewed yet.
+ * @param settings the plugin's settings: `fallbackEngine`
+ * @param deps the reading of the limits and the environment it is read from
+ */
+export async function limitsCheck(settings: PluginSettings, deps: Pick<PluginDeps, "reviewing" | "env">): Promise<PluginCheck> {
+  const fallback = namesClaude(settings.fallbackEngine);
+  const { line, state } = await deps.reviewing.codex.said(deps.env, { fallback });
+  if (state === "read") return ok(LIMITS_ROW, line);
+  if (state === "unknown") return { ...ok(LIMITS_ROW, line), warning: true, fix: "nothing to do: the next Codex session writes a new reading" };
+  if (fallback) return { ...ok(LIMITS_ROW, line), warning: true, fix: "nothing to do: reviews run on Claude Code until the reset" };
+  return failed(LIMITS_ROW, line, "set tickets.providers.reviewer.fallbackEngine to \"claude\", or wait for the reset");
 }
 
 const SECOND_ENGINE_ROW = "second review engine";
@@ -40,7 +58,7 @@ const SECOND_ENGINE_ROW = "second review engine";
  * @param deps the process runner, as `exec`
  */
 export function secondEngineChecks(settings: PluginSettings, deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const { fallbackEngine } = settings;
+  const fallbackEngine = typeof settings.fallbackEngine === "string" ? settings.fallbackEngine.trim() : settings.fallbackEngine;
   if (fallbackEngine === undefined || fallbackEngine === "") return [];
   if (fallbackEngine !== "claude") return [failed(SECOND_ENGINE_ROW, `tickets.providers.reviewer.fallbackEngine is ${JSON.stringify(fallbackEngine)}, which names no engine`, "set it to \"claude\", or unset it")];
   if (deps.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];

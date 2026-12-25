@@ -27,7 +27,7 @@ function helpersOver({ refusal = null }: { refusal?: string | null } = {}): { re
   const real = reviewingHelpers({ session: "tickets", run, runAsync: async (args) => run(args), codeHost: () => host, clones: {}, instance: "work", heads: new Map<string, string>() });
   const loaded = { current: false };
   return { listed, reviewing: { loadGate: async () => { loaded.current = true; }, gateRefusal: () => { if (!loaded.current) throw new Error("the gate is not loaded"); return refusal; }, gate: () => fakeGate(listed),
-    board: () => real.board() } };
+    board: () => real.board(), codex: { ...real.codex, read: async () => ({ kind: "missing" as const }) } } };
 }
 
 /** The gate as a fake: a reviewer that is spawned into `listed`, a checkout that is never made, a diff that is never worked out (A11-375), and a door that is never run. */
