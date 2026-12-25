@@ -8,8 +8,8 @@ import { join } from "node:path";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 
 test("a real process whose body never settles exits 13, as Node does, and names the command on stderr", () => {
-  const dir = temporaryDirectory("command-exit-");
-  const fixture = join(dir, "never.ts");
+  const directory = temporaryDirectory("command-exit-");
+  const fixture = join(directory, "never.ts");
   const wrapper = new URL("./command-exit.ts", import.meta.url).href;
   writeFileSync(fixture, `import { runCommand } from ${JSON.stringify(wrapper)};\nawait runCommand("fixture", () => new Promise<number>(() => {}));\n`);
   const result = spawnSync(process.execPath, [fixture], { encoding: "utf8" });

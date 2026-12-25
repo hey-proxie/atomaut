@@ -77,11 +77,11 @@ export function lookupCheckRuns(sha: string): LookedUpCheckRun[] | null {
  * Each issue says which repository IT is in, because a PR of another repository closes a row by the full form.
  * The host gate asks through `run`, the caller's own `gh`, so it uses the identity and the census the caller already has.
  * @param number the pull request whose closing issues are read
- * @param repo the pull request's own repository, which defaults to `REPO`
+ * @param repository the pull request's own repository, which defaults to `REPO`
  * @param run the caller's own `gh` runner; absent, the code host's own
  */
-export function lookupClosingIssues(number: number, repo: string = REPO, run?: GhRunner): ClosingIssue[] | null {
-  return lookup(() => reads.closingIssuesOf({ repo, number, run }));
+export function lookupClosingIssues(number: number, repository: string = REPO, run?: GhRunner): ClosingIssue[] | null {
+  return lookup(() => reads.closingIssuesOf({ repo: repository, number, run }));
 }
 
 /**

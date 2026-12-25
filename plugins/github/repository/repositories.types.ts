@@ -1,4 +1,11 @@
 import type { ExecResult } from "../../../src/plugins/manifest.ts";
+import type { Gh } from "../index.types.ts";
+
+/** A function that makes the `gh` of one listing, each time it is called. */
+export type GhFactory = () => Gh;
+
+/** One `gh` call a test records: its command line, and the environment it ran with. */
+export type AskedCall = { said: string; env: unknown };
 
 /** One entry of `gh repo list --json name,nameWithOwner` as it arrives: each field unchecked. */
 export type ListedRepository = { name?: unknown; nameWithOwner?: unknown };

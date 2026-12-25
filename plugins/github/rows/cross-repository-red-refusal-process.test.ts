@@ -22,8 +22,7 @@ const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", impo
 
 /**
  * The real sweep over ONE open lab PR (#81), a fake `gh` answering from its arguments.
- * @param options the pull request's body and the comment it already carries
- * @param options.body the pull request's body, as the sweep reads it
+ * @param options the comment the pull request already carries
  * @param options.existingComment the comment the pull request already carries, or an empty one
  */
 function driveSweep({ existingComment = "" }: SweepDriveOptions) {

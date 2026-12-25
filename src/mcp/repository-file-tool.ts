@@ -12,27 +12,13 @@
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, `repo_file` is one of `OWN_TOOL_NAMES`, and the hook refuses the route.
  */
 import type { RepositoryPathEntry, RepositoryPathRead } from "../plugins/contracts/code-host-repository-path.types.ts";
+import type { AnswerAsk, DirectoryRead, FileRead, LineRange, Picked, RepositoryFileToolDependencies, Where } from "./repository-file-tool.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";
 import type { Arguments } from "./tool-arguments.types.ts";
-import type { BoardClient } from "./board-client.types.ts";
 import { CONCISE_BYTES, DETAIL_BYTES, detailText, fitLines } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { REPO_FILE_MAX_BYTES } from "../plugins/contracts/code-host-repository-path.ts";
-
-/** What the tool needs: the board. */
-export type RepositoryFileToolDependencies = Readonly<{ board: BoardClient }>;
-
-/** A range of a file's lines, 1-based and inclusive; `last` is null for "to the end". */
-export type LineRange = Readonly<{ first: number; last: number | null }>;
-
-/** How a read is answered: the lines of a file it picks (null for all of them), and whether a listing is answered in full as JSON. */
-export type AnswerAsk = Readonly<{ range: LineRange | null; detail: boolean }>;
-
-type FileRead = Extract<RepositoryPathRead, { kind: "file" }>;
-type Where = Pick<RepositoryPathRead, "repository" | "path" | "ref">;
-/** The lines of a file a range picks: the file's lines, the first picked (1-based), the last picked, and whether the range runs to the file's end. */
-type Picked = Readonly<{ lines: readonly string[]; first: number; last: number; toEnd: boolean }>;
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
 
@@ -107,7 +93,7 @@ export function answerOf(read: RepositoryPathRead, ask: AnswerAsk): ToolAnswer {
 }
 
 /** A folder's answer to `read`, as `ask` asks it: refused with a range, its listing as JSON with `detail`, else one line per entry within the concise cap. PURE. */
-function directoryAnswer(read: Extract<RepositoryPathRead, { kind: "directory" }>, ask: AnswerAsk): ToolAnswer {
+function directoryAnswer(read: DirectoryRead, ask: AnswerAsk): ToolAnswer {
   if (ask.range !== null) return { text: `refused: lines reads a file's lines, and ${whereOf(read)} is a folder: call again without lines`, isError: true };
   if (ask.detail) return { text: detailText(read, ENTRIES, "repo_file without detail: true") };
   return { text: fitLines(`${whereOf(read)}: ${read.entries.length} entries`, read.entries.map(entryLine), { limit: CONCISE_BYTES }) };

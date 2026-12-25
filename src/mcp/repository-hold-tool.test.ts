@@ -9,6 +9,7 @@ import { testEach } from "../lib/test-each.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import { repositoryHoldTools } from "./repository-hold-tool.ts";
+import type { ToolInputSchema } from "./index.types.ts";
 
 const ROUTES: Routes = { "POST /api/repo-holds/agent-org/release": { entries: [] } };
 
@@ -47,5 +48,5 @@ test("HEY-109: a repository the board does not hold is the board's 404, unchange
 test("HEY-109: the tool changes the board without stopping or removing work, and its input requires the repo and confirm", async () => {
   const { tool } = await call({});
   assert.deepEqual(tool.annotations, { readOnlyHint: false, destructiveHint: false, openWorldHint: false });
-  assert.deepEqual((tool.inputSchema as { required: string[] }).required, ["repo", "confirm"]);
+  assert.deepEqual((tool.inputSchema as ToolInputSchema).required, ["repo", "confirm"]);
 });

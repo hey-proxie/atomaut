@@ -279,9 +279,9 @@ function sweepOperations(world: FakeRowsWorld): SweepOperations {
   };
 }
 
-function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArgs" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
+function sweepReadOperations(world: FakeRowsWorld): Pick<CodeHostRows, "openPullRequestsQueryArguments" | "readOpenPullNodes" | "isMergedPull" | "isArmedPull" | "isCrossRepositoryPull" | "readOutsideArmListed"> {
   return {
-    openPullRequestsQueryArgs: (repository) => ["fake-open-pull-nodes", repository],
+    openPullRequestsQueryArguments: (repository) => ["fake-open-pull-nodes", repository],
     readOpenPullNodes: () => openPulls(world).filter((pull) => (pull.baseRefName ?? "main") === "main").map((pull): OpenPullNode => armedNodeOf(world, pull.number)),
     isMergedPull: ({ number }) => pullOf(world, number).merged,
     isArmedPull: ({ number }) => armedFromApi(armedNodeOf(world, number)),

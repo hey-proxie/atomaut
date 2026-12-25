@@ -68,12 +68,23 @@ function saidBy(result: ReturnType<Run>, current: string, warn: Warn): string[] 
  */
 export async function main(argv: string[], { out = console, overrides = {} }: MainOptions = {}): Promise<number> {
   try {
-    for (const line of await migrateFrom(argv, out, overrides)) out.log(line);
+    await printMigration(argv, out, overrides);
     return 0;
   } catch (error) {
     out.error((error as Error).message);
     return 1;
   }
+}
+
+/**
+ * Prints each line the migration of `argv` gives, to `out`.
+ * @param argv the arguments after the file
+ * @param out where the lines go
+ * @param overrides replace the host's own arguments (a test's)
+ */
+async function printMigration(argv: string[], out: Required<MainOptions>["out"], overrides: Required<MainOptions>["overrides"]): Promise<void> {
+  const lines = await migrateFrom(argv, out, overrides);
+  for (const line of lines) out.log(line);
 }
 
 /**

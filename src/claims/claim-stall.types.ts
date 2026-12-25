@@ -1,4 +1,4 @@
-import type { ClaimFacts, Reading } from "../claim-stall/stall-causes-and-claim-readings/claim-types.ts";
+import type { ClaimFacts, Reading } from "../claim-stall/stall-causes-and-claim-readings/claim-types.types.ts";
 import type { ListedAgent } from "../claim-stall/stall-causes-and-claim-readings/gone-holder-reading.types.ts";
 import type { RowComment } from "./claim-record.types.ts";
 import type { redOwnPrs } from "./idle-claimant.ts";

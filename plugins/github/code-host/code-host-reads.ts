@@ -97,18 +97,18 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
- * @param listingDir the workers' `gh` folder, which the doctor's read runs as
+ * @param listingDirectory the workers' `gh` folder, which the doctor's read runs as
  */
-export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDir: string | undefined) {
+export function nameReadsOf({ deps, ghAsync }: HostSeams, listingDirectory: string | undefined) {
   return {
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
-    readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDir)),
+    readRepositoryName: (repository) => readRepositoryName(repository, nameGh(deps, listingDirectory)),
   } satisfies Partial<CodeHost>;
 }
 
-/** The `gh` of one of the doctor's name reads over `deps` (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
-const nameGh = (deps: HostSeams["deps"], dir: string | undefined): AsyncGh =>
-  asyncGhRunner({ execAsync: guardedExecAsync(deps), outside: deps.outside }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
+/** The `gh` of one of the doctor's name reads over `dependencies` (HEY-75): guarded, so it is never sent with no token, and as the account in `directory` where one is named. */
+const nameGh = (dependencies: HostSeams["deps"], directory: string | undefined): AsyncGh =>
+  asyncGhRunner({ execAsync: guardedExecAsync(dependencies), outside: dependencies.outside }, directory === undefined ? {} : { GH_CONFIG_DIR: directory });
 
 /**
  * The reads of workflow runs and what they made.

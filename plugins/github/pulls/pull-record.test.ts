@@ -116,7 +116,10 @@ test("HEY-305: the events a person's hold is read from are the node's, and a nod
 
 test("HEY-396: the record says the queue's last removal from the hold events, with its merge group commit and whether the head moved since", async () => {
   const removal = { __typename: "RemovedFromMergeQueueEvent", createdAt: "2026-12-25T06:12:23Z", reason: "failed_checks", actor: { login: "github-merge-queue" }, beforeCommit: { oid: HEAD } };
-  const removalIn = async (...nodes: Record<string, unknown>[]) => (await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { holdEvents: { nodes } })] }), corePolicy()))?.queueRemoval;
+  const removalIn = async (...nodes: Record<string, unknown>[]) => {
+    const record = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { holdEvents: { nodes } })] }), corePolicy());
+    return record?.queueRemoval;
+  };
   const said = { at: "2026-12-25T06:12:23Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: HEAD };
   assert.deepEqual(await removalIn(removal), said);
   assert.deepEqual(await removalIn(removal, { __typename: "PullRequestCommit" }), { ...said, headMoved: true });
@@ -126,20 +129,29 @@ test("HEY-396: the record says the queue's last removal from the hold events, wi
   assert.ok(untold !== null && !("queueRemoval" in untold), "a node with no list of events says nothing of the queue");
 });
 
+const commitsWithRollup = (statusCheckRollup: unknown) => ({ nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup } }] });
+
 test("HEY-396 (a): an approved head with no rollup says since when, from its commit or a later force push; one in the queue, not approved or with checks says nothing", async () => {
-  const commits = (statusCheckRollup: unknown) => ({ nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup } }] });
-  const sinceOf = async (over: PullNode) => (await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { reviewDecision: "APPROVED", commits: commits(null), ...over })] }), corePolicy()))?.uncheckedSince;
+  const sinceOf = async (over: PullNode) => {
+    const pulled = node(40, { reviewDecision: "APPROVED", commits: commitsWithRollup(null), ...over });
+    const record = await readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [pulled] }), corePolicy());
+    return record?.uncheckedSince;
+  };
   assert.equal(await sinceOf({}), "2026-12-25T06:24:34Z");
   assert.equal(await sinceOf({ holdEvents: { nodes: [{ __typename: "HeadRefForcePushedEvent", createdAt: "2026-12-25T06:30:00Z" }] } }), "2026-12-25T06:30:00Z");
   assert.equal(await sinceOf({ mergeQueueEntry: { state: "QUEUED" } }), undefined);
   assert.equal(await sinceOf({ reviewDecision: "REVIEW_REQUIRED" }), undefined);
-  assert.equal(await sinceOf({ commits: commits({ contexts: { pageInfo: { hasNextPage: false }, nodes: [] } }) }), undefined);
+  const pendingRollup = commitsWithRollup({ contexts: { pageInfo: { hasNextPage: false }, nodes: [] } });
+  assert.equal(await sinceOf({ commits: pendingRollup }), undefined);
 });
 
 test("HEY-396: a pull request that is not open is told nothing of its checks, and a full window of events with no removal says nothing of the queue", async () => {
   const commits = { nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup: null } }] };
   const readOf = async (over: PullNode) => readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { reviewDecision: "APPROVED", commits, ...over })] }), corePolicy());
-  for (const state of ["MERGED", "CLOSED"]) assert.equal((await readOf({ state }))?.uncheckedSince, undefined, state);
+  for (const state of ["MERGED", "CLOSED"]) {
+    const record = await readOf({ state });
+    assert.equal(record?.uncheckedSince, undefined, state);
+  }
   const full = await readOf({ holdEvents: { nodes: Array.from({ length: 100 }, () => ({ __typename: "PullRequestCommit" })) } });
   assert.ok(full !== null && !("queueRemoval" in full));
 });

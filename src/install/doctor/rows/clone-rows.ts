@@ -158,7 +158,7 @@ async function missingCloneCheck(missing: Readonly<MissingClone>, clones: Ticket
   const answer = await answerOrUndefined(dependencies.currentRepositoryName, repository);
   const why = answer === undefined ? null : notClonedBecause(repository, answer);
   if (why === null) return plain;
-  const fix = typeof answer !== "string" ? plain.fix : `remove or rename ${repository} in \`code\` of project.json (it is ${answer} now)`;
+  const fix = typeof answer === "string" ? `remove or rename ${repository} in \`code\` of project.json (it is ${answer} now)` : plain.fix;
   return withRepair({ ...plain, detail: `${plain.detail}; ${why}`, fix }, repairs === undefined ? undefined : refusedClone(repository, why));
 }
 

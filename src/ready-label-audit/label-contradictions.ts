@@ -1,7 +1,7 @@
 /**
  * The checks that compare the `ready` label with the labels that contradict it: the mutex, hand claims, half-promoted rows, stranded declines and state labels.
  */
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
+import { READY_LABEL, DECLINED_FROM_READY_LABEL, CLAIM_LABEL, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
 import { BACKLOG_LABEL, SESSION_PREFIX, BLOCKED_LABEL } from "../project/project-vocabulary.ts";
 import { fetchOpenIssuesChecked, rowName } from "./tracker-walk.ts";
 import type { LabelledIssue } from "./index.types.ts";
@@ -221,12 +221,12 @@ function printStrandedRows(stranded: LabelledIssue[]) {
 
 /**
  * A row that should be `ready` and is not. No other check can see it, since an absent label has nothing to conflict with.
- * `WAS_READY_LABEL` is the marker: `declineRow` is its only writer and removes it in the same edit that restores `ready` or adds `blocked`, so a row matching here is a restore that failed or a hand edit.
+ * `DECLINED_FROM_READY_LABEL` is the marker: `declineRow` is its only writer and removes it in the same edit that restores `ready` or adds `blocked`, so a row matching here is a restore that failed or a hand edit.
  * @param issues the open issues to check
  */
 function strandedByIncompleteDecline(issues: LabelledIssue[]): LabelledIssue[] {
   return issues.filter((issue) =>
-    issue.labels.includes(WAS_READY_LABEL)
+    issue.labels.includes(DECLINED_FROM_READY_LABEL)
     && !issue.labels.includes(READY_LABEL)
     && !issue.labels.includes(CLAIM_LABEL));
 }

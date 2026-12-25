@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../src/lib/tmp-fixture.ts";
 import { secondEngineChecks, trustChecks, limitsCheck } from "./checks.ts";
-import type { CodexConfigOf } from "./checks.types.ts";
+import type { CodexConfigOf, LimitLineOptions } from "./checks.types.ts";
 import { gateHelpers } from "../../src/plugins/reviewing-gate.ts";
 import type { LimitsSaid } from "../../src/ticket-mode/review-limits/limit-words.ts";
 import { codexLimitHelpers } from "../../src/ticket-mode/review-limits/review-limits.ts";
@@ -81,15 +81,16 @@ test("HEY-397: the second engine's row is asked only when the setting is on, and
   assert.equal(rowsFor({ fallbackEngine: " claude " }, {})[0]?.ok, true, "trimmed, as the plugin reads it");
 });
 
+const codexLimitsRow = async (state: LimitsSaid["state"], settings: Record<string, unknown> = {}) => {
+  const said: boolean[] = [];
+  const codex = { ...codexLimitHelpers, said: async (_environment: unknown, { fallback }: LimitLineOptions) => (said.push(fallback), { line: "the line", state }) };
+  const { ok, warning, detail } = await limitsCheck(settings, { env: {}, reviewing: { ...gateHelpers(), codex } });
+  return { ok, warning, detail, fallback: said[0] };
+};
+
 test("HEY-397: the codex limits row fails only when a limit runs short with no second engine, and warns when nothing current says", async () => {
-  const row = async (state: LimitsSaid["state"], settings: Record<string, unknown> = {}) => {
-    const said: boolean[] = [];
-    const codex = { ...codexLimitHelpers, said: async (_env: unknown, { fallback }: { fallback: boolean }) => (said.push(fallback), { line: "the line", state }) };
-    const { ok, warning, detail } = await limitsCheck(settings, { env: {}, reviewing: { ...gateHelpers(), codex } });
-    return { ok, warning, detail, fallback: said[0] };
-  };
-  assert.deepEqual(await row("read"), { ok: true, warning: undefined, detail: "the line", fallback: false });
-  assert.deepEqual(await row("unknown"), { ok: true, warning: true, detail: "the line", fallback: false });
-  assert.deepEqual(await row("short"), { ok: false, warning: undefined, detail: "the line", fallback: false });
-  assert.deepEqual(await row("short", { fallbackEngine: "claude" }), { ok: true, warning: true, detail: "the line", fallback: true });
+  assert.deepEqual(await codexLimitsRow("read"), { ok: true, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("unknown"), { ok: true, warning: true, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("short"), { ok: false, warning: undefined, detail: "the line", fallback: false });
+  assert.deepEqual(await codexLimitsRow("short", { fallbackEngine: "claude" }), { ok: true, warning: true, detail: "the line", fallback: true });
 });

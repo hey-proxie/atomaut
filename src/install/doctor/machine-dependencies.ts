@@ -16,7 +16,7 @@ import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/act
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update/update-safety.ts";
 import { isStandingPair } from "../migration/folder-move.ts";
-import { stateFolders } from "../migration/state-dir-migration.ts";
+import { stateFolders } from "../migration/state-directory-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
@@ -94,13 +94,22 @@ const standingFoldersOf = (home: string, hostPath: string) => [...stateFolders({
 
 const folderReadings = (): Pick<DoctorDependencies, "standingFolders"> => ({ standingFolders: () => standingFoldersOf(homedir(), hostFilePath(process.env, homedir(), readOrNull)) });
 
+/** The herdr plugins file of this machine. */
+const herdrPluginsPath = () => join(herdrConfigDirectory(process.env, homedir()), "plugins.json");
+
 function terminalReadings(): Pick<DoctorDependencies, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
-    herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
+    herdrPlugins: () => readOrNull(herdrPluginsPath()), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    shellCommand: () => readShellCommand(realShellDependencies(process.env, homedir(), toolDirectory(process.env, homedir()))),
+    shellCommand: shellCommandReading,
   };
+}
+
+/** The shell command of this machine, read against the installed tool's directory. */
+function shellCommandReading() {
+  const home = homedir();
+  return readShellCommand(realShellDependencies(process.env, home, toolDirectory(process.env, home)));
 }
 
 function installReadings(): Pick<DoctorDependencies, "updateStatus" | "drain" | "uiBuild" | "instanceVersion" | "releaseTags"> {
@@ -124,7 +133,7 @@ function boardReadings(): Pick<DoctorDependencies, "runs" | "longWaits" | "waitD
 function repositoryReadings(): Pick<DoctorDependencies, "unclonedRepositories" | "currentRepositoryName" | "declaredRepositories" | "cloneRemotes" | "declaredProject"> {
   return {
     unclonedRepositories: unclonedRepositoriesOf, currentRepositoryName: (repository) => currentNameOf(repository),
-    declaredRepositories: async () => (await import("../../project/project-config.ts")).homeProjectDeclaration().code, cloneRemotes: (clones) => warmOrigins(clones, realOriginRun),
+    declaredRepositories: async () => { const { homeProjectDeclaration } = await import("../../project/project-config.ts"); return homeProjectDeclaration().code; }, cloneRemotes: (clones) => warmOrigins(clones, realOriginRun),
     declaredProject: readDeclarationNow,
   };
 }

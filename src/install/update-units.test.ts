@@ -78,7 +78,7 @@ test("HEY-179: a unit migration that fails is said and the older code writes not
  * @param machine.env the update's environment
  * @param machine.tool the tool's install folder
  */
-function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = join(home, ".agent-org", "host.json"), env = {}, tool = TOOL } = {}) {
+function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = join(home, ".agent-org", "host.json"), env: environment = {}, tool = TOOL } = {}) {
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
   const calls: string[] = [];
   const loaded = new Set<string>(["io.github.atomaut.instance"]);
@@ -100,7 +100,7 @@ function stale(platform: "darwin" | "linux", { home = "/home/alice", hostPath = 
   const error: string[] = [];
   const code = () => main(["--from", OLD_ROOT], {
     out: { log: (line: string) => { out.push(line); }, error: (line: string) => { error.push(line); } },
-    overrides: { tool, home, env, services, hostPath, binDir: join(home, ".local", "bin") },
+    overrides: { tool, home, env: environment, services, hostPath, binDir: join(home, ".local", "bin") },
   });
   return { unit, files, calls, out, err: error, code };
 }

@@ -3,7 +3,7 @@
  * The four claim-lifecycle labels are imported from `claim-labels.ts`, not parsed here: that file is an import-free leaf, so nothing depending on it can form a cycle.
  */
 import { readFileSync } from "node:fs";
-export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, WAS_READY_LABEL } from "../claims/claim-labels.ts";
+export { CLAIM_LABEL, READY_LABEL, STARTED_LABEL, DECLINED_FROM_READY_LABEL } from "../claims/claim-labels.ts";
 import { HOME_SETTINGS, ProjectDeclarationRefusal, TICKET_ONLY_CHECKOUT } from "./project-config.ts";
 import type { Labels, Milestones, Prefixes, ResourcePattern, TemplateFields, Vocabulary, VocabularyCache } from "./project-vocabulary.types.ts";
 

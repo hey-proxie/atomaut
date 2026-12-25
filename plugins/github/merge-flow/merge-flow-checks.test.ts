@@ -243,8 +243,8 @@ test("HEY-75: a row that only could not read, for a rate limit, is a warning tha
   const [row] = await mergeFlowChecks({}, machine({ "a11ign/plugin": WITH_FLOW }, { refusal: limited }).deps);
   assert.deepEqual(row, { name: "merge flow", ok: true, warning: true, detail: "could not check: rate limited, retry after 2026-12-25T10:32:00Z", fix: "run `atomaut doctor` again after that time" });
   const two = machine({ "a11ign/plugin": WITHOUT_FLOW, "other/tool": WITH_FLOW });
-  const execAsync: typeof two.deps.execAsync = async (file, args, options) =>
-    (args.some((arg) => arg.includes("\"other\"")) ? limited : two.deps.execAsync(file, args, options));
+  const execAsync: typeof two.deps.execAsync = async (file, arguments_, options) =>
+    (arguments_.some((argument) => argument.includes("\"other\"")) ? limited : two.deps.execAsync(file, arguments_, options));
   const [found] = await mergeFlowChecks({}, { ...two.deps, execAsync });
   assert.deepEqual([found.ok, found.warning], [false, undefined]);
   assert.match(found.detail, /a11ign\/plugin: auto-merge is not allowed/);
@@ -254,11 +254,12 @@ test("HEY-75: a repository that could not be read for another reason still fails
   const limited = { status: 1, stdout: "", stderr: "rate limited, retry after 2026-12-25T10:32:00Z" };
   const rowWhere = async (otherOwner: ExecResult) => {
     const two = machine({ "a11ign/plugin": WITH_FLOW, "other/tool": WITH_FLOW });
-    const execAsync: typeof two.deps.execAsync = async (file, args, options) => {
-      if (file === "git") return two.deps.execAsync(file, args, options);
-      return args.some((arg) => arg.includes("\"other\"")) ? otherOwner : limited;
+    const execAsync: typeof two.deps.execAsync = async (file, arguments_, options) => {
+      if (file === "git") return two.deps.execAsync(file, arguments_, options);
+      return arguments_.some((argument) => argument.includes("\"other\"")) ? otherOwner : limited;
     };
-    return (await mergeFlowChecks({}, { ...two.deps, execAsync }))[0];
+    const rows = await mergeFlowChecks({}, { ...two.deps, execAsync });
+    return rows[0];
   };
   const refused = await rowWhere({ status: 1, stdout: "", stderr: "gh: Resource not accessible by integration (HTTP 403)" });
   assert.deepEqual([refused.ok, refused.warning, refused.repair?.item], [false, undefined, "access"]);

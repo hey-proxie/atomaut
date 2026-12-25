@@ -65,7 +65,7 @@ export function secondEngineChecks(settings: PluginSettings, dependencies: Pick<
   if (fallbackEngine !== "claude") return [failed(SECOND_ENGINE_ROW, `tickets.providers.reviewer.fallbackEngine is ${JSON.stringify(fallbackEngine)}, which names no engine`, "set it to \"claude\", or unset it")];
   if (dependencies.exec("which", ["claude"]).status !== 0) return [failed(SECOND_ENGINE_ROW, "`claude` is not on PATH, so no review can run on Claude Code", "install Claude Code, then run `atomaut doctor` again")];
   const sandbox = dependencies.exec("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--unshare-pid", "true"]);
-  if (sandbox.status !== 0) return [failed(SECOND_ENGINE_ROW, `\`bwrap\` cannot make a sandbox here (${sandbox.stderr.trim().split("\n")[0] || "it did not run"}), so no Claude reviewer starts`, "install bubblewrap and let it make user namespaces, then run `atomaut doctor` again")];
+  if (sandbox.status !== 0) return [failed(SECOND_ENGINE_ROW, `\`bwrap\` cannot make a sandbox here (${sandbox.stderr.trim().split("\n", 1)[0] || "it did not run"}), so no Claude reviewer starts`, "install bubblewrap and let it make user namespaces, then run `atomaut doctor` again")];
   return [ok(SECOND_ENGINE_ROW, "Claude Code reviews while Codex's limit is spent: `claude` is on PATH and `bwrap` works")];
 }
 

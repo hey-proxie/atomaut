@@ -27,14 +27,14 @@ const ENABLED: Stacks = () => ({ status: 0, stdout: "[]", stderr: "" });
  */
 function machine({ listing = LISTING, stacks = ENABLED as Stacks, origin = null as string | null, env: environment = {} as Record<string, string> } = {}) {
   const asked: AskedCommand[] = [];
-  const exec = (file: string, arguments_: readonly string[], options?: ExecOptions): ExecResult => {
-    asked.push({ file, args: arguments_, options });
+  const exec = (file: string, commandArguments: readonly string[], options?: ExecOptions): ExecResult => {
+    asked.push({ file, args: commandArguments, options });
     if (file === "git") return origin === null ? { status: 1, stdout: "", stderr: "no origin" } : { status: 0, stdout: `${origin}\n`, stderr: "" };
-    if (arguments_[0] === "extension") return { status: 0, stdout: listing, stderr: "" };
-    const repository = arguments_[1].split("/").slice(1, 3).join("/");
+    if (commandArguments[0] === "extension") return { status: 0, stdout: listing, stderr: "" };
+    const repository = commandArguments[1].split("/").slice(1, 3).join("/");
     return stacks(repository);
   };
-  return { asked, deps: fakePluginDependencies({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)), env: environment, clones: { netbox: "/src/netbox" } }) };
+  return { asked, deps: fakePluginDependencies({ exec, execAsync: (file, commandArguments, options) => Promise.resolve(exec(file, commandArguments, options)), env: environment, clones: { netbox: "/src/netbox" } }) };
 }
 
 test("A11-106: doctor fails a missing gh stack with the install command for the workers' account, and passes when it is listed", async () => {
@@ -51,15 +51,15 @@ test("A11-500: a missing stacking extension is repaired by the install the updat
   let listing = "gh dash  dlvhdr/gh-dash  v4.0.0\n";
   let install: ExecResult = { status: 0, stdout: "", stderr: "" };
   const asked: AskedWithEnvironment[] = [];
-  const exec = (file: string, arguments_: readonly string[], options?: ExecOptions): ExecResult => {
-    asked.push({ args: arguments_, env: options?.env });
-    if (arguments_[1] === "install") {
+  const exec = (file: string, commandArguments: readonly string[], options?: ExecOptions): ExecResult => {
+    asked.push({ args: commandArguments, env: options?.env });
+    if (commandArguments[1] === "install") {
       if (install.status === 0) listing = LISTING;
       return install;
     }
     return { status: 0, stdout: listing, stderr: "" };
   };
-  const dependencies = fakePluginDependencies({ exec, execAsync: (file, arguments_, options) => Promise.resolve(exec(file, arguments_, options)) });
+  const dependencies = fakePluginDependencies({ exec, execAsync: (file, commandArguments, options) => Promise.resolve(exec(file, commandArguments, options)) });
   const [withoutRepair] = await stackChecks({ gh: WORKERS }, dependencies);
   assert.equal(withoutRepair.repair, undefined, "deps that give no repairs build none");
   const [missing] = await stackChecks({ gh: WORKERS }, { ...dependencies, repairs: fakePluginRepairs() });
@@ -133,19 +133,21 @@ test("A11-145: a host that sets stack to false is asked nothing: no row, and gh 
   assert.equal(found.length > 0, true, "CONTROL: true, and an absent setting, require it");
 });
 
-/** `deps` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
-function cloning(deps: PluginDependencies, names: readonly string[]) {
-  const execAsync: typeof deps.execAsync = (file, arguments_, options) => {
-    if (file !== "git") return deps.execAsync(file, arguments_, options);
-    const folder = String(options?.cwd ?? arguments_[1]).split("/").at(-1);
+/** `dependencies` over one clone of each of `names`, whose origin is the `a11ign` repository of its folder's name. */
+function cloning(dependencies: PluginDependencies, names: readonly string[]) {
+  const execAsync: typeof dependencies.execAsync = (file, commandArguments, options) => {
+    if (file !== "git") return dependencies.execAsync(file, commandArguments, options);
+    const folder = String(options?.cwd ?? commandArguments[1]).split("/").at(-1);
     return Promise.resolve({ status: 0, stdout: `git@github.com:a11ign/${folder}.git\n`, stderr: "" });
   };
-  return { ...deps, execAsync, clones: Object.fromEntries(names.map((name) => [name, `/src/${name}`])) };
+  return { ...dependencies, execAsync, clones: Object.fromEntries(names.map((name) => [name, `/src/${name}`])) };
 }
 
+/** The stack answer for `repository`: the `limited` one is rate limited, and any other is refused with bad credentials. */
+const limitedThenRefused: Stacks = (repository) => ({ status: 1, stdout: "", stderr: repository === "a11ign/limited" ? "rate limited, retry after 2027-01-15T08:00:00Z" : "gh: Bad credentials" });
+
 test("HEY-75: a repository unread for another reason keeps the stacked row a failure beside one a rate limit left unread, which it does not name", async () => {
-  const stacks: Stacks = (repository) => ({ status: 1, stdout: "", stderr: repository === "a11ign/limited" ? "rate limited, retry after 2027-01-15T08:00:00Z" : "gh: Bad credentials" });
-  const rows = await stackChecks({ gh: WORKERS }, cloning(machine({ stacks }).deps, ["limited", "refused"]));
+  const rows = await stackChecks({ gh: WORKERS }, cloning(machine({ stacks: limitedThenRefused }).deps, ["limited", "refused"]));
   assert.equal(rows[1].ok, false);
   assert.equal(rows[1].detail, "GitHub's answer could not be read for a11ign/refused: gh: Bad credentials");
 });

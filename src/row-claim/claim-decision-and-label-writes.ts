@@ -2,7 +2,7 @@
  * Decides whether a claim may proceed, runs the checks before its first write, and writes the claim labels and the record comment that follow.
  */
 import { REPO } from "../project/project-identity.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
+import { READY_LABEL, DECLINED_FROM_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { testsFirstOf } from "../pulls/merge-guard.ts";
 import { runnerReason, laneReason, drainReason, oneRowReason } from "./runner-rule.ts";
 import { readStandIns } from "./lane-stand-in.ts";
@@ -99,7 +99,7 @@ function rememberedAnswer(answers: Map<string, string>, commandArguments: string
  */
 export function applyClaimLabels(issueNumber: number, { mySession, extraLabels, landed, labelBatch, repo: repository = REPO }: ClaimLabelsInput): ClaimLabelsOutcome {
   const claimLabels = [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, ...extraLabels];
-  ensureLabelsExist([...claimLabels, WAS_READY_LABEL], { batch: labelBatch, repo: repository });
+  ensureLabelsExist([...claimLabels, DECLINED_FROM_READY_LABEL], { batch: labelBatch, repo: repository });
   const fresh = fetchLabels(issueNumber, { repo: repository });
   const decision = decideClaim(fresh.labels, mySession, standInFor(issueNumber, fresh));
   if (!decision.proceed) return { refusal: lateClaimRefusal(decision.reason) };
@@ -114,7 +114,7 @@ function lateClaimRefusal(reason: string): string {
 
 function setClaimLabels(issueNumber: number, { read, claimLabels, landed, repo }: SetClaimLabelsInput) {
   const wasReady = read.includes(READY_LABEL);
-  const labels = labelSetForClaim(read, wasReady ? [...claimLabels, WAS_READY_LABEL] : claimLabels);
+  const labels = labelSetForClaim(read, wasReady ? [...claimLabels, DECLINED_FROM_READY_LABEL] : claimLabels);
   rows().setRowLabels({ repo, number: issueNumber, labels, run: claimGh });
   landed.push(`set the row's labels to ${labels.join(", ")} (\`${READY_LABEL}\` removed in the same write)`);
 }

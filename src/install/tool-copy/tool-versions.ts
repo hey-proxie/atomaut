@@ -5,7 +5,7 @@ import { agentOrgHome, TOOL_ROOT } from "../paths.ts";
 import type { Environment } from "../paths.types.ts";
 import { toolVersionAt, versionNameOf } from "../../lib/version-folder-name.ts";
 
-export { toolVersionAt, versionNameOf };
+export { toolVersionAt, versionNameOf } from "../../lib/version-folder-name.ts";
 
 /** How often `auto-update` runs `atomaut update`: an update applies within minutes, and one with nothing new is a tag fetch that restarts nothing. Lives here, a leaf, so the version agreement can read it without `service.ts`'s plugin and terminal graph. */
 export const UPDATE_INTERVAL_SECONDS = 600;

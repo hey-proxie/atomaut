@@ -7,7 +7,7 @@ import { mergeFlowChecks } from "./merge-flow/merge-flow-checks.ts";
 import { preflightChecks } from "./checks/preflight-checks.ts";
 import type { CodeHost } from "../../src/plugins/contracts/code-host.types.ts";
 import type { PluginSettings, PluginCheck } from "../../src/plugins/manifest.types.ts";
-import { doctorGhDeps, rateLimitsAsWarnings } from "./checks/doctor-gh.ts";
+import { doctorGhDependencies, rateLimitsAsWarnings } from "./checks/doctor-gh.ts";
 import { workerAccount } from "./stack/stack-extension.ts";
 export { ONBOARD_STEPS as onboardSteps, keep } from "./onboard.ts";
 
@@ -27,7 +27,7 @@ export const create = (settings: PluginSettings, dependencies: PluginDependencie
  * @param dependencies the plugin's dependencies, which the checks run through
  */
 export async function doctorChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<readonly PluginCheck[]> {
-  const guarded = doctorGhDeps(dependencies);
+  const guarded = doctorGhDependencies(dependencies);
   const rows = [...(await wrapperChecks(settings, guarded)), ...(await stackChecks(settings, guarded)), ...(await mergeFlowChecks(settings, guarded)), ...(await preflightChecks(settings, guarded))];
   return rateLimitsAsWarnings(rows);
 }

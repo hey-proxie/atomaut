@@ -53,10 +53,11 @@ test("both spent: the refusal names both and the earlier return", () => {
 });
 
 test("a limit message holds Codex to the later spent reset, or an hour when none is on record", () => {
-  assert.equal(codexHoldUntil(spentWindows(limits(98, 98), NOW), NOW), RESET);
-  assert.equal(codexHoldUntil(spentWindows(limits(10, 98), NOW), NOW), FIVE_HOUR_RESET);
-  assert.equal(codexHoldUntil(spentWindows(limits(10), NOW), NOW), NOW + UNKNOWN_HOLD_MS);
-  assert.equal(codexHoldUntil(spentWindows({ kind: "missing" }, NOW), NOW), NOW + UNKNOWN_HOLD_MS);
+  const holdAt = (reading: CodexLimits) => codexHoldUntil(spentWindows(reading, NOW), NOW);
+  assert.equal(holdAt(limits(98, 98)), RESET);
+  assert.equal(holdAt(limits(10, 98)), FIVE_HOUR_RESET);
+  assert.equal(holdAt(limits(10)), NOW + UNKNOWN_HOLD_MS);
+  assert.equal(holdAt({ kind: "missing" }), NOW + UNKNOWN_HOLD_MS);
 });
 
 test("Claude reviews on a model that did not write the change", () => {
@@ -69,7 +70,7 @@ test("Claude reviews on a model that did not write the change", () => {
 
 test("a state file that cannot be read is said and holds nothing", () => {
   const said: string[] = [];
-  const file = { stateDir: temporaryDirectory("engines-"), log: (line: string) => said.push(line) };
+  const file = { stateDir: temporaryDirectory("engines-"), log: (line: string) => { said.push(line); } };
   writeFileSync(enginesPath(file.stateDir), "{");
   assert.deepEqual(readEngines(file), { holds: {}, seats: {}, counted: {} });
   assert.match(said.join("\n"), /could not be read, so no engine is held/);

@@ -23,3 +23,6 @@ export type LabelsLike = { pageInfo?: { hasNextPage?: unknown } } | null | undef
 
 /** The labels a pull request carries, by name. */
 export type LabelList = { labels?: string[] };
+
+/** The commits of a pull request node: the first one is its head. */
+export type CommitsConnection = { nodes?: { commit?: Record<string, any> }[] };

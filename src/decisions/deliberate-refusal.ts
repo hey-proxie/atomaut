@@ -33,7 +33,6 @@ export const OUTSIDE_REFUSALS_FLAG = "outside.refusals";
  * @param options.diagnostic where a file that cannot be used is reported
  * @param options.state the process-wide state, used when a caller passes none, so the key is read once per process
  */
-// eslint-disable-next-line unicorn/consistent-boolean-name -- the name is imported by a held test (src/packaging/outside-refusals.test.ts), so it cannot change here
 export function outsideRefusalsOn(switchesPath: string, { read = readFileSync, diagnostic = printDiagnostic, state = processState }: RefusalSwitchesOptions = {}): boolean {
   return (readSwitches(switchesPath, { diagnostic, state, read }) as Record<string, boolean | undefined>)[OUTSIDE_REFUSALS_FLAG] === true;
 }

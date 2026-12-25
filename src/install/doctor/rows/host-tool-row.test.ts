@@ -6,10 +6,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../../../lib/tmp-fixture.ts";
 import { installedHome } from "../../tool-copy/host-tool.test.support.ts";
-import { dependencies as deps } from "../fake-machine-fixture.ts";
+import { dependencies } from "../fake-machine-fixture.ts";
 import { hostToolChecks } from "./host-tool-row.ts";
 
-const rows = (home: string, host: Record<string, unknown>) => hostToolChecks(deps({
+const rows = (home: string, host: Record<string, unknown>) => hostToolChecks(dependencies({
   home, env: {}, readFile: (path) => (path.endsWith("host.json") ? JSON.stringify(host) : readFileSync(path, "utf8")),
 }));
 const row = (home: string, tool: string) => rows(home, { tool })[0];

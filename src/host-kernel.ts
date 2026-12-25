@@ -29,7 +29,7 @@ import type { KernelReading } from "./host-kernel/kernel-release-reading.types.t
 import type { RebootRecord } from "./host-kernel/reboot-record.types.ts";
 import type { Streak, StreakSeams } from "./host-kernel/deferral-streak.types.ts";
 import type { HostReads, Finding } from "./host/hang-settings.types.ts";
-export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, hangConfigFindings as hangConfFindings } from "./host/hang-settings.ts";
+export { HANG_APPLY, HANG_CONF, HANG_CONF_PATH, HANG_SETTINGS, realHostReads, hangConfigFindings as hangConfigFindings } from "./host/hang-settings.ts";
 export { DRAIN_BOUND_MS, DRAIN_POLL_MS, rebootUnits } from "./install/update/reboot-drain.ts";
 export type { RebootHost } from "./install/update/reboot-drain.types.ts";
 export { readBack } from "./install/update/reboot-read-back.ts";

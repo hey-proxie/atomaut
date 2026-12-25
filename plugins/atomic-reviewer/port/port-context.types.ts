@@ -1,6 +1,6 @@
 import type { DoorRunAsync, ReviewerGate, ReviewerHelpers } from "../../../src/plugins/manifest.types.ts";
 import type { Ensured } from "../codex-trust.types.ts";
-import type { EngineFile } from "../engine/engine-state.ts";
+import type { EngineFile } from "../engine/engine-state.types.ts";
 import type { CodexLimits } from "../../../src/ticket-mode/review-limits/codex-limits.ts";
 
 /** The host's checkouts by repository name (`host.json`'s `clones`), which carry no owner: a name is one of this org's repositories. */

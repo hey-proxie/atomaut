@@ -6,10 +6,10 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import type { ServeRequest, TailscaleExec, TailscaleState } from "./stub.types.ts";
 import type { ExecResult } from "../../src/plugins/manifest.types.ts";
+/** Re-exported for tailnet-rows.test.ts, which is held by another agent and still imports the state from here. */
 export type { TailscaleState } from "./stub.types.ts";
 
-/** Re-exported for tailnet-rows.test.ts, which is held by another agent and still imports the state from here. */
-
+/** A tailnet with nothing set up yet, with the fields in `over` changed. */
 export const freshState = (over: Partial<TailscaleState> = {}): TailscaleState => ({ name: "agents.tail1234.ts.net", ip: "100.64.0.7", backend: "Running", operator: true, web: {}, funnel: {}, calls: [], ...over });
 
 const ok = (stdout = ""): ExecResult => ({ status: 0, stdout, stderr: "" });

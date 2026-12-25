@@ -90,9 +90,9 @@ test("HEY-8: the doctor rows list the declared project's boards and each declare
 test("HEY-75: the name a repository has now is not asked with no token, and is asked once the account is signed in", async () => {
   const asked: string[] = [];
   let token = "";
-  const execAsync = async (_file: string, args: readonly string[]) => {
-    asked.push(args.slice(0, 2).join(" "));
-    return args[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
+  const execAsync = async (_file: string, arguments_: readonly string[]) => {
+    asked.push(arguments_.slice(0, 2).join(" "));
+    return arguments_[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
   };
   const host = create({}, fakePluginDependencies({ execAsync }));
   assert.equal(await host.readRepositoryName!("acme/web"), null);
@@ -105,10 +105,10 @@ test("HEY-75: the name a repository has now is not asked with no token, and is a
 
 test("HEY-75: a name read that a rate limit refuses says when to ask again, and the board's read of the name is as it was", async () => {
   const asked: string[] = [];
-  const execAsync = async (_file: string, args: readonly string[]) => {
-    asked.push(args.slice(0, 2).join(" "));
-    if (args[0] === "auth") return { status: 0, stdout: "ghs_token", stderr: "" };
-    if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
+  const execAsync = async (_file: string, arguments_: readonly string[]) => {
+    asked.push(arguments_.slice(0, 2).join(" "));
+    if (arguments_[0] === "auth") return { status: 0, stdout: "ghs_token", stderr: "" };
+    if (arguments_[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
     return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" };
   };
   const host = create({}, fakePluginDependencies({ execAsync }));

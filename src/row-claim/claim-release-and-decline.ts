@@ -3,7 +3,7 @@
  */
 import { REPO } from "../project/project-identity.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { READY_LABEL, WAS_READY_LABEL } from "../queue/ready-label-audit.ts";
+import { READY_LABEL, DECLINED_FROM_READY_LABEL } from "../queue/ready-label-audit.ts";
 import { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
 import { CLAIM_RECORD_SCOPE } from "../claims/claim-scope.ts";
 import { CLAIM_LABEL, STARTED_LABEL, CLAIM_RECORD_MARKER, STATE_LABELS, stateLabelFindings } from "../claims/claim-labels.ts";
@@ -25,7 +25,7 @@ export { removeOrKeepWorktree, removeClaimedWorktree, recordPredecessorGone, pre
 /**
  * Gives a row back. A row dispatched or claimed and then declined returns to genuinely unclaimed and says so, rather than sitting `in-progress` with nobody obligated to un-label it.
  * It refuses to release a row this session does not hold, and a row with more than one session label, since removing them all could take back the other session's legitimate claim.
- * It restores the label the row carried before the claim, not always `ready`, because a row that was not ready would otherwise become invisible to the Ready queue; `WAS_READY_LABEL` is the only place that fact survives.
+ * It restores the label the row carried before the claim, not always `ready`, because a row that was not ready would otherwise become invisible to the Ready queue; `DECLINED_FROM_READY_LABEL` is the only place that fact survives.
  * A `blockedReason` makes the decline a finding: the row is blocked, not merely ready again, and the reason goes in an issue comment, since a label carries no free text.
  * The worktree is removed first: a dirty one refuses the whole decline, so the claim record cannot disappear while uncommitted work survives untracked. Only the releasing session owns the worktree it removes.
  * A closed row has no lane to go back to, so `isClosed` wins over every other reason to add a label, and labels only come off.
@@ -128,7 +128,7 @@ export function releaseRow(issueNumber: number, release: ReleaseInputs): Decline
 }
 
 function shouldRelabelForDecline(issueNumber: number, { before, blockedReason, answer, status, mySession, landed }: ReleaseInputs, { isClosed, repo }: OnRow): boolean {
-  const wasReady = before.labels.includes(WAS_READY_LABEL);
+  const wasReady = before.labels.includes(DECLINED_FROM_READY_LABEL);
   const keepsState = before.labels.some((label) => label !== CLAIM_LABEL && STATE_LABELS.includes(label));
   const { restoreReady, addLabels } = declineAddLabels({ isClosed, wasReady, blockedReason, answer, keepsState });
   const removeLabels = declineRemoveLabels(status, mySession, { wasReady });
@@ -169,7 +169,7 @@ export function declineRemoveLabels(status: ClaimedObjects, mySession: string, {
   return [CLAIM_LABEL, `${SESSION_PREFIX}${mySession}`, STARTED_LABEL,
     ...(status.branch ? [`${BRANCH_LABEL_PREFIX}${status.branch}`] : []),
     ...(status.worktree ? [`${WORKTREE_LABEL_PREFIX}${status.worktree}`] : []),
-    ...(wasReady ? [WAS_READY_LABEL] : [])];
+    ...(wasReady ? [DECLINED_FROM_READY_LABEL] : [])];
 }
 
 /**

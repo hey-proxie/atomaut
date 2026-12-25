@@ -27,7 +27,6 @@ import { currentLink } from "../install/tool-copy/tool-versions.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
 import { didUpdate } from "../install/update.ts";
-import { didUpdate as update } from "../install/update.ts";
 import type { OrgHostOptions } from "./host-install-launcher.types.ts";
 import assert from "node:assert/strict";
 

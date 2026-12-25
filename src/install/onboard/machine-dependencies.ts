@@ -5,6 +5,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import type { Interface } from "node:readline/promises";
+import type { MuteTyping } from "./machine-dependencies.types.ts";
 import { Writable } from "node:stream";
 import { realExec } from "../../plugins/active.ts";
 import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
@@ -110,19 +111,15 @@ async function askHidden(question: string): Promise<string> {
 }
 
 /** Asks `question` on `lines`, then calls `mute`: the question is echoed, and what is typed after it is not. */
-function questionThenMute(lines: Interface, question: string, mute: () => void): Promise<string> {
+function questionThenMute(lines: Interface, question: string, mute: MuteTyping): Promise<string> {
   const answer = lines.question(question);
   mute();
   return answer;
 }
 
 async function ask(question: string): Promise<string> {
-  const lines = createInterface({ input: process.stdin, output: process.stdout });
-  try {
-    return await lines.question(question);
-  } finally {
-    lines.close();
-  }
+  using lines = createInterface({ input: process.stdin, output: process.stdout });
+  return await lines.question(question);
 }
 
 /**

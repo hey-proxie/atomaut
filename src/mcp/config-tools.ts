@@ -72,9 +72,14 @@ function conciseSet(set: KeySet): string {
     `nothing written: call again with confirm: true, which records the change in ${set.ticket}'s Decisions first`].join("\n");
 }
 
+/**
+ * A list of runs, each with the version it runs.
+ * @param runs the runs to name
+ */
+const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
+
 /** One line for each list of runs the set names, `runsWithoutIt` and `runsNotRead` (HEY-399), none when it names none. PURE. */
 function runLines({ runsWithoutIt, runsNotRead }: KeySet): string[] {
-  const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
   return [
     ...(runsWithoutIt === undefined ? [] : [`not known to the version of these live runs: ${named(runsWithoutIt)}. A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands`]),
     ...(runsNotRead === undefined ? [] : [`could not tell whether these live runs know it: ${named(runsNotRead)}`]),

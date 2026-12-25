@@ -79,7 +79,7 @@ function strandedPlaceOf(worktree: StrandedWorktree): string {
  * **It reports and never deletes.** `pruneWorktrees` already refuses a dirty worktree correctly; the gap
  * #933 names is that nobody hears the refusal, so this is a separate read over the same list.
  *
- * AND IT DOES NOT TOUCH `isWorkingTreeClean`, which is the tempting change and the wrong one: that
+ * AND IT DOES NOT TOUCH `workingTreeCleanOf`, which is the tempting change and the wrong one: that
  * predicate decides REMOVAL, and narrowing it to tracked files would turn "refused, there are untracked
  * files here" into "removed". A narrowing that is right for a report is a deletion when it is wired to a
  * delete.

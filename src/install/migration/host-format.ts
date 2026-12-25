@@ -11,23 +11,7 @@ import { hostFileRefusal } from "../host/host-file-paths.ts";
 import { nameStamp, replaceKeepingCopy } from "../write-atomic.ts";
 import { moveToolToLink } from "./host-tool-migration.ts";
 import { migrateHost, planHostFix } from "./migrate-host.ts";
-
-/** A key a migration takes out of the file, and the key that replaces it. */
-export type Rename = Readonly<{ from: string; to: string }>;
-
-export type FormatChange = Readonly<{ kind: "unchanged" } | { kind: "changed"; text: string } | { kind: "refused"; reason: string }>;
-
-export type HostMigration = Readonly<{
-  /** The format number the file has once this entry ran. */
-  to: number;
-  /** One line for the update's log. */
-  says: string;
-  /** The first release that reads the new form. */
-  readableFrom: string;
-  /** Each old key this release's readers no longer read. */
-  removes: readonly Rename[];
-  change: (text: string, toolLink: string | null) => Promise<FormatChange>;
-}>;
+import type { Applied, EntryRun, FormatChange, HostFormatMove, HostMigration, HostWithFormat, Pending } from "./host-format.types.ts";
 
 /** Migration 2: the old keys of a host file's `text` that `tickets.providers` replaced (A11-144) move into their blocks. They are still read, so it removes none. With nothing to move, `planHostFix` is not asked, since it also refuses a shape for its own reasons. Whether anything moves is judged on the settings this version knows, so an unknown one holds back no file that has nothing to move. */
 async function moveIntoProviderBlocks(text: string): Promise<FormatChange> {
@@ -43,21 +27,7 @@ export const HOST_MIGRATIONS: readonly HostMigration[] = [
 ];
 
 /** The number this release writes. */
-export const FORMAT_VERSION = HOST_MIGRATIONS[HOST_MIGRATIONS.length - 1].to;
-
-/** What a run of the migrations is given: the file, the version folders the runs hold (null when the queue cannot be read), the installed tool's `current` link (null when there is none), the clock and where warnings go. */
-export type HostFormatMove = Readonly<{
-  hostPath: string;
-  heldRoots: () => readonly string[] | null;
-  toolLink: () => string | null;
-  now: () => Date;
-  warn: (line: string) => void;
-  migrations?: readonly HostMigration[];
-}>;
-
-/** The file as it was read, and the entries above its number. */
-type Pending = Readonly<{ text: string; from: number; entries: readonly HostMigration[] }>;
-type Applied = Readonly<{ text: string; ran: readonly HostMigration[] }>;
+export const FORMAT_VERSION = HOST_MIGRATIONS.at(-1)?.to ?? 1;
 
 /**
  * Run each migration above the host file's number, in order, keeping the file as it was beside it. Nothing is written for a file that is not there, is up to date, or cannot be changed,
@@ -69,8 +39,8 @@ export async function migrateHostFormat(move: HostFormatMove): Promise<string[]>
   try {
     const pending = pendingOf(move);
     return pending === null ? [] : written(pending, await applied(pending, move), move);
-  } catch (err) {
-    move.warn(`atomaut update: ${move.hostPath} was not migrated: ${messageOf(err)}`);
+  } catch (error) {
+    move.warn(`atomaut update: ${move.hostPath} was not migrated: ${messageOf(error)}`);
     return [];
   }
 }
@@ -99,9 +69,9 @@ function notMigrated({ warn }: HostFormatMove, why: string): null {
  * @param host the parsed host file
  */
 export function formatOf(host: unknown): number | null {
-  const named = (host as { formatVersion?: unknown } | null)?.formatVersion;
+  const named = (host as HostWithFormat | null)?.formatVersion;
   if (named === undefined) return 1;
-  return Number.isInteger(named) && (named as number) >= 1 ? (named as number) : null;
+  return Number.isSafeInteger(named) && (named as number) >= 1 ? (named as number) : null;
 }
 
 /** The file of `pending` with each entry applied up to the first that has to wait or is refused; later ones wait behind it, and `move` is told why. */
@@ -120,8 +90,6 @@ async function afterEntries(entries: readonly HostMigration[], run: EntryRun): P
   return done === null ? run.done : afterEntries(later, { ...run, done });
 }
 
-type EntryRun = Readonly<{ done: Applied; roots: readonly string[] | null; link: string | null; warn: HostFormatMove["warn"] }>;
-
 /** What is done once `migration` ran after what was `done`, with the installed tool at `link`, or null when its change has to wait for the held `roots` or is refused, which `warn` is told. An entry that changes nothing in the file waits for no run. */
 async function afterEntry(migration: HostMigration, { done, roots, link, warn }: EntryRun): Promise<Applied | null> {
   const planned = await migration.change(done.text, link);
@@ -137,11 +105,11 @@ async function afterEntry(migration: HostMigration, { done, roots, link, warn }:
 /** Why the entry, whose new form is `readableFrom` a release, cannot run beside the held `roots` yet, or null. A folder that names no release cannot be told, so it counts as one that does not read it. */
 function waitFor({ readableFrom }: HostMigration, roots: readonly string[] | null): string | null {
   if (roots === null) return "the queue cannot be read, so it waits; the next update tries again";
-  const older = roots.filter((root) => !reads(versionNameOf(root), readableFrom));
+  const older = roots.filter((root) => !canRead(versionNameOf(root), readableFrom));
   return older.length === 0 ? null : `it waits for the runs on ${older.join(", ")}, which may not read the new form (${readableFrom} and later do); the next update tries again`;
 }
 
-const reads = (version: string | null, from: string): boolean => version !== null && isReleaseTag(version) && compareReleaseTags(version, from) >= 0;
+const canRead = (version: string | null, from: string): boolean => version !== null && isReleaseTag(version) && compareReleaseTags(version, from) >= 0;
 
 /** Write what was `done` to the file of `move`, and its number, in one write, unless the file changed since `pending` read it. */
 function written(pending: Pending, done: Applied, move: HostFormatMove): string[] {

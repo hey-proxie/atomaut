@@ -27,3 +27,6 @@ export type ChromiumStep = { report: ChromiumReport; notes: string[] };
 
 /** The saved profile to read, and the session it is read in. */
 export type SavedProfileInput = { path: string; deps: Session };
+
+/** The host file the test onboard writes, as far as its format number goes. */
+export type WrittenHostFile = { formatVersion?: number };

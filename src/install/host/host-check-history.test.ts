@@ -72,8 +72,8 @@ test("a release with no host:check to run is kept as a failed reading", () => {
   const path = historyIn("history-nothing-");
   const tool = join(temporaryDirectory("history-no-tool-"), "tool");
   const ran: unknown[] = [];
-  const said = recordHostCheck({ tool, path, move: { from: null, to: "v0.2.0" } }, { run: (_node, args) => {
-    ran.push(args);
+  const said = recordHostCheck({ tool, path, move: { from: null, to: "v0.2.0" } }, { run: (_node, arguments_) => {
+    ran.push(arguments_);
     return { status: 1, stdout: "", stderr: "Error: Cannot find module (from the stand-in)\n" };
   } });
   assert.deepEqual(ran, [[join(tool, "current", "src", "bin.ts"), "host:check", "--json"]]);

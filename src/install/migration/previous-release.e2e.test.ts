@@ -15,6 +15,7 @@ import { pinGitCli } from "../../lib/pin-git.ts";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PreviousAnswer, PreviousReader } from "./previous-release.e2e.test.types.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { EVERY_KEY_HOST } from "../../ticket-mode/config-schema/every-key-host-fixture.ts";
 import { KEYS as MONITORING_KEYS } from "../../ticket-mode/settings/monitoring-settings.ts";
@@ -27,14 +28,14 @@ import { releaseRuleFailures } from "./release-rule.ts";
 
 const REPO = fileURLToPath(new URL("../../..", import.meta.url)).replace(/\/$/, "");
 
-const git = (...args: string[]): string[] => execFileSync("git", args, { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
+const git = (...arguments_: string[]): string[] => execFileSync("git", arguments_, { cwd: REPO, encoding: "utf8", env: sandboxGitEnvironment(), maxBuffer: 64 * 1024 * 1024 }).split("\n").filter(Boolean);
 
 /** The highest release tag whose commit's first parent is in `HEAD`'s history: a release commit is one off `main`, so `git describe` does not find it. */
 function previousRelease(): string {
   const merged = new Set(git("rev-list", "HEAD"));
   const released = git("for-each-ref", "--format=%(refname:short)%09%(parent)%09%(*parent)", "refs/tags/v*")
     .map((row) => row.split("\t"))
-    .filter(([tag, ...parents]) => isReleaseTag(tag) && merged.has(parents.join("").split(" ")[0] ?? ""))
+    .filter(([tag, ...parents]) => isReleaseTag(tag) && merged.has(parents.join("").split(" ", 1)[0] ?? ""))
     .map(([tag]) => tag);
   const newest = released.toSorted(compareReleaseTags).at(-1);
   assert.ok(newest, "no release tag has its parent in HEAD's history, so the previous release cannot be read: run `git fetch --tags`");
@@ -56,12 +57,10 @@ console.log(JSON.stringify({
 }));
 `;
 
-type Answer = Readonly<{ settings: { read?: unknown; refused?: string }; host: { read?: unknown; refused?: string }; keys: string[] }>;
-
 const release = previousRelease();
 
 /** The previous release's readers, extracted into a folder of the test's own: what they read from a host file's text. */
-function previousReader(): (text: string) => Answer {
+function previousReader(): PreviousReader {
   const folder = temporaryDirectory("previous-release-");
   pinGitCli.extract(folder, { repo: REPO, ref: release, paths: ["src", "plugins", "package.json"] });
   symlinkSync(join(REPO, "node_modules"), join(folder, "node_modules"));
@@ -69,7 +68,7 @@ function previousReader(): (text: string) => Answer {
   return (text) => {
     const file = join(temporaryDirectory("previous-host-"), "host.json");
     writeFileSync(file, text);
-    return JSON.parse(execFileSync(process.execPath, [join(folder, "probe.mjs"), file], { cwd: folder, encoding: "utf8", timeout: 120_000 })) as Answer;
+    return JSON.parse(execFileSync(process.execPath, [join(folder, "probe.mjs"), file], { cwd: folder, encoding: "utf8", timeout: 120_000 })) as PreviousAnswer;
   };
 }
 
@@ -82,7 +81,7 @@ function described(value: unknown, tree: KnownTree, at: string): unknown {
     .map(([name, part]) => [name, described(part, tree, `${at}.${name}`)]));
 }
 
-const currentKeys = defaultSchema().filter(({ file }) => file === "host.json").flatMap(({ key, also }) => [key, ...(also ?? [])]);
+const currentKeys = defaultSchema().filter(({ file }) => file === "host.json").flatMap(({ key, also = [] }) => [key, ...also]);
 
 test(`the previous release, ${release}, reads the file this version writes`, () => {
   const previousReads = previousReader();
@@ -116,11 +115,11 @@ test(`an old host file goes to format ${FORMAT_VERSION} through an update, and $
   const hostPath = join(home, "host.json");
   const old = `${JSON.stringify({ ...withoutKeys(AGENTS_HOST, "github"), home, binDir: join(home, "bin"), stateDir: join(home, "state") }, null, 2)}\n`;
   writeFileSync(hostPath, old);
-  const env = { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath };
+  const environment = { HOME: home, ATOMAUT_HOST: hostPath, ATOMAUT_TICKET_HOST: hostPath };
   const said: string[] = [];
   const update = () => main(["--from", join(home, "tool", "versions", release)], {
-    out: { log: (line: string) => said.push(line), error: (line: string) => said.push(line) },
-    overrides: { tool: join(home, "tool"), home, env, services: standInServices(home), hostPath, binDir: join(home, "bin") } });
+    out: { log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); } },
+    overrides: { tool: join(home, "tool"), home, env: environment, services: standInServices(home), hostPath, binDir: join(home, "bin") } });
 
   assert.equal(await update(), 0, said.join("\n"));
   const migrated = readFileSync(hostPath, "utf8");

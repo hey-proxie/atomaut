@@ -19,27 +19,14 @@ import { editHostFile } from "./doctor/doctor-repair.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
 import { hostToolCheck } from "./doctor/rows/host-tool-row.ts";
 import { hostFilePath, readOrNull } from "./paths.ts";
-import { DISK_READS, type HostTool, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
+import { DISK_READS, judgeHostTool, linkRefusal } from "./tool-copy/host-tool.ts";
 import { installedToolLink } from "./tool-copy/tool-versions.ts";
 import { toolDirectory as toolDirectory } from "./tool-copy/tool-versions.ts";
+import type { JudgedHost, MendableHostTool, ToolCheckIo, ToolCheckOutcome, WrapperPlan } from "./host-tool-cli.types.ts";
 
 const OK = 0;
 const NOT_OK = 1;
 const REFUSED = 2;
-
-export type ToolCheckIo = Readonly<{
-  hostPath: string;
-  /** The installed tool's `current` link, or null when there is none. */
-  link: string | null;
-  /** The routing wrapper of the host's code host, or null for one that installs none. Asked only for a host that has a project to render it from. */
-  wrapper: () => Promise<CodeHostWrapper | null>;
-  now: Date;
-}>;
-
-export type ToolCheckOutcome = Readonly<{ lines: string[]; code: number }>;
-
-/** The wrapper to write, or the line that says why none is. */
-type WrapperPlan = Readonly<{ write: () => string }> | Readonly<{ skipped: string | null }>;
 
 async function checkFromCommandLine(): Promise<number> {
   const { values } = parseArgs({ args: process.argv.slice(2), strict: true, options: { fix: { type: "boolean" } } });
@@ -76,7 +63,7 @@ export async function mendTool(io: ToolCheckIo): Promise<ToolCheckOutcome> {
 }
 
 /** The host file at `hostPath` as it reads, where its `tool` stands against the installed `link`, and the row that says so. */
-function judgedHost({ hostPath, link }: ToolCheckIo): Readonly<{ text: string; judged: HostTool; row: Check | null }> {
+function judgedHost({ hostPath, link }: ToolCheckIo): JudgedHost {
   const text = readFileSync(hostPath, "utf8");
   const judged = judgeHostTool(JSON.parse(text), link, DISK_READS);
   return { text, judged, row: hostToolCheck(judged) };
@@ -90,7 +77,7 @@ const rowLine = (row: Check): string => `${row.ok ? "✓" : "✗"} ${row.name}: 
  * Plans the wrapper from the host file `text` as it will read, so a refusal stops before anything is written, then writes the two files through `io`.
  * A `judged` tool that is already the link has only its wrapper to write, which mends a run that stopped between the two.
  */
-async function mend(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>, text: string, io: ToolCheckIo): Promise<string[]> {
+async function mend(judged: MendableHostTool, text: string, io: ToolCheckIo): Promise<string[]> {
   const edits = editsOf(judged);
   const plan = await wrapperPlan(spliceJson(text, edits), io);
   const lines: string[] = [];
@@ -104,7 +91,7 @@ async function mend(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>, t
 }
 
 /** The edit of the host file that points a `judged` tool at the link, or none for one that is there. THROWS for a link the host file may not name. */
-function editsOf(judged: Extract<HostTool, { kind: "elsewhere" | "link" }>) {
+function editsOf(judged: MendableHostTool) {
   if (judged.kind === "link") return [];
   const reason = linkRefusal(judged.link);
   if (reason !== null) throw new Error(`${reason}, so nothing is written`);
@@ -143,8 +130,8 @@ const writing = (write: Parameters<typeof writeGhWrapper>[0], previous: string):
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   try {
     process.exitCode = await checkFromCommandLine();
-  } catch (cause) {
-    console.error(`tool:check: ${(cause as Error).message}`);
+  } catch (error) {
+    console.error(`tool:check: ${(error as Error).message}`);
     process.exitCode = REFUSED;
   }
 }

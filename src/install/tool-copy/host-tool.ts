@@ -8,14 +8,7 @@ import { basename, dirname } from "node:path";
 import { UNIT_SAFE_PATH } from "../../host-config/tool-and-mode-reading.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { toolVersionAt } from "../../lib/version-folder-name.ts";
-
-export type HostTool =
-  | Readonly<{ kind: "unnamed" }>
-  | Readonly<{ kind: "no-link"; tool: string }>
-  | Readonly<{ kind: "link"; tool: string; link: string }>
-  | Readonly<{ kind: "elsewhere"; tool: string; toolVersion: string | null; link: string; linkVersion: string | null }>;
-
-export type HostToolReads = Readonly<{ readFile: (path: string) => string; realpath: (path: string) => string | null }>;
+import type { HostFileWithTool, HostTool, HostToolReads } from "./host-tool.types.ts";
 
 function textOrNothing(path: string): string {
   const read = attempt(() => readFileSync(path, "utf8"));
@@ -39,7 +32,7 @@ export const linkRefusal = (link: string): string | null =>
  * @param reads how a version is read and a path resolved
  */
 export function judgeHostTool(host: unknown, link: string | null, reads: HostToolReads): HostTool {
-  const tool = (host as { tool?: unknown } | null)?.tool;
+  const tool = (host as HostFileWithTool | null)?.tool;
   if (typeof tool !== "string") return { kind: "unnamed" };
   if (link === null) return { kind: "no-link", tool };
   if (isLink(tool, link, reads)) return { kind: "link", tool, link };

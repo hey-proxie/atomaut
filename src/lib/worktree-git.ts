@@ -93,12 +93,12 @@ export function parseRegistrations(porcelain: string): WorktreeRegistration[] {
  * @param dependencies what to run git with
  * @param dependencies.run runs one command
  */
-export function isWorkingTreeClean(worktreePath: string, dependencies: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
+export function workingTreeCleanOf(worktreePath: string, dependencies: { run?: typeof defaultRun; } = {}): boolean | "unknown" {
   return cleanliness(worktreePath, dependencies).clean;
 }
 
 /**
- * `isWorkingTreeClean`'s answer PLUS the untracked paths that produced it -- because a verdict of
+ * `workingTreeCleanOf`'s answer PLUS the untracked paths that produced it -- because a verdict of
  * "removable" is worth nothing here unless the removal can then happen. `git worktree remove` runs its
  * OWN `git status` inside the tree and refuses on `?? node_modules` exactly as this predicate used to
  * (verified: `fatal: ... contains modified or untracked files, use --force to delete it`). `ignorable`

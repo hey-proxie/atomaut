@@ -15,7 +15,7 @@ import { readTickScopes } from "../ticks/tick-scopes.ts";
 import { writeDueIndex } from "../readings/due-index.ts";
 import type { DueEntry } from "../readings/due-index.types.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { HandedVariables } from "../handed-env.test.support.ts";
+import { HandedVariables } from "../handed-environment.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("work-tick-scopes-and-due-");
 /** A copy of the fixture, since work-tick.ts resolves the checkout it serves when it is imported. */

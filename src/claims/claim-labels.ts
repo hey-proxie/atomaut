@@ -8,7 +8,7 @@ export const READY_LABEL = "ready";
 /**
  * Records a fact about the row's history, which only `declineRow` (`row-claim.ts`) writes, in the same edit that restores `ready`. A row carrying it while neither `ready` nor claimed is a decline whose restore did not happen, which `strandedByIncompleteDecline` (`ready-label-audit.ts`) finds.
  */
-export const WAS_READY_LABEL = "was-ready";
+export const DECLINED_FROM_READY_LABEL = "was-ready";
 
 export const CLAIM_LABEL = "in-progress";
 export const STARTED_LABEL = "started";

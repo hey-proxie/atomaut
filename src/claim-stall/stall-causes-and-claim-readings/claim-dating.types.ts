@@ -2,7 +2,7 @@ import type { Claim } from "../../pulls/pr-ownership.types.ts";
 import type { ClaimRecord } from "../../claims/claim-record.types.ts";
 import type { Run } from "../../ci-failure-class/shared-failure-groups.types.ts";
 import type { HostReads } from "./git-reads.types.ts";
-import type { ClaimInput, MergedPr } from "./claim-types.ts";
+import type { ClaimInput, MergedPr } from "./claim-types.types.ts";
 
 /** Reads the time a claim's session label was added, or `null` when it cannot be read. */
 export type LabelledAtReader = () => number | null;

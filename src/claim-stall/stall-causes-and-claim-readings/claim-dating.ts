@@ -12,8 +12,6 @@ import { ownsPr } from "../../pulls/pr-ownership.ts";
 import type { Claim } from "../../pulls/pr-ownership.types.ts";
 import type { ClaimClock, ClockInput, LandedWork, LandedWorkInput, MergedPrWithRepository, NewestMerged, CommandRun } from "./claim-dating.types.ts";
 import { STALL_INTERVAL_MS } from "./stall-constants.ts";
-import type { ClaimInput } from "./claim-types.ts";
-import type { HostReads } from "./git-reads.types.ts";
 
 /** @param times @returns {number | null} */
 export function latest(times: (number | null)[]): number | null {

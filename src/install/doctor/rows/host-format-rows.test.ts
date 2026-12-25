@@ -2,10 +2,10 @@
 // no-token: none -- the doctor over the fake machine; no disk, program or network
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dependencies as deps } from "../fake-machine-fixture.ts";
+import { dependencies } from "../fake-machine-fixture.ts";
 import { hostFormatChecks } from "./host-format-rows.ts";
 
-const rowsOf = (text: string) => hostFormatChecks(deps({ readFile: () => text })).map(({ ok, warning, detail }) => [ok, warning === true, detail]);
+const rowsOf = (text: string) => hostFormatChecks(dependencies({ readFile: () => text })).map(({ ok, warning, detail }) => [ok, warning === true, detail]);
 
 test("passes this version's number, and a lower one, saying the next update moves it", () => {
   assert.deepEqual(rowsOf("{\"formatVersion\":3}"), [[true, false, "format 3"]]);

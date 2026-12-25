@@ -8,7 +8,7 @@ import type { MovableFolder, Warn } from "../migration/index.types.ts";
 import { hostFileRefusal, rewriteHostFilePaths } from "../host/host-file-paths.ts";
 import { readQueue } from "../instance-queue.ts";
 import { removeOldLauncher } from "../shell-command/old-launcher.ts";
-import { migrateStateDirectories, stateFolders } from "../migration/state-dir-migration.ts";
+import { migrateStateDirectories, stateFolders } from "../migration/state-directory-migration.ts";
 import { hostFileBeforeHomeMove, migrateToolHome, pathAfterHomeMove, toolHomeFolder, toolHomePaths, environmentAfterHomeMove } from "./tool-home-migration.ts";
 import { agentOrgHome } from "../paths.ts";
 import { unitEnvironment } from "../service/unit-environment.ts";
@@ -20,7 +20,7 @@ import { replaceOldTerminal } from "../terminal-holder/after-update.ts";
 import { hasTicketOnlyShape } from "../../ticket-mode/settings/ticket-only-shape.ts";
 import { toolRootsInUse } from "../../ticket-mode/queue/queue-pins.ts";
 import type { Environment } from "../paths.types.ts";
-import type { CheckoutSeams, FileRewrite, Install, LaunchdReloading, MigrateOptions, Rewriting, Rewritten } from "./tool-migrate.types.ts";
+import type { CheckoutSeams, FileRewrite, HostAfterMove, Install, LaunchdReloading, MigrateOptions, Rewriting, Rewritten } from "./tool-migrate.types.ts";
 
 /** The services an update renames before its own, which is last: an update that fails or is killed on the way then leaves the one that finishes it. */
 const ALL_BUT_THE_UPDATER = SERVICE_NAMES.filter((name) => name !== UPDATER);
@@ -113,7 +113,7 @@ function holdFolders(folders: readonly MovableFolder[], refusal: string, warn: W
  * @param install.hostPath the host file the update named
  * @param install.env the update's environment
  */
-export function hostAfterMove({ home, tool, hostPath, env }: Pick<Install, "home" | "tool" | "hostPath" | "env">): Readonly<{ hostPath: string; toolLink: () => string | null; heldRoots: () => string[] | null }> {
+export function hostAfterMove({ home, tool, hostPath, env }: Pick<Install, "home" | "tool" | "hostPath" | "env">): HostAfterMove {
   return {
     hostPath: pathAfterHomeMove(hostFileBeforeHomeMove(hostPath, home), home), toolLink: () => installedToolLink(pathAfterHomeMove(tool, home)),
     heldRoots: () => versionsHeld(environmentAfterHomeMove(env, home)),

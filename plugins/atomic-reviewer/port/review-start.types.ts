@@ -3,8 +3,8 @@ import type { ReviewState } from "../../../src/plugins/contracts/code-host.types
 import type { ReviewBrief, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.types.ts";
 import type { ReviewDiff } from "../../../src/plugins/manifest.ts";
 import type { ReviewerGate } from "../../../src/plugins/manifest.types.ts";
-import type { Engine } from "../engine/engine-choice.ts";
-import type { SeatEngine } from "../engine/engine-state.ts";
+import type { Engine } from "../engine/index.types.ts";
+import type { SeatEngine } from "../engine/engine-state.types.ts";
 import type { Context, Seat } from "./port-context.types.ts";
 import type { Claimed } from "./review-claims.types.ts";
 

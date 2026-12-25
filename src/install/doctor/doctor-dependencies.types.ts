@@ -34,7 +34,7 @@ import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.types.ts"
 import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 import type { CurrentName } from "../../plugins/contracts/code-host.types.ts";
-import type { InstalledSettings } from "../tool-copy/version-settings.ts";
+import type { InstalledSettings } from "../tool-copy/version-settings.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;

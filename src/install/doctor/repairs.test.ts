@@ -188,9 +188,10 @@ test("HEY-75: a name read that a rate limit refused is said with the time, and n
   assert.match(row.fix ?? "", /^add `/);
 });
 
+const currentRepositoryName = async () => "acme/old";
+
 test("HEY-75: doctor reads a name with the operation that says a rate limit, else with the one it had", async () => {
   const limited = { rateLimitedUntil: "2026-12-25T10:32:00Z" };
-  const currentRepositoryName = async () => "acme/old";
   assert.deepEqual(await currentNameOf("acme/web", { currentRepositoryName, readRepositoryName: async () => limited }), limited);
   assert.equal(await currentNameOf("acme/web", { currentRepositoryName }), "acme/old");
   assert.equal(await currentNameOf("acme/web", {}), undefined);

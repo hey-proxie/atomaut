@@ -9,6 +9,7 @@ import { holdSpentEngine, seatEngineOf } from "./engines.ts";
 import { seatOf } from "./seats.ts";
 import { boardOf, nowOf } from "./port-context.ts";
 import type { Context } from "./port-context.types.ts";
+import type { SeatLabelHead } from "../index.types.ts";
 
 /**
  * The statuses herdr shows for a reviewer between turns: idle or done. A pane shows `idle` between the steps of a turn too (a long test command, say), so neither ends a reviewer on one read: only once it has held for
@@ -91,7 +92,7 @@ const isJudged = (holders: readonly ListedAgent[]): boolean => holders.some((age
  * The progress the pane of the seat `label` at `head` shows through `context`, marked idle when all its `holders` are between turns. A usage limit holds its engine, and is marked `limited` only where the port
  * has a second engine to start the review again on (HEY-397): without one the reviewer is continued and replaced as any stalled one is.
  */
-async function readProgress(context: Context, { label, head }: { label: string; head: string }, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
+async function readProgress(context: Context, { label, head }: SeatLabelHead, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
   const pane = await readPane(boardOf(context), label);
   if (typeof pane !== "string") return pane;
   const isIdle = holders.every((agent) => BETWEEN_TURNS_STATUSES.has(agent.status));

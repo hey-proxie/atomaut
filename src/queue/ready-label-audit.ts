@@ -7,7 +7,7 @@
  * Every GitHub read goes through the code host's operations, never a direct `gh` call.
  * Labels and vocabulary come from the module that owns them and are never restated here, because two copies of one fact drifted.
  * `labelsToStrip` is imported for its pure decision only, and `close-rows-for-merged-pr.ts` must never import this file back, or the two form a cycle.
- * `READY_LABEL` and `WAS_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
+ * `READY_LABEL` and `DECLINED_FROM_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { execFileSync } from "node:child_process";
@@ -17,7 +17,7 @@ import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
 import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
-export {WAS_READY_LABEL} from "../claims/claim-labels.ts";
+export {DECLINED_FROM_READY_LABEL} from "../claims/claim-labels.ts";
 export {READY_LABEL} from "../claims/claim-labels.ts";
 import { inScope, fetchOpenIssuesChecked,   } from "../ready-label-audit/tracker-walk.ts";
 export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";

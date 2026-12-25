@@ -196,7 +196,8 @@ test("an installation that cannot be asked about is unknown, not installed and n
 
 test("HEY-75: with a scheduler App an organisation's board is read with the App's token alone, so an account that is not signed in is not asked", async () => {
   const world = github({ owners: { acme: { kind: "Organization", projects: [{ number: 1, title: "app" }] } }, apps: { acme: "write" }, signedOut: true });
-  const rows = await preflightChecks(SCHEDULER_APP, dependenciesOf(world, project([entry("", "acme/app", "acme#1")])));
+  const boardProject = project([entry("", "acme/app", "acme#1")]);
+  const rows = await preflightChecks(SCHEDULER_APP, dependenciesOf(world, boardProject));
   assert.deepEqual(rows.find(({ name }) => name === "project board acme#1"), { name: "project board acme#1", ok: true, detail: "acme has it", fix: null });
   const asked = world.calls.filter(({ said }) => said.startsWith("gh "));
   assert.deepEqual(asked.map(({ env }) => env.GH_TOKEN), ["ghs_scheduler", "ghs_scheduler"]);
@@ -204,7 +205,8 @@ test("HEY-75: with a scheduler App an organisation's board is read with the App'
 
 test("HEY-75: where the App is not installed and the account is signed out, the row is a person's: install the App, or sign their own account in", async () => {
   const world = github({ owners: {}, signedOut: true });
-  const [row] = await preflightChecks({ ...SCHEDULER_APP, gh: { workers: "/w" } }, dependenciesOf(world, project([entry("", "acme/app", "acme#1")])));
+  const boardProject = project([entry("", "acme/app", "acme#1")]);
+  const [row] = await preflightChecks({ ...SCHEDULER_APP, gh: { workers: "/w" } }, dependenciesOf(world, boardProject));
   assert.deepEqual([row.ok, row.repair?.item], [false, "access"]);
   assert.equal(row.fix, "install atom-bot on acme: https://github.com/apps/atom-bot/installations/new, or, if acme is your own account, sign it in (`GH_CONFIG_DIR=/w/gh gh auth login`)");
 });
@@ -212,7 +214,8 @@ test("HEY-75: where the App is not installed and the account is signed out, the 
 test("HEY-75: a person's board is still read with the account when the App cannot be asked, and an organisation's then says why it could not be", async () => {
   const owners = { casey: { kind: "User" as const, projects: [{ number: 1, title: "own" }] }, acme: { kind: "Organization" as const, projects: [] } };
   const world = github({ owners, minterFails: "app token: key: /keys/scheduler.pem cannot be read" });
-  const rows = await preflightChecks(SCHEDULER_APP, dependenciesOf(world, project([entry("", "casey/own", "casey#1"), entry("app", "acme/app", "acme#1")])));
+  const boardProject = project([entry("", "casey/own", "casey#1"), entry("app", "acme/app", "acme#1")]);
+  const rows = await preflightChecks(SCHEDULER_APP, dependenciesOf(world, boardProject));
   const [own, org] = rows.filter(({ name }) => name.startsWith("project board"));
   assert.deepEqual([own.ok, org.ok, org.detail], [true, false, "whether acme has it is unknown: app token: key: /keys/scheduler.pem cannot be read"]);
 });

@@ -306,8 +306,7 @@ function isIdentityStale(wrapper: CodeHostWrapper, host: Readonly<HostConfig>, i
  * The mint's reason as the report names it: the failed mint's time, reason and exit status, or the reading that the ledger holds none (an absence, not a failure).
  * @param mint the failed mint from the ledger, or null when it holds none
  */
-const mintReport = (mint: MintFailure | null): string => mint === null ? "no app-token incident in the ledger"
-  : `the mint failed at ${mint.at}: ${mint.reason}${mint.exit === null ? "" : ` (exit ${mint.exit})`}`;
+const mintReport = (mint: MintFailure | null): string => mint === null ? "no app-token incident in the ledger" : `the mint failed at ${mint.at}: ${mint.reason}${mint.exit === null ? "" : ` (exit ${mint.exit})`}`;
 
 /**
  * THE DETECTOR FOR THE CASE WHERE THE RE-RENDER DID NOT TAKE EFFECT: a role `host.json` declares `github-apps` whose calls, for ten minutes, were none of them as its app

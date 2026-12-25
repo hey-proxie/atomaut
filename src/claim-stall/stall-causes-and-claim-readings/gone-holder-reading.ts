@@ -2,7 +2,7 @@
 
 import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import { GONE_CONFIRM_MS } from "./stall-constants.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
 import type { AgentStatusFields, GoneContext } from "./gone-holder-reading.types.ts";
 
 /**

@@ -26,5 +26,6 @@ test("a link the host file may not name is refused, so the file stays readable (
   const version = toolFolder(join(home, "with space", "versions", "v0.468.3"), "0.468.3");
   const link = join(home, "with space", "current");
   symlinkSync(version, link);
-  assert.equal((await moveToolToLink(file(checkout), link)).kind, "refused");
+  const moved = await moveToolToLink(file(checkout), link);
+  assert.equal(moved.kind, "refused");
 });

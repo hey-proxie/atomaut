@@ -6,7 +6,7 @@
  * directory is a real linked worktree of a throwaway repository, because the working directory is the thing under test and an in-process
  * call would only ever see this test's own. A sibling directory that only starts with the primary's name is not inside the primary checkout, so a leading `cd` into it runs as written.
  */
-import { after, before, test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
@@ -21,30 +21,25 @@ const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-comm
 const ACCEPTANCE_CLOSURE = new URL("acceptance-commands/acceptance-report-and-closure.ts", SRC).href;
 const PR_OPEN = new URL("pulls/pr-open.ts", SRC).href;
 
-let root: string;
-let primary: string;
-let worktree: string;
-let elsewhere: string;
-let runner: string;
-
-function initRepository(dir: string): void {
-  mkdirSync(join(dir, "sub"), { recursive: true });
-  writeFileSync(join(dir, "sub", "kept.txt"), "x\n");
-  fixtureGit(dir, "init", "-q", "-b", "main");
-  fixtureGit(dir, "add", ".");
-  fixtureGit(dir, "commit", "-q", "-m", "init");
+function initRepository(directory: string): void {
+  mkdirSync(join(directory, "sub"), { recursive: true });
+  writeFileSync(join(directory, "sub", "kept.txt"), "x\n");
+  fixtureGit(directory, "init", "-q", "-b", "main");
+  fixtureGit(directory, "add", ".");
+  fixtureGit(directory, "commit", "-q", "-m", "init");
 }
 
-before(() => {
-  root = realpathSync(mkdtempSync(join(tmpdir(), "acceptance-worktree-")));
-  primary = join(root, "primary");
-  worktree = join(root, "wt");
-  elsewhere = join(root, "elsewhere");
+const { root, primary, worktree, elsewhere, runner } = (() => {
+  const systemTemporary = tmpdir();
+  const root = realpathSync(mkdtempSync(join(systemTemporary, "acceptance-worktree-")));
+  const primary = join(root, "primary");
+  const worktree = join(root, "wt");
+  const elsewhere = join(root, "elsewhere");
   initRepository(primary);
   cpSync(primary, elsewhere, { recursive: true });
   fixtureGit(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
   writeFileSync(join(worktree, "only-in-worktree.test.ts"), "");
-  runner = join(root, "runner.mjs");
+  const runner = join(root, "runner.mjs");
   writeFileSync(runner, `import { runAcceptanceCommand } from ${JSON.stringify(ACCEPTANCE_COMMANDS)};
 import { testFileArgumentsResolve } from ${JSON.stringify(ACCEPTANCE_CLOSURE)};
 import { checkBody } from ${JSON.stringify(PR_OPEN)};
@@ -57,12 +52,13 @@ else if (mode === "pr-open") {
   for (const line of checkBody("Closes: none -- a fixture", { diff: { ok: true, files: [file], added: [file] }, readFile: () => arg }).lines) console.log(line);
 }
 `);
-});
+  return { root, primary, worktree, elsewhere, runner };
+})();
 
 after(() => rmSync(root, { recursive: true, force: true }));
 
-function inDirectory(cwd: string, mode: "run" | "resolve" | "pr-open", arg: string) {
-  const child = spawnSync(process.execPath, [runner, mode, arg], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
+function inDirectory(cwd: string, mode: "run" | "resolve" | "pr-open", argument: string) {
+  const child = spawnSync(process.execPath, [runner, mode, argument], { cwd, encoding: "utf8", env: sandboxGitEnvironment() });
   return { status: child.status, lines: child.stdout.split("\n").filter(Boolean), stderr: child.stderr };
 }
 

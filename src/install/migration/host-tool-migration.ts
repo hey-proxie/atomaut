@@ -4,7 +4,7 @@
  */
 import { spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { DISK_READS, judgeHostTool, linkRefusal } from "../tool-copy/host-tool.ts";
-import type { FormatChange } from "./host-format.ts";
+import type { FormatChange } from "./host-format.types.ts";
 
 /**
  * The host file's `text` with `tool` at `link`, when it names a tool elsewhere. A link that the host file may not name is refused, since the file would no longer be read.

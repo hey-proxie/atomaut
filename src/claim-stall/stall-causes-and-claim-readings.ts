@@ -3,7 +3,7 @@ import { parseWaits, conditionHolds, isItemWait } from "../holds/wait-condition.
 import type { ItemReader } from "./stall-causes-and-claim-readings.types.ts";
 export { Unreadable, gitRun, gitInvocation, fileMove, newestOwnCommit } from "./stall-causes-and-claim-readings/git-reads.ts";
 export { holderWorkAtRisk, workAtRisk, workAtRiskInPrRepository } from "./stall-causes-and-claim-readings/holder-work-at-risk.ts";
-export type { ClaimFacts, Reading, StallState, OpenPr, MergedPr, ElsewherePrs, ClaimInput } from "./stall-causes-and-claim-readings/claim-types.ts";
+export type { ClaimFacts, Reading, StallState, OpenPr, MergedPr, ElsewherePrs, ClaimInput } from "./stall-causes-and-claim-readings/claim-types.types.ts";
 export { commentMove, sessionLabelAddedAt, readLabelEvents, prMention } from "./stall-causes-and-claim-readings/claim-dating.ts";
 export { claimFactsFrom, once } from "./stall-causes-and-claim-readings/claim-facts.ts";
 export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./stall-causes-and-claim-readings/claim-reading.ts";

@@ -7,11 +7,12 @@ import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { knowsName } from "../../ticket-mode/settings/unknown-settings.ts";
 import { newerVersionSettings, versionSettingsOf } from "./version-settings.ts";
+import type { VersionFolderOptions } from "./version-settings.types.ts";
 
-/** A version folder under `tool` named `name`, whose schema describes `keys` and whose one plugin declares `pluginKey`. */
-function version({ tool, name, keys = ["tickets.max"], pluginKey = "tickets.p" }: Readonly<{ tool: string; name: string; keys?: readonly string[]; pluginKey?: string }>): string {
+/** A version folder under `tool` named `name`, whose schema describes `tickets.max` and whose one plugin declares `pluginKey`. */
+function version({ tool, name, pluginKey = "tickets.p" }: VersionFolderOptions): string {
   const root = join(tool, "versions", name);
-  put(join(root, "src/ticket-mode/config-schema/config-schema.ts"), `export const SCHEMA = ${JSON.stringify(keys.map((key) => ({ key, file: "host.json" })))};\n`);
+  put(join(root, "src/ticket-mode/config-schema/config-schema.ts"), `export const SCHEMA = ${JSON.stringify([{ key: "tickets.max", file: "host.json" }])};\n`);
   put(join(root, "plugins/r/package.json"), JSON.stringify({ agentOrg: { settings: { x: { key: pluginKey, file: "host.json" } } } }));
   return root;
 }
@@ -33,6 +34,7 @@ test("the newer versions are the release folders above the running one, newest f
   const tool = temporaryDirectory("newer-versions-");
   for (const name of ["v1.0.0", "v1.2.0", "v1.10.0"]) version({ tool, name });
   mkdirSync(join(tool, "versions", "main-abc"));
-  assert.deepEqual((await newerVersionSettings(tool, "v1.0.0")).map(({ version: name }) => name), ["v1.10.0", "v1.2.0"]);
+  const newer = await newerVersionSettings(tool, "v1.0.0");
+  assert.deepEqual(newer.map(({ version: name }) => name), ["v1.10.0", "v1.2.0"]);
   assert.deepEqual(await newerVersionSettings(tool, "main-abc"), []);
 });
