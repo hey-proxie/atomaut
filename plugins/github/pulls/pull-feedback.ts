@@ -1,7 +1,8 @@
 import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
-import { writtenByNamed, type Authored } from "../account-match.ts";
+import { isWrittenByNamed } from "../account-match.ts";
+import type { Authored } from "../account-match.types.ts";
 import type { AsyncGh } from "../gh.ts";
 import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
 import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
@@ -296,7 +297,7 @@ type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: (au
 const othersOf = (ask: FeedbackAsk) => (author: Login): boolean => isOtherThan(author, [ask.self, ...ask.alsoIgnore]);
 
 /** Whether `author` has a login and is none of the accounts `leftOut`, an App under either of GitHub's spellings. */
-const isOtherThan = (author: Login, leftOut: readonly string[]): boolean => author?.login !== undefined && !writtenByNamed({ author }, leftOut);
+const isOtherThan = (author: Login, leftOut: readonly string[]): boolean => author?.login !== undefined && !isWrittenByNamed({ author }, leftOut);
 
 function activityOf(reading: Reading): Pick<PullFeedback, "state" | "feedbackAt" | "authors" | "failing" | "failures" | "failedAt"> {
   const items = feedbackItems(reading.pr, reading.others);

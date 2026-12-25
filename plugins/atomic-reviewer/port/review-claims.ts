@@ -6,7 +6,7 @@ import type { StartHow } from "../../../src/plugins/contracts/reviewer.ts";
 import { boardOf, codeHostOf, gateOf, mintOf, nowOf, sleepOf } from "./port-context.ts";
 import type { Context, Seat, SleepSeam } from "./port-context.types.ts";
 import type { ClaimAnswerOf, ClaimAsk, ClaimEntry, ClaimRepositoryHead, ClaimRequest, ClaimTarget, ClaimWrite, ClaimWriter, Claimed } from "./review-claims.types.ts";
-import { pullOf, repositoryEnvOf as repositoryEnvironmentOf } from "./seats.ts";
+import { pullOf, repositoryEnvironmentOf } from "./seats.ts";
 
 /** When any other instance was last seen under the claim's context on any head, or null for none (A11-172). `context` is the port's. */
 export const otherSeenOf = (context: Context): number | null => {

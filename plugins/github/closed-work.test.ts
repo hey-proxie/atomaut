@@ -19,12 +19,12 @@ test("A11-249: a closed pull request's commits and files are read from the compa
     commits: [{ sha: FIRST, subject: "feat(check-report): refuse unknown options" }, { sha: HEAD, subject: "test: a browser.newContext() suite" }], files: ["src/check-report.ts", "test/context.test.ts"] });
   assert.deepEqual(calls[0], ["pr", "view", URL, "--json", "number,state,baseRefName,headRefName,headRefOid"]);
   assert.deepEqual(calls[1]!.slice(0, 3), ["api", "--paginate", `repos/o/r/compare/main...${HEAD}?per_page=100`], "the head's SHA, so a deleted branch is still read");
-  assert.ok(!calls.flat().some((arg) => arg.includes("admin/a11-229-x")), "the branch's name is never asked about");
+  assert.ok(calls.flat().every((argument) => !argument.includes("admin/a11-229-x")), "the branch's name is never asked about");
 });
 
 test("A11-249: a pull request whose compare finds no commit ahead of its base holds nothing unique, and is not null", () => {
-  assert.deepEqual(readClosedWork(URL, github(pull(), "T 0\n"))?.commits, []);
-  assert.deepEqual(readClosedWork(URL, github(pull(), "T 0\n"))?.files, []);
+  const found = readPull({}, "T 0\n");
+  assert.deepEqual([found?.commits, found?.files], [[], []]);
 });
 
 test("A11-249: the pages of a long compare are joined, a commit or a file that two pages repeat is kept once, and a branch with a slash in its base is read", () => {
@@ -47,22 +47,33 @@ test("A11-249: a commit message or a path with a tab, a quote or a colon is read
 });
 
 test("A11-249: a pull request that is open or merged is null, since its work is not final or is on its base", () => {
-  for (const state of ["OPEN", "MERGED"]) assert.equal(readClosedWork(URL, github(pull({ state }), "T 0\n")), null, state);
+  for (const state of ["OPEN", "MERGED"]) assert.equal(readPull({ state }, "T 0\n"), null, state);
 });
 
 test("A11-249: a read that cannot be made is null, never an empty list: a refused gh, an answer that does not parse, a missing field, an address that is no pull request and a compare shorter than its own total", () => {
-  const refuse: Gh = () => { throw new Error("HTTP 404"); };
-  assert.equal(readClosedWork(URL, refuse), null, "a refused gh");
+  assert.equal(readClosedWork(URL, refusingGh), null, "a refused gh");
   assert.equal(readClosedWork(URL, github("not json", "T 0")), null, "an answer that does not parse");
-  assert.equal(readClosedWork(URL, github(pull({ headRefOid: null }), "T 0")), null, "no head");
-  assert.equal(readClosedWork(URL, github(pull({ baseRefName: "" }), "T 0")), null, "no base");
-  assert.equal(readClosedWork(URL, github(pull({ number: 15 }), "T 0")), null, "another pull request's answer");
-  assert.equal(readClosedWork("https://github.com/o/r/issues/14", github(pull(), "T 0")), null, "an address that is no pull request");
-  assert.equal(readClosedWork(URL, github(pull(), ["T 3", commit(FIRST, "one")].join("\n"))), null, "a page of commits the host did not give");
-  assert.equal(readClosedWork(URL, github(pull(), "T many")), null, "a total that is no number");
-  assert.equal(readClosedWork(URL, github(pull(), "X what")), null, "a line of no kind");
-  assert.equal(readClosedWork(URL, github(pull(), "")), null, "no total at all");
+  assert.equal(readPull({ headRefOid: null }, "T 0"), null, "no head");
+  assert.equal(readPull({ baseRefName: "" }, "T 0"), null, "no base");
+  assert.equal(readPull({ number: 15 }, "T 0"), null, "another pull request's answer");
+  const notAPull = readClosedWork("https://github.com/o/r/issues/14", github(pull(), "T 0"));
+  assert.equal(notAPull, null, "an address that is no pull request");
+  const shortPage = ["T 3", commit(FIRST, "one")].join("\n");
+  assert.equal(readPull({}, shortPage), null, "a page of commits the host did not give");
+  assert.equal(readPull({}, "T many"), null, "a total that is no number");
+  assert.equal(readPull({}, "X what"), null, "a line of no kind");
+  assert.equal(readPull({}, ""), null, "no total at all");
 });
+
+/** A `gh` that refuses every call, as one that is HTTP 404 does. */
+const refusingGh: Gh = () => { throw new Error("HTTP 404"); };
+
+/**
+ * The read of the closed pull request at {@link URL}, its view made from `over` and its compare answered with `compare`.
+ * @param over the fields of the pull request that differ from the default
+ * @param compare the answer to the compare read
+ */
+const readPull = (over: Record<string, unknown>, compare: string) => readClosedWork(URL, github(pull(over), compare));
 
 /**
  * The same `gh` as {@link github}, answering a promise, as the code host's runner does.
@@ -70,7 +81,7 @@ test("A11-249: a read that cannot be made is null, never an empty list: a refuse
  * @param compare the answer to the compare read
  * @param calls the list each call is recorded in
  */
-const githubAsync = (view: string, compare: string, calls: string[][] = []) => async (args: string[]) => github(view, compare, calls)(args);
+const githubAsync = (view: string, compare: string, calls: string[][] = []) => async (arguments_: string[]) => github(view, compare, calls)(arguments_);
 
 /**
  * A `gh` that answers the pull request read with `view` and the compare with `compare`, and records each call.
@@ -79,11 +90,11 @@ const githubAsync = (view: string, compare: string, calls: string[][] = []) => a
  * @param calls the list each call is recorded in
  */
 function github(view: string, compare: string, calls: string[][] = []): Gh {
-  return (args) => {
-    calls.push(args);
-    if (args[0] === "pr") return view;
-    if (args[0] === "api") return compare;
-    throw new Error(`unexpected gh ${args.join(" ")}`);
+  return (arguments_) => {
+    calls.push(arguments_);
+    if (arguments_[0] === "pr") return view;
+    if (arguments_[0] === "api") return compare;
+    throw new Error(`unexpected gh ${arguments_.join(" ")}`);
   };
 }
 
@@ -97,9 +108,13 @@ test("A11-477: an OPEN pull request's work is read the way a closed one's is: th
 
 test("A11-477: readOpenWorkAsync is null for a closed or merged pull request and for a compare shorter than its own total, and readClosedWorkAsync is still null for an open one", async () => {
   const compare = [`T 1`, commit(HEAD, "x"), file("a"), ""].join("\n");
-  assert.equal(await readOpenWorkAsync(URL, githubAsync(pull(), compare)), null, "a closed pull request is readClosedWork's");
-  assert.equal(await readOpenWorkAsync(URL, githubAsync(pull({ state: "MERGED" }), compare)), null);
-  assert.equal(await readOpenWorkAsync(URL, githubAsync(pull({ state: "OPEN" }), [`T 3`, commit(HEAD, "x"), ""].join("\n"))), null, "a part of the commits is no reading");
-  assert.equal(await readClosedWorkAsync(URL, githubAsync(pull({ state: "OPEN" }), compare)), null);
-  assert.notEqual(await readClosedWorkAsync(URL, githubAsync(pull(), compare)), null);
+  const shortCompare = [`T 3`, commit(HEAD, "x"), ""].join("\n");
+  const open = pull({ state: "OPEN" });
+  const merged = pull({ state: "MERGED" });
+  const closed = pull();
+  assert.equal(await readOpenWorkAsync(URL, githubAsync(closed, compare)), null, "a closed pull request is readClosedWork's");
+  assert.equal(await readOpenWorkAsync(URL, githubAsync(merged, compare)), null);
+  assert.equal(await readOpenWorkAsync(URL, githubAsync(open, shortCompare)), null, "a part of the commits is no reading");
+  assert.equal(await readClosedWorkAsync(URL, githubAsync(open, compare)), null);
+  assert.notEqual(await readClosedWorkAsync(URL, githubAsync(closed, compare)), null);
 });

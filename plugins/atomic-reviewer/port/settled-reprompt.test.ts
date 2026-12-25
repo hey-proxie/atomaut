@@ -25,7 +25,7 @@ test("reprompt sends the gate's verdict prompt to the seat's agent again, naming
   await loadReviewerGate();
   const made = verdictPort(tmpDir("reviewer-prompt-"));
   assert.deepEqual(await made.port.reprompt({ pr: PR_URL, head: "h1" }), { prompted: true });
-  const prompt = made.herd.calls.find((args) => args.includes("prompt"))!;
+  const prompt = made.herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
   assert.deepEqual(prompt.slice(0, 5), ["--session", "tickets", "agent", "prompt", "reviewer-7"]);
   assert.ok(prompt[5].includes("`h1`"), "the prompt names the head it is for");
 });

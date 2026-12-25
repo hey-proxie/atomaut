@@ -1,5 +1,5 @@
 import type { RepliesRequest, Reply } from "../../../src/plugins/contracts/code-host.ts";
-import { writtenByNamed } from "../account-match.ts";
+import { isWrittenByNamed } from "../account-match.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
 import type { PullNode, PullSnapshots } from "../pulls/pull-snapshot.ts";
 
@@ -35,7 +35,7 @@ async function repliesOrNull(pull: { owner: string; repo: string; number: number
 async function repliesFromSnapshot(pull: { owner: string; repo: string; number: number }, request: RepliesRequest, snapshots: PullSnapshots): Promise<readonly Reply[] | null> {
   const pr = (await snapshots.pull(`${pull.owner}/${pull.repo}`, pull.number))?.node;
   if (pr === undefined) return null;
-  return candidatesOf(pr).filter(([node]) => writtenByNamed(node, request.authors))
+  return candidatesOf(pr).filter(([node]) => isWrittenByNamed(node, request.authors))
     .flatMap(([node, at]) => replyOf(node, at) ?? [])
     .filter((reply) => reply.at > request.since)
     .sort((a, b) => a.at - b.at);

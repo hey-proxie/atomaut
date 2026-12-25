@@ -12,7 +12,7 @@ import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, 
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
 import { claimOf, releaseClaim } from "./review-claims.ts";
 import { forgetIdle } from "./reviewer-status.ts";
-import { reviewerEnvOf as reviewerEnvironmentOf, rootOf, seatOf } from "./seats.ts";
+import { reviewerEnvironmentOf, rootOf, seatOf } from "./seats.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";

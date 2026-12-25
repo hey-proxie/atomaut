@@ -4,6 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixture.ts";
+import type { RemovedCheckout } from "./reviewer-teardown.types.ts";
 
 /**
  * A port over a herdr that lists `status`, for the close and the teardown. Its checkout's uncommitted paths are `paths`, or the read fails, and its
@@ -17,9 +18,9 @@ import { PR_URL, claiming, ghFor, herdr, atomicReviewerPort } from "./port-fixtu
 function teardownPort(status: Map<string, string>, { paths = [] as string[], pathsFail = false, removal = null as string | null } = {}) {
   const herd = herdr(status);
   const events: string[] = [];
-  const removed: { pr: number; session: string; key: string }[] = [];
+  const removed: RemovedCheckout[] = [];
   const heads = new Map([["reviewer-7", "h1"]]);
-  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: (args) => { if (args.includes("close")) events.push("close"); return herd.run(args); },
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: (arguments_) => { if (arguments_.includes("close")) events.push("close"); return herd.run(arguments_); },
     ...claiming(ghFor({ head: "h1" })), heads, exists: () => true,
     uncommittedPaths: async () => { events.push("read"); if (pathsFail) throw new Error("fatal: not a git repository"); return paths; },
     removeCheckout: async ({ pr, session, key }) => { events.push("removed"); removed.push({ pr, session: String(session), key: String(key) }); return removal; } });
@@ -31,7 +32,7 @@ test("a reviewer is closed once its verdict is posted: its workspace closes, and
   await loadReviewerGate();
   const made = teardownPort(new Map([["reviewer-7", "idle"]]));
   assert.deepEqual(await made.port.close({ pr: PR_URL, head: "h1" }), { state: "closed" });
-  assert.deepEqual(made.herd.calls.filter((args) => args.includes("close")), [["--session", "tickets", "workspace", "close", "w7"]]);
+  assert.deepEqual(made.herd.calls.filter((arguments_) => arguments_.includes("close")), [["--session", "tickets", "workspace", "close", "w7"]]);
   assert.deepEqual(made.removed, [], "the checkout is kept for the next reviewer of the seat");
   assert.equal(made.heads.get("reviewer-7"), "h1", "the head it was started for is still remembered");
 });
@@ -40,14 +41,14 @@ test("close waits for a reviewer still working: nothing closes, and it answers b
   await loadReviewerGate();
   const made = teardownPort(new Map([["reviewer-7", "working"]]));
   assert.deepEqual(await made.port.close({ pr: PR_URL, head: "h1" }), { state: "busy" });
-  assert.equal(made.herd.calls.some((args) => args.includes("close")), false, "no workspace is closed");
+  assert.equal(made.herd.calls.some((arguments_) => arguments_.includes("close")), false, "no workspace is closed");
 });
 
 test("close answers gone for a reviewer herdr no longer lists, and closes nothing", async () => {
   await loadReviewerGate();
   const made = teardownPort(new Map());
   assert.deepEqual(await made.port.close({ pr: PR_URL, head: "h1" }), { state: "gone" });
-  assert.equal(made.herd.calls.some((args) => args.includes("close")), false);
+  assert.equal(made.herd.calls.some((arguments_) => arguments_.includes("close")), false);
 });
 
 test("close closes nothing for a head the seat's reviewer was not started for", async () => {
@@ -55,7 +56,7 @@ test("close closes nothing for a head the seat's reviewer was not started for", 
   const made = teardownPort(new Map([["reviewer-7", "idle"]]));
   const answer = await made.port.close({ pr: PR_URL, head: "h2" });
   assert.match("refusal" in answer ? answer.refusal : "", /was not started for h2/);
-  assert.equal(made.herd.calls.some((args) => args.includes("close")), false, "no workspace is closed");
+  assert.equal(made.herd.calls.some((arguments_) => arguments_.includes("close")), false, "no workspace is closed");
 });
 
 test("retire closes every workspace under the seat's label, then removes its checkout, and forgets the head", async () => {
@@ -71,7 +72,7 @@ test("retire on a pull request whose seat has no workspace removes only its chec
   await loadReviewerGate();
   const made = teardownPort(new Map());
   assert.deepEqual(await made.port.retire(PR_URL), { retired: true, report: null });
-  assert.equal(made.herd.calls.some((args) => args.includes("close")), false);
+  assert.equal(made.herd.calls.some((arguments_) => arguments_.includes("close")), false);
   assert.deepEqual(made.removed, [{ pr: 7, session: "reviewer-7", key: "" }]);
 });
 

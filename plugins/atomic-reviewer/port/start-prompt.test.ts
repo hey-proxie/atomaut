@@ -9,6 +9,7 @@ import { BLOCKED_RULE, closingWords, DECISION_RULE, EQUAL_PATCH_RULE, IMPOSSIBLE
 import { DECLARED_GAP_RULE } from "../declared-gap-rule.ts";
 import { TESTS_KEPT_RULE } from "../tests-kept-rule.ts";
 import type { Seams } from "./port-context.types.ts";
+import type { DiffPortOptions, PackageNote } from "./start-prompt.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import { PR_URL, at, refusalOf, review, claiming, ghFor, startingPort, herdr, atomicReviewerPort, DONE_WHEN, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port-fixture.ts";
 
@@ -20,39 +21,40 @@ test("the reviewer is asked the gate's own verdict prompt for the pull request a
     spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff: diff.reviewDiff });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
-  const prompt = herd.calls.find((args) => args.includes("prompt"))!;
+  const prompt = herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
   const GATE_WORDS = "Ready (not a draft) #7 at `h1` has settled green checks and no verdict at that head. Review it per .agent-org/roles/reviewer.md and post the verdict as it says.";
   const DIFF_WORDS = reviewDiffWords({ base: "main", baseTip: "ba5e7140", mergeBase: "3e26eba5", head: "h1", files: ["src/a.ts"] });
-  assert.equal(prompt[prompt.length - 1], `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
+  assert.equal(prompt.at(-1), `${GATE_WORDS}\n\n${DIFF_WORDS}\n\n${NO_TICKET_LINE}\n\n${CI_COST_RULE}\n\n${EQUAL_PATCH_RULE}\n\n${SEARCH_RULE}\n\n${INSTALL_LINE_RULE}\n\n${BLOCKED_RULE}\n\n${DECLARED_GAP_RULE}\n\n${TESTS_KEPT_RULE}\n\n${IMPOSSIBLE_BEFORE_MERGE_RULE}\n\n${SEND_BACK_RULE}\n\n${POST_MERGE_RULE}`,
     "the gate's own words, the pull request's own diff (A11-375), then (A11-156) what a start with no brief tells the reviewer");
 });
+
+async function promptFor(note: PackageNote, brief?: Parameters<ReturnType<typeof atomicReviewerPort>["start"]>[1]): Promise<string> {
+  const herd = herdr(new Map());
+  const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", base: "main" })),
+    spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
+    checkout: async () => ({ path: "/work/pr-7", head: "h1", ...note }), reviewDiff: answeredReviewDiff().reviewDiff });
+  assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, brief), { label: "reviewer-7" });
+  return herd.calls.find((arguments_) => arguments_.includes("prompt"))!.at(-1)!;
+}
 
 test("HEY-275: what the board says of a checkout's packages is in the first review's prompt and the re-review's, and without it each prompt is what it was", async () => {
   await loadReviewerGate();
   const NOTE = "They are linked from the host's clone.";
-  const promptFor = async (note: { note?: string }, brief?: Parameters<ReturnType<typeof atomicReviewerPort>["start"]>[1]): Promise<string> => {
-    const herd = herdr(new Map());
-    const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", base: "main" })),
-      spawn: async (order) => ({ label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }),
-      checkout: async () => ({ path: "/work/pr-7", head: "h1", ...note }), reviewDiff: answeredReviewDiff().reviewDiff });
-    assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, brief), { label: "reviewer-7" });
-    return herd.calls.find((args) => args.includes("prompt"))!.at(-1)!;
-  };
   const said = `About the packages of this checkout: ${NOTE}\n\n`;
   for (const brief of [undefined, { doneWhen: null, rereview: { replies: [] } }]) {
-    const [before, after, ...more] = (await promptFor({ note: NOTE }, brief)).split(said);
-    assert.deepEqual([`${before}${after}`, more], [await promptFor({}, brief), []]);
+    const withNote = await promptFor({ note: NOTE }, brief);
+    assert.deepEqual([withNote.split(said).length, withNote.replace(said, "")], [2, await promptFor({}, brief)]);
   }
 });
 
 /** A port over a green pull request into `base` (none when undefined), whose diff is `reviewDiff`, the herdr it prompts and what it spawned: the start and reprompt the A11-375 tests drive. */
-function diffPort({ base, reviewDiff }: { base: string | undefined; reviewDiff: Seams["reviewDiff"] }) {
+function diffPort({ base, reviewDiff }: DiffPortOptions) {
   const herd = herdr(new Map());
   const spawned: string[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1", ...(base === undefined ? {} : { base }) })),
     spawn: async (order) => { spawned.push(order.session); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }), reviewDiff });
-  const prompts = (): string[] => herd.calls.filter((args) => args.includes("prompt")).map((args) => args[args.length - 1]);
+  const prompts = (): string[] => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1)!);
   return { port, spawned, prompts };
 }
 
@@ -71,9 +73,10 @@ test("A11-375: the start and the reprompt each work out the pull request's own d
   assert.equal(prompts().some((prompt) => prompt.includes("origin/main...HEAD")), false, "and none tells the reviewer to work the files out itself");
 });
 
+const refusing: Seams["reviewDiff"] = async () => ({ refusal: "no review diff for PR #7 against main (fatal: couldn't find remote ref refs/heads/main)" });
+
 test("A11-375: a diff that cannot be worked out starts no reviewer and sends no prompt, at the start and at a reprompt, with its reason", async () => {
   await loadReviewerGate();
-  const refusing: Seams["reviewDiff"] = async () => ({ refusal: "no review diff for PR #7 against main (fatal: couldn't find remote ref refs/heads/main)" });
   const { port, spawned, prompts } = diffPort({ base: "main", reviewDiff: refusing });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { refusal: `no reviewer for ${PR_URL}: no review diff for PR #7 against main (fatal: couldn't find remote ref refs/heads/main)` });
   assert.deepEqual([spawned, prompts()], [[], []], "no reviewer is spawned and nothing is sent");
@@ -209,9 +212,12 @@ test("HEY-146: a fresh reviewer started for a rebased head with the answer to a 
   assert.ok(!words.includes("Corrects review: Review of #7 at `h1`"), "the head's commit is not the block's");
 });
 
+function opened(login: string, commit: string, minutes: number) {
+  return { ...review({ login, state: "CHANGES_REQUESTED", commit, ms: Date.now() - minutes * 60_000 }), body: `**Review of #7 at \`${commit}\`, by ${login}: not convinced (CI run 1)**\n\nA reason.\n` };
+}
+
 test("HEY-146: a newer verdict-shaped block of another account is not the block a rebased head's re-review names", async () => {
   await loadReviewerGate();
-  const opened = (login: string, commit: string, minutes: number) => ({ ...review({ login, state: "CHANGES_REQUESTED", commit, ms: Date.now() - minutes * 60_000 }), body: `**Review of #7 at \`${commit}\`, by ${login}: not convinced (CI run 1)**\n\nA reason.\n` });
   const { port, prompted } = startingPort({ reviews: [opened("a11ign-reviewer", "h0", 30), opened("someone-else", "h9", 5)], statuses: [FIRST_CLAIM()] });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: DONE_WHEN, rereview: { replies: [REPLY] } }), { label: "reviewer-7" });
   const words = prompted();
