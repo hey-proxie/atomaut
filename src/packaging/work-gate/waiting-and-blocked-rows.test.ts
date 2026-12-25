@@ -15,7 +15,8 @@ import { NEEDS_CHAIRMAN_LABEL as CHAIRMAN_LABEL } from "../../project/project-vo
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { workGateSource } from "../../lib/work-gate-source.ts";
-import { connectionOf, type FakeRow } from "../rows-by-label-fixtures.ts";
+import { connectionOf } from "../rows-by-label-fixtures.ts";
+import type { FakeRow } from "../rows-by-label-fixtures.types.ts";
 import { readyRow, COMPLETE_BODY, decide } from "./gate-builders-fixture.ts";
 
 afterEach(() => forgetActivation());

@@ -12,7 +12,8 @@ import { fileURLToPath } from "node:url";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sandboxGitEnvironment } from "../lib/git-env.ts";
-import { connectionOf, type FakeRow } from "./rows-by-label-fixtures.ts";
+import { connectionOf } from "./rows-by-label-fixtures.ts";
+import type { FakeRow } from "./rows-by-label-fixtures.types.ts";
 
 const PROJECT_SCRATCH = mkdtempSync(join(tmpdir(), "outcome-clock-feed-project-"));
 after(() => rmSync(PROJECT_SCRATCH, { recursive: true, force: true }));

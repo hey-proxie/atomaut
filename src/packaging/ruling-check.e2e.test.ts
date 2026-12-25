@@ -22,24 +22,25 @@ import { forgetActivation } from "../plugins/active.ts";
 import { hostFileWithoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { PR_CHECK } from "./ruling-check.test.support.ts";
+import type { AsyncScratchWork } from "./ruling-check.types.ts";
 
 afterEach(() => forgetActivation());
 
 const RECORD_CLI = fileURLToPath(new URL("../decisions/ruling-record.ts", import.meta.url));
 
-async function scratch<T>(fn: (dir: string) => Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), "ruling-check-"));
+async function scratch<T>(work: AsyncScratchWork<T>): Promise<T> {
+  const directory = mkdtempSync(join(tmpdir(), "ruling-check-"));
   try {
-    return await fn(dir);
+    return await work(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
 test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch(async (home) => {
-  const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() };
+  const environment = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDirectory() };
   const state = join(home, ".cache", "atomaut");
-  const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
+  const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env: environment });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /name the state/);
   assert.equal(existsSync(join(state, RULINGS_FILE)), false);

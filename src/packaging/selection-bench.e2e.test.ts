@@ -27,7 +27,7 @@ function branchHolding(at: ReturnType<typeof repository>, name: string, files: R
 
 function repository() {
   const root = temporaryDirectory("selection-bench-tree-");
-  const git = (...args: string[]): string => fixtureGit(root, ...args).trim();
+  const git = (...commandArguments: string[]): string => fixtureGit(root, ...commandArguments).trim();
   const write = (path: string, text: string): void => {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
