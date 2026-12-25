@@ -8,7 +8,8 @@ import type { readDora } from "../readings/dora.ts";
 import type { UnderspecifiedReading } from "../specs/spec-lint.ts";
 import type { untieredReadyRows } from "../untiered-ready-rows.ts";
 import type { unwaitedStockRows } from "../unwaited-stock-rows.ts";
-import type { readMerged, IdleClaimedHours } from "./retro-window-and-journal-patterns.ts";
+import type { readMerged } from "./retro-window-and-journal-patterns.ts";
+import type { IdleClaimedHours } from "./retro-window-and-journal-patterns.types.ts";
 import type { RetroReads } from "./retro-read-seams.types.ts";
 import type { Readings } from "./readings-file.types.ts";
 

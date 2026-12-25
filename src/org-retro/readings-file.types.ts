@@ -1,4 +1,4 @@
-import type { Reading } from "./retro-window-and-journal-patterns.ts";
+import type { Reading } from "./retro-window-and-journal-patterns.types.ts";
 
 /**
  * What the readings file said: `none` is a file that is absent or empty (a first day), `unreadable` is one that could not be read or holds no line that parses, and the two NEVER share a verdict. `ioError` marks the unreadable that is the disk's, where appending could write a second line for a date.

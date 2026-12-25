@@ -5,9 +5,9 @@ import { accountLimitLogPath } from "../accounts/account-limit.ts";
 import { attempt } from "../lib/attempt.ts";
 import { claudeTurns, codexTurns, transcriptFiles } from "../accounts/token-audit.ts";
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
-import { type ClaimedRow, type HolderState, type IdleClaim, idleClaimedHours, type IdleClaimIncident, idleClaimIncidents } from "../claims/idle-claim-incident.ts";
+import { type ClaimedRow, type HolderState, type IdleClaim, type IdleClaimIncident, idleClaimedHours, idleClaimIncidents } from "../claims/idle-claim-incident.ts";
 import { lastDeliveredTo, readDeclarations, WORKER_STATE_DIR } from "../agents/worker-state.ts";
-import { type Agent, IDLE_CLAIMANT_MS, type IdlePr } from "../claims/idle-claimant.ts";
+import { IDLE_CLAIMANT_MS, type IdlePr } from "../claims/idle-claimant.ts";
 import { type SafetyCheckDenialReading, safetyCheckDenials } from "../failures/safety-check-denial-incident.ts";
 import { readJsonObject, STALL_STATE_FILE, type StallState } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
@@ -20,9 +20,11 @@ import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { SHARED_FAILURE_LABEL } from "../ci/ci-failure-class.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
 import { freshRetroReads, ghJson, runThrough, WINDOW_MS } from "./retro-read-seams.ts";
-import type { RetroReads } from "./retro-read-seams.types.ts";
 import { MERGED_ROW_OPEN_LOOKBACK_MS, readNamingPrs, readOpenRows } from "./merged-and-open-row-reads.ts";
 import type { TrackerRow } from "./merged-and-open-row-reads.types.ts";
+import type { TimeWindow } from "./index.types.ts";
+import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
+import type { ClaimedTrackerRow, CommentsConnection, IdleClaimedHours, IdleClaimedHoursArguments, IdleClaimsArguments, MergedPullRequestTimes, MergedStats, ParsedPauseLine, PauseEvent, PauseReading, PausedInterval, SafetyCheckDenialsArguments, StallEntry, UnderspecifiedArguments } from "./retro-window-and-journal-patterns.types.ts";
 export { WINDOW_MS, RETRO_TALLY, ghJson, attemptDora, freshRetroReads } from "./retro-read-seams.ts";
 export { MERGED_READ_LIMIT, MERGED_LIMIT_HIT, readMerged, mergedPopulation, readMergedSince, MERGED_ROW_OPEN_LOOKBACK_MS, readMergedRowOpen, readInertOptions } from "./merged-and-open-row-reads.ts";
 
@@ -71,7 +73,7 @@ export function duration(minutes: number): string {
  * @param window.since the window's start, in ms
  * @param window.until the window's end, in ms
  */
-export function mergedStats(merged: { number: number; createdAt: string; mergedAt: string; }[] | null, { since, until }: { since: number; until: number; }): { count: number; medianMinutes: number | null; } | null {
+export function mergedStats(merged: MergedPullRequestTimes[] | null, { since, until }: TimeWindow): MergedStats | null {
   if (merged === null) return null;
   const inWindow = merged.filter((pr) => {
     const at = Date.parse(pr.mergedAt);
@@ -84,22 +86,11 @@ export function mergedStats(merged: { number: number; createdAt: string; mergedA
 /** @param numbers @returns {number | null} `null` for none, never `0` */
 export function median(numbers: number[]): number | null {
   if (numbers.length === 0) return null;
-  const sorted = [...numbers].sort((a, b) => a - b);
+  const sorted = numbers.toSorted((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
 }
 
-
-/** A stretch in which the Claude allowance held Claude work, clipped to the window it was read for. */
-export type PausedInterval = { from: number; to: number; };
-
-/** The pause read for the window and the window before it: `null` when the log is unknown, and a share of 0 to 1 for each. */
-export type PauseReading = { intervals: PausedInterval[]; current: number; previous: number; };
-
-/**
- * `mergedRepositories` is the population PRs-merged counted (#3593); a reading without it counted the primary alone
- */
-export type Reading = { date: string, numbers: Record<string, number | null>, mergedRepositories?: string[] };
 
 
 /**
@@ -140,11 +131,11 @@ export const readClosedSharedRows = (): any[] | null => {
  */
 export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] | null {
   if (raw.length >= CLOSED_SHARED_ROWS_LIMIT) return null;
-  const whole = raw.every((row) => {
-    const comments = row.comments as { totalCount?: unknown; nodes?: unknown[]; } | null | undefined;
+  const isWhole = raw.every((row) => {
+    const comments = row.comments as CommentsConnection | null | undefined;
     return typeof comments?.totalCount === "number" && (comments.nodes?.length ?? 0) >= comments.totalCount;
   });
-  return whole ? raw.map(asListJson) : null;
+  return isWhole ? raw.map(asListJson) : null;
 }
 
 
@@ -152,8 +143,8 @@ export function readableClosedSharedRows(raw: Record<string, unknown>[]): any[] 
 export function readTurns(since: number): any[] | null {
   const home = process.env.HOME ?? "";
   const claudeRoot = join(home, ".claude", "projects");
-  const codexRoot = join(home, ".codex", "sessions");
   if (!attempt(() => readdirSync(claudeRoot)).ok) return null;
+  const codexRoot = join(home, ".codex", "sessions");
   return [...claudeTurnsSince(claudeRoot, since), ...codexTurnsSince(codexRoot, since)];
 }
 
@@ -204,7 +195,7 @@ function recentTranscripts(root: string, since: number): string[] {
  * @param args.root the directory the Claude transcripts are under
  * @returns the denials read, `null` when the transcript root could not be listed
  */
-export function readSafetyCheckDenials({ since, root = join(process.env.HOME ?? "", ".claude", "projects") }: { since: number; root?: string; }): SafetyCheckDenialReading | null {
+export function readSafetyCheckDenials({ since, root = join(process.env.HOME ?? "", ".claude", "projects") }: SafetyCheckDenialsArguments): SafetyCheckDenialReading | null {
   if (!attempt(() => readdirSync(root)).ok) return null;
   const reading: SafetyCheckDenialReading = { incidents: [], unreadable: 0 };
   for (const file of recentTranscripts(root, since)) {
@@ -226,7 +217,7 @@ export function readJournal(unit: string): string | null {
 }
 
 
-const PR_RUNNING_STATUSES = ["IN_PROGRESS", "QUEUED", "PENDING"];
+const PR_RUNNING_STATUSES = new Set(["IN_PROGRESS", "QUEUED", "PENDING"]);
 
 /**
  * THE LIVE READ OF THE IDLE-CLAIM INCIDENTS (#4642): `null` when the open-PR list or the herdr listing could not be read (`unknown` in the report, never 0).
@@ -239,12 +230,12 @@ const PR_RUNNING_STATUSES = ["IN_PROGRESS", "QUEUED", "PENDING"];
  * @param args.openPrs the open pull requests, `null` when refused
  * @param args.agents the herdr listing of agents, `null` when refused
  */
-export function readIdleClaims({ now, stateDir, openPrs, agents }: { now: number; stateDir: string; openPrs: any[] | null; agents: Agent[] | null; }): IdleClaimIncident[] | null {
+export function readIdleClaims({ now, stateDir, openPrs, agents }: IdleClaimsArguments): IdleClaimIncident[] | null {
   if (openPrs === null || agents === null) return null;
   const memory = readJsonObject(join(stateDir, STALL_STATE_FILE)) as StallState;
   const prsOf = (session: string): IdlePr[] => openPrs
     .filter((pr) => (pr.labels ?? []).some((label: any) => (typeof label === "string" ? label : label?.name) === `${SESSION_PREFIX}${session}`))
-    .map((pr) => ({ number: pr.number, labels: pr.labels, reviewDecision: pr.reviewDecision, checksPending: checksPendingOf(pr) }));
+    .map((pr) => ({ number: pr.number, labels: pr.labels, reviewDecision: pr.reviewDecision, checksPending: hasChecksPending(pr) }));
   const claims: IdleClaim[] = Object.entries(memory).map(([row, entry]) => ({ row: Number(row), session: entry.session, idleSince: idleSinceOf(entry), prs: prsOf(entry.session) }));
   return idleClaimIncidents({ claims, agents, now });
 }
@@ -255,7 +246,7 @@ export function readIdleClaims({ now, stateDir, openPrs, agents }: { now: number
  * Anything else (a stall nudge, a vacating row, no entry) is not an idle run, so `null`, which the detector reads as CANNOT TELL.
  * @param entry the gate's memory of one row
  */
-function idleSinceOf(entry: StallState[string]): number | null {
+function idleSinceOf(entry: StallEntry): number | null {
   if (typeof entry.idleSince === "number") return entry.idleSince;
   return entry.idle === true && typeof entry.nudgedAt === "number" ? entry.nudgedAt - IDLE_CLAIMANT_MS : null;
 }
@@ -265,12 +256,9 @@ function idleSinceOf(entry: StallState[string]): number | null {
  * @param pr the pull request, with its status checks
  * @param pr.statusCheckRollup the status checks of the pull request, each with its status
  */
-function checksPendingOf(pr: { statusCheckRollup?: { status?: string }[] }): boolean {
-  return newestPerName((pr.statusCheckRollup ?? []) as any).some((c: any) => PR_RUNNING_STATUSES.includes(String(c?.status ?? "").toUpperCase()));
+function hasChecksPending(pr: Pick<QueuePull, "statusCheckRollup">): boolean {
+  return newestPerName((pr.statusCheckRollup ?? []) as any).some((c: any) => PR_RUNNING_STATUSES.has(String(c?.status ?? "").toUpperCase()));
 }
-
-
-export type IdleClaimedHours = ReturnType<typeof idleClaimedHours>;
 
 
 /**
@@ -287,11 +275,11 @@ export type IdleClaimedHours = ReturnType<typeof idleClaimedHours>;
  * @param args.memory this tick's memory of the merged reads
  */
 
-export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: { now: number; stateDir: string; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; memory?: RetroReads; }): IdleClaimedHours | null {
+export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: IdleClaimedHoursArguments): IdleClaimedHours | null {
   const rowLists = declaration.tracker.map(({ repo }) => readOpenRows({ repo, read }));
   const prLists = declaration.code.map(({ repo }) => readNamingPrs({ repo, since: now - MERGED_ROW_OPEN_LOOKBACK_MS, read, memory }));
   const declarations = readDeclarations(join(stateDir, WORKER_STATE_DIR));
-  if (rowLists.includes(null) || prLists.includes(null) || declarations === null) return null;
+  if (declarations === null || rowLists.includes(null) || prLists.includes(null)) return null;
   const claims = claimedRowsOf(rowLists as TrackerRow[][]);
   const ledger = readText(`${stateDir}/wake-ledger`) ?? "";
   const holders = new Map<string, HolderState>([...new Set(claims.map((c) => c.session))].map((session) => [session,
@@ -301,14 +289,21 @@ export function readIdleClaimedHours({ now, stateDir, declaration = homeProjectD
 }
 
 function claimedRowsOf(rowLists: TrackerRow[][]): ClaimedRow[] {
-  return rowLists.flat().flatMap((row) => {
-    const sessions = sessionsOf(row.labels);
-    return row.claimedAt !== undefined && sessions.length === 1 ? [{ repo: row.repo, row: row.number, session: sessions[0], claimedAt: row.claimedAt }] : [];
-  });
+  return rowLists.flat()
+    .filter(isClaimedRow)
+    .map((row) => ({ repo: row.repo, row: row.number, session: sessionsOf(row.labels)[0], claimedAt: row.claimedAt }));
 }
 
-function sessionsOf(labels: any[] | undefined): string[] {
-  return (labels ?? []).map((label) => (typeof label === "string" ? label : label?.name))
+/**
+ * Whether a tracker row carries a claim, held by exactly one session.
+ * @param row the tracker row
+ */
+function isClaimedRow(row: TrackerRow): row is ClaimedTrackerRow {
+  return row.claimedAt !== undefined && sessionsOf(row.labels).length === 1;
+}
+
+function sessionsOf(labels: any[] = []): string[] {
+  return labels.map((label) => (typeof label === "string" ? label : label?.name))
     .filter((n) => typeof n === "string" && n.startsWith(SESSION_PREFIX)).map((n: string) => n.slice(SESSION_PREFIX.length));
 }
 
@@ -321,10 +316,10 @@ export function readText(path: string): string | null {
 /**
  * The Claude pause's log. NO FILE is `""`, which is "not paused": nothing has ever been entered. A file that is there and cannot be read (a directory
  * at its path included) is `null`, which is unknown and never "not paused".
- * @param stateDir @returns {string | null}
+ * @param stateDirectory @returns {string | null}
  */
-export function readAccountLimitLog(stateDir: string): string | null {
-  const path = accountLimitLogPath(stateDir);
+export function readAccountLimitLog(stateDirectory: string): string | null {
+  const path = accountLimitLogPath(stateDirectory);
   return existsSync(path) ? readText(path) : "";
 }
 
@@ -350,9 +345,19 @@ export function pauseOf(text: string | null | undefined, now: number): PauseRead
  * @param window.until the window's end, in ms
  * @returns `null` when a line does not parse: UNKNOWN, never "not paused"
  */
-export function pausedIntervals(text: string, { since, until }: { since: number; until: number; }): PausedInterval[] | null {
-  const events = text.split("\n").filter((line) => line.trim() !== "").map(pauseEventOf);
-  if (!events.every((event) => event !== null)) return null;
+export function pausedIntervals(text: string, { since, until }: TimeWindow): PausedInterval[] | null {
+  const parsed = text.split("\n").filter((line) => line.trim() !== "").map(pauseEventOf);
+  const events = parsed.filter((event) => event !== null);
+  if (events.length !== parsed.length) return null;
+  return spansOf(events, until).map(({ from, to }) => ({ from: Math.max(from, since), to: Math.min(to, until) })).filter(({ from, to }) => to > from);
+}
+
+/**
+ * The spans from each `enter` to the next `leave`, and an `enter` with no `leave` after it runs to `until`.
+ * @param events the pause events, in the order the log wrote them
+ * @param until the end of the window, which an open pause runs to
+ */
+function spansOf(events: PauseEvent[], until: number): PausedInterval[] {
   const spans: PausedInterval[] = [];
   let open: number | null = null;
   for (const { kind, at } of events) {
@@ -360,15 +365,15 @@ export function pausedIntervals(text: string, { since, until }: { since: number;
     else if (open !== null) { spans.push({ from: open, to: at }); open = null; }
   }
   if (open !== null) spans.push({ from: open, to: until });
-  return spans.map(({ from, to }) => ({ from: Math.max(from, since), to: Math.min(to, until) })).filter(({ from, to }) => to > from);
+  return spans;
 }
 
 /** @returns `null` for a `line` that is not JSON, has no readable time, or is neither an `enter` nor a `leave` */
-function pauseEventOf(line: string): { kind: "enter" | "leave"; at: number; } | null {
-  const parsed = attempt(() => JSON.parse(line) as { kind?: unknown; at?: unknown; } | null);
+function pauseEventOf(line: string): PauseEvent | null {
+  const parsed = attempt(() => JSON.parse(line) as ParsedPauseLine | null);
   if (!parsed.ok) return null;
   const { kind, at: stamp } = parsed.value ?? {};
-  const at = typeof stamp === "string" ? Date.parse(stamp) : Number.NaN;
+  const at = typeof stamp === "string" ? Date.parse(stamp) : NaN;
   const isPauseEvent = Number.isFinite(at) && (kind === "enter" || kind === "leave");
   return isPauseEvent ? { kind, at } : null;
 }
@@ -387,7 +392,7 @@ function pausedShare(intervals: PausedInterval[]): number {
  * @param args.declaration the project's declaration: its trackers
  * @param args.read the seam: parsed JSON, `null` when refused
  */
-export function readUnderspecified({ now, declaration = homeProjectDeclaration(), read = ghJson }: { now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; }): UnderspecifiedReading | null {
+export function readUnderspecified({ now, declaration = homeProjectDeclaration(), read = ghJson }: UnderspecifiedArguments): UnderspecifiedReading | null {
   const since = now - WINDOW_MS;
   const lists = declaration.tracker.map(({ repo }) => commentsSince({ repo, since, run: read }));
   if (lists.includes(null)) return null;

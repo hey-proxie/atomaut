@@ -13,7 +13,8 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { recordRouteOutcomesOnHost } from "../work-gate/route-outcome-pass.ts";
-import { INTERVAL_MS, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, STATE_PATH_ENV, commitChecks, exitCodeOf, liveDeps, outsideTrunk, outsideTrunkOn, windowMinutes, type Check, type Outcome, type OutsideTrunkDeps, type OutsideTrunkState } from "./outside-trunk.ts";
+import { INTERVAL_MS, MAX_SHAS_PER_RUN, OUTSIDE_TRUNK_SWITCH, STATE_PATH_ENV, commitChecks, exitCodeOf, isOutsideTrunkOn, liveDependencies, outsideTrunk, windowMinutes } from "./outside-trunk.ts";
+import type { Check, Clock, ListingOptions, Outcome, OutsideTrunkDependencies, OutsideTrunkState, RestoreEnvironment, RestoreLog, RigOptions } from "./outside-trunk.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -28,13 +29,13 @@ const sha = (n: number): string => String(n).padEnd(40, "a");
  * @param given.commits the commits the rig reads, or null when they cannot be read
  * @param given.over the dependencies that replace the rig's defaults
  */
-function rig({ answers, commits, ...over }: Partial<Omit<OutsideTrunkDeps, "commits">> & { answers?: Record<string, number | null>; commits?: string[] | null } = {}) {
+function rig({ answers, commits, ...over }: RigOptions = {}) {
   const ran: Check[] = [];
   const said: string[] = [];
   const written: OutsideTrunkState[] = [];
   let state: OutsideTrunkState | null = null;
-  const deps: OutsideTrunkDeps = {
-    switches: ON, now: NOW, say: (line) => said.push(line),
+  const dependencies: OutsideTrunkDependencies = {
+    switches: ON, now: NOW, say: (line) => { said.push(line); },
     readState: () => state,
     writeState: (next) => { state = next; written.push(next); },
     commits: () => (commits === undefined ? [sha(1), sha(2)] : commits),
@@ -45,28 +46,31 @@ function rig({ answers, commits, ...over }: Partial<Omit<OutsideTrunkDeps, "comm
     },
     ...over,
   };
-  return { deps, ran, said, written, setNow: (now: number) => { deps.now = now; }, state: () => state };
+  return { deps: dependencies, ran, said, written, setNow: (now: number) => { dependencies.now = now; }, state: () => state };
 }
 const names = (checks: Check[]): string[] => checks.map((c) => c.name);
 
-const assertOffIsAbsent = (switches: OutsideTrunkDeps["switches"]): void => {
-  const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+const tripwire = (what: string) => () => { throw new Error(`${what} was reached with the flag off`); };
+
+const ranWith = (...codes: (number | null)[]) => ({ ran: true as const, skipped: 0, outcomes: codes.map((code, i) => ({ name: `c${i}`, code, line: "" })) });
+
+const assertOffIsAbsent = (switches: OutsideTrunkDependencies["switches"]): void => {
   const result = outsideTrunk({ switches, now: NOW, say: tripwire("say"), readState: tripwire("readState"), writeState: tripwire("writeState"), commits: tripwire("commits"), run: tripwire("run") });
   assert.deepEqual(result, { ran: false, why: "off" });
-  assert.equal(outsideTrunkOn(switches), false);
+  assert.equal(isOutsideTrunkOn(switches), false);
 };
 
 test("1. OFF IS ABSENT: absent, false and a non-boolean all do nothing at all -- no state read, no git, no child, no line", () => {
   for (const switches of [{}, { [OUTSIDE_TRUNK_SWITCH]: false }, { [OUTSIDE_TRUNK_SWITCH]: "true" as unknown as boolean }, { "outside.other": true }]) {
     assertOffIsAbsent(switches);
   }
-  assert.equal(outsideTrunkOn(ON), true, "CONTROL: the same reader says on for the boolean true");
+  assert.equal(isOutsideTrunkOn(ON), true, "CONTROL: the same reader says on for the boolean true");
 });
 
 /**
  * Silences console.log and returns what puts it back.
  */
-const silenceConsoleLog = (): (() => void) => {
+const silenceConsoleLog = (): RestoreLog => {
   const log = console.log;
   console.log = () => {};
   return () => { console.log = log; };
@@ -164,7 +168,7 @@ test("7. A LONG WINDOW IS TAKEN IN PARTS: only MAX_SHAS_PER_RUN commits are aske
 test("7b. AN UNANSWERED COMMIT OUTLIVES THE WINDOW: `at` moves on every run, so the commit is kept owed by name and asked again after a real `git log --since` would no longer reach it", () => {
   const minute = 60_000;
   const committedAt: Record<string, number> = { [sha(1)]: NOW - 20 * minute, [sha(2)]: NOW - 19 * minute };
-  const reach = (clock: () => number) => (minutes: number): string[] => Object.keys(committedAt).filter((s) => committedAt[s] >= clock() - minutes * minute);
+  const reach = (clock: Clock) => (minutes: number): string[] => Object.keys(committedAt).filter((s) => committedAt[s] >= clock() - minutes * minute);
   const failing = { [`workflow:liveness ${sha(2).slice(0, 10)}`]: 2 } as Record<string, number | null>;
   const { deps, ran, state } = rig({ answers: failing });
   let clock = NOW;
@@ -202,7 +206,7 @@ test("7c. NO OWED COMMIT IS DROPPED, AND ONE THAT CANNOT BE ASKED DOES NOT STARV
  * Points the state file at `path` and returns what puts the variable back as it was.
  * @param path the state file's path
  */
-const pointStateAt = (path: string): (() => void) => {
+const pointStateAt = (path: string): RestoreEnvironment => {
   const saved = process.env[STATE_PATH_ENV];
   process.env[STATE_PATH_ENV] = path;
   return () => { if (saved === undefined) delete process.env[STATE_PATH_ENV]; else process.env[STATE_PATH_ENV] = saved; };
@@ -210,7 +214,7 @@ const pointStateAt = (path: string): (() => void) => {
 
 const assertStateFileRoundTrips = (path: string): void => {
   const said: string[] = [];
-  const live = liveDeps({ switches: ON, say: (line) => said.push(line) });
+  const live = liveDependencies({ switches: ON, say: (line) => { said.push(line); } });
   assert.equal(live.readState(), null, "no file is a first run, quietly");
   assert.deepEqual(said, []);
   live.writeState({ at: 5, checked: { [sha(1)]: true }, owed: [sha(2)] });
@@ -224,13 +228,13 @@ const assertStateFileRoundTrips = (path: string): void => {
 };
 
 test("7d. THE STATE FILE: OUTSIDE_TRUNK_STATE names it with no host declaration, it round-trips owed, and an unreadable one is said, not silent", () => {
-  const dir = tmpDir("outside-trunk-state-");
-  const path = `${dir}/state.json`;
-  const restoreEnv = pointStateAt(path);
+  const directory = tmpDir("outside-trunk-state-");
+  const path = `${directory}/state.json`;
+  const restoreEnvironment = pointStateAt(path);
   try {
     assertStateFileRoundTrips(path);
   } finally {
-    restoreEnv();
+    restoreEnvironment();
   }
 });
 
@@ -250,7 +254,6 @@ test("9. THE WINDOW is since the last run with ten minutes over, bounded to 30 m
 });
 
 test("10. THE EXIT: 0 for a clean run and for one that did not happen, 1 for a refusal or a close that failed, 2 when a check could not ask", () => {
-  const ranWith = (...codes: (number | null)[]) => ({ ran: true as const, skipped: 0, outcomes: codes.map((code, i) => ({ name: `c${i}`, code, line: "" })) });
   assert.equal(exitCodeOf({ ran: false, why: "off" }), 0);
   assert.equal(exitCodeOf(ranWith(0, 0)), 0);
   assert.equal(exitCodeOf(ranWith(0, 1)), 1);
@@ -269,7 +272,7 @@ test("11. WIRING: every script the checks name exists beside the module and is a
   assert.equal(OUTSIDE_TRUNK_SWITCH, "outside.trunk");
 });
 
-const assertHomeGetsSwitches = (switches: OutsideTrunkDeps["switches"], options: { listed: boolean }): void => {
+const assertHomeGetsSwitches = (switches: OutsideTrunkDependencies["switches"], options: ListingOptions): void => {
   const handed: unknown[] = [];
   let reads = 0;
   const result = recordRouteOutcomesOnHost({ listed: options.listed, gh: () => { throw new Error("gh was asked"); }, readSwitchesOf: () => { reads++; return switches; }, outside: (given) => { handed.push(given); } });

@@ -8,7 +8,7 @@
  * The required sections are checked here because the issue form applies only in the web UI, which `gh issue create --body` bypasses.
  * The body check is `missingTemplateFields` from `row-claim/template-fields-rule.ts`, unchanged and never a second rule, so a body that would fail `row-claim claim` cannot be filed.
  * Refusal happens at filing, not only at claiming, so the cost lands on whoever holds the context and not on whoever picks the row up later.
- * Lane labels come from `loadLanes` and `inLane`, the functions `lane-ownership.ts` owns, so the rule cannot drift from the guard that refuses the branch; a missing or malformed lane file refuses the filing.
+ * Lane labels come from `loadLanes` and `isInLane`, the functions `lane-ownership.ts` owns, so the rule cannot drift from the guard that refuses the branch; a missing or malformed lane file refuses the filing.
  * A Region touching two lanes gets both labels, never one picked silently, and a Region touching none gets `lane:any`, a real answer and not a fallback.
  * Backfilling pre-existing rows is out of scope, so this reaches only rows filed from here on.
  */

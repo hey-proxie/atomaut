@@ -27,7 +27,7 @@ const OTHER_REPO_NOTHING_RAN = "Nothing ran and nothing was sent (agent-org#753)
 
 type EditTreeDeps = { git?: (args: string[]) => string; prHead?: (repo: string, number: string) => { ref: string; oid: string; } | null; };
 
-type AuthorshipDeps = { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null; };
+type AuthorshipDeps = { git?: (args: string[]) => string; login?: () => string; lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null; };
 
 type OtherRepositoryDeps = {
   mode: string; rest: string[]; body: string; git?: (args: string[]) => string; rowBody?: (number: number, repo?: string) => string;

@@ -2,7 +2,7 @@
  * The pipeline lane's code-owner review cause: the open pull requests under `.github/workflows/` that the code owner has not yet reviewed at their current head, and the one order that asks the code owner for those reviews.
  */
 import { subjectIdentity, subjectMention, subjectRef } from "../../review/review-attribution.ts";
-import { loadLanes, inLane, MANAGERS_APP_LOGINS } from "../../ownership/lane-ownership.ts";
+import { loadLanes, isInLane, MANAGERS_APP_LOGINS } from "../../ownership/lane-ownership.ts";
 import { decidedBy } from "../../decisions/decided-by.ts";
 import { sessionOf } from "../vocabulary.ts";
 
@@ -70,7 +70,7 @@ export function pipelineCodeownerReviewMissing(prs: any[], prFiles: { number: nu
  * @param lane.except the path patterns the lane gives up, which win over `paths`
  */
 function touchesOwnedLanePath(files: string[], lane: { paths: string[]; except?: string[]; }) {
-  return files.some((f) => inLane(f, lane.paths) && !inLane(f, lane.except ?? []));
+  return files.some((f) => isInLane(f, lane.paths) && !isInLane(f, lane.except ?? []));
 }
 
 /**

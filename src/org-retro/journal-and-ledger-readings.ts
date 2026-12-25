@@ -1,5 +1,6 @@
 /** The tick journal's and the wake ledger's lines, read into the idle, release, stall and ledger figures of the org retro. Nothing here reads a file. */
-import { IDLE_OFFER, JOURNAL_LINE, RELEASE, TICK_MINUTES, TICK_START, type PausedInterval } from "./retro-window-and-journal-patterns.ts";
+import { IDLE_OFFER, JOURNAL_LINE, RELEASE, TICK_MINUTES, TICK_START } from "./retro-window-and-journal-patterns.ts";
+import type { PausedInterval } from "./retro-window-and-journal-patterns.types.ts";
 import type { JournalLine, LedgerEntry, TimeWindow } from "./index.types.ts";
 import type { CauseOfDelivery, IdleStats, LedgerStats, ReleaseMaps, ReleaseStats, TickOffer } from "./journal-and-ledger-readings.types.ts";
 

@@ -215,7 +215,7 @@ function labelFailureText({ number, repo, prBody, run, outcome }: { number: stri
 export type ArmSeams = {
   argv: string[]; env: Record<string, string | undefined>; run?: Run;
   sleep?: typeof defaultSleep; log?: (line: string) => void; error?: (line: string) => void;
-  lanes?: { lanes: import("../ownership/lane-ownership.ts").Lane[]; } | null;
+  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null;
   deliberate?: typeof deliberateRefusalVerdict;
 };
 

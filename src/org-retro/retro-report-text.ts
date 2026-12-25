@@ -14,8 +14,10 @@ import { IDLE_CLAIM_INCIDENT_MINUTES, incidentSummary } from "../claims/idle-cla
 import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";
 import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
-import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor, type SharedFailures } from "./journal-stats-and-verdicts.ts";
-import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration, type IdleClaimedHours, type PauseReading } from "./retro-window-and-journal-patterns.ts";
+import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor } from "./journal-stats-and-verdicts.ts";
+import type { SharedFailures } from "./shared-failure-reading.types.ts";
+import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration } from "./retro-window-and-journal-patterns.ts";
+import type { IdleClaimedHours, PauseReading } from "./retro-window-and-journal-patterns.types.ts";
 import type { ReadClass, RetroReads } from "./retro-read-seams.types.ts";
 import type { CompareOptions } from "./retro-report-text.types.ts";
 

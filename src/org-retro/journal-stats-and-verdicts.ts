@@ -21,9 +21,9 @@ import { READINGS_FILE, previousReading, readReadings } from "./readings-file.ts
 import type { TimeWindow } from "./index.types.ts";
 import type { BrokenRed, FailedCheck, NumberRow, OpenPull, RedPrStats, ReportReads, RetroClassesWhere, TokenStats, TokenTurn } from "./journal-stats-and-verdicts.types.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
-import { notSameFailureClosures, sharedFailureWakes, type SharedFailures } from "./shared-failure-reading.ts";
+import { notSameFailureClosures, sharedFailureWakes } from "./shared-failure-reading.ts";
+import type { SharedFailures } from "./shared-failure-reading.types.ts";
 export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureClosures, sharedFailureEvents, sharedFailureWakes } from "./shared-failure-reading.ts";
-export type { NotSameFailureClosure, SharedFailureWake, SharedFailures } from "./shared-failure-reading.ts";
 import { emergencyPriorityOf, parsedFailureLedger, specLintRefusalsOf } from "./failure-ledger-counts.ts";
 export { emergencyPriorityLines, specLintRefusedLines } from "./failure-ledger-counts.ts";
 import { idleStats, journalLines, ledgerEntries, ledgerStats, releaseStats } from "./journal-and-ledger-readings.ts";

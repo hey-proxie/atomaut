@@ -2,7 +2,7 @@
  * The org-retro's own readings file, one JSON line per UTC date: how it is read, and the comparison of today's numbers with the latest earlier day.
  */
 import { readFileSync } from "node:fs";
-import type { Reading } from "./retro-window-and-journal-patterns.ts";
+import type { Reading } from "./retro-window-and-journal-patterns.types.ts";
 import type { PreviousReading, Readings, Verdict, VerdictInput } from "./readings-file.types.ts";
 
 /** The file the report keeps its own readings in, one JSON line per UTC date, beside the wake ledger. */
