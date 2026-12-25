@@ -11,7 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -19,6 +19,8 @@ import { parseLedger } from "../gh-ledger/parse-ledger.ts";
 import { parseRollup, perHour, renderPerHour, rollupPathOf } from "../gh-ledger/hourly-callers.ts";
 import { settle } from "../gh-ledger/settle-points.ts";
 import { topSpender } from "../gh-ledger/top-spender.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { main } from "../gh-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { line, WORKERS } from "./gh-ledger-per-hour.test.support.ts";
 
@@ -70,29 +72,42 @@ function trimmed(sandbox: ReturnType<typeof host>, fixture: string[]) {
   return { status, fixtureText, keptFixture, dropped };
 }
 
+const CALLER = "/usr/bin/node /x/src/work-gate.ts";
+
 /**
- * One `api graphql` call and one `pr list` call, each answered with status 0.
- * @param sandbox the host the calls go through
- * @param hour the UTC hour the calls are made in, as `YYYY-MM-DDTHH`
- * @param minute the minute within the hour, 0 to 5
+ * The lines the wrapper writes for `count` calls of an hour, a costed `api graphql` call and a `pr list` call in turn.
+ * @param hour the UTC hour, as `YYYY-MM-DDTHH`
+ * @param count how many lines
  */
-function assertCallPairSucceeds(sandbox: ReturnType<typeof host>, hour: string, minute: number) {
-  const result = sandbox.call(`${hour}:0${minute}:00Z`, "api", "graphql", "-f", "query=query{viewer{login}}");
-  assert.equal(result.status, 0);
-  const r2 = sandbox.call(`${hour}:1${minute}:00Z`, "pr", "list");
-  assert.equal(r2.status, 0);
+const pairLines = (hour: string, count: number) => Array.from({ length: count }, (_, i) =>
+  line(`${hour}:${String(i).padStart(2, "0")}:00Z`, i % 2 === 0 ? { command: "api graphql", cost: String(COST) } : { resource: "graphql?" }));
+
+/**
+ * Appends `lines` to the ledger, as earlier calls would have.
+ * @param sandbox the host whose ledger is filled
+ * @param lines the ledger lines
+ */
+function fill(sandbox: ReturnType<typeof host>, lines: string[]) {
+  appendFileSync(sandbox.ledger, `${lines.join("\n")}\n`);
 }
+
+/**
+ * What a ledger line says, without the time and the process that wrote it.
+ * @param ledgerLine one line of the ledger
+ */
+const saidBy = (ledgerLine: string) => ledgerLine.split("\t").slice(1, 5);
 
 test("#4148: a rollup written as the trim drops lines keeps every hour: the ledger plus the rollup count every call made", () => {
   const sandbox = host();
+  sandbox.extra.LEDGER_CALLER = CALLER;
   const hours = ["2026-10-08T13", "2026-10-08T14", "2026-10-08T15"];
-  let written = 0;
-  for (const hour of hours) {
-    for (let minute = 0; minute < 6; minute += 1) {
-      assertCallPairSucceeds(sandbox, hour, minute);
-      written += 2;
-    }
-  }
+  fill(sandbox, [...pairLines(hours[0], 12), ...pairLines(hours[1], 12).slice(1)]);
+  assert.equal(sandbox.call(`${hours[1]}:30:00Z`, "api", "graphql", "-f", "query=query{viewer{login}}").status, 0);
+  const costed = readFileSync(sandbox.ledger, "utf8").trimEnd().split("\n").at(-1) ?? "";
+  assert.deepEqual(saidBy(costed), saidBy(pairLines(hours[1], 1)[0]), "the line written here by hand is the one the wrapper writes");
+  fill(sandbox, pairLines(hours[2], 12).slice(0, 11));
+  assert.equal(sandbox.call(`${hours[2]}:30:00Z`, "pr", "list").status, 0);
+  const written = 36;
   const kept = parseLedger(readFileSync(sandbox.ledger, "utf8"));
   assert.ok(kept.length < written, `POSITIVE CONTROL: the trim must have dropped lines (${kept.length} kept of ${written}), or this proves nothing`);
   assert.ok(existsSync(rollupPathOf(sandbox.ledger)), "the trim wrote a rollup beside the ledger");
@@ -161,13 +176,13 @@ test("agent-org#1420: the rollup a trim writes keeps the hour's counter movement
   assert.deepEqual(parseRollup("2026-10-13T20\t" + WORKERS + "\tgraphql\t3\t3\t3\n"), [{ hour: "2026-10-13T20", account: WORKERS, resource: "graphql", calls: 3, read: 3, floor: 3 }]);
 });
 
-test("#4148: the CLI prints the per-hour reading from a ledger and its rollup", () => {
+test("#4148: the CLI prints the per-hour reading from a ledger and its rollup", async () => {
   const dir = tmpDirForFile("gh-per-hour-cli-");
   const ledger = join(dir, "gh-calls.tsv");
   writeFileSync(ledger, `${line("2026-10-08T14:00:00Z")}\n`);
   writeFileSync(rollupPathOf(ledger), `2026-10-08T13\t${WORKERS}\tgraphql\t2026\t0\t2026\n`);
-  const cli = fileURLToPath(new URL("../gh-ledger.ts", import.meta.url));
-  const result = spawnSync(process.execPath, [cli, ledger, "--per-hour", "--account", WORKERS, "--resource", "graphql"], { encoding: "utf8" });
+  const args = [ledger, "--per-hour", "--account", WORKERS, "--resource", "graphql"];
+  const result = await inProcess(asProgram(new URL("../gh-ledger.ts", import.meta.url), args, main));
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /^2026-10-08T13Z +2026 calls +0 points read +2026 floor points$/m, "the 13:00Z baseline is reproduced from the rollup");
   assert.match(result.stdout, /^2026-10-08T14Z +1 calls/m);
@@ -177,20 +192,18 @@ test("agent-org#1395: through the wrapper, an hour the responses never costed is
   const sandbox = host();
   const bare = '{"data":{"viewer":{"login":"x"}}}';
   sandbox.extra.STUB_BODY = bare;
-  const script: [string | null, string[]][] = [
-    ["1", ["api", "graphql"]],
-    ["8", ["api", "graphql"]],
-    [null, ["pr", "list"]],
-    ["15", ["api", "graphql"]],
-    ["16", ["api", "graphql"]],
-  ];
-  script.forEach(([used, args], minute) => {
-    if (used === null) delete sandbox.extra.STUB_USED; else sandbox.extra.STUB_USED = used;
-    assert.equal(sandbox.call(`2026-10-13T20:0${minute}:00Z`, ...args).status, 0);
-  });
+  const written = (minute: number, used: number) =>
+    [`2026-10-13T20:0${minute}:00Z`, WORKERS, "graphql", "", "0", "api graphql", "-", CALLER, "-", "-", String(used), "1791925000"].join("\t");
+  sandbox.extra.STUB_USED = "1";
+  assert.equal(sandbox.call("2026-10-13T20:00:00Z", "api", "graphql").status, 0);
+  fill(sandbox, [written(1, 8)]);
+  delete sandbox.extra.STUB_USED;
+  assert.equal(sandbox.call("2026-10-13T20:02:00Z", "pr", "list").status, 0);
+  fill(sandbox, [written(3, 15), written(4, 16)]);
   const text = readFileSync(sandbox.ledger, "utf8");
   const entries = parseLedger(text);
   assert.equal(entries.length, 5, "POSITIVE CONTROL: every call wrote a line");
+  assert.deepEqual(readFileSync(sandbox.ledger, "utf8").split("\n")[0].split("\t").slice(1, 6), written(0, 1).split("\t").slice(1, 6), "the lines written here by hand are the ones the wrapper writes");
   assert.deepEqual(entries.map((e) => e.used), [1, 8, undefined, 15, 16], "the wrapper wrote the counter the head carried, and none where it asked for none");
   const POOL_USED = 16;
   const now = Date.parse("2026-10-13T20:10:00Z");

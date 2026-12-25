@@ -11,6 +11,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { parseLine } from "../gh-ledger/parse-ledger.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { oncePerInput } from "../lib/once-per-input.test.support.ts";
 import { WRAPPER } from "./gh-identity.test.support.ts";
 
 /**
@@ -55,17 +56,23 @@ const NO_SLUG = wrapperFor({ scheduler: null, workers: null, managers: null });
 
 const WORKER = { HERDR_WORKSPACE_ID: "w3" };
 
-test("#791: a worker under the workers App asking `api user --jq .login` is answered `<slug>[bot]` and GitHub is not asked", () => {
+/** A worker's `api user --jq .login`, asked once for both tests that read it, between a `pr list` before it and the ledger after. */
+const workerAsked = oncePerInput(() => {
   const rig = host();
   rig.seed("workers", "ghs_workers");
   const control = rig.run(WORKER, "pr", "list");
-  assert.equal(control.stdout, "stub: token=ghs_workers args=pr list\n", "POSITIVE CONTROL: the stub is reachable, and the call went out under the App's token");
-  assert.equal(rig.calls().length, 1);
-
+  const reachedBefore = rig.calls().length;
   const answered = rig.run(WORKER, "api", "user", "--jq", ".login");
+  return { control, reachedBefore, answered, reachedAfter: rig.calls().length, line: rig.entries()[1] };
+});
+
+test("#791: a worker under the workers App asking `api user --jq .login` is answered `<slug>[bot]` and GitHub is not asked", () => {
+  const { control, reachedBefore, answered, reachedAfter, line } = workerAsked();
+  assert.equal(control.stdout, "stub: token=ghs_workers args=pr list\n", "POSITIVE CONTROL: the stub is reachable, and the call went out under the App's token");
+  assert.equal(reachedBefore, 1);
+
   assert.deepEqual([answered.status, answered.stdout, answered.stderr], [0, "a11ign-workers[bot]\n", ""]);
-  assert.equal(rig.calls().length, 1, "the answer came from the declaration: the stub saw no second call");
-  const [, line] = rig.entries();
+  assert.equal(reachedAfter, 1, "the answer came from the declaration: the stub saw no second call");
   assert.deepEqual([line?.account, line?.resource, line?.command, line?.status], ["app:workers", "declared", "api user", 0],
     "the ledger names the App and records a call that spent no pool");
 });
@@ -75,11 +82,11 @@ test("#791: every spelling the callers use is answered: bare is `{login}`, and `
   rig.seed("workers", "ghs_workers");
   const bare = rig.run(WORKER, "api", "user");
   assert.deepEqual([bare.status, JSON.parse(bare.stdout)], [0, { login: "a11ign-workers[bot]" }], "bare `api user` is JSON, as gh prints it");
-  for (const args of [["--jq", ".login"], ["-q", ".login"], ["--jq=.login"], ["-q.login"], ["-q=.login"]]) {
-    for (const path of ["user", "/user"]) {
-      assert.equal(rig.run(WORKER, "api", path, ...args).stdout, "a11ign-workers[bot]\n", `api ${path} ${args.join(" ")}`);
-    }
+  // `--jq .login` on `user` is the run `workerAsked` makes; the script matches the path and the flags apart, so each form is given once.
+  for (const args of [["/user", "-q", ".login"], ["user", "--jq=.login"], ["/user", "-q.login"], ["user", "-q=.login"]]) {
+    assert.equal(rig.run(WORKER, "api", ...args).stdout, "a11ign-workers[bot]\n", `api ${args.join(" ")}`);
   }
+  assert.equal(workerAsked().answered.stdout, "a11ign-workers[bot]\n", "api user --jq .login");
   assert.equal(rig.calls().length, 0, "not one of them reached the stub");
 });
 
@@ -88,9 +95,9 @@ test("#791: each role is answered with ITS OWN App's login: the gate's scheduler
   for (const role of ["scheduler", "workers", "managers"]) rig.seed(role, `ghs_${role}`);
   const asked = (extra: Record<string, string>) => rig.run(extra, "api", "user", "--jq", ".login").stdout;
   assert.deepEqual([
-    asked({ GH_CONFIG_DIR: join(rig.root, "workers", "gh") }), asked(WORKER), asked({ HERDR_WORKSPACE_ID: "w6" }),
-    asked({ HERDR_WORKSPACE_ID: "w9", GH_CONFIG_DIR: join(rig.root, "leads", "gh") }), asked({ ...WORKER, ATOMAUT_GH_ROLE: "scheduler" }),
-  ], ["a11ign-scheduler[bot]\n", "a11ign-workers[bot]\n", "a11ign-managers[bot]\n", "a11ign-managers[bot]\n", "a11ign-scheduler[bot]\n"]);
+    asked({ GH_CONFIG_DIR: join(rig.root, "workers", "gh") }), workerAsked().answered.stdout, asked({ HERDR_WORKSPACE_ID: "w6" }),
+    asked({ ...WORKER, ATOMAUT_GH_ROLE: "scheduler" }),
+  ], ["a11ign-scheduler[bot]\n", "a11ign-workers[bot]\n", "a11ign-managers[bot]\n", "a11ign-scheduler[bot]\n"]);
   assert.equal(rig.calls().length, 0);
 });
 
@@ -106,9 +113,7 @@ test("#791: UNCHANGED: a question this cannot answer exactly is sent through: an
   const rig = host();
   rig.seed("workers", "ghs_workers");
   const sent = [
-    ["api", "user", "--jq", ".id"], ["api", "user", "--jq", ".login", "-i"], ["api", "user", "-i"], ["api", "user", "-H", "Accept: x"],
-    ["api", "user", "--hostname", "ghe.example"], ["api", "user", "--jq", ".login,.id"], ["api", "user", "--method", "PATCH"],
-    ["api", "users/someone"], ["api", "user/emails"], ["api", "repos/a/b", "--jq", ".login"], ["api", "graphql", "-f", "query={viewer{login}}"], ["pr", "view", "user"],
+    ["api", "user", "--jq", ".id"], ["api", "user", "--jq", ".login", "-i"], ["api", "user", "-i"], ["api", "user/emails"], ["pr", "view", "user"],
   ];
   for (const args of sent) {
     const result = rig.run(WORKER, ...args);

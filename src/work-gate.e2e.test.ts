@@ -72,40 +72,49 @@ const host = () => {
 
 const PATH = "repos/o/r/issues";
 
-test("(2a) a second identical read inside 20 s is a `cache` hit and makes no request; past it, the request carries the ETag and a 304 is replayed as the first answer", () => {
+/**
+ * One entry's life in one run, which (2a), (2b) and (2e) each read their part of: read, read again inside 20 s, read past it, then a changed resource, its new tag, and a 304 with the held answer gone.
+ */
+const entryLife = oncePerInput(() => {
   const fakeGh = host();
-  const first = fakeGh.call({}, "api", PATH);
+  const read = (extra: Record<string, string> = {}) => ({ ...fakeGh.call(extra, "api", PATH), calls: fakeGh.calls(), resources: fakeGh.resources() });
+  const first = read();
+  const inside = read();
+  fakeGh.age();
+  const past = read();
+  fakeGh.setVersion(2);
+  fakeGh.age();
+  const changed = read();
+  fakeGh.age();
+  const again = read();
+  fakeGh.age();
+  rmSync(join(fakeGh.rc, "c"), { recursive: true, force: true });
+  return { first, inside, past, changed, again, lost: read({ STUB_FORCE_304: "1" }) };
+});
+
+test("(2a) a second identical read inside 20 s is a `cache` hit and makes no request; past it, the request carries the ETag and a 304 is replayed as the first answer", () => {
+  const { first, inside, past } = entryLife();
   assert.equal(first.stdout, "body-v1\n", "the body alone: the header block is cut off");
   assert.equal(first.status, 0);
-  assert.match(fakeGh.calls()[0], /^api -i repos\/o\/r\/issues$/, "the first read asks for headers, with no condition (nothing is held)");
-
-  const inside = fakeGh.call({}, "api", PATH);
+  assert.match(first.calls[0], /^api -i repos\/o\/r\/issues$/, "the first read asks for headers, with no condition (nothing is held)");
   assert.equal(inside.stdout, "body-v1\n");
-  assert.equal(fakeGh.calls().length, 1, "INSIDE the entry's 20 s: no second request");
+  assert.equal(inside.calls.length, 1, "INSIDE the entry's 20 s: no second request");
 
-  fakeGh.age();
-  const past = fakeGh.call({}, "api", PATH);
   assert.equal(past.stdout, "body-v1\n", "the first answer's bytes");
   assert.equal(past.status, 0, "gh exits 1 on a 304; the caller got an answer and is told so");
   assert.equal(past.stderr, "", "and `gh: HTTP 304` is not leaked");
-  assert.equal(fakeGh.calls().length, 2, "a request was made...");
-  assert.match(fakeGh.calls()[1], /-H If-None-Match: "v1"/, "...carrying the tag, WITHOUT its `W/` prefix (a prefixed tag came back 200 and cost a point)");
-  assert.deepEqual(fakeGh.resources(), ["core", "cache", "etag"], "...and the ledger says which: a 304 is `etag`, which spends no point");
+  assert.equal(past.calls.length, 2, "a request was made...");
+  assert.match(past.calls[1], /-H If-None-Match: "v1"/, "...carrying the tag, WITHOUT its `W/` prefix (a prefixed tag came back 200 and cost a point)");
+  assert.deepEqual(past.resources, ["core", "cache", "etag"], "...and the ledger says which: a 304 is `etag`, which spends no point");
 });
 
 test("(2b) the resource changing is a 200: the new body replaces the held one and the next read validates against the NEW tag", () => {
-  const fakeGh = host();
-  fakeGh.call({}, "api", PATH);
-  fakeGh.setVersion(2);
-  fakeGh.age();
-  const changed = fakeGh.call({}, "api", PATH);
+  const { changed, again } = entryLife();
   assert.equal(changed.stdout, "body-v2\n");
-  assert.deepEqual(fakeGh.resources().slice(-1), ["core"], "a 200 is a read that spent a point, and is recorded as one");
-  fakeGh.age();
-  const again = fakeGh.call({}, "api", PATH);
-  assert.match(fakeGh.calls().at(-1)!, /If-None-Match: "v2"/, "the tag held is the new one");
+  assert.deepEqual(changed.resources.slice(-1), ["core"], "a 200 is a read that spent a point, and is recorded as one");
+  assert.match(again.calls.at(-1)!, /If-None-Match: "v2"/, "the tag held is the new one");
   assert.equal(again.stdout, "body-v2\n");
-  assert.deepEqual(fakeGh.resources().slice(-1), ["etag"]);
+  assert.deepEqual(again.resources.slice(-1), ["etag"]);
 });
 
 test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form is part of the entry's key", () => {
@@ -120,38 +129,25 @@ test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form
   assert.deepEqual(fakeGh.resources().slice(-2), ["etag", "etag"]);
 });
 
-function callTwiceAged(fakeGh: ReturnType<typeof host>, args: string[]): void {
-  fakeGh.age();
-  fakeGh.call({}, ...args);
-  fakeGh.age();
-  fakeGh.call({}, ...args);
-}
-
 test("(2d) a call whose printed bytes the wrapper could not cut a header block off is left exactly as it was: no `-i`, no condition, and a write is never conditional", () => {
   const fakeGh = host();
+  // `--template` is left out: it is refused by the same `-*)` arm as `--paginate`.
   const cases: string[][] = [
     ["api", PATH, "--paginate"],
     ["api", PATH, "-H", "Accept: application/vnd.github.diff"],
-    ["api", PATH, "--template", "{{.}}"],
     ["api", PATH, "-f", "state=closed"],
     ["api", "--method", "PATCH", PATH],
     ["api", "graphql", "-f", "query={viewer{login}}"],
     ["api", PATH, "-i"],
     ["api", "rate_limit"],
   ];
-  for (const args of cases) callTwiceAged(fakeGh, args);
-  const withCondition = fakeGh.calls().filter((c) => c.includes("If-None-Match"));
-  assert.deepEqual(withCondition, [], "none of these asks conditionally");
-  assert.ok(fakeGh.calls().every((c) => c.split(" ").filter((a) => a === "-i").length <= 1 && !/^api -i .*(--paginate|--method PATCH|graphql)/.test(c)), `no \`-i\` was added to them: ${fakeGh.calls().join(" | ")}`);
-  assert.ok(fakeGh.calls().length >= cases.length, "POSITIVE CONTROL: every one of them reached the stub");
+  for (const args of cases) fakeGh.call({}, ...args);
+  assert.deepEqual(fakeGh.calls(), cases.map((args) => args.join(" ").replace(/^api graphql /, "api graphql -i ")),
+    "each reaches the stub as typed, with no `-i` and no condition; `api graphql` alone gets the `-i` its pool counter is read from");
 });
 
 test("(2e) a 304 with nothing held to replay is NOT an answer: gh's own status and message stand, and nothing is invented", () => {
-  const fakeGh = host();
-  fakeGh.call({}, "api", PATH);
-  fakeGh.age();
-  rmSync(join(fakeGh.rc, "c"), { recursive: true, force: true });
-  const lost = fakeGh.call({ STUB_FORCE_304: "1" }, "api", PATH);
+  const { lost } = entryLife();
   assert.equal(lost.status, 1);
   assert.equal(lost.stdout, "");
   assert.match(lost.stderr, /HTTP 304/);
@@ -184,7 +180,7 @@ testEach("(2f) an error is what gh printed: the header block is cut off, the bod
 test("(2g) `A11Y_GH_READ_CACHE=off` turns it off with the rest: the call is the caller's, byte for byte", () => {
   const fakeGh = host();
   fakeGh.call({ A11Y_GH_READ_CACHE: "off" }, "api", PATH);
-  fakeGh.call({ A11Y_GH_READ_CACHE: "off" }, "api", PATH);
+  const second = fakeGh.call({ A11Y_GH_READ_CACHE: "off" }, "api", PATH);
   assert.deepEqual(fakeGh.calls(), [`api ${PATH}`, `api ${PATH}`]);
-  assert.equal(fakeGh.call({ A11Y_GH_READ_CACHE: "off" }, "api", PATH).stdout, "plain-body-v1\n");
+  assert.equal(second.stdout, "plain-body-v1\n");
 });

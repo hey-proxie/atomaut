@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { parseLedger } from "./gh-ledger/parse-ledger.ts";
+import { oncePerInput } from "./lib/once-per-input.test.support.ts";
 import { settle } from "./gh-ledger/settle-points.ts";
 
 const WRAPPER_TEXT = readFileSync(fileURLToPath(new URL("../plugins/github/wrapper/gh", import.meta.url)), "utf8");
@@ -104,14 +105,21 @@ test("(a) a listing with no --limit is refused: named helper, no call, no ledger
   assert.equal(result.stdout, "");
 });
 
-test("(b) --limit 50 reaches the stub with the debug head, and its line is priced off the pool's counter", () => {
+/** One `--limit 50` listing with a reading of the counter before it in the ledger, read by the two (b) tests below. */
+const listed = oncePerInput(() => {
   const rig = host({ used: 54 });
+  const before = ["2026-10-15T20:00:00Z", "a11ign-ai-workers", "graphql", "", "0", "api graphql", "w9", "-", "-", "-", "2", String(RESET)].join("\t");
+  writeFileSync(rig.ledger, `${before}\n`);
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign", "--limit", "50", "--format", "json");
+  return { result, calls: rig.calls(), lines: rig.lines().slice(1), ledger: readFileSync(rig.ledger, "utf8") };
+});
+
+test("(b) --limit 50 reaches the stub with the debug head, and its line is priced off the pool's counter", () => {
+  const { result, calls, lines } = listed();
   assert.equal(result.status, 0, result.stderr);
   assert.equal(result.stdout, "ITEMS\n", "the stdout is the stub's, unchanged");
   assert.equal(result.stderr, "", "the debug head is taken out of the caller's stderr");
-  assert.match(rig.calls(), /ARGS<project><item-list><1><--owner><a11ign><--limit><50><--format><json>\nGH_DEBUG=api\n/);
-  const lines = rig.lines();
+  assert.match(calls, /ARGS<project><item-list><1><--owner><a11ign><--limit><50><--format><json>\nGH_DEBUG=api\n/);
   assert.equal(lines.length, 1);
   assert.equal(lines[0][2], "graphql", "priced as graphql, not graphql?");
   assert.equal(lines[0][10], "54", "the pool's counter after the call");
@@ -119,12 +127,9 @@ test("(b) --limit 50 reaches the stub with the debug head, and its line is price
 });
 
 test("(b) the ledger reads the points one --limit 50 call cost: the counter's movement since the reading before it", () => {
-  const rig = host({ used: 54 });
-  const before = ["2026-10-15T20:00:00Z", "a11ign-ai-workers", "graphql", "", "0", "api graphql", "w9", "-", "-", "-", "2", String(RESET)].join("\t");
-  writeFileSync(rig.ledger, `${before}\n`);
-  const result = rig.run("project", "item-list", "1", "--owner", "a11ign", "--limit", "50");
+  const { result, ledger } = listed();
   assert.equal(result.status, 0, result.stderr);
-  const entries = settle(parseLedger(readFileSync(rig.ledger, "utf8")));
+  const entries = settle(parseLedger(ledger));
   const listing = entries.find((e) => e.command.startsWith("project item-list"));
   assert.ok(listing, "the listing has a line");
   assert.equal(listing.settled, "read");
@@ -160,9 +165,10 @@ test("(b) the caller's stderr is kept when the debug head is not in it: a plain 
 });
 
 test("(c) --limit over 50 (every spelling), 0 and a missing value are refused before any call", () => {
+  // One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
   const refused: string[][] = [
-    ["--limit", "51"], ["--limit=51"], ["-L", "51"], ["-L51"], ["--limit", "1000"], ["--limit", "0"], ["--limit", "-5"], ["--limit", "abc"],
-    ["--limit", "50", "--limit", "51"], ["--limit"], ["-L"],
+    ["--limit", "51"], ["--limit=51"], ["-L", "51"], ["-L51"], ["--limit", "0"], ["--limit", "abc"],
+    ["--limit", "51", "--limit", "50"], ["--limit", "50", "--limit"],
   ];
   for (const flags of refused) assertRefusedBeforeCall(flags);
 });
@@ -177,16 +183,13 @@ function assertRefusedBeforeCall(flags: string[]) {
 }
 
 test("(c) a limit of 50 or less in every spelling is allowed", () => {
-  const allowed: string[][] = [["--limit", "50"], ["--limit=50"], ["-L", "50"], ["-L50"], ["--limit", "1"], ["--limit=050"]];
-  for (const flags of allowed) assertReachesStub(flags);
-});
-
-function assertReachesStub(flags: string[]) {
+  // The wrapper reads every `--limit` the call carries and refuses on any bad one, so one call shows that each of these is good.
   const rig = host();
+  const flags = ["--limit", "50", "--limit=50", "-L", "50", "-L50", "--limit", "1", "--limit=050"];
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);
   assert.equal(result.status, 0, `allowed: ${flags.join(" ")}: ${result.stderr}`);
-  assert.notEqual(rig.calls(), "", `reached the stub: ${flags.join(" ")}`);
-}
+  assert.notEqual(rig.calls(), "", "reached the stub");
+});
 
 test("(d) project item-add and issue view are untouched: they reach the stub without GH_DEBUG and keep their lines", () => {
   const rig = host();
