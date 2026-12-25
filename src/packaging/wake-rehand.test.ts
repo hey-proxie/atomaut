@@ -11,9 +11,10 @@ import assert from "node:assert/strict";
 import { undelivered, JUDGMENT_TTL_MS } from "../wake/seat-reset.ts";
 import { readLedger, ledgerLine, WAKE_TTL_MS } from "../wake/session-endings.ts";
 import { deliver as settlingDeliver } from "../wake/fyi-queue.ts";
+import type { TickOrder } from "./wake-rehand.test.types.ts";
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
-const deliver: typeof settlingDeliver = (orders, { agents, roster }, deps) => settlingDeliver(orders, { agents, roster }, { ...deps, sleep: noSettle });
+const deliver: typeof settlingDeliver = (orders, { agents, roster }, dependencies) => settlingDeliver(orders, { agents, roster }, { ...dependencies, sleep: noSettle });
 
 
 const agents = (spec: Record<string, string>) =>
@@ -30,10 +31,10 @@ const ROSTER = ["worker-capture", "worker-judge", "worker-tooling"];
  * @param ledger the wake ledger as it stands, one line per cause already handed
  * @param orders the orders this tick would hand out, each with its session, cause key and prompt
  */
-function tickAt(now: number, ledger: string, orders: { session: string; causeKey: string; prompt: string }[]) {
+function tickAt(now: number, ledger: string, orders: TickOrder[]) {
   const prompts: string[] = [];
   const todo = undelivered(orders, readLedger("x", { read: () => ledger, now, judgment: new Set(["ready-queue-empty"]) }));
-  deliver(todo, { agents: agents({ "worker-capture": "idle", "product-manager": "idle" }), roster: ROSTER }, { run: (args: string[]) => { if (!args.includes("/clear") && args[3] === "prompt") prompts.push(args[4]); return ""; },
+  deliver(todo, { agents: agents({ "worker-capture": "idle", "product-manager": "idle" }), roster: ROSTER }, { run: (arguments_: string[]) => { if (!arguments_.includes("/clear") && arguments_[3] === "prompt") prompts.push(arguments_[4]); return ""; },
       record: () => {} });
   return prompts;
 }

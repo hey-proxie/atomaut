@@ -19,6 +19,8 @@ import { PROFILES } from "../worker-profile.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { AwaitingSinceRead, CausedOrder, DraftOptions, ReviewBlockedCode } from "./work-gate-awaiting-evidence.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -33,7 +35,7 @@ const ago = (hours: number) => new Date(NOW - hours * HOUR).toISOString();
 
 /** The identities are the test's own, not the host's: every draft here is written by `worker-judge`, a declared worker. */
 const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge"], pattern: [] };
-const decide = (args: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...args });
+const decide = (arguments_: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...arguments_ });
 
 /**
  * A labelled pull request whose label age has been read, as `withEvidenceLabelAges` would leave it.
@@ -49,17 +51,18 @@ function labelled(n: number, labelAgeHours: number, comments: Record<string, unk
  * A draft; `labelled` puts the label on it.
  * @param prNumber the pull request number
  * @param rollup the status checks the pull request carries
- * @param opts the label and the comments to put on it
- * @param opts.labelled puts the label on it
- * @param opts.comments the comments it carries
+ * @param options the label and the comments to put on it
+ * @param options.labelled puts the label on it
+ * @param options.comments the comments it carries
  */
-function draft(prNumber: number, rollup: unknown[], opts: { labelled?: boolean; comments?: Record<string, unknown>[] } = {}) {
+function draft(prNumber: number, rollup: unknown[], options: DraftOptions = {}) {
   return { number: prNumber, isDraft: true, headRefOid: HEAD, statusCheckRollup: rollup, isCrossRepository: false,
-    author: { login: "worker-judge" }, comments: opts.comments ?? [],
-    labels: opts.labelled ? [{ name: AWAITING_EVIDENCE_LABEL }] : [] };
+    author: { login: "worker-judge" }, comments: options.comments ?? [],
+    labels: options.labelled ? [{ name: AWAITING_EVIDENCE_LABEL }] : [] };
 }
 
-const causes = (orders: { cause: string }[]) => orders.map((o) => o.cause);
+const causes = (orders: CausedOrder[]) => orders.map((o) => o.cause);
+const reviewBlockedCodes = (prs: unknown[]) => reviewBlocked(prs, ["gate"]).map((b: ReviewBlockedCode) => `${b.number}:${b.code}`);
 
 test("#2416 done-when 1: a settled draft carrying the label yields no verdict order; the same draft without it still does", () => {
   const control = decide({ prs: [draft(7, GREEN)], readyRows: [] });
@@ -120,11 +123,10 @@ function readyAwaitingReview(prNumber: number, labelNames: string[], decision = 
 }
 
 test("#2416: `pr-review-blocked` does not send product-manager to prompt a reviewer for a labelled PR", () => {
-  const codes = (prs: unknown[]) => reviewBlocked(prs, ["gate"]).map((b: { number: number; code: string }) => `${b.number}:${b.code}`);
-  assert.deepEqual(codes([readyAwaitingReview(20, [])]), [], "unlabelled is no longer reported either: its reviewer is started by `draft-awaiting-verdict`");
-  assert.deepEqual(codes([readyAwaitingReview(23, [], "CHANGES_REQUESTED")]), ["23:REFUSED"], "the control: an unlabelled refusal is reported");
-  assert.deepEqual(codes([readyAwaitingReview(21, [AWAITING_EVIDENCE_LABEL])]), []);
-  assert.deepEqual(codes([readyAwaitingReview(22, [AWAITING_EVIDENCE_LABEL], "CHANGES_REQUESTED")]), ["22:REFUSED"]);
+  assert.deepEqual(reviewBlockedCodes([readyAwaitingReview(20, [])]), [], "unlabelled is no longer reported either: its reviewer is started by `draft-awaiting-verdict`");
+  assert.deepEqual(reviewBlockedCodes([readyAwaitingReview(23, [], "CHANGES_REQUESTED")]), ["23:REFUSED"], "the control: an unlabelled refusal is reported");
+  assert.deepEqual(reviewBlockedCodes([readyAwaitingReview(21, [AWAITING_EVIDENCE_LABEL])]), []);
+  assert.deepEqual(reviewBlockedCodes([readyAwaitingReview(22, [AWAITING_EVIDENCE_LABEL], "CHANGES_REQUESTED")]), ["22:REFUSED"]);
 });
 
 test("#2416 done-when 3: 48h with no comment after the label was applied yields ONE order to product-manager", () => {
@@ -163,8 +165,8 @@ test("#2416: the order is withheld unless the wait is genuinely unexplained AND 
 
 test("#2416: `decide` emits the stale order beside the per-PR orders and a labelled PR earns no verdict order", () => {
   const orders = decide({ prs: [labelled(40, 100), draft(41, GREEN)], readyRows: [] });
-  assert.deepEqual(causes(orders).sort(), ["awaiting-evidence-stale", "draft-awaiting-verdict"]);
-  assert.equal(orders.find((o: { cause: string }) => o.cause === "draft-awaiting-verdict")!.session, "reviewer-41");
+  assert.deepEqual(causes(orders).toSorted(compareCodeUnits), ["awaiting-evidence-stale", "draft-awaiting-verdict"]);
+  assert.equal(orders.find((o: CausedOrder) => o.cause === "draft-awaiting-verdict")!.session, "reviewer-41");
 });
 
 test("#2416: the cause is classified FINISH and JUDGMENT, and has a worker profile", () => {
@@ -192,8 +194,8 @@ test("#2416: the label's age is read from the LAST `labeled` event, and only whe
 
   const withOne = withEvidenceLabelAges([...unlabelled, draft(3, GREEN, { labelled: true })]);
   assert.equal(asked().length, 1, "the control: one labelled pull request pays exactly one call");
-  assert.equal((withOne[2] as { awaitingSince?: string }).awaitingSince, ago(50));
-  assert.equal((withOne[0] as { awaitingSince?: string }).awaitingSince, undefined);
+  assert.equal((withOne[2] as AwaitingSinceRead).awaitingSince, ago(50));
+  assert.equal((withOne[0] as AwaitingSinceRead).awaitingSince, undefined);
   assert.ok(GH_READS.conditionalOnAwaitingEvidenceLabel, "the conditional read is counted in GH_READS");
 });
 
@@ -208,7 +210,7 @@ test("#2416: a REFUSED or empty events read is never an order", () => {
 });
 
 test("#2416 done-when 2: the rules sentence says the author's prompt does not apply to a labelled PR", () => {
-  const rules = readFileSync(RULES, "utf8").replace(/\s+/g, " ");
+  const rules = readFileSync(RULES, "utf8").replaceAll(/\s+/g, " ");
   const at = rules.indexOf("PR n's reviewer is `reviewer-<n>`");
   assert.ok(at !== -1, "the sentence about the per-PR reviewer is still there");
   const bullet = rules.slice(at, rules.indexOf("- **ONE CALL IS ENOUGH"));

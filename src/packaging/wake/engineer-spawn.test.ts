@@ -16,10 +16,11 @@ import { AUTOCOMPACT_WINDOW_TOKENS, PER_ROW_DISALLOWED_TOOLS, WORKER_SETTINGS_PA
 import { hostConfigPath } from "../../host/host-config.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { deliver, agents, ROSTER, refusalText, recordingHerdr, ROW_ORDER } from "./stand-ins-fixture.ts";
+import type { LiveSessionsFile, SpawnedInvocation } from "./engineer-spawn.types.ts";
 
-function spawned(got: unknown): { args: string[]; profile: { kind: string; model: string; effort: string } } {
+function spawned(got: unknown): SpawnedInvocation {
   assert.ok(got && typeof got === "object" && "args" in got, `expected a spawn, got ${JSON.stringify(got)}`);
-  return got as { args: string[]; profile: { kind: string; model: string; effort: string } };
+  return got as SpawnedInvocation;
 }
 
 test("spawnInvocation builds a herdr start command carrying the cause's model and effort", () => {
@@ -44,12 +45,12 @@ test("spawnInvocation passes an operator override through to the spawned worker"
 });
 
 test("the `--` separator is present, or herdr eats the agent's flags as its own", () => {
-  const args: string[] = spawned(spawnInvocation({ cause: "ready-row-unclaimed" }, "e", { pane: "p" })).args;
-  const sep = args.indexOf("--");
-  assert.ok(sep > 0, "no `--` separator");
-  assert.ok(args.slice(sep).includes("--model"), "the model flag must fall AFTER the separator");
-  assert.ok(!args.slice(0, sep).includes("--model"), "nothing agent-bound may precede the separator");
-  assert.equal(args[args.indexOf("--kind") + 1], "claude", "herdr must be told which product to start");
+  const arguments_: string[] = spawned(spawnInvocation({ cause: "ready-row-unclaimed" }, "e", { pane: "p" })).args;
+  const separator = arguments_.indexOf("--");
+  assert.ok(separator > 0, "no `--` separator");
+  assert.ok(arguments_.slice(separator).includes("--model"), "the model flag must fall AFTER the separator");
+  assert.ok(!arguments_.slice(0, separator).includes("--model"), "nothing agent-bound may precede the separator");
+  assert.equal(arguments_[arguments_.indexOf("--kind") + 1], "claude", "herdr must be told which product to start");
 });
 
 /** Nobody is running: every engineer role is absent from herdr's workspace list. */
@@ -58,7 +59,7 @@ const NOBODY = agents({ ceo: "working", "product-manager": "working" });
 test("#1952 ACCEPTANCE: deliver STARTS a process when no engineer exists, and the order reaches it", () => {
   const herdr = recordingHerdr();
   const recorded: string[] = [];
-  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: herdr.run, record: (k) => recorded.push(k) });
+  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: herdr.run, record: (k) => { recorded.push(k); } });
 
   assert.deepEqual(herdr.said("workspace create"),
     [`--session org workspace create --label worker-capture --no-focus --env DBUS_SESSION_BUS_ADDRESS=disabled: --env GH_CONFIG_DIR=/home/agent/workers/gh --env ATOMAUT_HOST=${hostConfigPath()}`],
@@ -81,7 +82,7 @@ test("#1952 ACCEPTANCE: deliver STARTS a process when no engineer exists, and th
 test("#1952: the name is a LIVE ADDRESS, because `session:<name>` is an address arm-pr refuses off-list", () => {
   const herdr = recordingHerdr();
   deliver([ROW_ORDER], { agents: NOBODY, roster: [] }, { run: herdr.run });
-  const name = herdr.said("agent start")[0].split(" ")[4];
+  const name = herdr.said("agent start")[0].split(" ", 5)[4];
   assert.equal(name, "worker-2131", "named for the row, never a pick");
   assert.ok(isLiveSession(name), `the started name must be a live address; ${name} is not`);
   assert.ok(!isLiveSession("eng-2131"), "the positive control: an address off the roster and off the family is refused");
@@ -169,8 +170,7 @@ test("#2279 / #2505: the roster is sessions.json's engineer addresses -- NONE si
     "#2505: the three standing engineers are retired, so no address is listed and every engineer is a spare");
   const live = (JSON.parse(readFileSync(
     join(HOME_CHECKOUT, ".agent-org/roles/sessions.json"), "utf8",
-  )) as { live: { name: string; role: string; brief: string | null; spare?: boolean;
-    family?: { prefix: string; from: number } }[] }).live;
+  )) as LiveSessionsFile).live;
   const families = live.filter((s) => s.family !== undefined);
   assert.equal(families.length, 1, "#2403: ONE entry says `worker-<n>` for n from 4 is a spare engineer role");
   assert.deepEqual([families[0].role, families[0].spare, families[0].brief, families[0].family],
@@ -208,11 +208,11 @@ function writeSessionsFile(path: string) {
 }
 
 test("#2279: the roster FOLLOWS THE FILE it is given -- names, order and role filter all come from it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-roster-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-roster-"));
   try {
-    assertRosterFollowsFile(join(dir, "sessions.json"));
+    assertRosterFollowsFile(join(directory, "sessions.json"));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -274,11 +274,12 @@ test("#1952 TEARDOWN: a refused `agent start` closes the workspace it opened, an
   assert.match(got.refused[0], /the workspace it opened \(wB\) was closed/);
 });
 
+const paneless = (arguments_: string[]) => arguments_.join(" ").includes("workspace create")
+  ? JSON.stringify({ result: { workspace: { workspace_id: "wB" } } }) : "{}";
+
 test("#1952 TEARDOWN: a workspace naming no pane is closed too, and an unparseable answer is refused", () => {
-  const paneless = (args: string[]) => args.join(" ").includes("workspace create")
-    ? JSON.stringify({ result: { workspace: { workspace_id: "wB" } } }) : "{}";
   const calls: string[][] = [];
-  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: (args) => { calls.push(args); return paneless(args); } });
+  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: (arguments_) => { calls.push(arguments_); return paneless(arguments_); } });
   assert.match(got.refused[0], /named no pane/);
   assert.ok(calls.some((c) => c.join(" ") === "--session org workspace close wB"),
     "an unreadable answer is the one case where the thing to clean up is the thing we cannot describe");
@@ -297,7 +298,7 @@ test("#1952 TEARDOWN: a close that FAILS is reported, never swallowed -- it need
 test("#1952: a started process whose PROMPT is refused is left running, and the cause stays unspent", () => {
   const herdr = recordingHerdr((said) => said.includes("agent prompt"));
   const recorded: string[] = [];
-  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: herdr.run, record: (k) => recorded.push(k) });
+  const got = deliver([ROW_ORDER], { agents: NOBODY, roster: ROSTER }, { run: herdr.run, record: (k) => { recorded.push(k); } });
   assert.deepEqual(herdr.said("workspace close"), [],
     "it is a healthy idle session under a roster label -- closing it throws away a working engineer");
   assert.deepEqual(recorded, [], "an unrecorded causeKey is re-offered, and the ordinary route will place it");

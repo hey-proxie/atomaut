@@ -22,4 +22,4 @@ export const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? 
  * An explicit `identities:` still wins.
  */
 const TEST_IDENTITIES = { exact: ["a11ign-ai-workers", "worker-judge", "worker-1", "worker-tooling"], pattern: [] };
-export const decide = (args: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...args });
+export const decide = (arguments_: Parameters<typeof decideOnHost>[0]) => decideOnHost({ identities: TEST_IDENTITIES, ...arguments_ });

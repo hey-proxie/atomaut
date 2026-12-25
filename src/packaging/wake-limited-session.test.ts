@@ -16,20 +16,13 @@ import { poolEngineerReason } from "../wake/ci-class-and-spares.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { HOUR, SESSION, agentGet, homeWith, scratch, CAUSE, orderTo, say } from "./wake-limited-session.test.support.ts";
+import type { AllowanceOver, DeliveryTally, DeliverCall, DeliverHandoffsCall, DeliverSender, HomeBody, OfferCall, OutageCall, Unavailable } from "./wake-limited-session.types.ts";
 
 /** #2546: a test that is not ABOUT the clear's five-second settle does not wait it; `wake-clear-settle.test.ts` pins the delay. */
 const noSettle = () => {};
 /** A transcript root that holds nothing. A per-row instance's order reads the instance's own transcripts to decide `/compact` (#2688), and the default root
  * is the host's real `~/.claude/projects` (3.5 GB on this one): seconds of reading per delivery, and a verdict that depends on who has been working on the host. */
 const NO_TRANSCRIPTS = join(tmpdir(), "a11y-3549-no-transcripts");
-type DeliverCall = {
-  orders: Parameters<typeof settlingDeliver>[0]; agents: Parameters<typeof settlingDeliver>[1]["agents"];
-  roster: Parameters<typeof settlingDeliver>[1]["roster"]; deps: Parameters<typeof settlingDeliver>[2];
-};
-type DeliverHandoffsCall = {
-  handoffs: Parameters<typeof settlingDeliverHandoffs>[0]; agents: Parameters<typeof settlingDeliverHandoffs>[1]["agents"];
-  roster: Parameters<typeof settlingDeliverHandoffs>[1]["roster"]; deps: Parameters<typeof settlingDeliverHandoffs>[2];
-};
 const deliver = (call: DeliverCall) =>
   settlingDeliver(call.orders, { agents: call.agents, roster: call.roster }, { ...call.deps, sleep: noSettle, contextRoot: NO_TRANSCRIPTS });
 const deliverHandoffs = (call: DeliverHandoffsCall) =>
@@ -61,11 +54,11 @@ test("limitResetAt says null for what is not a reading, and never a wrong instan
   assert.equal(limitResetAt("You've hit your weekly limit · resets 8am (Mars/Olympus)", WRITTEN), null, "a zone the host does not know");
 });
 
-function allowance(lines: string[], now: number, over: { get?: string | Error; id?: string } = {}) {
-  return scratch((dir) => {
-    const home = homeWith(dir, lines, over.id);
+function allowance(lines: string[], now: number, over: AllowanceOver = {}) {
+  return scratch((directory) => {
+    const home = homeWith(directory, lines, over.id);
     const get = over.get ?? agentGet("worker-capture");
-    const run = () => { if (get instanceof Error) throw get; return get; };
+    const run = () => { if (Error.isError(get)) throw get; return get; };
     return sessionAllowance("worker-capture", { run, home, now });
   });
 }
@@ -127,27 +120,27 @@ test("CANNOT TELL is never CLEAR: herdr, the id and the JSON that fail are `unkn
 
 /**
  * A transcript under `$HOME/.claude/projects` that says `label`'s last turn read more than the compact threshold.
- * @param dir the home directory the transcript is written under
+ * @param directory the home directory the transcript is written under
  * @param label the session whose last turn is recorded
  */
-function overThresholdHome(dir: string, label: string): string {
-  const projects = join(dir, ".claude", "projects", "p");
+function overThresholdHome(directory: string, label: string): string {
+  const projects = join(directory, ".claude", "projects", "p");
   mkdirSync(projects, { recursive: true });
   writeFileSync(join(projects, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: COMPACT_THRESHOLD_TOKENS + 1, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
-  return dir;
+  return directory;
 }
 
-function withHome(home: string, body: () => void) {
+function withHome(home: string, body: HomeBody) {
   const realHome = process.env.HOME;
   process.env.HOME = home;
   restoreHomeAfter(realHome, body);
 }
 
-function restoreHomeAfter(realHome: string | undefined, body: () => void) {
+function restoreHomeAfter(realHome: string | undefined, body: HomeBody) {
   try {
     body();
   } finally {
@@ -161,33 +154,33 @@ function assertWrappersReadNoHostTranscript() {
     "POSITIVE CONTROL: the default root WOULD have read it, so the line above is the wrapper's doing and not an unreadable fixture");
 }
 
-function compactSentTo(send: (call: DeliverCall) => unknown, deps: DeliverCall["deps"]) {
+function compactSentTo(send: DeliverSender, dependencies: DeliverCall["deps"]) {
   const herdr = herdrRun({});
-  send({ orders: [orderTo("worker-2500")], agents: [{ label: "worker-2500", status: "idle" }], roster: [], deps: { run: herdr.run, record: () => {}, ...deps } });
+  send({ orders: [orderTo("worker-2500")], agents: [{ label: "worker-2500", status: "idle" }], roster: [], deps: { run: herdr.run, record: () => {}, ...dependencies } });
   return herdr.calls.some((call) => call.includes("/compact"));
 }
 
 /** A `run` that records every herdr call and answers `agent get` from `states`. */
 function herdrRun(states: Record<string, string>) {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    const getAt = args.indexOf("get");
-    return getAt !== -1 && args[getAt - 1] === "agent" ? (states[args[getAt + 1]] ?? agentGet(args[getAt + 1])) : "";
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const getAt = arguments_.indexOf("get");
+    return getAt !== -1 && arguments_[getAt - 1] === "agent" ? (states[arguments_[getAt + 1]] ?? agentGet(arguments_[getAt + 1])) : "";
   };
   return { run, calls, prompts: () => calls.filter((c) => c.includes("prompt") && !c.includes("/clear")) };
 }
 
-test("#3549 THE WRAPPERS DO NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS when the root is the default", () => scratch((dir) =>
-  withHome(overThresholdHome(dir, "worker-2500"), () => assertWrappersReadNoHostTranscript())));
+test("#3549 THE WRAPPERS DO NOT READ THE HOST'S TRANSCRIPTS: an over-threshold transcript under $HOME is not acted on, and IS when the root is the default", () => scratch((directory) =>
+  withHome(overThresholdHome(directory, "worker-2500"), () => assertWrappersReadNoHostTranscript())));
 
 test("a POOL order goes past a limited engineer to the next, and is refused only when all are", () => {
   const states = { "worker-4": agentGet("worker-4", { agent_session: { value: SESSION } }), "worker-6": agentGet("worker-6", { agent_session: { value: OTHER } }) };
-  scratch((dir) => {
-    homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })], SESSION);
-    homeWith(dir, [say({ role: "assistant", text: "working", at: WRITTEN })], OTHER);
+  scratch((directory) => {
+    homeWith(directory, [say({ role: "assistant", text: SHORT, at: WRITTEN })], SESSION);
+    homeWith(directory, [say({ role: "assistant", text: "working", at: WRITTEN })], OTHER);
     const herdr = herdrRun(states);
-    const unavailable = (label: string) => unavailableReason(label, { run: herdr.run, home: dir, now: WRITTEN + HOUR });
+    const unavailable = (label: string) => unavailableReason(label, { run: herdr.run, home: directory, now: WRITTEN + HOUR });
     const idle = [{ label: "worker-4", status: "idle" }, { label: "worker-6", status: "idle" }];
     const order = { session: "engineers", causeKey: "engineers/ready-row-unclaimed/2500", prompt: "claim #2500" };
     const ineligibleReason = poolEngineerReason(() => null, unavailable);
@@ -201,8 +194,8 @@ test("a POOL order goes past a limited engineer to the next, and is refused only
   assert.equal(poolEngineerReason(() => null, () => null)("x"), null);
 });
 
-test("an AUTHORED order to a limited session stays queued, and lands once the session answers", () => scratch((dir) => {
-  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+test("an AUTHORED order to a limited session stays queued, and lands once the session answers", () => scratch((directory) => {
+  const home = homeWith(directory, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
   const herdr = herdrRun({});
   const handoff = { id: "handoff/worker-2500/ab12cd34", session: "worker-2500", prompt: "Please fix the Region line", queuedAt: WRITTEN, decision: false };
   const dropped: string[][] = [];
@@ -227,8 +220,15 @@ function hostHolding(...numbers: number[]) {
   const host = createFakeCodeHost();
   for (const number of numbers) host.rowsWorld.rows.set(number, fakeRow(host.rowsWorld, number));
   substituteCodeHost(host);
-  const run = (args: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`); };
-  return { world: host.rowsWorld, run };
+  return { world: host.rowsWorld, run: noGhRun };
+}
+
+/**
+ * The executor of the fake code host: the fake never starts a `gh`, so any it is asked for is an error.
+ * @param arguments_ the arguments of the `gh` that was asked for
+ */
+function noGhRun(arguments_: string[]): string {
+  throw new Error(`the fake code host acts on its own state: no gh is run for ${arguments_.join(" ")}`);
 }
 
 test("escalateStuck does not label a row whose session is out of allowance, and says so on the log, not on the row", () => {
@@ -236,8 +236,8 @@ test("escalateStuck does not label a row whose session is out of allowance, and 
   const { world, run } = hostHolding(2253);
   const log: string[] = [];
   const recorded: string[] = [];
-  const memory = (unavailable: (label: string) => string | null) => ({ unavailable, record: (k: string) => { recorded.push(k); } });
-  const labelled = escalateStuck(stuck, run, { log: (label) => log.push(label), ...memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)) });
+  const memory = (unavailable: Unavailable) => ({ unavailable, record: (k: string) => { recorded.push(k); } });
+  const labelled = escalateStuck(stuck, run, { log: (label) => { log.push(label); }, ...memory((label) => (label === "worker-capture" ? `"${label}" is out of usage allowance until 07:00` : null)) });
   assert.deepEqual(labelled, []);
   assert.deepEqual(world.rows.get(2253)!.labels, [], "no `answer:ceo` on the row");
   assert.equal(recorded.length, 0, "and no memory of having escalated, so it can escalate once the session is back");
@@ -268,45 +268,45 @@ test("a stuck cause addressed to the POOL is not asked about", () => {
  * `/clear`ed and then waits five real seconds for it to settle, so the deliveries that SUCCEED go to a per-row
  * instance (`worker-2500`), which is not cleared; the refused ones are refused before any of that.
  * @param call the fields of one outage
- * @param call.dir the scratch directory that holds the ledger
+ * @param call.directory the scratch directory that holds the ledger
  * @param call.home the home directory the transcripts are read from
  * @param call.now the clock, in epoch milliseconds
  * @param call.seat the session label the order is offered to, "worker-capture" when none is given
  */
-function outage(call: { dir: string; home: string; now: number; seat?: string }) {
-  const ledger = join(call.dir, "wake-ledger");
+function outage(call: OutageCall) {
+  const ledger = join(call.directory, "wake-ledger");
   const herdr = herdrRun({});
-  const seen = { sent: [] as string[], refused: [] as string[], stuck: [] as string[] };
+  const seen: DeliveryTally = { sent: [], refused: [], stuck: [] };
   for (let tick = 0; tick < MAX_DELIVERIES + 1; tick++) {
     addOutcome(seen, offerOnce({ seat: call.seat ?? "worker-capture", home: call.home, now: call.now, ledger, run: herdr.run }));
   }
   return { ...seen, herdr, ledger: existsSync(ledger) ? readFileSync(ledger, "utf8") : "" };
 }
 
-function offerOnce({ seat, home, now, ledger, run }: { seat: string; home: string; now: number; ledger: string; run: (args: string[]) => string }) {
+function offerOnce({ seat, home, now, ledger, run }: OfferCall) {
   const unavailable = (label: string) => unavailableReason(label, { run, home, now });
   return deliver({ orders: [orderTo(seat, `${seat}/verdict-not-convinced/pr-2253/a308b8b6`)], agents: [{ label: seat, status: "idle" }], roster: [], deps: {
     run, unavailable, counts: deliveryCounts(ledger),
     record: (key) => appendFileSync(ledger, `${now}\t${key}\n`) } });
 }
 
-function addOutcome(seen: { sent: string[]; refused: string[]; stuck: string[] }, out: { sent: string[]; refused: string[]; stuck: string[] }) {
+function addOutcome(seen: DeliveryTally, out: DeliveryTally) {
   seen.sent.push(...out.sent);
   seen.refused.push(...out.refused);
   seen.stuck.push(...out.stuck);
 }
 
-test("SIX DELIVERIES to a HEALTHY session reach the cap -- the control the outage run is read against", () => scratch((dir) => {
-  const home = homeWith(dir, [say({ role: "assistant", text: "Row claimed.", at: WRITTEN })]);
-  const ran = outage({ dir, home, now: WRITTEN + HOUR, seat: "worker-2500" });
+test("SIX DELIVERIES to a HEALTHY session reach the cap -- the control the outage run is read against", () => scratch((directory) => {
+  const home = homeWith(directory, [say({ role: "assistant", text: "Row claimed.", at: WRITTEN })]);
+  const ran = outage({ directory, home, now: WRITTEN + HOUR, seat: "worker-2500" });
   assert.equal(ran.sent.length, MAX_DELIVERIES, "six went");
   assert.equal(ran.ledger.trim().split("\n").length, MAX_DELIVERIES, "six were counted");
   assert.equal(ran.stuck.length, 1, "and the seventh tripped the breaker");
 }));
 
-test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and send nothing, and each says why", () => scratch((dir) => {
-  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
-  const ran = outage({ dir, home, now: WRITTEN + HOUR });
+test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and send nothing, and each says why", () => scratch((directory) => {
+  const home = homeWith(directory, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ directory, home, now: WRITTEN + HOUR });
   assert.equal(ran.ledger, "", "zero ledger entries");
   assert.deepEqual(ran.stuck, [], "so the breaker cannot trip");
   assert.deepEqual(ran.sent, []);
@@ -316,8 +316,8 @@ test("SIX DELIVERIES to a LIMITED session write no ledger line, trip nothing and
   assert.match(ran.refused[0], /^worker-capture\/verdict-not-convinced\/pr-2253\/a308b8b6: "worker-capture" is out of usage allowance until 2026-09-24T07:00:00.000Z \("You've hit your weekly limit · resets 8am \(Europe\/London\)"\) -- nothing sent and nothing counted as a delivery$/);
 }));
 
-test("the limited session is offered work again once its allowance is back", () => scratch((dir) => {
-  const home = homeWith(dir, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
-  const ran = outage({ dir, home, now: RESETS + 60_000, seat: "worker-2500" });
+test("the limited session is offered work again once its allowance is back", () => scratch((directory) => {
+  const home = homeWith(directory, [say({ role: "assistant", text: SHORT, at: WRITTEN })]);
+  const ran = outage({ directory, home, now: RESETS + 60_000, seat: "worker-2500" });
   assert.equal(ran.sent.length, MAX_DELIVERIES, "a stale message does not hold the seat");
 }));

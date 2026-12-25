@@ -30,31 +30,31 @@ const STUB_MODE = 0o755;
  * The host declaration comes from `ATOMAUT_HOST`, since without it the child dies on a ProjectDeclarationRefusal before it reaches herdr.
  */
 function cli(label: string) {
-  const dir = mkdtempSync(join(tmpdir(), "no-clear-"));
+  const directory = mkdtempSync(join(tmpdir(), "no-clear-"));
   try {
-    return runPromptSession(dir, label);
+    return runPromptSession(directory, label);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runPromptSession(dir: string, label: string) {
-  const log = join(dir, "calls");
-  installStubs(dir, label);
-  const res = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(dir, "ledger")], {
-    encoding: "utf8", env: { PATH: `${dir}:${process.env.PATH}`, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory() },
+function runPromptSession(directory: string, label: string) {
+  const log = join(directory, "calls");
+  installStubs(directory, label);
+  const result = spawnSync(process.execPath, [PROMPT_SESSION, label, "the check failed", "--ledger", join(directory, "ledger")], {
+    encoding: "utf8", env: { PATH: `${directory}:${process.env.PATH}`, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory() },
   });
-  return { out: res.stdout, err: res.stderr, status: res.status,
+  return { out: result.stdout, err: result.stderr, status: result.status,
     calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [] };
 }
 
-function installStubs(dir: string, label: string): void {
-  const log = join(dir, "calls");
-  const herdr = join(dir, "herdr");
+function installStubs(directory: string, label: string): void {
+  const log = join(directory, "calls");
+  const herdr = join(directory, "herdr");
   const workspaces = JSON.stringify({ result: { workspaces: [{ label, agent_status: "idle" }] } });
   writeFileSync(herdr, `#!/bin/sh\necho "$*" >> '${log}'\ncase "$*" in *"workspace list"*) echo '${workspaces}';; esac\n`);
   chmodSync(herdr, STUB_MODE);
-  const git = join(dir, "git");
+  const git = join(directory, "git");
   writeFileSync(git, "#!/bin/sh\nexit 1\n");
   chmodSync(git, STUB_MODE);
 }
@@ -63,7 +63,7 @@ test("#2483 prompt:session to a reviewer instance sends no /clear and does not c
   const got = cli("reviewer-2456");
   assert.equal(got.status, 0, `${got.err}`);
   assert.ok(got.calls.some((c) => c.includes("agent prompt reviewer-2456")), "the order was typed");
-  assert.ok(!got.calls.some((c) => c.includes("/clear")), `no /clear: ${JSON.stringify(got.calls)}`);
+  assert.ok(got.calls.every((c) => !c.includes("/clear")), `no /clear: ${JSON.stringify(got.calls)}`);
   assert.match(got.out, /^PROMPTED reviewer-2456, context kept/);
   assert.ok(!got.out.includes("cleared context"), "the line no longer claims a clear it did not send");
 });

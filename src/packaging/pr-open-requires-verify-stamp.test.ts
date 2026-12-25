@@ -5,7 +5,6 @@
  * The gate's own git and shell are run in `pr-open-requires-verify-stamp.e2e.test.ts`.
  */
 import { afterEach, test, beforeEach } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { EXIT_NOTHING_SENT, main } from "../pulls/pr-open.ts";
@@ -14,8 +13,10 @@ import { performActions } from "../work-gate/orders.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { VERIFY_STATE, readingFromCheck, verifyDeclaration, withVerifyStamps, worktreeAtHead } from "../specs/verify-stamp.ts";
-import { BODY, memoryProject as fixture, type StampOver, type StampProject } from "./verify-stamp-project.test.support.ts";
+import { BODY, memoryProject as fixture } from "./verify-stamp-project.test.support.ts";
 import type { Order, StampOpenSettings } from "./pr-open-requires-verify-stamp.types.ts";
+import type { StampOver, StampProject } from "./verify-stamp-project.test.support.types.ts";
+import assert from "node:assert/strict";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());

@@ -5,8 +5,9 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
+import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
 import { deliver, prepareContext } from "../wake/fyi-queue.ts";
 import { deliverHandoffs } from "../wake/session-endings.ts";
 import { clearBeforeOrder, orderClockIn } from "../wake/merge-queue-wait.ts";
@@ -21,20 +22,17 @@ const scratch = temporaryDirectoryForFile("keep-3440-");
 
 /** A transcript root holding no transcript at all: "cannot tell". */
 const NO_TRANSCRIPTS = join(scratch, "no-transcripts");
-let rootCount = 0;
 
 const LEAD = "ceo";
 const ROSTER = ["ceo", "product-manager", "orchestrator", "worker-capture", "worker-judge", "worker-tooling"];
 const agents = (labels: string[]) => labels.map((label) => ({ label, status: "idle" }));
-const order = (session: string) => ({ session, cause: "changes-requested", causeKey: `${session}/changes-requested/pr-3440/k`,
+const order = () => ({ session: LEAD, cause: "changes-requested", causeKey: `${LEAD}/changes-requested/pr-3440/k`,
   prompt: "Your PR has a refusal to answer." });
 /** The first-contact order: typed into a cleared window, never into a kept or compacted one. */
 const FIRST_CONTACT = /an org session in this repository/;
 /** The follow-up order: typed into a kept or compacted window, never into a cleared one. */
 const FOLLOW_UP = /\[(?:order:\S+ )?session:[a-z0-9-]+ cause:\S+\]/;
 
-/** One scenario, run through BOTH callers: what the window was done to, what was typed. */
-type Scenario = { name: string; ago: number | null; tokens: number | null; action: string };
 const SCENARIOS: Scenario[] = [
   { name: "(1) 10 minutes ago, small window", ago: 10 * MINUTE, tokens: 80_000, action: CONTEXT_ACTION.KEPT },
   { name: "(2) 31 minutes ago, small window", ago: 31 * MINUTE, tokens: 80_000, action: CONTEXT_ACTION.CLEARED },
@@ -55,14 +53,13 @@ const rootFor = (s: Scenario) => (s.tokens === null ? NO_TRANSCRIPTS : transcrip
  * @param cacheRead the cache-read tokens of that turn
  */
 function transcriptRootFor(label: string, cacheRead: number): string {
-  const dir = join(scratch, `t-${rootCount++}`);
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "t.jsonl"), `${[
+  const directory = mkdtempSync(join(scratch, "t-"));
+  writeFileSync(join(directory, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",
       usage: { input_tokens: 5, cache_read_input_tokens: cacheRead, cache_creation_input_tokens: 0, output_tokens: 12 } } }),
   ].join("\n")}\n`);
-  return dir;
+  return directory;
 }
 /** The commands a window was sent before the order, as the scenario's expected outcome says they should be. */
 const COMMANDS: Record<string, string[]> = {
@@ -70,21 +67,20 @@ const COMMANDS: Record<string, string[]> = {
 
 function viaDeliver(scenario: Scenario) {
   const recording = recorder();
-  const clock = clockWith(LEAD, scenario.ago);
-  const got = deliver([order(LEAD)], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock });
+  const clock = clockWith(scenario.ago);
+  const got = deliver([order()], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock });
   return { recording, clock, got, typedOrder: recording.typed().at(-1) ?? "" };
 }
 
 /**
- * A clock at {@link NOW} whose record says `label`'s previous order landed `agoMs` earlier (`null`: none on record).
- * @param label the seat whose previous order the record holds
+ * A clock at {@link NOW} whose record says the lead's previous order landed `agoMs` earlier (`null`: none on record).
  * @param agoMs how long before {@link NOW} that order landed, or `null` for none
  */
-function clockWith(label: string, agoMs: number | null) {
+function clockWith(agoMs: number | null) {
   const recorded: string[] = [];
   return { recorded,
     now: () => NOW,
-    lastOrderAt: (who: string) => (who === label && agoMs !== null ? NOW - agoMs : null),
+    lastOrderAt: (who: string) => (who === LEAD && agoMs !== null ? NOW - agoMs : null),
     recordOrder: (who: string) => { recorded.push(who); } };
 }
 
@@ -95,9 +91,9 @@ function clockWith(label: string, agoMs: number | null) {
 function recorder(refuse: string[] = []) {
   const calls: string[][] = [];
   return { calls,
-    run: (args: string[]) => {
-      calls.push(args);
-      if (args[3] === "prompt" && refuse.some((r) => String(args[5]).includes(r))) throw new Error(`refused ${args[5]}`);
+    run: (arguments_: string[]) => {
+      calls.push(arguments_);
+      if (arguments_[3] === "prompt" && refuse.some((r) => String(arguments_[5]).includes(r))) throw new Error(`refused ${arguments_[5]}`);
       return "{}";
     },
     typed: () => calls.filter((c) => c[2] === "agent" && c[3] === "prompt").map((c) => `${c[4]}: ${c[5]}`),
@@ -105,7 +101,7 @@ function recorder(refuse: string[] = []) {
 }
 function viaClearThenPrompt(scenario: Scenario) {
   const recording = recorder();
-  const clock = clockWith(LEAD, scenario.ago);
+  const clock = clockWith(scenario.ago);
   const report = clearThenPrompt(recording.run, { label: LEAD, text: "Your PR has a refusal to answer." }, { sleep: noSettle, contextRoot: rootFor(scenario), clock });
   return { recording, clock, report, typedOrder: recording.typed().at(-1) ?? "" };
 }
@@ -128,7 +124,7 @@ for (const scenario of SCENARIOS) {
     assert.deepEqual(clearThenPrompted.recording.commands(), delivered.recording.commands(), "the same commands before the order, from either caller");
     assert.equal(clearThenPrompted.recording.typed().length, delivered.recording.typed().length);
     assert.equal(FOLLOW_UP.test(clearThenPrompted.typedOrder), FOLLOW_UP.test(delivered.typedOrder), "and the same shape");
-    assert.equal(promptWithContext(recorder().run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) }).action,
+    assert.equal(promptWithContext(recorder().run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(scenario.ago) }).action,
       scenario.action, "and prepareContext's own word for it");
   });
 }
@@ -143,20 +139,20 @@ test("#3440 a kept lead's follow-up says its earlier readings are stale; a clear
 test("#3440 (3) a refused /compact is reported and the order still goes (mirrors #2483 and #2688)", () => {
   const scenario = SCENARIOS[2];
   const recording = recorder(["/compact"]);
-  const got = deliver([order(LEAD)], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  const got = deliver([order()], { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(scenario.ago) });
   assert.deepEqual(got.refused, [], "one order, one status: delivered, so not also UNDELIVERED (#3546)");
   assert.equal(got.sent.length, 1, `reported on the delivered line: ${JSON.stringify(got)}`);
   assert.match(got.sent[0], /\[.*\/compact refused/);
   assert.equal(recording.typed().at(-1)?.startsWith(`${LEAD}: [order:wake:${LEAD}:`), true, "and the order was typed after the refused /compact");
   const recordingForClear = recorder(["/compact"]);
-  const report = clearThenPrompt(recordingForClear.run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  const report = clearThenPrompt(recordingForClear.run, { label: LEAD, text: "x" }, { sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(scenario.ago) });
   assert.match(String(report), /compact/);
   assert.equal(recordingForClear.typed().length, 2, "clearThenPrompt too: /compact was attempted and the order went");
 });
 
 test("#3440 a prompt that was refused records no time: the next order cannot be kept on an order that never landed", () => {
   const recording = recorder(["Your PR has a refusal to answer."]);
-  const clock = clockWith(LEAD, 10 * MINUTE);
+  const clock = clockWith(10 * MINUTE);
   const report = clearThenPrompt(recording.run, { label: LEAD, text: "Your PR has a refusal to answer." }, { sleep: noSettle, contextRoot: transcriptRootFor(LEAD, 1), clock });
   assert.match(String(report), /^prompt refused/);
   assert.deepEqual(clock.recorded, []);
@@ -177,7 +173,7 @@ function batchedHeaderOf(scenario: Scenario): string {
   const handoff = [{ id: `handoff/${LEAD}/0001`, session: LEAD, prompt: "the check failed", queuedAt: NOW - 60_000 },
     { id: `handoff/${LEAD}/0002`, session: LEAD, prompt: "and another", queuedAt: NOW - 30_000 }];
   const recording = recorder();
-  deliverHandoffs(handoff, { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) });
+  deliverHandoffs(handoff, { agents: agents([LEAD]), roster: ROSTER }, { run: recording.run, now: NOW, sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(scenario.ago) });
   return recording.typed().at(-1) ?? "";
 }
 
@@ -189,48 +185,53 @@ test("#3440 (7) the batched-wake header states what THIS delivery did, and the s
 });
 
 /**
- * What `queueOrLose` writes to stderr and `promptOrQueue` to stdout, captured.
- * @param fn the call whose output is captured
+ * What `prompt:session` prints to stdout for one scenario.
+ * @param scenario the scenario whose window is read
  */
-function captured(fn: () => unknown) {
-  const out: string[] = [];
-  const err: string[] = [];
-  withRedirectedOutput(out, err, fn);
-  return { out: out.join(""), err: err.join("") };
+function say(scenario: Scenario): string {
+  const directory = temporaryDirectory("ps-", scratch);
+  return captured(() => promptOrQueue({ run: recorder().run, label: LEAD, text: "x", agents: agents([LEAD]), path: join(directory, "queue"),
+    stance: "decision" as never, sender: "worker-1", sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(scenario.ago) })).out;
 }
 
-function withRedirectedOutput(out: string[], err: string[], fn: () => unknown): void {
-  const restore = redirectOutput(out, err);
+/**
+ * What `queueOrLose` writes to stderr and `promptOrQueue` to stdout, captured.
+ * @param function_ the call whose output is captured
+ */
+function captured(function_: OutputCall) {
+  const out: string[] = [];
+  const error: string[] = [];
+  withRedirectedOutput(out, error, function_);
+  return { out: out.join(""), err: error.join("") };
+}
+
+function withRedirectedOutput(out: string[], error: string[], function_: OutputCall): void {
+  const restore = redirectOutput(out, error);
   try {
-    fn();
+    function_();
   } finally {
     restore();
   }
 }
 
-function redirectOutput(out: string[], err: string[]): () => void {
+function redirectOutput(out: string[], error: string[]): RestoreOutput {
   const realStdoutWrite = process.stdout.write.bind(process.stdout);
   const realStderrWrite = process.stderr.write.bind(process.stderr);
-  process.stdout.write = ((chunk: string) => { out.push(String(chunk)); return true; }) as never;
-  process.stderr.write = ((chunk: string) => { err.push(String(chunk)); return true; }) as never;
+  process.stdout.write = ((chunk: string) => { out.push(chunk); return true; }) as never;
+  process.stderr.write = ((chunk: string) => { error.push(chunk); return true; }) as never;
   return () => { process.stdout.write = realStdoutWrite; process.stderr.write = realStderrWrite; };
 }
 
 test("#3440 (7) prompt:session tells its sender what THIS delivery did: kept, compacted or cleared", () => {
-  const say = (scenario: Scenario) => {
-    const dir = temporaryDirectory("ps-", scratch);
-    return captured(() => promptOrQueue({ run: recorder().run, label: LEAD, text: "x", agents: agents([LEAD]), path: join(dir, "queue"),
-      stance: "decision" as never, sender: "worker-1", sleep: noSettle, contextRoot: rootFor(scenario), clock: clockWith(LEAD, scenario.ago) })).out;
-  };
   assert.equal(say(SCENARIOS[0]), "PROMPTED ceo, context kept (not cleared)\n");
   assert.match(say(SCENARIOS[2]), /^PROMPTED ceo, context compacted \(not cleared/);
   assert.equal(say(SCENARIOS[1]), "PROMPTED ceo, on a cleared context\n", "the control: 31 minutes on, the old sentence, because it is true again");
 });
 
 test("#3440 (7) the queued-order refusal no longer says a standing seat is always cleared first", () => {
-  const dir = temporaryDirectory("q-", scratch);
+  const directory = temporaryDirectory("q-", scratch);
   const { err } = captured(() => queueOrLose({ label: LEAD, text: "x", why: "it is busy", agents: [{ label: LEAD, status: "working" }],
-    path: join(dir, "queue"), stance: "undeclared" as never }));
+    path: join(directory, "queue"), stance: "undeclared" as never }));
   assert.match(err, /QUEUED/, "it queued, so the text under test was printed");
   assert.doesNotMatch(err, /for a standing seat, which is cleared first, it also wipes/);
   assert.match(err, /under 30 minutes ago is kept or compacted, not cleared/);
@@ -271,9 +272,9 @@ test("#3440 without a clock nothing is known, so every standing seat is cleared 
 });
 
 test("#3440 orderClockIn: the record round-trips, and absent or garbage is cannot-tell, never recent", () => {
-  const dir = join(scratch, "records");
+  const directory = join(scratch, "records");
   let at = 5_000_000;
-  const clock = orderClockIn(dir, () => at);
+  const clock = orderClockIn(directory, () => at);
   assert.equal(clock.lastOrderAt(LEAD), null, "no record");
   clock.recordOrder(LEAD);
   assert.equal(clock.lastOrderAt(LEAD), 5_000_000);
@@ -281,8 +282,8 @@ test("#3440 orderClockIn: the record round-trips, and absent or garbage is canno
   at = 6_000_000;
   clock.recordOrder(LEAD);
   assert.equal(clock.lastOrderAt(LEAD), 6_000_000, "the newest wins");
-  const file = readdirSync(dir).find((f) => f.includes(LEAD)) ?? "";
-  assert.ok(existsSync(join(dir, file)), "and it is a file in the directory the caller named");
-  writeFileSync(join(dir, file), "not a number\n");
+  const file = readdirSync(directory).find((f) => f.includes(LEAD)) ?? "";
+  assert.ok(existsSync(join(directory, file)), "and it is a file in the directory the caller named");
+  writeFileSync(join(directory, file), "not a number\n");
   assert.equal(clock.lastOrderAt(LEAD), null, "garbage reads as cannot tell");
 });

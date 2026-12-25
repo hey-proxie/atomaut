@@ -41,21 +41,24 @@ import { forgetRefusedReads } from "../ticket-port/rows-by-label.ts";
 import { trackedTopLevelDirectories } from "../specs/region-paths.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { PROJECT_TREE_ENV } from "../test-host/test-host-project-tree.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { DecidedOrder, OpenPullRequestFiles, ShelvedRow } from "./work-gate-a11ign-readers.types.ts";
 beforeEach(() => forgetRefusedReads());
 afterEach(() => forgetActivation());
 
 
-test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: process.env[PROJECT_TREE_ENV] ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
+const projectTreeNamed = process.env[PROJECT_TREE_ENV];
+test(`the a11ign readers RAN: the checkout ${PROJECT_TREE_ENV} names carries packages/`, { skip: projectTreeNamed ? false : `${PROJECT_TREE_ENV} is unset: ${NOT_A11IGN}` }, () => {
   assert.ok(trackedTopLevelDirectories().includes("packages"), `${PROJECT_TREE_ENV} is set but the checkout it names tracks no packages/: the a11ign readers skipped`);
 });
 
 
 const priorityRow = (n: number, ...extra: string[]) =>
-  ({ number: n, labels: [{ name: "ready" }, ...extra.map((e) => ({ name: e }))] });
+  ({ number: n, labels: [{ name: "ready" }, ...extra.map((label) => ({ name: label }))] });
 const offered = (rows: unknown[], extra = {}) =>
   decide({ prs: [], readyRows: rows, ...extra })
-    .filter((o: { cause: string }) => o.cause === "ready-row-unclaimed")
-    .map((o: { subject: string }) => o.subject);
+    .filter((o: DecidedOrder) => o.cause === "ready-row-unclaimed")
+    .map((o: DecidedOrder) => o.subject);
 
 
 test("#2296: the label reorders offers and does NOT grant a claim -- a shelved `priority` row stays shelved", () => {
@@ -75,11 +78,10 @@ test("#2296: the label reorders offers and does NOT grant a claim -- a shelved `
  * A ready row whose body declares `region` as its one Region file.
  * @param n the row's number
  * @param region the file the row's Region names
- * @param extra the labels the row carries beside `ready`
  */
-const regionRow = (n: number, region: string, extra: string[] = []) =>
+const regionRow = (n: number, region: string) =>
   ({ number: n, body: `## Region\n\n- \`${region}\`\n\n## Acceptance\n\nnone\n\n## Open-check\n\nnone\n`,
-    labels: [{ name: "ready" }, ...extra.map((e) => ({ name: e }))] });
+    labels: [{ name: "ready" }] });
 
 /**
  * The one file the B4 overlap tests contend over. It must sit under a top-level directory the tree it runs in tracks,
@@ -96,14 +98,14 @@ const prTouching = (n: number, ...files: string[]) => ({ number: n, files, chang
 test("a row whose Region overlaps an open PR is NOT offered -- B4 would only refuse the claim", () => {
   const orders = decide({ prs: [], readyRows: [regionRow(1452, ".github/workflows/release.yml")],
     prFiles: [prTouching(1695, ".github/workflows/release.yml")] });
-  assert.deepEqual(orders.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed"), [],
+  assert.deepEqual(orders.filter((o: DecidedOrder) => o.cause === "ready-row-unclaimed"), [],
     "offering it costs a whole session turn to reach the answer this comparison already has");
 });
 
 test("the SAME row IS offered when no open PR touches its Region", () => {
   const orders = decide({ prs: [], readyRows: [regionRow(1452, ".github/workflows/release.yml")],
     prFiles: [prTouching(1695, "packages/lab/src/packaging/something.test.ts")] });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-1452"]);
+  assert.deepEqual(orders.map((o: DecidedOrder) => o.subject), ["row-1452"]);
 });
 
 
@@ -111,7 +113,7 @@ test("NO REGION is cannot-ask, not no-overlap -- the row is still offered, as ro
   const row = { number: 77, labels: [{ name: "ready" }], body: "a row with no template fields at all" };
   const orders = decide({ prs: [], readyRows: [row],
     prFiles: [prTouching(1695, ".github/workflows/release.yml")] });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-77"],
+  assert.deepEqual(orders.map((o: DecidedOrder) => o.subject), ["row-77"],
     "row-claim skips B4 on a Region-less row rather than refusing it; disagreeing here would shelve "
     + "rows the claim would grant, and nothing would ever say so");
 });
@@ -121,7 +123,7 @@ test("a TRUNCATED pull-request file list is dropped from the comparison, never r
   assert.deepEqual(comparablePrFiles(raw), [], "113 changed files, 1 listed -- not comparable");
   const orders = decide({ prs: [], readyRows: [regionRow(1452, ".github/workflows/release.yml")],
     prFiles: comparablePrFiles(raw) });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-1452"],
+  assert.deepEqual(orders.map((o: DecidedOrder) => o.subject), ["row-1452"],
     "the gate fails open and row-claim still refuses at claim time -- shelving can only ever REMOVE a "
     + "wake that would have ended in a refusal");
 });
@@ -133,7 +135,7 @@ const prClosingRow = (n: number, closes: number[], ...files: string[]) =>
 test("#2101 a row is OFFERED although an open PR holds its whole Region, when that PR declares `Closes #<row>`", () => {
   const orders = decide({ prs: [], readyRows: [regionRow(2076, SHARED_FILE)],
     prFiles: [prClosingRow(2077, [2076], SHARED_FILE)] });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-2076"],
+  assert.deepEqual(orders.map((o: DecidedOrder) => o.subject), ["row-2076"],
     "a row and its own pull request are one piece of work, and one piece of work cannot collide with itself");
 });
 
@@ -142,10 +144,10 @@ test("#2101 NEGATIVE: the same row is still SHELVED behind a PR declaring anothe
   const row = regionRow(2076, SHARED_FILE);
   const other = decide({ prs: [], readyRows: [row],
     prFiles: [prClosingRow(2077, [2084], SHARED_FILE)] });
-  assert.deepEqual(other.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed"), []);
+  assert.deepEqual(other.filter((o: DecidedOrder) => o.cause === "ready-row-unclaimed"), []);
   const undeclared = decide({ prs: [], readyRows: [row],
     prFiles: [prTouching(2077, SHARED_FILE)] });
-  assert.deepEqual(undeclared.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed"), []);
+  assert.deepEqual(undeclared.filter((o: DecidedOrder) => o.cause === "ready-row-unclaimed"), []);
 });
 
 test("#2101 the shelving REPORT names the same two, and stops naming the row's own PR", () => {
@@ -179,16 +181,16 @@ const unheldPrClosing = (closes: number[]) => ({ ...prClosingRow(2376, closes, H
  * @param prFiles the open pull requests and the files each one changes
  * @param openRows the open rows, which say what a held pull request waits on
  */
-const shelved = (row: unknown, prFiles: { number: number; files: string[]; changedFiles: number }[], openRows: unknown[]) =>
-  partitionUnclaimed([row], prFiles, { openRows }).blocked.map((b: { number: number }) => b.number);
+const shelved = (row: unknown, prFiles: OpenPullRequestFiles[], openRows: unknown[]) =>
+  partitionUnclaimed([row], prFiles, { openRows }).blocked.map((b: ShelvedRow) => b.number);
 
 test("#2493 THE POSITIVE: a held PR whose every closed row is blockedBy the asking row does not shelve it", () => {
   const row = regionRow(2399, HELD_REGION);
   const openRows = [edgeRow(2359, 2399)];
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], openRows), []);
   const orders = decide({ prs: [], readyRows: [row], prFiles: [heldPrClosing([2359])], openRows });
-  assert.deepEqual(orders.filter((o: { cause: string }) => o.cause === "ready-row-unclaimed")
-    .map((o: { subject: string }) => o.subject), ["row-2399"], "offered, as `row-claim` would grant it");
+  assert.deepEqual(orders.filter((o: DecidedOrder) => o.cause === "ready-row-unclaimed")
+    .map((o: DecidedOrder) => o.subject), ["row-2399"], "offered, as `row-claim` would grant it");
 });
 
 test("#2493 NEGATIVES, through the gate: no edge, an edge to another row, no hold, and an unread row all SHELVE", () => {
@@ -197,7 +199,7 @@ test("#2493 NEGATIVES, through the gate: no edge, an edge to another row, no hol
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], [edgeRow(2359, 2084)]), [2399], "an edge to ANOTHER row");
   assert.deepEqual(shelved(row, [unheldPrClosing([2359])], [edgeRow(2359, 2399)]), [2399], "an edge but no `hold:`");
   assert.deepEqual(shelved(row, [heldPrClosing([2359])], []), [2399], "the closed row is not among those read: not excluded");
-  assert.deepEqual(partitionUnclaimed([row], [heldPrClosing([2359])]).blocked.map((b: { number: number }) => b.number),
+  assert.deepEqual(partitionUnclaimed([row], [heldPrClosing([2359])]).blocked.map((b: ShelvedRow) => b.number),
     [2399], "`openRows` absent excludes nothing, so every caller that does not pass it is unchanged");
   assert.match(partitionUnclaimed([row], [unheldPrClosing([2359])], { openRows: [edgeRow(2359, 2399)] }).blocked[0].reason,
     /overlaps #2376/);
@@ -226,7 +228,7 @@ test("#2493: product-manager's brief says `SOLE HOLDER IS A HELD PR`, and what t
 
 test("prFiles omitted means no overlap is KNOWABLE, so every row is offered exactly as before", () => {
   const orders = decide({ prs: [], readyRows: [regionRow(1452, ".github/workflows/release.yml")] });
-  assert.deepEqual(orders.map((o: { subject: string }) => o.subject), ["row-1452"],
+  assert.deepEqual(orders.map((o: DecidedOrder) => o.subject), ["row-1452"],
     "a caller that cannot read files must never be worse off than one that never asked");
 });
 
@@ -234,7 +236,7 @@ test("the empty-shelf order says WHY the pool is empty, and BLOCKED is not the s
   const orders = decide({ prs: [], readyRows: [regionRow(1320, ".github/workflows/release.yml")],
     promotableRows: [{ number: 800, labels: [{ name: "backlog" }] }],
     prFiles: [prTouching(1695, ".github/workflows/release.yml")] });
-  const [shelf] = orders.filter((o: { cause: string }) => o.cause === "ready-queue-empty");
+  const shelf = orders.find((o: DecidedOrder) => o.cause === "ready-queue-empty")!;
   assert.match(shelf.prompt, /1 unlaned row\(s\) blocked \(#1320: overlaps #1695/);
   assert.doesNotMatch(shelf.prompt, /belong to a lane/,
     "no row here is laned -- saying so sends product-manager to an owner who has nothing to answer");
@@ -246,8 +248,8 @@ test("the empty-shelf order says WHY the pool is empty, and BLOCKED is not the s
 
 
 test("every cause is classified as START or FINISH -- a new one cannot default into a window", { skip: SKIP_FIXTURE }, () => {
-  const finish = CAUSES.filter((c: string) => !START_CAUSES.includes(c)).sort();
-  assert.deepEqual([...START_CAUSES].sort(),
+  const finish = CAUSES.filter((c: string) => !START_CAUSES.includes(c)).toSorted(compareCodeUnits);
+  assert.deepEqual(START_CAUSES.toSorted(compareCodeUnits),
     ["blocked-unexaminable", "epic-finished", "epic-unfiled", "fleet-batch-due",
       "lane-backlog-unpromoted", "org-stalled", "ready-queue-empty", "ready-row-unclaimed",
       "unclaimed-blocker-cleared"]);
@@ -270,7 +272,7 @@ test("every cause is classified as START or FINISH -- a new one cannot default i
 
 test("#1941: the retired timer's units are gone from the shipped host set", { skip: SKIP_FIXTURE }, () => {
   const units = shippedUnits();
-  assert.ok(!units.some((u: string) => u.startsWith("a11ign-fleet-gated-nightly")),
+  assert.ok(units.every((u: string) => !u.startsWith("a11ign-fleet-gated-nightly")),
     `a11ign-fleet-gated-nightly.* must not ship any more -- found ${units.join(", ")}`);
   assert.ok(units.includes("a11ign-work-tick.timer"), "POSITIVE CONTROL: the tick's own units still ship");
 });

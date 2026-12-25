@@ -13,10 +13,11 @@ import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { moveRequestedPrimary, primaryToUpdate } from "../update-primary.ts";
-import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE, type MemoryPrimary } from "./update-primary-git-memory.test.support.ts";
+import { commonDirectoryGit, NEWEST, primaryAtStale, primaryGit, STALE } from "./update-primary-git-memory.test.support.ts";
+import type { ClonedPrimary, MoveInvocation } from "./update-primary-repository.test.types.ts";
 
 /** Runs the move with `argv` and `env` from the directory `cwd`, over the `witness` and `control` primaries, as the command does. */
-function move({ witness, control }: ReturnType<typeof twoPrimaries>, { cwd, argv = [], env }: { cwd: string; argv?: string[]; env: Record<string, string | undefined> }) {
+function move({ witness, control }: ReturnType<typeof twoPrimaries>, { cwd, argv = [], env }: MoveInvocation) {
   const all = [witness, control];
   const git = commonDirectoryGit({ primaries: new Map(all.map((p) => [p.primary, p.state])), worktrees: new Map(all.map((p) => [p.worktree, p.primary])) });
   return moveRequestedPrimary({ argv, env, cwd, git, moves: (root) => ({ run: primaryGit(all.find((p) => p.primary === root)!.state), changed: () => [] }) });
@@ -29,13 +30,11 @@ function twoPrimaries() {
     const primary = join(base, "repos", name);
     mkdirSync(join(primary, ".git"), { recursive: true });
     return { primary, worktree: join(base, "worktrees", name), state: primaryAtStale() };
-  }) as [Primary, Primary];
+  }) as [ClonedPrimary, ClonedPrimary];
   const host = join(base, "host.json");
   writeFileSync(host, JSON.stringify({ primary: "witness", projects: [{ id: "witness", checkout: witness.primary }], clones: { witness: witness.primary, control: control.primary } }));
   return { host, witness, control };
 }
-
-type Primary = { primary: string; worktree: string; state: MemoryPrimary };
 
 test("two primaries on one host: running it in control updates control only, and with ATOMAUT_HOST naming the host too", async () => {
   const world = twoPrimaries();
@@ -55,12 +54,12 @@ test("--repo=control from witness's worktree updates control only", async () => 
 const answer = (seams: Partial<Parameters<typeof primaryToUpdate>[0]>) => primaryToUpdate({
   argv: [], env: {}, cwd: "/work/control-wt", git: () => "/repos/control/.git\n", readHost: () => null, homeCheckout: async () => "/repos/host-primary", ...seams });
 const HOST = { clones: { control: "/repos/control", witness: "/repos/witness" }, projects: [{ id: "row-repo", checkout: "/repos/row" }] };
+const readHost = (path: string) => (path === "/h/host.json" ? HOST : null);
 
 test("primaryToUpdate: --repo reads the clones map first, then projects[].id", async () => {
-  const readHost = (path: string) => (path === "/h/host.json" ? HOST : null);
-  const env = { ATOMAUT_TICKET_HOST: "/h/host.json" };
-  assert.equal(await answer({ argv: ["--repo=witness"], env, readHost }), "/repos/witness");
-  assert.equal(await answer({ argv: ["--repo=row-repo"], env, readHost }), "/repos/row");
+  const environment = { ATOMAUT_TICKET_HOST: "/h/host.json" };
+  assert.equal(await answer({ argv: ["--repo=witness"], env: environment, readHost }), "/repos/witness");
+  assert.equal(await answer({ argv: ["--repo=row-repo"], env: environment, readHost }), "/repos/row");
 });
 
 test("primaryToUpdate: --repo reads ATOMAUT_TICKET_HOST in preference to ATOMAUT_HOST, and ATOMAUT_HOST when it is the only one", async () => {
@@ -79,7 +78,7 @@ test("primaryToUpdate: an unknown name, and an unreadable host file, refuse", as
 
 test("primaryToUpdate: without --repo, cwd in a worktree answers the primary clone and reads no host file", async () => {
   const asked: string[][] = [];
-  const root = await answer({ git: (args, cwd) => { asked.push([cwd, ...args]); return "/repos/control/.git\n"; }, readHost: () => { throw new Error("read a host file"); } });
+  const root = await answer({ git: (arguments_, cwd) => { asked.push([cwd, ...arguments_]); return "/repos/control/.git\n"; }, readHost: () => { throw new Error("read a host file"); } });
   assert.equal(root, "/repos/control");
   assert.deepEqual(asked, [["/work/control-wt", "rev-parse", "--path-format=absolute", "--git-common-dir"]]);
 });

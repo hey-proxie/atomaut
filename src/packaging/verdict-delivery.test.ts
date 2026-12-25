@@ -16,6 +16,7 @@ import { STANDARD_MACHINERY_SIGNALS, emptyCanaryState, machineryFlagOn, parseCan
 import { OUTSIDE, outsideVerdictBlock, postOutsideVerdicts, VERDICT_DELIVERY_FLAG, type DoorRun } from "../review/review-trust.ts";
 import { postOutsideVerdictsOf } from "../wake/fyi-delivery-and-limits.ts";
 import { conflictingIdleNow, conflictingIdlePrs, parseVerdictLedger, pullReadOf, reconcileLedgerNow, recordWrittenVerdicts, verdictUndeliveredNow, VERDICT_LEDGER_FILE, type PullRead } from "../pulls/verdict-delivery.ts";
+import type { PaneOptions } from "./verdict-delivery.test.types.ts";
 
 const MINUTE = 60_000;
 const T0 = Date.parse("2026-10-16T12:00:00Z");
@@ -26,84 +27,83 @@ const OPTIONS = { ...DEFAULT_CANARY_OPTIONS };
 
 afterEach(() => forgetActivation());
 
+/** The verdict block of pull request 1650 as the outside reviewer's pane holds it: a bulleted block that is not convinced. */
+const readOutsidePane = () => pane(1650, { verdict: "not-convinced", bullet: true });
+
 /**
  * A verdict block the way a reviewer writes it in its pane.
  *
  * @param pr the pull request number the verdict is for
- * @param head the commit the review is of
  * @param options the verdict word, and the optional parts of the block
  * @param options.verdict the verdict word
  * @param options.bullet whether the first line carries the bullet Codex puts before the first line of its final message
  * @param options.body the body text that follows the verdict line
  */
-function pane(pr: number, head: string, { verdict, bullet = false, body = "**Review body**" }: { verdict: string; bullet?: boolean; body?: string }): string {
-  return ["some review output", `${bullet ? "• " : ""}BEGIN REVIEW VERDICT #${pr} at ${head}`, `verdict: ${verdict}`, body, `END REVIEW VERDICT #${pr}`].join("\n");
+function pane(pr: number, { verdict, bullet = false, body = "**Review body**" }: PaneOptions): string {
+  return ["some review output", `${bullet ? "• " : ""}BEGIN REVIEW VERDICT #${pr} at ${HEAD}`, `verdict: ${verdict}`, body, `END REVIEW VERDICT #${pr}`].join("\n");
 }
 
 /**
- * A verdict comment on the pull request, in the reviewer's own opener, which `verdictAtHead` reads.
+ * A verdict comment on pull request 1651 at its short head, in the reviewer's own opener, which `verdictAtHead` reads.
  *
- * @param pr the pull request number the verdict is for
- * @param head8 the first eight characters of the head commit
  * @param verdict the verdict words, as the reviewer wrote them
  */
-function verdictComment(pr: number, head8: string, verdict: string) {
-  return { body: `**Review of #${pr} at \`${head8}\`, by reviewer-${pr}: ${verdict}.**`, author: { login: `reviewer-${pr}` }, createdAt: "2026-10-16T12:00:00Z" };
+function verdictComment(verdict: string) {
+  return { body: `**Review of #1651 at \`${SHORT_HEAD}\`, by reviewer-1651: ${verdict}.**`, author: { login: "reviewer-1651" }, createdAt: "2026-10-16T12:00:00Z" };
 }
 
 test("#1649 (1) THE DROP: the strict reader rejects a bulleted block; the delivery reader reads it, and the body keeps its own bullet", () => {
-  const block = pane(1615, HEAD, { verdict: "convinced", bullet: true, body: "• a bullet in the body" });
+  const block = pane(1615, { verdict: "convinced", bullet: true, body: "• a bullet in the body" });
   assert.equal(outsideVerdictBlock(block, 1615), null, "the strict reader is what dropped #1615's verdict");
   assert.deepEqual(outsideVerdictBlock(block, 1615, { bulleted: true }), { head: HEAD, verdict: "convinced", body: "• a bullet in the body" });
-  assert.equal(outsideVerdictBlock(pane(1615, HEAD, { verdict: "convinced" }), 1615, { bulleted: true })?.verdict, "convinced", "an unbulleted block reads the same");
+  assert.equal(outsideVerdictBlock(pane(1615, { verdict: "convinced" }), 1615, { bulleted: true })?.verdict, "convinced", "an unbulleted block reads the same");
 });
 
 test("#1649 (2) THE FLAG: OFF does not post a bulleted block; ON posts it once, through the door, as the reviewer", () => {
   const calls: string[][] = [];
-  const door: DoorRun = (_file, args) => { calls.push(args); };
+  const door: DoorRun = (_file, arguments_) => { calls.push(arguments_); };
   const outside = [{ session: "reviewer-1650", pr: 1650 }];
-  const read = () => pane(1650, HEAD, { verdict: "not-convinced", bullet: true });
-  assert.deepEqual(postOutsideVerdicts({ outside, read, env: () => ({}), door: "door", run: door }), [], "the flag is OFF by default: the strict reader");
+  assert.deepEqual(postOutsideVerdicts({ outside, read: readOutsidePane, env: () => ({}), door: "door", run: door }), [], "the flag is OFF by default: the strict reader");
   assert.equal(calls.length, 0);
-  const posted = postOutsideVerdicts({ outside, read, env: () => ({}), door: "door", run: door, delivery: true });
+  const posted = postOutsideVerdicts({ outside, read: readOutsidePane, env: () => ({}), door: "door", run: door, delivery: true });
   assert.deepEqual(posted, [`posted the not-convinced verdict for #1650 at ${SHORT_HEAD} from outside reviewer reviewer-1650`]);
   assert.equal(calls.length, 1);
-  assert.deepEqual(postOutsideVerdicts({ outside, read, env: () => ({}), door: "door", run: door, delivery: true }), [], "the same block in the scrollback is not posted again");
+  assert.deepEqual(postOutsideVerdicts({ outside, read: readOutsidePane, env: () => ({}), door: "door", run: door, delivery: true }), [], "the same block in the scrollback is not posted again");
   assert.equal(calls.length, 1);
 });
 
 test("#1649 (3) THE RECORD: a written verdict keeps its first time, is undelivered while GitHub shows no verdict at its head, and leaves when delivered or done with", () => {
-  const dir = temporaryDirectory("verdict-delivery-");
-  const file = join(dir, VERDICT_LEDGER_FILE);
+  const directory = temporaryDirectory("verdict-delivery-");
+  const file = join(directory, VERDICT_LEDGER_FILE);
   const written = [{ session: "reviewer-1651", pr: 1651, head: HEAD, verdict: "convinced" as const }];
-  assert.equal(recordWrittenVerdicts({ dir, written, now: T0 }), null);
-  assert.equal(recordWrittenVerdicts({ dir, written, now: T0 + 5 * MINUTE }), null, "a verdict seen again is not written again");
+  assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 }), null);
+  assert.equal(recordWrittenVerdicts({ dir: directory, written, now: T0 + 5 * MINUTE }), null, "a verdict seen again is not written again");
   assert.equal(parseVerdictLedger(readFileSync(file, "utf8"))[`reviewer-1651@${HEAD}`]?.seenAt, T0, "the clock starts when it was first written");
 
   const open = (comments: any[] = []): PullRead => ({ open: true, head: HEAD, comments, reviews: [] });
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => open() }), [T0], "no verdict at the head: undelivered, since its first time");
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => open([verdictComment(1651, SHORT_HEAD, "not convinced")]) }), [T0], "a verdict of the other word is not delivery");
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => open([verdictComment(1651, SHORT_HEAD, "convinced")]) }), [], "the verdict of the same word at the head is delivered");
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0], "no verdict at the head: undelivered, since its first time");
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("not convinced")]) }), [T0], "a verdict of the other word is not delivery");
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open([verdictComment("convinced")]) }), [], "the verdict of the same word at the head is delivered");
   assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {}, "a delivered verdict leaves the record");
 
-  recordWrittenVerdicts({ dir, written: [{ ...written[0], pr: 1652 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => ({ open: false, head: HEAD, comments: [], reviews: [] }) }), [], "a pull request no longer open is done with");
+  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1652 }], now: T0 });
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: false, head: HEAD, comments: [], reviews: [] }) }), [], "a pull request no longer open is done with");
   assert.deepEqual(parseVerdictLedger(readFileSync(file, "utf8")), {});
 
-  recordWrittenVerdicts({ dir, written: [{ ...written[0], pr: 1653 }], now: T0 });
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => open() }), [T0]);
-  assert.equal(reconcileLedgerNow({ dir, pull: () => null }), null, "a refused read says nothing: unread, not zero");
-  assert.deepEqual(reconcileLedgerNow({ dir, pull: () => ({ open: true, head: OTHER_HEAD, comments: [], reviews: [] }) }), [], "a head that moved on is done with");
+  recordWrittenVerdicts({ dir: directory, written: [{ ...written[0], pr: 1653 }], now: T0 });
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => open() }), [T0]);
+  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => null }), null, "a refused read says nothing: unread, not zero");
+  assert.deepEqual(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: OTHER_HEAD, comments: [], reviews: [] }) }), [], "a head that moved on is done with");
 });
 
 test("#1649 (3) THE RECORD refuses a file that does not parse: THROWS, and the gate reads it as unread", () => {
-  const dir = temporaryDirectory("verdict-ledger-bad-");
-  writeFileSync(join(dir, VERDICT_LEDGER_FILE), "[]");
+  const directory = temporaryDirectory("verdict-ledger-bad-");
+  writeFileSync(join(directory, VERDICT_LEDGER_FILE), "[]");
   assert.throws(() => parseVerdictLedger("[]"), /not an object of written verdicts/);
-  assert.equal(reconcileLedgerNow({ dir, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
-  writeFileSync(join(dir, VERDICT_LEDGER_FILE), "{ not json");
-  assert.equal(reconcileLedgerNow({ dir, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
-  assert.match(recordWrittenVerdicts({ dir, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 }) ?? "", /verdict-written not recorded/);
+  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
+  writeFileSync(join(directory, VERDICT_LEDGER_FILE), "{ not json");
+  assert.equal(reconcileLedgerNow({ dir: directory, pull: () => ({ open: true, head: HEAD, comments: [], reviews: [] }) }), null);
+  assert.match(recordWrittenVerdicts({ dir: directory, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 }) ?? "", /verdict-written not recorded/);
 });
 
 test("#1649 (3) THE READ of a pull request answers its state, its head and its comments from the code host's pull request, and a pull request the code host cannot read is null", () => {
@@ -139,7 +139,7 @@ test("#1649 (5) THE SIGNALS: both are standard machinery signals, and the canary
 
   let text: string | null = null;
   const logs: string[] = [];
-  const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: (line) => logs.push(line) };
+  const io: CanaryIo = { read: () => text, write: (_path, next) => { text = next; }, fileIncident: () => "https://example.test/issue/1", log: (line) => { logs.push(line); } };
   const facts = (at: number, extra: Record<string, unknown>) => ({
     now: T0 + at * MINUTE,
     facts: { claimRefusals: [], unread: [], deferredWakes: 0, unarmed: [], releaseRuns: null, ...extra },
@@ -165,32 +165,44 @@ test("#1649 (5) THE SIGNALS: both are standard machinery signals, and the canary
   assert.deepEqual(logs, []);
 });
 
+/** The owner of every pull request in the flag-gate test: the idle worker. */
+const idleOwnerOf = () => ({ session: "worker-idle" });
+
+/**
+ * The herdr calls of the wake test: a pane read answers with the bulleted block; any other call is a failure.
+ * @param arguments_ the herdr command's arguments
+ */
+const herdrRun = (arguments_: string[]) => {
+  if (arguments_.includes("read")) return pane(1654, { verdict: "convinced", bullet: true });
+  throw new Error(`unexpected herdr call: ${arguments_.join(" ")}`);
+};
+
+/** A read that must never run: the test fails if the record is read while the flag is off. */
+const readWhileOff = (): never => { throw new Error("read while OFF"); };
+
 /**
  * Turns `reviews.verdictDelivery` ON in a state directory, as `machinery:flag` does.
  *
- * @param dir the state directory to switch the flag on in
+ * @param directory the state directory to switch the flag on in
  */
-function switchDeliveryOn(dir: string): void {
-  writeFileSync(join(dir, CANARY_STATE_FILE), `${JSON.stringify(withMachineryFlag(emptyCanaryState(), { name: VERDICT_DELIVERY_FLAG, on: true }), null, 1)}\n`);
+function switchDeliveryOn(directory: string): void {
+  const state = withMachineryFlag(emptyCanaryState(), { name: VERDICT_DELIVERY_FLAG, on: true });
+  writeFileSync(join(directory, CANARY_STATE_FILE), `${JSON.stringify(state, null, 1)}\n`);
 }
 
 test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and posts nothing; ON it records the bulleted verdict and posts it once", () => {
-  const dir = temporaryDirectory("verdict-wake-");
+  const directory = temporaryDirectory("verdict-wake-");
   const registry = { "reviewer-1654": { spawnedAt: T0, trust: OUTSIDE } };
   const calls: string[][] = [];
-  const door: DoorRun = (_file, args) => { calls.push(args); };
-  const run = (args: string[]) => {
-    if (args.includes("read")) return pane(1654, HEAD, { verdict: "convinced", bullet: true });
-    throw new Error(`unexpected herdr call: ${args.join(" ")}`);
-  };
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
+  const door: DoorRun = (_file, arguments_) => { calls.push(arguments_); };
+  assert.deepEqual(postOutsideVerdictsOf(registry, herdrRun, { doorRun: door, dir: directory }), [], "the flag is OFF: the strict reader posts nothing, and says nothing");
   assert.equal(calls.length, 0);
-  assert.throws(() => readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"), "the flag is OFF: no record is written");
+  assert.throws(() => readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8"), "the flag is OFF: no record is written");
 
-  switchDeliveryOn(dir);
-  assert.deepEqual(postOutsideVerdictsOf(registry, run, { doorRun: door, dir }), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
+  switchDeliveryOn(directory);
+  assert.deepEqual(postOutsideVerdictsOf(registry, herdrRun, { doorRun: door, dir: directory }), [`posted the convinced verdict for #1654 at ${SHORT_HEAD} from outside reviewer reviewer-1654`]);
   assert.equal(calls.length, 1, "ON: the bulleted block is posted through the door");
-  const ledger = parseVerdictLedger(readFileSync(join(dir, VERDICT_LEDGER_FILE), "utf8"));
+  const ledger = parseVerdictLedger(readFileSync(join(directory, VERDICT_LEDGER_FILE), "utf8"));
   assert.deepEqual(Object.keys(ledger), [`reviewer-1654@${HEAD}`], "ON: the bulleted block is recorded");
   assert.equal(ledger[`reviewer-1654@${HEAD}`]?.verdict, "convinced");
   assert.equal(ledger[`reviewer-1654@${HEAD}`]?.pr, 1654);
@@ -202,18 +214,16 @@ test("#1649 (6) THE WAKE SIDE: with the flag OFF a tick records nothing and post
 });
 
 test("#1649 (7) THE FLAG GATE: with the flag OFF neither signal reads anything (the pull requests are never asked); ON, each answers from its read", () => {
-  const dir = temporaryDirectory("verdict-gate-");
+  const directory = temporaryDirectory("verdict-gate-");
   const prs = [{ number: 3, mergeable: "CONFLICTING" }];
   const agents = [{ label: "worker-idle", status: "idle" }];
-  const ownerOf = () => ({ session: "worker-idle" });
-  const unread = (): never => { throw new Error("read while OFF"); };
-  assert.equal(verdictUndeliveredNow({ on: false, dir, pull: unread }), null, "OFF: the record is not read");
-  assert.equal(conflictingIdleNow({ on: false, prs, agents, ownerOf }), null, "OFF: the pull requests are not counted");
+  assert.equal(verdictUndeliveredNow({ on: false, dir: directory, pull: readWhileOff }), null, "OFF: the record is not read");
+  assert.equal(conflictingIdleNow({ on: false, prs, agents, ownerOf: idleOwnerOf }), null, "OFF: the pull requests are not counted");
 
-  recordWrittenVerdicts({ dir, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 });
+  recordWrittenVerdicts({ dir: directory, written: [{ session: "reviewer-1654", pr: 1654, head: HEAD, verdict: "convinced" }], now: T0 });
   const openNoVerdict: PullRead = { open: true, head: HEAD, comments: [], reviews: [] };
-  assert.deepEqual(verdictUndeliveredNow({ on: true, dir, pull: () => openNoVerdict }), [T0], "ON: the undelivered verdict's first time");
-  assert.deepEqual(conflictingIdleNow({ on: true, prs, agents, ownerOf }), [3], "ON: the conflicting pull request with an idle owner");
+  assert.deepEqual(verdictUndeliveredNow({ on: true, dir: directory, pull: () => openNoVerdict }), [T0], "ON: the undelivered verdict's first time");
+  assert.deepEqual(conflictingIdleNow({ on: true, prs, agents, ownerOf: idleOwnerOf }), [3], "ON: the conflicting pull request with an idle owner");
 });
 
 test("#1649 (8) THE EDGE: neither signal trips at fourteen minutes, and both trip at fifteen", () => {

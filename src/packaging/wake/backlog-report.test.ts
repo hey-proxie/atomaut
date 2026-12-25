@@ -12,6 +12,7 @@ import { handoffBacklog, backlogReport, waitedFor } from "../../wake/fyi-queue.t
 import { forgetActivation } from "../../plugins/active.ts";
 import { hostFileWithoutStateDirectory } from "../../lib/undeclared-host-fixture.ts";
 import { backlogOf, WAKE_ENTRY, STUB_MODE, herdrStub } from "./stand-ins-fixture.ts";
+import type { TickOptions } from "./backlog-report.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -46,7 +47,7 @@ test("equal ages sort by NAME, so the same queue prints the same way twice", () 
   const same = [{ id: "a", session: "zzz", prompt: "x", queuedAt: now - 5 },
     { id: "b", session: "aaa", prompt: "x", queuedAt: now - 5 }];
   assert.deepEqual(handoffBacklog(same, now).map((b) => b.session), ["aaa", "zzz"]);
-  assert.deepEqual(handoffBacklog([...same].reverse(), now).map((b) => b.session), ["aaa", "zzz"]);
+  assert.deepEqual(handoffBacklog([...same].toReversed(), now).map((b) => b.session), ["aaa", "zzz"]);
 });
 
 test("THE TICK REPORTS THE COUNT AND THE OLDEST AGE -- the row's own Acceptance", () => {
@@ -84,26 +85,24 @@ test("a backlog with nothing stale is reported WITHOUT the stalled-inbox warning
  * @param given.stdin the gate's orders, one JSON line each
  * @param given.herdr the status herdr reports for the one session, or null when herdr cannot answer
  */
-function runTick({ queued, stdin = "", herdr = "working" as string | null }:
-  { queued: { id: string; session: string; prompt: string; queuedAt: number }[];
-    stdin?: string; herdr?: string | null }) {
-  const dir = mkdtempSync(join(tmpdir(), "wake-tick-"));
+function runTick({ queued, stdin = "", herdr = "working" as string | null }: TickOptions) {
+  const directory = mkdtempSync(join(tmpdir(), "wake-tick-"));
   try {
-    return runTickIn(dir, { queued, stdin, herdr });
+    return runTickIn(directory, { queued, stdin, herdr });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runTickIn(dir: string, { queued, stdin, herdr }: { queued: { id: string; session: string; prompt: string; queuedAt: number }[]; stdin: string; herdr: string | null }) {
-  const ledger = join(dir, "wake-ledger");
-  const stub = join(dir, "herdr");
+function runTickIn(directory: string, { queued, stdin, herdr }: Required<TickOptions>) {
+  const ledger = join(directory, "wake-ledger");
+  const stub = join(directory, "herdr");
   writeFileSync(stub, herdrStub(herdr));
   chmodSync(stub, STUB_MODE);
   writeFileSync(handoffQueuePath(ledger), queued.map((h) => JSON.stringify(h)).join("\n") + "\n");
   return spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`], {
     input: stdin, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${dir}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
+    env: { ...process.env, HOME: directory, ATOMAUT_HOST: hostFileWithoutStateDirectory(), PATH: `${directory}:${process.env.PATH ?? ""}`, [SETTLE_TEST_CLOCK_ENV]: "0" },
   });
 }
 

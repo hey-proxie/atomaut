@@ -9,6 +9,7 @@ import { REPO } from "../../project/project-identity.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { fakeRow } from "../../plugins/fakes/code-host-rows.ts";
 import { deliver, agents, ROSTER, refusalText, recordingHerdr, ROW_ORDER, forge } from "./stand-ins-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -80,7 +81,7 @@ test("#2226: `b2Verdict` names each arm from the SHIPPED decider, and is null wh
 
 test("#2226 (4): a lookup that CANNOT ASK does not refuse -- pinned in both directions", () => {
   const warned: string[] = [];
-  const cannotAsk = engineerEligibility({ lookup: () => null, warn: (line) => warned.push(line) });
+  const cannotAsk = engineerEligibility({ lookup: () => null, warn: (line) => { warned.push(line); } });
   assert.equal(cannotAsk("worker-judge"), null, "B2 fails open: an outage must not stop engineers being woken");
   assert.match(warned.join(""), /could not read the rows "worker-judge" holds/, "and the quiet offer is SAID");
   assert.deepEqual(route("engineers", agents({ "worker-judge": "idle" }), { roster: ["worker-judge"], ineligibleReason: cannotAsk }),
@@ -115,7 +116,7 @@ test("#2226: `deliver` skips the refused engineer, wakes the eligible one, and n
 test("#2226 (5): a POOL delivery records its RECIPIENT; a named one records nothing extra", () => {
   const recorded: [string, string | undefined][] = [];
   const herdr = recordingHerdr();
-  deliver([ROW_ORDER, { ...ROW_ORDER, session: "orchestrator", causeKey: "orchestrator/x/1" }], { agents: agents({ "worker-judge": "idle", orchestrator: "idle" }), roster: ROSTER }, { run: herdr.run, record: (key, { recipient } = {}) => recorded.push([key, recipient]) });
+  deliver([ROW_ORDER, { ...ROW_ORDER, session: "orchestrator", causeKey: "orchestrator/x/1" }], { agents: agents({ "worker-judge": "idle", orchestrator: "idle" }), roster: ROSTER }, { run: herdr.run, record: (key, { recipient } = {}) => { recorded.push([key, recipient]); } });
   assert.deepEqual(recorded, [["engineers/ready-row-unclaimed/2131", "worker-judge"], ["orchestrator/x/1", undefined]]);
 });
 
@@ -128,7 +129,7 @@ test("#2226 (5): the recipient rides AFTER the key, so no reader counts it as a 
   assert.equal(ledgerKeyOf(`${RESET}\t${key}`), `${RESET}\t${key}`, "a RESET marker keeps its own shape");
   const raw = [ledgerLine(now - 3000, key, { recipient: "worker-judge" }), ledgerLine(now - 2000, key, { recipient: "worker-tooling" }),
     ledgerLine(now - 1000, "other/key")].join("");
-  assert.deepEqual([...readLedger("x", { read: () => raw })].sort(), [key, "other/key"],
+  assert.deepEqual([...readLedger("x", { read: () => raw })].toSorted(compareCodeUnits), [key, "other/key"],
     "two recipients of ONE cause are one cause: the dedupe must not change");
   assert.equal(deliveryCounts("x", () => raw).get(key), 2, "and the breaker counts them together");
   const reset = raw + `${now}\t${RESET}\t${key}\n` + ledgerLine(now, key, { recipient: "worker-judge" });
@@ -149,7 +150,7 @@ test("#2226: `deliver` handed the DEFAULT eligibility refuses the engineer that 
   holdsRowInBuild();
   const herdr = recordingHerdr();
   const recorded: string[] = [];
-  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], { agents: agents({ "worker-judge": "idle" }), roster: ["worker-judge"] }, { run: herdr.run, record: (key) => recorded.push(key), ineligibleReason: engineerEligibility({ warn: () => {} }), claimable: () => "held" });
+  const got = deliver([{ ...ROW_ORDER, session: "engineers" }], { agents: agents({ "worker-judge": "idle" }), roster: ["worker-judge"] }, { run: herdr.run, record: (key) => { recorded.push(key); }, ineligibleReason: engineerEligibility({ warn: () => {} }), claimable: () => "held" });
   assert.match(got.refused.join("\n"), /engineers\/ready-row-unclaimed\/2131: no engineer is idle and allowed to claim \(worker-judge=holds #1926 in build\)/,
     `the refusal must carry B2's verdict; got ${JSON.stringify(got.refused)}`);
   assert.deepEqual(got.sent, []);

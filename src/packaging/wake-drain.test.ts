@@ -6,29 +6,30 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, spareRoles, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDeps, withoutDrainField, recordingHerdr } from "./wake-drain/drain-fixture.ts";
+import { FIXTURE_DIR, deliver, route, withSpareInstances, engineerEligibility, EXIT, DRAINED_SEEN, activeDrain, drainedRoles, drainInForce, cyclesReport, rowOfOrder, CLEAN_CYCLES_TARGET, readSpareCycles, sparePathsFrom, spareRoles, drainReason, forgetActivation, agents, STANDING, WAKE_ENTRY, ALL_IDLE, ROW_ORDER, DRAINED_SESSIONS, DRAINED_SESSIONS_TEXT, DRAINED_ROSTER, CLEAN_CYCLE, FAILED, reading, drainDependencies,withoutDrainField, recordingHerdr } from "./wake-drain/drain-fixture.ts";
+import type { RefusedRoute, SpareRoster } from "./wake-drain.types.ts";
 
 after(() => rmSync(FIXTURE_DIR, { recursive: true, force: true }));
 afterEach(() => forgetActivation());
 
 test("#2505: the drain reader finds the mark in a roster that has one, and finds none in the same roster without it", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-drain-reader-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-drain-reader-"));
   try {
-    assertDrainReaderFinds(dir);
+    assertDrainReaderFinds(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertDrainReaderFinds(dir: string): void {
+function assertDrainReaderFinds(directory: string): void {
   assert.deepEqual(drainedRoles(DRAINED_SESSIONS), STANDING, "the fixture marks exactly the three standing engineers");
-  assert.deepEqual(drainedRoles(withoutDrainField(dir)), []);
+  assert.deepEqual(drainedRoles(withoutDrainField(directory)), []);
   assert.deepEqual(DRAINED_ROSTER, STANDING, "and lists them, in file order, ahead of the family");
 }
 
 
 test("#2324: a spare is never marked drained", () => {
-  const spares = (JSON.parse(DRAINED_SESSIONS_TEXT) as { live: { name: string, spare?: boolean }[] }).live.filter((e) => e.spare === true).map((e) => e.name);
+  const spares = (JSON.parse(DRAINED_SESSIONS_TEXT) as SpareRoster).live.filter((entry) => entry.spare === true).map((entry) => entry.name);
   assert.ok(spares.length > 0, "POSITIVE CONTROL: the roster has a spare, or the emptiness below is two empty lists agreeing");
   assert.deepEqual(spares.filter((r) => drainedRoles(DRAINED_SESSIONS).includes(r)), [], "a spare is disposable and is ended by the teardown; draining one would leave no role to spawn into");
   assert.deepEqual(spareRoles(DRAINED_SESSIONS).filter((r) => drainedRoles(DRAINED_SESSIONS).includes(r)), []);
@@ -37,7 +38,7 @@ test("#2324: a spare is never marked drained", () => {
 test("#2324 (1) ACCEPTANCE: all three standing engineers IDLE and drained -> `deliver` starts a spare, prompting no standing one", () => {
   const herdr = recordingHerdr();
   const drained = activeDrain({ cycles: "x", read: reading(""), sessions: DRAINED_SESSIONS });
-  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drained) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDependencies(drained) });
 
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
   assert.deepEqual(got.refused, []);
@@ -47,19 +48,19 @@ test("#2324 (1) ACCEPTANCE: all three standing engineers IDLE and drained -> `de
 });
 
 test("#2324 (1) POSITIVE CONTROL: the same fixture with the `drain` field REMOVED prompts the idle standing engineer", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-drain-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-drain-"));
   try {
-    assertUndrainedStandingPrompted(dir);
+    assertUndrainedStandingPrompted(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertUndrainedStandingPrompted(dir: string): void {
+function assertUndrainedStandingPrompted(directory: string): void {
   const herdr = recordingHerdr();
-  const drained = activeDrain({ cycles: "x", read: reading(""), sessions: withoutDrainField(dir) });
+  const drained = activeDrain({ cycles: "x", read: reading(""), sessions: withoutDrainField(directory) });
   assert.deepEqual(drained, [], "nothing else changed: the field is the only difference");
-  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drained) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDependencies(drained) });
 
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"],
     "the first idle standing engineer takes it, exactly as before this row");
@@ -72,10 +73,10 @@ test("#2324: with every spare taken, the drained three are STILL not offered the
   const spares = ["worker-4", "worker-5", "worker-6", "worker-7", "worker-8"];
   const everyone = agents(Object.fromEntries([...DRAINED_ROSTER, ...spares].map((r) => [r, STANDING.includes(r) ? "idle" : "working"])));
   const routed = route("engineers", everyone, { roster: withSpareInstances(DRAINED_ROSTER, everyone), ineligibleReason: engineerEligibility({ drained: drainedRoles(DRAINED_SESSIONS) }) });
-  assert.match(String((routed as { refusal: string }).refusal), /no engineer is idle and allowed to claim \(worker-capture=drained \(#2324\), worker-judge=drained \(#2324\), worker-tooling=drained \(#2324\), worker-4=working/);
-  assert.ok(String((routed as { refusal: string }).refusal).includes(DRAINED_SEEN));
+  assert.match(String((routed as RefusedRoute).refusal), /no engineer is idle and allowed to claim \(worker-capture=drained \(#2324\), worker-judge=drained \(#2324\), worker-tooling=drained \(#2324\), worker-4=working/);
+  assert.ok(String((routed as RefusedRoute).refusal).includes(DRAINED_SEEN));
 
-  const got = deliver([ROW_ORDER], { agents: everyone, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
+  const got = deliver([ROW_ORDER], { agents: everyone, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDependencies(drainedRoles(DRAINED_SESSIONS)) });
   assert.deepEqual(got.sent, ["worker-2131 <- engineers/ready-row-unclaimed/2131 (STARTED sonnet/high)"]);
   assert.ok(herdr.said("agent prompt").every((line) => line.includes("worker-2131")),
     "the row falls to the new instance, never to a drained engineer");
@@ -84,7 +85,7 @@ test("#2324 (2): a drained role holding a row still receives the orders about TH
   const herdr = recordingHerdr();
   const aboutItsRow = { session: "worker-judge", cause: "review-verdict", causeKey: "worker-judge/review-verdict/2100",
     prompt: "PR #2100 has CHANGES_REQUESTED." };
-  const got = deliver([aboutItsRow, ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(drainedRoles(DRAINED_SESSIONS)) });
+  const got = deliver([aboutItsRow, ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDependencies(drainedRoles(DRAINED_SESSIONS)) });
 
   assert.deepEqual(got.sent, [
     "worker-judge <- worker-judge/review-verdict/2100",
@@ -104,7 +105,7 @@ test("#2324 (4) ACCEPTANCE: with the last ledger line `clean: false` the same fi
   const herdr = recordingHerdr();
   const lifted = activeDrain({ cycles: "x", read: reading(`${CLEAN_CYCLE}\n${FAILED}\n`), sessions: DRAINED_SESSIONS });
   assert.deepEqual(lifted, [], "the drain lifted itself: nobody edited sessions.json");
-  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDeps(lifted) });
+  const got = deliver([ROW_ORDER], { agents: ALL_IDLE, roster: DRAINED_ROSTER }, { run: herdr.run, ...drainDependencies(lifted) });
 
   assert.deepEqual(got.sent, ["worker-capture <- engineers/ready-row-unclaimed/2131"]);
   assert.deepEqual(herdr.said("workspace create"), []);
@@ -146,29 +147,30 @@ test("#2324 (6): a non-empty ledger prints the run length, the last line and the
   assert.match(broken.stdout, /drain: LIFTED/);
 });
 
-const spawnCycles = (dir: string) => spawnSync(process.execPath, [WAKE_ENTRY, "--cycles", `--ledger=${join(dir, "wake-ledger")}`],
-  { encoding: "utf8", env: { ...process.env, HOME: dir } });
+const spawnCycles = (directory: string) => spawnSync(process.execPath, [WAKE_ENTRY, "--cycles", `--ledger=${join(directory, "wake-ledger")}`],
+  { encoding: "utf8", env: { ...process.env, HOME: directory } });
 
 test("#2324 (6): THE COMMAND -- `wake.ts --cycles` on an empty ledger exits non-zero, and reads the ledger the teardown writes", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-cycles-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-cycles-"));
   try {
-    assertCyclesCommandCounts(dir);
+    assertCyclesCommandCounts(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertCyclesCommandCounts(dir: string): void {
-  const empty = spawnCycles(dir);
+function assertCyclesCommandCounts(directory: string): void {
+  const empty = spawnCycles(directory);
   assert.equal(empty.status, EXIT.ATTENTION);
   assert.match(empty.stderr, /ledger is EMPTY/);
   assert.equal(empty.stdout, "", "no `0` was printed");
 
-  writeFileSync(sparePathsFrom(join(dir, "wake-ledger")).cycles, `${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n`);
-  const counted = spawnCycles(dir);
+  writeFileSync(sparePathsFrom(join(directory, "wake-ledger")).cycles, `${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n${CLEAN_CYCLE}\n`);
+  const counted = spawnCycles(directory);
   assert.equal(counted.status, 0);
   assert.match(counted.stdout, /clean cycles in the current run: 3 of 20/);
-  assert.deepEqual(readSpareCycles(sparePathsFrom(join(dir, "wake-ledger")).cycles).length, 3);
+  const sparePaths = sparePathsFrom(join(directory, "wake-ledger"));
+  assert.deepEqual(readSpareCycles(sparePaths.cycles).length, 3);
 }
 
 

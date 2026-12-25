@@ -4,13 +4,14 @@
  * The one `ready` row the drain's claim tests claim, in the fake code host.
  */
 import { REPO, createFakeCodeHost, fakeRow, substituteCodeHost } from "./drain-roster-fixture.ts";
+import type { ReadyRowOptions } from "./drain-claim-row.test.support.types.ts";
 
 /**
  * A claim has no `run` for GitHub: the code host is the fake's, holding one `ready` row (and, when it is already the session's, its labels).
- * @param cmd the command the claim tried to run
+ * @param command the command the claim tried to run
  */
-export const noGh = (cmd: string): string => {
-  throw new Error(`a claim reached \`${cmd}\` through its run: GitHub is the code host's`);
+export const noGh = (command: string): string => {
+  throw new Error(`a claim reached \`${command}\` through its run: GitHub is the code host's`);
 };
 
 /** A row that satisfies the issue template and names no file, so the claim's other checks have nothing to refuse and the drain is the one under test. */
@@ -22,7 +23,7 @@ const ROW_BODY = "## Region\n\nNo file declared here.\n\n## Acceptance\n\n```bas
  * @param options the row's state
  * @param options.alreadyMine whether the session already holds it
  */
-export function readyRow(session: string, { alreadyMine }: { alreadyMine: boolean }) {
+export function readyRow(session: string, { alreadyMine }: ReadyRowOptions) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   const row = fakeRow(host.rowsWorld, 2324, { title: "A row", body: ROW_BODY, labels: ["ready", ...(alreadyMine ? [`session:${session}`, "in-progress"] : [])], onBoard: true });

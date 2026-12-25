@@ -9,6 +9,7 @@ import { readHandoffs, queueHandoff, HANDOFF_QUEUE_FILE } from "../../wake/seat-
 import { dropUnknownHandoffs, UNKNOWN_SESSION_MS } from "../../wake/session-endings.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { forge } from "./stand-ins-fixture.ts";
+import type { UnknownSeat, UnknownTickOptions } from "./unknown-session-bound.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -16,14 +17,12 @@ const UNKNOWN_NOW = Date.parse("2026-10-15T08:00:00Z");
 
 const UNKNOWN_PROMPT = "Sent to you by `ceo` (reply on the row):\n\nThe review of #1325 is still owed.";
 
-type UnknownSeat = { label: string; status: string; };
-
 test("an order for a session the org does not know is dropped at the bound, with one line naming it and a comment on the row it carried", () => {
-  const dir = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
+  const directory = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
   try {
-    assertDroppedAtBound(join(dir, HANDOFF_QUEUE_FILE));
+    assertDroppedAtBound(join(directory, HANDOFF_QUEUE_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -63,17 +62,17 @@ function assertDropTold(world: ReturnType<typeof forge>, orderId: string) {
 
 function assertDropRecorded(queuePath: string, orderId: string) {
   const records = readFileSync(queuePath, "utf8").trim().split("\n").map((raw) => JSON.parse(raw));
-  const record = records[records.length - 1];
+  const record = records.at(-1);
   assert.equal(record.dropped, orderId, "the drop is a record, not a delivery");
   assert.equal(record.prompt, UNKNOWN_PROMPT, "the record carries the text, so the drop loses none");
 }
 
 test("an order for a WORKING session is not dropped, however long it waits, and neither is one whose account is paused", () => {
-  const dir = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
+  const directory = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
   try {
-    assertWorkingOrPausedKept(join(dir, HANDOFF_QUEUE_FILE));
+    assertWorkingOrPausedKept(join(directory, HANDOFF_QUEUE_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -101,11 +100,11 @@ function assertPausedKept(queuePath: string, orderId: string, world: ReturnType<
 }
 
 test("a session that comes back starts the bound again: the clock is cleared while it is known", () => {
-  const dir = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
+  const directory = mkdtempSync(join(tmpdir(), "unknown-handoff-"));
   try {
-    assertClockRestartsWhenKnown(join(dir, HANDOFF_QUEUE_FILE));
+    assertClockRestartsWhenKnown(join(directory, HANDOFF_QUEUE_FILE));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -127,7 +126,7 @@ function assertClockRestartsWhenKnown(queuePath: string) {
  * @param given.now the tick's clock, in milliseconds
  * @param given.paused whether the account is paused by the limit
  */
-function unknownTick({ queuePath, agents, now, paused = false }: { queuePath: string; agents: UnknownSeat[]; now: number; paused?: boolean }) {
+function unknownTick({ queuePath, agents, now, paused = false }: UnknownTickOptions) {
   return dropUnknownHandoffs(readHandoffs(queuePath), { agents, roster: [], isLead: () => false, holder: () => null,
     post: () => "", queuePath, paused, now });
 }

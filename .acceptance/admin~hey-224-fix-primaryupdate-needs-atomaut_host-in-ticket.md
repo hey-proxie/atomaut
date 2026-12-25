@@ -2,7 +2,7 @@
 
 Acceptance:
 ```bash
-node --import ./src/test-host-setup.ts --test src/packaging/update-primary-repo.test.ts src/packaging/update-primary.test.ts src/packaging/primary-checkout-guard.test.ts
+node --import ./src/test-host-setup.ts --test src/packaging/update-primary-repository.test.ts src/packaging/update-primary.test.ts src/packaging/primary-checkout-guard.test.ts
 ```
 
 Mutation: restore the static `import { HOME_CHECKOUT } from "./project-config.ts"` in `src/update-primary.ts` and the two tests that run it with no `ATOMAUT_HOST` fail on the `ProjectDeclarationRefusal` it throws at load; make `primaryToUpdate` answer the host's primary and the control-only test fails on witness's moved HEAD.

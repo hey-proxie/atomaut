@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` and `herdr` here is an injected `run` seam and the registry lives in a temp dir; nothing imported spawns the real one
+// no-token: gh -- every `gh` and `herdr` here is an injected `run` seam and the registry lives in a temp directory; nothing imported spawns the real one
 /**
  * #2469: an engineer spawned for row N is `worker-N` (`ceo`'s ruling on #2407, section 2). The allocator used to
  * hand out the LOWEST free counter, and a counter name was reused across unrelated rows (`worker-4` held six), so
@@ -32,6 +32,8 @@ import { labelAfterCreate } from "../pulls/pr-open.ts";
 import { startedPanes } from "./started-pane.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { ListedSeat, RouteRefusal } from "./index.types.ts";
+import type { SpawnableRoleOutcome, SpawnedRole, SpawnRefusalOutcome } from "./wake-row-named-instance.test.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -56,7 +58,7 @@ test("#2469 ACCEPTANCE (1): spawning for two different rows names two instances 
     assert.deepEqual(got.refused, [], `row #${row} was not refused`);
     assert.equal(herdr.said("workspace create").length, 1, `row #${row} started one workspace`);
     const label = /--label (\S+) /.exec(herdr.said("workspace create")[0])?.[1];
-    assert.equal(got.sent[0].split(" ")[0], label, "and the order is delivered to the instance that was started");
+    assert.equal(got.sent[0].split(" ", 1)[0], label, "and the order is delivered to the instance that was started");
     return label;
   });
   assert.deepEqual(names, ["worker-2469", "worker-2470"]);
@@ -85,7 +87,7 @@ test("#2469 (1): an order that names no row gets a refusal that says so, and sta
   const unrowed = { ...orderFor(1), causeKey: "engineers/ready-row-unclaimed/none" };
   assert.equal(rowOfOrder(unrowed), null, "the fixture really is unparseable");
   const got = spawnableRole(unrowed, STANDING_BUSY, { roster: REAL_ROSTER });
-  assert.match((got as { refusal: string }).refusal, /names no row a spare could be named for/);
+  assert.match((got as RouteRefusal).refusal, /names no row a spare could be named for/);
   const herdr = recordingHerdr();
   deliver([unrowed], { agents: STANDING_BUSY, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"), []);
@@ -135,17 +137,17 @@ const T0 = Date.UTC(2026, 8, 25, 12, 0, 0);
 const HOUR = 3_600_000;
 
 test("#2469 ACCEPTANCE (3): the ledger line's role is worker-<row>, and consecutiveClean counts lines, not names", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
   try {
-    assertEndedCycleNamesRow(dir);
-    assertConsecutiveCleanCountsLines(dir);
+    assertEndedCycleNamesRow(directory);
+    assertConsecutiveCleanCountsLines(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertEndedCycleNamesRow(dir: string) {
-  const ledger = join(dir, "spare-cycles");
+function assertEndedCycleNamesRow(directory: string) {
+  const ledger = join(directory, "spare-cycles");
   const got = endedCycle("worker-2469", 2469, ledger);
   assert.deepEqual(got.ended.map((c) => c.role), ["worker-2469"]);
   const [line] = readSpareCycles(ledger);
@@ -154,8 +156,8 @@ function assertEndedCycleNamesRow(dir: string) {
   assert.match(line.why, /session:worker-2469/, "and the reason names the address too");
 }
 
-function assertConsecutiveCleanCountsLines(dir: string) {
-  const ledger = join(dir, "spare-cycles");
+function assertConsecutiveCleanCountsLines(directory: string) {
+  const ledger = join(directory, "spare-cycles");
   assert.deepEqual(consecutiveClean(readSpareCycles(ledger)), { run: 1, empty: false });
   endedCycle("worker-4", 2400, ledger);
   assert.deepEqual(readSpareCycles(ledger).map((c) => c.role), ["worker-2469", "worker-4"]);
@@ -173,8 +175,8 @@ function assertConsecutiveCleanCountsLines(dir: string) {
  */
 function endedCycle(label: string, row: number, ledger: string) {
   const listed = agents({ [label]: "idle", "worker-tooling": "idle" });
-  const run = (args: string[]) => {
-    if (args.join(" ").endsWith("workspace list")) {
+  const run = (arguments_: string[]) => {
+    if (arguments_.join(" ").endsWith("workspace list")) {
       return JSON.stringify({ result: { workspaces: listed.map((a, i) => ({ label: a.label,
         workspace_id: `w${i}`, agent_status: a.status })) } });
     }
@@ -199,7 +201,7 @@ test("#2469 ACCEPTANCE (4): a taken address is refused with the reason, for ever
 
 function assertTakenAddressRefuses(status: string) {
   const taken = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": status });
-  const got = spawnableRole(orderFor(2469), taken, { roster: REAL_ROSTER }) as { refusal?: string; role?: string };
+  const got = spawnableRole(orderFor(2469), taken, { roster: REAL_ROSTER }) as SpawnableRoleOutcome;
   assert.equal(got.role, undefined, `a ${status} worker-2469 is not spawned into`);
   assert.match(String(got.refusal), /"worker-2469" is the address row #2469 would be named/);
   assert.ok(String(got.refusal).includes(`already holds a process (${status})`), "and it says which status holds it");
@@ -207,7 +209,7 @@ function assertTakenAddressRefuses(status: string) {
   assertTakenAddressStartsNothing(taken, status);
 }
 
-function assertTakenAddressStartsNothing(taken: { label: string; status: string }[], status: string) {
+function assertTakenAddressStartsNothing(taken: ListedSeat[], status: string) {
   const herdr = recordingHerdr();
   const sent = deliver([orderFor(2469)], { agents: taken, roster: REAL_ROSTER }, { run: herdr.run });
   assert.deepEqual(herdr.said("workspace create"), [], `no second workspace under one label (${status})`);
@@ -219,11 +221,11 @@ function assertTakenAddressStartsNothing(taken: { label: string; status: string 
 function recordingHerdr() {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -233,7 +235,7 @@ function recordingHerdr() {
 
 
 test("#2469 (4b): a drained address is not spawned into either, and an IDLE holder is offered the order instead", () => {
-  const got = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER, drained: ["worker-2469"] }) as { refusal?: string };
+  const got = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER, drained: ["worker-2469"] }) as SpawnRefusalOutcome;
   assert.match(String(got.refusal), /is drained/);
   const idle = agents({ ...Object.fromEntries(STANDING.map((r) => [r, "working"])), "worker-2469": "idle" });
   const herdr = recordingHerdr();
@@ -243,27 +245,27 @@ test("#2469 (4b): a drained address is not spawned into either, and an IDLE hold
 });
 
 test("#2469 ACCEPTANCE (7): a row reopened after its instance ended is given worker-<row> again, with a fresh registry entry", () => {
-  const dir = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
+  const directory = mkdtempSync(join(tmpdir(), "wake-rownamed-"));
   try {
-    const firstRole = assertFirstLifeRegistersRow(dir);
-    assertSecondLifeStartsClean(dir, firstRole);
+    const firstRole = assertFirstLifeRegistersRow(directory);
+    assertSecondLifeStartsClean(directory, firstRole);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertFirstLifeRegistersRow(dir: string) {
-  const paths = sparePathsFrom(join(dir, "ledger"));
-  const first = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as { role: string };
+function assertFirstLifeRegistersRow(directory: string) {
+  const paths = sparePathsFrom(join(directory, "ledger"));
+  const first = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as SpawnedRole;
   registerSpawn(paths, first.role, T0);
   assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0, rows: [] });
   writeFileSync(paths.registry, "{}\n");
   return first.role;
 }
 
-function assertSecondLifeStartsClean(dir: string, firstRole: string) {
-  const paths = sparePathsFrom(join(dir, "ledger"));
-  const second = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as { role: string };
+function assertSecondLifeStartsClean(directory: string, firstRole: string) {
+  const paths = sparePathsFrom(join(directory, "ledger"));
+  const second = spawnableRole(orderFor(2469), STANDING_BUSY, { roster: REAL_ROSTER }) as SpawnedRole;
   assert.equal(second.role, firstRole);
   registerSpawn(paths, second.role, T0 + HOUR);
   assert.deepEqual(JSON.parse(readFileSync(paths.registry, "utf8"))["worker-2469"], { spawnedAt: T0 + HOUR, rows: [] },

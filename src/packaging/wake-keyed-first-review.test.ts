@@ -23,6 +23,7 @@ import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { ReviewerOrder } from "./wake-keyed-first-review.types.ts";
 
 /** The clone the recorded keyed project's host names for the key `agent-org`. */
 const CLONE = "/home/agent/repos/agent-org";
@@ -50,10 +51,10 @@ afterEach(() => forgetActivation());
 /**
  * The filesystem `linkKeyedDependencies` reads: file contents by path, and the directories that exist. Nothing is linked, so `symlinkSync` is never reached.
  * @param files the file contents, by path
- * @param dirs the directories that exist
+ * @param directories the directories that exist
  */
-function linkFs(files: Record<string, string>, dirs: string[]) {
-  const fs = { existsSync: (p: string) => p in files || dirs.includes(p), readFileSync: (p: string) => files[p], mkdirSync: () => undefined,
+function linkFs(files: Record<string, string>, directories: string[]) {
+  const fs = { existsSync: (p: string) => Object.hasOwn(files, p) || directories.includes(p), readFileSync: (p: string) => files[p], mkdirSync: () => undefined,
     readdirSync: () => [], lstatSync: () => undefined, readlinkSync: () => "", symlinkSync: () => undefined, rmSync: () => undefined };
   return fs as never;
 }
@@ -81,7 +82,8 @@ test("(1) a clone WITH a manifest still gets the old text, unchanged", () => {
   assert.match(reason, OLD_REMEDY, "POSITIVE CONTROL (3b): the old remedy, present where it works");
   assert.match(reason, /which installs every declared dependency and writes no lockfile$/);
   assert.doesNotMatch(reason, /--ignore-scripts|ERR_PNPM_NO_PKG_MANIFEST/, "and none of the new one");
-  assert.doesNotMatch(String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: linkFs(TREE_MANIFEST, []), install: offline })), OLD_REMEDY);
+  const reasonWithoutManifest = String(linkKeyedDependencies({ path: "/t", repoRoot: "/c", fs: linkFs(TREE_MANIFEST, []), install: offline }));
+  assert.doesNotMatch(reasonWithoutManifest, OLD_REMEDY);
 });
 
 const GREEN = [{ name: "ci", status: "COMPLETED", conclusion: "SUCCESS" }];
@@ -108,9 +110,9 @@ function refusedWith(stderr: string, config: string | null, key = "agent-org"): 
 }
 /** A herdr that opens the workspace and then refuses `agent start` with `stderr`, the way `execFileSync` throws it: the command on line one, herdr's own words on stderr. */
 function herdrRefusing(stderr: string) {
-  return (args: string[]) => {
-    if (args.includes("workspace") && args.includes("create")) return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
-    if (args.includes("workspace") && args.includes("close")) return "";
+  return (arguments_: string[]) => {
+    if (arguments_.includes("workspace") && arguments_.includes("create")) return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
+    if (arguments_.includes("workspace") && arguments_.includes("close")) return "";
     throw Object.assign(new Error("Command failed: herdr agent start"), { stderr });
   };
 }
@@ -118,12 +120,12 @@ function herdrRefusing(stderr: string) {
 /** A `git` answering as a repository whose pull request 6 is at `HEAD`, with every tree it makes recorded. */
 function fakeGit() {
   const trees = new Set<string>();
-  const git = (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
+  const git = (_command: string, arguments_: string[]) => {
+    const line = arguments_.join(" ");
     if (line.includes(" fetch ")) return "";
     if (line.includes("rev-parse --verify") || line.endsWith("rev-parse HEAD")) return `${HEAD}\n`;
-    if (line.includes("worktree add")) { trees.add(args[args.length - 2]); return ""; }
-    if (line.includes("worktree remove")) { trees.delete(args[args.length - 1]); return ""; }
+    if (line.includes("worktree add")) { trees.add(arguments_.at(-2)!); return ""; }
+    if (line.includes("worktree remove")) { trees.delete(arguments_.at(-1)!); return ""; }
     if (line.includes("update-ref -d")) return "";
     throw new Error(`unexpected git ${line}`);
   };
@@ -138,12 +140,17 @@ function fakeGit() {
 function reviewerOrder(key: string) {
   substituteCodeHost(createFakeCodeHost());
   const scope = scopesOf([homeProjectDeclaration()]).find((s) => s.key === key)!;
-  const run = (args: string[]) => {
-    if (args[0] === "fake-open-pull-list") return JSON.stringify([readyPr(6)]);
-    throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`);
-  };
-  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, run), readings: NO_READINGS }).orders as { session: string, cause: string, causeKey: string, prompt: string }[];
+  const orders = scopeTick(scope, { drain: false, read: readLanes(scope, runOpenPullList), readings: NO_READINGS }).orders as ReviewerOrder[];
   return orders.find((o) => o.cause === "draft-awaiting-verdict")!;
+}
+
+/**
+ * The gate's executor: it answers the open list of the fake code host, and runs no other `gh`.
+ * @param arguments_ the arguments the gate passes to its executor
+ */
+function runOpenPullList(arguments_: string[]): string {
+  if (arguments_[0] === "fake-open-pull-list") return JSON.stringify([readyPr(6)]);
+  throw new Error(`the fake code host acts on its own state: no gh is run for ${arguments_.join(" ")}`);
 }
 
 const ENTRY = `[projects."${CLONE}"]`;
