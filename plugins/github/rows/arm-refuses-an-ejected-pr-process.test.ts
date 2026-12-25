@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the `gh` here is a stub first on PATH of a spawned sweep; nothing reaches GitHub
+// no-token: gh -- the `gh` here is a stand-in; nothing reaches GitHub
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { casesFor, CONTROLS, REPO } from "./arm-refuses-an-ejected-pr.test.support.ts";
