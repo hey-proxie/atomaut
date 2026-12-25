@@ -14,10 +14,15 @@ import { stateEntryPath } from "../host/host-config.ts";
 const USAGE = "usage: atomaut state:path <entry>   (one entry of the state directory, such as lab-jobs: a relative path with no `..`)";
 const USAGE_EXIT = 2;
 
-export function main(argv: readonly string[]) {
+/**
+ * The command: print where the one entry `argv` names lives.
+ * @param argv the words after the command's name
+ * @param where the host, home and environment the entry is looked up in, else this process's (a test gives them)
+ */
+export function main(argv: readonly string[], where: Parameters<typeof stateEntryPath>[1] = {}) {
   const entry = entryOf(argv);
   if (entry === null) return refuseUsage();
-  process.stdout.write(`${stateEntryPath(entry)}\n`);
+  process.stdout.write(`${stateEntryPath(entry, where)}\n`);
 }
 
 function refuseUsage() {

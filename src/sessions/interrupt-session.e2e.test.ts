@@ -37,16 +37,6 @@ test("HEY-103: the command on a ticket-only host whose file sets tickets.herdrSe
   assert.deepEqual(ran.calls, ["--session board-x workspace list", "--session board-x agent send-keys liaison esc"]);
 });
 
-test("HEY-103: the command on a ticket-only host that sets no session uses the board's default, `tickets`", () => {
-  assert.deepEqual(commandOnHost({ tickets: {} }).calls, ["--session tickets workspace list", "--session tickets agent send-keys liaison esc"]);
-});
-
-test("HEY-103: the command on a project host, or with no host file, uses `org` as before", () => {
-  for (const host of [{ primary: "app", tickets: { herdrSession: "board-x" } }, null]) {
-    assert.deepEqual(commandOnHost(host).calls, ["--session org workspace list", "--session org agent send-keys liaison esc"], JSON.stringify(host));
-  }
-});
-
 test("HEY-103: a host whose file names a session that is no herdr session name fails with 1 and calls herdr never", () => {
   const ran = commandOnHost({ tickets: { herdrSession: "has space" } });
   assert.equal(ran.code, 1);

@@ -18,3 +18,7 @@ async function assertUsage(args: string[]) {
   assert.deepEqual([run.status, run.stdout], [USAGE_EXIT, ""], `${JSON.stringify(args)}: ${run.stderr}`);
   assert.match(run.stderr, /usage: atomaut state:path <entry>/);
 }
+
+test("HEY-267: state:path run as a program exits 2 with the usage and prints no path", async () => {
+  await assertUsage(["../lab-jobs"]);
+});

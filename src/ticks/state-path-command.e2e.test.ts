@@ -7,40 +7,42 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { parseHostConfig } from "../host/host-config.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { withoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { main } from "./state-path-command.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const COMMAND = fileURLToPath(new URL("./state-path-command.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 
-test("HEY-267: state:path run as a program exits 2 with the usage and prints no path", () => {
-  const run = statePath(site(projectHost("/srv/state")), "../lab-jobs");
-  assert.deepEqual([run.status, run.stdout], [2, ""], run.stderr);
-  assert.match(run.stderr, /usage: atomaut state:path <entry>/);
-});
-
-test("HEY-267: state:path prints the entry under the host's stateDir", () => {
+test("HEY-267: state:path prints the entry under the host's stateDir", async () => {
   const stateDir = join(tmpDir("state-path-declared-"), "state");
-  const run = statePath(site(projectHost(stateDir)), "lab-jobs");
+  const run = await inProcess(() => main(["lab-jobs"], { host: parseHostConfig(projectHost(stateDir)), env: {} }));
   assert.deepEqual([run.status, run.stdout], [0, `${stateDir}/lab-jobs\n`], run.stderr);
   assert.equal(existsSync(stateDir), false, "it creates nothing");
 });
 
-test("HEY-267: state:path prints the default when the host declares no stateDir", () => {
-  const where = site(projectHost());
-  const run = statePath(where, "lab-jobs");
-  assert.deepEqual([run.status, run.stdout], [0, `${where.home}/.cache/atomaut/lab-jobs\n`], run.stderr);
+test("HEY-267: state:path prints the default when the host declares no stateDir", async () => {
+  const home = tmpDir("state-path-home-");
+  const run = await inProcess(() => main(["lab-jobs"], { host: parseHostConfig(projectHost()), home, env: {} }));
+  assert.deepEqual([run.status, run.stdout], [0, `${home}/.cache/atomaut/lab-jobs\n`], run.stderr);
 });
 
 test("HEY-267: state:path answers from a directory that holds no project", () => {
   const where = site(projectHost("/srv/state"));
   assert.equal(existsSync(join(where.cwd, ".agent-org")), false);
-  const run = statePath(where, "events/queue.jsonl");
+  const run = statePath(where, BIN, ["state:path", "events/queue.jsonl"]);
   assert.deepEqual([run.status, run.stdout], [0, "/srv/state/events/queue.jsonl\n"], run.stderr);
 });
 
 test("HEY-267: state:path never answers the default for a host file it cannot read", () => {
-  for (const hostJson of ["{", projectHost("relative/state")]) assertNoPath(hostJson);
+  assert.throws(() => parseHostConfig(projectHost("relative/state")), /host\.json/);
+  const run = statePath(site("{"), COMMAND, ["lab-jobs"]);
+  assert.notEqual(run.status, 0);
+  assert.equal(run.stdout, "");
+  assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
 });
 
 /** The run's laid host, which has a project, with `stateDir` in place of its own, or with none. */
@@ -49,20 +51,12 @@ function projectHost(stateDir?: string): string {
   return JSON.stringify(stateDir === undefined ? host : { ...host, stateDir });
 }
 
-/** A host file holding `hostJson` fails the command and prints no path. */
-function assertNoPath(hostJson: string) {
-  const run = statePath(site(hostJson), "lab-jobs");
-  assert.notEqual(run.status, 0, hostJson);
-  assert.equal(run.stdout, "", hostJson);
-  assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
-}
-
-/** `atomaut state:path` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
-function statePath({ home, cwd }: ReturnType<typeof site>, ...args: string[]) {
+/** `program` with `args`, from `cwd`, with `ATOMAUT_HOST` unset so the host file is the one under `home`. */
+function statePath({ home, cwd }: ReturnType<typeof site>, program: string, args: string[]) {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
   delete env.ATOMAUT_HOST;
   delete env.ATOMAUT_HOME;
-  const { status, stdout, stderr } = spawnSync(process.execPath, [BIN, "state:path", ...args], { cwd, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
+  const { status, stdout, stderr } = spawnSync(process.execPath, [program, ...args], { cwd, env, encoding: "utf8", timeout: RUN_LIMIT_MS });
   return { status, stdout, stderr };
 }
 

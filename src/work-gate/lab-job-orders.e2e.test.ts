@@ -13,12 +13,14 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { parseHostConfig } from "../host/host-config.ts";
+import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
+import { main as statePath } from "../ticks/state-path-command.ts";
 import { labJobFinishedOrders, type LabJobRecord } from "./lab-job-orders.ts";
 
 const MODULE = JSON.stringify(fileURLToPath(new URL("./lab-job-orders.ts", import.meta.url)));
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
 const STDERR_EXCERPT = 400;
 const FINISHED_AT = "2026-12-20T00:00:00.000Z";
 const NOW_MS = Date.parse(FINISHED_AT) + 60_000;
@@ -28,13 +30,9 @@ const record = (invocation: string, extra: Partial<LabJobRecord> = {}): LabJobRe
 });
 
 /** A record written where `state:path` points on a host declaring `stateDir` is read, and wakes the row's holder. */
-function assertAskedRecordWakes(stateDir: string | undefined): void {
-  const home = tmpDir("lab-job-home-");
-  const host = hostFile(stateDir);
-  const dir = askedRecordDir(host, home);
-  assert.equal(dir, `${stateDir ?? `${home}/.cache/atomaut`}/lab-jobs`);
-  writeRecords(dir, [record("inv-a")]);
-  const read = inChild("lab.readLabJobRecords()", host, home) as LabJobRecord[];
+async function assertAskedRecordWakes(stateDir: string | undefined): Promise<void> {
+  const { dir, read } = await readUnder(stateDir);
+  assert.equal(dir, `${stateDir ?? `${homeOf(stateDir)}/.cache/atomaut`}/lab-jobs`);
   assert.deepEqual(read.map((r) => r.invocation), ["inv-a"]);
   const row = { number: 7, labels: [{ name: "in-progress" }, { name: "session:s1" }] };
   const orders = labJobFinishedOrders([row], read, NOW_MS);
@@ -43,10 +41,31 @@ function assertAskedRecordWakes(stateDir: string | undefined): void {
 }
 
 /** A record only under the old cache path is not read on a host declaring `stateDir`. */
-function assertOldPathUnread(stateDir: string | undefined): void {
-  const home = tmpDir("lab-job-home-");
+async function assertOldPathUnread(stateDir: string | undefined): Promise<void> {
+  const { read } = await readUnder(stateDir);
+  assert.ok(read.every((r) => r.invocation !== "inv-old"));
+}
+
+type Reading = { dir: string; read: LabJobRecord[] };
+const readings = new Map<string | undefined, Promise<Reading>>();
+const homes = new Map<string | undefined, string>();
+const homeOf = (stateDir: string | undefined): string => homes.get(stateDir) ?? homes.set(stateDir, tmpDir("lab-job-home-")).get(stateDir)!;
+
+/** What one real start of the gate's reader reads on a host declaring `stateDir`, started once for each host. */
+function readUnder(stateDir: string | undefined): Promise<Reading> {
+  const known = readings.get(stateDir) ?? firstReading(stateDir);
+  readings.set(stateDir, known);
+  return known;
+}
+
+/** Lays a record where `state:path` says and one under the old cache path, then reads, on a host declaring `stateDir`. */
+async function firstReading(stateDir: string | undefined): Promise<Reading> {
+  const home = homeOf(stateDir);
+  const host = hostFile(stateDir);
+  const dir = await askedRecordDir(host, home);
+  writeRecords(dir, [record("inv-a")]);
   writeRecords(`${home}/.cache/a11ign/lab-jobs`, [record("inv-old")]);
-  assert.deepEqual(inChild("lab.readLabJobRecords()", hostFile(stateDir), home), []);
+  return { dir, read: inChild("lab.readLabJobRecords()", host, home) as LabJobRecord[] };
 }
 
 /** A copy of the host file this run uses, declaring `stateDir` when given and none when not. */
@@ -58,8 +77,9 @@ function hostFile(stateDir?: string): string {
 }
 
 /** What `atomaut state:path lab-jobs` prints under `host` and `home`: the directory the playbook is told to write. */
-function askedRecordDir(host: string, home: string): string {
-  const run = spawnSync(process.execPath, [BIN, "state:path", "lab-jobs"], { env: { ...process.env, ATOMAUT_HOST: host, HOME: home }, encoding: "utf8" });
+async function askedRecordDir(host: string, home: string): Promise<string> {
+  const declared = parseHostConfig(readFileSync(host, "utf8"));
+  const run = await inProcess(() => statePath(["lab-jobs"], { host: declared, home, env: {} }));
   assert.equal(run.status, 0, `state:path failed: ${run.stderr.slice(0, STDERR_EXCERPT)}`);
   return run.stdout.trim();
 }
@@ -78,12 +98,14 @@ function inChild(expression: string, host: string, home: string): unknown {
   return JSON.parse(run.stdout);
 }
 
-test("HEY-267: the gate reads the record where state:path says it is", () => {
-  assertAskedRecordWakes(tmpDir("lab-job-state-"));
-  assertAskedRecordWakes(undefined);
+const DECLARED = tmpDir("lab-job-state-");
+
+test("HEY-267: the gate reads the record where state:path says it is", async () => {
+  await assertAskedRecordWakes(DECLARED);
+  await assertAskedRecordWakes(undefined);
 });
 
-test("HEY-267: the old cache path is no longer read", () => {
-  assertOldPathUnread(tmpDir("lab-job-state-"));
-  assertOldPathUnread(undefined);
+test("HEY-267: the old cache path is no longer read", async () => {
+  await assertOldPathUnread(DECLARED);
+  await assertOldPathUnread(undefined);
 });

@@ -3,7 +3,11 @@
 /** HEY-69: `interrupt:session liaison` sends Escape to a working liaison and to nothing else, over a recording herdr and a fixed roster. */
 
 import assert from "node:assert/strict";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { homeSeatSession } from "../seat/seat-session.ts";
 import { interruptSession, main } from "./interrupt-session.ts";
 
 const ESCAPE = ["--session", "org", "agent", "send-keys", "liaison", "esc"];
@@ -103,4 +107,37 @@ test("HEY-103: with no session given, the host this test run lays (a project hos
   const herdr = recordingHerdr();
   assert.equal(interruptSession({ label: "liaison", run: herdr.run }).outcome, "interrupted");
   assert.deepEqual(herdr.calls, [["--session", "org", "workspace", "list"], ESCAPE]);
+});
+
+const LISTING = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "working" }], panes: [] } });
+
+/** The command over a herdr that lists a working liaison and records its argv; `session` is what resolves the herdr session, else the command's own. */
+function commandOverHerdr(session?: string) {
+  const calls: string[] = [];
+  const said: string[] = [];
+  const run = (args: string[]) => (calls.push(args.join(" ")), args.includes("list") ? LISTING : "");
+  const code = main(["liaison"], { run, session, out: (line) => said.push(line), err: (line) => said.push(line) });
+  return { code, calls, said: said.join("\n") };
+}
+
+/** A host file holding `host`, and the herdr session the command resolves from it, or from no host file for null. */
+function sessionOn(host: unknown | null): string {
+  if (host === null) return homeSeatSession({ env: {} });
+  return homeSeatSession({ env: { ATOMAUT_HOST: hostFileOf(host) } });
+}
+
+function hostFileOf(host: unknown): string {
+  const path = join(tmpDir("interrupt-session-"), "host.json");
+  writeFileSync(path, JSON.stringify(host));
+  return path;
+}
+
+test("HEY-103: the command on a ticket-only host that sets no session uses the board's default, `tickets`", () => {
+  assert.deepEqual(commandOverHerdr(sessionOn({ tickets: {} })).calls, ["--session tickets workspace list", "--session tickets agent send-keys liaison esc"]);
+});
+
+test("HEY-103: the command on a project host, or with no host file, uses `org` as before", () => {
+  for (const host of [{ primary: "app", tickets: { herdrSession: "board-x" } }, null]) {
+    assert.deepEqual(commandOverHerdr(sessionOn(host)).calls, ["--session org workspace list", "--session org agent send-keys liaison esc"], JSON.stringify(host));
+  }
 });
