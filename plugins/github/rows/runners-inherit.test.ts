@@ -12,14 +12,16 @@ import { join } from "node:path";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { realExec } from "../../../src/plugins/real-seams.ts";
 import { runnerWith } from "./runners.ts";
+import type { CalledExec, ExitedError } from "./runners.types.ts";
+import type { RestoreEnvironmentOptions } from "./runners-inherit.types.ts";
 
 test("a runner with `inherit` and `env` hands the process the terminal and the variables, and nothing else it was not asked for", () => {
-  const called: { args: readonly string[]; options: ExecOptions }[] = [];
-  const exec = (_file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args, options }); return { status: 0, stdout: "", stderr: "", signal: null }; };
-  const deps = { exec, execAsync: () => Promise.reject(new Error("not asked")), log: () => undefined, env: {} };
-  runnerWith(deps, { inherit: true, env: { A11Y_PR_OPEN: "1" } })(["pr", "create"]);
+  const called: Omit<CalledExec, "file">[] = [];
+  const exec = (_file: string, arguments_: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ args: arguments_, options }); return { status: 0, stdout: "", stderr: "", signal: null }; };
+  const dependencies = { exec, execAsync: () => Promise.reject(new Error("not asked")), log: () => undefined, env: {} };
+  runnerWith(dependencies, { inherit: true, env: { A11Y_PR_OPEN: "1" } })(["pr", "create"]);
   assert.deepEqual(called, [{ args: ["pr", "create"], options: { inherit: true, env: { A11Y_PR_OPEN: "1" } } }]);
-  runnerWith(deps)(["pr", "list"]);
+  runnerWith(dependencies)(["pr", "list"]);
   assert.deepEqual(called[1].options, {}, "a runner that asks for neither inherits nothing");
 });
 
@@ -44,14 +46,14 @@ function assertChildCarriesVariable(root: string): void {
   process.env.PATH = `${root}:${process.env.PATH ?? ""}`;
   const run = runnerWith({ exec: realExec, execAsync: () => Promise.reject(new Error("not asked")), log: (line) => { logged.push(line); }, env: process.env },
     { inherit: true, env: { A11Y_PR_OPEN: "1", A11Y_GH_QUEUED_TO: "/tmp/entry" } });
-  assert.throws(() => run(["pr", "create", "--draft"]), (error: Error & { status?: number }) => error.status === 75);
+  assert.throws(() => run(["pr", "create", "--draft"]), (error: ExitedError) => error.status === 75);
   assert.equal(readFileSync(seen, "utf8").trim(), "1 /tmp/entry pr create --draft");
   assert.equal(process.env.A11Y_PR_OPEN, undefined, "the variable is on the child only, so the row's Acceptance command never inherits it");
   assert.deepEqual(logged, [], "the terminal is the child's own: nothing is re-printed");
 }
 
 /** Puts `PATH` back, and `A11Y_PR_OPEN` as it was `before` when it was set. */
-function restoreEnvironment({ PATH, before }: { PATH: string | undefined; before: string | undefined }): void {
+function restoreEnvironment({ PATH, before }: RestoreEnvironmentOptions): void {
   process.env.PATH = PATH;
   if (before !== undefined) process.env.A11Y_PR_OPEN = before;
 }

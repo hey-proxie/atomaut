@@ -1,7 +1,7 @@
 import type { CodeHostRows, RowsHelpers } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { RowsReadouts } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
-import type { RowsRunners } from "../index.ts";
+import type { RowsRunners } from "../index.types.ts";
 import { probeOf } from "../pool-probes/probe-reads.ts";
 import { readoutsReads } from "./readouts-reads.ts";
 

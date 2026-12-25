@@ -11,9 +11,9 @@ import { createRow } from "./pulls/approved-unqueued-reads.ts";
 
 test("agent-org#1208: the created row carries exactly the labels it was given, its number is read from the printed URL, and a create that printed none is thrown", () => {
   let argv: string[] = [];
-  const number = createRow({ repo: "a11ign/a11ign", title: "t", labels: ["lane:ceo"], body: "b", run: (args) => { argv = args; return "https://github.com/a11ign/a11ign/issues/4321\n"; } });
+  const number = createRow({ repo: "a11ign/a11ign", title: "t", labels: ["lane:ceo"], body: "b", run: (arguments_) => { argv = arguments_; return "https://github.com/a11ign/a11ign/issues/4321\n"; } });
   assert.equal(number, 4321);
-  assert.deepEqual(argv.filter((arg, index) => argv[index - 1] === "--label"), ["lane:ceo"], "one label, the lane; `ready` would offer the row as work");
+  assert.deepEqual(argv.filter((argument, index) => argv[index - 1] === "--label"), ["lane:ceo"], "one label, the lane; `ready` would offer the row as work");
   assert.throws(() => createRow({ repo: "a/b", title: "t", labels: [], body: "b", run: () => "created" }), /printed no row URL/, "a create with no number is never taken for one");
 });
 
@@ -22,8 +22,8 @@ const comment = (body: string) => ({ body, created_at: "2026-10-11T12:00:00Z", i
 
 test("`commentsSince` flattens the pages, and a refused run or an answer that is not a list of lists is `null`, never `[]`", () => {
   const seen: string[][] = [];
-  const flat = commentsSince({ repo: "a11ign/a11ign", since: NOW, run: (args) => {
-    seen.push(args);
+  const flat = commentsSince({ repo: "a11ign/a11ign", since: NOW, run: (arguments_) => {
+    seen.push(arguments_);
     return [[comment("a"), comment("b")], [comment("c")]];
   } });
   assert.deepEqual(flat?.map((one) => one.body), ["a", "b", "c"]);

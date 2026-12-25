@@ -14,7 +14,8 @@ import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { crossRepoRedMarker } from "../../../src/pulls/cross-repo-red.ts";
+import { crossRepoRedMarker as crossRepositoryRedMarker } from "../../../src/pulls/cross-repo-red.ts";
+import type { SweepDriveOptions, SweepRunOptions } from "./cross-repository-red-refusal-process.types.ts";
 import { BODY, FILES, LAB, LAB81_LEG_LOG, LEG, PR_HEAD, PR_RUN, TRUNK_RUN } from "../../../src/packaging/fixtures/cross-repo-red-world.ts";
 
 const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", import.meta.url));
@@ -25,19 +26,19 @@ const SWEEP = fileURLToPath(new URL("../../../src/pulls/auto-arm-sweep.ts", impo
  * @param options.body the pull request's body, as the sweep reads it
  * @param options.existingComment the comment the pull request already carries, or an empty one
  */
-function driveSweep({ body = BODY, existingComment = "" }: { body?: string; existingComment?: string }) {
-  const dir = mkdtempSync(join(tmpdir(), "cross-repo-red-sweep-"));
+function driveSweep({ existingComment = "" }: SweepDriveOptions) {
+  const directory = mkdtempSync(join(tmpdir(), "cross-repo-red-sweep-"));
   try {
-    return sweepIn(dir, { body, existingComment });
+    return sweepIn(directory, { body: BODY, existingComment });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** The sweep run in the directory `dir`, with the PR's `body` and the `existingComment` it already carries: what it said, its exit status, whether it merged, and the comments it posted. */
-function sweepIn(dir: string, { body, existingComment }: { body: string; existingComment: string }) {
-  mkdirSync(join(dir, "bin"));
-  const put = (name: string, text: string) => writeFileSync(join(dir, name), text);
+/** The sweep run in `directory`, with the PR's `body` and the `existingComment` it already carries: what it said, its exit status, whether it merged, and the comments it posted. */
+function sweepIn(directory: string, { body, existingComment }: SweepRunOptions) {
+  mkdirSync(join(directory, "bin"));
+  const put = (name: string, text: string) => writeFileSync(join(directory, name), text);
   put("body.txt", body);
   put("comments.json", JSON.stringify({ comments: [{ body: existingComment }] }));
   put("pr.log", LAB81_LEG_LOG);
@@ -48,31 +49,31 @@ function sweepIn(dir: string, { body, existingComment }: { body: string; existin
     html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}`, created_at: "2026-10-11T15:35:54Z", event: "push" }] }));
   put("schedule.json", JSON.stringify({ workflow_runs: [] }));
   put("jobs.json", JSON.stringify({ jobs: [{ name: "gate", conclusion: "success" }, { name: LEG, conclusion: "success" }] }));
-  writeFileSync(join(dir, "bin", "gh"), `#!/bin/bash
-echo "$*" >> "${dir}/calls"
+  writeFileSync(join(directory, "bin", "gh"), `#!/bin/bash
+echo "$*" >> "${directory}/calls"
 case "$*" in
   *"issue view 5078 "*) echo '{"blockedBy":{"nodes":[],"totalCount":0}}' ;;
   *"issue view"*) echo 'HTTP 404' >&2; exit 1 ;;
   *timelineItems*) echo '{"mergeQueueEntry":null,"timelineItems":{"nodes":[]}}' ;;
   *"api graphql"*) echo '[{"number":81,"isDraft":false,"merged":false,"autoMergeRequest":null,"mergeQueueEntry":null}]' ;;
-  *"--json comments"*) cat "${dir}/comments.json" ;;
-  *"--json body"*) cat "${dir}/body.txt" ;;
+  *"--json comments"*) cat "${directory}/comments.json" ;;
+  *"--json body"*) cat "${directory}/body.txt" ;;
   *"--json labels"*) echo '[]' ;;
   *"--json author"*) echo 'worker-1' ;;
   *"--json headRefOid"*) echo ${PR_HEAD} ;;
-  *"check-runs?per_page=100"*) cat "${dir}/checks.json" ;;
+  *"check-runs?per_page=100"*) cat "${directory}/checks.json" ;;
   *"check-runs"*) echo 2 ;;
-  *"event=push"*) cat "${dir}/push.json" ;;
-  *"event=schedule"*) cat "${dir}/schedule.json" ;;
-  *"actions/runs/${TRUNK_RUN}/jobs"*) cat "${dir}/jobs.json" ;;
-  *"run view ${PR_RUN} "*) cat "${dir}/pr.log" ;;
-  *"run view ${TRUNK_RUN} "*) cat "${dir}/trunk.log" ;;
+  *"event=push"*) cat "${directory}/push.json" ;;
+  *"event=schedule"*) cat "${directory}/schedule.json" ;;
+  *"actions/runs/${TRUNK_RUN}/jobs"*) cat "${directory}/jobs.json" ;;
+  *"run view ${PR_RUN} "*) cat "${directory}/pr.log" ;;
+  *"run view ${TRUNK_RUN} "*) cat "${directory}/trunk.log" ;;
 esac
 `);
-  chmodSync(join(dir, "bin", "gh"), 0o755);
+  chmodSync(join(directory, "bin", "gh"), 0o755);
   const proc = spawnSync(process.execPath, [SWEEP], { encoding: "utf8", env: { ...process.env,
-    GITHUB_REPOSITORY: LAB, PATH: `${join(dir, "bin")}:${process.env.PATH}` } });
-  const calls = readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean);
+    GITHUB_REPOSITORY: LAB, PATH: `${join(directory, "bin")}:${process.env.PATH}` } });
+  const calls = readFileSync(join(directory, "calls"), "utf8").split("\n").filter(Boolean);
   return { said: proc.stdout + proc.stderr, status: proc.status, merged: calls.some((c) => c.startsWith("pr merge")),
     commented: calls.filter((c) => c.startsWith("pr comment")) };
 }
@@ -87,9 +88,9 @@ test("#992 (5) sweep, as a process: lab#81's reading is SKIPPED naming the files
 });
 
 test("#992 (5) sweep, as a process: a tick that finds the marker already on the PR posts nothing more, and a changed file set is said afresh", () => {
-  const once = driveSweep({ existingComment: `${crossRepoRedMarker(FILES)}\nNot armed` });
+  const once = driveSweep({ existingComment: `${crossRepositoryRedMarker(FILES)}\nNot armed` });
   assert.equal(once.merged, false, once.said);
   assert.equal(once.commented.length, 0, once.said);
-  const changed = driveSweep({ existingComment: crossRepoRedMarker([FILES[0]]) });
+  const changed = driveSweep({ existingComment: crossRepositoryRedMarker([FILES[0]]) });
   assert.equal(changed.commented.length, 1, changed.said);
 });

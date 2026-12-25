@@ -11,14 +11,14 @@ import { closedRowListingTextOf, closingTimelineTextOf, labelEventLogTextOf, lab
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return answer; } };
 };
 
 const labelled = (label: string, at: string) => JSON.stringify({ event: "labeled", label, at });
 
 test("a row's label events: one paginated REST call projected to three fields, one event per line, and a line that is not JSON is thrown (never an empty history)", () => {
   const { seen, run } = recording(`${labelled("session:a", "2026-10-09T21:29:49Z")}\n\n${labelled("ready", "2026-10-09T22:00:00Z")}\n`);
-  assert.deepEqual(labelEventsOf({ repo: "a11ign/a11ign", row: 4524, run }).map((e) => e.label), ["session:a", "ready"]);
+  assert.deepEqual(labelEventsOf({ repo: "a11ign/a11ign", row: 4524, run }).map((labelEvent) => labelEvent.label), ["session:a", "ready"]);
   assert.deepEqual(seen, [["api", "--paginate", "repos/a11ign/a11ign/issues/4524/events", "--jq",
     '.[] | select(.event == "labeled" or .event == "unlabeled") | {event: .event, label: .label.name, at: .created_at}']]);
   assert.deepEqual(labelEventsOf({ repo: "r/r", row: 1, run: () => "" }), [], "a read that worked and found no event is the empty history");
@@ -81,9 +81,9 @@ test("a row's facts and body are read in its repository; a body with none is the
 test("agent-org#1005: the open rows are paged over REST (the core pool), pull requests are dropped from the issues, a short page is the last, and a listing that never ends is thrown", () => {
   const pages: string[][] = [];
   const full = Array.from({ length: 100 }, (_, i) => ({ number: i + 1 }));
-  const run = (args: string[]): string => {
-    pages.push(args);
-    return JSON.stringify(args[1].endsWith("page=1") ? [...full.slice(0, 99), { number: 500, pull_request: {} }] : [{ number: 101 }]);
+  const run = (arguments_: string[]): string => {
+    pages.push(arguments_);
+    return JSON.stringify(arguments_[1].endsWith("page=1") ? [...full.slice(0, 99), { number: 500, pull_request: {} }] : [{ number: 101 }]);
   };
   const rows = openRestListingOf({ repo: "a11ign/a11ign", kind: "issues", run });
   assert.deepEqual(pages, [["api", "repos/a11ign/a11ign/issues?state=open&per_page=100&page=1"], ["api", "repos/a11ign/a11ign/issues?state=open&per_page=100&page=2"]]);

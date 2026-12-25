@@ -1,7 +1,7 @@
 /** Each operation THROWS when `gh` refuses, unless its name says `null`: a read that could not be made is never an empty answer. */
-import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import type { LabelEvent, MarkedComment, TierFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-import type { RowsRunners } from "./index.ts";
+import type { LabelName, RepositoryRowArguments, RowsRunners } from "./index.types.ts";
+import type { FirstCommentArguments, HomeRowCloseArguments, IssueStateAndLabels, RestArgumentsRead, RowFilingArguments, RowLabelEventArguments, RowMarkerArguments, RowStateArguments, TitleAndComments, WakeRunners } from "./wake-rows.types.ts";
 
 /**
  * The title and the comments of row `number` of `repo`; a missing list of comments is an empty one.
@@ -10,7 +10,7 @@ import type { RowsRunners } from "./index.ts";
  * @param args.number the row's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function titleAndCommentsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { title: string; comments: any[] } {
+export function titleAndCommentsOf({ repo, number, run }: RepositoryRowArguments): TitleAndComments {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "title,comments"]));
   return { title: String(read.title ?? ""), comments: Array.isArray(read.comments) ? read.comments : [] };
 }
@@ -22,7 +22,7 @@ export function titleAndCommentsOf({ repo, number, run }: { repo: string; number
  * @param args.number the row's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function labelNamesOfRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string[] | null {
+export function labelNamesOfRow({ repo, number, run }: RepositoryRowArguments): string[] | null {
   const labels = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels"]))?.labels;
   return Array.isArray(labels) ? labels.map((label: any) => label?.name) : null;
 }
@@ -34,8 +34,10 @@ export function labelNamesOfRow({ repo, number, run }: { repo: string; number: n
  * @param args.repo the repository, as owner/name, or none for the one the call is aimed at
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function rowStateOf({ number, repo, run }: { number: number; repo?: string; run: RowsRun }): string {
-  return String(JSON.parse(run(["issue", "view", String(number), ...(repo === undefined ? [] : ["--repo", repo]), "--json", "state"])).state);
+export function rowStateOf({ number, repo, run }: RowStateArguments): string {
+  const repositoryArguments = repo === undefined ? [] : ["--repo", repo];
+  const read = JSON.parse(run(["issue", "view", String(number), ...repositoryArguments, "--json", "state"]));
+  return String(read.state);
 }
 
 /**
@@ -45,9 +47,9 @@ export function rowStateOf({ number, repo, run }: { number: number; repo?: strin
  * @param args.number the row's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function labelsBodyTitleOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): TierFacts {
+export function labelsBodyTitleOf({ repo, number, run }: RepositoryRowArguments): TierFacts {
   const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "labels,body,title"]));
-  return { labels: (read.labels as { name: string }[]).map((label) => label.name), body: String(read.body ?? ""), title: String(read.title ?? "") };
+  return { labels: (read.labels as LabelName[]).map((label) => label.name), body: String(read.body ?? ""), title: String(read.title ?? "") };
 }
 
 /**
@@ -57,7 +59,7 @@ export function labelsBodyTitleOf({ repo, number, run }: { repo: string; number:
  * @param args.comment the comment left on the row
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function closeHomeRowWithComment({ number, comment, run }: { number: number; comment: string; run: RowsRun }): void {
+export function closeHomeRowWithComment({ number, comment, run }: HomeRowCloseArguments): void {
   run(["issue", "close", String(number), "--comment", comment]);
 }
 
@@ -69,7 +71,7 @@ export function closeHomeRowWithComment({ number, comment, run }: { number: numb
  * @param args.labels the labels the row carries
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function fileRowWithLabels({ title, body, labels, run }: { title: string; body: string; labels: readonly string[]; run: RowsRun }): string {
+export function fileRowWithLabels({ title, body, labels, run }: RowFilingArguments): string {
   return run(["issue", "create", "--title", title, "--body", body, ...labels.flatMap((label) => ["--label", label])]);
 }
 
@@ -80,7 +82,7 @@ export function fileRowWithLabels({ title, body, labels, run }: { title: string;
  * @param args.label the label whose events are read
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function lastLabelEventOf({ number, label, run }: { number: number; label: string; run: RowsRun }): LabelEvent | null {
+export function lastLabelEventOf({ number, label, run }: RowLabelEventArguments): LabelEvent | null {
   const events = run(["api", "--paginate", `repos/{owner}/{repo}/issues/${number}/events`, "--jq",
     `.[] | select(.label.name == ${JSON.stringify(label)}) | [.event, .actor.login, .created_at] | @json`]);
   const last = events.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line)).pop();
@@ -94,7 +96,7 @@ export function lastLabelEventOf({ number, label, run }: { number: number; label
  * @param args.marker the text a marked comment carries
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function markedCommentsOf({ number, marker, run }: { number: number; marker: string; run: RowsRun }): MarkedComment[] {
+export function markedCommentsOf({ number, marker, run }: RowMarkerArguments): MarkedComment[] {
   const lines = run(["api", "--paginate", `repos/{owner}/{repo}/issues/${number}/comments`, "--jq",
     `.[] | [.id, .user.login, .created_at, (.body | contains(${JSON.stringify(marker)}))] | @json`]);
   return lines.split("\n").filter((line) => line.trim() !== "").map((line) => {
@@ -110,8 +112,8 @@ export function markedCommentsOf({ number, marker, run }: { number: number; mark
  * @param args.number the pull request's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function isPullQueued({ repo, number, run }: { repo: string; number: number; run: RowsRun }): boolean {
-  const [owner, name] = repo.split("/");
+export function isPullQueued({ repo, number, run }: RepositoryRowArguments): boolean {
+  const [owner, name] = repo.split("/", 2);
   const query = `{repository(owner:${JSON.stringify(owner)},name:${JSON.stringify(name)}){pullRequest(number:${number}){mergeQueueEntry{position}}}}`;
   return run(["api", "graphql", "-f", `query=${query}`, "--jq", ".data.repository.pullRequest.mergeQueueEntry != null"]).trim() === "true";
 }
@@ -123,7 +125,7 @@ export function isPullQueued({ repo, number, run }: { repo: string; number: numb
  * @param args.number the pull request's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function pullStateWordOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): "open" | "closed" | null {
+export function pullStateWordOf({ repo, number, run }: RepositoryRowArguments): "open" | "closed" | null {
   const state = run(["api", `repos/${repo}/pulls/${number}`, "--jq", ".state"]).trim();
   return state === "open" || state === "closed" ? state : null;
 }
@@ -136,13 +138,13 @@ export function pullStateWordOf({ repo, number, run }: { repo: string; number: n
  * @param args.number the issue's or pull request's number
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function issueStateAndLabelsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { open: boolean; labels: string[] } | null {
+export function issueStateAndLabelsOf({ repo, number, run }: RepositoryRowArguments): IssueStateAndLabels | null {
   try {
     const read = JSON.parse(run(["api", `repos/${repo}/issues/${number}`, "--jq", "{state, labels: [.labels[].name]}"]));
     return { open: read.state === "open", labels: read.labels as string[] };
-  } catch (err) {
-    if (/HTTP 404|Not Found/.test(String((err as any)?.stderr ?? (err as any)?.message))) return null;
-    throw err;
+  } catch (error) {
+    if (/HTTP 404|Not Found/.test(String((error as any)?.stderr ?? (error as any)?.message))) return null;
+    throw error;
   }
 }
 
@@ -155,7 +157,7 @@ export function issueStateAndLabelsOf({ repo, number, run }: { repo: string; num
  * @param args.pageSize how many comments one page asks for
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
-export function firstCommentTimeStartingWith({ repo, number, prefix, pageSize, run }: { repo: string; number: number; prefix: string; pageSize: number; run: RowsRun }): string | null {
+export function firstCommentTimeStartingWith({ repo, number, prefix, pageSize, run }: FirstCommentArguments): string | null {
   const out = run(["api", "--paginate", `repos/${repo}/issues/${number}/comments?per_page=${pageSize}`, "--jq", `.[] | select(.body | startswith("${prefix}")) | .created_at`]);
   return out.split("\n").find(Boolean) ?? null;
 }
@@ -166,7 +168,7 @@ export function firstCommentTimeStartingWith({ repo, number, prefix, pageSize, r
  * @param request.args the arguments after `gh api`
  * @param request.run runs `gh` with the arguments and answers what it printed
  */
-export function readRestJson({ args, run }: { args: string[]; run: RowsRun }): any {
+export function readRestJson({ args, run }: RestArgumentsRead): any {
   return JSON.parse(run(["api", ...args]));
 }
 
@@ -180,7 +182,7 @@ export const wakeRows = {
  * `gh` as the process's own account, cut at the bound the caller names: the plugin's runner for a caller that hands one on to a reader that has not moved. Absent, the operation is refused.
  * @param runners the runners this code host was built with
  */
-export function wakeRunnersOf(runners: RowsRunners): { ownRunWithin(timeoutMs: number, options?: { withoutGitEnv?: boolean }): RowsRun } {
+export function wakeRunnersOf(runners: RowsRunners): WakeRunners {
   return {
     ownRunWithin: (timeoutMs, options) => {
       if (runners.within === undefined) throw new Error("this code host's rows were built with no runner of their own, so a runner with a bound cannot be made");

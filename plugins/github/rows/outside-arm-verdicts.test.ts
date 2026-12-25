@@ -12,10 +12,11 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { outsideArmPass, openPullRequestsQueryArgs, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
-import { armedQueryArgs } from "../../../src/pulls/pr-armed-state.ts";
-import { outsideArmListArgs } from "../../../src/ticket-port/outside-arm-calls.ts";
+import { outsideArmPass, openPullRequestsQueryArgs as openPullRequestsQueryArguments, type OutsideArmPr } from "../../../src/pulls/auto-arm-sweep.ts";
+import { armedQueryArgs as armedQueryArguments } from "../../../src/pulls/pr-armed-state.ts";
+import { outsideArmListArgs as outsideArmListArguments } from "../../../src/ticket-port/outside-arm-calls.ts";
 import type { Lane } from "../../../src/ownership/lane-ownership.ts";
+import type { View, World } from "./outside-arm-verdicts.types.ts";
 
 const REPO = "a11ign/a11ign";
 const LAB = "a11ign/lab";
@@ -36,21 +37,6 @@ const failLine = (file: string) => {
   return `${LEG}\tThe tests of this leg\t2026-10-11T15:35:54.0000000Z ^[[41m^[[37m^[[1m FAIL ^[[22m^[[39m^[[49m ^[[90m${file.slice(0, slash + 1)}^[[39m^[[36m${file.slice(slash + 1)}^[[39m ^[[2m>^[[22m a test of it`;
 };
 
-type View = { labels: string[]; body: string; state: string; author: string; };
-/**
- * What one case sets on the GitHub side. The view can drift from the list: `arm-pr` reads a fact the list did not show.
- */
-type World = {
-  repo?: string;
-  list?: Partial<OutsideArmPr>;
-  view?: Partial<View>;
-  timeline?: unknown;
-  blockedBy?: { number: number; state: string; }[];
-  files?: string[];
-  tip?: string;
-  legRed?: boolean;
-};
-
 /**
  * The four things every refusal must hold, and the reason it is named by.
  * @param name the case's name, for a failing message
@@ -67,15 +53,13 @@ function assertRefused(name: string, out: ReturnType<typeof drive>, why: RegExp)
 }
 
 /**
- * One pass over the pull request #7 with the real `arm-pr` under it. The lanes are empty unless a case brings its own.
+ * One pass over the pull request #7 with the real `arm-pr` under it. The lanes are empty.
  * @param scenario what the case sets on the GitHub side
- * @param lanes the lanes the case brings, or none
- * @param lanes.lanes the lanes the pass runs under
  */
-function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
+function drive(scenario: World = {}) {
   const fake = world(scenario);
   const lines: string[] = [];
-  const result = outsideArmPass({ repo: fake.repo, switchesPath: "", on: true, run: fake.run, log: (line) => lines.push(line), lanes });
+  const result = outsideArmPass({ repo: fake.repo, switchesPath: "", on: true, run: fake.run, log: (line) => { lines.push(line); }, lanes: NO_LANES });
   return { result, lines, writes: fake.writes, calls: fake.calls };
 }
 
@@ -85,7 +69,7 @@ function drive(scenario: World = {}, lanes: { lanes: Lane[] } = NO_LANES) {
  * @param scenario what the case sets on the GitHub side
  */
 function world(scenario: World = {}) {
-  const repo = scenario.repo ?? REPO;
+  const repository = scenario.repo ?? REPO;
   const view: View = { ...CLEAN, ...scenario.view };
   const list: OutsideArmPr = { ...LIST, ...scenario.list };
   const state = { armed: false };
@@ -95,56 +79,56 @@ function world(scenario: World = {}) {
     writes.push(line);
     return "";
   };
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const line = args.join(" ");
-    return listReads(line) ?? prCalls(args, line) ?? apiCalls(args) ?? graphCalls(args) ?? legRedCalls(line) ?? "";
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const line = arguments_.join(" ");
+    return listReads(line) ?? prCalls(arguments_, line) ?? apiCalls(arguments_) ?? graphCalls(arguments_) ?? legRedCalls(line) ?? "";
   };
 
   function listReads(line: string): string | undefined {
-    if (line === outsideArmListArgs(repo, 100).join(" ")) return JSON.stringify([list]);
-    if (line === openPullRequestsQueryArgs(repo).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
-    if (line === armedQueryArgs({ number: 7, repo }).join(" ")) {
+    if (line === outsideArmListArguments(repository, 100).join(" ")) return JSON.stringify([list]);
+    if (line === openPullRequestsQueryArguments(repository).join(" ")) return JSON.stringify([{ number: 7, isDraft: list.isDraft, autoMergeRequest: state.armed ? { enabledAt: "t" } : null }]);
+    if (line === armedQueryArguments({ number: 7, repo: repository }).join(" ")) {
       return JSON.stringify({ merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }
     return undefined;
   }
 
-  function prCalls(args: string[], line: string): string | undefined {
-    if (args[0] === "pr" && args[1] === "view") {
-      if (args.includes("comments")) return JSON.stringify({ comments: [] });
+  function prCalls(arguments_: string[], line: string): string | undefined {
+    if (arguments_[0] === "pr" && arguments_[1] === "view") {
+      if (arguments_.includes("comments")) return JSON.stringify({ comments: [] });
       return JSON.stringify({ labels: view.labels.map((name) => ({ name })), body: view.body, state: view.state, author: { login: view.author } });
     }
-    if (args[0] === "pr" && args[1] === "merge") {
-      if (!args.includes("--disable-auto")) state.armed = true;
+    if (arguments_[0] === "pr" && arguments_[1] === "merge") {
+      if (!arguments_.includes("--disable-auto")) state.armed = true;
       return recorded(line);
     }
-    const readyOrComment = args[0] === "pr" && (args[1] === "ready" || args[1] === "comment");
-    if (readyOrComment) return recorded(line);
+    const isReadyOrComment = arguments_[0] === "pr" && (arguments_[1] === "ready" || arguments_[1] === "comment");
+    if (isReadyOrComment) return recorded(line);
     return undefined;
   }
 
-  function apiCalls(args: string[]): string | undefined {
-    if (args[0] === "api" && args[2]?.endsWith("/files")) return (scenario.files ?? []).join("\n");
-    if (args[0] === "api" && args[1] === `repos/${repo}/pulls/7`) {
+  function apiCalls(arguments_: string[]): string | undefined {
+    if (arguments_[0] === "api" && arguments_[2]?.endsWith("/files")) return (scenario.files ?? []).join("\n");
+    if (arguments_[0] === "api" && arguments_[1] === `repos/${repository}/pulls/7`) {
       return JSON.stringify({ state: view.state.toLowerCase(), user: { login: view.author }, labels: view.labels.map((name) => ({ name })), body: view.body,
         head: { sha: "abc123", ref: "agent/lane-7", repo: { full_name: REPO } }, base: { repo: { full_name: REPO } } });
     }
-    if (args[0] === "api" && args[1] === `repos/${repo}/git/ref/heads/agent/lane-7`) return JSON.stringify({ object: { sha: scenario.tip ?? "abc123" } });
-    if (args[0] === "api" && args[1] === `repos/${repo}/issues/1`) return JSON.stringify({ body: "a row naming no test" });
+    if (arguments_[0] === "api" && arguments_[1] === `repos/${repository}/git/ref/heads/agent/lane-7`) return JSON.stringify({ object: { sha: scenario.tip ?? "abc123" } });
+    if (arguments_[0] === "api" && arguments_[1] === `repos/${repository}/issues/1`) return JSON.stringify({ body: "a row naming no test" });
     return undefined;
   }
 
-  function graphCalls(args: string[]): string | undefined {
-    if (args.some((x) => x.includes("pullRequest(number:$n){id merged"))) {
+  function graphCalls(arguments_: string[]): string | undefined {
+    if (arguments_.some((x) => x.includes("pullRequest(number:$n){id merged"))) {
       return JSON.stringify({ id: "PR_node_7", merged: view.state === "MERGED", autoMergeRequest: state.armed ? { enabledAt: "t" } : null, mergeQueueEntry: null });
     }
-    if (args.some((x) => x.includes("closingIssuesReferences"))) {
+    if (arguments_.some((x) => x.includes("closingIssuesReferences"))) {
       return JSON.stringify({ data: { repository: { pullRequest: { closingIssuesReferences: { nodes: [
         { number: 1, title: "a row", repository: { nameWithOwner: REPO }, labels: { nodes: [] } }] } } } } });
     }
-    if (args.some((x) => x.includes("timelineItems"))) return JSON.stringify(scenario.timeline ?? EMPTY_QUEUE);
-    if (args[0] === "issue" && args[1] === "view") return JSON.stringify({ labels: [], blockedBy: { nodes: scenario.blockedBy ?? [], totalCount: (scenario.blockedBy ?? []).length } });
+    if (arguments_.some((x) => x.includes("timelineItems"))) return JSON.stringify(scenario.timeline ?? EMPTY_QUEUE);
+    if (arguments_[0] === "issue" && arguments_[1] === "view") return JSON.stringify({ labels: [], blockedBy: { nodes: scenario.blockedBy ?? [], totalCount: (scenario.blockedBy ?? []).length } });
     return undefined;
   }
 
@@ -158,9 +142,7 @@ function world(scenario: World = {}) {
     if (line.includes("headRefOid")) return "e929f712\n";
     if (line.includes("actions/workflows/ci.yml/runs")) {
       const common = { head_sha: "77283f6e", status: "completed", html_url: `https://github.com/${LAB}/actions/runs/${TRUNK_RUN}` };
-      return JSON.stringify({ workflow_runs: line.includes("event=push")
-        ? [{ ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" }]
-        : [{ ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }] });
+      return JSON.stringify({ workflow_runs: [line.includes("event=push") ? { ...common, id: TRUNK_RUN, conclusion: "success", created_at: "2026-10-11T15:35:54Z", event: "push" } : { ...common, id: 38133429541, conclusion: "success", created_at: "2026-10-11T10:51:00Z", event: "schedule" }] });
     }
     if (line.includes(`actions/runs/${TRUNK_RUN}/jobs`)) return JSON.stringify({ jobs: [{ name: "gate", conclusion: "success" }, { name: LEG, conclusion: "success" }] });
     if (line.startsWith(`run view ${PR_RUN} `)) return RED_FILES.map(failLine).join("\n");
@@ -168,7 +150,7 @@ function world(scenario: World = {}) {
     return undefined;
   }
 
-  return { run, writes, calls, repo };
+  return { run, writes, calls, repo: repository };
 }
 
 test("#1622 (6) red leg: lab's cross-repo leg fails on files the newest trunk run passed, and no declaration names a row", () => {

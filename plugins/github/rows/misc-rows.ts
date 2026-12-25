@@ -1,10 +1,8 @@
-import type { CodeHostRows, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
+import type { RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { withOwnRun } from "./with-own-run.ts";
 import type { BranchedPullState, LabelEventRead, PullState, RowFacts } from "../../../src/plugins/contracts/code-host-rows-facts.ts";
-
-/** The operations of this group. */
-export type MiscRows = Pick<CodeHostRows, "labelEventsOf" | "removeLabelsFromRow" | "closingTimelineTextOf" | "closedRowListingTextOf" | "labelEventLogTextOf" | "pullStatesOf" | "pullStatesOfBranchIn" | "rowFactsIn"
-  | "openRestListingOf" | "rowBodyIn">;
+import type { RepositoryArguments, RepositoryLimitArguments, RepositoryRowArguments } from "./index.types.ts";
+import type { MiscRows, OpenRestListingArguments, OpenRestPage, OpenRestPageArguments, RepositoryBranchArguments, RowEventsArguments, RowLabelsRemovalArguments } from "./misc-rows.types.ts";
 
 /** GitHub's largest page: a page that comes back shorter than this is the last one. */
 const REST_PAGE_SIZE = 100;
@@ -35,49 +33,58 @@ export function miscRowsOf(own: RowsRun): MiscRows {
   };
 }
 
-export function rowBodyIn({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string {
-  return String(JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "body"]))?.body ?? "");
+export function rowBodyIn({ repo, number, run }: RepositoryRowArguments): string {
+  const read = JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "body"]));
+  return String(read?.body ?? "");
 }
 
-export function openRestListingOf({ repo, kind, run }: { repo: string; kind: "issues" | "pulls"; run: RowsRun }): object[] {
-  const rows: object[] = [];
-  for (let page = 1; page <= REST_MAX_PAGES; page++) {
-    if (collectOpenRestPage(rows, { repo, kind, page, run })) return rows;
-  }
-  throw new Error(`the open ${kind} of ${repo} run past ${REST_MAX_PAGES} pages`);
+export function openRestListingOf({ repo, kind, run }: OpenRestListingArguments): object[] {
+  return openRestRowsFrom({ repo, kind, run }, 1, []);
 }
 
 /**
- * Adds the open rows of one page of a listing to `rows`, and says whether it was the last page. THROWS when the page is not a list.
+ * The open rows of the listing from `page` on, with the rows of the pages before it in `rows`. THROWS past the most pages a listing reads.
  *
- * @param rows the rows collected so far, which this page's rows are added to
+ * @param listing the listing to read
+ * @param page the page to read next, from 1
+ * @param rows the rows of the pages already read
+ */
+function openRestRowsFrom(listing: OpenRestListingArguments, page: number, rows: object[]): object[] {
+  if (page > REST_MAX_PAGES) throw new Error(`the open ${listing.kind} of ${listing.repo} run past ${REST_MAX_PAGES} pages`);
+  const read = readOpenRestPage({ ...listing, page });
+  const all = [...rows, ...read.rows];
+  return read.isLast ? all : openRestRowsFrom(listing, page + 1, all);
+}
+
+/**
+ * Reads one page of a listing of the open rows, and says whether it was the last page. THROWS when the page is not a list.
+ *
  * @param args the listing and the page to read
  * @param args.repo the repository as `owner/name`
  * @param args.kind whether the listing is of issues or of pull requests
  * @param args.page the page number to read, from 1
  * @param args.run the runner that calls `gh` and returns its output
  */
-function collectOpenRestPage(rows: object[], { repo, kind, page, run }: { repo: string; kind: "issues" | "pulls"; page: number; run: RowsRun }): boolean {
+function readOpenRestPage({ repo, kind, page, run }: OpenRestPageArguments): OpenRestPage {
   const batch: unknown = JSON.parse(run(["api", `repos/${repo}/${kind}?state=open&per_page=${REST_PAGE_SIZE}&page=${page}`]));
-  if (!Array.isArray(batch)) throw new Error(`the open ${kind} of ${repo} did not come back as a list`);
-  rows.push(...(batch as object[]).filter((row) => kind === "pulls" || !("pull_request" in row)));
-  return batch.length < REST_PAGE_SIZE;
+  if (!Array.isArray(batch)) throw new TypeError(`the open ${kind} of ${repo} did not come back as a list`);
+  return { rows: (batch as object[]).filter((row) => kind === "pulls" || !("pull_request" in row)), isLast: batch.length < REST_PAGE_SIZE };
 }
 
-export function rowFactsIn({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RowFacts {
+export function rowFactsIn({ repo, number, run }: RepositoryRowArguments): RowFacts {
   return JSON.parse(run(["issue", "view", String(number), "--repo", repo, "--json", "body,labels,state,closedAt"]));
 }
 
-export function pullStatesOfBranchIn({ repo, branch, run }: { repo: string; branch: string; run: RowsRun }): PullState[] {
+export function pullStatesOfBranchIn({ repo, branch, run }: RepositoryBranchArguments): PullState[] {
   const found = JSON.parse(run(["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--json", "number,state"]));
   return Array.isArray(found) ? found : [];
 }
 
-export function pullStatesOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): BranchedPullState[] {
+export function pullStatesOf({ repo, limit, run }: RepositoryLimitArguments): BranchedPullState[] {
   return JSON.parse(run(["pr", "list", "--repo", repo, "--state", "all", "--limit", String(limit), "--json", "number,state,headRefName"]));
 }
 
-export function labelEventLogTextOf({ repo, run }: { repo: string; run: RowsRun }): string {
+export function labelEventLogTextOf({ repo, run }: RepositoryArguments): string {
   return run(["api", "--paginate", `repos/${repo}/issues/events?per_page=100`, "--jq", REPO_EVENTS_JQ]);
 }
 
@@ -89,32 +96,32 @@ export function labelEventLogTextOf({ repo, run }: { repo: string; run: RowsRun 
  * @param args.limit the most closed rows to list
  * @param args.run the runner that calls `gh` and returns its output
  */
-export function closedRowListingTextOf({ repo, limit, run }: { repo: string; limit: number; run: RowsRun }): string {
+export function closedRowListingTextOf({ repo, limit, run }: RepositoryLimitArguments): string {
   return run(["issue", "list", "--repo", repo, "--state", "closed", "--limit", String(limit), "--json", "number,title,closedAt,stateReason"]);
 }
 
-export function closingTimelineTextOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): string {
+export function closingTimelineTextOf({ repo, number, run }: RepositoryRowArguments): string {
   return run(["api", "graphql", "-f", `query=${closingTimelineQuery(repo, number)}`]);
 }
 
 /**
  * The GraphQL query that reads the closing events of row `number`, last 30, with the pull request behind each.
  *
- * @param repo the repository as `owner/name`
+ * @param repository the repository as `owner/name`
  * @param number the row whose closing events are read
  */
-function closingTimelineQuery(repo: string, number: number): string {
-  const [owner, name] = repo.split("/");
+function closingTimelineQuery(repository: string, number: number): string {
+  const [owner, name] = repository.split("/", 2);
   return `query{repository(owner:"${owner}",name:"${name}"){issue(number:${number}){`
     + "timelineItems(last:30,itemTypes:[CLOSED_EVENT]){nodes{... on ClosedEvent{closer{"
     + "... on PullRequest{number headRefName merged createdAt labels(first:50){nodes{name}}}}}}}}}}";
 }
 
-export function removeLabelsFromRow({ repo, number, labels, run }: { repo: string; number: number; labels: readonly string[]; run: RowsRun }): void {
+export function removeLabelsFromRow({ repo, number, labels, run }: RowLabelsRemovalArguments): void {
   run(["issue", "edit", String(number), "--repo", repo, ...labels.flatMap((label) => ["--remove-label", label])]);
 }
 
-export function labelEventsOf({ repo, row, run }: { repo: string; row: number; run: RowsRun }): LabelEventRead[] {
+export function labelEventsOf({ repo, row, run }: RowEventsArguments): LabelEventRead[] {
   const out = run(["api", "--paginate", `repos/${repo}/issues/${row}/events`, "--jq", ROW_EVENTS_JQ]);
   return out.split("\n").filter((line) => line.trim() !== "").map((line) => JSON.parse(line) as LabelEventRead);
 }

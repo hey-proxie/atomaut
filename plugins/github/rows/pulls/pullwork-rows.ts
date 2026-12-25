@@ -4,7 +4,7 @@ import type { RowsPullwork } from "../../../../src/plugins/contracts/code-host-r
 import { closeCheckoutPull, commentOnCheckoutPull, openPullNumberOfBranch, openPullsForSweep, pullHeadRefsPageOf, pullsListedForStop } from "../branch-sweep-calls.ts";
 import { autoMergeOfHeldPull, autoMergeRequestOfHeldPull, disarmHeldPull, editHeldPullLabel, armHeldPull, heldPullLabelsOf, holdTargetRowOf } from "./pr-hold-calls.ts";
 import { armArgsAfterCreate, authoringLoginOf, branchHeadForOpening, labelArgsAfterCreate, labelCreateArgs, labelExistsForOpening, pullHeadForOpening, pullWriteArgs, rowBodyForOpening } from "./pr-open-calls.ts";
-import type { RowsRunners } from "../index.ts";
+import type { RowsRunners } from "../index.types.ts";
 
 /** The operations of this section. */
 export type PullworkRows = Pick<CodeHostRows, keyof RowsPullwork>;
