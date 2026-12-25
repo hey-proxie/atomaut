@@ -7,7 +7,7 @@ import { STALL_INTERVAL_MS } from "./stall-constants.ts";
 import { latest, prMention } from "./claim-dating.ts";
 import { goneReading, goneWithOpenPrReading } from "./gone-holder-reading.ts";
 import { rememberedNudge, secondReading } from "./nudge-second-reading.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
 import type { CreatedAtPr, IdleAgainArguments, TreesRead, WithRedChecks } from "./claim-reading.types.ts";
 
 /**

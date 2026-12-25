@@ -6,7 +6,7 @@ import { claimRecordOf } from "../../claims/claim-record.ts";
 import { claimClock, commentMove, landedWork, sessionLabelAddedAt } from "./claim-dating.ts";
 import { holderWorkAtRisk } from "./holder-work-at-risk.ts";
 import { fileMove, newestOwnCommit, type HostReads } from "./git-reads.ts";
-import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.types.ts";
+import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.ts";
 import type {
   FactsArguments, IdentityArguments, LabelledAt, MoveReaders, OnceHeld, OnceRead, PullRequestArguments, ReadersArguments, SkippedClaim,
 } from "./claim-facts.types.ts";

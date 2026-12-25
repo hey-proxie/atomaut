@@ -11,7 +11,7 @@ export {
 } from "./stall-causes-and-claim-readings/stall-constants.ts";
 export { type GitRun, type HostReads, Unreadable, gitRun, gitInvocation, fileMove, newestOwnCommit } from "./stall-causes-and-claim-readings/git-reads.ts";
 export { holderWorkAtRisk, workAtRisk, workAtRiskInPrRepo } from "./stall-causes-and-claim-readings/holder-work-at-risk.ts";
-export { type ClaimFacts, type Reading, type StallState, type OpenPr, type MergedPr, type ElsewherePrs, type ClaimInput } from "./stall-causes-and-claim-readings/claim-types.types.ts";
+export { type ClaimFacts, type Reading, type StallState, type OpenPr, type MergedPr, type ElsewherePrs, type ClaimInput } from "./stall-causes-and-claim-readings/claim-types.ts";
 export { commentMove, sessionLabelAddedAt, readLabelEvents, prMention } from "./stall-causes-and-claim-readings/claim-dating.ts";
 export { claimFactsFrom, once } from "./stall-causes-and-claim-readings/claim-facts.ts";
 export { withRedChecks, WAIT_RELEASE_KINDS, readClaim, claimReading } from "./stall-causes-and-claim-readings/claim-reading.ts";

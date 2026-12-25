@@ -2,7 +2,7 @@
 
 import { listingIsComplete } from "../../agents/herdr-agents.ts";
 import { GONE_CONFIRM_MS } from "./stall-constants.ts";
-import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.types.ts";
+import type { ClaimFacts, Reading, ReadingContext } from "./claim-types.ts";
 
 /**
  * (#3048) A claim whose holder is GONE, on a row with an OPEN pull request of its own: {@link goneReading}'s reading (a `vacating` one, or the
