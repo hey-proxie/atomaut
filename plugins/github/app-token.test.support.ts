@@ -1,4 +1,5 @@
 /** What `app-token.test.ts` and `app-token.e2e.test.ts` both use. */
+import { stateEntryPath } from "../../src/host/host-config.ts";
 import { readFileSync } from "node:fs";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { createWrapper } from "./wrapper.ts";
@@ -9,7 +10,7 @@ export const HOUR = 3600;
 export const ROLES = ["scheduler", "workers", "managers", "reviewer"];
 
 /** A host whose tool is not installed (`tool` undefined), so the programs are found under the primary project's `packages/agent-org`, and whose state directory is undeclared. */
-export const PLACE = { binDir: "/home/h/bin", tool: undefined, checkout: "/home/h/p", stateEntry: (name: string) => `/home/h/.cache/atomaut/${name}` };
+export const PLACE = { binDir: "/home/h/bin", tool: undefined, checkout: "/home/h/p", stateEntry: (name: string) => stateEntryPath(name, { home: "/home/h", host: {}, env: {} }) };
 
 export const inputsFor = (identity: Record<string, unknown>, place: WrapperInputs["place"] = PLACE): WrapperInputs => ({
   place, accounts: { workers: "/home/h/workers", leads: "/home/h/leads" },
