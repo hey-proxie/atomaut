@@ -28,19 +28,19 @@ import { BRIEF_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 export async function writeStandoffPlanBrief(ctx: PoolContext, entry: Entry, files: Readonly<{ ticket: Ticket; folder: string; dir: string; read: TicketRead; notes: string | undefined; connectors: readonly string[] }>): Promise<void> {
   const { ticket, folder, dir, read, notes, connectors } = files;
   await planDownloadedAgain(ctx, ticket, "stand-off");
-  const pathsDir = join(dir, "paths");
-  writeFileSync(join(dir, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: attachesPlans(ctx) }));
+  const pathsDirectory = join(dir, "paths");
+  writeFileSync(join(dir, BRIEF_FILE), standoffPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDirectory, planNames: planNamesIn(ctx, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.feedback ?? ""), notes, connectors, read, takesPlans: attachesPlans(ctx) }));
 }
 
 /**
  * The plan files the board last downloaded, by name: the plain files that match the machine's plan pattern. None when this machine names no plan or none is there.
  * @param ctx The pool context.
- * @param pathsDir The folder of the plan's paths.
+ * @param pathsDirectory The folder of the plan's paths.
  */
-function planNamesIn(ctx: PoolContext, pathsDir: string): string[] {
+function planNamesIn(ctx: PoolContext, pathsDirectory: string): string[] {
   const { plan } = ctx.settings;
-  if (plan === null || !existsSync(pathsDir)) return [];
-  return readdirSync(pathsDir).filter((name) => new RegExp(plan).test(name)).sort();
+  if (plan === null || !existsSync(pathsDirectory)) return [];
+  return readdirSync(pathsDirectory).filter((name) => new RegExp(plan).test(name)).sort();
 }
 
 /**
@@ -66,10 +66,10 @@ async function planDownloadedAgain(ctx: PoolContext, ticket: Ticket, round: stri
 export async function writeCapPlanBrief(ctx: PoolContext, entry: Entry, files: Readonly<{ ticket: Ticket; folder: string; dir: string; read: TicketRead; notes: string | undefined; connectors: readonly string[] }>): Promise<void> {
   const { ticket, folder, dir, read, notes, connectors } = files;
   await planDownloadedAgain(ctx, ticket, "round-cap");
-  const pathsDir = join(dir, "paths");
+  const pathsDirectory = join(dir, "paths");
   const rounds = logOf(ctx.store.get(), ticket.key).flatMap((event) => (event.kind === "round" ? [`${event.cause}${event.reason === null ? "" : `: ${event.reason}`}`] : []));
   const blockers = (entry.blockers ?? []).filter(({ state }) => !waitEndsIn(state)).map(({ key, state }) => `${key} (${state})`);
-  writeFileSync(join(dir, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDir, planNames: planNamesIn(ctx, pathsDir), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: attachesPlans(ctx) }));
+  writeFileSync(join(dir, BRIEF_FILE), capPlanBriefText({ ticket, folder, ticketDir: dir, planDir: emptyPlanDir(dir), pathsDirectory, planNames: planNamesIn(ctx, pathsDirectory), prs: entry.review ?? [], feedback: feedbackAfterReplaced(entry, entry.capRound?.latest ?? entry.feedback ?? ""), facts: { rounds, blockers, asked: entry.capPlans ?? 1 }, notes, connectors, read, takesPlans: attachesPlans(ctx) }));
 }
 
 /**

@@ -2,7 +2,7 @@
  * The pool's injected dependencies: the seams a host passes to `newPoolContext`, the machine's own and a test's, with the value types they name.
  */
 
-import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { OriginRun } from "../reviewer-port/reviewer-port.types.ts";
 import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
 import type { PaperworkReader } from "../paperwork/command-read.ts";
 import { type CallLedger } from "../outside-calls/call-outcomes.ts";
@@ -12,7 +12,7 @@ import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts"
 import { type HookCommand } from "../worker-files/worker-files.ts";
 import { type HostAlertReads } from "../run-environment/host-alerts.ts";
 import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
-import { type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import { type PaneEnv } from "../run-environment/run-env.ts";
 import { type PreflightExec } from "./preflight.ts";
 import { type TicketSettings } from "../settings/settings.ts";

@@ -6,44 +6,56 @@
  * which retires it first, so there are never two on one head and no verdict of a retired one is posted, and writes a `reviewer-stalled` signal for what it could not recover (`signals.ts`).
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import { log } from "../pool/pool-state.ts";
-import { earlierBlock, reviewPostedAt, reviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
-import { decide, MAX_CONTINUES, type Decision } from "./decide.ts";
-import { readStalls, writeStall, type StallRecord } from "./record.ts";
+import { earlierBlock, isReviewPostedAt, isReviewPostedSince, splitHeadKey, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { decide, MAX_CONTINUES } from "./decide.ts";
+import type { Decision } from "./decide.types.ts";
+import { readStalls, writeStall } from "./record.ts";
+import type { StallRecord } from "./record.types.ts";
 import { clearSignals, reportUnreadable, say, showing, writeSignals } from "./signals.ts";
+import type { Head, Stalled } from "./sweep.types.ts";
 
-/** One head's look: the pool, its reviewer, the head and its `url@head`. */
-type Head = Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; ref: ReviewerRef; key: string }>;
-
-/** A stalled head to act on: its look, its record and what the code host says of it. */
-type Stalled = Readonly<{ head: Head; record: StallRecord; state: ReviewState }>;
-
-/** Look at every started reviewer of `ctx` once, recover the stalled ones, and report those that could not be recovered. */
-export async function recoverStalledReviewers(ctx: PoolContext): Promise<void> {
-  const { reviewer } = ctx;
-  if (reviewer?.progress === undefined || reviewer.nudge === undefined) return clearSignals(ctx.settings.stateDir);
-  const records = attempt(() => readStalls(ctx.settings.stateDir));
-  if (!records.ok) return reportUnreadable(ctx.settings.stateDir, messageOf(records.error));
-  adoptRememberedReviewers(ctx);
-  for (const key of await keysToLookAt(ctx, reviewer)) await lookAtKey(ctx, reviewer, key);
-  writeSignals(ctx);
+/**
+ * Look at every started reviewer of the pool once, recover the stalled ones, and report those that could not be recovered.
+ *
+ * @param context the pool whose reviewers are looked at
+ */
+export async function recoverStalledReviewers(context: PoolContext): Promise<void> {
+  const { reviewer } = context;
+  if (reviewer?.progress === undefined || reviewer.nudge === undefined) return clearSignals(context.settings.stateDir);
+  const records = attempt(() => readStalls(context.settings.stateDir));
+  if (!records.ok) return reportUnreadable(context.settings.stateDir, messageOf(records.error));
+  adoptRememberedReviewers(context);
+  const keys = await keysToLookAt(context, reviewer);
+  for (const key of keys) await lookAtKey(context, reviewer, key);
+  writeSignals(context);
 }
 
-/** The heads to look at: each started or re-reviewed one whose pull request `reviewer` lists, and each one `ctx` keeps a record of. */
-async function keysToLookAt(ctx: PoolContext, reviewer: ReviewerPort): Promise<ReadonlySet<string>> {
+/**
+ * The heads to look at: each started or re-reviewed one whose pull request `reviewer` lists, and each one the pool keeps a record of.
+ *
+ * @param context the pool whose heads these are
+ * @param reviewer the reviewer whose listed pull requests are read
+ */
+async function keysToLookAt(context: PoolContext, reviewer: ReviewerPort): Promise<ReadonlySet<string>> {
   const listed = new Set(await reviewer.listedPulls());
-  const started = [...ctx.reviewerStarted, ...ctx.reviewerRereviewed].filter((key) => listed.has(splitHeadKey(key).url));
-  return new Set([...started, ...Object.keys(readStalls(ctx.settings.stateDir))]);
+  const started = [...context.reviewerStarted, ...context.reviewerRereviewed].filter((key) => listed.has(splitHeadKey(key).url));
+  return new Set([...started, ...Object.keys(readStalls(context.settings.stateDir))]);
 }
 
-/** {@link lookAtHead} for `key`, on `ctx` and its `reviewer`, with what it throws said, so one pull request never stops the others. */
-async function lookAtKey(ctx: PoolContext, reviewer: ReviewerPort, key: string): Promise<void> {
+/**
+ * {@link lookAtHead} for `key`, on the pool and its `reviewer`, with what it throws said, so one pull request never stops the others.
+ *
+ * @param context the pool the head belongs to
+ * @param reviewer the head's reviewer
+ * @param key the `url@head` of the head
+ */
+async function lookAtKey(context: PoolContext, reviewer: ReviewerPort, key: string): Promise<void> {
   const { url, head } = splitHeadKey(key);
-  const looked = await attemptAsync(() => oneLookAtATime(ctx, url, () => lookAtHead({ ctx, reviewer, ref: { pr: url, head }, key })));
+  const looked = await attemptAsync(() => oneLookAtATime(context, url, () => lookAtHead({ ctx: context, reviewer, ref: { pr: url, head }, key })));
   if (!looked.ok) log(`${url}: its reviewer could not be looked at for a stall: ${messageOf(looked.error)}`);
 }
 
@@ -69,7 +81,7 @@ async function followUp(head: Head, before: StallRecord, { record, action }: Dec
   if (record.failed !== undefined && before.failed === undefined) say(ref, `its stalled reviewer was not recovered: ${record.failed}`);
   if (standing === "unread") return;
   if (action === "nudge") await continueReviewer(head, record);
-  if (action === "replace") await replaceReviewer({ head, record, state: standing });
+  else if (action === "replace") await replaceReviewer({ head, record, state: standing });
 }
 
 /** What the code host says of `head`, read past the shared copy: its state while a review is still owed there, `over` once it moved, closed or was reviewed, or `unread`. */
@@ -84,9 +96,9 @@ async function standingOf(head: Head): Promise<ReviewState | "over" | "unread"> 
 
 /** Whether the verdict the reviewer of the head `key` in `ctx` is after is posted by `state`: any review at it, or, for a re-review, one posted since it started, the head carrying the review it answers. */
 function isReviewed({ ctx, key }: Head, state: ReviewState): boolean {
-  if (!ctx.reviewerRereviewed.has(key)) return reviewPostedAt(state.reviews, state.head);
+  if (!ctx.reviewerRereviewed.has(key)) return isReviewPostedAt(state.reviews, state.head);
   const look = ctx.reviewerMemory.looks.get(key);
-  return look !== undefined && reviewPostedSince(state.reviews, state.head, look.at);
+  return look !== undefined && isReviewPostedSince(state.reviews, state.head, look.at);
 }
 
 /** Interrupts, through `reviewer`, the stalled reviewer for `ref`, whose head is `key` in `ctx` and whose record is `record`, and tells it to continue. A refused continue counts as one of its tries. */
@@ -118,5 +130,5 @@ async function replaceReviewer({ head, record, state }: Stalled): Promise<void> 
 
 /** Whether the reviewer of the head `key` in `ctx`, whose pull request is in `state`, is re-reviewing: its block stands at the head, or at an earlier commit a rebase left (HEY-250). */
 function isRereviewing({ ctx, key }: Head, state: ReviewState): boolean {
-  return ctx.reviewerRereviewed.has(key) && (reviewPostedAt(state.reviews, state.head) || earlierBlock(state.reviews, state.head) !== null);
+  return ctx.reviewerRereviewed.has(key) && (isReviewPostedAt(state.reviews, state.head) || earlierBlock(state.reviews, state.head) !== null);
 }

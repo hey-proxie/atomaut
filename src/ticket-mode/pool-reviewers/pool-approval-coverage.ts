@@ -36,7 +36,7 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
-import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
 import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
@@ -376,7 +376,7 @@ export function approvalCoverageSignal(pull: Looked, now: number): BoardSignal |
 
 /** Whether the head of `pull` needs no reviewer: `approval` covers it, a reviewer has started for it, or a review is posted at it. PURE. */
 function isCovered(pull: Looked, approval: Review): boolean {
-  return approval.commit === pull.state.head || pull.started || reviewPostedAt(pull.state.reviews, pull.state.head);
+  return approval.commit === pull.state.head || pull.started || isReviewPostedAt(pull.state.reviews, pull.state.head);
 }
 
 /** The newest approval the reviewer posted on any commit of `reviews`, or null when it posted none. PURE. */

@@ -18,7 +18,8 @@ import type { Review } from "../../plugins/contracts/code-host.ts";
 import type { ReviewBrief, ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy, refusedSince, rereviewRecorded } from "../pool/standoff/pool-standoff.ts";
-import { decisionVerdict, type Look, mayBeAnswered, reviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { decisionVerdict, canBeAnswered, isReviewPostedSince, reviewVerdict, type ReviewerPort, type ReviewState } from "../reviewer-port/reviewer-port.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /** A re-review that has posted no verdict: when it started, what its brief was told had answered the review, and how its verdict is told from the one it answers. */
 export type UnpostedRereview = Readonly<{
@@ -55,10 +56,10 @@ export function unpostedRereviewOf(on: PullAtHead): UnpostedRereview | null {
 
 /** Whether the head `key`, in the pool `ctx` and with the pull request's `state`, was re-reviewed, waits for no room on the host, and has a review that may still be answered. */
 const mayOwe = ({ ctx, state }: PullAtHead, key: string): boolean =>
-  ctx.reviewerRereviewed.has(key) && !ctx.fit.owed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, state.head));
+  ctx.reviewerRereviewed.has(key) && !ctx.fit.owed.has(key) && canBeAnswered(reviewVerdict(state.reviews, state.head));
 
 /** Whether the re-review `began` has its verdict where it belongs: a review posted since it started, among those of `state`, or the record in the pool `ctx` of its refused one. */
-const isSettled = ({ ctx, state }: PullAtHead, began: Began): boolean => reviewPostedSince(state.reviews, began.head, began.since) || rereviewRecorded(ctx, began);
+const isSettled = ({ ctx, state }: PullAtHead, began: Began): boolean => isReviewPostedSince(state.reviews, began.head, began.since) || rereviewRecorded(ctx, began);
 
 /** Whether the re-review `began` is no longer the one to ask: the pool `ctx` found its verdict to be another's to post, or the stand-off has the head. */
 const isTakenOver = ({ ctx }: PullAtHead, began: Began): boolean => ctx.refusedHeads.has(handedKey(began)) || isStandingOff(ctx, began);
@@ -76,7 +77,7 @@ const handedKey = ({ url, head, since }: Began): string => `${url}@${head}#hande
 /** What the re-review `began` of `on`, whose head has the look `look`, still owes. */
 function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
   const { url, head, since } = began;
-  const posted = (reviews: readonly Review[]): boolean => reviewPostedSince(reviews, head, since);
+  const posted = (reviews: readonly Review[]): boolean => isReviewPostedSince(reviews, head, since);
   const fileOf = (): string | null => fileWrittenSince(on.reviewer, { pr: url, head }, since);
   return { since, answered: look.rereview, posted, fileOf, handedOver: () => isHandedOver(on, began, fileOf()) };
 }

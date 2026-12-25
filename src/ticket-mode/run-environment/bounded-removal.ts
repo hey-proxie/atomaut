@@ -1,6 +1,7 @@
 // @ts-check
 import { opendirSync, rmdirSync, unlinkSync, type Dirent } from "node:fs";
 import { join } from "node:path";
+import type { EntryRemoval, Guard, RemovalScope } from "./bounded-removal.types.ts";
 
 /** Entries left to remove in this pass: spent one per `unlink` or `rmdir`. */
 export class Budget {
@@ -21,44 +22,41 @@ export class Budget {
   }
 }
 
-/** Answers the path when removing it is allowed, and throws when it is not: every removal passes through one (`requirePrivate` for a run's directory, a root's own check for another). */
-export type Guard = (path: string) => string;
-
 /**
- * Remove `dir` one entry per call until `budget` is spent. True when `dir` itself is gone. Every path passes `guard`.
+ * Remove `directory` one entry per call until `budget` is spent. True when `directory` itself is gone. Every path passes `guard`.
  * Nothing removes a tree with one recursive rm, and nothing lists a directory whole: a large directory once stalled the kernel's readdir.
  * A tree that does not fit in the budget is stopped at a leaf and finished by a later pass.
- * @param dir the directory to empty and then remove
+ * @param directory the directory to empty and then remove
  * @param guard checks and resolves each path before it is removed
  * @param budget the entries this pass may still remove
  */
-export function removeWithin(dir: string, guard: Guard, budget: Budget): boolean {
-  if (!emptyWithin({ dir, guard, budget })) return false;
-  rmdirSync(guard(dir));
+export function isRemovedWithin(directory: string, guard: Guard, budget: Budget): boolean {
+  if (!isEmptyWithin({ directory, guard, budget })) return false;
+  rmdirSync(guard(directory));
   budget.spend();
   return true;
 }
 
-function emptyWithin({ dir, guard, budget }: { dir: string; guard: Guard; budget: Budget; }): boolean {
+function isEmptyWithin({ directory, guard, budget }: RemovalScope): boolean {
   for (;;) {
-    const step = removeBatch({ dir, guard, budget });
+    const step = removeBatch({ directory, guard, budget });
     if (step !== "removed") return step === "empty";
   }
 }
 
-function removeBatch({ dir, guard, budget }: { dir: string; guard: Guard; budget: Budget; }): "empty" | "removed" | "stopped" {
+function removeBatch({ directory, guard, budget }: RemovalScope): "empty" | "removed" | "stopped" {
   if (budget.left === 0) return "stopped";
-  const batch = takeEntries(guard(dir), budget.left);
+  const batch = takeEntries(guard(directory), budget.left);
   if (batch.length === 0) return "empty";
-  const removed = batch.every((entry) => spendEntry({ dir, entry, guard, budget }));
-  return removed ? "removed" : "stopped";
+  const isRemoved = batch.every((entry) => isEntrySpent({ directory, entry, guard, budget }));
+  return isRemoved ? "removed" : "stopped";
 }
 
-function spendEntry({ dir, entry, guard, budget }: { dir: string; entry: Dirent; guard: Guard; budget: Budget; }): boolean {
+function isEntrySpent({ directory, entry, guard, budget }: EntryRemoval): boolean {
   if (budget.left === 0) return false;
-  const path = join(dir, entry.name);
+  const path = join(directory, entry.name);
   if (entry.isDirectory()) {
-    removeWithin(path, guard, budget);
+    isRemovedWithin(path, guard, budget);
   } else {
     unlinkSync(guard(path));
     budget.spend();
@@ -66,9 +64,9 @@ function spendEntry({ dir, entry, guard, budget }: { dir: string; entry: Dirent;
   return true;
 }
 
-/** At most `limit` entries of `dir`, read from a directory stream that is closed again, so a directory of any size costs a batch. */
-function takeEntries(dir: string, limit: number): Dirent[] {
-  const stream = opendirSync(dir);
+/** At most `limit` entries of `directory`, read from a directory stream that is closed again, so a directory of any size costs a batch. */
+function takeEntries(directory: string, limit: number): Dirent[] {
+  const stream = opendirSync(directory);
   try {
     return drainStream(stream, limit);
   } finally {
@@ -79,12 +77,12 @@ function takeEntries(dir: string, limit: number): Dirent[] {
 function drainStream(stream: ReturnType<typeof opendirSync>, limit: number): Dirent[] {
   const taken: Dirent[] = [];
   while (taken.length < limit) {
-    if (!pushNextEntry(stream, taken)) break;
+    if (!isNextEntryPushed(stream, taken)) break;
   }
   return taken;
 }
 
-function pushNextEntry(stream: ReturnType<typeof opendirSync>, taken: Dirent[]): boolean {
+function isNextEntryPushed(stream: ReturnType<typeof opendirSync>, taken: Dirent[]): boolean {
   const entry = stream.readSync();
   if (entry === null) return false;
   taken.push(entry);

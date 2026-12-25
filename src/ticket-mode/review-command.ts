@@ -18,7 +18,8 @@ import type { Catalog } from "../plugins/manifest.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import type { Providers } from "./providers/providers.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
-import { gateReviewJudge, type Look, readReviewerMemory, type ReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import { gateReviewJudge, readReviewerMemory, reviewerMemoryPath, isReviewPostedAt, reviewWordAt, type ReviewerPort, type ReviewState, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
+import type { Look, ReviewerMemory } from "./reviewer-port/reviewer-memory-file.types.ts";
 import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 
 /** A pull request's address as GitHub prints it: `https://github.com/<owner>/<repo>/pull/<number>`. */
@@ -127,7 +128,7 @@ export async function reviewOnDemand({ url, head, port, readState, started, reco
  * @param review.word the word the newest review at `at` left, `null` when none was read
  */
 function postedReviewAnswer({ url, state, at, word }: { url: string; state: ReviewState | null; at: string; word: string | null; }): { code: number; out: string } | null {
-  if (state === null || !reviewPostedAt(state.reviews, at)) return null;
+  if (state === null || !isReviewPostedAt(state.reviews, at)) return null;
   return { code: 0, out: `ticket:review: already reviewed at ${at.slice(0, 8)}: ${word ?? "dismissed"}, so nothing is started for ${url}` };
 }
 

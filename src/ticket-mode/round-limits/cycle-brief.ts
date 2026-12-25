@@ -7,9 +7,7 @@ import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import type { CycleEdge } from "../queue/queue-cycle.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-
-/** What the planner reads of a wait cycle: the board's sentence for it, its blocker relations, and each of its tickets as the board holds them. */
-export type CycleFacts = Readonly<{ sentence: string; edges: readonly CycleEdge[]; tickets: readonly Ticket[] }>;
+import type { CycleBriefInput, CycleFacts } from "./cycle-brief.types.ts";
 
 /**
  * One ticket of the cycle as the brief shows it: its key, title and link, then its description quoted, which holds its Decisions.
@@ -32,9 +30,7 @@ const ticketSection = ({ key, title, url, description }: Ticket): string => `###
  * @param given.notes what is said of this machine, when anything is
  * @param given.connectors the connectors the planner may use, none by default
  */
-export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: Readonly<{
-  seat: Ticket; ticketDir: string; facts: CycleFacts; notes?: string; connectors?: readonly string[];
-}>): string {
+export function cycleBriefText({ seat, ticketDir, facts, notes, connectors = [] }: CycleBriefInput): string {
   return [
     cycleHeadingText(seat, facts),
     cycleTicketsText(facts.tickets),

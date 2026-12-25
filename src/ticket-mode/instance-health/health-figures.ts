@@ -6,7 +6,7 @@ import { totalOf, type CallFigure, type CallFigures } from "../outside-calls/cal
 import type { LoopReading, LoopSpan } from "./loop-delay.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
-import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.ts";
+import type { ReviewerFigures } from "../reviewer-port/reviewer-restarts.types.ts";
 
 /** A synchronous call that holds the loop this long, in ms, is a hold: the p99 the header warns at, so a hold is a call the warning would name. Defined beside the journal's line, which says every one (A11-282). */
 export { HOLD_MS };

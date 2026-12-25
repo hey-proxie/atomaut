@@ -2,7 +2,8 @@
 /** module: the reads of a feedback round's pull requests -- whether the round answered the reviewer's block as it ended, and the findings a round about to start answers (HEY-83) */
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { isStandoffOf } from "../../board-view/stale-block.ts";
-import { type BlockedPull, stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";
+import { stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";
+import type { BlockedPull } from "../../round-limits/feedback-round-end.types.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";

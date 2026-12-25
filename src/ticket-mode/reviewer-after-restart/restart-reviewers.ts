@@ -26,7 +26,7 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { restartLostRereview, restartLostReviewer } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";
 import { log } from "../pool/pool-state.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, splitHeadKey, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, splitHeadKey, type ReviewerRef, type ReviewState, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import type { RestartRead, RestartSeams, Pass, Lost } from "./restart-reviewers.types.ts";
 
 /** How long the board waits for herdr's listing, in ms, as the resume of the runs does. */
@@ -117,7 +117,7 @@ async function lostReviewerOf(pass: Pass, url: string): Promise<Lost | null> {
   const { head } = state;
   const key = `${url}@${head}`;
   if (!pass.ctx.reviewerStarted.has(key) || await hasRunToItsEnd(pass, url, state)) return null;
-  const posted = reviewPostedAt(state.reviews, head);
+  const posted = isReviewPostedAt(state.reviews, head);
   if (posted && !isRereviewCutShort(pass, url, state)) return null;
   const rereview = posted || isRereviewOfEarlier(pass.ctx, key, state);
   return await isPaneGone(pass, { pr: url, head }) ? { head, rereview, posted } : null;

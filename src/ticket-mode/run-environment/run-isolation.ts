@@ -6,7 +6,7 @@ import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { requirePrivate } from "../../test-host/private-tmp.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { makeRunTmp, RUN_TMP_PREFIX, runTmpName } from "../../test-host/session-tmp.ts";
-import { Budget, removeWithin } from "./bounded-removal.ts";
+import { Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { sweepLegacyTmp } from "./legacy-tmp.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { isLive } from "../queue/queue-entries-and-outcomes.ts";
@@ -167,7 +167,7 @@ function removeEnded({ ctx, base, name, budget }: { ctx: PoolContext; base: stri
     unlinkSync(requirePrivate(dir, base));
     budget.spend();
   } else if (ctx.now() - info.mtimeMs >= SWEEP_GRACE_MS) {
-    removeWithin(dir, (path) => requirePrivate(path, base), budget);
+    isRemovedWithin(dir, (path) => requirePrivate(path, base), budget);
   }
 }
 

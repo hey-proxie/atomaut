@@ -1,6 +1,6 @@
 // @ts-check
 
-import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, reviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { reviewerLogin, reviewedRepositoriesOf, type ReviewerPort, type ReviewerRef, type ReviewState, isReviewPostedAt, reviewVerdict, splitHeadKey, warmOrigins } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { goingOnWhileClaimsWait, type TakeLook } from "../outside-calls/claim-retry.ts";
 import { isGreenHeadDue } from "./green-head-due.ts";
@@ -156,7 +156,7 @@ export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
   if (isReviewBlocked(ctx, url, state.head)) return true;
   if (wroteVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
   const look = ctx.reviewerMemory.looks.get(`${url}@${state.head}`);
-  return keepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
+  return keepBlock(on, look !== undefined && isReviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
 }
 
 /**

@@ -22,7 +22,8 @@ import { newClaudeLoginState, type ClaudeLoginState } from "../claude-account/cl
 import { newLegacySweepState, type LegacySweepState } from "../run-environment/legacy-tmp.ts";
 import { type Git } from "../worktree-ready/worktree.ts";
 import { codexSessionsDir } from "../outcomes/reviewer-tokens.ts";
-import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
+import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type ReviewerPort, type ReviewerRef, reviewerLogin } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { type PullRead } from "../board-view/pull-review-state.ts";
@@ -30,7 +31,8 @@ import { type StackMergeAsk } from "../stacked-pulls/stack-merge.ts";
 import { type RestackDone } from "../stacked-pulls/stack-restack.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.ts";
 import type { WorkspaceCloses } from "./pool-close.ts";
-import { livePaneClaudeStart, type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import { livePaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.types.ts";
 import { livePaneEnv, type PaneEnv } from "../run-environment/run-env.ts";
 import type { ExposureState } from "./pool-exposure.ts";
 import type { ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
@@ -45,7 +47,7 @@ import { READ_TIMEOUT_MS } from "../queue/start-reads.ts";
 import { callOutcomes, type CallLedger } from "../outside-calls/call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { fixReadsOf, type FixReads } from "../main-red/fix-owners.ts";
-import { defaultTrustDirs, trustRoots } from "../run-environment/claude-trust.ts";
+import { defaultTrustDirectories, trustRoots } from "../run-environment/claude-trust.ts";
 import type { AttachRetry, PoolDeps } from "./pool-seams.ts";
 
 export type { AttachRetry, PoolDeps, QueuedWritten } from "./pool-seams.ts";
@@ -310,7 +312,7 @@ function poolPathsOf(deps: PoolDeps, settings: TicketSettings) {
   const transcripts = deps.transcriptsRoot ?? join(homedir(), ".claude", "projects");
   const codexSessions = deps.codexSessionsRoot ?? codexSessionsDir();
   const { git } = deps;
-  const trustDirs = deps.trustDirs ?? defaultTrustDirs(process.env, trustRoots(settings));
+  const trustDirs = deps.trustDirs ?? defaultTrustDirectories(process.env, trustRoots(settings));
   return { hostFile, transcripts, codexSessions, git, trustDirs };
 }
 

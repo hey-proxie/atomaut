@@ -11,7 +11,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { createPool } from "../pool/pool.ts";
 import { newPoolContext, type PoolContext, type PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
 import type { Entry, RepoHold as RepositoryHold } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { holdRepository, heldRepositoryOf, holdWords } from "./holds.ts";
 import { recordPushCheck } from "./push-hold.ts";
 import { repositoryHoldRoute } from "./release-route.ts";

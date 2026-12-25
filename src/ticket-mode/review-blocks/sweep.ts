@@ -11,7 +11,8 @@ import { isInPersonsHands } from "../followed-pulls/following.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { splitHeadKey, type Blocked } from "../reviewer-port/reviewer-port.ts";
+import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { couldNotRun } from "./block.ts";
 import type { BlockedAt, BlockedPull, HeldBlock } from "./sweep.types.ts";
 

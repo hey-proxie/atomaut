@@ -30,7 +30,7 @@ import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
-import { reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { recordsOfPull, withoutUnacquired } from "../unacquired-jobs/pull.ts";
 import { waitSentences } from "../unacquired-jobs/words.ts";
 import { bodyActOf, type FollowedRead, problemWords, stateLine } from "./problem.ts";
@@ -177,7 +177,7 @@ function askedBefore({ look }: FollowedPull, head: string): Asked {
 
 /** Whether the head of `pull`, read as `state`, is one to ask a review for on `ctx`: its checks are green, or wait only for that review (`isWaitingForReview`), no review is on it, and it was not asked for before, nor refused less than {@link RETRY_MS} ago. */
 function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isWaitingForReview }: FollowedRead): boolean {
-  if (!(state.settled || isWaitingForReview) || reviewPostedAt(state.reviews, state.head)) return false;
+  if (!(state.settled || isWaitingForReview) || isReviewPostedAt(state.reviews, state.head)) return false;
   const { asked, refused } = askedBefore(pull, state.head);
   const edited = refused?.body !== undefined && refused.body !== bodyDigest(bodyOf(state));
   return asked !== state.head && !(refused?.head === state.head && ctx.now() < refused.retryAt && !edited);

@@ -11,7 +11,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
-import { accountNameOf, isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import { accountNameOf, isReviewerAuthor, isReviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { reviewHoldLine, type Hold, type ReviewHold } from "./decide.ts";
 import { reviewHeldPulls, sentBackBy, tellIfMergedSentBack, trustedVerdictsAt, writeReviewHoldSignals } from "./review-told.ts";
 import { noteOf } from "./person.ts";
@@ -46,7 +46,7 @@ const isRecorded = (known: Hold | undefined, { head, by }: ReviewHold): boolean 
 /** The hold of a re-review under way of `url` on `ctx`: a reviewer was started for `head`, has posted none of the `reviews` there, no approval carried to it, and an earlier commit's approval is what leaves it armed. */
 function rereviewOf(ctx: PoolContext, url: string, { head, reviews }: ReviewState): ReviewHold | null {
   const key = `${url}@${head}`;
-  if (!ctx.reviewerStarted.has(key) || ctx.reviewerMemory.carried.has(key) || reviewPostedAt(reviews, head)) return null;
+  if (!ctx.reviewerStarted.has(key) || ctx.reviewerMemory.carried.has(key) || isReviewPostedAt(reviews, head)) return null;
   const wasApproved = reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== head);
   return wasApproved ? { head, by: null } : null;
 }

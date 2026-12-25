@@ -1,6 +1,6 @@
 import type { ConnectionsRead } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 
 /** A repository another board owns: what this board calls it, and the `owner/name` to find its board by. The two differ when it moved. */

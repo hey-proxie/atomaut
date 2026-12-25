@@ -3,7 +3,8 @@
 import { log, messageOf } from "../pool/pool-state.ts";
 import { askRefusal } from "../merge-holds/person.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
-import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { isReviewerAuthor, reviewerLogin, type ReviewState, isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import type { Carried } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -32,7 +33,7 @@ const askedOf = (ctx: PoolContext): Asked => {
  * @param state the head's review state
  */
 const mayCarry = (state: ReviewState): boolean =>
-  !reviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
+  !isReviewPostedAt(state.reviews, state.head) && state.reviews.some((review) => isReviewerAuthor(review.author) && review.state === "APPROVED" && review.commit !== state.head);
 
 /**
  * Whether the head of `state` carries the reviewer's approval from an earlier commit with an equal patch, recording the carry when the code host says one stands and asking the arm bot once for it. A head

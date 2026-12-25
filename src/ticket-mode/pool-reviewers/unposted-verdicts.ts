@@ -3,7 +3,8 @@
  */
 import { isHeld, isReviewerBlock, keepingHold } from "../paperwork/holds.ts";
 import { readFileSync } from "node:fs";
-import { answerableReview, type Blocked, earlierBlock, type Look, type Repost, type ReviewerPort, type ReviewState, reviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, type ReviewerPort, type ReviewState, isReviewPostedAt, splitHeadKey, standingBlock, startOfLook } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked, Look, Repost } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { mayRereviewDecision } from "../queue/queue-rereview.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -110,7 +111,7 @@ function firstReviewCycle(on: ReviewedHead): VerdictCycle {
   const { rereview, at = 0 } = ctx.reviewerMemory.looks.get(key) ?? {};
   return {
     port, url, state, handedOver: () => false,
-    posted: (reviews) => reviewPostedAt(reviews, state.head),
+    posted: (reviews) => isReviewPostedAt(reviews, state.head),
     fileOf: () => (rereview === undefined ? port.verdictFileOf(ref) : fileWrittenSince(port, ref, at)),
     brief: () => promptAgain(on, rereview),
     startFresh: (how) => startAgain({ ctx, port, url, state, ...how, answers: answersToKeptAsk(ctx, url, key), rereview }),

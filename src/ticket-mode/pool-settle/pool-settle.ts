@@ -25,7 +25,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
-import { answersFeedback } from "../round-limits/feedback-round-end.ts";
+import { isAnsweringFeedback } from "../round-limits/feedback-round-end.ts";
 import { stoppedRound } from "../pool/standoff/pool-feedback-round-end.ts";
 import { recordCycleDecision, settleCycleRound } from "../pool/standoff/pool-cycle.ts";
 import { planFiles as downloadPlanFiles } from "../pool-ticket-text/pool-ticket-text.ts";
@@ -66,7 +66,7 @@ function settleReviewed(ctx: PoolContext, entry: Entry): void {
   if (entry.review === undefined) return refuseOnce(ctx, entry, { refusal: "the worker wrote a reviewed outcome, but its run was not a review run" });
   if (isCapPlanner(entry)) return void settleCapPlanner(ctx, entry).catch(settleFailed(entry));
   if (entry.standoff?.stage === "planner") return void settleStandoffPlanner(ctx, entry).catch(settleFailed(entry));
-  if (answersFeedback(entry)) return void settleFeedbackRound(ctx, entry).catch(settleFailed(entry));
+  if (isAnsweringFeedback(entry)) return void settleFeedbackRound(ctx, entry).catch(settleFailed(entry));
   end(ctx, entry, { kind: "reviewed", prs: entry.review });
   if (entry.standoff?.stage === "worker") recordWorkerRoundEnded(ctx, entry.ticket.key);
 }
@@ -184,7 +184,7 @@ function unmoved(ctx: PoolContext, entry: Entry): boolean {
 const stateOf = (entry: Entry): string => JSON.stringify([entry.phase, entry.workspace, entry.startedAt, entry.finishedAt]);
 
 /** Whether the end of `entry`'s feedback round is being read now (HEY-83): its worker has said it is done, so nothing that watches a run at work acts on it. `ctx` is the pool. */
-export const isRoundBeingChecked = (ctx: PoolContext, entry: Entry): boolean => answersFeedback(entry) && ctx.attaching.has(runPlace(ctx, entry).name);
+export const isRoundBeingChecked = (ctx: PoolContext, entry: Entry): boolean => isAnsweringFeedback(entry) && ctx.attaching.has(runPlace(ctx, entry).name);
 
 /**
  * The planner's round for a stand-off ended `reviewed` (A11-290): its decision is read, an amended plan is attached to the ticket first, and the decision is recorded on the run.

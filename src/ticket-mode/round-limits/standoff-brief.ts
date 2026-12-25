@@ -1,7 +1,4 @@
 // @ts-check
-import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { Ticket } from "../ticket-source/source.ts";
-import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { readLine } from "../brief-text/brief-ticket-text.ts";
@@ -9,14 +6,16 @@ import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
 import { STANDOFF_DECISION_FILE } from "./standoff-files.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import type { AmendedPlanFolders } from "./cap-brief.types.ts";
+import type { DecisionStepsInput, MachineNotesInput, StandoffFactsInput, StandoffHeadingInput, StandoffPlanBriefInput } from "./standoff-brief.types.ts";
 
-/** What the brief says of an amendment: how the amended plan is written and attached, or, on a machine whose tracker takes no plans (`takesPlans` false), that none can be amended and the decision is upheld or overridden instead (A11-553). The amended plan is copied from `pathsDir` into `planDir`. PURE. */
-const amendText = ({ takesPlans, pathsDir, planDir }: Readonly<{ takesPlans: boolean; pathsDir: string; planDir: string }>): string =>
+/** What the brief says of an amendment: how the amended plan is written and attached, or, on a machine whose tracker takes no plans (`takesPlans` false), that none can be amended and the decision is upheld or overridden instead (A11-553). The amended plan is copied from `pathsDirectory` into `planDir`. PURE. */
+const amendText = ({ takesPlans, pathsDirectory, planDir }: AmendedPlanFolders): string =>
   takesPlans
-    ? `Copy the plan's files from \`${pathsDir}\` into \`${planDir}\`, change the decision's own line, and add a bullet for the change under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason. Change nothing else in the plan, except its \`## Ticket decisions\` section, which gets a bullet for each Decision of the ticket it does not cover yet, and its \`## After-merge checks\` section, which gets any After-merge line of the ticket it leaves out. The board attaches the amended plan to the ticket, and the reviewer re-reviews the pull request bound by it.`
+    ? `Copy the plan's files from \`${pathsDirectory}\` into \`${planDir}\`, change the decision's own line, and add a bullet for the change under \`## Decisions made without a person\` that starts \`Technical:\` or \`Product:\` and gives its reason. Change nothing else in the plan, except its \`## Ticket decisions\` section, which gets a bullet for each Decision of the ticket it does not cover yet, and its \`## After-merge checks\` section, which gets any After-merge line of the ticket it leaves out. The board attaches the amended plan to the ticket, and the reviewer re-reviews the pull request bound by it.`
     : "This machine attaches no plans, so you cannot amend one: decide `upheld`, or `overridden` when the review is a defect, and never `amended`.";
 
-const standoffHeadingText = ({ ticket, read }: Readonly<{ ticket: Ticket; read?: TicketRead }>): string => `# ${ticket.key}: stand-off round (deciding agent) for ${ticket.title}
+const standoffHeadingText = ({ ticket, read }: StandoffHeadingInput): string => `# ${ticket.key}: stand-off round (deciding agent) for ${ticket.title}
 
 A reviewer and a worker still disagree, and the worker kept its code: it disputes a decision, or it says the review is wrong. You are the deciding agent of this ticket: you settle the dispute, so it does not go to a person. You are unattended: nobody will answer a question, so decide, write your decision, and end by writing the outcome file below. You change no code and open no pull request.
 
@@ -28,7 +27,7 @@ ${readLine(read)}${quoted(ticket.description)}
 
 `;
 
-const standoffFactsText = ({ list, feedback, plan }: Readonly<{ list: string; feedback: string; plan: string }>): string => `## The pull requests
+const standoffFactsText = ({ list, feedback, plan }: StandoffFactsInput): string => `## The pull requests
 
 ${list}
 
@@ -42,11 +41,11 @@ ${plan}
 
 `;
 
-const decisionStepsText = ({ folder, ticketDir, pathsDir, planDir, takesPlans }: Readonly<{ folder: string; ticketDir: string; pathsDir: string; planDir: string; takesPlans: boolean }>): string => `## What to do
+const decisionStepsText = ({ folder, ticketDir, pathsDirectory, planDir, takesPlans }: DecisionStepsInput): string => `## What to do
 
 1. **Check the facts yourself before you decide.** Read the review, the reply and the re-review above, the plan, the ticket's Decisions, the code the pull requests change (it is in the worktrees under \`${folder}\`), and the ADRs. Then read what the dispute turns on, with read-only \`gh api\`, \`gh pr view\` and \`gh pr diff --name-only\`: the ruleset or setting a decision names, the diff's file list, the check runs. Quote what you read in your reason. For a plan decision about a ruleset the evidence is the ruleset's own setting; for a review that cites files, it is the diff's file list.
 2. **Uphold** when the reviewer is right, or the worker's evidence does not show the decision cannot be met, or you are not confident. Change no plan file. The worker will act on the review's reasons. Upholding merges nothing, so it is the safe default: a dispute you cannot settle with confidence is upheld, not escalated.
-3. **Amend** a decision of the plan when it cannot be met or the worker's evidence shows it is wrong. ${amendText({ takesPlans, pathsDir, planDir })}
+3. **Amend** a decision of the plan when it cannot be met or the worker's evidence shows it is wrong. ${amendText({ takesPlans, pathsDirectory, planDir })}
 4. **Override** only a reviewer defect: a review whose block cites paths that are not in the pull request's diff, or asks for what a Decision of the ticket rules out. Check it against the diff's file list and the Decision, and quote both. The board then writes your decision into the ticket's Decisions and the reviewer re-reviews bound by it; no code changes. Never override a security finding or a test failure: the board checks the review's text for a security finding and the pull request's required checks for a red one, refuses an override that trips either, and records it as upheld.
 5. **Whose decision is it.** A decision under a \`## Decisions\` heading headed \`the deciding agent\` or \`the planner\` is the organisation's own: you may amend it. Every other \`## Decisions\` heading is a person's: you neither amend it nor override a review that asks for it. If the worker is right that a person's decision cannot be met, stop with a \`needs-human\` outcome that names the \`contradicts\` item.
 6. Write \`${ticketDir}/${STANDOFF_DECISION_FILE}\`: \`{ "decision": "amended" | "upheld" | "overridden", "reason": "<one or two sentences, with the evidence you read>" }\`. The reason is written into the ticket's Decisions under your name, and shown to the worker and to the person if the stand-off reaches one.
@@ -63,7 +62,7 @@ ${MISSING_SKILL}
 
 ${STALLING_COMMANDS}
 `;
-const machineNotesAndOutcomeText = ({ connectors, notes, ticketDir }: Readonly<{ connectors: readonly string[]; notes?: string; ticketDir: string }>): string => `${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}
+const machineNotesAndOutcomeText = ({ connectors, notes, ticketDir }: MachineNotesInput): string => `${connectorsText(connectors)}${notes?.trim() ? `\n## On this machine\n\n${notes.trim()}\n` : ""}
 ## The outcome file
 
 Write \`${ticketDir}/${OUTCOME_FILE}\` as the last thing you do, after \`${STANDOFF_DECISION_FILE}\`, with exactly one of:
@@ -86,7 +85,7 @@ Write \`reviewed\` when you have written your decision; the Stop hook refuses it
  * @param given.folder the folder the code worktrees are under
  * @param given.ticketDir the ticket's folder, where the decision and the outcome files are written
  * @param given.planDir the folder an amended plan is copied into
- * @param given.pathsDir the folder the plan's files were downloaded to
+ * @param given.pathsDirectory the folder the plan's files were downloaded to
  * @param given.planNames the names of the plan's files
  * @param given.prs the pull requests of the ticket
  * @param given.feedback the review, the worker's reply and the re-review, as text
@@ -95,11 +94,8 @@ Write \`reviewed\` when you have written your decision; the Stop hook refuses it
  * @param given.read the ticket as it was read, when it was read
  * @param given.takesPlans whether the tracker attaches plans, true by default
  */
-export function standoffPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDir, planNames, prs, feedback, notes, connectors = [], read, takesPlans = true }: {
-  ticket: Ticket; folder: string; ticketDir: string; planDir: string; pathsDir: string; planNames: readonly string[]; prs: readonly PullRequest[]; feedback: string;
-  notes?: string; connectors?: readonly string[]; read?: TicketRead; takesPlans?: boolean;
-}): string {
+export function standoffPlanBriefText({ ticket, folder, ticketDir, planDir, pathsDirectory, planNames, prs, feedback, notes, connectors = [], read, takesPlans = true }: StandoffPlanBriefInput): string {
   const list = prs.map(({ url }) => `- ${url}`).join("\n");
-  const plan = planNames.length === 0 ? `The board found no plan file in \`${pathsDir}\`: read the plan on the ticket (${ticket.url}).` : `The plan's files, as the board last downloaded them, are in \`${pathsDir}\`: ${planNames.map((name) => `\`${name}\``).join(", ")}.`;
-  return `${standoffHeadingText({ ticket, read })}${standoffFactsText({ list, feedback, plan })}${decisionStepsText({ folder, ticketDir, pathsDir, planDir, takesPlans })}${sharedRulesText()}${machineNotesAndOutcomeText({ connectors, notes, ticketDir })}`;
+  const plan = planNames.length === 0 ? `The board found no plan file in \`${pathsDirectory}\`: read the plan on the ticket (${ticket.url}).` : `The plan's files, as the board last downloaded them, are in \`${pathsDirectory}\`: ${planNames.map((name) => `\`${name}\``).join(", ")}.`;
+  return `${standoffHeadingText({ ticket, read })}${standoffFactsText({ list, feedback, plan })}${decisionStepsText({ folder, ticketDir, pathsDirectory, planDir, takesPlans })}${sharedRulesText()}${machineNotesAndOutcomeText({ connectors, notes, ticketDir })}`;
 }

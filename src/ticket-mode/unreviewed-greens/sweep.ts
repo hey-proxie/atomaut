@@ -12,7 +12,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { reviewLabel } from "../pool-reviewers/pool-reviewers.ts";
-import { reviewPostedAt } from "../reviewer-port/reviewer-port.ts";
+import { isReviewPostedAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 
 const MS_PER_MINUTE = 60_000;
@@ -90,7 +90,7 @@ function owesReviewer(ctx: PoolContext, { url, state }: Looked): boolean {
   const key = `${url}@${state.head}`;
   if (state.view.state !== "OPEN" || state.trust !== "inside" || state.view.isDraft === true) return false;
   if (!state.settled && state.view.checksCut === undefined) return false;
-  return !reviewPostedAt(state.reviews, state.head) && !ctx.reviewerStarted.has(key) && !ctx.reviewerMemory.carried.has(key);
+  return !isReviewPostedAt(state.reviews, state.head) && !ctx.reviewerStarted.has(key) && !ctx.reviewerMemory.carried.has(key);
 }
 
 /** Why no reviewer started for `head` of the pull request at `url`, as far as `ctx`'s board recorded it. */

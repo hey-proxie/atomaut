@@ -1,4 +1,4 @@
-import type { Blocked } from "../reviewer-port/reviewer-port.ts";
+import type { Blocked } from "../reviewer-port/reviewer-memory-file.types.ts";
 
 /** A blocked review and the ticket whose run holds its pull request, or null for none. */
 export type HeldBlock = Readonly<{ blocked: Blocked; ticket: string | null }>;

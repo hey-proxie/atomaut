@@ -2,7 +2,7 @@
 /** The sweep never lists or removes a huge directory in one go: it reads the directory as a stream and takes a bounded number of entries a pass. */
 import { existsSync, lstatSync, opendirSync, readdirSync, readFileSync, readlinkSync, renameSync, unlinkSync, type Dirent, type Stats } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
-import { type Budget, removeWithin } from "./bounded-removal.ts";
+import { type Budget, isRemovedWithin } from "./bounded-removal.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 
@@ -285,7 +285,7 @@ function take(pass: Pass, name: string, state: LegacySweepState): void {
   }
   const doomed = name.startsWith(DOOMED_PREFIX) ? name : `${DOOMED_PREFIX}${name}`;
   if (doomed !== name) renameSync(guard(path), guard(join(root, doomed)));
-  if (!removeWithin(join(root, doomed), guard, budget)) state.doomed.push(doomed);
+  if (!isRemovedWithin(join(root, doomed), guard, budget)) state.doomed.push(doomed);
 }
 
 function unlinkEntry(pass: Pass, path: string): void {

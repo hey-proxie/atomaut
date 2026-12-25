@@ -9,35 +9,40 @@ import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { isReported } from "./decide.ts";
-import { readStalls, stallsPath, type StallRecord } from "./record.ts";
+import { readStalls, stallsPath } from "./record.ts";
+import type { StallRecord } from "./record.types.ts";
 
-/** Writes the signals of the heads of `ctx` that are to be reported now, in place of the last ones. */
-export function writeSignals(ctx: PoolContext): void {
-  const { stateDir } = ctx.settings;
-  const signals = Object.entries(readStalls(stateDir)).filter(([, record]) => isReported(record, ctx.now())).map(([key, record]) => signalOf(ctx, key, record));
-  if (signals.length === 0) return clearSignals(stateDir);
-  setSignals(stateDir, "reviewer-stalls", signals);
+/**
+ * Writes the signals of the heads of the pool that are to be reported now, in place of the last ones.
+ *
+ * @param context the pool whose heads are read
+ */
+export function writeSignals(context: PoolContext): void {
+  const { stateDir: stateDirectory } = context.settings;
+  const signals = Object.entries(readStalls(stateDirectory)).filter(([, record]) => isReported(record, context.now())).map(([key, record]) => signalOf(context, key, record));
+  if (signals.length === 0) return clearSignals(stateDirectory);
+  setSignals(stateDirectory, "reviewer-stalls", signals);
 }
 
-/** Writes the one signal of a board whose records in `stateDir` cannot be read, with `why`: until they can, no stalled reviewer is recovered. */
-export function reportUnreadable(stateDir: string, why: string): void {
-  const path = stallsPath(stateDir);
-  setSignals(stateDir, "reviewer-stalls", [{ kind: "reviewer-stalled", key: null, target: path, since: null, reason: redactForLog(`no stalled reviewer is recovered: ${why}`), act: `repair or move aside ${path}` }]);
+/** Writes the one signal of a board whose records in `stateDirectory` cannot be read, with `why`: until they can, no stalled reviewer is recovered. */
+export function reportUnreadable(stateDirectory: string, why: string): void {
+  const path = stallsPath(stateDirectory);
+  setSignals(stateDirectory, "reviewer-stalls", [{ kind: "reviewer-stalled", key: null, target: path, since: null, reason: redactForLog(`no stalled reviewer is recovered: ${why}`), act: `repair or move aside ${path}` }]);
 }
 
-/** Drops the stalled reviewers the signals file in `stateDir` still lists. A board with none writes no file. */
-export function clearSignals(stateDir: string): void {
-  if (hasSignalsToClear(stateDir)) setSignals(stateDir, "reviewer-stalls", []);
+/** Drops the stalled reviewers the signals file in `stateDirectory` still lists. A board with none writes no file. */
+export function clearSignals(stateDirectory: string): void {
+  if (hasSignalsToClear(stateDirectory)) setSignals(stateDirectory, "reviewer-stalls", []);
 }
 
-/** Whether the signals file in `stateDir` still lists a stalled reviewer. */
-const hasSignalsToClear = (stateDir: string): boolean => existsSync(boardSignalsPath(stateDir)) && loadSignals(stateDir).some(({ kind }) => kind === "reviewer-stalled");
+/** Whether the signals file in `stateDirectory` still lists a stalled reviewer. */
+const hasSignalsToClear = (stateDirectory: string): boolean => existsSync(boardSignalsPath(stateDirectory)) && loadSignals(stateDirectory).some(({ kind }) => kind === "reviewer-stalled");
 
-function signalOf(ctx: PoolContext, key: string, record: StallRecord): BoardSignal {
+function signalOf(context: PoolContext, key: string, record: StallRecord): BoardSignal {
   const { url, head } = splitHeadKey(key);
   const tried = triedWords(record);
   return {
-    kind: "reviewer-stalled", key: heldBy(ctx, url)?.ticket.key ?? null, target: url, since: record.stalledAt ?? null,
+    kind: "reviewer-stalled", key: heldBy(context, url)?.ticket.key ?? null, target: url, since: record.stalledAt ?? null,
     reason: redactForLog(`the reviewer of ${url} at ${head.slice(0, 8)} is stalled: ${showing(record)}${tried === "" ? "" : `; ${tried}`}`),
     act: `review(pull: "${url}", restart: true, confirm: true)`,
   };

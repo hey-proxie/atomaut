@@ -29,17 +29,20 @@ const reader = (files: Record<string, string>) => async (path: string) => {
 
 test("HEY-182: livePaneClaudeStart reads the pane's claude pid from herdr and its start from /proc", async () => {
   const asked: string[][] = [];
-  const herdr = async (args: string[]) => { asked.push(args); return processInfo([{ name: "zsh", pid: 1 }, { name: "claude", pid: 4242 }]); };
+  const herdr = async (arguments_: string[]) => { asked.push(arguments_); return processInfo([{ name: "zsh", pid: 1 }, { name: "claude", pid: 4242 }]); };
   const files = { "/proc/4242/stat": statOf(100), "/proc/stat": PROC_STAT };
   assert.equal(await livePaneClaudeStart(herdr, "s1", reader(files))("w1:p1"), 1_766_000_000_000 + 1000, "POSITIVE");
   assert.deepEqual(asked[0], ["--session", "s1", "pane", "process-info", "--pane", "w1:p1"]);
 });
 
+const claude = async () => processInfo([{ name: "claude", pid: 4242 }]);
+const herdrRefusing = async () => { throw new Error("herdr refused"); };
+
 test("HEY-182: livePaneClaudeStart is null when herdr fails, lists no claude process, or a /proc read fails", async () => {
   const files = { "/proc/4242/stat": statOf(100), "/proc/stat": PROC_STAT };
-  const claude = async () => processInfo([{ name: "claude", pid: 4242 }]);
-  assert.equal(await livePaneClaudeStart(async () => { throw new Error("herdr refused"); }, "s1", reader(files))("w1:p1"), null, "herdr fails");
+  assert.equal(await livePaneClaudeStart(herdrRefusing, "s1", reader(files))("w1:p1"), null, "herdr fails");
   assert.equal(await livePaneClaudeStart(async () => processInfo([{ name: "zsh", pid: 1 }]), "s1", reader(files))("w1:p1"), null, "no claude process");
   assert.equal(await livePaneClaudeStart(claude, "s1", reader({ "/proc/stat": PROC_STAT }))("w1:p1"), null, "the pid's stat is gone");
-  assert.equal(await livePaneClaudeStart(claude, "s1", reader({ "/proc/4242/stat": statOf(100) }))("w1:p1"), null, "/proc/stat is unreadable");
+  const onlyPidStat = reader({ "/proc/4242/stat": statOf(100) });
+  assert.equal(await livePaneClaudeStart(claude, "s1", onlyPidStat)("w1:p1"), null, "/proc/stat is unreadable");
 });

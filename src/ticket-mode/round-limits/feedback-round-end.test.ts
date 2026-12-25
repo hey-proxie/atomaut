@@ -3,17 +3,18 @@
 /** module: HEY-83 -- which rounds' `reviewed` is checked, and which blocked pull requests a round did nothing for */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { answersFeedback, type BlockedPull, stoppedRoundReason, stoppedRoundStop, unanswered } from "./feedback-round-end.ts";
+import { isAnsweringFeedback, stoppedRoundReason, stoppedRoundStop, unanswered } from "./feedback-round-end.ts";
+import type { BlockedPull } from "./feedback-round-end.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const entry = (fields: Partial<Entry>): Entry => fields as Entry;
 const pull: BlockedPull = { url: "https://github.com/x/y/pull/7", head: "13bcfd82aaaa", blockedAt: 10, review: "Blocker: no records.", replies: 0, reviewerLooksAgain: false, standingOff: false };
 
 test("HEY-83: a round on feedback, on changed Decisions or on a person's ask is checked; an approval's round and a planner's or stand-off's round are not", () => {
-  assert.deepEqual([{ feedback: "f" }, { asked: true }, { decisions: true }].map((fields) => answersFeedback(entry(fields))), [true, true, true]);
-  assert.equal(answersFeedback(entry({})), false);
+  assert.deepEqual([{ feedback: "f" }, { asked: true }, { decisions: true }].map((fields) => isAnsweringFeedback(entry(fields))), [true, true, true]);
+  assert.equal(isAnsweringFeedback(entry({})), false);
   const notChecked: Partial<Entry>[] = [{ standoff: { stage: "worker" } as Entry["standoff"] }, { standoff: { stage: "planner" } as Entry["standoff"] }, { capRound: {} as Entry["capRound"], review: [] }];
-  assert.deepEqual(notChecked.map((fields) => answersFeedback(entry({ feedback: "f", ...fields }))), [false, false, false]);
+  assert.deepEqual(notChecked.map((fields) => isAnsweringFeedback(entry({ feedback: "f", ...fields }))), [false, false, false]);
 });
 
 test("HEY-83: a block from before the round with no reply, no stand-off and nothing for the reviewer to look at is unanswered", () => {

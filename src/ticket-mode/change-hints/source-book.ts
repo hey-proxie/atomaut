@@ -6,7 +6,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { repositoryOfClone, type DeclaredRepository } from "../../project/declared-clone.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
+import type { OriginReader } from "../reviewer-port/reviewer-port.types.ts";
 import { eventSourceRow, type EventSourceRow, type EventSourceSetting, type Listening, type ReceiverState, type SourceFacts } from "./event-source.ts";
 
 /** What the last delivery of each repository is kept in, under the board's state directory. */

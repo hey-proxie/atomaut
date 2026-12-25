@@ -6,9 +6,7 @@ import { readFile } from "node:fs/promises";
 import { parseStat } from "../host-pressure/run-processes.ts";
 import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
 import { claudePidOf } from "./run-env.ts";
-
-/** The epoch ms the Claude process in a pane started, or null when it cannot be read: a read that fails says nothing about the work. */
-export type PaneClaudeStart = (pane: string) => number | null | Promise<number | null>;
+import type { PaneClaudeStart, TextReader } from "./claude-process-start.types.ts";
 
 /** Clock ticks a second on Linux (`getconf CLK_TCK`), as `/proc/<pid>/stat` counts a process's start. */
 const TICKS_PER_SECOND = 100;
@@ -17,7 +15,7 @@ const TICKS_PER_SECOND = 100;
  * The machine's own read of when a pane's Claude process started: herdr names the pane's foreground `claude` process (`pane process-info`), and `/proc` holds its start. Any failure is null.
  * `herdr` asks herdr in the `herdrSession`, and `read` is the seam for `/proc`.
  */
-export function livePaneClaudeStart(herdr: HerdrAsync, herdrSession: string, read: (path: string) => Promise<string> = (path) => readFile(path, "utf8")): PaneClaudeStart {
+export function livePaneClaudeStart(herdr: HerdrAsync, herdrSession: string, read: TextReader = (path) => readFile(path, "utf8")): PaneClaudeStart {
   return async (pane) => {
     try {
       const pid = claudePidOf(await herdr(["--session", herdrSession, "pane", "process-info", "--pane", pane], HERDR_CALL_MS));

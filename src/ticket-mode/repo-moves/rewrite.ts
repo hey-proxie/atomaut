@@ -7,7 +7,8 @@
  */
 import { parsePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { readReviewerMemory, type ReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import { readReviewerMemory, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewerMemory } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { isMoved, movedAddress } from "./moves.ts";
 import type { RepositoryMoves } from "./moves.types.ts";
 

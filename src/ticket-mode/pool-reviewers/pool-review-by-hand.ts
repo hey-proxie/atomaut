@@ -30,7 +30,7 @@ import { paperworkHoldOf } from "./reviewer-start-attempts.ts";
 import { log } from "../pool/pool-state.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
 import { isStalled, writeStall } from "../reviewer-stall/record.ts";
-import { answerableReview, earlierBlock, reviewPostedAt, reviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, earlierBlock, isReviewPostedAt, isReviewPostedSince, reviewVerdict, reviewWordAt, standingBlock, startOfLook, type ReviewerPort, type ReviewState, startedWords } from "../reviewer-port/reviewer-port.ts";
 
 /** What a person is told of their ask, when the board did not refuse it. */
 export type HandReview = Readonly<{ said: string }>;
@@ -156,7 +156,7 @@ async function rereviewUnderWayWords(ask: Ask, state: ReviewState, { restartable
 /** Whether the re-review of `head` has posted its review, among `reviews`: one posted since the reviewer of the head's look was started, as the pool `ctx` remembers it for `url`. */
 function hasRereviewPosted({ ctx, url }: Ask, { reviews, head }: ReviewState): boolean {
   const look = ctx.reviewerMemory.looks.get(`${url}@${head}`);
-  return look !== undefined && reviewPostedSince(reviews, head, startOfLook(look));
+  return look !== undefined && isReviewPostedSince(reviews, head, startOfLook(look));
 }
 
 /** What each answer to a blocked head adds to its sentence, by what is known of the ticket's Decisions since its review. */
@@ -221,7 +221,7 @@ async function openStateOf(ask: Ask): Promise<ReviewState> {
 async function reviewedWords(ask: Ask, state: ReviewState): Promise<string | null> {
   const { ctx, url } = ask;
   const carried = await carryEqualPatchApproval(ctx, url, { state, remember: () => rememberReviewers(ctx) });
-  if (!carried && !reviewPostedAt(state.reviews, state.head)) return null;
+  if (!carried && !isReviewPostedAt(state.reviews, state.head)) return null;
   return `already reviewed at ${shortOf(state.head)}: ${reviewWordAt(state.reviews, state.head) ?? "approved at an equal patch"}, so nothing is started for ${url}`;
 }
 

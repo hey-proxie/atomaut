@@ -1,10 +1,9 @@
 import type { PlannerDecision } from "../queue/standoff-types.ts";
+import type { DecisionFields } from "./standoff-decision.types.ts";
+import type { PlanFolder } from "./standoff-decision.types.ts";
 
 /** The decisions a stand-off's round may take. */
 export const STANDOFF_DECISIONS = ["amended", "upheld", "overridden"] as const;
-
-/** Where the round's plan folder is, and how many files it holds: an `amended` decision needs one. */
-type PlanFolder = Readonly<{ dir: string; files: number }>;
 
 /**
  * What `text`, the contents of `file`, decides: the decision, or the words that refuse it. The deciding agent's `standoff-decision.json` is `{ "decision": "amended" | "upheld" | "overridden", "reason": "<one or two sentences>" }`;
@@ -22,7 +21,7 @@ export function parseStandoffDecision(text: string, file: string, plan?: PlanFol
 }
 
 /** The object `text` holds, or null when it is not JSON or not an object. */
-function parseJson(text: string): Readonly<{ decision?: unknown; reason?: unknown }> | null {
+function parseJson(text: string): DecisionFields | null {
   try {
     const parsed: unknown = JSON.parse(text);
     return typeof parsed === "object" && parsed !== null ? parsed : null;

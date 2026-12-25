@@ -1,7 +1,8 @@
 /**
  * The re-review of a head that already has a review: what a re-review is asked and what answered the review, when one is owed, and the per-pull-request look guard the sweeps share.
  */
-import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
+import { answerableReview, decisionVerdict, earlierBlock, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, canBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
+import type { Look } from "../reviewer-port/reviewer-memory-file.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
@@ -318,7 +319,7 @@ async function owedRereview(on: ReviewedHead): Promise<StartAnswer | null> {
   const brief = ctx.fit.owed.get(key);
   if (brief === undefined || await reviewer.live({ pr: url, head: state.head })) return null;
   const again = isSameSummons(brief, ctx.reviewerMemory.looks.get(key)) ? { standsIn: true as const } : {};
-  if (mayBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
+  if (canBeAnswered(reviewVerdict(state.reviews, state.head))) return startBriefedRereview({ ...on, replaces: true, ...again }, brief);
   ctx.fit.owed.delete(key);
   return null;
 }

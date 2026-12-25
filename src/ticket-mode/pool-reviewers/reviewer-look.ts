@@ -1,7 +1,7 @@
 /**
  * One look at a pull request and its reviewer: reads the head, records what the pool saw, starts or closes the reviewer, and says what the pool still owes it.
  */
-import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, mayBeAnswered, reviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
+import { earlierBlock, earlierReviewWord, type ReviewerPort, type ReviewState, newestReviewOn, canBeAnswered, isReviewPostedAt, reviewVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunCoveredRefusal, startedUnsettledWords, waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
@@ -49,7 +49,7 @@ export const CLAIM_PROBLEM = "claim:";
  * @param on.state the pull request's review state, as read
  */
 const endedWithoutReview = async ({ ctx, reviewer, url, state }: ReviewedHead): Promise<boolean> =>
-  ctx.reviewerStarted.has(`${url}@${state.head}`) && await reviewer.settled({ pr: url, head: state.head }) !== "working" && !reviewPostedAt(state.reviews, state.head);
+  ctx.reviewerStarted.has(`${url}@${state.head}`) && await reviewer.settled({ pr: url, head: state.head }) !== "working" && !isReviewPostedAt(state.reviews, state.head);
 
 /** {@link reviewPull}, with no other look at the pull request under way. A head with no review gets its first review's verdict seen to, and one with a review posted gets its re-review's (HEY-145). `ctx` is the pool, `reviewer` the reviewer port it starts, `url` the pull request, and `given` the state the last look read, with `early` saying whether its start may be early. */
 export async function lookAt({ ctx, reviewer, url, given }: LookRequest): Promise<Readonly<{ state: ReviewState; unposted: string | null }> | null> {
@@ -121,8 +121,8 @@ async function refusalsOf(on: ReviewedHead): Promise<Readonly<{ carried: boolean
   const { ctx, url, state } = on;
   const head = state.head;
   const carried = await carryEqualPatchApproval(ctx, url, { state, remember: () => rememberReviewers(ctx) });
-  const posted = carried || reviewPostedAt(state.reviews, head);
-  const needsNoStart = posted && !mayBeAnswered(reviewVerdict(state.reviews, head));
+  const posted = carried || isReviewPostedAt(state.reviews, head);
+  const needsNoStart = posted && !canBeAnswered(reviewVerdict(state.reviews, head));
   if (forgetRefusalsExcept(ctx, url, needsNoStart ? null : `${url}@${head}`)) rememberReviewers(ctx);
   return { carried, posted };
 }
@@ -176,7 +176,7 @@ async function dialogOf(on: ReviewedHead, { reviewing, posted }: Readonly<{ revi
   const { ctx, reviewer, url, state } = on;
   const head = state.head;
   const key = `${url}@${head}`;
-  const mayShowDialog = ctx.reviewerStarted.has(key) && (!reviewPostedAt(state.reviews, head) || ctx.reviewerRereviewed.has(key));
+  const mayShowDialog = ctx.reviewerStarted.has(key) && (!isReviewPostedAt(state.reviews, head) || ctx.reviewerRereviewed.has(key));
   const stuck = reviewing && mayShowDialog ? await stoppedDialog(on, { pr: url, head }) : null;
   return stuck === null ? null : await freshReviewerOnce(ctx, reviewer, { url, state, stuck, owed: !posted });
 }
@@ -190,7 +190,7 @@ function pullReadOf(on: ReviewedHead, found: Readonly<{ reviewing: boolean; carr
   const head = state.head;
   const { reviewing, carried, started, unposted, tookOver, unclaimed, dialog } = found;
   const key = `${url}@${head}`;
-  const rereviewed = reviewing && ctx.reviewerRereviewed.has(key) && mayBeAnswered(reviewVerdict(state.reviews, head));
+  const rereviewed = reviewing && ctx.reviewerRereviewed.has(key) && canBeAnswered(reviewVerdict(state.reviews, head));
   return {
     head, settled: state.settled, reviewing, verdict: reviewWordAt(state.reviews, head) ?? (carried ? "approved" : null),
     ...whyUnreviewed(on, started?.refusal ?? restartRefusalsOf(ctx).get(url) ?? null), unposted, ...(tookOver === undefined ? {} : { tookOver }), ...(unclaimed === undefined ? {} : { unclaimed }),
@@ -375,7 +375,7 @@ async function closeAnsweredReviewer(on: ReviewedHead): Promise<void> {
 async function awaitsOwnVerdict(on: ReviewedHead, verdict: Verdict | null): Promise<boolean> {
   const { ctx, reviewer, url, state } = on;
   const rereviewed = ctx.reviewerRereviewed.has(`${url}@${state.head}`);
-  return rereviewed && mayBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || keptForItsVerdict(on));
+  return rereviewed && canBeAnswered(verdict) && (await reviewer.settled({ pr: url, head: state.head }) === "working" || keptForItsVerdict(on));
 }
 
 async function closeOwnReviewer(ctx: PoolContext, reviewer: ReviewerPort, ref: ReviewerRef): Promise<void> {

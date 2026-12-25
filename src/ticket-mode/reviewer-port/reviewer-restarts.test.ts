@@ -9,7 +9,8 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { noReviewerMemory, readReviewerMemory, writeReviewerMemory } from "./reviewer-port.ts";
-import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures, type ReviewerStart } from "./reviewer-restarts.ts";
+import { recordStart, RESTART_WINDOW_MS, reviewerRestartFigures } from "./reviewer-restarts.ts";
+import type { ReviewerStart } from "./reviewer-restarts.types.ts";
 
 const HOUR = RESTART_WINDOW_MS;
 const FIRST_HEAD = "https://github.com/a11ign/agent-org/pull/1@aaaa";
