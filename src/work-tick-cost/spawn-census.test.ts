@@ -5,9 +5,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { CENSUS_ENV, describeSpawn, summariseCensus } from "../lib/spawn-census.ts";
 import { SRC, burnCpu, withTempDir } from "./tick-run-fixture.ts";
+import type { CensusCommand, CensusPhase } from "./spawn-census.types.ts";
 
 test("#3566: the census names a command by its basename, cuts an argument to its tail, and keeps the slowest 5 by wall", () => {
   assert.deepEqual(describeSpawn("/home/agent/.local/bin/gh", ["pr", "list"]), { cmd: "gh", line: "gh pr list", sub: "pr list" });
@@ -24,20 +25,20 @@ test("#3566: the census names a command by its basename, cuts an argument to its
 });
 
 test("#3566: the census records each synchronous spawn's CPU, so a busy child and a sleeping one are told apart, and `hottest` ranks by CPU", () => {
-  withTempDir("census-cpu-", (dir) => assertBusyChildIsToldFromSleepingOne(dir));
+  withTempDir("census-cpu-", (directory) => assertBusyChildIsToldFromSleepingOne(directory));
 });
 
-function assertBusyChildIsToldFromSleepingOne(dir: string): void {
-  const records = assertCpuDriverRuns(dir);
-  const [busy, asleep] = records.filter((record: { cmd: string }) => record.cmd === "node");
+function assertBusyChildIsToldFromSleepingOne(directory: string): void {
+  const records = assertCpuDriverRuns(directory);
+  const [busy, asleep] = records.filter((record: CensusCommand) => record.cmd === "node");
   assert.ok(busy.cpuMs >= 300, `a 400 ms busy child read ${busy.cpuMs} ms of CPU`);
   assert.ok(asleep.ms >= 350 && asleep.cpuMs < asleep.ms / 2, `the control: a sleeping child waited ${asleep.ms} ms and used ${asleep.cpuMs} ms of CPU`);
-  assert.deepEqual(summariseCensus(records).hottest.map((entry) => entry.cpuMs), [busy.cpuMs, asleep.cpuMs].sort((a, b) => b - a));
+  assert.deepEqual(summariseCensus(records).hottest.map((entry) => entry.cpuMs), [busy.cpuMs, asleep.cpuMs].toSorted((a, b) => b - a));
 }
 
-function assertCpuDriverRuns(dir: string) {
-  const census = join(dir, "census.jsonl");
-  const driver = join(dir, "driver.mjs");
+function assertCpuDriverRuns(directory: string) {
+  const census = join(directory, "census.jsonl");
+  const driver = join(directory, "driver.mjs");
   writeFileSync(driver, [
     `import { spawnSync } from "node:child_process";`,
     `spawnSync(process.execPath, ["-e", ${JSON.stringify(burnCpu(400))}]);`,
@@ -99,7 +100,7 @@ test("#3566: the summary counts and times each subcommand, keeps the 10 slowest,
   const folded = summariseCensus(many).subcommands;
   assert.equal(Object.keys(folded).length, 11, "10 kept and one `other`");
   assert.deepEqual(folded.other, { n: 3, wallMs: 100 + 200 + 300 }, "the three cheapest are the ones folded");
-  assert.equal(Object.values(folded).reduce((sum, e) => sum + e.n, 0), 13, "no call is lost by folding");
+  assert.equal(Object.values(folded).reduce((sum, error) => sum + error.n, 0), 13, "no call is lost by folding");
 });
 
 test("#3566 slice 7: the summary splits the calls by the PHASE that started them, names a command with no subcommand by itself, and leaves an unattributed call out", () => {
@@ -121,38 +122,38 @@ test("#3566 slice 7: a phase's split keeps its 10 slowest and folds the rest int
   const many = Array.from({ length: 13 }, (_, i) => ({ cmd: "gh", sub: `api route-${i}`, line: "", ms: 100 * (i + 1), phase: "wake" }));
   const split = summariseCensus(many).phaseCalls.wake;
   assert.equal(Object.keys(split).length, 11, "10 kept and one `other`");
-  assert.equal(Object.values(split).reduce((sum, e) => sum + e.n, 0), 13, "no call is lost by folding");
+  assert.equal(Object.values(split).reduce((sum, error) => sum + error.n, 0), 13, "no call is lost by folding");
 });
 
 test("#3566 slice 7: a REAL in-process spawn is recorded with the phase set when it started, and one after the phase with none", () => {
-  withTempDir("census-phase-", (dir) => assertPhaseIsSetOnlyWhileSpawning(dir));
+  withTempDir("census-phase-", (directory) => assertPhaseIsSetOnlyWhileSpawning(directory));
 });
 
-function assertPhaseIsSetOnlyWhileSpawning(dir: string): void {
-  const census = join(dir, "census.jsonl");
-  const driver = join(dir, "driver.mjs");
+function assertPhaseIsSetOnlyWhileSpawning(directory: string): void {
+  const census = join(directory, "census.jsonl");
+  const driver = join(directory, "driver.mjs");
     const module = new URL("../lib/spawn-census.ts", import.meta.url).href;
     writeFileSync(driver, `import { spawnSync } from "node:child_process";\nimport { installSpawnCensus, setCensusPhase } from ${JSON.stringify(module)};\n`
       + `installSpawnCensus(${JSON.stringify(census)});\nsetCensusPhase("tearDownSpares");\nspawnSync("git", ["--version"]);\nsetCensusPhase(undefined);\nspawnSync("git", ["--version"]);\n`);
-  const ran = spawnSync(process.execPath, [driver], { env: sandboxGitEnv({}), encoding: "utf8" });
+  const ran = spawnSync(process.execPath, [driver], { env: sandboxGitEnvironment({}), encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   const records = readFileSync(census, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.deepEqual(records.map((record: { phase?: string }) => record.phase), ["tearDownSpares", undefined]);
+  assert.deepEqual(records.map((record: CensusPhase) => record.phase), ["tearDownSpares", undefined]);
 }
 
 test("#3566: a REAL git spawn through the preload leaves a record with its subcommand", () => {
-  withTempDir("census-sub-", (dir) => assertRealGitSpawnNamesItsSubcommand(dir));
+  withTempDir("census-sub-", (directory) => assertRealGitSpawnNamesItsSubcommand(directory));
 });
 
-function assertRealGitSpawnNamesItsSubcommand(dir: string): void {
-  const census = join(dir, "census.jsonl");
-  const driver = join(dir, "driver.mjs");
-  writeFileSync(driver, `import { spawnSync } from "node:child_process";\nspawnSync("git", ["-C", ${JSON.stringify(dir)}, "rev-parse", "HEAD"]);\n`);
+function assertRealGitSpawnNamesItsSubcommand(directory: string): void {
+  const census = join(directory, "census.jsonl");
+  const driver = join(directory, "driver.mjs");
+  writeFileSync(driver, `import { spawnSync } from "node:child_process";\nspawnSync("git", ["-C", ${JSON.stringify(directory)}, "rev-parse", "HEAD"]);\n`);
   const ran = spawnSync(process.execPath, [`--import=${new URL("../lib/spawn-census.ts", import.meta.url).href}`, driver],
-    { env: sandboxGitEnv({ [CENSUS_ENV]: census }), encoding: "utf8" });
+    { env: sandboxGitEnvironment({ [CENSUS_ENV]: census }), encoding: "utf8" });
   assert.equal(ran.status, 0, ran.stderr);
   const records = readFileSync(census, "utf8").trim().split("\n").map((line) => JSON.parse(line));
-  assert.equal(records.find((record: { cmd: string }) => record.cmd === "git")?.sub, "rev-parse");
+  assert.equal(records.find((record: CensusCommand) => record.cmd === "git")?.sub, "rev-parse");
   assert.equal(summariseCensus(records).subcommands["git rev-parse"].n, 1);
 }
 
@@ -163,11 +164,11 @@ const PROMISIFIED_SCRIPT = [
 ].join("\n");
 
 test("#3566: the census preload keeps `promisify(execFile)` and `promisify(exec)` resolving `{ stdout, stderr }`, and counts each spawn ONCE", () => {
-  withTempDir("census-promisify-", (dir) => assertPromisifiedSpawnsCountedOnce(dir));
+  withTempDir("census-promisify-", (directory) => assertPromisifiedSpawnsCountedOnce(directory));
 });
 
-function assertPromisifiedSpawnsCountedOnce(dir: string): void {
-  const census = join(dir, "census.jsonl");
+function assertPromisifiedSpawnsCountedOnce(directory: string): void {
+  const census = join(directory, "census.jsonl");
   const run = spawnSync(process.execPath, ["--import", join(SRC, "lib", "spawn-census.ts"), "-e", PROMISIFIED_SCRIPT], {
     encoding: "utf8", env: { ...process.env, [CENSUS_ENV]: census },
   });

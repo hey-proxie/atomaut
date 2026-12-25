@@ -6,6 +6,7 @@ import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { ghRun } from "./code-host-runner.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
+import type { HeartbeatWrite, TrackerReader, TrackerRepository } from "./completion-heartbeat.types.ts";
 
 /** The one GitHub object the last completion lives in (a11ign/a11ign#3880): a variable of EACH declared tracker's repository (#4080; the standing comment is the first's alone), because it is ONE value overwritten in place, where a comment stream grows. */
 export const HEARTBEAT_ACTIONS_NAME = "GATE_LAST_TICK";
@@ -32,20 +33,20 @@ export const HEARTBEAT_COMMENT_MARKER = "<!-- gate-heartbeat -->";
  * @param at epoch milliseconds
  * @param [readTrackers] the declared trackers; a seam so a test needs no project declaration @returns {void}
  */
-export function writeHeartbeat(at: number, readTrackers: () => readonly { repo: string; }[] = () => homeProjectDeclaration().tracker): void {
+export function writeHeartbeat(at: number, readTrackers: TrackerReader = () => homeProjectDeclaration().tracker): void {
   const trackers = trackersOrSay(readTrackers);
   if (trackers === null) return;
-  trackers.forEach(({ repo }, index) => {
+  for (const [index, { repo }] of trackers.entries()) {
     writeHeartbeatVariable({ at, repo });
     if (index === 0) writeHeartbeatComment({ at, repo });
-  });
+  }
 }
 
-function trackersOrSay(readTrackers: () => readonly { repo: string; }[]): readonly { repo: string; }[] | null {
+function trackersOrSay(readTrackers: TrackerReader): readonly TrackerRepository[] | null {
   try {
     return readTrackers();
-  } catch (err) {
-    process.stderr.write(`HEARTBEAT NOT WRITTEN to the tracker variable ${HEARTBEAT_ACTIONS_NAME}: ${whatGhSaid(err)}. A reader off this host will see the previous value.\n`);
+  } catch (error) {
+    process.stderr.write(`HEARTBEAT NOT WRITTEN to the tracker variable ${HEARTBEAT_ACTIONS_NAME}: ${whatGhSaid(error)}. A reader off this host will see the previous value.\n`);
     return null;
   }
 }
@@ -55,11 +56,11 @@ function trackersOrSay(readTrackers: () => readonly { repo: string; }[]): readon
  * @param write.at the number
  * @param write.repo the string
  */
-function writeHeartbeatComment({ at, repo }: { at: number; repo: string; }): void {
+function writeHeartbeatComment({ at, repo }: HeartbeatWrite): void {
   try {
     editComment({ repo, id: HEARTBEAT_COMMENT_ID, body: heartbeatCommentBody(at), run: ghRun() });
-  } catch (err) {
-    process.stderr.write(`HEARTBEAT COMMENT NOT WRITTEN to ${repo} comment ${HEARTBEAT_COMMENT_ID}: ${whatGhSaid(err)}. A reader with no token will see the previous value.\n`);
+  } catch (error) {
+    process.stderr.write(`HEARTBEAT COMMENT NOT WRITTEN to ${repo} comment ${HEARTBEAT_COMMENT_ID}: ${whatGhSaid(error)}. A reader with no token will see the previous value.\n`);
   }
 }
 
@@ -77,10 +78,10 @@ export function heartbeatCommentBody(at: number): string {
  * @param write.at the number
  * @param write.repo the string
  */
-function writeHeartbeatVariable({ at, repo }: { at: number; repo: string; }): void {
+function writeHeartbeatVariable({ at, repo }: HeartbeatWrite): void {
   try {
     rows().writeHeartbeatVariable({ repo, variable: HEARTBEAT_ACTIONS_NAME, value: String(at), run: ghRun() });
-  } catch (err) {
-    process.stderr.write(`HEARTBEAT NOT WRITTEN to ${repo} variable ${HEARTBEAT_ACTIONS_NAME}: ${whatGhSaid(err)}. A reader off this host will see the previous value.\n`);
+  } catch (error) {
+    process.stderr.write(`HEARTBEAT NOT WRITTEN to ${repo} variable ${HEARTBEAT_ACTIONS_NAME}: ${whatGhSaid(error)}. A reader off this host will see the previous value.\n`);
   }
 }

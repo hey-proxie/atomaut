@@ -2,17 +2,15 @@
  * Which reviewer instances the tick ends, and what each ending writes: an instance ends when its pull request has merged or closed, and one whose pull request is
  * still open is reconciled against the listing before anything is ended.
  */
+import type { LiveAgent, SeatLabel, SeatStatus } from "./index.types.ts";
+import type { AbsenceDependencies, AbsenceNote, CheckoutRemovalInput, DuplicatesInput, EndFinishedDependencies, EndFinishedResult, EndReviewerDependencies, EndReviewerInput, ObserveFlags, ObservedReviewer, ReconcileDependencies, ReconcileInput, RestoredState, ReviewedStateDependencies, ReviewerInstance } from "./reviewer-teardown.types.ts";
 import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { reviewerInstance, subjectMention } from "../review/review-attribution.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 import { hasNoAgent, REVIEWER_DEAD_AFTER_TICKS } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
 import { closeReviewer } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
+import type { RowRef } from "../ticket-mode/seat-prompt/delivered-text.ts";
 import { WAKEABLE } from "./exit-and-limits.ts";
-
-/**
- * `absentTicks` counts complete listings that lacked it; `absentNoted` is the last thing written to the absences ledger about it, so a state that does not change writes one line and not one per tick. `duplicateNoted` is how many agentless duplicates the ledger last said it saw (#3482).
- */
-export type ReviewerInstance = {spawnedAt: number, absentTicks?: number, absentNoted?: string, duplicateNoted?: number};
 
 /**
  * The standing pane whose name has the SHAPE of an instance (`reviewer-1` reads as pull request 1's) and is not one. `reviewer-2` is
@@ -31,8 +29,7 @@ const STANDING_REVIEWER_PANES = Object.freeze(["reviewer-1"]);
  * @param flags the restore flag
  * @param flags.restored true when herdr restored the workspace after a restart
  */
-const mayBeEnded = (agent: { status: string; }, { restored }: { restored: boolean; }) => (restored ? agent.status !== "working" : WAKEABLE.includes(agent.status));
-
+const mayBeEnded = (agent: SeatStatus, { restored }: RestoredState) => (restored ? agent.status !== "working" : WAKEABLE.includes(agent.status));
 
 /**
  * END EVERY REVIEWER INSTANCE WHOSE PULL REQUEST HAS MERGED OR CLOSED, and write one ledger line for each ending.
@@ -57,23 +54,23 @@ const mayBeEnded = (agent: { status: string; }, { restored }: { restored: boolea
  * Ending an instance also ends the runs of its seat's causes, since a cap that outlived its seat would refuse for ever.
  *
  * @param agents the labelled panes on the listing
- * @param deps the inputs an ending uses
- * @param deps.registry the registry, keyed by instance label
- * @param deps.now the clock, in milliseconds
- * @param deps.run runs a command and returns its output
- * @param deps.prState reads the state of a pull request, or null when it cannot
- * @param deps.removeCheckout removes an instance's checkout, returning why it would not go, or null
- * @param deps.record writes an ending to the ledger
- * @param deps.warn writes a warning line
- * @param deps.recordAbsence writes an absence to the ledger
- * @param deps.endRuns ends the runs of a seat's causes
+ * @param dependencies the inputs an ending uses
+ * @param dependencies.registry the registry, keyed by instance label
+ * @param dependencies.now the clock, in milliseconds
+ * @param dependencies.run runs a command and returns its output
+ * @param dependencies.prState reads the state of a pull request, or null when it cannot
+ * @param dependencies.removeCheckout removes an instance's checkout, returning why it would not go, or null
+ * @param dependencies.record writes an ending to the ledger
+ * @param dependencies.warn writes a warning line
+ * @param dependencies.recordAbsence writes an absence to the ledger
+ * @param dependencies.endRuns ends the runs of a seat's causes
  */
-export function endFinishedReviewers(agents: { label: string; status: string; }[], deps: { registry: Record<string, ReviewerInstance>; now: number; run: (args: string[]) => string; prState: (pr: number, key: string) => string | null; removeCheckout: (session: string, pr: number, key: string) => string | null; record: (line: object) => void; warn: (line: string) => void; recordAbsence?: (line: object) => void; endRuns?: (session: string) => void; }): { ended: string[]; cleared: string[]; registry: Record<string, ReviewerInstance>; } {
-  const registry = { ...deps.registry };
+export function endFinishedReviewers(agents: LiveAgent[], dependencies: EndFinishedDependencies): EndFinishedResult {
+  const registry = { ...dependencies.registry };
   const ended: string[] = [];
   const cleared: string[] = [];
   const restored = restoredReviewers(agents, registry);
-  for (const session of [...Object.keys(registry), ...restored]) endOneReviewer({ session, instance: reviewerInstance(session), agents, restored, registry, ended, cleared, deps });
+  for (const session of [...Object.keys(registry), ...restored]) endOneReviewer({ session, instance: reviewerInstance(session), agents, restored, registry, ended, cleared, dependencies });
   return { ended, cleared, registry };
 }
 
@@ -86,28 +83,27 @@ export function endFinishedReviewers(agents: { label: string; status: string; }[
  * @param agents the labelled panes on the listing
  * @param registry the registry, keyed by instance label
  */
-export function restoredReviewers(agents: { label: string; }[], registry: Record<string, unknown>): string[] {
+export function restoredReviewers(agents: SeatLabel[], registry: Record<string, unknown>): string[] {
   const labels = new Set(agents.map((a) => a.label));
   return [...labels].filter((label) => !Object.hasOwn(registry, label) && !STANDING_REVIEWER_PANES.includes(label) && reviewerInstance(label) !== null);
 }
 
-
-function endOneReviewer({ session, instance, agents, restored, registry, ended, cleared, deps }: { session: string; instance: { key: string; number: number; } | null; agents: { label: string; status: string; }[]; restored: string[]; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; deps: Parameters<typeof endFinishedReviewers>[1] }): void {
-  const state = reviewedPullRequestState(session, instance, deps);
+function endOneReviewer({ session, instance, agents, restored, registry, ended, cleared, dependencies }: { session: string; instance: { key: string; number: number; } | null; agents: LiveAgent[]; restored: string[]; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; dependencies: Parameters<typeof endFinishedReviewers>[1] }): void {
+  const state = reviewedPullRequestState(session, instance, dependencies);
   if (state === null) return;
   if (state === "open" && restored.includes(session)) return;
-  const reconciled = state === "open" ? reconcileOpenReviewer({ session, pr: Number(instance?.number), agents, before: registry[session] }, deps) : undefined;
+  const reconciled = state === "open" ? reconcileOpenReviewer({ session, pr: Number(instance?.number), agents, before: registry[session] }, dependencies) : undefined;
   if (reconciled !== undefined && reconciled !== null) {
     Object.assign(registry, { [session]: reconciled });
     return;
   }
-  if (reconciled === undefined && !endFinishedReviewer({ session, instance, state, restored: restored.includes(session) }, agents, deps)) return;
-  endedInstance({ session, reconciled, registry, ended, cleared, deps });
+  if (reconciled === undefined && !didEndReviewer({ session, instance, state, restored: restored.includes(session) }, agents, dependencies)) return;
+  endedInstance({ session, reconciled, registry, ended, cleared, dependencies });
 }
 
-function endedInstance({ session, reconciled, registry, ended, cleared, deps }: { session: string; reconciled: ReviewerInstance | null | undefined; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; deps: Parameters<typeof endFinishedReviewers>[1] }): void {
+function endedInstance({ session, reconciled, registry, ended, cleared, dependencies }: { session: string; reconciled: ReviewerInstance | null | undefined; registry: Record<string, ReviewerInstance>; ended: string[]; cleared: string[]; dependencies: Parameters<typeof endFinishedReviewers>[1] }): void {
   Reflect.deleteProperty(registry, session);
-  deps.endRuns?.(session);
+  dependencies.endRuns?.(session);
   (reconciled === null ? cleared : ended).push(session);
 }
 
@@ -129,23 +125,23 @@ function endedInstance({ session, reconciled, registry, ended, cleared, deps }: 
  * @param given.pr the open pull request the instance reviews
  * @param given.agents the labelled panes on the listing
  * @param given.before the registry entry as it stood before this tick
- * @param deps the inputs this check uses
- * @param deps.now the clock, in milliseconds
- * @param deps.run runs a command and returns its output
- * @param deps.warn writes a warning line
- * @param deps.recordAbsence writes an absence to the ledger
+ * @param dependencies the inputs this check uses
+ * @param dependencies.now the clock, in milliseconds
+ * @param dependencies.run runs a command and returns its output
+ * @param dependencies.warn writes a warning line
+ * @param dependencies.recordAbsence writes an absence to the ledger
  */
-function reconcileOpenReviewer({ session, pr, agents, before }: { session: string; pr: number; agents: { label: string; status: string; }[]; before: ReviewerInstance; }, deps: { now: number; run: (args: string[]) => string; warn: (line: string) => void; recordAbsence?: (line: object) => void; }): ReviewerInstance | null {
+function reconcileOpenReviewer({ session, pr, agents, before }: ReconcileInput, dependencies: ReconcileDependencies): ReviewerInstance | null {
   const complete = listingIsComplete(agents);
   const holders = agents.filter((a) => a.label === session);
   const holder = holders.find((h) => !hasNoAgent(h)) ?? holders[0];
   const agentless = holder !== undefined && hasNoAgent(holder);
   const seen = observeOpenReviewer(before, { listed: holder !== undefined && !agentless, complete, agentless });
-  const stuck = seen.entry === null && agentless && !closeReviewer(session, deps);
-  const kept = seen.entry === null && !stuck ? null : (seen.entry ?? { ...before, absentTicks: REVIEWER_DEAD_AFTER_TICKS - 1, absentNoted: "close-failed" });
+  const stuck = seen.entry === null && agentless && !closeReviewer(session, dependencies);
+  const kept = !stuck && seen.entry === null ? null : (seen.entry ?? { ...before, absentTicks: REVIEWER_DEAD_AFTER_TICKS - 1, absentNoted: "close-failed" });
   const event = stuck ? "close-failed" : seen.event;
-  if (event !== null) noteAbsence({ session, pr, event, ticks: seen.absentTicks, complete, agentless }, deps);
-  return kept === null ? null : withDuplicatesNoted({ session, pr, holders }, kept, deps);
+  if (event !== null) noteAbsence({ session, pr, event, ticks: seen.absentTicks, complete, agentless }, dependencies);
+  return kept === null ? null : withDuplicatesNoted({ session, pr, holders }, kept, dependencies);
 }
 
 /**
@@ -159,16 +155,16 @@ function reconcileOpenReviewer({ session, pr, agents, before }: { session: strin
  * @param given.ticks the absent ticks counted so far
  * @param given.complete true when the listing was complete
  * @param given.agentless true when the workspace is listed but holds no agent
- * @param deps the inputs this write uses
- * @param deps.now the clock, in milliseconds
- * @param deps.warn writes a warning line
- * @param deps.recordAbsence writes an absence to the ledger
+ * @param dependencies the inputs this write uses
+ * @param dependencies.now the clock, in milliseconds
+ * @param dependencies.warn writes a warning line
+ * @param dependencies.recordAbsence writes an absence to the ledger
  */
-function noteAbsence({ session, pr, event, ticks, complete, agentless }: { session: string; pr: number; event: string; ticks: number; complete: boolean; agentless: boolean; }, deps: { now: number; warn: (line: string) => void; recordAbsence?: (line: object) => void; }) {
-  deps.recordAbsence?.({ session, pr, at: new Date(deps.now).toISOString(), event, absentTicks: ticks,
+function noteAbsence({ session, pr, event, ticks, complete, agentless }: AbsenceNote, dependencies: AbsenceDependencies) {
+  dependencies.recordAbsence?.({ session, pr, at: new Date(dependencies.now).toISOString(), event, absentTicks: ticks,
     needed: REVIEWER_DEAD_AFTER_TICKS, listing: complete ? "complete" : "partial",
     presence: agentless ? "workspace with no agent" : "absent from the listing" });
-  deps.warn(`reviewer teardown: "${session}" is registered for OPEN PR #${pr} and herdr's ${complete ? "complete" : "PARTIAL"} `
+  dependencies.warn(`reviewer teardown: "${session}" is registered for OPEN PR #${pr} and herdr's ${complete ? "complete" : "PARTIAL"} `
     + `listing ${agentless ? "shows a workspace with NO AGENT in it" : "does not show it"} (${event}, ${ticks}/${REVIEWER_DEAD_AFTER_TICKS}).`);
 }
 
@@ -183,18 +179,18 @@ function noteAbsence({ session, pr, event, ticks, complete, agentless }: { sessi
  * @param given.pr the open pull request the instance reviews
  * @param given.holders the workspaces under the label, with their status
  * @param entry the registry entry to bring up to date
- * @param deps the inputs this check uses
- * @param deps.now the clock, in milliseconds
- * @param deps.warn writes a warning line
- * @param deps.recordAbsence writes an absence to the ledger
+ * @param dependencies the inputs this check uses
+ * @param dependencies.now the clock, in milliseconds
+ * @param dependencies.warn writes a warning line
+ * @param dependencies.recordAbsence writes an absence to the ledger
  */
-function withDuplicatesNoted({ session, pr, holders }: { session: string; pr: number; holders: { status: string; }[]; }, entry: ReviewerInstance, deps: { now: number; warn: (line: string) => void; recordAbsence?: (line: object) => void; }): ReviewerInstance {
+function withDuplicatesNoted({ session, pr, holders }: DuplicatesInput, entry: ReviewerInstance, dependencies: AbsenceDependencies): ReviewerInstance {
   const duplicates = holders.some((h) => !hasNoAgent(h)) ? holders.filter(hasNoAgent).length : 0;
   if (duplicates === 0) return withoutKeys(entry, "duplicateNoted");
   if (entry.duplicateNoted === duplicates) return entry;
-  deps.recordAbsence?.({ session, pr, at: new Date(deps.now).toISOString(), event: "duplicate-agentless", duplicates,
+  dependencies.recordAbsence?.({ session, pr, at: new Date(dependencies.now).toISOString(), event: "duplicate-agentless", duplicates,
     presence: `${duplicates} workspace(s) with no agent beside one that holds one` });
-  deps.warn(`reviewer teardown: "${session}" for OPEN PR #${pr} has ${duplicates} more workspace(s) under its label that hold NO agent `
+  dependencies.warn(`reviewer teardown: "${session}" for OPEN PR #${pr} has ${duplicates} more workspace(s) under its label that hold NO agent `
     + `-- the ending closes every workspace under the label, so they go with it.`);
   return { ...entry, duplicateNoted: duplicates };
 }
@@ -218,7 +214,7 @@ function withDuplicatesNoted({ session, pr, holders }: { session: string; pr: nu
  * @param given.complete true when the listing was complete
  * @param given.agentless true when the workspace is listed but holds no agent, false by default
  */
-export function observeOpenReviewer(entry: ReviewerInstance, { listed, complete, agentless = false }: { listed: boolean; complete: boolean; agentless?: boolean; }): { entry: ReviewerInstance | null; event: string | null; absentTicks: number; } {
+export function observeOpenReviewer(entry: ReviewerInstance, { listed, complete, agentless = false }: ObserveFlags): ObservedReviewer {
   const { absentTicks = 0, absentNoted, ...kept } = entry;
   if (listed) return { entry: kept, event: null, absentTicks: 0 };
   const kind = agentless ? "agentless" : "absent";
@@ -237,15 +233,15 @@ export function observeOpenReviewer(entry: ReviewerInstance, { listed, complete,
  *
  * @param session the registry key, which is the workspace label
  * @param instance the registry entry's pull request number and repository key, or null
- * @param deps the inputs this read uses
- * @param deps.prState reads the state of a pull request, or null when it cannot
- * @param deps.warn writes a warning line
+ * @param dependencies the inputs this read uses
+ * @param dependencies.prState reads the state of a pull request, or null when it cannot
+ * @param dependencies.warn writes a warning line
  */
-function reviewedPullRequestState(session: string, instance: { key: string; number: number; } | null, deps: { prState: (pr: number, key: string) => string | null; warn: (line: string) => void; }): string | null {
+function reviewedPullRequestState(session: string, instance: RowRef | null, dependencies: ReviewedStateDependencies): string | null {
   if (instance === null) return null;
-  const state = deps.prState(instance.number, instance.key);
+  const state = dependencies.prState(instance.number, instance.key);
   if (state === null) {
-    deps.warn(`reviewer teardown: could not read PR ${subjectMention({ repoKey: instance.key, number: instance.number })}'s state -- leaving "${session}" running.`);
+    dependencies.warn(`reviewer teardown: could not read PR ${subjectMention({ repoKey: instance.key, number: instance.number })}'s state -- leaving "${session}" running.`);
   }
   return state;
 }
@@ -260,29 +256,29 @@ function reviewedPullRequestState(session: string, instance: { key: string; numb
  * @param given.state the pull request's state as GitHub gives it, for example closed
  * @param given.restored true when herdr restored the workspace and no key holds it
  * @param agents the labelled panes on the listing
- * @param deps the inputs an ending uses
- * @param deps.now the clock, in milliseconds
- * @param deps.run runs a command and returns its output
- * @param deps.removeCheckout removes an instance's checkout, returning why it would not go, or null
- * @param deps.record writes an ending to the ledger
- * @param deps.warn writes a warning line
+ * @param dependencies the inputs an ending uses
+ * @param dependencies.now the clock, in milliseconds
+ * @param dependencies.run runs a command and returns its output
+ * @param dependencies.removeCheckout removes an instance's checkout, returning why it would not go, or null
+ * @param dependencies.record writes an ending to the ledger
+ * @param dependencies.warn writes a warning line
  */
-function endFinishedReviewer({ session, instance, state, restored }: { session: string; instance: { key: string; number: number; } | null; state: string; restored: boolean; }, agents: { label: string; status: string; }[], deps: { now: number; run: (args: string[]) => string; removeCheckout: (session: string, pr: number, key: string) => string | null; record: (line: object) => void; warn: (line: string) => void; }): boolean {
+function didEndReviewer({ session, instance, state, restored }: EndReviewerInput, agents: LiveAgent[], dependencies: EndReviewerDependencies): boolean {
   const pr = instance === null ? null : instance.number;
   const holders = agents.filter((a) => a.label === session);
-  const present = holders.length > 0;
-  if (present && !holdersMayBeEnded(holders, { restored })) return false;
-  if (present && !closeReviewer(session, deps)) return false;
-  if (!checkoutRemovedOrWarn({ session, pr, key: instance?.key ?? "", deps })) return false;
-  deps.record({ session, pr, state, at: new Date(deps.now).toISOString(), workspace: present ? "closed" : "already gone", checkout: "removed" });
-  if (restored) deps.warn(`reviewer teardown: "${session}" was not registered -- herdr brought it back after an ending -- and PR #${pr} is ${state}.`);
+  const isPresent = holders.length > 0;
+  if (isPresent && !holdersMayBeEnded(holders, { restored })) return false;
+  if (isPresent && !closeReviewer(session, dependencies)) return false;
+  if (!isCheckoutRemovedOrWarn({ session, pr, key: instance?.key ?? "", dependencies })) return false;
+  dependencies.record({ session, pr, state, at: new Date(dependencies.now).toISOString(), workspace: isPresent ? "closed" : "already gone", checkout: "removed" });
+  if (restored) dependencies.warn(`reviewer teardown: "${session}" was not registered -- herdr brought it back after an ending -- and PR #${pr} is ${state}.`);
   return true;
 }
 
-function checkoutRemovedOrWarn({ session, pr, key, deps }: { session: string; pr: number | null; key: string; deps: Parameters<typeof endFinishedReviewer>[2] }): boolean {
-  const left = deps.removeCheckout(session, Number(pr), key);
+function isCheckoutRemovedOrWarn({ session, pr, key, dependencies }: CheckoutRemovalInput): boolean {
+  const left = dependencies.removeCheckout(session, Number(pr), key);
   if (left === null) return true;
-  deps.warn(`reviewer teardown: "${session}" is finished but its checkout was not removed (${left}) -- retried next tick.`);
+  dependencies.warn(`reviewer teardown: "${session}" is finished but its checkout was not removed (${left}) -- retried next tick.`);
   return false;
 }
 
@@ -295,7 +291,7 @@ function checkoutRemovedOrWarn({ session, pr, key, deps }: { session: string; pr
  * @param flags the restore flag
  * @param flags.restored true when herdr restored the workspace after a restart
  */
-function holdersMayBeEnded(holders: { status: string; }[], { restored }: { restored: boolean; }) {
+function holdersMayBeEnded(holders: SeatStatus[], { restored }: RestoredState) {
   const withAgent = holders.filter((h) => !hasNoAgent(h));
   return (withAgent.length > 0 ? withAgent : holders).every((h) => mayBeEnded(h, { restored }));
 }

@@ -1,7 +1,8 @@
 /**
  * Pairs each session's transcript wakes with the wake ledger's lines, which name the cause each wake was typed for, and reads the ledger's text.
  */
-import type { LedgerEntry, SessionWake, Transcript, Wake } from "./wakes-types.ts";
+import type { LedgerEntry, SessionWake, Transcript, Wake } from "./index.types.ts";
+import type { MatchedWakes, RecordSessionWakesInput } from "./ledger-matching.types.ts";
 
 /** The ledger stamps a wake when `wake` TYPES it; the transcript stamps it when the harness DELIVERS it (34s later after a `/compact` in the measured case). */
 const LEDGER_LEAD_MS = 10 * 60 * 1000;
@@ -30,7 +31,7 @@ function wakesOfEachSession(transcripts: Transcript[]) {
   return raw;
 }
 
-function recordSessionWakes({ wakes, session, list, ledger, earliest }: { wakes: Map<string, SessionWake[]>; session: string; list: Wake[]; ledger: LedgerEntry[]; earliest: number; }): number {
+function recordSessionWakes({ wakes, session, list, ledger, earliest }: RecordSessionWakesInput): number {
   const matched = matchLedger(list, ledger.filter((entry) => entry.session === session && entry.at >= earliest - LEDGER_LEAD_MS));
   wakes.set(session, matched.wakes.map((wake) => ({ ...wake, session })));
   return matched.unmatched.length;
@@ -42,9 +43,9 @@ function recordSessionWakes({ wakes, session, list, ledger, earliest }: { wakes:
  * @param wakes the wakes of one session
  * @param entries the ledger lines of that session
  */
-export function matchLedger(wakes: Wake[], entries: LedgerEntry[]): { wakes: (Wake & { cause: string; typedAt: number; })[]; unmatched: LedgerEntry[]; } {
-  const free = [...entries].sort((a, b) => a.at - b.at);
-  const labelled = [...wakes].sort((a, b) => a.at - b.at).map((wake) => {
+export function matchLedger(wakes: Wake[], entries: LedgerEntry[]): MatchedWakes {
+  const free = entries.toSorted((a, b) => a.at - b.at);
+  const labelled = wakes.toSorted((a, b) => a.at - b.at).map((wake) => {
     const found = free.findLastIndex((entry) => entry.at <= wake.at + LEDGER_SKEW_MS && entry.at >= wake.at - LEDGER_LEAD_MS);
     if (found === -1) return { ...wake, cause: "unknown", typedAt: wake.at };
     const [entry] = free.splice(found, 1);
@@ -68,11 +69,11 @@ export function parseLedger(text: string): LedgerEntry[] {
 }
 
 function parseLedgerLine(line: string): LedgerEntry | null {
-  const [stamp, key, third] = line.split("\t");
+  const [stamp, key, third] = line.split("\t", 3);
   const at = Number(stamp);
   const isUnusableKey = !key || key === "RESET" || key === "ESCALATED" || !Number.isFinite(at);
   if (isUnusableKey) return null;
-  const [group, cause = ""] = key.split("/");
+  const [group, cause = ""] = key.split("/", 2);
   const session = group === "engineers" ? third : group;
   return session ? { at, key, session, cause } : null;
 }

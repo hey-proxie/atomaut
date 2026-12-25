@@ -2,12 +2,14 @@
  * The tick's first step for persistent seats: starts each seat the roster marks persistent that herdr does not list, within the tick's start budget.
  */
 import { HOME_CHECKOUT, settingsFileFromCheckout } from "../../project/project-config.ts";
-import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArgs, openPane, closedNote } from "../../agents/herdr-agents.ts";
+import { readAgents, listingIsComplete, absentSeats, herdrReason, agentStartArgs as agentStartArguments, openPane, closedNote } from "../../agents/herdr-agents.ts";
 import { persistentEntries, type PersistentEntry } from "../../project/project-roles.ts";
 import { sessionsFile } from "../seat-reset.ts";
 import { defaultRun } from "../exit-and-limits.ts";
 import { START_BUDGET_MS, spawnEnvironment, startBudgetOf } from "../pull-request-spawn-orders.ts";
 import { seatFirstPrompt, seatStartFlags } from "../../ticket-mode/liaison/seat-launch.ts";
+import type { AbsentSeatStartOptions, AbsentStartGiven, AgentStartGiven, EachAbsentGiven, RosterRead, SeatNameRun, SeatPlace, StartedLineGiven } from "./absent-seat-starts.types.ts";
+import type { CommandRunner } from "../index.types.ts";
 
 /**
  * THE TICK'S FIRST STEP FOR A PERSISTENT SEAT (#3539): start every seat the roster marks persistent that herdr does not list. A seat that is
@@ -31,23 +33,23 @@ import { seatFirstPrompt, seatStartFlags } from "../../ticket-mode/liaison/seat-
  * @param options.now the clock, `Date.now` by default
  * @returns one line per seat acted on, deferred or not checked, `[]` when every persistent seat is present
  */
-export function startAbsentSeats({ run = defaultRun, env = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = sessionsFile(), now = Date.now }: { run?: (args: string[]) => string; env?: Record<string, string>; checkout?: string; sessionsPath?: string | URL; now?: () => number; } = {}): string[] {
+export function startAbsentSeats({ run = defaultRun, env: environment = spawnEnvironment(), checkout = HOME_CHECKOUT, sessionsPath = sessionsFile(), now = Date.now }: AbsentSeatStartOptions = {}): string[] {
   const roster = readRoster(sessionsPath);
   if ("notChecked" in roster) return [roster.notChecked];
   const agents = readAgents(run);
   if (agents === null) return ["SEATS NOT CHECKED: herdr could not be asked, so no persistent seat was looked for or started."];
-  return startAbsentFrom({ seats: roster.seats, agents, run, env, checkout, now });
+  return startAbsentFrom({ seats: roster.seats, agents, run, env: environment, checkout, now });
 }
 
-function readRoster(sessionsPath: string | URL): { seats: PersistentEntry[] } | { notChecked: string } {
+function readRoster(sessionsPath: string | URL): RosterRead {
   try {
     return { seats: persistentEntries(sessionsPath) };
-  } catch (err) {
-    return { notChecked: `SEATS NOT CHECKED: the roster could not be read (${herdrReason(err)}), so no persistent seat was looked for.` };
+  } catch (error) {
+    return { notChecked: `SEATS NOT CHECKED: the roster could not be read (${herdrReason(error)}), so no persistent seat was looked for.` };
   }
 }
 
-function startAbsentFrom({ seats, agents, run, env, checkout, now }: { seats: PersistentEntry[]; agents: NonNullable<ReturnType<typeof readAgents>>; run: (args: string[]) => string; env: Record<string, string>; checkout: string; now: () => number; }): string[] {
+function startAbsentFrom({ seats, agents, run, env, checkout, now }: AbsentStartGiven): string[] {
   const absent = new Set(absentSeats(seats.map((s) => s.name), agents));
   if (absent.size === 0) return [];
   if (!listingIsComplete(agents)) {
@@ -58,7 +60,7 @@ function startAbsentFrom({ seats, agents, run, env, checkout, now }: { seats: Pe
   return startEachAbsent({ seats: seats.filter((s) => absent.has(s.name)), starts, run: starts.timed(run), env, checkout });
 }
 
-function startEachAbsent({ seats, starts, run, env, checkout }: { seats: PersistentEntry[]; starts: ReturnType<typeof startBudgetOf>; run: (args: string[]) => string; env: Record<string, string>; checkout: string; }): string[] {
+function startEachAbsent({ seats, starts, run, env, checkout }: EachAbsentGiven): string[] {
   const lines: string[] = [];
   for (const seat of seats) {
     if (starts.hold() !== null) {
@@ -90,7 +92,7 @@ function startEachAbsent({ seats, starts, run, env, checkout }: { seats: Persist
  * @param where.checkout the project checkout the seat's workspace opens in
  * @returns the line the tick prints
  */
-function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...launch }: PersistentEntry, { env, checkout }: { env: Record<string, string>; checkout: string; }): string {
+function startSeat(run: CommandRunner, { name, brief, refusal, ...launch }: PersistentEntry, { env, checkout }: SeatPlace): string {
   if (refusal !== undefined) return `SEAT NOT STARTED ${name}: ${refusal}`;
   if (brief === undefined) return `SEAT NOT STARTED ${name}: its roster entry names no brief, and a seat is started from its brief.`;
   const absentNow = presentRefusal({ run, name });
@@ -102,24 +104,34 @@ function startSeat(run: (args: string[]) => string, { name, brief, refusal, ...l
   return startedLine({ run, name, workspace: pane.workspace, checkout });
 }
 
-function startedLine({ run, name, workspace, checkout }: { run: (args: string[]) => string; name: string; workspace: string; checkout: string; }): string {
-  const listed = readAgents(run)?.some((a) => a.label === name) === true;
-  return listed ? `SEAT STARTED ${name} (workspace ${workspace}, in ${checkout}), and herdr lists it.`
+function startedLine({ run, name, workspace, checkout }: StartedLineGiven): string {
+  const isListed = readAgents(run)?.some((a) => a.label === name) === true;
+  return isListed ? `SEAT STARTED ${name} (workspace ${workspace}, in ${checkout}), and herdr lists it.`
     : `SEAT STARTED ${name} (workspace ${workspace}) but herdr does not list it on read-back: look at the workspace before the next tick, which would start a second.`;
 }
 
-function presentRefusal({ run, name }: { run: (args: string[]) => string; name: string; }): string | null {
+function presentRefusal({ run, name }: SeatNameRun): string | null {
   const again = readAgents(run);
   if (again === null || !listingIsComplete(again)) return `SEAT NOT STARTED ${name}: herdr's listing could not be confirmed at the moment of the start, so it was left for the next tick.`;
   if (again.some((a) => a.label === name)) return `SEAT NOT STARTED ${name}: herdr lists it on a second reading, so it is present and nothing was written.`;
   return null;
 }
 
-function startAgentOf({ run, name, brief, launch, paneId, workspace }: { run: (args: string[]) => string; name: string; brief: string; launch: Parameters<typeof seatStartFlags>[0]; paneId: string; workspace: string; }): string | null {
+function startAgentOf({ run, name, brief, launch, paneId, workspace }: AgentStartGiven): string | null {
   try {
-    run(agentStartArgs(name, "claude", { pane: paneId, agentTail: [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)] }));
+    run(agentStartArguments(name, "claude", { pane: paneId, agentTail: agentTailOf(name, brief, launch) }));
     return null;
-  } catch (err) {
-    return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(err)})${closedNote(run, workspace)}`;
+  } catch (error) {
+    return `SEAT NOT STARTED ${name}: herdr refused to start it (${herdrReason(error)})${closedNote(run, workspace)}`;
   }
+}
+
+/**
+ * The arguments a seat's agent is started with after its pane: its first prompt, read from its brief, and its launch flags.
+ * @param name the seat's name
+ * @param brief the seat's brief file
+ * @param launch the seat's launch flags
+ */
+function agentTailOf(name: string, brief: string, launch: AgentStartGiven["launch"]) {
+  return [seatFirstPrompt(name, settingsFileFromCheckout(brief)), ...seatStartFlags(launch)];
 }

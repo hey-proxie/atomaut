@@ -1,7 +1,8 @@
-
+import type { SpareFamily } from "../arm-pr/session-roster.ts";
+import type { CommandRunner, LabelReading, LiveAgent, RefusalOutcome, SeatLabel } from "./index.types.ts";
+import type { DeferralInput, EligibilityDependencies, EligibilityOptions, Enrichable, FallbackOrder, FinishingOrder, FirstFreeEngineerInput, FreeLimitMenuOptions, LimitMenuReadSeams, OrderCauseKey, RedPullRequest, RelaneSeams, RelanedTarget, RosterRoute, SeatHold } from "./exit-and-limits.types.ts";
 import { homedir } from "node:os";
 import { ORDER_STALL_MINUTES } from "../org-health/thresholds.ts";
-import type { CanaryState } from "../org-health/fleet-build-readings.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
 import { rows } from "../plugins/rows.ts";
 import { accountLimitFlag, type AccountLimit } from "../accounts/account-limit.ts";
@@ -19,7 +20,7 @@ export { defaultRun } from "../reviewer/reviewer-gate-sync.ts";
 export { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
 export { type RowRef, rowMention } from "../ticket-mode/seat-prompt/delivered-text.ts";
-import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
+import { SESSION_ID, WAKEABLE, accountPauseTick, limitSaidBy, type LimitTickDeps as LimitTickDependencies } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 export { SESSION_ID, WAKEABLE, accountPauseTick, allowanceRefusal, sessionAllowance, transcriptOf, unavailableReason, type LimitTickDeps } from "../ticket-mode/seat-prompt/seat-allowance.ts";
 
 /**
@@ -47,17 +48,17 @@ export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 };
  * @param agents the agents herdr lists, by label and status
  * @returns the labels, in the order herdr gave them
  */
-export function blockedSessions(agents: { label: string; status: string; }[]): string[] {
+export function blockedSessions(agents: LiveAgent[]): string[] {
   return agents.filter((a) => a.status === "blocked").map((a) => a.label);
 }
 
 /**
  * agent-org#1307 and #1412, THE TICK'S WHOLE LIMIT STEP: the account's pause for this tick (`accountPauseTick`), and, with no pause in force, the seats parked
- * on the limit menu freed (`freeLimitMenuSeats`). `main` takes its pause from here, so the test that drives this drives the tick's own step. `agents` are the seats the tick reads, and `deps` the seams of `accountPauseTick`.
+ * on the limit menu freed (`freeLimitMenuSeats`). `main` takes its pause from here, so the test that drives this drives the tick's own step. `agents` are the seats the tick reads, and `dependencies` the seams of `accountPauseTick`.
  */
-export function limitMenuTick(agents: readonly { label: string; status: string; }[], deps: LimitTickDeps = {}): AccountLimit | null {
-  const pause = accountPauseTick(agents.map((a) => a.label), deps);
-  if (pause === null) freeLimitMenuSeats(agents, deps);
+export function limitMenuTick(agents: readonly LiveAgent[], dependencies: LimitTickDependencies = {}): AccountLimit | null {
+  const pause = accountPauseTick(agents.map((a) => a.label), dependencies);
+  if (pause === null) freeLimitMenuSeats(agents, dependencies);
   return pause;
 }
 
@@ -69,26 +70,25 @@ export function limitMenuTick(agents: readonly { label: string; status: string; 
  * told anything. A read that fails frees nothing (fail closed: the next tick asks again). Says once, when at least one seat is freed. `agents` are the seats read, `run` is herdr's runner, `home` the home folder the allowance messages are
  * read from, `now` the clock, `say` prints the line and `state` is the canary state `accountLimitFlag` reads.
  */
-export function freeLimitMenuSeats(agents: readonly { label: string; status: string; }[], { run = defaultRun, home = homedir(), now = Date.now(),
-  say = (line: string) => process.stdout.write(`${line}\n`), state }: { run?: (args: string[]) => string; home?: string; now?: number; say?: (line: string) => void;
-  state?: CanaryState; } = {}): string[] {
+export function freeLimitMenuSeats(agents: readonly LiveAgent[], { run = defaultRun, home = homedir(), now = Date.now(),
+  say = (line: string) => process.stdout.write(`${line}\n`), state }: FreeLimitMenuOptions = {}): string[] {
   if (accountLimitFlag(REVIEWER_STATE_DIR, state) === "off") return [];
   const freed = dismissLimitMenuSeats(agents, { run, home, now });
   if (freed.length > 0) say(`freed ${freed.length} seats from the limit menu: ${freed.join(", ")}`);
   return freed;
 }
 
-function dismissLimitMenuSeats(agents: readonly { label: string; status: string; }[], { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): string[] {
+function dismissLimitMenuSeats(agents: readonly LiveAgent[], { run, home, now }: LimitMenuReadSeams): string[] {
   const read = paneReader(run);
   const freed: string[] = [];
   for (const { label, status } of agents) {
-    if (status !== "blocked" || !isLimitMenu(read(label)) || !resetPassed(label, { run, home, now })) continue;
-    if (dismissLimitMenu(label, run)) freed.push(label);
+    if (status !== "blocked" || !isLimitMenu(read(label)) || !hasResetPassed(label, { run, home, now })) continue;
+    if (wasLimitMenuDismissed(label, run)) freed.push(label);
   }
   return freed;
 }
 
-function dismissLimitMenu(label: string, run: (args: string[]) => string): boolean {
+function wasLimitMenuDismissed(label: string, run: CommandRunner): boolean {
   try {
     run(["--session", "org", "agent", "send-keys", herdrAgentName(label), "esc"]);
     return true;
@@ -98,15 +98,15 @@ function dismissLimitMenu(label: string, run: (args: string[]) => string): boole
 }
 
 /** Whether the allowance message the seat `label` last said has a reset that has passed by `now`, read with `run` and `home`. Anything that cannot be read says no. */
-function resetPassed(label: string, { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): boolean {
+function hasResetPassed(label: string, { run, home, now }: LimitMenuReadSeams): boolean {
   try {
-    return allowanceResetPassed(label, { run, home, now });
+    return isAllowanceResetPassed(label, { run, home, now });
   } catch {
     return false;
   }
 }
 
-function allowanceResetPassed(label: string, { run, home, now }: { run: (args: string[]) => string; home: string; now: number; }): boolean {
+function isAllowanceResetPassed(label: string, { run, home, now }: LimitMenuReadSeams): boolean {
   const agent = JSON.parse(run(["--session", "org", "agent", "get", herdrAgentName(label)]))?.result?.agent;
   if (agent?.agent !== "claude") return false;
   const id = String(agent?.agent_session?.value ?? "");
@@ -116,6 +116,7 @@ function allowanceResetPassed(label: string, { run, home, now }: { run: (args: s
 }
 
 /** `gh` with `args`, for the escalation half -- a different binary from `herdr`, so a different runner: the code host's own, which runs the program as the process's account and cuts a call at 30 s. */
+// eslint-disable-next-line unicorn/name-replacements -- the work-gate gh-timeout test pins this runner's text: `(args: string[]) => rows().ownRun(args)`
 export const defaultGh = (args: string[]) => rows().ownRun(args);
 
 /** The command the leak guard is keyed on (`assertNoLeakInArgv` judges the argument list of this command and no other): the tracker's CLI, which the code host starts. */
@@ -123,11 +124,11 @@ const TRACKER_COMMAND = "gh";
 
 /**
  * `gh` for the one call in this file that SENDS A BODY -- the comment a release leaves on its row (#2470) -- refused before it is spawned if
- * the body in `args` would leak (#1053: "guarded in the SPAWN HELPER"). Every other `gh` call here is a read or a label edit, which send none.
+ * the body in `commandArguments` would leak (#1053: "guarded in the SPAWN HELPER"). Every other `gh` call here is a read or a label edit, which send none.
  */
-export const guardedGh = (args: string[]) => {
-  assertNoLeakInArgv(TRACKER_COMMAND, args);
-  return defaultGh(args);
+export const guardedGh = (commandArguments: string[]) => {
+  assertNoLeakInArgv(TRACKER_COMMAND, commandArguments);
+  return defaultGh(commandArguments);
 };
 
 /** `readAgents` moved to `./herdr-agents.ts` (#2747); imported above and re-exported below. */
@@ -146,7 +147,7 @@ export const guardedGh = (args: string[]) => {
  *
  * `order` is the order, `agents` the seats, and `options` the `roster` of engineers and the `ineligibleReason`, which is as {@link route} takes it.
  */
-export function routeWithFallback(order: { session: string; fallback?: string; fallbackOnlyIfAbsent?: boolean; }, agents: { label: string; status: string; }[], { roster, ineligibleReason }: { roster: string[]; ineligibleReason?: (label: string) => string | null; }): { label: string; } | { refusal: string; } {
+export function routeWithFallback(order: FallbackOrder, agents: LiveAgent[], { roster, ineligibleReason }: RosterRoute): SeatLabel | RefusalOutcome {
   const first = route(order.session, agents, { roster, ineligibleReason });
   if (!("refusal" in first) || typeof order.fallback !== "string") return first;
   if (order.fallbackOnlyIfAbsent === true && agents.some((a) => a.label === order.session)) return first;
@@ -184,7 +185,7 @@ export function routeWithFallback(order: { session: string; fallback?: string; f
  * one never earns. An engineer skipped for eligibility is named by its reason, not its liveness: `worker-judge=idle` beside a refusal would read as
  * the very thing that was NOT the problem, and an order that reaches nobody and says nothing is #2049's shape one level up.
  */
-export function route(session: string, agents: { label: string; status: string; }[], { roster, ineligibleReason = () => null }: { roster: string[]; ineligibleReason?: (label: string) => string | null; }): { label: string; } | { refusal: string; } {
+export function route(session: string, agents: LiveAgent[], { roster, ineligibleReason = () => null }: RosterRoute): SeatLabel | RefusalOutcome {
   if (session !== "engineers") return routeToSeat(session, agents);
   const skipped: Map<string, string> = new Map();
   const free = firstFreeEngineer({ roster, agents, ineligibleReason, skipped });
@@ -193,16 +194,14 @@ export function route(session: string, agents: { label: string; status: string; 
   return { refusal: `no engineer is idle${skipped.size > 0 ? " and allowed to claim" : ""} (${seen})` };
 }
 
-function routeToSeat(session: string, agents: { label: string; status: string; }[]): { label: string; } | { refusal: string; } {
+function routeToSeat(session: string, agents: LiveAgent[]): SeatLabel | RefusalOutcome {
   const status = statusIn(agents, session);
   if (status === undefined) return { refusal: `no workspace labelled "${session}"` };
   if (!WAKEABLE.includes(status)) return { refusal: `"${session}" is ${status}` };
   return { label: session };
 }
 
-function firstFreeEngineer({ roster, agents, ineligibleReason, skipped }: {
-  roster: string[]; agents: { label: string; status: string; }[]; ineligibleReason: (label: string) => string | null; skipped: Map<string, string>;
-}): string | undefined {
+function firstFreeEngineer({ roster, agents, ineligibleReason, skipped }: FirstFreeEngineerInput): string | undefined {
   return roster.find((label) => {
     if (!WAKEABLE.includes(String(statusIn(agents, label)))) return false;
     const reason = ineligibleReason(label);
@@ -211,7 +210,7 @@ function firstFreeEngineer({ roster, agents, ineligibleReason, skipped }: {
   });
 }
 
-function statusIn(agents: { label: string; status: string; }[], label: string): string | undefined {
+function statusIn(agents: LiveAgent[], label: string): string | undefined {
   return agents.find((a) => a.label === label)?.status;
 }
 
@@ -241,25 +240,22 @@ function statusIn(agents: { label: string; status: string; }[], label: string): 
  * @param [seams.goneSeats] (#3568) the seats this tick found ended: an order declared `mayRelane` for one goes to a free engineer at once, since a seat that has ended has no turn to wait out, so the bound does not apply to it: nothing will ever free it
  * @returns `null` when this order is not re-laned: undeclared, not yet over the bound, or not deferred
  */
-export function relaneTarget(order: { session: string; causeKey: string; prompt: string; mayRelane?: boolean; }, { deferredSince, now, live, roster, ineligibleReason, goneSeats }: {
-        deferredSince?: Map<string, number>; now: number; live: { label: string; status: string; }[]; roster: string[];
-        ineligibleReason?: (label: string) => string | null; goneSeats?: ReadonlyMap<string, string>;
-    }): { label: string; order: { prompt: string; }; } | { refusal: string; } | null {
+export function relaneTarget(order: FinishingOrder, { deferredSince, now, live, roster, ineligibleReason, goneSeats }: RelaneSeams): RelanedTarget | RefusalOutcome | null {
   if (order.mayRelane !== true || order.session === "engineers") return null;
   const since = deferredSince?.get(order.causeKey);
-  const ended = goneSeats?.has(order.session) === true;
-  if (seatStillHeld({ ended, since, now })) return null;
+  const isEnded = goneSeats?.has(order.session) === true;
+  if (isSeatStillHeld({ ended: isEnded, since, now })) return null;
   const free = route("engineers", live, { roster: withSpareInstances(roster, live), ineligibleReason });
   if ("refusal" in free) return free;
-  return { label: free.label, order: { prompt: `RE-LANED TO YOU: ${deferralReason({ session: order.session, ended, since, now })} and this is a finishing act any session can carry out.\n\n${order.prompt}` } };
+  return { label: free.label, order: { prompt: `RE-LANED TO YOU: ${deferralReason({ session: order.session, ended: isEnded, since, now })} and this is a finishing act any session can carry out.\n\n${order.prompt}` } };
 }
 
-function seatStillHeld({ ended, since, now }: { ended: boolean; since: number | undefined; now: number; }): boolean {
+function isSeatStillHeld({ ended, since, now }: SeatHold): boolean {
   if (ended) return false;
   return since === undefined || now - since <= BUSY_SEAT_DEFERRAL_MS;
 }
 
-function deferralReason({ session, ended, since, now }: { session: string; ended: boolean; since: number | undefined; now: number; }): string {
+function deferralReason({ session, ended, since, now }: DeferralInput): string {
   return ended ? `"${session}" has ended` : `"${session}" has been busy for ${Math.round((now - (since ?? now)) / 60_000)} minutes (the bound is ${ORDER_STALL_MINUTES})`;
 }
 
@@ -303,32 +299,25 @@ function deferralReason({ session, ended, since, now }: { session: string; ended
  * unclaimed, so it is not one of the session's held rows.
  */
 export function engineerEligibility({ lookup = lookupHeldRows, drained = [], spare = () => false, persistent = () => false,
-  instances = {}, warn = (line) => { process.stderr.write(`${line}\n`); } }: {
-        lookup?: typeof lookupHeldRows; warn?: (line: string) => void; drained?: readonly string[];
-        spare?: (label: string) => boolean; persistent?: (label: string) => boolean; instances?: Record<string, SpareInstance>;
-    } = {}): (label: string) => string | null {
+  instances = {}, warn = (line) => { process.stderr.write(`${line}\n`); } }: EligibilityOptions = {}): LabelReading {
   const memo: Map<string, string | null> = new Map();
   return (label) => eligibilityOf(label, { memo, persistent, drained, spare, instances, lookup, warn });
 }
 
-type EligibilityDeps = {
-  memo: Map<string, string | null>; persistent: (label: string) => boolean; drained: readonly string[]; spare: (label: string) => boolean;
-  instances: Record<string, SpareInstance>; lookup: typeof lookupHeldRows; warn: (line: string) => void;
-};
 
-function eligibilityOf(label: string, deps: EligibilityDeps): string | null {
-  if (deps.persistent(label)) return PERSISTENT_SEEN;
-  if (deps.drained.includes(label)) return DRAINED_SEEN;
-  if (deps.memo.has(label)) return deps.memo.get(label) ?? null;
-  return remember(deps.memo, label, eligibilityVerdictOf(label, deps));
+function eligibilityOf(label: string, dependencies: EligibilityDependencies): string | null {
+  if (dependencies.persistent(label)) return PERSISTENT_SEEN;
+  if (dependencies.drained.includes(label)) return DRAINED_SEEN;
+  if (dependencies.memo.has(label)) return dependencies.memo.get(label) ?? null;
+  return remember(dependencies.memo, label, eligibilityVerdictOf(label, dependencies));
 }
 
-function eligibilityVerdictOf(label: string, deps: EligibilityDeps): string | null {
-  const recorded = deps.spare(label) ? deps.instances[label]?.rows ?? [] : [];
+function eligibilityVerdictOf(label: string, dependencies: EligibilityDependencies): string | null {
+  const recorded = dependencies.spare(label) ? dependencies.instances[label]?.rows ?? [] : [];
   if (recorded.length > 0) return spentSeen(recorded);
-  const rows = deps.lookup(label, 0, {});
-  if (rows === null) deps.warn(`wake: could not read the rows "${label}" holds -- offering it the order anyway (B2 fails open).`);
-  if (rows !== null && deps.spare(label) && rows.length > 0) return spentSeen(rows.map((r) => r.number));
+  const rows = dependencies.lookup(label, 0, {});
+  if (rows === null) dependencies.warn(`wake: could not read the rows "${label}" holds -- offering it the order anyway (B2 fails open).`);
+  if (rows !== null && dependencies.spare(label) && rows.length > 0) return spentSeen(rows.map((r) => r.number));
   return rows === null ? null : b2Verdict(rows);
 }
 
@@ -362,7 +351,7 @@ export function spentSeen(rows: readonly number[]) {
 }
 
 /** What `route`'s refusal calls an idle spare offered a row it was not started for (agent-org#459) -- the same shape as {@link spentSeen}, so it reads as a loaded seat. `member` names the row the spare was started for. */
-export function spareForOtherRow(member: { key: string; number: number; }) {
+export function spareForOtherRow(member: RowRef) {
   return `is for ${rowMention(member)} only: one instance, one row (#2407)`;
 }
 
@@ -403,7 +392,7 @@ export const PULL_REQUEST_SPAWN_CAUSES = Object.freeze(["pr-checks-failing"]);
  * Read by {@link redPullRequestOf}, the one reader of {@link RED_CHECK_KEY}, so a key it cannot parse, or one naming a repository the declaration
  * does not list, is not a pull request this spawns for.
  */
-export function pullRequestOfOrder(order: { cause?: string; causeKey: string; }): RowRef | null {
+export function pullRequestOfOrder(order: OrderCauseKey): RowRef | null {
   const red = redPullRequestOf(order);
   return red === null ? null : { key: red.key, number: red.number };
 }
@@ -421,11 +410,11 @@ export function pullRequestOfOrder(order: { cause?: string; causeKey: string; })
  * then each other tracker's by key, so a keyed spare (`worker-agent-org-481`, #4685) is offered work too and the order stays the one a tick has
  * always had for the primary's.
  */
-export function withSpareInstances(roster: string[], agents: { label: string; }[], families: readonly { prefix: string; from: number; }[] = SPARE_FAMILIES): string[] {
+export function withSpareInstances(roster: string[], agents: SeatLabel[], families: readonly SpareFamily[] = SPARE_FAMILIES): string[] {
   const numbered = agents
     .map((a) => ({ label: a.label, member: familyMember(a.label, families) }))
     .filter((a) => a.member !== null && !roster.includes(a.label));
-  const ordered = numbered.sort((a, b) => (a.member?.key ?? "").localeCompare(b.member?.key ?? "") || Number(a.member?.number) - Number(b.member?.number));
+  const ordered = numbered.toSorted((a, b) => (a.member?.key ?? "").localeCompare(b.member?.key ?? "") || Number(a.member?.number) - Number(b.member?.number));
   return [...roster, ...ordered.map((a) => a.label)];
 }
 
@@ -440,10 +429,6 @@ export function withSpareInstances(roster: string[], agents: { label: string; }[
  */
 export const BUSY_SEAT_DEFERRAL_MS = ORDER_STALL_MINUTES * 60 * 1000;
 
-/**
- * What one tick knows about one spare instance: when it was first seen, and every row it has been seen holding.
- */
-export type SpareInstance = { spawnedAt: number, rows: number[] };
 
 /** What `route`'s refusal calls a drained engineer -- short enough to sit in a `seen` list beside a status. */
 export const DRAINED_SEEN = "drained (#2324)";
@@ -456,14 +441,14 @@ export const PERSISTENT_SEEN = "persistent (#3415)";
  * only a gate with `checks.sameHeadRefail` ON writes); a hung check, an ejection and a checkless head end otherwise.
  */
 const RED_CHECK_KEY = /\/pr-checks-failing\/pr-([a-z0-9][a-z0-9-]*#)?([1-9][0-9]*)\/([0-9a-f]{8})(?:\/conflicting)?(\/refail-[1-9][0-9]*)?$/;
-export type Enrichable = { session: string; causeKey: string; prompt: string; cause?: string };
+
 
 /** The pull request the settled-red `order` is about, or `null` for a key naming none or a repository the declaration does not list (never the primary's by default). */
-export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">): { key: string; repo: string; number: number; head8: string; refail: boolean } | null {
+export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">): RedPullRequest | null {
   const match = order.cause === "pr-checks-failing" ? RED_CHECK_KEY.exec(order.causeKey) : null;
   const key = (match?.[1] ?? "").replace(/#$/, "");
-  const repo = match === null ? null : codeRepositoryOf(key);
-  return match === null || repo === null ? null : { key, repo, number: Number(match[2]), head8: match[3], refail: match[4] !== undefined };
+  const repository = match === null ? null : codeRepositoryOf(key);
+  return match === null || repository === null ? null : { key, repo: repository, number: Number(match[2]), head8: match[3], refail: match[4] !== undefined };
 }
 
 /**
@@ -471,7 +456,7 @@ export function redPullRequestOf(order: Pick<Enrichable, "cause" | "causeKey">):
  * to be read FIRST: it addresses the agent by its label (no workspace-and-pane walk), returns the terminal's own recent scrollback, and costs
  * one process per idle session. `--source recent` and not `detection`, which is herdr's classifier's own excerpt and says `idle`. `run` is the runner the reading goes through.
  */
-export function paneReader(run: (args: string[]) => string): (label: string) => string | null {
+export function paneReader(run: CommandRunner): LabelReading {
   return (label) => {
     try {
       return run(["--session", "org", "agent", "read", herdrAgentName(label), "--source", "recent", "--lines", "40"]);

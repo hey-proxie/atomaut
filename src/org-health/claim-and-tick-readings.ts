@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { stateEntryPath } from "../host/host-config.ts";
 import { CI_RERUN_LEDGER_FILE, rerunOn5xx } from "../ci/ci-rerun-on-5xx.ts";
 import { CLAIM_GUARD_HELD_KIND, CLAIM_REFUSED_KIND, FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
-import { tickHealthLine, tickRecordUnwrittenLine, tickWallIsHigh } from "../ticks/work-tick-health.ts";
+import { tickHealthLine, tickRecordUnwrittenLine, isTickWallHigh } from "../ticks/work-tick-health.ts";
 import { MAX_REASON_CHARS, MS_PER_MINUTE, SIGNALS, clear, isoOf, unknown } from "./thresholds.ts";
 import type { Reading, ReadText } from "./index.types.ts";
 import type {
@@ -136,7 +136,7 @@ export function tickWallReading({ day, health }: TickWallReadingInput): Reading 
   const signal = SIGNALS.TICK_WALL_HIGH;
   if (health === null || health.ticks === 0) return clear(signal);
   const detail = tickHealthLine(health);
-  if (!tickWallIsHigh(health)) return { signal, status: "clear", detail };
+  if (!isTickWallHigh(health)) return { signal, status: "clear", detail };
   return { signal, status: "tripped", firstTrippedAt: null, discriminator: `${signal}@${day}`, detail };
 }
 

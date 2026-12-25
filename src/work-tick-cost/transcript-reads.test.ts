@@ -7,7 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { instanceCacheRead } from "../wake/fyi-delivery-and-limits.ts";
 import { LIVE_TRANSCRIPT_HORIZON_MS, liveClaudeTurns } from "../work-gate/row-call-count-orders.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { withTempDir } from "./tick-run-fixture.ts";
+import type { TranscriptFile, TranscriptTiming } from "./transcript-reads.types.ts";
 
 test("#3566: liveClaudeTurns does not read a transcript no write has touched within the horizon, and reads one that has", () => {
   withTempDir("live-turns-", (root) => assertStaleTranscriptIsNotRead(root));
@@ -19,8 +21,14 @@ function assertStaleTranscriptIsNotRead(root: string): void {
   transcript(join(root, "project"), "recent", { session: "worker-1", ageMs: LIVE_TRANSCRIPT_HORIZON_MS / 2, now });
   transcript(join(root, "project"), "stale", { session: "worker-2", ageMs: LIVE_TRANSCRIPT_HORIZON_MS * 2, now });
   assert.deepEqual(liveClaudeTurns(root, { now }).map((turn) => turn.session), ["worker-1"], "the control: the recent one IS read, so the empty side is not an empty root");
-  assert.deepEqual(liveClaudeTurns(root, { now, horizonMs: LIVE_TRANSCRIPT_HORIZON_MS * 3 }).map((turn) => turn.session).sort(), ["worker-1", "worker-2"], "a wider horizon reads both");
+  assert.deepEqual(liveClaudeTurns(root, { now, horizonMs: LIVE_TRANSCRIPT_HORIZON_MS * 3 }).map((turn) => turn.session).toSorted(compareCodeUnits), ["worker-1", "worker-2"], "a wider horizon reads both");
 }
+
+/**
+ * One line of a transcript: the record as JSON, and its newline.
+ * @param record the record written on the line
+ */
+const line = (record: object) => `${JSON.stringify(record)}\n`;
 
 /**
  * One transcript under `root` whose newest write was `ageMs` ago, holding one billed turn for `session`.
@@ -31,9 +39,8 @@ function assertStaleTranscriptIsNotRead(root: string): void {
  * @param given.ageMs how long before `now` the last write is, in milliseconds
  * @param given.now the time the reading is taken at, in epoch milliseconds
  */
-function transcript(root: string, name: string, { session, ageMs, now }: { session: string; ageMs: number; now: number }) {
+function transcript(root: string, name: string, { session, ageMs, now }: TranscriptTiming) {
   const file = join(root, `${name}.jsonl`);
-  const line = (record: object) => `${JSON.stringify(record)}\n`;
   writeFileSync(file, line({ type: "user", message: { content: `You are \`${session}\`.` } })
     + line({ timestamp: new Date(now - ageMs).toISOString(), message: { id: `m-${name}`, usage: { input_tokens: 1, output_tokens: 1 } } }));
   utimesSync(file, new Date(now - ageMs), new Date(now - ageMs));
@@ -86,7 +93,7 @@ function assertResumedTranscriptIsReadWhole(transcripts: ReturnType<typeof trans
  * `readHead` returns only the first 64 KiB, so a wake prompt past that is found only by reading the whole file.
  * @param files the transcript files to write, each with its lines and its mtime in seconds
  */
-function transcriptRoot(files: { name: string; lines: string[]; mtime: number }[]) {
+function transcriptRoot(files: TranscriptFile[]) {
   const root = mkdtempSync(join(tmpdir(), "transcripts-"));
   mkdirSync(join(root, "-project"));
   for (const { name, lines, mtime } of files) {

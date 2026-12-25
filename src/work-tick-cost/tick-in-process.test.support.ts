@@ -10,28 +10,9 @@ import { completionPath, readCompletion } from "../lib/tick-completion.ts";
 import { tickMarkerPath } from "../ticks/work-tick-health.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { Answer, ExitStep, Kept, Said, TickAnswers, TickFunction, TickRead } from "./tick-in-process.types.ts";
 
-/** What a program the tick started came back with. */
-export type Answer = { status?: number | null; stdout?: string; stderr?: string; error?: Error };
-
-export type TickAnswers = {
-  /** the gate, told where the tick wants its spans */
-  gate?: (gateSpansPath: string) => Answer;
-  /** `wake`, told what it was handed */
-  wake?: (input: string) => Answer;
-  host?: ReturnType<typeof createFakeCodeHost>;
-};
-
-export type TickRead = {
-  status: number; stdout: string; stderr: string;
-  /** what each start of `wake` was handed, in order */
-  delivered: string[];
-  lines: any[];
-  record: ReturnType<typeof readCompletion> | null;
-  markerLeft: boolean;
-};
-
-type Kept = { delivered: string[]; atExit: (() => void)[] };
+export type { Answer, TickAnswers, TickRead } from "./tick-in-process.types.ts";
 
 class Exited {
   readonly code: number;
@@ -45,15 +26,15 @@ const returned = ({ status = 0, stdout = "", stderr = "", error }: Answer): Spaw
   ({ status, stdout, stderr, error, pid: 1, signal: null, output: [] });
 
 /**
- * One tick over the ledger in `dir`, which a second call shares, as two ticks of one host do.
- * @param dir the folder holding the ledger and everything the tick leaves beside it
+ * One tick over the ledger in `directory`, which a second call shares, as two ticks of one host do.
+ * @param directory the folder holding the ledger and everything the tick leaves beside it
  * @param answers what the gate, `wake` and the code host answer
  */
-export function tickHere(dir: string, answers: TickAnswers = {}): TickRead {
-  const ledger = join(dir, "ledger.jsonl");
+export function tickHere(directory: string, answers: TickAnswers = {}): TickRead {
+  const ledger = join(directory, "ledger.jsonl");
   const said: Said = { stdout: [], stderr: [] };
   const delivered: string[] = [];
-  const atExit: (() => void)[] = [];
+  const atExit: ExitStep[] = [];
   const hands = handsOf(answers, { delivered, atExit });
   substituteCodeHost(answers.host ?? createFakeCodeHost());
   const status = exitOf(() => outsideAUnit(() => tickFrom(newRun(ledger, ["wake.ts"], hands), ledger)), said);
@@ -66,7 +47,7 @@ export function tickHere(dir: string, answers: TickAnswers = {}): TickRead {
  * Runs `act` without systemd's `INVOCATION_ID`. GitHub's machines run a job inside a unit, and a tick that finds the variable asks `systemctl` about its own unit.
  * @param act the tick
  */
-function outsideAUnit(act: () => void): void {
+function outsideAUnit(act: ExitStep): void {
   const { INVOCATION_ID: given } = process.env;
   try {
     delete process.env.INVOCATION_ID;
@@ -105,9 +86,7 @@ const leave = (code: number): never => {
   throw new Exited(code);
 };
 
-type Said = { stdout: string[]; stderr: string[] };
-
-function exitOf(tick: () => void, said: Said): number {
+function exitOf(tick: TickFunction, said: Said): number {
   const restore = capture(said);
   try {
     return codeThrownBy(tick);
@@ -116,7 +95,7 @@ function exitOf(tick: () => void, said: Said): number {
   }
 }
 
-function codeThrownBy(tick: () => void): number {
+function codeThrownBy(tick: TickFunction): number {
   try {
     tick();
     throw new Error("the tick returned without an exit");
@@ -126,7 +105,7 @@ function codeThrownBy(tick: () => void): number {
   }
 }
 
-function capture({ stdout, stderr }: Said): () => void {
+function capture({ stdout, stderr }: Said): ExitStep {
   const real = { out: process.stdout.write, err: process.stderr.write, log: console.log };
   process.stdout.write = ((text: string) => (stdout.push(text), true)) as typeof process.stdout.write;
   process.stderr.write = ((text: string) => (stderr.push(text), true)) as typeof process.stderr.write;

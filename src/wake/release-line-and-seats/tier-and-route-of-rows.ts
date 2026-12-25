@@ -14,7 +14,8 @@ import { rows } from "../../plugins/rows.ts";
 import { defaultGh, rowMention, type RowRef } from "../exit-and-limits.ts";
 import { rowRefOfOrder } from "../pull-request-spawn-orders.ts";
 import { trackerRepositoryOf } from "../fyi-queue.ts";
-import type { RouteKey } from "./spawn-claimability-and-refusals.ts";
+import type { RouteKey, OrderCause } from "./spawn-claimability-and-refusals.types.ts";
+import type { LaneOrder, OneShotLanesOptions, RoutesForStartsOptions, RowForTier, RowReader, StartRouting, TierOfRowOptions } from "./tier-and-route-of-rows.types.ts";
 /**
  * THE PROFILE OF A CLAIMED ROW, or `null` for the ordinary one, for the row `ref` names. Its `readRow` reads the row from its OWN tracker, `routes` are the tick's resolved routes and
  * `switchPath` is the Haiku trial's switch. An `agent:` label (2026-12-06: which PRODUCT the row is assigned to, `agent-label.ts`) DECIDES FIRST, before any route and the Haiku trial
@@ -28,7 +29,7 @@ import type { RouteKey } from "./spawn-claimability-and-refusals.ts";
  * those lowerings -- each refusal yields exactly this ordinary profile. So an unread row is never granted a lowering or another product, and it gets what a refused label gets.
  * Refusing the spawn instead would release a row whose claim has already landed over a read that failed. The chairman's decision, recorded in A11-561's Decisions (2026-12-06).
  */
-export function tierOfRow(ref: RowRef, { readRow, switchPath, routes }: { readRow: (row: number, key?: string) => RowForTier; switchPath?: string; routes?: ReadonlyMap<RouteKey, Routed> }): TierProfile | null {
+export function tierOfRow(ref: RowRef, { readRow, switchPath, routes }: TierOfRowOptions): TierProfile | null {
   const read = readForTier(ref, readRow);
   if (read === null) return null;
   if (namesAgent(read.labels)) return agentTierProfile({ number: ref.number, ...read }, { log: sayOnStderr });
@@ -38,11 +39,11 @@ export function tierOfRow(ref: RowRef, { readRow, switchPath, routes }: { readRo
 }
 
 /** The row `ref` names, read with `readRow`, or `null` -- said on stderr -- when the read fails. */
-function readForTier(ref: RowRef, readRow: (row: number, key?: string) => RowForTier): RowForTier | null {
+function readForTier(ref: RowRef, readRow: RowReader): RowForTier | null {
   try {
     return readRow(ref.number, ref.key);
-  } catch (err) {
-    sayOnStderr(`wake: could not read ${rowMention(ref)} for the tier and agent checks (${firstLine(err)}) -- the ordinary profile.`);
+  } catch (error) {
+    sayOnStderr(`wake: could not read ${rowMention(ref)} for the tier and agent checks (${firstLine(error)}) -- the ordinary profile.`);
     return null;
   }
 }
@@ -62,8 +63,6 @@ export function routeKeyOf({ key, number }: RowRef): RouteKey {
   return key === "" ? number : `${key}#${number}`;
 }
 
-export type RowForTier = { labels: string[]; body: string; title?: string };
-
 /**
  * #1533: THE TWO ONE-SHOT LANES' WRAPPERS, each handed the row readers the tick reads with. A wrapper given no reader converts NO row (it fails closed), which is what the
  * orchestrator's lane did after #1527 until this passed them; `readRow` is a parameter so a test stubs the read, and the tick takes the default.
@@ -73,10 +72,7 @@ export type RowForTier = { labels: string[]; body: string; title?: string };
  * @param options.enabled whether the lane is on
  * @param options.readRow the reader of a row, `readRowForTier` by default
  */
-export function withOneShotLanes<T extends { session: string; cause?: string; causeKey: string; }>(orders: readonly T[], { enabled, readRow = readRowForTier }: {
-  enabled?: () => boolean;
-  readRow?: (row: number, key?: string) => RowForTier;
-} = {}): readonly T[] {
+export function withOneShotLanes<T extends LaneOrder>(orders: readonly T[], { enabled, readRow = readRowForTier }: OneShotLanesOptions = {}): readonly T[] {
   return withCeoOneShot(withOrchestratorOneShot(orders, { enabled, rowOf: rowRefOfOrder, readRow }), { enabled, rowOf: rowRefOfOrder, readRow });
 }
 
@@ -87,9 +83,9 @@ export function withOneShotLanes<T extends { session: string; cause?: string; ca
  * @param key the tracker key the row is in, `""` for the first tracker
  */
 export function readRowForTier(row: number, key = ""): RowForTier {
-  const repo = key === "" ? REPO : trackerRepositoryOf(key);
-  if (repo === null) throw new Error(`the project declares no tracker "${key}"`);
-  return rows().labelsBodyTitleOf({ repo, number: row, run: defaultGh });
+  const repository = key === "" ? REPO : trackerRepositoryOf(key);
+  if (repository === null) throw new Error(`the project declares no tracker "${key}"`);
+  return rows().labelsBodyTitleOf({ repo: repository, number: row, run: defaultGh });
 }
 
 /** How many of the tick's start orders are routed ahead: a tick starts one engineer (`MAX_SPAWNS_PER_TICK`) and a chairman row may start more, so this is not the whole shelf. */
@@ -109,23 +105,19 @@ export const ROUTE_AHEAD = 3;
  * @param options.projectDir the project whose decision switches apply, `HOME_SETTINGS` by default
  * @param options.switchPath the Haiku trial's switch file
  */
-export async function routesForStarts(orders: readonly { causeKey: string }[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir = HOME_SETTINGS, switchPath }: {
-  host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; readRow?: (row: number, key?: string) => RowForTier; route?: typeof routeEngineer; projectDir?: string; switchPath?: string;
-}): Promise<Map<RouteKey, Routed>> {
+export async function routesForStarts(orders: readonly OrderCause[], { host, ledgerPath, readRow = readRowForTier, route = routeEngineer, projectDir: projectDirectory = HOME_SETTINGS, switchPath }: RoutesForStartsOptions): Promise<Map<RouteKey, Routed>> {
   const refs = orders.map(rowRefOfOrder).filter((ref): ref is RowRef => ref !== null).slice(0, ROUTE_AHEAD);
-  const deps = { host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(ledgerPath), haikuSwitchPath: switchPath };
-  const found = await Promise.all(refs.map((ref) => routeOfStart(ref, { readRow, route, deps })));
+  const dependencies = { host, switchesPath: decisionSwitchesPath(projectDirectory), logPath: decisionLogPathFrom(ledgerPath), haikuSwitchPath: switchPath };
+  const found = await Promise.all(refs.map((ref) => routeOfStart(ref, { readRow, route, deps: dependencies })));
   return new Map(found.filter((entry) => entry !== null));
 }
-
-type StartRouting = { readRow: (row: number, key?: string) => RowForTier; route: typeof routeEngineer; deps: Parameters<typeof routeEngineer>[1] };
 
 /** The route of the start row `ref`, read and routed with `routing`, or `null` -- said on stderr -- when it cannot be read or routed. Never throws. */
 async function routeOfStart(ref: RowRef, routing: StartRouting): Promise<readonly [RouteKey, Routed] | null> {
   try {
     return await routeOfRead(ref, routing.readRow(ref.number, ref.key), routing);
-  } catch (err) {
-    sayOnStderr(`wake: could not route ${rowMention(ref)} (${firstLine(err)}) -- the ordinary profile.`);
+  } catch (error) {
+    sayOnStderr(`wake: could not route ${rowMention(ref)} (${firstLine(error)}) -- the ordinary profile.`);
     return null;
   }
 }

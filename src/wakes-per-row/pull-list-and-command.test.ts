@@ -20,9 +20,9 @@ const listed = (number: any, mergedAt: any, updatedAt = mergedAt) => ({ number, 
  */
 function pullsList(pulls: any) {
   const paths: any[] = [];
-  const gh = (args: any) => {
-    paths.push(args[args.indexOf("GET") + 1]);
-    const page = Number(args.find((arg: any) => arg.startsWith("page="))?.slice("page=".length) ?? 1);
+  const gh = (commandArguments: any) => {
+    paths.push(commandArguments[commandArguments.indexOf("GET") + 1]);
+    const page = Number(commandArguments.find((commandArgument: any) => commandArgument.startsWith("page="))?.slice("page=".length) ?? 1);
     return pulls.slice((page - 1) * 100, page * 100);
   };
   return { gh, paths };
@@ -48,8 +48,9 @@ test("readMergedPulls refuses a window the list cannot finish in its page limit,
   assert.equal(endless.paths.length, 30, "thirty pages were read, then it stopped");
 });
 
+const broken = () => { throw new Error("gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded"); };
+
 test("readMergedPulls lets any other failure through as it came, with no flag advice added to it", async () => {
-  const broken = () => { throw new Error("gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded"); };
   await assert.rejects(readMergedPulls("a11ign/a11ign", WINDOW, broken), (error: any) => error.message === "gh api repos/a11ign/a11ign/pulls: HTTP 403 rate limit exceeded");
 });
 

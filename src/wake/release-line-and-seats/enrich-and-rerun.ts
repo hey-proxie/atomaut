@@ -3,23 +3,21 @@
  */
 import { appendFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { routeEngineer } from "../../routes/engineer-route.ts";
 import { decisionLogPathFrom, decisionSwitchesPath } from "../../decisions/decision-provider.ts";
 import { failingAssertionLines, type CiFailure, type Gh } from "../../ci/ci-failure-class.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine, rerunRedOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import { redRunOfHead, rerunFailedJobsOf } from "../../ticket-port/ci-reads.ts";
 import { HOME_SETTINGS } from "../../project/project-config.ts";
 import { firstLine } from "../../agents/herdr-agents.ts";
+import type { EnrichDependencies, RedCheckRef, RerunAttempt, RerunLedgerInput, RerunLogInput, RerunOptions, RerunOutcome } from "./enrich-and-rerun.types.ts";
 /**
  * #4888: THE RED-CHECK ORDER AND THE REVIEWER'S ORDER ARE EACH PUT TO THE PROVIDER, here, at the one async seam the tick has. `work-gate.ts` is synchronous end to end, so the gate cannot
  * await a provider; it writes the order, and the tick classifies it just before delivery, beside {@link routesForStarts}. Both are capped at {@link ENRICH_AHEAD} per tick, never throw, and
  * leave an order as the gate wrote it whenever the facts could not be read or no provider answered.
  */
 export const ENRICH_AHEAD = 3;
-export type EnrichDeps = { host: Parameters<typeof routeEngineer>[1]["host"]; ledgerPath: string; projectDir?: string; gh?: Gh };
-
-export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = HOME_SETTINGS }: EnrichDeps, id: string) =>
-  ({ host, switchesPath: decisionSwitchesPath(projectDir), logPath: decisionLogPathFrom(ledgerPath), id });
+export const enrichDecisionDependencies = ({ host, ledgerPath, projectDir: projectDirectory = HOME_SETTINGS }: EnrichDependencies, id: string) =>
+  ({ host, switchesPath: decisionSwitchesPath(projectDirectory), logPath: decisionLogPathFrom(ledgerPath), id });
 
 /**
  * agent-org#1217 (follow-up to #1180): A REQUIRED CHECK RED ON A GITHUB 5xx IS RERUN ONCE, here, through the ticket port. Returns the note the order gains, or `null` for today's route:
@@ -34,11 +32,10 @@ export const enrichDecisionDeps = ({ host, ledgerPath, projectDir = HOME_SETTING
  * @param options the seams and the settings the rerun goes through
  * @param options.gh the runner of GitHub's commands
  * @param options.flags the rerun's switch
- * @param options.flags.enabled whether the rerun is enabled
  * @param options.ledgerPath the ledger the rerun is recorded in
  * @param options.now the time now, in epoch milliseconds
  */
-export function rerunRedOnServerError(red: { repo: string; number: number; head8: string }, failure: CiFailure, { gh, flags, ledgerPath, now }: { gh: Gh; flags: { readonly enabled: boolean }; ledgerPath: string; now: number }): { rerun: boolean; note: string } | null {
+export function rerunRedOnServerError(red: RedCheckRef, failure: CiFailure, { gh, flags, ledgerPath, now }: RerunOptions): RerunOutcome | null {
   if (!flags.enabled) return null;
   const seat = seatOfRed(red, gh);
   if (seat === null) return null;
@@ -50,35 +47,35 @@ export function rerunRedOnServerError(red: { repo: string; number: number; head8
   return { rerun: true, note: "The tick has rerun this check's failed jobs once itself, because the last error in the log was a GitHub 5xx, not your code. Change nothing; if the check is red again at this head, the failure is yours." };
 }
 
-function seatOfRed(red: Parameters<typeof rerunRedOnServerError>[0], gh: Gh): ReturnType<typeof redRunOfHead> {
+function seatOfRed(red: RedCheckRef, gh: Gh): ReturnType<typeof redRunOfHead> {
   try {
     return redRunOfHead(red.repo, { number: red.number, head8: red.head8 }, gh);
-  } catch (err) {
-    process.stderr.write(`wake: could not read the run of pull request ${red.number} to rerun it (${firstLine(err)}) -- the order as the gate wrote it.\n`);
+  } catch (error) {
+    process.stderr.write(`wake: could not read the run of pull request ${red.number} to rerun it (${firstLine(error)}) -- the order as the gate wrote it.\n`);
     return null;
   }
 }
 
-function rerunFailedOrNote({ red, seat, gh }: { red: Parameters<typeof rerunRedOnServerError>[0]; seat: NonNullable<ReturnType<typeof redRunOfHead>>; gh: Gh; }): { rerun: boolean; note: string } | null {
+function rerunFailedOrNote({ red, seat, gh }: RerunAttempt): RerunOutcome | null {
   try {
     rerunFailedJobsOf(red.repo, seat.runId, gh);
     return null;
-  } catch (err) {
-    return { rerun: false, note: `The tick tried to rerun this check's failed jobs, because its last error was a GitHub 5xx, and GitHub refused: ${firstLine(err)}. The failure is yours.` };
+  } catch (error) {
+    return { rerun: false, note: `The tick tried to rerun this check's failed jobs, because its last error was a GitHub 5xx, and GitHub refused: ${firstLine(error)}. The failure is yours.` };
   }
 }
 
-function rerunLogged({ red, seat, decision, ledgerPath, now }: { red: Parameters<typeof rerunRedOnServerError>[0]; seat: NonNullable<ReturnType<typeof redRunOfHead>>; decision: ReturnType<typeof rerunRedOn5xx>; ledgerPath: string; now: number; }): void {
+function rerunLogged({ red, seat, decision, ledgerPath, now }: RerunLogInput): void {
   const line = rerunLedgerLine(red.repo, seat.runId, { head8: red.head8, decision });
   process.stderr.write(`wake: ${line}\n`);
   writeRerunLedger({ ledgerPath, now, runId: seat.runId, line });
 }
 
-function writeRerunLedger({ ledgerPath, now, runId, line }: { ledgerPath: string; now: number; runId: NonNullable<ReturnType<typeof redRunOfHead>>["runId"]; line: string; }): void {
+function writeRerunLedger({ ledgerPath, now, runId, line }: RerunLedgerInput): void {
   try {
     appendFileSync(`${dirname(ledgerPath)}/${CI_RERUN_LEDGER_FILE}`, `${now}\t${line}\n`);
-  } catch (err) {
-    process.stderr.write(`wake: could not write the rerun ledger line for run ${runId} (${firstLine(err)}); the rerun was requested.\n`);
+  } catch (error) {
+    process.stderr.write(`wake: could not write the rerun ledger line for run ${runId} (${firstLine(error)}); the rerun was requested.\n`);
   }
 }
 

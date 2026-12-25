@@ -1,6 +1,8 @@
 /**
  * The org-health readings the wake tick takes from herdr and from its own deferral record: the panes stopped at a prompt, and the orders that have waited too long on a busy session.
  */
+import type { CommandRunner } from "./index.types.ts";
+import type { NoteRaisedInput, PaneSince, PromptOrdersInput, PromptOrdersOptions, PromptPane, StalledOrderOptions, StalledOrderReadingInput } from "./org-health-tick-readings.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { defaultRun } from "./exit-and-limits.ts";
@@ -8,7 +10,6 @@ import { orgHealthOrders } from "../org-health/fleet-build-readings.ts";
 import { SIGNALS } from "../org-health/thresholds.ts";
 import { orderStallReading, panePromptReading } from "../org-health/overdue-readings.ts";
 import { persistentRoles } from "../project/project-roles.ts";
-import { handoffBacklog } from "./fyi-queue.ts";
 import { readDeferralHistory, stalledOrdersOf } from "./merge-queue-wait.ts";
 
 /**
@@ -33,24 +34,33 @@ export const PROMPT_SCREENS = Object.freeze([
  * @param given.run runs herdr with the given arguments and returns its output
  * @param given.log writes a line of the report
  */
-export function panePromptOrdersNow({ ledgerPath, now = Date.now(), run = defaultRun, log = (line) => process.stderr.write(line) }: { ledgerPath: string; now?: number; run?: (args: string[]) => string; log?: (line: string) => void; }) {
+export function panePromptOrdersNow({ ledgerPath, now = Date.now(), run = defaultRun, log = (line) => process.stderr.write(line) }: PromptOrdersOptions) {
   try {
     return promptOrdersOf({ ledgerPath, now, run, log });
-  } catch (err) {
-    log(`org-health: ${SIGNALS.PANE_AT_PROMPT} UNKNOWN -- ${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}; it is not read as clear.\n`);
+  } catch (error) {
+    log(`org-health: ${SIGNALS.PANE_AT_PROMPT} UNKNOWN -- ${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 160)}; it is not read as clear.\n`);
     return [];
   }
 }
 
-function promptOrdersOf({ ledgerPath, now, run, log }: { ledgerPath: string; now: number; run: (args: string[]) => string; log: (line: string) => void; }) {
+
+function promptOrdersOf({ ledgerPath, now, run, log }: PromptOrdersInput) {
   const found = readPromptPanes(run);
   const path = `${dirname(ledgerPath)}/pane-prompts`;
   const prior = readPriorPromptTimes(path);
   const panes = found === null ? null : found.map((f) => ({ ...f, since: prior[`${f.session}/${f.pane}`] ?? now }));
-  if (panes !== null) writeFileSync(path, `${JSON.stringify(Object.fromEntries(panes.map((p) => [`${p.session}/${p.pane}`, p.since])))}\n`);
+  if (panes !== null) writeFileSync(path, paneTimesText(panes));
   const reading = panePromptReading({ now, panes });
   if (reading.status === "unknown") log(`org-health: ${SIGNALS.PANE_AT_PROMPT} UNKNOWN -- ${reading.detail}; it is not read as clear.\n`);
   return orgHealthOrders([reading]);
+}
+
+/**
+ * The pane times file's text: each pane's `session/pane` key and the time its prompt was first seen.
+ * @param panes the panes at a prompt, each with the time its prompt was first seen
+ */
+function paneTimesText(panes: PaneSince[]): string {
+  return `${JSON.stringify(Object.fromEntries(panes.map((p) => [`${p.session}/${p.pane}`, p.since])))}\n`;
 }
 
 function readPriorPromptTimes(path: string): Record<string, number> {
@@ -68,10 +78,10 @@ function readPriorPromptTimes(path: string): Record<string, number> {
  * unproven, and one flaky read must not blank the signal for the other panes.
  * @param run runs herdr with the given arguments and returns its output
  */
-export function readPromptPanes(run: (args: string[]) => string): { session: string; pane: string; prompt: string; }[] | null {
+export function readPromptPanes(run: CommandRunner): PromptPane[] | null {
   const listing = readPaneListing(run);
   if (listing === null) return null;
-  const found: { session: string; pane: string; prompt: string; }[] = [];
+  const found: PromptPane[] = [];
   for (const pane of listing.panes) {
     if (pane.agent_status === "working" || !listing.labels.has(pane.workspace_id)) continue;
     noteRaisedPrompt({ run, labels: listing.labels, pane, found });
@@ -79,7 +89,7 @@ export function readPromptPanes(run: (args: string[]) => string): { session: str
   return found;
 }
 
-function readPaneListing(run: (args: string[]) => string) {
+function readPaneListing(run: CommandRunner) {
   try {
     return { labels: workspaceLabelsOf(run), panes: JSON.parse(run(["--session", "org", "pane", "list"])).result.panes };
   } catch {
@@ -87,16 +97,16 @@ function readPaneListing(run: (args: string[]) => string) {
   }
 }
 
-function workspaceLabelsOf(run: (args: string[]) => string) {
+function workspaceLabelsOf(run: CommandRunner) {
   return new Map(JSON.parse(run(["--session", "org", "workspace", "list"])).result.workspaces.map((w: any) => [w.workspace_id, String(w.label ?? "")]));
 }
 
-function noteRaisedPrompt({ run, labels, pane, found }: { run: (args: string[]) => string; labels: Map<any, any>; pane: any; found: { session: string; pane: string; prompt: string; }[]; }): void {
+function noteRaisedPrompt({ run, labels, pane, found }: NoteRaisedInput): void {
   const raised = raisedPromptOf(run, labels, pane);
   if (raised !== null) found.push(raised);
 }
 
-function raisedPromptOf(run: (args: string[]) => string, labels: Map<any, any>, pane: any): { session: string; pane: string; prompt: string; } | null {
+function raisedPromptOf(run: CommandRunner, labels: Map<any, any>, pane: any): PromptPane | null {
   try {
     const prompt = promptOnScreen(run(["--session", "org", "pane", "read", pane.pane_id, "--source", "visible"]));
     return prompt === null ? null : { session: String(labels.get(pane.workspace_id)), pane: pane.pane_id, prompt };
@@ -125,19 +135,16 @@ export function promptOnScreen(screen: string): string | null {
  * @param given.log writes a line of the report
  * @param given.standingSeats the seats that stand, and are never stalled as unknown
  */
-export function orderStallOrdersNow({ ledgerPath, emitted, backlog, now = Date.now(), log = (line) => process.stderr.write(line), standingSeats = () => persistentRoles() }: {
-        ledgerPath: string; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; now?: number; log?: (line: string) => void;
-        standingSeats?: () => string[];
-    }) {
+export function orderStallOrdersNow({ ledgerPath, emitted, backlog, now = Date.now(), log = (line) => process.stderr.write(line), standingSeats = () => persistentRoles() }: StalledOrderOptions) {
   try {
     return orgHealthOrders([stalledOrderReadingOf({ ledgerPath, emitted, backlog, now, standingSeats })]);
-  } catch (err) {
-    log(`org-health: ${SIGNALS.ORDER_STALLED} UNKNOWN -- ${String((err as any)?.message ?? err).split("\n")[0].slice(0, 160)}; it is not read as clear.\n`);
+  } catch (error) {
+    log(`org-health: ${SIGNALS.ORDER_STALLED} UNKNOWN -- ${String((error as any)?.message ?? error).split("\n", 1)[0].slice(0, 160)}; it is not read as clear.\n`);
     return [];
   }
 }
 
-function stalledOrderReadingOf({ ledgerPath, emitted, backlog, now, standingSeats }: { ledgerPath: string; emitted: Set<string>; backlog: ReturnType<typeof handoffBacklog>; now: number; standingSeats: () => string[]; }) {
+function stalledOrderReadingOf({ ledgerPath, emitted, backlog, now, standingSeats }: StalledOrderReadingInput) {
   const deferredSince = readDeferralHistory(`${dirname(ledgerPath)}/wake-deferred`);
   const stalled = stalledOrdersOf({ deferredSince, emitted, backlog, standing: new Set(standingSeats()), now });
   return orderStallReading({ now, stalled });

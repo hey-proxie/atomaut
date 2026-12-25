@@ -1,10 +1,12 @@
 import { writeFileSync, existsSync } from "node:fs";
 import { classifyCiFailure, classLine, classNote, notesTheOrder, readCiFailure } from "../ci/ci-failure-class.ts";
 import { CI_RERUN_ON_5XX } from "../ci/ci-rerun-on-5xx.ts";
-import { depthLine, readDepthState, reviewDepth, type Depth } from "../review/review-depth.ts";
+import { depthLine, readDepthState, reviewDepth } from "../review/review-depth.ts";
+import type { Depth } from "../review/review-depth.ts";
 import { firstLine } from "../agents/herdr-agents.ts";
-import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf, type Enrichable, type SpareInstance } from "./exit-and-limits.ts";
-import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDeps as enrichDecisionDependencies, refailNote, rerunRedOnServerError, settleGoneKept, type EnrichDeps as EnrichDependencies } from "./release-line-and-seats.ts";
+import { EXIT, defaultGh, engineerEligibility, guardedGh, redPullRequestOf } from "./exit-and-limits.ts";
+import { ENRICH_AHEAD, activeDrain, cyclesReport, defaultExec, drainedRoles, enrichDecisionDependencies, refailNote, rerunRedOnServerError, settleGoneKept } from "./release-line-and-seats.ts";
+import type { EnrichDependencies } from "./release-line-and-seats.ts";
 import { orderPullRequestRef } from "./reviewer-tokens-and-checkouts.ts";
 import { PRIMARY_CHECKOUT, backlogReport, handoffBacklog, isAbsent } from "./fyi-queue.ts";
 import { spawnEnvironment } from "./pull-request-spawn-orders.ts";
@@ -17,12 +19,13 @@ import { isReviewerOrder } from "../ticket-mode/reviewer-gate/reviewer-invocatio
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 import { readKeptClaims, writeKeptClaims } from "./ci-class-and-spares/claim-releases.ts";
 import type { AgentRows, CiEnrichSeams, ClassifiedNote, ClassifyInto, ClassifyLeading, ClassifyOrder, DepthOrder, DepthSeams, LabelReason, LedgerPaths, PruneOptions, ReadBeyondCap, ReviewDepthed, SettleArguments, SpareRegistryRef } from "./ci-class-and-spares.types.ts";
+import type { Enrichable, SpareInstance } from "./exit-and-limits.types.ts";
 export type { Escalation } from "./ci-class-and-spares.types.ts";
 export { tearDownSpares, heldRowsReadOncePerTick, heldRowsOfSpare, endFinishedSpares, workspaceIdOf, spareWorktrees } from "./ci-class-and-spares/spare-teardown.ts";
-export type { TeardownDeps } from "./ci-class-and-spares/spare-teardown.ts";
 export { RESTART_ACT_HORIZON_MS, recoverNow, recoverInterruptedWork, recoverableWork, sessionMoved, assistantTimestamps, readDeliveredHandoffs, thrashEscalationPrompt, resumePrompt } from "./ci-class-and-spares/interrupted-work-recovery.ts";
 export { readKeptClaims, writeKeptClaims, performReleases, performClaimReleases, keptClaimsPath, performRelease } from "./ci-class-and-spares/claim-releases.ts";
-export type { ReleaseDeps, ReleaseRequest } from "./ci-class-and-spares/claim-releases.ts";
+export type { TeardownDependencies } from "./ci-class-and-spares/spare-teardown.types.ts";
+export type { ReleaseDependencies, ReleaseRequest } from "./ci-class-and-spares/claim-releases.types.ts";
 
 
 /**

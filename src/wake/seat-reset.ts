@@ -1,6 +1,8 @@
 /**
  * The handoff queue is append-only on both sides: nothing rewrites the file, so no writer can drop a line another writer put there.
  */
+import type { LineWriter, LiveAgent } from "./index.types.ts";
+import type { CausedOrder, CountLineInput, EndAndReportInput, FileRead, ParsedOrder, PullStateInput, QueuedAt, ReportEndingsInput } from "./seat-reset.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { readReviewerRegistry } from "../work-gate/causes/org-health-reviewer-auth.ts";
 import { rows } from "../plugins/rows.ts";
@@ -11,7 +13,7 @@ import { defaultGh } from "./exit-and-limits.ts";
 import { defaultRun, removeReviewCheckout } from "../reviewer/reviewer-gate-sync.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 export { closeReviewerAsync, closeReviewer, workspaceIdsOf, workspaceIdsOfAsync } from "../ticket-mode/reviewer-gate/reviewer-workspaces.ts";
-export type { ReviewerInstance } from "./reviewer-teardown.ts";
+export type { ReviewerInstance } from "./reviewer-teardown.types.ts";
 export { endFinishedReviewers, observeOpenReviewer, restoredReviewers } from "./reviewer-teardown.ts";
 import { endFinishedReviewers, restoredReviewers } from "./reviewer-teardown.ts";
 import { HANDOFF_STALE_MS } from "../ticket-mode/seat-prompt/handoff-queue.ts";
@@ -28,15 +30,15 @@ export { FYI_STALE_MS, HANDOFF_QUEUE_FILE, HANDOFF_STALE_MS, declaresDecision, d
  * @param ledgerPath the seat's ledger, from which the reviewer registry and logs are located
  * @param say where the progress lines go, stderr by default
  */
-export function tearDownReviewers(agents: { label: string; status: string; }[], ledgerPath: string, say: (line: string) => void = (line) => process.stderr.write(line)) {
+export function tearDownReviewers(agents: LiveAgent[], ledgerPath: string, say: LineWriter = (line) => process.stderr.write(line)) {
   try {
     endAndReport({ agents, ledgerPath, say });
-  } catch (err) {
-    say(`reviewer teardown FAILED (${firstLine(err)}): no reviewer instance was ended this tick.\n`);
+  } catch (error) {
+    say(`reviewer teardown FAILED (${firstLine(error)}): no reviewer instance was ended this tick.\n`);
   }
 }
 
-function endAndReport({ agents, ledgerPath, say }: { agents: { label: string; status: string; }[]; ledgerPath: string; say: (line: string) => void }): void {
+function endAndReport({ agents, ledgerPath, say }: EndAndReportInput): void {
   const paths = reviewerPathsFrom(ledgerPath);
   const before = readReviewerRegistry(paths.registry);
   if (Object.keys(before).length === 0 && restoredReviewers(agents, before).length === 0) return;
@@ -49,7 +51,7 @@ function endAndReport({ agents, ledgerPath, say }: { agents: { label: string; st
   reportEndings({ ended, cleared, say });
 }
 
-function reportEndings({ ended, cleared, say }: { ended: string[]; cleared: string[]; say: (line: string) => void }): void {
+function reportEndings({ ended, cleared, say }: ReportEndingsInput): void {
   for (const session of ended) say(`ENDED ${session}: its pull request is no longer open\n`);
   for (const session of cleared) say(`CLEARED ${session}: its pull request is open and it is gone from herdr -- the next tick starts a fresh one\n`);
 }
@@ -70,10 +72,10 @@ function pullRequestState(pr: number, key: string = ""): string | null {
   }
 }
 
-function pullStateOf({ pr, key }: { pr: number; key: string }): string | null {
-  const repo = codeRepositoryOf(key);
-  if (repo === null) return null;
-  return rows().pullStateWordOf({ repo, number: pr, run: defaultGh });
+function pullStateOf({ pr, key }: PullStateInput): string | null {
+  const repository = codeRepositoryOf(key);
+  if (repository === null) return null;
+  return rows().pullStateWordOf({ repo: repository, number: pr, run: defaultGh });
 }
 
 /**
@@ -84,7 +86,8 @@ function pullStateOf({ pr, key }: { pr: number; key: string }): string | null {
  * @param session the seat whose causes end
  */
 export function endSeatRuns(ledgerPath: string, session: string) {
-  for (const key of seatRunKeys(session, deliveryCounts(ledgerPath))) writeFileSync(ledgerPath, `${Date.now()}\t${RESET}\t${key}\n`, { flag: "a" });
+  const keys = seatRunKeys(session, deliveryCounts(ledgerPath));
+  for (const key of keys) writeFileSync(ledgerPath, `${Date.now()}\t${RESET}\t${key}\n`, { flag: "a" });
 }
 
 /**
@@ -101,7 +104,7 @@ export function endSeatRuns(ledgerPath: string, session: string) {
  * @param orders the derived orders, each with its cause key
  * @param delivered the cause keys already delivered
  */
-export function undelivered<T extends {causeKey: string}>(orders: T[], delivered: Set<string>): T[] {
+export function undelivered<T extends CausedOrder>(orders: T[], delivered: Set<string>): T[] {
   const seen: Set<string> = new Set();
   return orders.filter((order) => {
     if (delivered.has(order.causeKey) || seen.has(order.causeKey)) return false;
@@ -115,12 +118,12 @@ export function undelivered<T extends {causeKey: string}>(orders: T[], delivered
  *
  * @param text the orders file's content, one JSON order per line
  */
-export function parseOrders(text: string): { session: string; causeKey: string; prompt: string; }[] {
+export function parseOrders(text: string): ParsedOrder[] {
   return text.split("\n").filter((line) => line.trim() !== "").map((line) => {
     const order = JSON.parse(line);
     if (typeof order.session !== "string" || typeof order.causeKey !== "string"
       || typeof order.prompt !== "string") {
-      throw new Error(`wake: order is missing session/causeKey/prompt: ${line.slice(0, 120)}`);
+      throw new TypeError(`wake: order is missing session/causeKey/prompt: ${line.slice(0, 120)}`);
     }
     return order;
   });
@@ -142,7 +145,7 @@ export function nothingToDeliver(orders: readonly unknown[], handoffs: readonly 
   return orders.length === 0 && handoffs.length === 0;
 }
 
-export function staleHandoffs<T extends {queuedAt?: number}>(handoffs: readonly T[], now: number = Date.now()): T[] {
+export function staleHandoffs<T extends QueuedAt>(handoffs: readonly T[], now: number = Date.now()): T[] {
   return handoffs.filter((h) => now - Number(h.queuedAt ?? 0) >= HANDOFF_STALE_MS);
 }
 
@@ -184,7 +187,7 @@ export const JUDGMENT_TTL_MS = 2 * 60 * 60 * 1000;
  * @param path the ledger file
  * @param read how the file is read, `readFileSync` by default
  */
-export function deliveryCounts(path: string, read: (p: any, enc: any) => any = readFileSync): Map<string, number> {
+export function deliveryCounts(path: string, read: FileRead = readFileSync): Map<string, number> {
   const counts: Map<string, number> = new Map();
   const lastAt: Map<string, number> = new Map();
   const raw = ledgerTextOf(path, read);
@@ -196,19 +199,18 @@ export function deliveryCounts(path: string, read: (p: any, enc: any) => any = r
 function ledgerTextOf(path: string, read: NonNullable<Parameters<typeof deliveryCounts>[1]>): string | null {
   try {
     return String(read(path, "utf8"));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return null;
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return null;
+    throw error;
   }
 }
 
-function countLine({ counts, lastAt, line }: { counts: Map<string, number>; lastAt: Map<string, number>; line: string }): void {
+function countLine({ counts, lastAt, line }: CountLineInput): void {
   const text = line.trim();
   if (!text) return;
   const tab = text.indexOf("\t");
   const key = ledgerKeyOf(tab === -1 ? text : text.slice(tab + 1));
-  if (!key) return;
-  if (countMarker(counts, key)) return;
+  if (!key || isCountMarker(counts, key)) return;
   const at = tab === -1 ? NaN : Number(text.slice(0, tab));
   counts.set(key, startsNewRun(at, lastAt.get(key)) ? 1 : (counts.get(key) ?? 0) + 1);
   if (Number.isFinite(at)) lastAt.set(key, at);
@@ -224,7 +226,7 @@ function countLine({ counts, lastAt, line }: { counts: Map<string, number>; last
  * @param previous when the key was last delivered, undefined if never
  */
 function startsNewRun(at: number, previous: number | undefined) {
-  if (!Number.isFinite(at) || previous === undefined) return false;
+  if (previous === undefined || !Number.isFinite(at)) return false;
   return at - previous > RUN_IDLE_RESET_MS;
 }
 
@@ -240,7 +242,7 @@ function startsNewRun(at: number, previous: number | undefined) {
  */
 export function ledgerKeyOf(rest: string): string {
   const fields = rest.split("\t");
-  return fields[0] === RESET || fields[0] === ESCALATED || fields[0] === VOIDED ? fields.slice(0, 2).join("\t") : fields[0];
+  return [RESET, ESCALATED, VOIDED].includes(fields[0]) ? fields.slice(0, 2).join("\t") : fields[0];
 }
 
 /**
@@ -254,7 +256,7 @@ export function ledgerKeyOf(rest: string): string {
  * @param counts the delivery count of each key, changed in place
  * @param key the ledger key of one line
  */
-function countMarker(counts: Map<string, number>, key: string): boolean {
+function isCountMarker(counts: Map<string, number>, key: string): boolean {
   if (key.startsWith(`${RESET}\t`)) counts.set(key.slice(RESET.length + 1), 0);
   else if (key.startsWith(`${VOIDED}\t`)) {
     const voided = key.slice(VOIDED.length + 1);

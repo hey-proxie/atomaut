@@ -4,8 +4,8 @@
 import type { ReleaseRequest } from "../../claims/claim-stall.ts";
 import { ANSWER_PREFIX } from "../../holds/waiting-condition.ts";
 import { READY_LABEL } from "../../project/project-vocabulary.ts";
-import { workAtRisk } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import { mergedPrMention, openPrMentions } from "../../claims/claim-stall.ts";
+import type { ReleasePlan } from "./release-row-comments.types.ts";
 
 /**
  * The comment a release leaves ON THE ROW: what happened, what was kept and where, and what happens next. The row is the state, and the
@@ -17,7 +17,7 @@ import { mergedPrMention, openPrMentions } from "../../claims/claim-stall.ts";
  * @param plan.onOrigin whether the branch is on origin
  * @param plan.restored whether `decline` put `ready` back
  */
-export function releaseComment(request: ReleaseRequest, plan: { keep: boolean; work: ReturnType<typeof workAtRisk>; onOrigin: boolean; restored?: boolean; }): string {
+export function releaseComment(request: ReleaseRequest, plan: ReleasePlan): string {
   const kept = plan.keep
     ? `The worktree \`${request.worktree}\` on \`${request.branch}\` was KEPT with everything in it (${plan.work.dirty} changed file(s), `
       + `${plan.work.unpushed} commit(s) not on any remote): the next instance for this row starts in it and continues, and nothing was removed.`
@@ -25,7 +25,7 @@ export function releaseComment(request: ReleaseRequest, plan: { keep: boolean; w
   return `**Claim released by the gate (#2470).** \`${request.session}\` held this row, and ${releaseHeadline(request)}. ${kept} ${nextOfRelease(request, plan)}`;
 }
 
-function nextOfRelease(request: ReleaseRequest, plan: { onOrigin: boolean; restored?: boolean; }): string {
+function nextOfRelease(request: ReleaseRequest, plan: Pick<ReleasePlan, "onOrigin" | "restored">): string {
   if (request.why === "closed") return "The row is CLOSED, so it is NOT back in the pool and nothing was restored; a per-row instance holding no open row is ended by the gate once it is between turns.";
   if (request.why === "merged") return `\`${ANSWER_PREFIX}${request.answer}\` is set: whether the row is finished, or needs re-scoping, is theirs to rule. If more work is needed a fresh \`worker-<row>\` is started.`;
   if (plan.restored === false) return notInThePool(request);

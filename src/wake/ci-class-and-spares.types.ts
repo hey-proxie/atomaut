@@ -1,7 +1,9 @@
 import type { CiFailure, classifyCiFailure, Gh, readCiFailure } from "../ci/ci-failure-class.ts";
 import type { Depth, readDepthState, reviewDepth } from "../review/review-depth.ts";
-import type { Enrichable, redPullRequestOf } from "./exit-and-limits.ts";
-import type { EnrichDeps as EnrichDependencies, Exec } from "./release-line-and-seats.ts";
+import type { redPullRequestOf } from "./exit-and-limits.ts";
+import type { Enrichable } from "./exit-and-limits.types.ts";
+import type { Exec } from "./release-line-and-seats.ts";
+import type { EnrichDependencies } from "./release-line-and-seats/enrich-and-rerun.types.ts";
 import type { readHandoffs } from "./seat-reset.ts";
 
 /** The seams a CI enrichment takes beside its dependencies: the reader, the classifier, the clock and the rerun's switch. */

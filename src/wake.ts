@@ -24,20 +24,21 @@ import { readAgents, firstLine } from "./agents/herdr-agents.ts";
 import { drainNow, escalationMemory, exitCannotAsk, keptClaimsPath, memoised, performReleases, poolEligibility, poolEngineerReason, printCycles, pruneGoneKeptClaims, readKeptClaims, settleEndedOrders, withCiFailureClass, withReviewDepth, writeKeptClaims } from "./wake/ci-class-and-spares.ts";
 import { MAX_DELIVERIES, registerSpawn, settleAbsentInstance } from "./wake/fyi-delivery-and-limits.ts";
 import { claimOrdersIn, claimOrdersPath, deferralAges, escalateStuck, orderClockIn, readDeferralHistory, readHostLoad, readLedgerDeliveries, readTextOrNull, refusalReport, startBudgetDeferrals } from "./wake/merge-queue-wait.ts";
-import { START_BUDGET_MS, reviewerAppOf, rosterFrom, type ReviewerEntry } from "./wake/pull-request-spawn-orders.ts";
+import { START_BUDGET_MS, reviewerAppOf, rosterFrom } from "./wake/pull-request-spawn-orders.ts";
+import type { ReviewerEntry } from "./wake/pull-request-spawn-orders.ts";
 import { EXIT, defaultGh, defaultRun, guardedGh, limitMenuTick, allowanceRefusal } from "./wake/exit-and-limits.ts";
 import { HOME_SETTINGS } from "./project/project-config.ts";
 import { HOST_REPOS, backlogReport, deliver, dropExpiredFyis, foldFyis, handoffBacklog, retireRiddenFyis, ridingGateOrders, staleReport, trackerRepositoryOf } from "./wake/fyi-queue.ts";
-import { layoutUnder, readRowForTier, rebuildCheckOn, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, withOneShotLanes, worktreeToolchainReason } from "./wake/release-line-and-seats.ts";
+import { layoutUnder, readRowForTier, routesForStarts, sayClaimRefusal, sayToolchainRefusal, spawnClaimability, spawnClaimer, withOneShotLanes, worktreeToolchainReason, isRebuildCheckOn } from "./wake/release-line-and-seats.ts";
 import { RESET, VOIDED, deliveryCounts, handoffQueuePath, isLeadSeat, ledgerPathFrom, nothingToDeliver, parseOrders, readHandoffs, undelivered } from "./wake/seat-reset.ts";
 import { WAKE_TTL_MS, deliverHandoffs, dropUnknownHandoffs, endedRuns, holderOf, ledgerLine, readLedger, sparePathsFrom } from "./wake/session-endings.ts";
 import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewerTokenMinter } from "./wake/reviewer-tokens-and-checkouts.ts";
-import { claimOrdersText, escalatedRoutes, instanceRefused, performEscalations } from "./wake/haiku-escalation.ts";
+import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
 import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
-export { escalatedRoutes, escalationsNow, instanceRefused, performEscalations } from "./wake/haiku-escalation.ts";
-export type { EscalationDeps, HaikuDefaultEvidence } from "./wake/haiku-escalation.ts";
+export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScreen, readPromptPanes } from "./wake/org-health-tick-readings.ts";
+export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-escalation.types.ts";
 
 /**
  * The tick is a script, not a model turn, so a model is woken only with its answer already in its prompt.
@@ -115,7 +116,7 @@ function performGateActions({ ledgerPath, hostLayout }: TickPaths, { gateOrders,
   const { orders, failed: releasesNotDone, goneSeats: released } = performReleases(gateOrders, agents, { ledgerPath, hostLayout });
   const accountPause = limitMenuTick(agents);
   const escalated = performEscalations(agents.map((a) => a.label), { run: defaultRun, gh: defaultGh, post: guardedGh, ledgerPath, worktreesDir: hostLayout.worktreesDir, launch: hostLayout,
-    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => instanceRefused(label) }, accountPause });
+    haikuDefault: { on: haikuDefaultOn({ switchesPath: decisionSwitchesPath(HOME_SETTINGS) }), refused: (label) => isInstanceRefused(label) }, accountPause });
   for (const line of escalated.lines) process.stdout.write(`${line}\n`);
   return { agents, orders, releasesNotDone, released, accountPause, escalated };
 }
@@ -201,7 +202,7 @@ export function deliverySpawning(wiring: DeliverySpawningWiring): Partial<Delive
 
 function deliveryRuntime(): Partial<DeliverOptions> {
   return {
-    toolchain: rebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
+    toolchain: isRebuildCheckOn() ? { reason: (tree, install) => worktreeToolchainReason(tree, { install }), refused: sayToolchainRefusal() } : undefined,
     oneShot: createOrchestratorOneShot({ readRow: readRowForTier }), ceoOneShot: createCeoOneShot({ readRow: readRowForTier }),
     memory: spawnMemoryGate(), hostLoad: readHostLoad,
   };

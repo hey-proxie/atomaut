@@ -3,7 +3,8 @@
  */
 import { readFileSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
-import { TICK_COST_FILE, tickHealthOf, type TickHealth } from "../ticks/work-tick-health.ts";
+import { TICK_COST_FILE, tickHealthOf } from "../ticks/work-tick-health.ts";
+import type { TickHealth } from "../work-tick-health/tick-reading.types.ts";
 
 /**
  * agent-org#1208: THE TICK WALL'S p50/p95 AND THE `tick-overran` WAKES OF THE LAST 24 h, from the cost file and the wake ledger the tick keeps beside each other. `null` is a cost

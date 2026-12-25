@@ -1,6 +1,7 @@
 /**
  * How the tick reads the gate's answer: its exit codes, the line about GitHub's status page, the whole orders a killed gate printed, and what the tick does next.
  */
+import type { GateDecision, GateOutcome, QueuedOrders } from "./gate-outcome.types.ts";
 
 /**
  * `0` the tick completed (quiet or delivered); `1` orders had nowhere to go; `2` a read was refused; `70` it CRASHED.
@@ -12,9 +13,6 @@ export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2, CRASH: 70 };
 /** work-gate's own contract, named here so the mapping below reads as a mapping and not as magic numbers. */
 export const GATE = { QUIET: 0, WORK: 1, CANNOT_ASK: 2, PARTIAL: 3, PACED: 4 };
 
-/** What the tick kept of the gate's run: its status and output, and whether it was killed at its budget (with the whole orders it printed). */
-export type GateOutcome = { overBudget: boolean; handed: string[] | undefined; gateStatus: number | null; gateStdout: string; };
-
 /** The gate's line about GitHub's status page (`holdForIncidentNow`): all three states say the call's wall, `N ms`, and a read that never got one says `wall not read`. */
 const GITHUB_STATUS_WALL = /^(?:github-status: operational \(call |github-status: UNKNOWN \(.*; |GITHUB INCIDENT: .* \(call )(\d+) ms\)/m;
 
@@ -23,7 +21,7 @@ const GITHUB_STATUS_WALL = /^(?:github-status: operational \(call |github-status
  * journal for it. `undefined` when the line is absent or has no number: the tick must not fail, nor claim a zero, for a line it could not read.
  * @param gateStderr @returns {number | undefined}
  */
-export function githubStatusWallMs(gateStderr: string | null | undefined): number | undefined {
+export function githubStatusWallMs(gateStderr: string | null | undefined = ""): number | undefined {
   const wall = GITHUB_STATUS_WALL.exec(gateStderr ?? "")?.[1];
   return wall === undefined ? undefined : Number(wall);
 }
@@ -44,7 +42,7 @@ export function wholeOrderLines(printed: string): string[] {
   });
 }
 
-export function nextAfterGate(gate: GateOutcome, queued: number): { deliver: boolean; exit?: number; why?: string; } {
+export function nextAfterGate(gate: GateOutcome, queued: number): GateDecision {
   if (gate.handed !== undefined && gate.handed.length === 0) return { deliver: false, exit: EXIT.CANNOT_ASK };
   return afterGate(gate.overBudget ? GATE.PARTIAL : gate.gateStatus ?? EXIT.CANNOT_ASK, { queued });
 }
@@ -68,7 +66,7 @@ export function nextAfterGate(gate: GateOutcome, queued: number): { deliver: boo
  * @param waiting.queued the number
  * @returns
  */
-export function afterGate(code: number, { queued = 0 }: { queued?: number; } = {}): { deliver: boolean; exit?: number; why?: string; } {
+export function afterGate(code: number, { queued = 0 }: QueuedOrders = {}): GateDecision {
   if (code === EXIT.CRASH) return crashedGate(code);
   if (code === GATE.QUIET) return quietGate(queued);
   if (code === GATE.WORK) return { deliver: true };
@@ -78,12 +76,12 @@ export function afterGate(code: number, { queued = 0 }: { queued?: number; } = {
     why: `work-gate exited ${code} -- nothing was examined, so NOTHING was woken. This is not a quiet org.` };
 }
 
-function crashedGate(code: number): { deliver: boolean; exit?: number; why?: string; } {
+function crashedGate(code: number): GateDecision {
   return { deliver: false, exit: EXIT.CRASH,
     why: `work-gate CRASHED (exit ${code}; its stack is above) -- nothing was examined, so NOTHING was woken. This is not a quiet org and not a busy one.` };
 }
 
-function quietGate(queued: number): { deliver: boolean; exit?: number; why?: string; } {
+function quietGate(queued: number): GateDecision {
   if (queued === 0) return { deliver: false, exit: EXIT.QUIET };
   return { deliver: true,
     why: `the gate is quiet, but ${queued} authored order(s) are queued for delivery` };

@@ -3,19 +3,15 @@
  */
 import { readFileSync } from "node:fs";
 import { EVENT_QUEUE_ENTRY, stateEntryPath, type HostConfig } from "../host/host-config.ts";
-import { ackThrough, changedRepos, readNewEvents, scopesOf, type ReadResult, type Scope } from "../events/event-queue.ts";
+import { ackThrough, changedRepos, readNewEvents, scopesOf, type ReadResult } from "../events/event-queue.ts";
 import { dueRepos, readDueIndex } from "../readings/due-index.ts";
 import { HEARTBEAT_MAX_AGE_SECONDS, heartbeatAgeSeconds } from "../events/event-heartbeat.ts";
-import type { TickEvents } from "../ticks/tick-snapshot.ts";
+import type { EventsReading, EventsTick, EventsTickInput, QueueFailure, QueuePaths, UnreadableQueueInput } from "./tick-events.types.ts";
 import { whatGhSaid } from "./tick-error-text.ts";
 
 /** The due-index the gate writes (`due-index.ts`), and beside it the time the last webhook tick looked at it, in ms. */
 export const DUE_INDEX_ENTRY = "due-index.json";
 export const DUE_TICK_ENTRY = "due-index.last-tick";
-
-type EventsTick = { events: TickEvents; say: string; ack: () => string | null; scopes: Scope[] | null; };
-
-type EventsReading = { host: HostConfig; repos: string[]; nowMs: number; read: ReadResult; cursorPath: string; age: number | null; reconcileEverySeconds: number; };
 
 /**
  * (agent-org#981) WHAT THE EVENT QUEUE SAYS THIS TICK, for a host whose `events.source` is `webhook`; null for `poll` or no block, which passes no `events` and is today's behaviour.
@@ -28,7 +24,7 @@ type EventsReading = { host: HostConfig; repos: string[]; nowMs: number; read: R
  * @param options.repos the repositories the snapshot covers
  * @param options.nowMs the time of this tick, in ms
  */
-export function eventsForTick({ host, repos, nowMs }: { host: HostConfig; repos: string[]; nowMs: number; }): { events: TickEvents; say: string; ack: () => string | null; scopes: Scope[] | null; } | null {
+export function eventsForTick({ host, repos, nowMs }: EventsTickInput): EventsTick | null {
   const declared = host.events;
   if (declared === undefined || declared.source !== "webhook") return null;
   const queuePath = stateEntryPath(EVENT_QUEUE_ENTRY, { host, home: host.home });
@@ -40,27 +36,27 @@ export function eventsForTick({ host, repos, nowMs }: { host: HostConfig; repos:
   return eventsTickOf({ host, repos, nowMs, read, cursorPath, age, reconcileEverySeconds });
 }
 
-function readQueueOrFailure({ queuePath, cursorPath }: { queuePath: string; cursorPath: string; }): ReadResult | { failure: string } {
+function readQueueOrFailure({ queuePath, cursorPath }: QueuePaths): ReadResult | QueueFailure {
   try {
     return readNewEvents({ queuePath, cursorPath });
-  } catch (err) {
-    return { failure: whatGhSaid(err) };
+  } catch (error) {
+    return { failure: whatGhSaid(error) };
   }
 }
 
-function unreadableQueueTick({ reconcileEverySeconds, failure }: { reconcileEverySeconds: number; failure: string; }): EventsTick {
+function unreadableQueueTick({ reconcileEverySeconds, failure }: UnreadableQueueInput): EventsTick {
   return { events: { changed: new Set(), healthy: false, reconcileEverySeconds }, say: unhealthySay(`queue unreadable: ${failure}`), ack: () => null, scopes: null };
 }
 
 function eventsTickOf(reading: EventsReading): EventsTick {
-  const healthy = reading.age !== null && reading.age < HEARTBEAT_MAX_AGE_SECONDS;
+  const isHealthy = reading.age !== null && reading.age < HEARTBEAT_MAX_AGE_SECONDS;
   const everything = reading.read.unreadable > 0 || reading.read.events.some((event) => typeof event.repo !== "string" || event.repo === "");
   const due = dueRepositories(reading);
   return {
-    events: { changed: new Set([...(everything ? reading.repos : changedRepos(reading.read.events)), ...due]), healthy, reconcileEverySeconds: reading.reconcileEverySeconds },
-    say: (healthy ? eventsSayOf(reading.read.events, reading.nowMs) : unhealthySay(heartbeatSay(reading.age))) + dueNoteOf(due),
+    events: { changed: new Set([...(everything ? reading.repos : changedRepos(reading.read.events)), ...due]), healthy: isHealthy, reconcileEverySeconds: reading.reconcileEverySeconds },
+    say: (isHealthy ? eventsSayOf(reading.read.events, reading.nowMs) : unhealthySay(heartbeatSay(reading.age))) + dueNoteOf(due),
     ack: () => ackIfConsumed(reading),
-    scopes: healthy && !everything ? scopesOf(reading.read.events) : null,
+    scopes: isHealthy && !everything ? scopesOf(reading.read.events) : null,
   };
 }
 
@@ -84,16 +80,16 @@ function unhealthySay(why: string): string {
 }
 
 function ackIfConsumed(reading: EventsReading): string | null {
-  const consumed = reading.read.events.length + reading.read.unreadable > 0;
-  return consumed ? ackCursor(reading) : null;
+  const isConsumed = reading.read.events.length + reading.read.unreadable > 0;
+  return isConsumed ? ackCursor(reading) : null;
 }
 
 function ackCursor({ cursorPath, read }: EventsReading): string | null {
   try {
     ackThrough({ cursorPath, through: read.through, inode: read.inode });
     return null;
-  } catch (err) {
-    return `EVENTS cursor not moved (${whatGhSaid(err)}): the events are read again next tick`;
+  } catch (error) {
+    return `EVENTS cursor not moved (${whatGhSaid(error)}): the events are read again next tick`;
   }
 }
 
@@ -104,10 +100,10 @@ function ackCursor({ cursorPath, read }: EventsReading): string | null {
  * @param options.repos the declared repositories
  * @param options.nowMs the time of this tick, in ms
  */
-function dueRepositories({ host, repos, nowMs }: { host: HostConfig; repos: string[]; nowMs: number; }): string[] {
+function dueRepositories({ host, repos, nowMs }: EventsTickInput): string[] {
   const read = readDueIndex(stateEntryPath(DUE_INDEX_ENTRY, { host, home: host.home }));
   if (read.status === "corrupt") return repos;
-  return dueRepos({ index: read.index, afterMs: previousTickMs(host), nowMs }).filter((repo) => repos.includes(repo));
+  return dueRepos({ index: read.index, afterMs: previousTickMs(host), nowMs }).filter((repository) => repos.includes(repository));
 }
 
 /**

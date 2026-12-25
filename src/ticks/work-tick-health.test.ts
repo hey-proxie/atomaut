@@ -21,8 +21,9 @@ import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker,
   deliverTickOrders, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord,
-  slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, tickWallIsHigh,
-  overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker, type CostLine, type RecordIo } from "./work-tick-health.ts";
+  slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, isTickWallHigh,
+  overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker, type RecordIo } from "./work-tick-health.ts";
+import type { CostLine } from "../work-tick-health/tick-reading.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -420,7 +421,7 @@ test("agent-org#1208: the p50/p95 are read from the record's own cost file, and 
   const health = tickHealthOf({ costText: lines.join("\n"), ledgerText: ledgerLine(60_000, `${TICK_KILLED}-1`), now: HEALTH_NOW });
   assert.deepEqual([health.ticks, health.p50Ms, health.p95Ms, health.slow], [10, 100_000, 250_000, 1]);
   assert.deepEqual(health.wakes, { slow: 0, killed: 1 });
-  assert.equal(tickWallIsHigh(health), true, "p95 250 s is past the 180 s limit");
+  assert.equal(isTickWallHigh(health), true,"p95 250 s is past the 180 s limit");
   assert.match(tickHealthLine(health), /over 10 ticks in 24 h: p50 100\.0 s, p95 250\.0 s \(limit 180 s; 1 over it, recorded on the standing row and waking nobody\); tick-overran wakes per day: slow 0, killed 1/);
   const unread = tickHealthOf({ costText: lines.join("\n"), ledgerText: null, now: HEALTH_NOW });
   assert.equal(unread.wakes, null, "an unreadable ledger is not a zero");

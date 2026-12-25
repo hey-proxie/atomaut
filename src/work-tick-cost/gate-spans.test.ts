@@ -11,7 +11,10 @@ import { GATE_SPANS_ENV, endGateSpan, largestSpans, readGateSpans } from "../lib
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { EXIT, gateSpansOf } from "../work-tick.ts";
 import { withTempDir } from "./tick-run-fixture.ts";
-import { tickHere, type TickAnswers } from "./tick-in-process.test.support.ts";
+import { tickHere } from "./tick-in-process.test.support.ts";
+import type { TickAnswers } from "./tick-in-process.types.ts";
+import type { NamedSpan, OrdersValue, TickPreparer, TimedSpan } from "./gate-spans.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const span = (name: string, wallMs: number, cpuMs: number | null = 0) => ({ name, wallMs, cpuMs, ghCalls: null });
 
@@ -29,10 +32,10 @@ const writing = (lines: string[]) => (path: string) => {
  */
 const reporting = (steps: [string, number][]) => writing(steps.map(([name, ms]) => JSON.stringify(span(name, ms))));
 
-function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
-  return withTempDir("gate-spans-tick-", (dir) => {
-    prepare(dir);
-    const { status, stdout, stderr, lines, delivered } = tickHere(dir, answers);
+function runTick(answers: TickAnswers = {}, prepare: TickPreparer = () => undefined) {
+  return withTempDir("gate-spans-tick-", (directory) => {
+    prepare(directory);
+    const { status, stdout, stderr, lines, delivered } = tickHere(directory, answers);
     return { ran: { status, stdout, stderr }, lines, delivered };
   });
 }
@@ -49,11 +52,11 @@ test("#1050: a tick whose gate ended spans carries `gateSpans`: at most five, la
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   const { gateSpans } = lines[0];
   assert.equal(gateSpans.length, 5);
-  const names = gateSpans.map((entry: { name: string }) => entry.name);
+  const names = gateSpans.map((entry: NamedSpan) => entry.name);
   assert.ok(["slow", "mid", "last"].every((name) => names.includes(name)), `the three longest waits are kept: ${names}`);
   assert.ok(!names.includes("quick") && !names.includes("smaller"), `the two shortest are dropped (the first span, from process start, is the gate's startup too): ${names}`);
-  for (const entry of gateSpans) assert.deepEqual(Object.keys(entry).sort(), ["cpuMs", "ghCalls", "name", "wallMs"]);
-  assert.ok(gateSpans.every((entry: { wallMs: number }, at: number) => at === 0 || gateSpans[at - 1].wallMs >= entry.wallMs), "largest wall first");
+  for (const entry of gateSpans) assert.deepEqual(Object.keys(entry).toSorted(compareCodeUnits), ["cpuMs", "ghCalls", "name", "wallMs"]);
+  assert.ok(gateSpans.every((entry: TimedSpan, at: number) => at === 0 || gateSpans[at - 1].wallMs >= entry.wallMs), "largest wall first");
   assert.ok(gateSpans[0].wallMs >= 250 && typeof gateSpans[0].cpuMs === "number", JSON.stringify(gateSpans[0]));
 });
 
@@ -69,8 +72,9 @@ test("#1050: output the tick does not recognise as spans is ignored -- the file'
   const junkOnly = runTick({ gate: writing(junk) });
   assert.equal(junkOnly.ran.status, EXIT.QUIET, junkOnly.ran.stderr);
   assert.equal(junkOnly.lines[0].gateSpans, null, "a file of nothing but junk is a gate that did not report");
-  const mixed = runTick({ gate: writing([...junk, JSON.stringify(span("real", 20))]) });
-  assert.deepEqual(mixed.lines[0].gateSpans.map((entry: { name: string }) => entry.name), ["real"]);
+  const realSpan = JSON.stringify(span("real", 20));
+  const mixed = runTick({ gate: writing([...junk, realSpan]) });
+  assert.deepEqual(mixed.lines[0].gateSpans.map((entry: NamedSpan) => entry.name), ["real"]);
 });
 
 test("#1050: the gate's orders reach `wake` byte-identical with and without the reporting", () => {
@@ -82,30 +86,30 @@ test("#1050: the gate's orders reach `wake` byte-identical with and without the 
   assert.equal(withSpans.ran.stdout, without.ran.stdout);
   assert.deepEqual(withSpans.delivered, [order]);
   assert.deepEqual(without.delivered, [order]);
-  assert.equal(withSpans.ran.stderr.replace(/\d+ ms/g, "N ms"), without.ran.stderr.replace(/\d+ ms/g, "N ms"), "nothing is added to the gate's stderr either");
+  assert.equal(withSpans.ran.stderr.replaceAll(/\d+ ms/g, "N ms"), without.ran.stderr.replaceAll(/\d+ ms/g, "N ms"), "nothing is added to the gate's stderr either");
 });
 
 test("#1050: spans a killed tick of the same pid left are removed before the gate runs, so they are not read as this tick's", () => {
-  const { lines } = runTick({}, (dir) => writeFileSync(join(dir, `tick-gate-spans.${process.pid}.jsonl`), `${JSON.stringify(span("stale", 9000))}\n`));
+  const { lines } = runTick({}, (directory) => writeFileSync(join(directory, `tick-gate-spans.${process.pid}.jsonl`), `${JSON.stringify(span("stale", 9000))}\n`));
   assert.equal(lines[0].gateSpans, null);
 });
 
 test("#1050: a span is written only when the tick names a file, writes nothing to stdout, and hands back what it was given", () => {
-  const before = unsetVar(GATE_SPANS_ENV);
+  const before = unsetVariable(GATE_SPANS_ENV);
   try {
     assertSpanWrittenOnlyWhenNamed();
   } finally {
-    restoreVar(GATE_SPANS_ENV, before);
+    restoreVariable(GATE_SPANS_ENV, before);
   }
 });
 
-function unsetVar(name: string): string | undefined {
+function unsetVariable(name: string): string | undefined {
   const before = process.env[name];
   delete process.env[name];
   return before;
 }
 
-function restoreVar(name: string, before: string | undefined): void {
+function restoreVariable(name: string, before: string | undefined): void {
   if (before === undefined) delete process.env[name];
   else process.env[name] = before;
 }
@@ -113,15 +117,15 @@ function restoreVar(name: string, before: string | undefined): void {
 function assertSpanWrittenOnlyWhenNamed(): void {
   const value = { orders: [1, 2] };
   assert.equal(endGateSpan("anything", value), value, "no file named: the value, and no side effect");
-  withTempDir("gate-spans-", (dir) => assertSpanWrittenToFile(dir, value));
+  withTempDir("gate-spans-", (directory) => assertSpanWrittenToFile(directory, value));
 }
 
-function assertSpanWrittenToFile(dir: string, value: { orders: number[] }): void {
-  const file = join(dir, "spans.jsonl");
+function assertSpanWrittenToFile(directory: string, value: OrdersValue): void {
+  const file = join(directory, "spans.jsonl");
   process.env[GATE_SPANS_ENV] = file;
   assert.equal(endGateSpan("named", value), value);
   assert.equal(readGateSpans(file)?.[0].name, "named");
-  assert.equal(readGateSpans(join(dir, "missing.jsonl")), null, "a file that is not there is `null`, which is not a free gate");
+  assert.equal(readGateSpans(join(directory, "missing.jsonl")), null, "a file that is not there is `null`, which is not a free gate");
 }
 
 test("#1050: a gate killed at its budget adds the span it was in, named for the last step that ended, and a gate that reported nothing is still `null`", () => {
@@ -138,7 +142,7 @@ test("#1050: a gate killed at its budget adds the span it was in, named for the 
 test("#1050: the real gate ends a span at the reads the row names, and `main` still hands the tick no span of its own", () => {
   const source = workGateSource();
   for (const name of ["startup", "readPrs", "readReadyRows", "followUps", "decide", "orgHealth", "performActions", "settleOrders"]) {
-    assert.match(source, new RegExp(`endGateSpan\\("${name}"[,)]`), `the gate ends a span named ${name}`);
+    assert.match(source, new RegExp(String.raw`endGateSpan\("${name}"[,)]`), `the gate ends a span named ${name}`);
   }
   assert.ok(!/stdout\.write\([^)]*endGateSpan/.test(source), "a span is never part of what the gate prints");
 });

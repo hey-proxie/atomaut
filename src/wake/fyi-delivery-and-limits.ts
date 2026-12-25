@@ -1,20 +1,23 @@
+import type { SpareInstance } from "./exit-and-limits.types.ts";
+import type { CommandRunner, LabelReading, LiveAgent, RefusalOutcome, SeatLabel } from "./index.types.ts";
+import type { CappedOrder, CappedRecord, ClaimRef, ContinuationClaim, ContinuationOptions, ContinuationOrder, EndedSeatOrder, EngineerTarget, EscalatedOrder, HostLoad, PlacedTarget, ProfiledSeat, SpareCycle, SparePaths, SpawnForArguments, SpawnOrder, TargetDependencies, TargetOptions, TargetOutcome, VerdictReaderOptions } from "./fyi-delivery-and-limits.types.ts";
 import { readFileSync, writeFileSync } from "node:fs";
 import { herdrAgentName } from "../agents/herdr-agents.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
-import { OUTSIDE, VERDICT_DELIVERY_FLAG, outsideVerdictBlock, postOutsideVerdicts, type DoorRun } from "../review/review-trust.ts";
+import { OUTSIDE, VERDICT_DELIVERY_FLAG, outsideVerdictBlock, postOutsideVerdicts } from "../review/review-trust.ts";
 import { recordWrittenVerdicts } from "../pulls/verdict-delivery.ts";
 import { machineryFlagOn } from "../org-health/fleet-build-readings.ts";
 import { readReenqueueState } from "../work-gate/causes/pr-ejected.ts";
 import { REVIEWER_STATE_DIR } from "../work-gate/vocabulary.ts";
-import { pauseRefusal, type AccountLimit } from "../accounts/account-limit.ts";
-import { isOneShotOrder, standInClaimer, type OrchestratorOneShot } from "../sessions/orchestrator-one-shot.ts";
-import { isCeoOneShotOrder, type CeoOneShot } from "../sessions/ceo-one-shot.ts";
+import { pauseRefusal } from "../accounts/account-limit.ts";
+import { isOneShotOrder, standInClaimer } from "../sessions/orchestrator-one-shot.ts";
+import { isCeoOneShotOrder } from "../sessions/ceo-one-shot.ts";
 import { SPARE_FAMILIES, familyMember } from "../pulls/arm-pr.ts";
 import { CONTINUATION_CAUSES, MAX_CONTINUATIONS } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, startsFresh, type ClaimRefused, type ClaimedRow, type ReviewerEntry, type SpawnClaimer, type ToolchainGate } from "./pull-request-spawn-orders.ts";
-import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget, type ReviewerDeps } from "./reviewer-tokens-and-checkouts.ts";
-import { relaneTarget, routeWithFallback, type SpareInstance, withSpareInstances } from "./exit-and-limits.ts";
+import { MAX_SPAWNS_PER_TICK, isPilotOrder, isPullRequestSpawnOrder, ownRowOnly, reviewerEnvironment, rowRefOfOrder, spawnWorker, isStartingFresh, type ReviewerEntry } from "./pull-request-spawn-orders.ts";
+import { isReviewerOrder, repointedForReviewer, reviewerMismatch, reviewerTarget } from "./reviewer-tokens-and-checkouts.ts";
+import { relaneTarget, routeWithFallback, withSpareInstances } from "./exit-and-limits.ts";
 import { withoutKeys } from "../lib/without-keys.ts";
 export { type OrderClock, NO_CLOCK } from "../ticket-mode/seat-prompt/order-clock.ts";
 export { COMPACT_THRESHOLD_TOKENS, CONTEXT_ACTION, KEEP_FILL_TOKENS, KEEP_WITHIN_MS, STATE_FILE_MAX_BYTES, TRANSCRIPT_READER, instanceCacheRead, isPerRowInstance, isPersistentRole, keepsContext, newestTranscriptRead, overThreshold, recentOrderAction, stateFileVerdict } from "../ticket-mode/seat-prompt/context-window.ts";
@@ -30,9 +33,6 @@ export { holdsAsFyi } from "../ticket-mode/seat-prompt/handoff-batch.ts";
  * short enough that a genuinely stuck row is named while someone is still awake to read it.
  */
 export const MAX_DELIVERIES = 6;
-
-/** The host's 1-minute load average and the cores it has, as read once by whoever asks ({@link hostLoadRefusal}). */
-export type HostLoad = {load: number, cores: number};
 
 /**
  * Who takes this order: a session that is already free, or a process started for a role that has none.
@@ -54,7 +54,7 @@ export type HostLoad = {load: number, cores: number};
  *
  *
  *
- *   (`memory`, from {@link ReviewerDeps}, is the memory hold both spawn paths ask -- {@link spawnMemoryGate}; `hostLoad` is the load reading
+ *   (`memory`, from {@link ReviewerDependencies}, is the memory hold both spawn paths ask -- {@link spawnMemoryGate}; `hostLoad` is the load reading
  *   the engineer spawn alone asks -- {@link hostLoadRefusal});
  *   `spawned` is how many ENGINEER processes this tick has already started -- see `MAX_SPAWNS_PER_TICK`, which a
  *   reviewer start never spends (#2401); `ineligibleReason` is {@link route}'s; `env` is the spawn's environment
@@ -72,74 +72,45 @@ export type HostLoad = {load: number, cores: number};
  * @param options.roster the roles that may be spawned
  * @param options.deps the tick's seams, as {@link TargetDeps} describes them
  */
-export function targetFor(order: SpawnOrder, live: { label: string; status: string; }[], { roster, deps }: { roster: string[]; deps: TargetDeps; }): TargetOutcome {
-  if (isReviewerOrder(order)) return reviewerTarget(order, live, deps);
-  if (deps.accountPause) return { refusal: pauseRefusal(deps.accountPause) };
-  const routed = routeWithFallback(order, live, { roster: withSpareInstances(roster, live), ineligibleReason: ownRowOnly(order, deps.ineligibleReason) });
-  if (!("refusal" in routed)) return labelTarget(order, routed.label, deps);
-  const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...deps.relane, live, roster, ineligibleReason: deps.ineligibleReason, goneSeats: deps.goneSeats });
+export function targetFor(order: SpawnOrder, live: LiveAgent[], { roster, deps: dependencies }: TargetOptions): TargetOutcome {
+  if (isReviewerOrder(order)) return reviewerTarget(order, live, dependencies);
+  if (dependencies.accountPause) return { refusal: pauseRefusal(dependencies.accountPause) };
+  const routed = routeWithFallback(order, live, { roster: withSpareInstances(roster, live), ineligibleReason: ownRowOnly(order, dependencies.ineligibleReason) });
+  if (!("refusal" in routed)) return labelTarget(order, routed.label, dependencies);
+  const relaned = relaneTarget(order, { deferredSince: undefined, now: Date.now(), ...dependencies.relane, live, roster, ineligibleReason: dependencies.ineligibleReason, goneSeats: dependencies.goneSeats });
   if (relaned !== null) return "label" in relaned ? relaned : { refusal: `${routed.refusal}; not re-laned: ${relaned.refusal}` };
-  const gates = spawnGatesRefuse(order, routed.refusal, deps);
+  const gates = spawnGatesRefuse(order, routed.refusal, dependencies);
   if (gates !== null) return gates;
-  return spawnFor({ order, refusal: routed.refusal, live, roster, deps });
+  return spawnFor({ order, refusal: routed.refusal, live, roster, dependencies });
 }
 
-function labelTarget(order: SpawnOrder, label: string, deps: TargetDeps) {
+function labelTarget(order: SpawnOrder, label: string, dependencies: TargetDependencies) {
   if (label === order.fallback && typeof order.fallbackPrompt === "string") {
     return { label, order: { prompt: order.fallbackPrompt } };
   }
   const wrong = reviewerMismatch(order, label);
   if (wrong !== null) return { refusal: wrong };
   return reviewerInstance(label) === null ? { label }
-    : { label, order: repointedForReviewer({ session: label, prompt: order.prompt }, deps.checkout) };
+    : { label, order: repointedForReviewer({ session: label, prompt: order.prompt }, dependencies.checkout) };
 }
-
-/** The order a target is placed for: the session and cause it names, the prompt typed to the receiver, and where a fallback routes it. */
-type SpawnOrder = { session: string; causeKey: string; prompt: string; cause?: string; title?: string; fallback?: string; fallbackPrompt?: string; startFresh?: boolean; };
-
-/**
- * The tick's seams a target is placed through: the run and the environment, what it has already started, the claimer and the one-shots, and the holds a spawn asks.
- * `memory`, from {@link ReviewerDeps}, is the memory hold both spawn paths ask -- {@link spawnMemoryGate}; `hostLoad` is the load reading the engineer spawn alone asks -- {@link hostLoadRefusal};
- * `spawned` is how many ENGINEER processes this tick has already started -- see `MAX_SPAWNS_PER_TICK`, which a reviewer start never spends (#2401); `ineligibleReason` is {@link route}'s;
- * `relane` is {@link relaneTarget}'s clock and deferral record (#3465).
- */
-type TargetDeps = {
-  run: (args: string[]) => string; spawned: number; ineligibleReason?: (label: string) => string | null;
-  relane?: { deferredSince: Map<string, number>; now: number; }; goneSeats?: ReadonlyMap<string, string>;
-  env?: Record<string, string>; registerSpawn?: (role: string) => void; drained?: readonly string[];
-  claimable?: (order: { causeKey: string; startFresh?: boolean; }) => string | null; claimer?: SpawnClaimer; hostLoad?: () => HostLoad;
-  claimRefused?: ClaimRefused; oneShot?: OrchestratorOneShot; ceoOneShot?: CeoOneShot; toolchain?: ToolchainGate;
-  accountPause?: AccountLimit | null;
-} & ReviewerDeps;
-
-/** A placed target: the label it takes, the profile it runs under, the row it claimed, and the workspace it works in. */
-type PlacedTarget = { label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow; workspace?: string; };
-
-type TargetOutcome = {
-  label: string; profile?: { kind: string; model: string; effort: string; }; claimed?: ClaimedRow;
-  workspace?: string; reviewer?: true; order?: { prompt: string; };
-} | { refusal: string; };
-
-/** The pieces a spawn needs: the order, the routed refusal its own refusal is appended to, the live seats, the roster, and the tick's seams. */
-type SpawnForArgs = { order: SpawnOrder; refusal: string; live: { label: string; status: string; }[]; roster: string[]; deps: TargetDeps; };
 
 /**
  * The engineer pilot's holds before a spawn: the order must be a pilot's, the tick's start allowance and the host's load must have room, and the start budget must not be spent.
  * #4524: A CHAIRMAN ROW'S START IS NOT HELD BY THE TICK'S ALLOWANCE OR THE HOST'S LOAD; the memory floor, the claim's own checks (B4) and the address still are.
- * agent-org#1025: THE START BUDGET HOLDS A CHAIRMAN ROW TOO, since the starts it exists for are exactly the ones `startsFresh` lets past the pace limits. It is asked BEFORE the claim,
+ * agent-org#1025: THE START BUDGET HOLDS A CHAIRMAN ROW TOO, since the starts it exists for are exactly the ones `isStartingFresh` lets past the pace limits. It is asked BEFORE the claim,
  * so a deferred start does not claim a row (a `node` startup of 9 to 14 s) only to release it.
  * @param order the order being placed
  * @param refusal the routed refusal the spawn's own refusal is appended to
- * @param deps the tick's seams: what it has started, the host's load, and the start budget
+ * @param dependencies the tick's seams: what it has started, the host's load, and the start budget
  * @returns the refusal the order ends with, or `null` when every hold is clear
  */
-function spawnGatesRefuse(order: SpawnOrder, refusal: string, deps: TargetDeps): { refusal: string; } | null {
+function spawnGatesRefuse(order: SpawnOrder, refusal: string, dependencies: TargetDependencies): RefusalOutcome | null {
   if (!isPilotOrder(order)) return { refusal };
-  const fresh = startsFresh(order);
-  if (!fresh && deps.spawned >= MAX_SPAWNS_PER_TICK) return { refusal: `${refusal}, and this tick has already started ${deps.spawned} ` + `(MAX_SPAWNS_PER_TICK is ${MAX_SPAWNS_PER_TICK})` };
-  const overloaded = fresh ? null : hostLoadRefusal(deps.hostLoad?.());
+  const fresh = isStartingFresh(order);
+  if (!fresh && dependencies.spawned >= MAX_SPAWNS_PER_TICK) return { refusal: `${refusal}, and this tick has already started ${dependencies.spawned} (MAX_SPAWNS_PER_TICK is ${MAX_SPAWNS_PER_TICK})` };
+  const overloaded = fresh ? null : hostLoadRefusal(dependencies.hostLoad?.());
   if (overloaded !== null) return { refusal: `${refusal}; ${overloaded}` };
-  const startsSpent = deps.startHold?.() ?? null;
+  const startsSpent = dependencies.startHold?.() ?? null;
   if (startsSpent !== null) return { refusal: `${refusal}; ${startsSpent}` };
   return null;
 }
@@ -155,16 +126,19 @@ function spawnGatesRefuse(order: SpawnOrder, refusal: string, deps: TargetDeps):
  * @param spawn.refusal the routed refusal the spawn's own refusal is appended to
  * @param spawn.live the live seats the worker is spawned beside
  * @param spawn.roster the roles that may be spawned
- * @param spawn.deps the tick's seams: the claimer, the one-shots, and the memory both spawn paths ask
+ * @param spawn.dependencies the tick's seams: the claimer, the one-shots, and the memory both spawn paths ask
  * @returns the placed target, or the refusal the spawn ends with
  */
-function spawnFor({ order, refusal, live, roster, deps }: SpawnForArgs): PlacedTarget | { refusal: string; } {
+function spawnFor({ order, refusal, live, roster, dependencies }: SpawnForArguments): PlacedTarget | RefusalOutcome {
   const pullRequest = isPullRequestSpawnOrder(order);
-  const claimer = pullRequest ? undefined : isOneShotOrder(order) ? standInClaimer(deps.claimer, deps.oneShot, { rowOf: rowRefOfOrder, live }) : isCeoOneShotOrder(order) ? standInClaimer(deps.claimer, deps.ceoOneShot, { rowOf: rowRefOfOrder, live }) : deps.claimer;
+  let claimer: ReturnType<typeof standInClaimer> | undefined = dependencies.claimer;
+  if (pullRequest) claimer = undefined;
+  else if (isOneShotOrder(order)) claimer = standInClaimer(dependencies.claimer, dependencies.oneShot, { rowOf: rowRefOfOrder, live });
+  else if (isCeoOneShotOrder(order)) claimer = standInClaimer(dependencies.claimer, dependencies.ceoOneShot, { rowOf: rowRefOfOrder, live });
   if (claimer !== undefined && "refusal" in claimer) return { refusal: `${refusal}; no spawn: ${claimer.refusal}` };
-  const spawn = spawnWorker(order, { agents: live, roster: roster, run: deps.run, env: deps.env, drained: deps.drained, claimable: pullRequest ? undefined : deps.claimable, claimer, memory: deps.memory, claimRefused: deps.claimRefused, toolchain: deps.toolchain });
+  const spawn = spawnWorker(order, { agents: live, roster: roster, run: dependencies.run, env: dependencies.env, drained: dependencies.drained, claimable: pullRequest ? undefined : dependencies.claimable, claimer, memory: dependencies.memory, claimRefused: dependencies.claimRefused, toolchain: dependencies.toolchain });
   if ("refusal" in spawn) return { refusal: `${refusal}; ${spawn.refusal}` };
-  deps.registerSpawn?.(spawn.label);
+  dependencies.registerSpawn?.(spawn.label);
   return { label: spawn.label, profile: spawn.profile, claimed: spawn.claimed, workspace: spawn.workspace };
 }
 
@@ -190,8 +164,8 @@ export function hostLoadRefusal(reading: HostLoad | undefined): string | null {
  * @param target.profile the profile the process runs under, when one was placed
  * @param target.reviewer whether the target is a reviewer's
  */
-export function engineerStarts(target: { profile?: object; reviewer?: true; }): number {
-  return target.profile !== undefined && target.reviewer !== true ? 1 : 0;
+export function engineerStarts(target: EngineerTarget): number {
+  return target.profile === undefined || target.reviewer === true ? 0 : 1;
 }
 
 /**
@@ -202,7 +176,7 @@ export function engineerStarts(target: { profile?: object; reviewer?: true; }): 
  * @param target.profile the profile the process runs under, when one was placed
  * @param unavailable the reader of why a target cannot answer, by its label
  */
-export function whyUnavailable(target: { label: string; profile?: object; }, unavailable: ((label: string) => string | null) | undefined): string | null {
+export function whyUnavailable(target: ProfiledSeat, unavailable: LabelReading | undefined): string | null {
   return target.profile ? null : (unavailable?.(target.label) ?? null);
 }
 
@@ -219,16 +193,13 @@ export function whyUnavailable(target: { label: string; profile?: object; }, una
  * @param order.outageNow whether the cause is marked as an outage now
  * @param already how many times the cause was delivered
  */
-export function recordCapped({ stuck, outaged }: { stuck: string[]; outaged: string[]; }, order: { causeKey: string; outageNow?: boolean; }, already: number) {
+export function recordCapped({ stuck, outaged }: CappedRecord, order: CappedOrder, already: number) {
   if (order.outageNow) outaged.push(order.causeKey);
   else stuck.push(`${order.causeKey}: delivered ${already} times and the cause is still true`);
 }
 
 /** The session an order goes to instead of the worker once its claim has been sent {@link MAX_CONTINUATIONS} gate orders. */
 export const CONTINUATION_ESCALATE_TO = "orchestrator";
-
-/** gate orders sent so far per claim, and the writer of the next line */
-export type ClaimOrders = {counts: Map<string, number>, append: (entry: Record<string, unknown>) => void};
 
 /**
  * The order `orchestrator` receives in place of the worker's nth: the same cause and key, a new addressee, and the sentence that says why it is not the
@@ -246,7 +217,7 @@ export type ClaimOrders = {counts: Map<string, number>, append: (entry: Record<s
  * @param given.claim the claim's name
  * @param given.number the nth gate order sent to the claim
  */
-export function escalatedContinuation(order: { session: string; prompt: string; cause?: string; causeKey: string; fallback?: string; fallbackPrompt?: string; fallbackOnlyIfAbsent?: boolean; resume?: boolean; }, { claim, number }: { claim: string; number: number; }) {
+export function escalatedContinuation(order: EscalatedOrder, { claim, number }: ClaimRef) {
   return { ...withoutKeys(order, "fallback", "fallbackPrompt", "fallbackOnlyIfAbsent", "resume"), session: CONTINUATION_ESCALATE_TO,
     prompt: `\`${order.session}\` HAS NOW BEEN SENT ${number - 1} GATE ORDERS ON ONE CLAIM (\`${claim}\`; the cap is ${MAX_CONTINUATIONS}, #4070), so the ${number}th comes to you `
       + "and not to it again: a third copy of a reminder the worker has not acted on costs it another full-context turn and has not moved it twice. Read the row and "
@@ -267,7 +238,7 @@ export function escalatedContinuation(order: { session: string; prompt: string; 
  * @param options.roster the roles that may be spawned
  * @param options.claimOrders the gate orders sent per claim, or undefined when none is kept
  */
-export function continuationOf(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], { roster, claimOrders }: { roster: string[]; claimOrders: ClaimOrders | undefined; }): { claim: string; number: number; escalated: boolean; } | null {
+export function continuationOf(order: ContinuationOrder, live: SeatLabel[], { roster, claimOrders }: ContinuationOptions): ContinuationClaim | null {
   const claim = claimOrders === undefined ? null : claimOfOrder(order, live, roster);
   if (claim === null || claimOrders === undefined) return null;
   const number = (claimOrders.counts.get(claim) ?? 0) + 1;
@@ -286,8 +257,8 @@ export function continuationOf(order: { session: string; cause?: string; subject
  * @param live the seats running now
  * @param roster the roles that may be spawned
  */
-function claimOfOrder(order: { session: string; cause?: string; subject?: string; }, live: { label: string; }[], roster: string[]): string | null {
-  if (!CONTINUATION_CAUSES.includes(String(order.cause)) || !live.some((a) => a.label === order.session)) return null;
+function claimOfOrder(order: ContinuationOrder, live: SeatLabel[], roster: string[]): string | null {
+  if (!CONTINUATION_CAUSES.includes(String(order.cause)) || live.every((a) => a.label !== order.session)) return null;
   const member = familyMember(order.session, SPARE_FAMILIES);
   if (member !== null) return `row-${member.key === "" ? "" : `${member.key}#`}${member.number}`;
   return roster.includes(order.session) ? `${order.session}/${order.subject ?? order.cause}` : null;
@@ -306,17 +277,13 @@ function claimOfOrder(order: { session: string; cause?: string; subject?: string
  * @param gone the seats that ended this tick, each with why
  * @returns the line for the tick log
  */
-export function endedSeatLine(order: { causeKey: string; session: string; ids?: string[]; }, gone: ReadonlyMap<string, string>): string | null {
+export function endedSeatLine(order: EndedSeatOrder, gone: ReadonlyMap<string, string>): string | null {
   const why = gone.get(order.session);
   if (why === undefined) return null;
   return order.ids === undefined
     ? `DROPPED ${order.causeKey}: "${order.session}" ended this tick (${why}); the next tick derives it again from the row.`
     : `LEFT QUEUED ${order.causeKey}: "${order.session}" ended this tick (${why}); the queue keeps it for the next tick.`;
 }
-/**
- * `rows` is EVERY row the instance held, oldest first (#2407), and its ABSENCE is what marks a legacy line: one written before the field existed, which {@link consecutiveClean} counts for nothing. `released` (#2470, #2747) marks a line the GATE wrote when it took a claim back from a stalled, blocked, merged or gone holder: see {@link isReleaseLine}
- */
-export type SpareCycle = { role: string, row: number | null, at: number, clean: boolean, why: string, rows?: number[], released?: "stalled" | "blocked" | "merged" | "gone" | "closed" | "wait" };
 
 /**
  * Note that a process was STARTED for `role`. A registry entry already there means the previous instance left
@@ -328,7 +295,7 @@ export type SpareCycle = { role: string, row: number | null, at: number, clean: 
  * @param role the role a process is started for
  * @param now the clock, in epoch ms
  */
-export function registerSpawn(paths: { registry: string; cycles: string; }, role: string, now: number = Date.now()) {
+export function registerSpawn(paths: SparePaths, role: string, now: number = Date.now()) {
   const registry = settleAbsentInstance(paths, role, now);
   registry[role] = { spawnedAt: now, rows: [] };
   writeFileSync(paths.registry, `${JSON.stringify(registry)}\n`);
@@ -349,7 +316,7 @@ export function registerSpawn(paths: { registry: string; cycles: string; }, role
  * @param role the role whose entry is checked
  * @param now the clock, in epoch ms
  */
-export function settleAbsentInstance(paths: { registry: string; cycles: string; }, role: string, now: number = Date.now()): Record<string, SpareInstance> {
+export function settleAbsentInstance(paths: SparePaths, role: string, now: number = Date.now()): Record<string, SpareInstance> {
   const registry = readSpareRegistry(paths.registry);
   if (registry[role] === undefined) return registry;
   appendSpareCycle(paths.cycles, absentInstanceCycle(role, registry[role], now));
@@ -361,9 +328,9 @@ export function settleAbsentInstance(paths: { registry: string; cycles: string; 
 export function readSpareRegistry(path: string, read: typeof readFileSync = readFileSync): Record<string, SpareInstance> {
   try {
     return JSON.parse(String(read(path, "utf8")));
-  } catch (err) {
-    if ((err as any)?.code === "ENOENT") return {};
-    throw err;
+  } catch (error) {
+    if ((error as any)?.code === "ENOENT") return {};
+    throw error;
   }
 }
 
@@ -376,7 +343,7 @@ export function readSpareRegistry(path: string, read: typeof readFileSync = read
  */
 export function absentInstanceCycle(role: string, instance: SpareInstance, now: number): SpareCycle {
   const { rows } = instance;
-  return { role, row: rows.length > 0 ? rows[rows.length - 1] : null, at: now, clean: false, rows,
+  return { role, row: rows.length > 0 ? rows.at(-1) ?? null : null, at: now, clean: false, rows,
     why: "the previous instance left without the teardown (closed by hand or crashed)" };
 }
 
@@ -395,13 +362,13 @@ export function appendSpareCycle(path: string, cycle: SpareCycle) {
  * @param options.doorRun the door's runner, a seam for a test
  * @param options.dir the reviewers' state directory
  */
-export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: (args: string[]) => string, { doorRun, dir = REVIEWER_STATE_DIR }: { doorRun?: DoorRun; dir?: string; } = {}): string[] {
+export function postOutsideVerdictsOf(registry: Record<string, ReviewerEntry>, run: CommandRunner, { doorRun, dir: directory = REVIEWER_STATE_DIR }: VerdictReaderOptions = {}): string[] {
   const outside = outsideReviewersOf(registry);
   if (outside.length === 0) return [];
   const read = memoizedPaneReader(run);
-  const delivery = machineryFlagOn(readReenqueueState(dir), VERDICT_DELIVERY_FLAG);
+  const delivery = machineryFlagOn(readReenqueueState(directory), VERDICT_DELIVERY_FLAG);
   const written = delivery ? writtenVerdicts(outside, read) : [];
-  const recorded = delivery ? recordWrittenVerdicts({ dir, written, now: Date.now() }) : null;
+  const recorded = delivery ? recordWrittenVerdicts({ dir: directory, written, now: Date.now() }) : null;
   const lines = postOutsideVerdicts({ outside, read, env: (session) => reviewerEnvironment(session), door: reviewerDoorPath(), run: doorRun, delivery });
   return recorded === null ? lines : [recorded, ...lines];
 }
@@ -410,18 +377,18 @@ function outsideReviewersOf(registry: Record<string, ReviewerEntry>) {
   return Object.entries(registry).flatMap(([session, entry]) => {
     if (entry.trust !== OUTSIDE) return [];
     const pr = reviewerInstance(session)?.number ?? null;
-    return pr === null ? [] : [{ session, pr }];
+    return pr === null ? [] : { session, pr };
   });
 }
 
-function writtenVerdicts(outside: ReturnType<typeof outsideReviewersOf>, read: (session: string) => string | null) {
+function writtenVerdicts(outside: ReturnType<typeof outsideReviewersOf>, read: LabelReading) {
   return outside.flatMap(({ session, pr }) => {
     const verdict = outsideVerdictBlock(read(session), pr, { bulleted: true });
-    return verdict === null ? [] : [{ session, pr, head: verdict.head, verdict: verdict.verdict }];
+    return verdict === null ? [] : { session, pr, head: verdict.head, verdict: verdict.verdict };
   });
 }
 
-function memoizedPaneReader(run: (args: string[]) => string): (session: string) => string | null {
+function memoizedPaneReader(run: CommandRunner): LabelReading {
   const panes = new Map<string, string | null>();
   return (session) => {
     if (!panes.has(session)) panes.set(session, outsidePaneReader(run)(session));
@@ -434,7 +401,7 @@ function memoizedPaneReader(run: (args: string[]) => string): (session: string) 
  * and the block is what the gate posts (#1311). The gate reads it once a tick, so the cost is one herdr call per outside reviewer.
  * @param run runs a command and returns what it printed
  */
-export function outsidePaneReader(run: (args: string[]) => string): (label: string) => string | null {
+export function outsidePaneReader(run: CommandRunner): LabelReading {
   return (label) => {
     try {
       return run(["--session", "org", "agent", "read", herdrAgentName(label), "--source", "recent", "--lines", "400"]);

@@ -5,14 +5,12 @@
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import type { TickRecordState } from "../work-tick-health/tick-record-state.ts";
+import type { TickRecordState } from "../work-tick-health/tick-record-state.types.ts";
 import { readTickRecordState } from "../work-tick-health/tick-record-state.ts";
 
-import type { CostLine, TickRecord } from "../work-tick-health/tick-reading.ts";
+import type { CostLine, TickRecord } from "../work-tick-health/tick-reading.types.ts";
 import { MS_PER_SECOND, TICK_KILLED, TICK_OVERRAN, TICK_SLOW_SECONDS, clock, isSlowTick, parseCostLines, seconds, tickRecordOf } from "../work-tick-health/tick-reading.ts";
-export { TICK_KILLED, TICK_OVERRAN, TICK_RECORD_WINDOW_MS, TICK_SLOW_SECONDS, isSlowTick, overranWakesOf, parseCostLines, percentile, tickHealthLine, tickHealthOf, tickRecordOf, tickWallIsHigh } from "../work-tick-health/tick-reading.ts";
-export type { CostLine, SlowTick, TickRecord, OverranWakes, TickHealth } from "../work-tick-health/tick-reading.ts";
-export type { TickRecordState } from "../work-tick-health/tick-record-state.ts";
+export { TICK_KILLED, TICK_OVERRAN, TICK_RECORD_WINDOW_MS, TICK_SLOW_SECONDS, isSlowTick, overranWakesOf, parseCostLines, percentile, tickHealthLine, tickHealthOf, tickRecordOf, isTickWallHigh } from "../work-tick-health/tick-reading.ts";
 export { readTickRecordState, tickRecordUnwrittenLine } from "../work-tick-health/tick-record-state.ts";
 
 /** The marker beside the ledger and the cost file, so one directory holds the tick's runtime state. */
