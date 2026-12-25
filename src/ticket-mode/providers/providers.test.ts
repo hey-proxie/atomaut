@@ -3,8 +3,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ALIASES_REFUSED_FROM, isActive, providersOfText, resolveProviders } from "./providers.ts";
+import { PROVIDER_BLOCKS, CONCERN_OF_BLOCK } from "../../plugins/concerns.ts";
+import { settingsOfBlock } from "../../plugins/loader.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
-import { buildCatalog } from "../../plugins/registry.ts";
+import { blockSettings, buildCatalog, defaultCatalog, pluginsOfConcern } from "../../plugins/registry.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 
@@ -280,4 +282,19 @@ test("A11-447: a GitHub Issues host that still holds Linear's old key does not r
   assert.deepEqual(resolved.blocks.tracker.settings.token.value, { path: "/k/github.token" }, "its own token is read");
   const linear = resolveProviders({ tickets: { linearKey: { path: "/k/linear" } } });
   assert.deepEqual(linear.blocks.tracker.settings.key, { value: { path: "/k/linear" }, at: "tickets.linearKey" }, "a Linear host still reads the old key");
+});
+
+test("the reviewer's fallbackEngine and fallbackModel reach its plugin as the host file holds them", () => {
+  const { blocks } = resolveProviders({ tickets: { providers: { reviewer: { provider: "atomic", fallbackEngine: "claude", fallbackModel: "m" } } } });
+  assert.deepEqual(settingsOfBlock(blocks.reviewer), { fallbackEngine: "claude", fallbackModel: "m" });
+});
+
+test("every setting a plugin declares is one its block reports, so none is accepted from the host file and then dropped", () => {
+  const catalog = defaultCatalog();
+  const checked = PROVIDER_BLOCKS.flatMap((block) => pluginsOfConcern(catalog, CONCERN_OF_BLOCK[block]).filter(({ where }) => where !== "fake").map((plugin) => {
+    const { settings } = resolveProviders({ tickets: { providers: { [block]: { provider: plugin.name } } } }, catalog).blocks[block];
+    return { plugin: plugin.name, declared: blockSettings(plugin), dropped: blockSettings(plugin).filter((name) => !(name in settings)) };
+  }));
+  assert.deepEqual(checked.filter(({ dropped }) => dropped.length > 0), []);
+  assert.ok(checked.some(({ plugin, declared }) => plugin === "atomic" && declared.includes("fallbackEngine")), "the reviewer plugin and its setting are among what was checked");
 });
