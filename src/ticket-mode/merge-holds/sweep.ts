@@ -71,10 +71,10 @@ function readAnswers(stateDir: string): AnswersFile | null {
 
 /** Write on the record of `ctx` what the `ask` holding `url` is once it is read at `head`, and answer it: null once a push has ended it. */
 function recordHead(ctx: PoolContext, url: string, { ask, head }: Readonly<{ ask: AskHold; head: string }>): AskHold | null {
-  const key = recordedHolds(ctx.settings.stateDir)?.[url]?.key;
-  const isRunning = ctx.store.get().entries.some((entry) => entry.ticket.key === key && entry.phase === "running");
+  const hold = recordedHolds(ctx.settings.stateDir)?.[url];
+  const isRunning = ctx.store.get().entries.some((entry) => entry.ticket.key === hold?.key && entry.phase === "running");
   const next = askAtHead(ask, head, { isRunning });
-  if (JSON.stringify(next) !== JSON.stringify(recordedHolds(ctx.settings.stateDir)?.[url]?.ask)) amendHolds(ctx.settings.stateDir, (holds) => withAsk(holds, url, next));
+  if (JSON.stringify(next) !== JSON.stringify(hold?.ask)) amendHolds(ctx.settings.stateDir, (holds) => withAsk(holds, url, next));
   if (next === null) log(`${url}: it was pushed after its run's ask was answered, so the ask holds it from the merge queue no more`);
   return next;
 }

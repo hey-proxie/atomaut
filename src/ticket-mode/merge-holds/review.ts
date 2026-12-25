@@ -106,7 +106,7 @@ export async function settleClosedReviewHold(ctx: PoolContext, url: string, stat
 }
 
 /** The review `lines` of the pull requests, by address, with a review's or an ask's hold said after the line of each one whose run on `ctx` is not finished: a finished run's card says it by its queue note, and one a round is due for does not show that. */
-export function withReviewHolds(ctx: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
+export function withBoardHolds(ctx: PoolContext, lines: readonly (readonly [string, string])[]): (readonly [string, string])[] {
   const holds = recordedHolds(ctx.settings.stateDir) ?? {};
   return lines.map(([url, line]) => {
     const note = heldBy(ctx, url)?.phase === "finished" ? null : boardNoteOf(holds[url]);

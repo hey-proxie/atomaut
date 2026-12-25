@@ -166,7 +166,7 @@ async function headIsBusy(ctx: PoolContext, detailsUrl: string, head: string): P
 }
 
 /**
- * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link onlyApprovalRed}) or through the board's review hold ({@link isHeldForReviewOnly}).
+ * Whether the unsettled head of `state`, the pull request at `url` in the pool `ctx`, may be reviewed: its checks that are not green wait for that review, either directly ({@link onlyApprovalRed}) or through the board's own hold, a review's or a parked run's ask's ({@link isHeldForReviewOnly}).
  * False for a settled head, which needs no such reading.
  */
 export async function waitsOnlyForReview(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
@@ -174,19 +174,19 @@ export async function waitsOnlyForReview(ctx: PoolContext, url: string, state: R
 }
 
 /**
- * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's review hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review and is nobody's own, and
+ * Whether the head of `state`, the pull request at `url` in the pool `ctx`, is kept from green by the board's own hold alone: nothing but `deliberateRefusals` and its `gate` is not green, `hold:board` is the one `hold:` label, the record of the hold is for a review or an ask and is no person's, and
  * a `deliberateRefusals` that failed did so for that hold, or for approval coverage, and nothing else. A running or cancelled one has no reason to read.
  */
 export async function isHeldForReviewOnly(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
   if (state.settled) return false;
   const refusal = heldRefusalOf(state);
-  if (refusal === null || !isBoardReviewHold(ctx, url, state)) return false;
+  if (refusal === null || !isBoardOwnHold(ctx, url, state)) return false;
   if (!refusal.failed) return true;
   return refusal.detailsUrl !== null && isHoldOrApprovalOnly(await reasonsAt(ctx, refusal.detailsUrl));
 }
 
 /** Whether the only `hold:` label of `state` is the board's and the record of the pool `ctx` says the board holds `url` for a review or a parked run's ask, and for no person. A record that cannot be read is a no. */
-function isBoardReviewHold(ctx: PoolContext, url: string, state: ReviewState): boolean {
+function isBoardOwnHold(ctx: PoolContext, url: string, state: ReviewState): boolean {
   if (holdLabelsOf(state).join(',') !== `${HOLD_PREFIX}${BOARD_HOLDER}`) return false;
   const hold = recordedHolds(ctx.settings.stateDir)?.[url];
   return (hold?.review !== undefined || hold?.ask !== undefined) && !isForSomeone(hold);
@@ -314,7 +314,7 @@ function memoryOf(ctx: PoolContext): Memory {
 
 /** The words the board's log says when a reviewer starts for the unsettled head of `state`, the pull request at `url` in the pool `ctx`: which of the two circles it breaks. */
 export async function startedUnsettledWords(ctx: PoolContext, url: string, state: ReviewState): Promise<string> {
-  const why = await onlyApprovalRed(ctx, state) ? `whose only red is ${REFUSAL_JOB} refusing for approval coverage` : `whose checks that are not green wait only for the board's review hold`;
+  const why = await onlyApprovalRed(ctx, state) ? `whose only red is ${REFUSAL_JOB} refusing for approval coverage` : `whose checks that are not green wait only for the board's own hold`;
   return `${url}: the reviewer started for ${state.head.slice(0, SHORT_HEAD)}, ${why}`;
 }
 
