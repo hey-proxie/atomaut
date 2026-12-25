@@ -2,12 +2,15 @@
  * The store through its index: what an ingest asks and writes, reading only the lines it needs. Every write is one `BEGIN IMMEDIATE` transaction that first catches the index up with the file, so two runs never
  * blank or append at the same time; the OTLP receiver appends without it, and the next transaction indexes what it wrote.
  */
-import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { TraceEvent } from "./event-types.ts";
-import { catchUp, holdsLineOf, lineAt, type Location, metaOf, setMeta, type StoreFile } from "./index-catch-up.ts";
+import { catchUp, finishBlanking, holdsLineOf, lineAt, type Location, metaOf, setMeta, type StoreFile, writeNewlines } from "./index-catch-up.ts";
 import { type IndexDb, indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDb, resetTables, SECONDARY_INDEXES, versionOf } from "./index-db.ts";
-import type { Duplicates } from "./store-reading.ts";
+import { type Duplicates, NEWLINE_BYTE } from "./store-reading.ts";
+
+const TAIL_BYTES = 65_536;
+const RELEASE = String(JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).version);
 
 /** What a batch did: the new ids, the stored copies it corrected, and the copies the store already held. */
 export type Upserted = { added: number; superseded: number; skipped: number; };
@@ -18,8 +21,11 @@ export type IndexView = IndexDb & {
   read: (location: Location) => TraceEvent;
 };
 
-/** A line to append, and, for a correction, the entry it replaces. */
-type Change = { line: string; corrects: { id: string; offset: number } | null; };
+/** The line a correction replaces: whose, and where it is. */
+type Intent = Location & { id: string; };
+
+/** A line to append, and, for a correction, the line it replaces. */
+type Change = { line: string; corrects: Intent | null; };
 
 export type TraceIndex = {
   path: string;
@@ -42,7 +48,7 @@ export function openTraceIndex(path: string): TraceIndex {
   const { locked, rebuilt } = lockedOver(index, path);
   locked(() => {});
   return {
-    path, locked, rebuilt, ...askedThrough(locked, path),
+    path, locked, rebuilt, ...askedThrough({ locked, persist: () => void index.db.exec("PRAGMA wal_checkpoint(PASSIVE)") }, path),
     close: () => index.db.close(),
   };
 }
@@ -52,10 +58,14 @@ function indexBeside(path: string): IndexDb {
   return openIndexDb(path);
 }
 
-function askedThrough(locked: TraceIndex["locked"], path: string): Pick<TraceIndex, "has" | "upsert" | "duplicates"> {
+/** How an upsert writes: under the write transaction, and `persist` makes what was committed survive a power cut. */
+type Writer = { locked: TraceIndex["locked"]; persist: () => void; };
+
+function askedThrough(writer: Writer, path: string): Pick<TraceIndex, "has" | "upsert" | "duplicates"> {
+  const { locked } = writer;
   return {
     has: (id) => locked((view) => view.statement("SELECT 1 FROM events WHERE id = ?").get(id) !== undefined),
-    upsert: (events) => upsertInto(locked, path, events),
+    upsert: (events) => upsertInto(writer, path, events),
     duplicates: () => locked(duplicatesOf),
   };
 }
@@ -104,6 +114,19 @@ function openedStore(path: string): StoreFile {
 
 /** Catches the `index` up with the file of `store`, building it again first when it does not match. Returns why it was built again, when there was something to build. */
 function bringUpToDate(index: IndexDb, store: StoreFile): string | null {
+  const why = caughtUp(index, store);
+  forgetOtherReleases(index);
+  return why;
+}
+
+/** A wake is read again when what it was ruled on changed. The rules are not in that, so a release reads each waiting wake of `index` once. */
+function forgetOtherReleases(index: IndexDb): void {
+  if (metaOf(index, "release") === RELEASE) return;
+  index.db.exec("DELETE FROM asked");
+  setMeta(index, "release", RELEASE);
+}
+
+function caughtUp(index: IndexDb, store: StoreFile): string | null {
   const stale = whyStale(index, store);
   if (stale === null) {
     catchUp(index, store);
@@ -137,7 +160,7 @@ function isAnchored(index: IndexDb, store: StoreFile): boolean {
 
 /** Empties the `index` and reads the whole file of `store` into it. The intents of corrections in progress are kept, so a run that died in the middle of one leaves no duplicate. */
 function rebuild(index: IndexDb, store: StoreFile): void {
-  const intents = versionOf(index) === INDEX_VERSION ? (index.db.prepare("SELECT id, offset FROM corrections").all() as { id: string; offset: number }[]) : [];
+  const intents = keptIntents(index, store);
   loadingWhole(index, () => {
     resetTables(index);
     for (const intent of intents) recordCorrection(index, intent);
@@ -147,21 +170,35 @@ function rebuild(index: IndexDb, store: StoreFile): void {
   setMeta(index, "inode", String(fstatSync(store.fd).ino));
 }
 
-function recordCorrection(index: IndexDb, { id, offset }: { id: string; offset: number; }): void {
-  index.statement("INSERT INTO corrections (id, offset) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET offset = excluded.offset").run(id, offset);
+/** The corrections in progress that `index` holds. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
+function keptIntents(index: IndexDb, store: StoreFile): Intent[] {
+  if (versionOf(index) !== INDEX_VERSION) return [];
+  const intents = index.db.prepare("SELECT id, offset, length FROM corrections").all() as Intent[];
+  if (metaOf(index, "inode") === String(fstatSync(store.fd).ino)) for (const intent of intents) finishBlanking(store, intent);
+  return intents;
+}
+
+function recordCorrection(index: IndexDb, { id, offset, length }: Intent): void {
+  index.statement("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET offset = excluded.offset, length = excluded.length").run(id, offset, length);
 }
 
 /**
  * Appends to the store at `path` what it does not hold of `events`, and corrects what it holds differently. The intent to correct is committed BEFORE the append, so a run killed between the append and the
- * commit is finished by the next catch-up; hence a first `locked` transaction that only records intents, and a second that appends.
+ * commit is finished by the next catch-up; hence a first `locked` transaction that only records intents, which `persist` makes durable, and a second that appends.
  */
-function upsertInto(locked: TraceIndex["locked"], path: string, events: TraceEvent[]): Upserted {
+function upsertInto({ locked, persist }: Writer, path: string, events: TraceEvent[]): Upserted {
   const batch = new Map(events.map((event) => [event.id, event]));
   if (batch.size === 0) return { added: 0, superseded: 0, skipped: events.length };
-  for (;;) {
-    const done = locked((view) => writeBatch(view, path, batch));
-    if (done !== null) return { ...done, skipped: events.length - done.added - done.superseded };
-  }
+  const done = writtenInTurns({ locked, persist }, path, batch);
+  return { ...done, skipped: events.length - done.added - done.superseded };
+}
+
+/** Transactions of an upsert of `batch` into the store at `path` until one appends: each one before it left intents of `locked` work, which `persist` makes durable. */
+function writtenInTurns({ locked, persist }: Writer, path: string, batch: Map<string, TraceEvent>): Omit<Upserted, "skipped"> {
+  const done = locked((view) => writeBatch(view, path, batch));
+  if (done !== null) return done;
+  persist();
+  return writtenInTurns({ locked, persist }, path, batch);
 }
 
 /** One transaction of an upsert of `batch` through `view`, into the store at `path`: null when it recorded intents, which must be committed before anything is appended. */
@@ -178,11 +215,11 @@ function changeOf(view: IndexView, event: TraceEvent): Change[] {
   const held = view.statement("SELECT offset, length FROM events WHERE id = ?").get(event.id) as Location | undefined;
   const line = JSON.stringify(event);
   if (held !== undefined && JSON.stringify(view.read(held)) === line) return [];
-  return [{ line: `${line}\n`, corrects: held === undefined ? null : { id: event.id, offset: held.offset } }];
+  return [{ line: `${line}\n`, corrects: held === undefined ? null : { id: event.id, ...held } }];
 }
 
 /** Records, through `view`, each of the `corrections` whose intent the index does not hold, and says whether there was one. */
-function recordUnrecorded(view: IndexView, corrections: { id: string; offset: number }[]): boolean {
+function recordUnrecorded(view: IndexView, corrections: Intent[]): boolean {
   const unrecorded = corrections.filter(({ id, offset }) => (view.statement("SELECT offset FROM corrections WHERE id = ?").get(id) as { offset: number } | undefined)?.offset !== offset);
   for (const intent of unrecorded) recordCorrection(view, intent);
   return unrecorded.length > 0;
@@ -190,8 +227,48 @@ function recordUnrecorded(view: IndexView, corrections: { id: string; offset: nu
 
 function append(view: IndexView, path: string, changes: Change[]): void {
   if (changes.length === 0) return;
+  withStoreFile(path, endTornLine);
   appendFileSync(path, changes.map(({ line }) => line).join(""));
   withStoreFile(path, (store) => catchUp(view, store));
+}
+
+/** Ends the line a killed writer of `store` left without its newline, so the next line is not glued to it. */
+function endTornLine(store: StoreFile): void {
+  const { size } = fstatSync(store.fd);
+  const start = lastLineStart(store, size);
+  if (start !== size) endLineAt(store, start);
+}
+
+/**
+ * Ends the line of `store` that begins at the byte `start`. The newline is APPENDED first, which waits for a write in progress on this file: the receiver appends without the lock, and its line is whole by then. What is still no whole event is what a killed
+ * writer left, which no reader could read, and is overwritten with newlines.
+ */
+function endLineAt(store: StoreFile, start: number): void {
+  appendFileSync(store.path, "\n");
+  const tail = lineAt(store, { offset: start, length: fstatSync(store.fd).size - start });
+  const line = tail.subarray(0, tail.indexOf(NEWLINE_BYTE));
+  if (!isWholeJson(line)) writeNewlines(store, { offset: start, length: line.length });
+}
+
+/** The byte after the last newline of the `size` bytes of `store`. */
+function lastLineStart(store: StoreFile, size: number): number {
+  const from = Math.max(0, size - TAIL_BYTES);
+  const found = lineAt(store, { offset: from, length: size - from }).lastIndexOf(NEWLINE_BYTE);
+  if (found !== -1) return from + found + 1;
+  return from === 0 ? 0 : lastLineStart(store, from);
+}
+
+function isWholeJson(line: Buffer): boolean {
+  try {
+    return typeof JSON.parse(line.toString("utf8")) === "object";
+  } catch (cause) {
+    return notJson(cause);
+  }
+}
+
+function notJson(cause: unknown): false {
+  if (cause instanceof SyntaxError) return false;
+  throw cause;
 }
 
 /** What `duplicateIds` says of the file, from what catch-up recorded, read through `view`. */

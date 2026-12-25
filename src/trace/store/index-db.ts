@@ -9,6 +9,8 @@ import { DatabaseSync, type StatementSync } from "node:sqlite";
 export const INDEX_VERSION = 1;
 /** How long a writer waits for another's transaction: longer than the longest one, which builds the index of a large store. */
 const BUSY_TIMEOUT_MS = 60_000;
+const OPEN_ATTEMPTS = 100;
+const OPEN_WAIT_MS = 100;
 /** The write-ahead log is cut back to this after a checkpoint, so building the index leaves no log of the index's own size. */
 const WAL_LIMIT_BYTES = 67_108_864;
 
@@ -18,7 +20,7 @@ const SCHEMA = `
   CREATE TABLE events (id TEXT NOT NULL UNIQUE, kind TEXT, at INTEGER, owner TEXT, wake TEXT, waiting INTEGER NOT NULL, offset INTEGER NOT NULL, length INTEGER NOT NULL);
   CREATE TABLE calls_per_hour (hour TEXT, account TEXT, calls INTEGER NOT NULL, PRIMARY KEY (hour, account)) WITHOUT ROWID;
   CREATE TABLE duplicates (id TEXT, offset INTEGER, PRIMARY KEY (id, offset)) WITHOUT ROWID;
-  CREATE TABLE corrections (id TEXT PRIMARY KEY, offset INTEGER NOT NULL) WITHOUT ROWID;
+  CREATE TABLE corrections (id TEXT PRIMARY KEY, offset INTEGER NOT NULL, length INTEGER NOT NULL) WITHOUT ROWID;
   CREATE TABLE asked (id TEXT PRIMARY KEY, evidence TEXT NOT NULL) WITHOUT ROWID;
 `;
 /** One index per query that is asked: each adds to what every new event writes. */
@@ -63,24 +65,31 @@ export type IndexDb = { db: DatabaseSync; statement: (sql: string) => StatementS
  * @returns the connection
  */
 export function openIndexDb(storePath: string): IndexDb {
-  const path = indexPathOf(storePath);
+  return opened(indexPathOf(storePath), OPEN_ATTEMPTS);
+}
+
+/** Connects to the database at `path`, trying up to `attempts` times. */
+function opened(path: string, attempts: number): IndexDb {
   try {
     return connect(path);
   } catch (cause) {
-    return connectAfresh(path, cause);
+    return openedAfter(cause, path, attempts - 1);
   }
 }
 
-/** Removes the database at `path` that could not be opened for `cause`, when it is no database, and makes one. */
-function connectAfresh(path: string, cause: unknown): IndexDb {
-  if (!/not a database|malformed/.test(String((cause as Error).message))) throw cause;
-  for (const file of [path, `${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
-  return connect(path);
+/**
+ * Tries the database at `path` again, up to `attempts` more times, after `cause`: a file that is no database is removed first, and one that is locked is waited for, because turning on the log of a new database does not wait by itself.
+ */
+function openedAfter(cause: unknown, path: string, attempts: number): IndexDb {
+  const message = String((cause as Error).message);
+  if (attempts <= 0 || !/not a database|malformed|database is locked/.test(message)) throw cause;
+  if (/database is locked/.test(message)) Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, OPEN_WAIT_MS);
+  else for (const file of [path, `${path}-wal`, `${path}-shm`]) rmSync(file, { force: true });
+  return opened(path, attempts);
 }
 
 function connect(path: string): IndexDb {
-  const db = new DatabaseSync(path);
-  db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT_BYTES}; PRAGMA cache_size = -${CACHE_KB};`);
+  const db = configured(new DatabaseSync(path));
   const prepared = new Map<string, StatementSync>();
   const statement = (sql: string) => {
     const held = prepared.get(sql) ?? db.prepare(sql);
@@ -88,6 +97,21 @@ function connect(path: string): IndexDb {
     return held;
   };
   return { db, statement };
+}
+
+/** Sets the connection `db` up, closing it when that fails. */
+function configured(db: DatabaseSync): DatabaseSync {
+  try {
+    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT_BYTES}; PRAGMA cache_size = -${CACHE_KB};`);
+    return db;
+  } catch (cause) {
+    return closedFor(db, cause);
+  }
+}
+
+function closedFor(db: DatabaseSync, cause: unknown): never {
+  db.close();
+  throw cause;
 }
 
 /**

@@ -22,18 +22,19 @@ export function readStoreLight(path: string, chunkBytes: number = STORE_READ_CHU
   const unparsed = new Set<string>();
   if (!existsSync(path)) return { events: [], unparsed };
   const last = new Map<string, TraceEvent>();
-  eachLineOfFile(path, (line) => keepLightLine(line, { last, unparsed }), chunkBytes);
+  eachLineOfFile(path, (line, _terminated, at) => keepLightLine(line, at, { last, unparsed }), chunkBytes);
   return { events: [...last.values()], unparsed };
 }
 
-function keepLightLine(line: Buffer, { last, unparsed }: { last: Map<string, TraceEvent>; unparsed: Set<string>; }): void {
+function keepLightLine(line: Buffer, at: LineAt, { last, unparsed }: { last: Map<string, TraceEvent>; unparsed: Set<string>; }): void {
   if (line.length === 0) return;
   const ghCallId = ghCallIdOf(line);
   if (ghCallId !== null) {
     unparsed.add(ghCallId);
     return;
   }
-  const event = JSON.parse(line.toString("utf8"));
+  const event = eventOfLine(line, at);
+  if (event === null) return;
   last.delete(event.id);
   last.set(event.id, event);
 }
@@ -45,13 +46,46 @@ function ghCallIdOf(line: Buffer): string | null {
   return line.subarray(close + 1, close + 1 + GH_CALL_AFTER_ID.length).equals(GH_CALL_AFTER_ID) ? line.toString("utf8", ID_PREFIX.length, close) : null;
 }
 
-function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean) => void, chunkBytes: number): void {
+/** Where a line that was read starts, and the descriptor it was read from. */
+export type LineAt = { fd: number; offset: number; };
+
+function eachLineOfFile(path: string, take: (line: Buffer, terminated: boolean, at: LineAt) => void, chunkBytes: number): void {
   const fd = openSync(path, "r");
   try {
-    eachLine(fd, take, { chunkBytes });
+    eachPlacedLine(fd, take, chunkBytes);
   } finally {
     closeSync(fd);
   }
+}
+
+function eachPlacedLine(fd: number, take: (line: Buffer, terminated: boolean, at: LineAt) => void, chunkBytes: number): void {
+  let offset = 0;
+  eachLine(fd, (line, terminated) => {
+    take(line, terminated, { fd, offset });
+    offset += line.length + 1;
+  }, { chunkBytes });
+}
+
+/**
+ * The event of one line, or null for a line the ingest blanked while it was being read: the reader then holds the start of the old line and the newlines written over the rest of it, and the corrected
+ * copy, appended before the blanking, is further on. A line that does not parse and is still in the file THROWS: a damaged store is reported, never read around.
+ * @param line the line as it was read
+ * @param at where it starts
+ * @param at.fd the descriptor it was read from
+ * @param at.offset the byte it starts at
+ */
+export function eventOfLine(line: Buffer, { fd, offset }: LineAt): TraceEvent | null {
+  try {
+    return JSON.parse(line.toString("utf8")) as TraceEvent;
+  } catch (cause) {
+    return blankedSince(fd, offset, cause);
+  }
+}
+
+function blankedSince(fd: number, offset: number, cause: unknown): null {
+  const first = Buffer.alloc(1);
+  if (readSync(fd, first, 0, 1, offset) === 1 && first[0] === NEWLINE_BYTE) return null;
+  throw cause;
 }
 
 /**
@@ -154,9 +188,9 @@ export function openStore(path: string, read: (path: string) => TraceEvent[] = r
 export function readStore(path: string, chunkBytes: number = STORE_READ_CHUNK): TraceEvent[] {
   if (!existsSync(path)) return [];
   const last = new Map<string, TraceEvent>();
-  eachLineOfFile(path, (line) => {
-    if (line.length === 0) return;
-    const event = JSON.parse(line.toString("utf8"));
+  eachLineOfFile(path, (line, _terminated, at) => {
+    const event = line.length === 0 ? null : eventOfLine(line, at);
+    if (event === null) return;
     last.delete(event.id);
     last.set(event.id, event);
   }, chunkBytes);

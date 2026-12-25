@@ -2,7 +2,7 @@
  * How the lines of the store get into its index: every line past the offset the index holds, whoever appended it (the ingest itself, the OTLP receiver, or a run that died after its append).
  * A second line of an id is a CORRECTION when the index holds the intent to replace the first, and the first is then overwritten with newline bytes, which every reader skips; any other second line is a duplicate.
  */
-import { fstatSync, readSync, statSync, writeSync } from "node:fs";
+import { fstatSync, fsyncSync, readSync, statSync, writeSync } from "node:fs";
 import { NO_USAGE_RECORD, type TraceEvent } from "./event-types.ts";
 import type { IndexDb } from "./index-db.ts";
 import { eachLine, idOfLine, NEWLINE_BYTE } from "./store-reading.ts";
@@ -43,9 +43,15 @@ const KEYS: Record<string, (event: TraceEvent & { querySource?: string }) => Par
 export function catchUp(index: IndexDb, store: StoreFile): void {
   const from = Number(metaOf(index, "offset") ?? 0);
   if (fstatSync(store.fd).size <= from) return;
+  syncBeforeBlanking(index, store);
   const { end, last } = indexFrom({ index, store }, from);
   setMeta(index, "offset", end);
   if (last !== null) setMeta(index, "anchor", JSON.stringify(last));
+}
+
+/** A correction's new line is made durable before its old one is overwritten, so a power cut cannot leave neither: one sync for all the corrections the `index` has in progress on the `store`. */
+function syncBeforeBlanking(index: IndexDb, store: StoreFile): void {
+  if (index.statement("SELECT 1 FROM corrections LIMIT 1").get() !== undefined) fsyncSync(store.fd);
 }
 
 /** Indexes each complete line of the `target` store from the byte `from`; returns the byte after the last of them, and the last event among them. */
@@ -99,10 +105,33 @@ function replaceEntry({ index, store }: Target, { event, offset, length }: Line)
   index.statement("UPDATE events SET kind = ?, at = ?, owner = ?, wake = ?, waiting = ?, offset = ?, length = ? WHERE id = ?").run(kind, at, owner, wake, waiting, offset, length, event.id);
 }
 
-/** Overwrites the superseded line of `id` with newlines, only in the file of `store` that was opened and only where the bytes at `location` are still a line of it. */
+/** Overwrites the superseded line of `id` with newlines, only in the file of `store` that was opened and only where the bytes at `location` are still a line of it, or what a killed run left of blanking one. */
 function blank(store: StoreFile, id: string, location: Location): void {
-  if (statSync(store.path).ino !== fstatSync(store.fd).ino || !holdsLineOf(store, id, location)) return;
-  writeSync(store.fd, Buffer.alloc(location.length, NEWLINE_BYTE), 0, location.length, location.offset);
+  if (statSync(store.path).ino !== fstatSync(store.fd).ino) return;
+  if (holdsLineOf(store, id, location)) writeNewlines(store, location);
+  else finishBlanking(store, location);
+}
+
+/**
+ * Finishes a blanking that a killed run left half done. Such a place starts with a newline AFTER a newline, which a file that was rewritten under the same name and inode never does: it holds no empty line.
+ * @param store the open store
+ * @param location where the superseded line was
+ */
+export function finishBlanking(store: StoreFile, location: Location): void {
+  const before = Math.max(0, location.offset - 1);
+  const start = lineAt(store, { offset: before, length: location.offset - before + 1 });
+  if (start.every((byte) => byte === NEWLINE_BYTE)) writeNewlines(store, location);
+}
+
+/**
+ * Overwrites the bytes at `location` with newlines.
+ * @param store the open store
+ * @param location where, as its offset and length
+ */
+export function writeNewlines(store: StoreFile, location: Location): void {
+  const { offset, length } = location;
+  const newlines = Buffer.alloc(length, NEWLINE_BYTE);
+  for (let done = 0; done < length;) done += writeSync(store.fd, newlines, done, length - done, offset + done);
 }
 
 /**
