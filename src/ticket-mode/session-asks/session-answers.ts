@@ -110,7 +110,7 @@ export function waitingRuns(queue: Queue): WaitingRun[] {
  * The entries of the queue that make up one run each: a batch's tickets together, named by the first, and every other ticket alone. PURE.
  * @param queue the board's queue
  */
-function runsOf(queue: Queue): Entry[][] {
+export function runsOf(queue: Queue): Entry[][] {
   const batches = new Map<string, Entry[]>();
   const runs: Entry[][] = [];
   for (const entry of queue.entries) {

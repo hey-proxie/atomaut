@@ -17,6 +17,8 @@ import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
 import { type PullTrouble, troubleOf, troublePrompt, WAITED_BLOCK_MINUTES } from "../../wait-on/wait-pulls.ts";
 import type { FedTrouble } from "../../wait-on/wait-types.ts";
+import { withoutHeldJobs } from "../../merge-holds/ask.ts";
+import { recordedHolds } from "../../merge-holds/store.ts";
 import { startOwedReviews } from "../../pool-reviewers/pool-wait-own-review.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
@@ -283,7 +285,9 @@ async function readOrLogFailure({ ctx, entry, url, self }: { ctx: PoolContext; e
 async function readForWait(ctx: PoolContext, entry: Entry, { url, self }: Readonly<{ url: string; self: string }>): Promise<PullFeedback | null> {
   const read = await readFeedbackOf(ctx, url, self);
   const isOwn = openPulls(entry).some((pull) => samePull(pull.url, url));
-  return read === null || !isOwn ? read : withoutUnacquired(ctx, url, read);
+  if (read === null) return null;
+  const excused = withoutHeldJobs(recordedHolds(ctx.settings.stateDir)?.[url], read);
+  return isOwn ? withoutUnacquired(ctx, url, excused) : excused;
 }
 
 /**

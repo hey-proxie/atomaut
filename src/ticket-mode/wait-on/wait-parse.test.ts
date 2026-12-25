@@ -88,6 +88,12 @@ test("A11-460: a session item may name the escalation id it needs, trimmed, as a
   assert.match(parseWaits([{ fleetJob: "fj-1", escalation: "access" }]) as string, /^waitingOn\[0\] \(fleetJob\) has escalation, which it does not take/);
 });
 
+test("HEY-404: a session item may say it does not concern the pull request; only false is kept, and a value that is not a boolean is refused by name", () => {
+  assert.deepEqual(parseWaits([{ session: "run it", holdsMerge: false }]), [{ kind: "session", ask: "run it", holdsMerge: false }]);
+  assert.deepEqual(parseWaits([{ session: "run it", holdsMerge: true, escalation: "access" }]), [{ kind: "session", ask: "run it", escalation: "access" }]);
+  assert.equal(parseWaits([{ session: "run it", holdsMerge: "no" }]), "waitingOn[0] session holdsMerge needs true or false, you wrote \"no\"");
+});
+
 test("A11-275: a session item is read as the ask it names, trimmed, and an empty, overlong, non-string or until-bearing one is refused by name", () => {
   const ask = "On the person's Mac run `atomaut update`; a pass prints the new version";
   assert.deepEqual(parseWaits([{ session: `  ${ask}\n` }]), [{ kind: "session", ask }]);
