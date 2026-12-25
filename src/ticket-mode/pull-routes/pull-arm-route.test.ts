@@ -4,6 +4,8 @@
  * A11-506: the board asks the arm bot for an approved, green, unheld pull request, after recording the person's decision, and refuses naming every unmet condition
  */
 import assert from "node:assert/strict";
+import { sessionAnswersPath } from "../session-asks/session-answers.ts";
+import { writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
@@ -215,6 +217,28 @@ testEach("HEY-368: arm leaves a hand hold, and asks nothing, when a condition fa
   const { host, held, arm, holds } = disarmedBoard(hold, { record, entries });
   assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because ${said}: ${NOTHING}` }]);
   assert.deepEqual([await held(), host.queues.holds, host.stackMerges.requests, holds()], [DESCRIPTION, [], [], { [URL]: hold }]);
+});
+
+test("HEY-404: arm refuses a pull request a parked run's ask holds, one declared since the last pass included, and names the ask", async () => {
+  const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
+  const { host, held, arm } = disarmedBoard({ key: "A11-2", since: NOW }, { record: ready(), entries: [parked] });
+  assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because Kept out of the merge queue until A11-2's ask is answered: run the comparison: ${NOTHING}` }]);
+  assert.deepEqual([await held(), host.stackMerges.requests], [DESCRIPTION, []]);
+});
+
+test("HEY-404: on a code host that cannot hold, a parked run's ask refuses nothing", async () => {
+  const parked = runOf("running", null, { working: { reason: "r", at: 1, waits: [{ kind: "session", ask: "run the comparison" }] } } as Partial<Entry>);
+  const { host, arm } = disarmedBoard({ key: "A11-2", since: NOW }, { record: ready(), entries: [parked] });
+  host.holdFromQueue = undefined;
+  assert.equal((await arm())[0], 200);
+});
+
+test("HEY-404: arm refuses, naming the file, when the session's answers cannot be read", async () => {
+  const { stateDir, arm } = disarmedBoard({ key: "A11-2", since: NOW }, { record: ready() });
+  writeFileSync(sessionAnswersPath(stateDir), "not json");
+  const [status, body] = await arm();
+  assert.equal(status, 409);
+  assert.ok((body as { error: string }).error.includes(`${sessionAnswersPath(stateDir)} cannot be read`), JSON.stringify(body));
 });
 
 test("HEY-368: a lift the host refuses is a 502 that says the decision was recorded and the pull request is still held", async () => {

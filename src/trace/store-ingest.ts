@@ -5,7 +5,8 @@ import { type Carry, type FileState, HEAD_BYTES, type IngestState, fingerprint, 
 import { type Dirent, type Stats, closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import type { GhCallsReport } from "./gh-calls.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
-import { type TraceEvent, appendToStore, eventsOfDeferrals, eventsOfTranscript, openStore, withCompactionUsage } from "./store.ts";
+import { type TraceEvent, type TraceIndex, eventsOfDeferrals, eventsOfTranscript, withCompactionUsage } from "./store.ts";
+import { compactionEvidence } from "./store/index-queries.ts";
 import { eventsOfCodexSession } from "./codex-turns.ts";
 import { join } from "node:path";
 import { parseDeferralLog } from "../queue/deferral-log.ts";
@@ -17,7 +18,7 @@ const NEWLINE = 0x0a;
 const CODEX_DEPTH = 3;
 
 export type IngestReport = { read: number; codexRead: number; unchanged: number; bytesRead: number; unreadableLines: number; failed: string[]; reread: string[]; heldBack: number; added: number;
-  coldStart: string | null; firstRunAt: number; firstRunSince: number; ghCalls?: GhCallsReport; deferrals?: DeferralsReport; outcomes?: OutcomesReport; };
+  coldStart: string | null; firstRunAt: number; firstRunSince: number; indexRebuilt?: string; ghCalls?: GhCallsReport; deferrals?: DeferralsReport; outcomes?: OutcomesReport; };
 
 /** The two kinds of session file, and how each is read: a Codex session has no wake, no ledger line and no message held back. */
 const READERS = {
@@ -29,16 +30,16 @@ export type DeferralsReport = { read: number; unchanged: number; absent: string[
 
 /**
  * Ingest the gate's deferral logs (`deferral-log.ts`) INCREMENTALLY, through the same state as the transcripts (#3526): only the bytes a log gained are read, and a log that shrank or whose first
- * bytes changed is read again from byte 0 and SAID. One event per span, appended to the open store as ONE batch; the state is the caller's to save AFTER that append. A log that does not exist
+ * bytes changed is read again from byte 0 and SAID. One event per span, written to the store as ONE batch; the state is the caller's to save AFTER that append. A log that does not exist
  * (a host whose gate has not ticked since #3510) is listed as absent, never as empty.
  * @param deferrals the logs, the store and the state they are ingested through
  * @param deferrals.logs the deferral log files
  * @param deferrals.rowRepo the repository of the rows, as owner/name
- * @param deferrals.store the open store
+ * @param deferrals.index the store's index
  * @param deferrals.state the ingest state
  * @param deferrals.now the time of the run
  */
-export function ingestDeferrals({ logs, rowRepo, store, state, now }: { logs: string[]; rowRepo: string; store: ReturnType<typeof openStore>; state: IngestState; now: number; }): { report: DeferralsReport; state: IngestState; } {
+export function ingestDeferrals({ logs, rowRepo, index, state, now }: { logs: string[]; rowRepo: string; index: TraceIndex; state: IngestState; now: number; }): { report: DeferralsReport; state: IngestState; } {
   const files = { ...state.files };
   const report: DeferralsReport = { read: 0, unchanged: 0, absent: [], failed: [], spans: 0, reread: [], added: 0 };
   const batch: TraceEvent[] = [];
@@ -46,7 +47,7 @@ export function ingestDeferrals({ logs, rowRepo, store, state, now }: { logs: st
     const done = existsSync(file) ? ingestDeferralFile(file, { state, now, rowRepo, batch, report }) : markAbsentLog(file, report);
     if (done) files[file] = done.next ?? files[file];
   }
-  report.added = appendToStore(store, batch).added;
+  report.added = index.upsert(batch).added;
   return { report, state: { ...state, files } };
 }
 
@@ -130,7 +131,7 @@ function deferralStateAfter({ entry, stat, bytes, start, consumed, now }: { entr
 }
 
 /**
- * Ingest the transcripts modified since `since` that gained bytes since the state last saw them. Their events are appended to the open store as ONE batch, and the
+ * Ingest the transcripts modified since `since` that gained bytes since the state last saw them. Their events are written to the store as ONE batch, and the
  * state returned is to be saved AFTER that append: a run killed in between leaves a state older than the store, which costs a re-read and no more. A file that cannot
  * be read is listed, never skipped quietly.
  * @param run the roots, ledger and store of one ingest
@@ -139,13 +140,13 @@ function deferralStateAfter({ entry, stat, bytes, start, consumed, now }: { entr
  * @param run.since the earliest modification time read
  * @param run.ledger the entries of the wake ledger
  * @param run.rowRepo the repository of the rows, as owner/name
- * @param run.store the open store
+ * @param run.index the store's index
  * @param run.state the ingest state read before
  * @param run.coldStart why the state was rebuilt, or null
  * @param run.now the time of the run
  */
-export function ingest({ root, codexRoot = null, since, ledger, rowRepo, store, state, coldStart = null, now = Date.now() }: {
-        root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; store: ReturnType<typeof openStore>;
+export function ingest({ root, codexRoot = null, since, ledger, rowRepo, index, state, coldStart = null, now = Date.now() }: {
+        root: string; codexRoot?: string | null; since: number; ledger: LedgerEntry[]; rowRepo: string; index: TraceIndex;
         state: IngestState; coldStart?: string | null; now?: number;
     }): IngestReport & { state: IngestState; } {
   const meter = new ByteMeter();
@@ -153,8 +154,14 @@ export function ingest({ root, codexRoot = null, since, ledger, rowRepo, store, 
   const reread: string[] = [];
   const counts = { read: 0, unchanged: 0, unreadableLines: 0, heldBack: 0, codexRead: 0 };
   const pass = readEachTranscript({ sources: transcriptSourcesOf({ root, codexRoot, since }), state, ledger, rowRepo, now, meter, batch, reread, counts });
-  const { added } = appendToStore(store, withCompactionUsage(batch, store.events));
+  const added = writeTurns(index, batch);
   return { ...counts, bytesRead: meter.bytes, failed: pass.failed, reread, added, coldStart, firstRunAt: state.firstRunAt, firstRunSince: state.firstRunSince, state: { ...state, files: pass.files } };
+}
+
+/** Writes the `batch` of the transcripts to the store of `index`, each compaction with the usage the store holds for it; returns how many events were new. */
+function writeTurns(index: TraceIndex, batch: TraceEvent[]): number {
+  const transcripts = batch.flatMap((event) => (event.kind === "compaction" && event.transcript ? [event.transcript] : []));
+  return index.upsert(withCompactionUsage(batch, compactionEvidence(index, transcripts))).added;
 }
 
 /**

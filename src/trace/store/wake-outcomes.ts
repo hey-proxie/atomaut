@@ -64,7 +64,16 @@ const MS_PER_HOUR_OF = 60 * 60 * 1000;
  * @param seams.events the store's events, whose `gh_call` lines are the store's own count of calls
  */
 export function countedHours({ ledgerCalls, events }: { ledgerCalls: Map<string, number>; events: TraceEvent[]; }): Set<string> {
-  const stored = callsPerHourAndAccount(events);
+  return hoursNotShort(ledgerCalls, callsPerHourAndAccount(events));
+}
+
+/**
+ * {@link countedHours}, from the store's calls already counted (the index keeps the count).
+ * @param ledgerCalls calls per `<hour>\t<account>` the ledger says were made
+ * @param stored calls per `<hour>\t<account>` the store holds
+ * @returns the hours the store is not short of
+ */
+export function hoursNotShort(ledgerCalls: Map<string, number>, stored: Map<string, number>): Set<string> {
   const hours = new Set([...ledgerCalls.keys(), ...stored.keys()].map((key) => key.split("\t")[0]));
   const short = new Set([...stored].filter(([key, calls]) => calls > 0 && !ledgerCalls.has(key)).map(([key]) => key.split("\t")[0]));
   for (const [key, calls] of ledgerCalls) if ((stored.get(key) ?? 0) < calls) short.add(key.split("\t")[0]);
@@ -161,13 +170,24 @@ function untoldTurns(wake: TraceEvent, turnsOfWake: Map<string, TraceEvent[]>): 
 
 function outcomeOfWake({ wake, next, turns }: { wake: TraceEvent; next: TraceEvent | undefined; turns: TraceEvent[]; }, { callsOf, sends, readable, now }: Evidence): WakeOutcome | null | undefined {
   const lastTurnAt = turns[turns.length - 1].at;
-  const from = Math.floor(wake.at / MS_PER_SECOND) * MS_PER_SECOND;
-  const to = Math.min(lastTurnAt + WINDOW_SLACK_MS, next?.at ?? Number.POSITIVE_INFINITY);
+  const { from, to } = wakeWindow({ wakeAt: wake.at, lastTurnAt, nextAt: next?.at });
   const calls = callsWithin(turns, callsOf, { from, to });
   if (calls.some(isLedgerWrite) || turns.some(changedSomething)) return "wrote";
   if (next === undefined && now - lastTurnAt < OUTCOME_QUIET_MS) return undefined;
   if (!readable(from, to) || isUnaccounted(turns, calls)) return null;
   return unwrittenOutcome(wake.session, sends.filter((send) => send.at >= from && send.at <= to));
+}
+
+/**
+ * The span of a wake: from its order to its last turn, and no further than the session's next order.
+ * @param times the wake's order, its last turn and the next order
+ * @param times.wakeAt the time of the order
+ * @param times.lastTurnAt the time of its last turn
+ * @param times.nextAt the time of the session's next order, if there is one
+ * @returns the first and last time of the span
+ */
+export function wakeWindow({ wakeAt, lastTurnAt, nextAt }: { wakeAt: number; lastTurnAt: number; nextAt: number | undefined; }): { from: number; to: number; } {
+  return { from: Math.floor(wakeAt / MS_PER_SECOND) * MS_PER_SECOND, to: Math.min(lastTurnAt + WINDOW_SLACK_MS, nextAt ?? Number.POSITIVE_INFINITY) };
 }
 
 function callsWithin(turns: TraceEvent[], callsOf: Map<string, TraceEvent[]>, { from, to }: { from: number; to: number; }): TraceEvent[] {

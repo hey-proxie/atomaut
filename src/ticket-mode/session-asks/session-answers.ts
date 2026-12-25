@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import type { Json } from "../board-routes/local-http.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 
 /** The file the answers are kept in: beside the queue, in the board's tickets directory. */
@@ -79,7 +80,7 @@ export type WaitingRun = Readonly<{ key: string; keys: readonly string[]; url: s
  */
 const stillWaiting = (note: WorkingNote): boolean => note.woke === undefined && note.stalled !== true && note.repeat !== true;
 
-const pullRequestsOf = (entry: Entry): string[] => (entry.review ?? (entry.outcome !== undefined && "prs" in entry.outcome ? entry.outcome.prs : [])).map(({ url }) => url);
+const pullRequestsOf = (entry: Entry): string[] => pullsOf(entry).map(({ url }) => url);
 
 /**
  * The asks the session has not answered yet, by any ticket of the run. PURE.
@@ -110,7 +111,7 @@ export function waitingRuns(queue: Queue): WaitingRun[] {
  * The entries of the queue that make up one run each: a batch's tickets together, named by the first, and every other ticket alone. PURE.
  * @param queue the board's queue
  */
-function runsOf(queue: Queue): Entry[][] {
+export function runsOf(queue: Queue): Entry[][] {
   const batches = new Map<string, Entry[]>();
   const runs: Entry[][] = [];
   for (const entry of queue.entries) {

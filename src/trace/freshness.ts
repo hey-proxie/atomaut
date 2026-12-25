@@ -204,7 +204,7 @@ export function newestTurnAt(storePath: string, now: number = Date.now()): numbe
 function newestOfLines(lines: readonly string[], newest: number | null): number | null {
   let found = newest;
   for (const line of lines) {
-    const at = turnAtOf(line);
+    const at = line === "" ? null : turnAtOf(line);
     if (at !== null && newerThan(found, at)) found = at;
   }
   return found;
