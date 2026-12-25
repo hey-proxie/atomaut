@@ -10,7 +10,7 @@ import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.ts";
+import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
 import { sandboxGitEnv } from "./lib/git-env.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
