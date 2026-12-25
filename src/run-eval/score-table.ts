@@ -1,7 +1,7 @@
 /**
  * What a ticket scored, and the table and the totals a run prints from its results.
  */
-import type { Label } from "../review/review-eval.ts";
+import type { Label } from "../review/review-eval.types.ts";
 import type { KeySetting } from "./key.ts";
 import type { LocalReviews } from "./local-review.ts";
 import type { EvalEntry } from "./set.ts";

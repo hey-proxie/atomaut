@@ -13,16 +13,20 @@ import { tokenIsStale, mintEnvironment, mintRefusal, tokenCacheRefusal, TREE_INS
 import { mkdirSync, mkdtempSync, renameSync, rmSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync, execFileSync } from "node:child_process";
-import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
+import { type TreeInstall, type TreeInstallFacts, clearedBeforeInstall, installArgs as installArguments, installFailed, installFinished } from "../ticket-mode/reviewer-gate/review-install.ts";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal-log.ts";
-import { type CheckoutDeps, reviewRepoRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import { type CheckoutDeps as CheckoutDependencies, reviewRepoRootOf as reviewRepositoryRootOf, reviewRefsOf, reviewTreeLocation } from "../ticket-mode/reviewer-gate/review-checkout.ts";
+import type {
+  AgentSeat, CheckoutFacts, CheckoutOutcome, GitRunner, InstallIntoTreeInputs, InstanceRef, KeyedLinkInputs, LoggedRemoval, MintForOrderInputs, MintRequest, OpenAndStartInputs,
+  PrepareCheckoutInputs, PromptText, RefusalOutcome, RemoveCheckoutInputs, RemoveFacts, ReviewerDelivery, RunInvocationInputs, ScratchMintRequest,
+  SpawnOrder, SpawnOutcome, SpawnReviewerOptions, StartInPaneInputs, TokenMinter, TokenOptions, TokenRequest, TreeInstallOutcome, TreeRemoval, TreeSource,
+} from "./reviewer-gate-sync.types.ts";
 import { firstLine, openPane, closedNote, herdrRun } from "../agents/herdr-agents.ts";
-import { INSIDE, type ReviewTrust, OUTSIDE } from "../review/review-trust.ts";
-import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, type LinkFs, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
-import type { Depth } from "../review/review-depth.ts";
-import { type ReviewerEntry, reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { INSIDE, OUTSIDE } from "../review/review-trust.ts";
+import { type TreeAndClone, type LinkResult, unlinkModules, REAL_LINK_FS, reviewDependencyStep, linkReviewDependencies, withOwnSources, linkCloneEntries, keyedPlan } from "../ticket-mode/reviewer-gate/review-links.ts";
+import { reviewerToStart, paneEnvironment, startInvocation, startRefusal } from "../ticket-mode/reviewer-gate/reviewer-invocation.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { reviewerInstance } from "../review/review-attribution.ts";
 import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes.ts";
 
@@ -30,7 +34,7 @@ import { codeRepositoryOf } from "../ticket-mode/reviewer-gate/repository-scopes
  * The mint for a reviewer's token in `tree`: {@link ensureReviewerToken}, or the reason it cannot be asked when the app is unknown.
  * @param app the reviewer's app, or the reason it is unknown
  */
-export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string | null {
+export function reviewerTokenMinter(app: ReviewerApp): TokenMinter {
   return (tree) => ("unknown" in app ? app.unknown : ensureReviewerToken(tree, app.app));
 }
 
@@ -46,28 +50,28 @@ export function reviewerTokenMinter(app: ReviewerApp): (tree: string) => string 
  * @param options.script the minter script the token is minted by
  * @returns `null` when the token is good (or there is no app to mint for), else the reason it is not, for the caller to say.
  */
-export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: { now?: number, script?: string } = {}): string | null {
+export function ensureReviewerToken(tree: string, app: AppIdentity | null, { now = Date.now(), script = APP_TOKEN_SCRIPT }: TokenOptions = {}): string | null {
   if (app === null) return null;
   return mintIfStaleOrRefuse({ tree, app, now, script });
 }
 
-function mintIfStaleOrRefuse({ tree, app, now, script }: { tree: string; app: AppIdentity; now: number; script: string; }): string | null {
-  const dir = reviewerTokenDir(tree);
+function mintIfStaleOrRefuse({ tree, app, now, script }: TokenRequest): string | null {
+  const directory = reviewerTokenDir(tree);
   try {
-    return mintIfStale({ app, dir, now, script });
-  } catch (cause) {
-    return tokenCacheRefusal(dir, cause);
+    return mintIfStale({ app, dir: directory, now, script });
+  } catch (error) {
+    return tokenCacheRefusal(directory, error);
   }
 }
 
-function mintIfStale({ app, dir, now, script }: { app: AppIdentity; dir: string; now: number; script: string; }): string | null {
+function mintIfStale({ app, dir, now, script }: MintRequest): string | null {
   if (!tokenIsStale(dir, now)) return null;
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const scratch = mkdtempSync(join(dir, "mint-"));
   return mintInScratch({ app, dir, scratch, script });
 }
 
-function mintInScratch({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+function mintInScratch({ app, dir, scratch, script }: ScratchMintRequest): string | null {
   try {
     return writeMintedToken({ app, dir, scratch, script });
   } finally {
@@ -75,7 +79,7 @@ function mintInScratch({ app, dir, scratch, script }: { app: AppIdentity; dir: s
   }
 }
 
-function writeMintedToken({ app, dir, scratch, script }: { app: AppIdentity; dir: string; scratch: string; script: string; }): string | null {
+function writeMintedToken({ app, dir, scratch, script }: ScratchMintRequest): string | null {
   const minted = spawnSync(process.execPath, [script, "reviewer"], { encoding: "utf8", timeout: APP_TOKEN_MINT_TIMEOUT_MS, stdio: ["ignore", "ignore", "pipe"], env: mintEnvironment(app, scratch) });
   if (minted.status !== 0) return mintRefusal(minted.stderr || minted.error);
   renameSync(join(scratch, "reviewer.token"), join(dir, "reviewer.token"));
@@ -105,23 +109,18 @@ const defaultInstall: TreeInstall = ({ cwd, args }) => {
  * @param options.record writes a line to the removal log
  */
 export function removeReviewCheckout({ pr, session, key = "", git = defaultGit, exists = existsSync,
-  root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }: { pr: number; session: string; key?: string; } & CheckoutDeps): string | null {
+  root = REVIEW_CHECKOUT_ROOT, repoRoot: given, record = recordRemoval }: RemoveCheckoutInputs & CheckoutDependencies): string | null {
   const path = reviewCheckoutPath(session, root);
-  const where = given === undefined ? reviewRepoRootOf(session) : { repoRoot: given };
+  const where = given === undefined ? reviewRepositoryRootOf(session) : { repoRoot: given };
   if ("refusal" in where) return `could not remove ${path} (${where.refusal})`;
   return removeOrRefuse({ path, session, pr, key, git, exists, repoRoot: where.repoRoot, record });
 }
 
-type RemoveFacts = {
-  path: string; session: string; pr: number; key: string; git: NonNullable<CheckoutDeps["git"]>;
-  exists: NonNullable<CheckoutDeps["exists"]>; repoRoot: string; record: typeof recordRemoval;
-};
-
 function removeOrRefuse(facts: RemoveFacts): string | null {
   try {
     return removeTreeAndRefs(facts);
-  } catch (err) {
-    return `could not remove ${facts.path} (${firstLine(err)})`;
+  } catch (error) {
+    return `could not remove ${facts.path} (${firstLine(error)})`;
   }
 }
 
@@ -146,25 +145,19 @@ function removeTreeAndRefs({ path, session, pr, key, git, exists, repoRoot, reco
  * @param options.repoRoot the repository the tree is a worktree of
  * @param options.record writes a line to the removal log
  */
-function removeLoggedCheckout({ path, session, git, repoRoot, record }: {
-        path: string; session: string; git: NonNullable<CheckoutDeps["git"]>; repoRoot: string;
-        record: typeof recordRemoval;
-    }) {
+function removeLoggedCheckout({ path, session, git, repoRoot, record }: LoggedRemoval) {
   const line = removalLine(path, session);
   record({ ...line, event: "removing" });
   removeTreeOrRecord({ path, repoRoot, git, record, line });
   record({ ...line, event: "removed" });
 }
 
-function removeTreeOrRecord({ path, repoRoot, git, record, line }: {
-  path: string; repoRoot: string; git: NonNullable<CheckoutDeps["git"]>; record: typeof recordRemoval;
-  line: ReturnType<typeof removalLine>;
-}) {
+function removeTreeOrRecord({ path, repoRoot, git, record, line }: TreeRemoval) {
   try {
     git("git", ["-C", repoRoot, ...REVIEW_GIT.remove(path)]);
-  } catch (cause) {
-    record({ ...line, event: "failed", detail: firstLine(cause) });
-    throw cause;
+  } catch (error) {
+    record({ ...line, event: "failed", detail: firstLine(error) });
+    throw error;
   }
 }
 
@@ -191,9 +184,9 @@ function removeTreeOrRecord({ path, repoRoot, git, record, line }: {
  * @param order.prompt the text being delivered
  * @param checkout the review checkout's dependencies, each defaulted
  */
-export function repointedForReviewer(order: { session: string; prompt: string; }, checkout: CheckoutDeps = {}): { prompt: string; } {
+export function repointedForReviewer(order: ReviewerDelivery, checkout: CheckoutDependencies = {}): PromptText {
   const instance = reviewerInstance(order.session);
-  if (notRepointedFor(instance)) return { prompt: order.prompt };
+  if (isNotRepointedFor(instance)) return { prompt: order.prompt };
   const pr = instance.number;
   const prepared = prepareReviewCheckout({ pr, session: order.session, ...checkout });
   if ("refusal" in prepared) {
@@ -210,7 +203,7 @@ export function repointedForReviewer(order: { session: string; prompt: string; }
  * @param instance the session's reviewer instance, when it names one
  * @returns whether no re-pointing is owed
  */
-function notRepointedFor(instance: { key: string; number: number; } | null): instance is null {
+function isNotRepointedFor(instance: InstanceRef | null): instance is null {
   return instance === null || (instance.key !== "" && codeRepositoryOf(instance.key) === null);
 }
 
@@ -246,7 +239,7 @@ function notRepointedFor(instance: { key: string; number: number; } | null): ins
  * @param options.link the dependency step to run, in place of the one the tree's shape picks
  */
 export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defaultGit, exists = existsSync, root = REVIEW_CHECKOUT_ROOT,
-  repoRoot: given, link }: { pr: number; session: string; trust?: ReviewTrust; } & CheckoutDeps): { path: string; head: string; note?: string; } | { refusal: string; } {
+  repoRoot: given, link }: PrepareCheckoutInputs & CheckoutDependencies): CheckoutOutcome {
   const path = reviewCheckoutPath(session, root);
   const where = reviewTreeSource(session, given, link);
   if ("refusal" in where) return where;
@@ -255,21 +248,15 @@ export function prepareReviewCheckout({ pr, session, trust = INSIDE, git = defau
   return checkoutOrRefuse({ pr, path, repoRoot, ref, trust, git, exists, linkDependencies });
 }
 
-type CheckoutFacts = {
-  pr: number; path: string; repoRoot: string; ref: string; trust: ReviewTrust;
-  git: NonNullable<CheckoutDeps["git"]>; exists: NonNullable<CheckoutDeps["exists"]>;
-  linkDependencies: NonNullable<CheckoutDeps["link"]>;
-};
-
-function checkoutOrRefuse(facts: CheckoutFacts): { path: string; head: string; note?: string; } | { refusal: string; } {
+function checkoutOrRefuse(facts: CheckoutFacts): CheckoutOutcome {
   try {
     return prepareCheckout(facts);
-  } catch (err) {
-    return checkoutRefusal(facts.pr, facts.path, err);
+  } catch (error) {
+    return checkoutRefusal(facts.pr, facts.path, error);
   }
 }
 
-function prepareCheckout(facts: CheckoutFacts): { path: string; head: string; note?: string; } | { refusal: string; } {
+function prepareCheckout(facts: CheckoutFacts): CheckoutOutcome {
   const head = fetchPullHead(facts);
   placeTreeAt(facts, head);
   const moved = checkoutMismatch({ pr: facts.pr, path: facts.path, head, at: currentHead(facts), present: () => facts.exists(facts.path) });
@@ -300,10 +287,10 @@ function currentHead({ path, git }: CheckoutFacts): string {
  * @param given the repository root to use, when the caller names one
  * @param link the dependency step a caller supplies, in place of the one the tree's shape picks
  */
-function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDeps["link"]): { repoRoot: string; ref: (pr: number) => string; linkDependencies: NonNullable<CheckoutDeps["link"]>; } | { refusal: string; } {
+function reviewTreeSource(session: string, given: string | undefined, link: CheckoutDependencies["link"] = linkShapedDependencies): TreeSource | RefusalOutcome {
   const where = reviewTreeLocation(session, given);
   if ("refusal" in where) return where;
-  return { repoRoot: where.repoRoot, ref: where.ref, linkDependencies: link ?? linkShapedDependencies };
+  return { repoRoot: where.repoRoot, ref: where.ref, linkDependencies: link };
 }
 
 /** The synchronous dependency step of a review tree: the one {@link reviewDependencyStep} picks for `where`, then {@link withOwnSources}. */
@@ -329,7 +316,7 @@ export function linkShapedDependencies(where: TreeAndClone): LinkResult {
  * @param options.fs the file system the links are made with
  * @param options.install installs the tree's own packages, when the clone lacks some
  */
-export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstall }: { path: string; repoRoot: string; fs?: LinkFs; install?: TreeInstall; }): LinkResult {
+export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, install = defaultInstall }: KeyedLinkInputs): LinkResult {
   const plan = keyedPlan(fs, path, repoRoot);
   if ("answer" in plan) return plan.answer;
   if (plan.missing.length > 0) return installIntoTree({ fs, path, repoRoot, declared: plan.names, missing: plan.missing, install });
@@ -349,7 +336,7 @@ export function linkKeyedDependencies({ path, repoRoot, fs = REAL_LINK_FS, insta
  * @param options.missing the declared packages the clone lacks
  * @param options.install runs the install in the tree
  */
-function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { fs: LinkFs; path: string; repoRoot: string; declared: string[]; missing: string[]; install: TreeInstall; }): LinkResult {
+function installIntoTree({ fs, path, repoRoot, declared, missing, install }: InstallIntoTreeInputs): LinkResult {
   const facts = { fs, path, repoRoot, declared, missing };
   const cleared = clearedBeforeInstall(fs, path);
   if (cleared !== null) return cleared;
@@ -358,9 +345,9 @@ function installIntoTree({ fs, path, repoRoot, declared, missing, install }: { f
   return installFinished(facts);
 }
 
-function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): { failed: false } | { failed: true; error: unknown } {
+function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): TreeInstallOutcome {
   try {
-    install({ cwd: facts.path, args: installArgs(facts.fs, facts.path) });
+    install({ cwd: facts.path, args: installArguments(facts.fs, facts.path) });
     return { failed: false };
   } catch (error) {
     return { failed: true, error };
@@ -397,11 +384,7 @@ function runTreeInstall(facts: TreeInstallFacts, install: TreeInstall): { failed
  * @param deps.token mints the reviewer's token into the tree before the pane opens
  * @param deps.tmpBase the board's base for the reviewer's private `TMPDIR`
  */
-export function spawnReviewer(order: { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; trust?: ReviewTrust; }, agents: { label: string; status: string; }[], { run = defaultRun, env, cwd, registry, codexConfig, token, tmpBase }: {
-        run?: (args: string[]) => string; env?: Record<string, string>; cwd: string; tmpBase?: string;
-        registry?: Record<string, ReviewerEntry>; codexConfig?: () => string | null; token?: (tree: string) => string | null;
-    }): { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } |
-{ refusal: string; } {
+export function spawnReviewer(order: SpawnOrder, agents: AgentSeat[], { run = defaultRun, env, cwd, registry, codexConfig, token, tmpBase }: SpawnReviewerOptions): SpawnOutcome {
   const start = reviewerToStart(order, agents, registry);
   if ("refusal" in start) return start;
   const minted = mintForOrder({ trust: order.trust, token, cwd });
@@ -409,27 +392,17 @@ export function spawnReviewer(order: { session: string; cause?: string; causeKey
   return openAndStart({ order, session: start.session, run, env, cwd, tmpBase, codexConfig });
 }
 
-type SpawnOutcome = { label: string; workspace: string; profile: { kind: string; model: string; effort: string; }; } | { refusal: string; };
-
-type SpawnOrder = { session: string; cause?: string; causeKey?: string; reviewDepth?: Depth; trust?: ReviewTrust; };
-
-function mintForOrder({ trust, token, cwd }: { trust?: ReviewTrust; token?: (tree: string) => string | null; cwd: string; }): string | null {
+function mintForOrder({ trust, token, cwd }: MintForOrderInputs): string | null {
   return trust === OUTSIDE || token === undefined ? null : token(cwd);
 }
 
-function openAndStart({ order, session, run, env, cwd, tmpBase, codexConfig }: {
-  order: SpawnOrder; session: string; run: (args: string[]) => string; env?: Record<string, string>; cwd: string;
-  tmpBase?: string; codexConfig?: () => string | null;
-}): SpawnOutcome {
+function openAndStart({ order, session, run, env, cwd, tmpBase, codexConfig }: OpenAndStartInputs): SpawnOutcome {
   const pane = openPane(run, session, { env: paneEnvironment(session, order.trust, { env, cwd, tmpBase }), cwd: cwd, tmpBase });
   if ("refusal" in pane) return pane;
   return startInPane({ order, run, codexConfig, session, paneId: pane.pane, workspace: pane.workspace });
 }
 
-function startInPane({ order, run, codexConfig, session, paneId, workspace }: {
-  order: SpawnOrder; run: (args: string[]) => string; codexConfig?: () => string | null;
-  session: string; paneId: string; workspace: string;
-}): SpawnOutcome {
+function startInPane({ order, run, codexConfig, session, paneId, workspace }: StartInPaneInputs): SpawnOutcome {
   const invocation = startInvocation(order, session, paneId);
   if ("refusal" in invocation) return { refusal: `${invocation.refusal}${closedNote(run, workspace)}` };
   const refusal = runInvocation({ run, args: invocation.args, session, codexConfig, workspace });
@@ -437,19 +410,17 @@ function startInPane({ order, run, codexConfig, session, paneId, workspace }: {
   return { label: session, workspace, profile: invocation.profile };
 }
 
-function runInvocation({ run, args, session, codexConfig, workspace }: {
-  run: (args: string[]) => string; args: string[]; session: string; codexConfig?: () => string | null; workspace: string;
-}): string | null {
+function runInvocation({ run, args, session, codexConfig, workspace }: RunInvocationInputs): string | null {
   try {
     run(args);
     return null;
-  } catch (err) {
-    return `${startRefusal(session, err, codexConfig)}${closedNote(run, workspace)}`;
+  } catch (error) {
+    return `${startRefusal(session, error, codexConfig)}${closedNote(run, workspace)}`;
   }
 }
 
-export const defaultGit = (cmd: string, args: string[], opts?: object) =>
-  execFileSync(cmd, args, { encoding: "utf8", timeout: GIT_TIMEOUT_MS, ...opts, env: sandboxGitEnv() });
+export const defaultGit: GitRunner = (command, arguments_, options) =>
+  execFileSync(command, arguments_, { encoding: "utf8", timeout: GIT_TIMEOUT_MS, ...options, env: sandboxGitEnvironment() });
 
 /**
  * The paths a review checkout has uncommitted changes in, as `git status --porcelain` names them: the tree's own changes, and each untracked path it holds.
@@ -457,8 +428,8 @@ export const defaultGit = (cmd: string, args: string[], opts?: object) =>
  * @param path the review checkout to inspect
  * @param git runs a git command, defaulting to the real one
  */
-export function uncommittedPathsOf(path: string, git: (cmd: string, args: string[], opts?: object) => string = defaultGit): string[] {
+export function uncommittedPathsOf(path: string, git: GitRunner = defaultGit): string[] {
   return uncommittedPathsIn(git("git", ["-C", path, ...UNCOMMITTED_STATUS]));
 }
 
-export const defaultRun = (args: string[]) => herdrRun(args);
+export const defaultRun = (arguments_: string[]) => herdrRun(arguments_);

@@ -13,7 +13,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
 
 const ROLE_DOC = join(HOME_CHECKOUT, ".agent-org/roles/reviewer.md");
 const KNOWN_GAPS = join(HOME_CHECKOUT, "docs/known-gaps.md");
@@ -22,7 +22,7 @@ const KNOWN_GAPS = join(HOME_CHECKOUT, "docs/known-gaps.md");
  * #1651: these three read a11ign's own reviewer brief and known-gaps.md (docs/project-tree-dependency.md, row 1651). The fixture
  * project's brief is a stub and its known-gaps.md has no §48, so they skip there and run wherever the tracked `packages/` tree is present.
  */
-const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
+const SKIP_FIXTURE = trackedTopLevelDirectories().includes("packages") ? false
   : "the fixture project is not a11ign's checkout: its reviewer brief is a stub and its known-gaps.md has no §48, so these read a11ign's own reviewer.md and known-gaps.md, which the fixture tree does not carry";
 
 /**
@@ -37,9 +37,9 @@ const SKIP_FIXTURE = trackedTopLevelDirs().includes("packages") ? false
 function wholeTreeNodeModulesLinks(text: string): string[] {
   return text.split("\n").filter((line) => {
     if (line.trimStart().startsWith("#")) return false;
-    const [command, ...args] = words(line);
+    const [command, ...arguments_] = words(line);
     if (command !== "ln") return false;
-    const operands = args.filter((a) => !a.startsWith("-"));
+    const operands = arguments_.filter((a) => !a.startsWith("-"));
     return operands.length > 0 && /(^|\/)node_modules\/?$/.test(operands[0]);
   });
 }
@@ -49,7 +49,7 @@ function wholeTreeNodeModulesLinks(text: string): string[] {
  * @param line the shell line to split
  */
 function words(line: string): string[] {
-  return line.trim().split(/\s+/).map((w) => w.replace(/^["']|["']$/g, ""));
+  return line.trim().split(/\s+/).map((w) => w.replaceAll(/^["']|["']$/g, ""));
 }
 
 /** The line as it stood in the shipped recipe before #2378 — the positive control. */

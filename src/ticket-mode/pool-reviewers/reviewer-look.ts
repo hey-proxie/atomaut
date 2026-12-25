@@ -24,7 +24,7 @@ import { restartRefusalsOf, type ReviewedHead, reviewLabel, rememberReviewers, t
 import { repliesAfter, startedOf, isAnswered, sayOnce } from "./rereview-starts.ts";
 import { unpostedOf, keepRefusedAsk, closeEndedReviewer, keptAskAnswer, awaitsAnswer } from "./unposted-verdicts.ts";
 import { recordReviewBeside } from "./review-token-record.ts";
-import { type Verdict } from "../../review/review-verdict.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
 
 export { recordReview, reviewsRecorded } from "./review-token-record.ts";
 

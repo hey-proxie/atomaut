@@ -1,6 +1,6 @@
 // @ts-check
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { Verdict } from "../../review/review-verdict.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { PlannerDecision, Standoff } from "../queue/standoff-types.ts";
 
 /**

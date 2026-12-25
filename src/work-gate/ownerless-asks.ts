@@ -4,7 +4,8 @@
  */
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { approvedSince, UNQUEUED_MINUTES } from "../pulls/approved-unqueued.ts";
-import { OUTSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
+import { OUTSIDE, declaredIdentities, reviewTrustOf } from "../review/review-trust.ts";
+import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { CAUSE_OF_STALL, MS_PER_MINUTE, STALL_REASON, hungCheckOf, ownerOfPr, redStartedAt, stallReasonOf } from "./pr-orders/pr-gate-readings.ts";
 
 /** The flag `prs.ownerlessAsk`, default off. With it on, a red pull request the chairman opened with no session on it keeps its red build's order, addressed to `OWNERLESS_ASK_SESSION` instead of being withheld. */

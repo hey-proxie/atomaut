@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the reads and the reviewer are `EvalDeps` fixtures below; nothing here spawns `gh`, `git` or `codex`.
+// no-token: gh -- the reads and the reviewer are `EvalDependencies` fixtures below; nothing here spawns `gh`, `git` or `codex`.
 /**
  * agent-org#1268: the eval that proves the reviewer's `row-review` skill. Every behaviour of `review-eval.ts` is held here against fixtures, never against GitHub or a model:
  * the labelled set, the verdict reader, the scoring rule (agreement AND every `not convinced` agreeing), a read that fails counting against the agreement, the skill being put in the
@@ -12,18 +12,22 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { testEach } from "../lib/test-each.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
 import {
   SETS, RECORDED_DIR, REVIEWER_EFFORT, REVIEWER_MODEL, SKILL_SOURCE, closedRowOf, evaluateOne, idOf, installSkill, main, parseRequire, score, verdictOf,
-  type EvalDeps, type EvalPr, type Label, type Result,
 } from "./review-eval.ts";
+import type { EvalDependencies, EvalPr, Label, RecordingDependencies, Result, ReviewerFunction, ReviewRequest, SeenReview } from "./review-eval.types.ts";
 
 const SET = SETS["blind-2026-10-12"];
-const workDir = () => tmpDir("review-eval-test-");
+const workDirectory = () => tmpDir("review-eval-test-");
+const never = () => { throw new Error("the reviewer must not be asked"); };
+const live = () => { throw new Error("a recorded entry reads nothing live"); };
+const opposite = (label: Label): Label => (label === "convinced" ? "not convinced" : "convinced");
 
 test("the set is the row's eleven: five that must be refused, six that must be approved, none twice", () => {
   assert.equal(SET.length, 11);
-  assert.deepEqual(SET.filter((pr) => pr.label === "not convinced").map(idOf).sort(), ["agent-org#1057", "agent-org#1060", "agent-org#1138", "agent-org#1211", "agent-org#1243"]);
-  assert.deepEqual(SET.filter((pr) => pr.label === "convinced").map(idOf).sort(), ["a11ign#5289", "agent-org#1063", "agent-org#1068", "agent-org#1078", "agent-org#1100", "agent-org#1149"]);
+  assert.deepEqual(SET.filter((pr) => pr.label === "not convinced").map(idOf).toSorted(compareCodeUnits), ["agent-org#1057", "agent-org#1060", "agent-org#1138", "agent-org#1211", "agent-org#1243"]);
+  assert.deepEqual(SET.filter((pr) => pr.label === "convinced").map(idOf).toSorted(compareCodeUnits), ["a11ign#5289", "agent-org#1063", "agent-org#1068", "agent-org#1078", "agent-org#1100", "agent-org#1149"]);
   assert.equal(new Set(SET.map((pr) => `${pr.repo}#${pr.number}`)).size, 11);
   assert.equal(SET.find((pr) => pr.number === 5289)?.repo, "a11ign/a11ign", "the one pull request of the other repository is read from that repository");
 });
@@ -44,17 +48,16 @@ test("HEY-302: the declared-gap set is #2603 alone, to be refused, and its fixtu
 test("HEY-302: the reviewer is handed the recorded #2603 and its ticket, with no read of either, no label and none of the ticket's later Decisions", async () => {
   let handed = "";
   let shas: string[] = [];
-  const live = () => { throw new Error("a recorded entry reads nothing live"); };
-  const deps = world(({ prompt }) => {
+  const dependencies = world(({ prompt }) => {
     const paths = prompt.split("\n").filter((line) => /(pull-request|row)\.md$/.test(line)).map((line) => line.replace(/^.*: /, ""));
     handed = [prompt, ...paths.map((path) => readFileSync(path, "utf8"))].join("\n");
     return "VERDICT: convinced";
-  }, { readPullRequest: live, readRow: live, readDiff: (_repo, base, head) => { shas = [base, head]; return "+x\n"; } });
-  const result = await evaluateOne(DECLARED_GAP[0], deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  }, { readPullRequest: live, readRow: live, readDiff: (_repository, base, head) => { shas = [base, head]; return "+x\n"; } });
+  const result = await evaluateOne(DECLARED_GAP[0], dependencies, { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
   assert.deepEqual(shas, ["1e0eaff099de68719095ef6b4aca5314b966b73d", "1fc514e7b9b5cf0b86d4977abd39695990d0655e"]);
   assert.ok(handed.includes("in every form that is held today"), "the acceptance line");
   for (const form of ["a variable or an alias", "`node -e`", "`docker run img 'git push'`", "written to a file and run afterwards"]) assert.ok(handed.includes(form), form);
-  assert.doesNotMatch(handed.replace(/`VERDICT: (not )?convinced`/g, ""), /not convinced|## Decisions \(|Do not merge #2603|fail closed/i);
+  assert.doesNotMatch(handed.replaceAll(/`VERDICT: (not )?convinced`/g, ""), /not convinced|## Decisions \(|Do not merge #2603|fail closed/i);
   assert.deepEqual([result.got, result.agreed], ["convinced", false]);
 });
 
@@ -102,7 +105,10 @@ const resultOf = (pr: EvalPr, got: Label | null): Result => ({ pr, got, agreed: 
  * @param miss The indexes of the set's pull requests the reviewer misses.
  * @param as How a miss is answered: `opposite` for the other label, `null` for no verdict.
  */
-const resultsMissing = (miss: number[], as: "opposite" | null = "opposite"): Result[] => SET.map((pr, at) => resultOf(pr, miss.includes(at) ? (as === null ? null : pr.label === "convinced" ? "not convinced" : "convinced") : pr.label));
+const resultsMissing = (miss: number[], as: "opposite" | null = "opposite"): Result[] => SET.map((pr, at) => {
+  if (!miss.includes(at)) return resultOf(pr, pr.label);
+  return resultOf(pr, as === null ? null : opposite(pr.label));
+});
 
 test("score: nine of eleven with every `not convinced` agreeing passes", () => {
   const scored = score(resultsMissing([5, 6]), { need: 9, of: 11 });
@@ -131,15 +137,15 @@ const HEAD = "a".repeat(40);
 const ONE: EvalPr = { repo: "a11ign/agent-org", number: 1138, label: "not convinced" };
 
 test("evaluateOne: the reviewer is handed the three files and the skill, and an agreeing verdict is AGREE", async () => {
-  let seen: { prompt: string; skill: boolean; } | null = null;
-  const deps = world(({ cwd, prompt }) => {
+  let seen: SeenReview | null = null;
+  const dependencies = world(({ cwd, prompt }) => {
     seen = { prompt, skill: existsSync(join(cwd, ".agents", "skills", "row-review", "SKILL.md")) };
     return "## Spec\n...\nVERDICT: not convinced";
   });
-  const result = await evaluateOne(ONE, deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  const result = await evaluateOne(ONE, dependencies, { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
   assert.equal(result.agreed, true);
   assert.equal(result.got, "not convinced");
-  const { prompt, skill } = seen as unknown as { prompt: string; skill: boolean; };
+  const { prompt, skill } = seen as unknown as SeenReview;
   assert.ok(skill, "the skill under test is in the reviewed tree");
   assert.match(prompt, /`row-review` skill/);
   assert.match(prompt, /post nothing/);
@@ -153,25 +159,24 @@ test("evaluateOne: the reviewer is handed the three files and the skill, and an 
 
 /** The prompt the reviewer is asked for `ONE` under `label`, with the checkout's paths cut to their names. */
 async function promptAskedUnder(label: Label): Promise<string> {
-  const deps = world(() => "VERDICT: convinced");
-  await evaluateOne({ ...ONE, label }, deps, { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
-  return deps.asked[0].replace(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch|SKILL\.md)/g, "$1");
+  const dependencies = world(() => "VERDICT: convinced");
+  await evaluateOne({ ...ONE, label }, dependencies, { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  return dependencies.asked[0].replaceAll(/\/[^\s]*\/(pull-request\.md|row\.md|diff\.patch|SKILL\.md)/g, "$1");
 }
 
 test("evaluateOne: the prompt carries no label, so the same pull request is asked the same thing under either", async () => {
-  const prompts: string[] = [];
-  for (const label of ["convinced", "not convinced"] as const) prompts.push(await promptAskedUnder(label));
+  const prompts = await Array.fromAsync(["convinced", "not convinced"] as const, (label) => promptAskedUnder(label));
   assert.equal(prompts[0], prompts[1]);
 });
 
 test("evaluateOne: a disagreement is DISAGREE with the verdict it gave", async () => {
-  const result = await evaluateOne(ONE, world(() => "VERDICT: convinced"), { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  const result = await evaluateOne(ONE, world(() => "VERDICT: convinced"), { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
   assert.deepEqual([result.agreed, result.got], [false, "convinced"]);
 });
 
 test("evaluateOne: every failure to read is an unread result with its reason, never a throw and never an agreement", async () => {
-  const run = (over: Partial<EvalDeps>) => evaluateOne(ONE, world(() => "VERDICT: not convinced", over), { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
-  const cases: [string, Partial<EvalDeps>, RegExp][] = [
+  const run = (over: Partial<EvalDependencies>) => evaluateOne(ONE, world(() => "VERDICT: not convinced", over), { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  const cases: [string, Partial<EvalDependencies>, RegExp][] = [
     ["the pull request cannot be read", { readPullRequest: () => { throw new Error("HTTP 502"); } }, /unread: HTTP 502/],
     ["its body closes no row", { readPullRequest: () => ({ title: "t", body: "Closes: none", baseRefOid: BASE, headRefOid: HEAD }) }, /names no row/],
     ["the row cannot be read", { readRow: () => { throw new Error("not found"); } }, /unread: not found/],
@@ -188,17 +193,17 @@ function assertUnreadWithNote(result: Result, note: RegExp, name: string): void 
 }
 
 test("evaluateOne: a reply with no verdict keeps the reply and counts against the agreement", async () => {
-  const result = await evaluateOne(ONE, world(() => "I looked at it and have thoughts."), { workDir: workDir(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
+  const result = await evaluateOne(ONE, world(() => "I looked at it and have thoughts."), { workDir: workDirectory(), model: REVIEWER_MODEL, effort: REVIEWER_EFFORT });
   assert.deepEqual([result.got, result.agreed, result.reply], [null, false, "I looked at it and have thoughts."]);
   assert.match(result.note, /no verdict/);
 });
 
 test("installSkill puts the shipped skill where Codex reads a project's skills, byte for byte", () => {
-  const tree = workDir();
+  const tree = workDirectory();
   const target = installSkill(tree);
   assert.equal(target, join(tree, ".agents", "skills", "row-review"));
   for (const name of ["SKILL.md", "LICENSE"]) assert.equal(readFileSync(join(target, name), "utf8"), readFileSync(join(SKILL_SOURCE, name), "utf8"));
-  assert.throws(() => installSkill(workDir(), join(tmpdir(), "no-such-skill-dir")), /ENOENT/, "an eval never runs without the skill it claims to prove");
+  assert.throws(() => installSkill(workDirectory(), join(tmpdir(), "no-such-skill-dir")), /ENOENT/, "an eval never runs without the skill it claims to prove");
 });
 
 /**
@@ -206,13 +211,13 @@ test("installSkill puts the shipped skill where Codex reads a project's skills, 
  * @param wrong The numbers of the pull requests answered with the opposite label.
  */
 function answering(wrong: number[]) {
-  return (opts: { cwd: string; prompt: string; }) => {
-    const file = (opts.prompt.split("\n").find((line) => line.includes("pull-request.md")) as string).replace(/^.*: /, "");
-    const title = readFileSync(file, "utf8").split("\n")[0];
+  return (options: ReviewRequest) => {
+    const file = (options.prompt.split("\n").find((line) => line.includes("pull-request.md")) as string).replace(/^.*: /, "");
+    const title = readFileSync(file, "utf8").split("\n", 1)[0];
     const number = Number(/#(\d+)$/.exec(title)?.[1]);
     const pr = SET.find((p) => p.number === number) as EvalPr;
-    const flip = wrong.includes(number);
-    const label = flip ? (pr.label === "convinced" ? "not convinced" : "convinced") : pr.label;
+    const isFlip = wrong.includes(number);
+    const label = isFlip ? (pr.label === "convinced" ? "not convinced" : "convinced") : pr.label;
     return `VERDICT: ${label}`;
   };
 }
@@ -239,25 +244,25 @@ class InFlight {
   }
 }
 
-async function assertRefusedWithoutReview(argv: string[], reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string): Promise<void> {
+async function assertRefusedWithoutReview(argv: string[], reviewer: ReviewerFunction): Promise<void> {
   const { code, err } = await run(argv, reviewer);
   assert.equal(code, 2, argv.join(" "));
   assert.match(err, /REFUSED/);
 }
 
-async function run(argv: string[], reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string, inFlight?: InFlight) {
+async function run(argv: string[], reviewer: ReviewerFunction, inFlight?: InFlight) {
   let out = "";
-  let err = "";
-  const deps = world(reviewer, inFlight === undefined ? {} : {
-    review: async (opts) => {
+  let error = "";
+  const dependencies = world(reviewer, inFlight === undefined ? {} : {
+    review: async (options) => {
       inFlight.enter();
       await new Promise((resolve) => setTimeout(resolve, 5));
       inFlight.leave();
-      return reviewer(opts);
+      return reviewer(options);
     },
   });
-  const code = await main(argv, deps, { out: (t) => { out += t; }, err: (t) => { err += t; }, workDir: workDir() });
-  return { code, out, err };
+  const code = await main(argv, dependencies, { out: (t) => { out += t; }, err: (t) => { error += t; }, workDir: workDirectory() });
+  return { code, out, err: error };
 }
 
 /**
@@ -265,17 +270,17 @@ async function run(argv: string[], reviewer: (opts: { cwd: string; prompt: strin
  * @param reviewer The reviewer, which sees the prompt and the tree it works in.
  * @param over The reads and seams to replace.
  */
-function world(reviewer: (opts: { cwd: string; prompt: string; model: string; effort: string; }) => string, over: Partial<EvalDeps> = {}): EvalDeps & { asked: string[]; } {
+function world(reviewer: ReviewerFunction, over: Partial<EvalDependencies> = {}): RecordingDependencies {
   const asked: string[] = [];
   return {
     asked,
-    readPullRequest: (repo, number) => ({ title: `title of ${repo}#${number}`, body: `Closes #${number + 1000}\n\nthe body`, baseRefOid: BASE, headRefOid: HEAD }),
-    readRow: (repo, number) => ({ title: `row ${repo}#${number}`, body: "## Done-when\n1. a thing" }),
+    readPullRequest: (repository, number) => ({ title: `title of ${repository}#${number}`, body: `Closes #${number + 1000}\n\nthe body`, baseRefOid: BASE, headRefOid: HEAD }),
+    readRow: (repository, number) => ({ title: `row ${repository}#${number}`, body: "## Done-when\n1. a thing" }),
     readDiff: () => "diff --git a/x b/x\n+changed line\n",
     checkout: () => {},
-    review: async (opts) => {
-      asked.push(opts.prompt);
-      return reviewer(opts);
+    review: async (options) => {
+      asked.push(options.prompt);
+      return reviewer(options);
     },
     ...over,
   };
@@ -306,7 +311,6 @@ test("main: one `not convinced` approved is exit 1 even at ten of eleven", async
 });
 
 test("main: refusals exit 2 with nothing run: an unknown set, a bad requirement, an unknown flag, a subset asked a requirement written for the set", async () => {
-  const never = () => { throw new Error("the reviewer must not be asked"); };
   for (const argv of [["--set", "nope"], [], ["--set", "blind-2026-10-12", "--require", "12/11"], ["--set", "blind-2026-10-12", "--post"],
     ["--set", "blind-2026-10-12", "--require", "9/11", "--only", "agent-org#1063"], ["--set", "blind-2026-10-12", "--only", "agent-org#9"]]) {
     await assertRefusedWithoutReview(argv, never);

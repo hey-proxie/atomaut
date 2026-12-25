@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { rows } from "../src/plugins/rows.ts";
-import { main, type EvalDeps } from "../src/review/review-eval.ts";
+import { main } from "../src/review/review-eval.ts";
+import type { EvalDependencies } from "../src/review/review-eval.types.ts";
 import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;
@@ -18,7 +19,7 @@ const gh = (): RowsRun => rows().runnerWith({ maxBuffer: BIG_BUFFER, echo: false
 /**
  * The reads of the review eval, the checkout of the head and the reviewer. The checkout uses `git`, not a tarball through `gh api`, since the `gh` wrapper reads output as text and truncates a binary body; a depth-1 fetch of the head's SHA is the commit's tree and nothing else.
  */
-const deps: EvalDeps = {
+const deps: EvalDependencies = {
   readPullRequest: (repo, number) => rows().pullForReviewEvalOf({ repo, number, run: gh() }),
   readRow: (repo, number) => rows().rowForReviewEvalOf({ repo, number, run: gh() }),
   readDiff: (repo, base, head) => rows().compareDiffOf({ repo, base, head, run: gh() }),

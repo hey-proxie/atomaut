@@ -22,7 +22,8 @@
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf, type Label } from "../review/review-eval.ts";
+import { installSkill, REVIEWER_EFFORT, REVIEWER_MODEL, verdictOf } from "../review/review-eval.ts";
+import type { Label } from "../review/review-eval.types.ts";
 import { filesOutside, readDiff, similarity } from "../run-eval/diff-score.ts";
 import { offlineEnv, PULL_BODY_FILE, writeStandIns, type Git, cloneAt } from "../run-eval/sandbox.ts";
 import { compareTable } from "../run-eval/compare.ts";

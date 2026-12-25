@@ -3,7 +3,8 @@
  */
 import { subjectRef } from "../review/review-attribution.ts";
 import { REPO } from "../project/project-identity.ts";
-import { reviewTrustOf, OUTSIDE, type DeclaredIdentities } from "../review/review-trust.ts";
+import { reviewTrustOf, OUTSIDE } from "../review/review-trust.ts";
+import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { PROJECT_NUMBER, PROJECT_OWNER } from "../board/board-snapshot-scope.ts";
 import { createRow } from "../ticket-port/approved-unqueued-reads.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";

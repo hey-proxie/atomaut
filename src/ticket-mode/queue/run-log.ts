@@ -1,7 +1,7 @@
 // @ts-check
 import { countAutoAnswer, countNeedsYou, countPersonAnswer } from "./interventions.ts";
 import { boardStopReason, itemAsked } from "../decisions/escalation.ts";
-import type { Verdict } from "../../review/review-verdict.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
 import type { Woke } from "../wait-on/wait-types.ts";
 import type { MergedStep } from "../board-view/plan-steps.ts";
 import type { Queue } from "./queue-entries-and-outcomes.ts";

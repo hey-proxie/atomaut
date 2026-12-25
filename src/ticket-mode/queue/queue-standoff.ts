@@ -1,5 +1,5 @@
 // @ts-check
-import type { Verdict } from "../../review/review-verdict.ts";
+import type { Verdict } from "../../review/review-verdict.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import type { PlannerDecision, Standoff } from "./standoff-types.ts";

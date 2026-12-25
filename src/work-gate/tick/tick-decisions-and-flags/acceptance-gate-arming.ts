@@ -15,7 +15,8 @@ import { decisionSwitchesPath, readSwitches } from "../../../decisions/decision-
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
 import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
-import { INSIDE, declaredIdentities, reviewTrustOf, type DeclaredIdentities } from "../../../review/review-trust.ts";
+import { INSIDE, declaredIdentities, reviewTrustOf } from "../../../review/review-trust.ts";
+import type { DeclaredIdentities } from "../../../review/review-trust.types.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { attempt } from "../../../lib/attempt.ts";
 

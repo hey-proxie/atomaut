@@ -6,7 +6,7 @@
 
 import { type TierProfile, profileFor, agentArgs } from "../../worker-profile.ts";
 import { agentStartArgs, herdrStartRefusal, herdrReason } from "../../agents/herdr-agents.ts";
-import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArgs, INSIDE } from "../../review/review-trust.ts";
+import { type ReviewTrust, OUTSIDE, outsideReviewerEnvironment, outsideReviewArguments, INSIDE } from "../../review/review-trust.ts";
 import type { Depth } from "../../review/review-depth.ts";
 import { reviewedRepositoryOf, reviewerEnvironment } from "./reviewer-environment.ts";
 import { join } from "node:path";
@@ -123,7 +123,7 @@ function readCodexConfig() {
 /**
  * The `agent start` call for the pane just opened, or the refusal (without the clause that names the workspace it closed, which the caller appends).
  * #4888: THE DEPTH SETS THE EFFORT the reviewer is started with; absent, the cause's own profile is what it was.
- * #1311: AN OUTSIDE REVIEWER IS STARTED IN A READ-ONLY SANDBOX, and only codex has the sandbox pair `outsideReviewArgs` replaces. A profile that is not
+ * #1311: AN OUTSIDE REVIEWER IS STARTED IN A READ-ONLY SANDBOX, and only codex has the sandbox pair `outsideReviewArguments` replaces. A profile that is not
  * codex, or one with no sandbox to replace, is refused here rather than started with the sandbox it came with.
  * @param order the order being started
  * @param order.cause the order's cause, which chooses the reviewer's profile
@@ -145,7 +145,7 @@ export function startInvocation(order: { cause?: string; reviewDepth?: Depth; mo
   if (outside && cannotReadOnly) {
     return { refusal: `no outside reviewer for "${session}": its profile (${invocation.profile.kind}) cannot be started read-only` };
   }
-  return { args: outside ? outsideReviewArgs(invocation.args) : invocation.args, profile: invocation.profile };
+  return { args: outside ? outsideReviewArguments(invocation.args) : invocation.args, profile: invocation.profile };
 }
 
 /**

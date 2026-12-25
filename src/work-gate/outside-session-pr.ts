@@ -14,7 +14,8 @@
  *
  * Pure: nothing here reads the host's state directory or reaches `gh`. The flag is read by the caller (`outsideSessionPrFlagOn`, in `tick.ts`).
  */
-import { OUTSIDE, reviewTrustOf, type DeclaredIdentities } from "../review/review-trust.ts";
+import { OUTSIDE, reviewTrustOf } from "../review/review-trust.ts";
+import type { DeclaredIdentities } from "../review/review-trust.types.ts";
 import { verdictAmong, verdictBearers } from "../review/review-verdict.ts";
 import { subjectRef } from "../review/review-attribution.ts";
 import { sessionOf } from "./vocabulary.ts";

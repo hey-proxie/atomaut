@@ -1,7 +1,8 @@
 // @ts-check
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict, type Verdict } from "../../../review/review-verdict.ts";
+import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
+import type { Verdict } from "../../../review/review-verdict.types.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.ts";
 import { samePull } from "../../board-view/pull-url.ts";
 import { samePullMoved } from "../../repo-moves/moves.ts";
