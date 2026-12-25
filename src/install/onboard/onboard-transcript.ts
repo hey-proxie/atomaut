@@ -258,7 +258,7 @@ function terminalDeps(terminal: Terminal): Pick<OnboardDeps, "prompts" | "askHid
 }
 
 /** The deps that would run a program or start a service: each answers from memory, so none starts anything. herdr lists its web terminal once a `herdr plugin install` was asked for it. The shell is read at `home`. */
-function programDeps(home: string): Pick<OnboardDeps, "exec" | "run" | "which" | "ghAs" | "shell" | "diagnose" | "chromium" | "fetch" | "startServices" | "herdrPlugins"> {
+function programDeps(home: string): Pick<OnboardDeps, "exec" | "run" | "which" | "ghAs" | "shell" | "diagnose" | "chromium" | "fetch" | "startServices" | "keepListener" | "herdrPlugins"> {
   const keychain = new Map<string, string>();
   let installed = false;
   const run: OnboardDeps["run"] = (file, args) => { installed ||= file === "herdr" && args[0] === "plugin" && args[1] === "install"; return OK; };
@@ -266,6 +266,7 @@ function programDeps(home: string): Pick<OnboardDeps, "exec" | "run" | "which" |
     exec: (file, args, options) => execOf({ file, args, input: options?.input }, keychain, run), run, which: () => "/usr/local/bin/tool", ghAs: () => listedGh(),
     shell: { env: {}, home, type: () => null, read: () => null, readlink: () => null, which: () => null, compare: () => ({ kind: "no-install" }), hasInstall: () => false },
     diagnose: async () => [], chromium: () => BROWSERS_READY, fetch: linearKnowsTheKey, herdrPlugins: () => (installed ? HERDR_PLUGINS : null),
+    keepListener: () => ({ said: [], failed: [] }),
     startServices: async (names) => names.map((name) => ({ name, ok: true, line: `started the ${name} service`, address: name === "ui" ? "http://127.0.0.1:4748/" : null })),
   };
 }

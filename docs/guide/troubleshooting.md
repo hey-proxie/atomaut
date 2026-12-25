@@ -34,6 +34,10 @@ When the host's Claude login has ended, every worker opens at `Please run /login
 
 To stop this happening on an unattended host, use a token that does not end with an interactive login: [The Claude login on an unattended host](install.md#the-claude-login-on-an-unattended-host). `atomaut doctor` shows the `claude login` row (the login and when it ends) and the `claude token` row (whether the token is in place).
 
+## A service keeps restarting
+
+`atomaut doctor` shows a failing row `<name> restarts`, and each `atomaut update` says `the <name> service restarted <n> times in the last hour: <last error line>` while it lasts. Read the log the row names (`~/.atomaut/logs/<name>.log` on macOS, `journalctl --user -u atomaut-<name>` on Linux). Once the cause is mended, run `atomaut start <name>`; `atomaut stop <name>` stops it meanwhile. The counts come from samples the update takes, in `~/.atomaut/service-restarts.json`. With no sample from the last hour (updates are off, or the first run), a service that has run more than 10 times since it was loaded, last exited with an error and is not running is a warning row.
+
 ## A service stays failed
 
 A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed by `systemctl --user --failed`, and stays so.

@@ -8,7 +8,8 @@ import { dirname, join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import type { HealthFigures } from "./instance-health/health-figures.ts";
 import { noStartForMs } from "./instance-health/no-start.ts";
-import { ACTIVE_GRACE_MS, decide, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS, type HealthAnswer, type Observation, type Probe, type WatchdogDeps } from "./watchdog.ts";
+import { ACTIVE_GRACE_MS, decide, main, NO_ANSWER_MS, NO_FILL_MS, NO_START_MS, probeHealth, runWatchdog, STARTING_GRACE_MS, type HealthAnswer, type Observation, type Probe, type WatchdogDeps } from "./watchdog.ts";
+import { TicketSettingsRefusal } from "./settings/settings-refusal.ts";
 import { readRecord, watchdogPath } from "./instance-health/watchdog-record.ts";
 
 const MINUTE = 60_000;
@@ -355,4 +356,12 @@ test("HEY-49: figures whose startableForMs or queued is not a number are not an 
   }
   const probe = await probeHealth(1, 1_000, { fetchImpl: (async () => Response.json({ boardSnapshotAgeMs: 0, figures: { ...figs, runs: { ...figs.runs, startableForMs: null, queued: 1 } } })) as typeof fetch });
   assert.equal(probe.kind, "answered");
+});
+
+test("HEY-374: a settings refusal is one line and exit 2, which launchd does not restart", async () => {
+  const said: string[] = [];
+  const status = await main([], { readSettings: () => { throw new TicketSettingsRefusal("clones", "it is empty"); }, err: (line) => said.push(line) });
+  assert.equal(status, 2);
+  assert.equal(said.length, 1);
+  assert.match(said[0]!, /^atomaut ticket:watchdog: .*clones.*it is empty/);
 });

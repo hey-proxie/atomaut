@@ -1,0 +1,56 @@
+/**
+ * WHETHER THIS MACHINE HAS ANYTHING FOR THE LISTENER TO LISTEN FOR (HEY-374), asked by the update, `onboard` and `atomaut plugin`, which load and unload the listener by it.
+ * It must not load `project-config.ts`: that resolves the project as it loads, and this is asked on machines that have none.
+ * @module
+ */
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { isObject } from "../ticket-mode/settings-view/json-value.ts";
+import { hasBareShape, hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
+import { parseMessagingConfig, parseTicketHostMessaging, PROJECT_FILE } from "./config.ts";
+
+/** `unknown` is a file or key that cannot be read or is refused: nothing is loaded or unloaded on it, so a typing mistake never closes a working microphone. */
+export type ListenerWanted = "on" | "off" | "unknown";
+
+type WantedSite = { hostPath: string; home: string; read?: (path: string) => string; };
+
+/**
+ * Whether messaging is set for the machine whose host file is `hostPath`: `tickets.messaging` on a ticket-only host, the primary project's `messaging` key on a project host, and `off` for a bare host file.
+ * @param site the host file
+ * @param site.hostPath the host file read
+ * @param site.home the home that anchors secret paths
+ * @param site.read reads a file's text
+ */
+export function listenerWanted({ hostPath, home, read = (path) => readFileSync(path, "utf8") }: WantedSite): ListenerWanted {
+  try {
+    return wantedBy({ hostPath, home, read });
+  } catch (error) {
+    void error;
+    return "unknown";
+  }
+}
+
+/** What the host file of `site` asks for. THROWS what the readers refuse. */
+function wantedBy(site: Required<WantedSite>): ListenerWanted {
+  const host: unknown = JSON.parse(site.read(site.hostPath));
+  return !hasBareShape(host) && enabledOn(host, site) ? "on" : "off";
+}
+
+/** Whether the parsed host file `host` sets messaging that is switched on, read from `hostPath` and anchored at `home`, with `read`. THROWS what the readers refuse, and for a file that names no primary project. */
+function enabledOn(host: unknown, { hostPath, home, read }: Required<WantedSite>): boolean {
+  if (hasTicketOnlyShape(host)) {
+    const tickets = (host as { tickets: Record<string, unknown> }).tickets;
+    return Object.hasOwn(tickets, "messaging") && parseTicketHostMessaging(host, hostPath, home).enabled;
+  }
+  const { checkout, settings } = primaryFolders(host);
+  const source = join(settings, PROJECT_FILE);
+  return parseMessagingConfig(JSON.parse(read(source)), { home, source, root: checkout, settings }).enabled;
+}
+
+/** The checkout and settings folder of the primary project of `host`. THROWS when it names none. */
+function primaryFolders(host: unknown): { checkout: string; settings: string } {
+  const projects = isObject(host) && Array.isArray(host.projects) ? host.projects : [];
+  const entry: unknown = projects.find((project: unknown) => isObject(project) && project.id === (host as { primary?: unknown }).primary);
+  if (!isObject(entry) || typeof entry.checkout !== "string") throw new Error("the host file names no primary project");
+  return { checkout: entry.checkout, settings: typeof entry.settings === "string" ? entry.settings : entry.checkout };
+}

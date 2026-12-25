@@ -8,6 +8,8 @@ import { dirname, join } from "node:path";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { isToolVersion, LATEST } from "../../lib/release-tag.ts";
+import { keepListener } from "../listener-upkeep.ts";
+import { liveRestartSeams, reportRestarts } from "../restart-watch/report.ts";
 import { defaultServiceDeps, ioWeightWarning, keepRunsSlice, registerService, reloadService, restartService, serviceState, type ServiceDeps } from "../service.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT, type Env } from "../paths.ts";
 import { hostSettings, readLiveRuns, readQueue, readStartingRuns } from "../instance-queue.ts";
@@ -144,13 +146,14 @@ function statusDeps({ home }: WiringFacts): Pick<UpdateDeps, "status"> {
   return { status: { write: (status) => writeUpdateStatus(statusPath, status) } };
 }
 
-function upkeepDeps({ home, services, settings }: WiringFacts, upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "watchdog" | "runsSlice" | "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
+function upkeepDeps({ home, services, settings }: WiringFacts, upkeep: UpdateDeps["upkeep"], newestHerdr: HerdrNewest): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "hostInstall" | "hostCheckHistory" | "repair" | "out"> {
   return {
     upkeep,
     ...conventionsWiring(settings, home),
     ...herdrWiring(newestHerdr, services),
     ...watchdogWiring(services),
     ...runsSliceWiring(services),
+    ...listenerWiring(services),
     ...hostDeps(home),
   };
 }
@@ -296,6 +299,14 @@ function keepWatchdog(services: ServiceDeps): ConventionsUpdate {
 function registerWatchdog(services: ServiceDeps): ConventionsUpdate {
   registerService("watchdog", services);
   return { said: ["registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"], failed: [] };
+}
+
+/**
+ * The production wiring of the listener's upkeep and the restart watch (HEY-374). Exported so the wiring is tested with stand-in services.
+ * @param services the service manager, files and env the wiring runs on
+ */
+export function listenerWiring(services: ServiceDeps): Pick<UpdateDeps, "listener" | "restarts"> {
+  return { listener: () => keepListener(services), restarts: () => reportRestarts(liveRestartSeams(services)) };
 }
 
 /** The production wiring of the runs slice's upkeep (HEY-141) over `services`, so the slice reaches a host that is already installed. Exported so the wiring is tested with stand-in services. */

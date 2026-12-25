@@ -89,7 +89,7 @@ function watchdogProgram(deps: ServiceDeps): Program {
 
 /**
  * The voice listener over `deps`: `messaging:listen`, run by node itself so that node is the program macOS gives the microphone to, and no shell or wrapper stands between launchd and it. A refusal of it
- * is not restarted, as no tool daemon's is (`launchdUnit`). It is started by `atomaut start listener` and never by onboard: an
+ * is not restarted, as no tool daemon's is (`launchdUnit`). It is started by `atomaut start listener`, or by `atomaut plugin` as it turns messaging on (HEY-374), and never by onboard: an
  * always-on microphone is switched on on purpose. REFUSES a machine that is not a Mac (on Linux the `chairman-listen` host unit is the listener, and a second one would fight it for the lock), and a tool with no `messaging:listen`.
  */
 function listenerProgram(deps: ServiceDeps): Program {

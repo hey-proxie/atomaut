@@ -70,6 +70,10 @@ export type UpdateDeps = Readonly<{
   watchdog: () => ConventionsUpdate;
   /** The runs slice (HEY-141), written on a host whose herdr service was installed before it, with no restart. Run at every update. Never throws. */
   runsSlice: () => ConventionsUpdate;
+  /** The listener (HEY-374): unloaded on a Mac where no messaging is set. Run at every update, after the move's restarts. Never throws. */
+  listener: () => ConventionsUpdate;
+  /** The services that keep restarting (HEY-374): a sample of each is taken and each that restarted more than 10 times in the last hour is said as a failure. Never fails the update. Never throws. */
+  restarts: () => ConventionsUpdate;
   /**
    * The doctor's rows read now, and whether a run is live (A11-500): after its keep steps the update runs the repair each failing row carries, as `doctor --fix` does, through the same runner. `diagnose` may
    * throw; the update says so and goes on.

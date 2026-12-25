@@ -169,6 +169,18 @@ export async function stopService(name: ServiceName, deps: ServiceDeps): Promise
 }
 
 /**
+ * Boots out a launchd job that is loaded and keeps it from starting at login, synchronously, as `update` is (HEY-374). Answers whether there was one to unload. The plist stays.
+ * @param name the service
+ * @param deps the machine
+ */
+export function unloadLaunchdService(name: ServiceName, deps: ServiceDeps): boolean {
+  const agent: LaunchdAgent = { name, unit: unitFor(name, deps), deps };
+  if (!isLoaded(agent)) return false;
+  stopLaunchd(agent);
+  return true;
+}
+
+/**
  * Stops a registered unit and keeps it from starting at login.
  * @param agent the service, its unit and the machine
  */
