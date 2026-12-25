@@ -54,3 +54,12 @@ export type SignHolds = (sign: number) => boolean;
 
 /** A plugin's entry as `tickets.plugins` lists it, with its own name. */
 export type PluginEntryName = Readonly<{ entry: string; name: string }>;
+
+/** The part of a found contract read that a test takes: the contract as declared. */
+export type ContractOnly = Readonly<{ contract: Contract }>;
+
+/** The part of a malformed contract read that a test checks: the reason it is malformed. */
+export type MalformedReason = Readonly<{ why: string }>;
+
+/** The host, version and command checks a test may pass in place of the defaults. */
+export type RowsOptions = { host?: HostFacts; version?: string | null; commands?: (command: string) => boolean };

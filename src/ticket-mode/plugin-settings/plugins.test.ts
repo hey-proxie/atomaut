@@ -108,7 +108,7 @@ function problemsFor(installs: unknown[], files: Record<string, string>, host: H
     record: RECORD,
     read: (path) => {
       if (path === RECORD) return record;
-      if (path in files) return files[path];
+      if (Object.hasOwn(files, path)) return files[path];
       throw new Error(`ENOENT: ${path}`);
     },
     exists: (path) => path === CACHE,

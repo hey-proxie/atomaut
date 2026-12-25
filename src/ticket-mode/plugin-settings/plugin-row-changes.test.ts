@@ -28,16 +28,17 @@ test("A11-274: a plugin not checked in a run keeps what was said of it, and a ro
 });
 
 test("A11-274: what was said is kept in the state folder, so a board that restarts says nothing it has said; an unreadable record says it again", () => {
-  const dir = tmpDir("plugin-row-changes-");
+  const directory = tmpDir("plugin-row-changes-");
   const said: string[] = [];
   const rows = { github: [failing("a11ign/.github: no merge queue")] };
-  sayRowChanges(dir, rows, (line) => { said.push(line); });
-  sayRowChanges(dir, rows, (line) => { said.push(line); });
+  sayRowChanges(directory, rows, (line) => { said.push(line); });
+  sayRowChanges(directory, rows, (line) => { said.push(line); });
   assert.equal(said.length, 1);
-  assert.deepEqual(JSON.parse(readFileSync(join(dir, SAID_FILE), "utf8")), { "github/merge flow": "a11ign/.github: no merge queue" });
-  writeFileSync(join(dir, SAID_FILE), "not json");
-  sayRowChanges(dir, rows, (line) => { said.push(line); });
+  const recorded = readFileSync(join(directory, SAID_FILE), "utf8");
+  assert.deepEqual(JSON.parse(recorded), { "github/merge flow": "a11ign/.github: no merge queue" });
+  writeFileSync(join(directory, SAID_FILE), "not json");
+  sayRowChanges(directory, rows, (line) => { said.push(line); });
   assert.equal(said.length, 2);
-  sayRowChanges(join(dir, "absent"), rows, (line) => { said.push(line); });
+  sayRowChanges(join(directory, "absent"), rows, (line) => { said.push(line); });
   assert.equal(said.length, 3, "a record that cannot be written leaves the change to be said again");
 });

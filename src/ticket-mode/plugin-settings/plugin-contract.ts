@@ -285,5 +285,4 @@ function notEnabledRows(host: HostFacts): ContractRow[] {
     why: `${KEY_OF[key]} names ${plugin}:${skill}, but tickets.plugins does not enable ${plugin}: add that plugin to tickets.plugins.` }]));
 }
 
-// Kept for the held test files that still import this type from here.
 export type { ContractRow } from "./plugin-contract.types.ts";

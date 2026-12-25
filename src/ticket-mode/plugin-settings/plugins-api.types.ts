@@ -1,0 +1,85 @@
+import type { ClaudePlugins } from "../../plugins/attention.ts";
+import type { CheckScope } from "../../plugins/check-child.ts";
+import type { PluginCliDeps as PluginCliDependencies } from "../../plugins/cli.ts";
+import type { PluginHealth } from "../../plugins/health.ts";
+import type { Checked } from "../../plugins/health-read.ts";
+import type { LoadResult } from "../../plugins/loader.ts";
+import type { Catalog, PluginCheck, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import type { MessagingState } from "../../plugins/view.ts";
+import type { Providers } from "../providers/providers.ts";
+import type { EditFile } from "../settings-view/settings-edit.ts";
+import type { SecretDeps as SecretDependencies, Stored } from "../settings-view/secrets.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import type { ProblemOptions } from "./plugins.types.ts";
+
+/** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
+export type PluginsSeam = Readonly<{
+  catalog?: Catalog;
+  /** Loads the plugins the host enables; the default imports their modules. */
+  load?: (providers: Providers, catalog: Catalog, dependencies: PluginDependencies) => Promise<LoadResult>;
+  deps?: PluginDependencies;
+  messaging?: Readonly<{ state: () => Promise<MessagingState>; checks: () => Promise<readonly PluginCheck[]> }>;
+  version?: string;
+  /** The project's declaration, when it is not the primary's (a test's). */
+  projectPath?: string;
+  outgoing?: PluginCliDependencies["outgoing"];
+  /** Starts and stops the listener as a change turns messaging on or off (HEY-374). The default runs `atomaut start|stop listener` as a child, on macOS. */
+  switchListener?: PluginCliDependencies["switchListener"];
+  /** What the Claude Code plugins are read through: the install record and the machine's commands. The defaults are this machine's. */
+  claude?: ProblemOptions;
+  /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
+  limitMs?: number;
+  now?: () => number;
+  /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
+  log?: (line: string) => void;
+  /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
+  secrets?: Partial<Pick<SecretDependencies, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
+}>;
+
+/**
+ * What the page is sent: the account of every plugin, the Claude Code plugins the host file lists, how many plugins need attention, a note when the host file is one the reader refuses (the
+ * plugins are then shown as their defaults, and the page offers no control over them), and the `base` of each file a change would write. `checkedAt` is the ISO time the checks in it
+ * finished, or null when none has yet (the account then has no check rows), and `checking` says the checks are running again.
+ */
+export type PluginsAnswer = PluginHealth & Readonly<{
+  claude: ClaudePlugins; attention: number; note: string | null; bases: Readonly<Partial<Record<EditFile, string>>>; checkedAt: string | null; checking: boolean;
+}>;
+
+/** What storing a secret answers: what was stored where, and the plugin's own check rows run on it (null when the plugin is not enabled, so none ran), with when they finished. */
+export type SecretDone = Stored & Readonly<{ checks: readonly PluginCheck[] | null; checkedAt: string | null }>;
+
+/** The last checks: what they found, when they finished, the host file's text they were run on, and how many times fresh checks had been asked for before they started. */
+export type Held = Readonly<{ checked: Checked; at: number; text: string | null; asks: number }>;
+
+/** Rewrites a sentence, such as to take a secret's value out of it. */
+export type ScrubText = (text: string) => string;
+
+/** The options the plugins page is made with: the host file's path, the ticket settings, the seam, and whether the checks start when it is made. */
+export type PluginsOptions = Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>;
+
+/** The options of a read: whether fresh checks are asked for. */
+export type ReadOptions = Readonly<{ check?: boolean }>;
+
+/** The options the checks of a page reach a plugin through: the host file, the scope the check runs in, the seam, and the time limit. */
+export type ReachOptions = Readonly<{ hostPath: string; scope: CheckScope; seam: PluginsSeam; limitMs: number }>;
+
+/** The options of the bases of a page's files: the host file, and the project's declaration when this machine has one. */
+export type BaseOptions = Readonly<{ hostPath: string; projectPath?: string }>;
+
+/** The gate a test holds a plugin's checks behind: how many runs began, and the release that lets the held run finish. */
+export type Gate = { runs: number; release: () => void };
+
+/** A test seam whose plugin checks wait on a gate, with the gate the test releases them through. */
+export type GatedSeam = { seam: PluginsSeam; gate: Gate };
+
+/** The Claude Code facts a test gives a page: the install record, the plugin's manifest, and whether its command is on the path. */
+export type ClaudeFacts = Readonly<{ record?: unknown; manifest?: string; onPath?: boolean }>;
+
+/** What a test starts a page with: whether it starts warm, and the dependency epic it is given. */
+export type ApiStart = Readonly<{ warm?: boolean; dependencyEpic?: string }>;
+
+/** The parts a test passes a page: the seam over the stand-ins, and what it starts with. */
+export type ApiParts = Readonly<{ seam?: PluginsSeam; options?: ApiStart }>;
+
+/** A test clock: the time the seam reports, in milliseconds, which the test moves. */
+export type Clock = { at: number };

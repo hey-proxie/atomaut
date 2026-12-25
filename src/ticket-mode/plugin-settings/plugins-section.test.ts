@@ -2,7 +2,7 @@
 // no-token: none -- pure: the page's rules for the Plugins section, with no browser
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { concernOfGroup, CONCERNS, controlsOf, emptyWords, isProviderLine, keyMatches, ofAnotherPlugin, outcomeWords, PLUGIN_GROUPS, rowWords } from "./plugins-section.ts";
+import { concernOfGroup, CONCERNS, controlsOf, emptyWords, isProviderLine, isKeyMatch, isOfAnotherPlugin, outcomeWords, PLUGIN_GROUPS, rowWords } from "./plugins-section.ts";
 
 test("A11-163: the concerns are listed in the chairman's order, and the five that are blocks are the groups the section draws under them", () => {
   assert.deepEqual(CONCERNS.map(({ title }) => title), ["Tracker", "Code host", "Publisher", "Reviewer", "Exposure", "Messaging"]);
@@ -19,19 +19,19 @@ test("A11-163: the plugin and enabled lines are shown by the state and the contr
 });
 
 test("A11-163: a schema key stands for the rows it names, a <name> for one segment of a key", () => {
-  assert.equal(keyMatches("tickets.providers.exposure.port", "tickets.providers.exposure.port"), true);
-  assert.equal(keyMatches("tickets.providers.exposure.port", "tickets.providers.exposure.portX"), false, "no pattern characters leak");
-  assert.equal(keyMatches("tickets.providers.codeHost.identity.<role>.keyPath", "tickets.providers.codeHost.identity.scheduler.keyPath"), true);
-  assert.equal(keyMatches("tickets.providers.codeHost.identity.<role>.keyPath", "tickets.providers.codeHost.identity.a.b.keyPath"), false);
+  assert.equal(isKeyMatch("tickets.providers.exposure.port", "tickets.providers.exposure.port"), true);
+  assert.equal(isKeyMatch("tickets.providers.exposure.port", "tickets.providers.exposure.portX"), false, "no pattern characters leak");
+  assert.equal(isKeyMatch("tickets.providers.codeHost.identity.<role>.keyPath", "tickets.providers.codeHost.identity.scheduler.keyPath"), true);
+  assert.equal(isKeyMatch("tickets.providers.codeHost.identity.<role>.keyPath", "tickets.providers.codeHost.identity.a.b.keyPath"), false);
 });
 
 test("A11-163: a setting only another plugin of the concern declares is not drawn while a plugin runs, and a setting nobody declares always is", () => {
   const local = { installed: true, enabled: true, settingKeys: ["tickets.providers.exposure.port"] };
   const tailscale = { installed: false, enabled: false, settingKeys: ["tickets.providers.exposure.port", "tickets.providers.exposure.tailnetPorts"] };
-  assert.equal(ofAnotherPlugin([local, tailscale], "tickets.providers.exposure.tailnetPorts"), true);
-  assert.equal(ofAnotherPlugin([local, tailscale], "tickets.providers.exposure.port"), false, "a setting the plugin in force declares too is its own");
-  assert.equal(ofAnotherPlugin([local, tailscale], "tickets.port"), false, "an old key is the concern's");
-  assert.equal(ofAnotherPlugin([{ ...local, installed: false, enabled: false }, tailscale], "tickets.providers.exposure.tailnetPorts"), true, "and with none running, a plugin's own setting is still not the concern's");
+  assert.equal(isOfAnotherPlugin([local, tailscale], "tickets.providers.exposure.tailnetPorts"), true);
+  assert.equal(isOfAnotherPlugin([local, tailscale], "tickets.providers.exposure.port"), false, "a setting the plugin in force declares too is its own");
+  assert.equal(isOfAnotherPlugin([local, tailscale], "tickets.port"), false, "an old key is the concern's");
+  assert.equal(isOfAnotherPlugin([{ ...local, installed: false, enabled: false }, tailscale], "tickets.providers.exposure.tailnetPorts"), true, "and with none running, a plugin's own setting is still not the concern's");
 });
 
 test("A11-163: the empty state says what is missing and the command that adds it", () => {

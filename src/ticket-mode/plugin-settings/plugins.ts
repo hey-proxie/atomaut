@@ -192,5 +192,4 @@ function readableContractOf({ entry, read }: InstalledRead): PluginContract[] {
   return read.kind === "found" && isReadContract(read.contract) ? [{ entry, name: read.name, contract: read.contract }] : [];
 }
 
-// Kept for the held test files that still import these types from here.
 export type { PluginContract, PluginState } from "./plugins.types.ts";

@@ -12,59 +12,24 @@ import type { PluginCliDeps as PluginCliDependencies } from "../../plugins/cli.t
 import { liveSwitchListener } from "../../install/listener-switch.ts";
 import { type ActionDone, actionRequestOf, runAction } from "../../plugins/page-actions.ts";
 import { attentionOf, type ClaudePlugins } from "../../plugins/attention.ts";
-import { type PluginHealth } from "../../plugins/health.ts";
 import { CHECK_MS, checkEnabled, type Checked, checkPlugins, healthOf, type HealthSources, loadPlugins, type OutOfProcess, toolVersionOf } from "../../plugins/health-read.ts";
-import { type LoadResult, loadEnabled } from "../../plugins/loader.ts";
-import type { Catalog, PluginCheck, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
+import { loadEnabled } from "../../plugins/loader.ts";
+import type { Catalog, PluginCheck } from "../../plugins/manifest.ts";
 import { messagingStateOfFile } from "../../plugins/messaging-state.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
-import type { MessagingState } from "../../plugins/view.ts";
 import { hostFactsOf, pluginName } from "./plugin-contract.ts";
 import { sayRowChanges } from "./plugin-row-changes.ts";
 import { pluginProblems } from "./plugins.ts";
-import type { PluginProblems, ProblemOptions } from "./plugins.types.ts";
-import { PROVIDER_BLOCKS, type Providers, providersOfText, resolveProviders } from "../providers/providers.ts";
+import type { PluginProblems } from "./plugins.types.ts";
+import { PROVIDER_BLOCKS, providersOfText, resolveProviders } from "../providers/providers.ts";
 import { baseOf, type EditFile } from "../settings-view/settings-edit.ts";
 import type { Json } from "../board-routes/local-http.ts";
 import { parseTicketSettings, type TicketSettings } from "../settings/settings.ts";
 import { ticketFolder } from "../ticket-source/ticket-paths.ts";
+import type { BaseOptions, Held, PluginsAnswer, PluginsOptions, PluginsSeam, ReachOptions, ReadOptions, ScrubText, SecretDone } from "./plugins-api.types.ts";
 import { type SecretDeps as SecretDependencies, SecretRefusal, type SecretRequest, secretRequestOf, type Stored, storeSecret, withoutValue } from "../settings-view/secrets.ts";
 
-/** What the section reads and runs through, each replaceable by a test so no plugin is imported and no program is run. */
-export type PluginsSeam = Readonly<{
-  catalog?: Catalog;
-  /** Loads the plugins the host enables; the default imports their modules. */
-  load?: (providers: Providers, catalog: Catalog, dependencies: PluginDependencies) => Promise<LoadResult>;
-  deps?: PluginDependencies;
-  messaging?: Readonly<{ state: () => Promise<MessagingState>; checks: () => Promise<readonly PluginCheck[]> }>;
-  version?: string;
-  /** The project's declaration, when it is not the primary's (a test's). */
-  projectPath?: string;
-  outgoing?: PluginCliDependencies["outgoing"];
-  /** Starts and stops the listener as a change turns messaging on or off (HEY-374). The default runs `atomaut start|stop listener` as a child, on macOS. */
-  switchListener?: PluginCliDependencies["switchListener"];
-  /** What the Claude Code plugins are read through: the install record and the machine's commands. The defaults are this machine's. */
-  claude?: ProblemOptions;
-  /** How long one plugin's checks may run (`CHECK_MS`), and the clock the checks' age is read on. A test's. */
-  limitMs?: number;
-  now?: () => number;
-  /** Where the board says a plugin row's change (A11-274): the board's log. A test's. */
-  log?: (line: string) => void;
-  /** Where a secret typed on the page is stored and how (A11-445): this machine's home, platform, user and `security`, unless a test names its own. */
-  secrets?: Partial<Pick<SecretDependencies, "home" | "agentOrgHome" | "platform" | "user" | "uid" | "security">>;
-}>;
-
-/**
- * What the page is sent: the account of every plugin, the Claude Code plugins the host file lists, how many plugins need attention, a note when the host file is one the reader refuses (the
- * plugins are then shown as their defaults, and the page offers no control over them), and the `base` of each file a change would write. `checkedAt` is the ISO time the checks in it
- * finished, or null when none has yet (the account then has no check rows), and `checking` says the checks are running again.
- */
-export type PluginsAnswer = PluginHealth & Readonly<{
-  claude: ClaudePlugins; attention: number; note: string | null; bases: Readonly<Partial<Record<EditFile, string>>>; checkedAt: string | null; checking: boolean;
-}>;
-
-/** What storing a secret answers: what was stored where, and the plugin's own check rows run on it (null when the plugin is not enabled, so none ran), with when they finished. */
-export type SecretDone = Stored & Readonly<{ checks: readonly PluginCheck[] | null; checkedAt: string | null }>;
+export type { PluginsAnswer } from "./plugins-api.types.ts";
 
 /** How long `security` may take: a locked Keychain that waits on a prompt nobody sees is stopped, and the page says why. */
 const SECURITY_MS = 30_000;
@@ -91,7 +56,7 @@ const runSecurity: SecretDependencies["security"] = (input) => new Promise((done
  * @param given.repair the repair the row names, which is dropped
  * @param scrub takes the value out of a sentence
  */
-const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: (text: string) => string): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" ? { fix: scrub(row.fix) } : {}) });
+const scrubbedRow = ({ repair: _repair, ...row }: PluginCheck, scrub: ScrubText): PluginCheck => ({ ...row, detail: scrub(row.detail), ...(typeof row.fix === "string" ? { fix: scrub(row.fix) } : {}) });
 
 /** How long the last checks are answered before a read starts them again. A page left open does not run them more than once a minute. */
 export const FRESH_MS = 60_000;
@@ -100,9 +65,6 @@ const UNCHECKED: Checked = { checks: {}, messagingFailure: null };
 
 /** How long past its time limit a child running a plugin's checks is killed: the limit's own row is answered first. */
 const KILL_GRACE_MS = 1_000;
-
-/** The last checks: what they found, when they finished, the host file's text they were run on, and how many times fresh checks had been asked for before they started. */
-type Held = Readonly<{ checked: Checked; at: number; text: string | null; asks: number }>;
 
 /**
  * The board's log, where it says what it found (`ticket:serve: …` on its stderr, as the server's own lines are).
@@ -124,18 +86,18 @@ const messageOf = (error: unknown): string => (Error.isError(error) ? error.mess
  * A change takes effect when the board restarts, since activation runs once per process. Checks that started before a secret was stored ran on its old value, so `secret` runs them again after it.
  * @param options the host file's path, the ticket settings, the seam a test replaces, and `warm`, whether the checks start when this is made
  */
-export function pluginsApi(options: Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>) {
+export function pluginsApi(options: PluginsOptions) {
   const page = setupOf(options);
   if (options.warm === true) void startChecks(page);
   return {
-    read: (readOptions?: Readonly<{ check?: boolean }>) => readPage(page, readOptions),
+    read: (readOptions?: ReadOptions) => readPage(page, readOptions),
     act: (body: Json) => actOn(page, body),
-    check: (scrub?: (text: string) => string) => startChecks(page, scrub),
+    check: (scrub?: ScrubText) => startChecks(page, scrub),
     secret: (body: Json) => saveSecret(page, body),
   };
 }
 
-function setupOf(options: Readonly<{ hostPath: string; settings: TicketSettings; seam?: PluginsSeam; warm?: boolean }>) {
+function setupOf(options: PluginsOptions) {
   const { hostPath, settings, seam = {} } = options;
   const catalog = seam.catalog ?? defaultCatalog();
   const scope = scopeOf(settings);
@@ -165,17 +127,23 @@ function scopeOf(settings: TicketSettings): CheckScope {
   return { stateDir: settings.stateDir, pick: settings.pick, clones: settings.clones, dependencyEpic: settings.dependencyEpic ?? null };
 }
 
-function reachOf(options: Readonly<{ hostPath: string; scope: CheckScope; seam: PluginsSeam; limitMs: number }>) {
+/**
+ * The checks a child answered with, as the page keeps them.
+ * @param found what the child answered
+ */
+const checksOfChild = (found: Awaited<ReturnType<typeof foundInChild>>) => found.checks;
+
+function reachOf(options: ReachOptions) {
   const { hostPath, scope, seam, limitMs } = options;
   const inChild = (plugin: string | null) => foundInChild({ ...scope, hostPath, plugin }, limitMs + KILL_GRACE_MS);
-  const messaging = seam.messaging ?? { state: () => messagingStateOfFile(hostPath, seam.projectPath), checks: async () => (await inChild(null)).checks };
-  const outOfProcess: OutOfProcess | null = seam.load === undefined ? { checkOf: async (plugin) => (await inChild(plugin)).checks, messagingOf: () => inChild(null) } : null;
+  const messaging = seam.messaging ?? { state: () => messagingStateOfFile(hostPath, seam.projectPath), checks: async () => checksOfChild(await inChild(null)) };
+  const outOfProcess: OutOfProcess | null = seam.load === undefined ? { checkOf: async (plugin) => checksOfChild(await inChild(plugin)), messagingOf: () => inChild(null) } : null;
   return { messaging, outOfProcess };
 }
 
 type Page = ReturnType<typeof setupOf>;
 
-async function readPage(page: Page, options: Readonly<{ check?: boolean }> = {}): Promise<PluginsAnswer> {
+async function readPage(page: Page, options: ReadOptions = {}): Promise<PluginsAnswer> {
   if (options.check === true) askAgain(page);
   const text = readText(page.hostPath);
   const bases = await basesOf({ hostPath: page.hostPath, projectPath: page.seam.projectPath });
@@ -203,15 +171,23 @@ function isStale(page: Page, text: string | null): boolean {
   return held === null || held.text !== text || held.asks !== page.state.asks() || page.now() - held.at >= FRESH_MS;
 }
 
-function startChecks(page: Page, scrub?: (text: string) => string): Promise<void> {
+function startChecks(page: Page, scrub?: ScrubText): Promise<void> {
   const current = page.state.running();
   if (current !== null) return current;
-  const started = runChecks(page, scrub).finally(() => page.state.setRunning(null));
+  const started = runAndClear(page, scrub);
   page.state.setRunning(started);
   return started;
 }
 
-async function runChecks(page: Page, scrub: (text: string) => string = (text) => text): Promise<void> {
+async function runAndClear(page: Page, scrub?: ScrubText): Promise<void> {
+  try {
+    await runChecks(page, scrub);
+  } finally {
+    page.state.setRunning(null);
+  }
+}
+
+async function runChecks(page: Page, scrub: ScrubText = (text) => text): Promise<void> {
   const text = readText(page.hostPath);
   const started = page.state.asks();
   try {
@@ -223,7 +199,7 @@ async function runChecks(page: Page, scrub: (text: string) => string = (text) =>
   }
 }
 
-function scrubbedChecked(found: Checked, scrub: (text: string) => string): Checked {
+function scrubbedChecked(found: Checked, scrub: ScrubText): Checked {
   return { ...found, checks: Object.fromEntries(Object.entries(found.checks).map(([name, rows]) => [name, rows.map((row) => scrubbedRow(row, scrub))])) };
 }
 
@@ -303,7 +279,7 @@ function settingsOfText(text: string | null, started: TicketSettings, catalog: C
  * changes after is refused by the next action, not passed on stale information.
  * @param options the host file, and the project's declaration when this machine has one
  */
-async function basesOf(options: Readonly<{ hostPath: string; projectPath?: string }>): Promise<Partial<Record<EditFile, string>>> {
+async function basesOf(options: BaseOptions): Promise<Partial<Record<EditFile, string>>> {
   const bases: Partial<Record<EditFile, string>> = {};
   for (const file of ["host.json", "project.json"] as const) {
     try {
@@ -350,11 +326,11 @@ function readText(path: string): string | null {
 /**
  * Stores the secret; a refusal, whatever said it, leaves with the value scrubbed out.
  * @param request the secret the page sent
- * @param deps where and how the secret is stored
+ * @param dependencies where and how the secret is stored
  */
-async function storeScrubbed(request: SecretRequest, deps: SecretDependencies): Promise<Stored> {
+async function storeScrubbed(request: SecretRequest, dependencies: SecretDependencies): Promise<Stored> {
   try {
-    const stored = await storeSecret(request, deps);
+    const stored = await storeSecret(request, dependencies);
     return { ...stored, said: withoutValue(request.value)(stored.said) };
   } catch (error) {
     throw new SecretRefusal(withoutValue(request.value)(messageOf(error)));

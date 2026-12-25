@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
-import type { PluginsSeam } from "../plugin-settings/plugins-api.ts";
+import type { PluginsSeam } from "../plugin-settings/plugins-api.types.ts";
 import { saveQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { RunEvent } from "../queue/run-log.ts";

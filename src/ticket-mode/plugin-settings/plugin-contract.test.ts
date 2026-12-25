@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contractRows, hostFactsOf, readPluginContract, skillRefs } from "./plugin-contract.ts";
-import type { Contract, HostFacts } from "./plugin-contract.types.ts";
+import type { Contract, ContractOnly, ContractRow, HostFacts, MalformedReason, RowsOptions } from "./plugin-contract.types.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 
 const INSTALL = "/cache/a11ign/1.0.0";
@@ -23,19 +23,22 @@ const DECLARED = {
 const HOST: HostFacts = {
   plugins: ["a11ign@a11ign-local"],
   connectors: ["^mcp__linear__(get|list|search|extract)_", "^mcp__linear__save_comment$", "^mcp__claude_ai_Linear__(get|list|search|extract)_"],
-  plan: "-plan-[^/]*\\.md$",
+  plan: String.raw`-plan-[^/]*\.md$`,
   prReview: null,
   planner: "Run the a11ign:create-ticket skill with this request: unattended: plan {keys} into {dir}",
   writer: "Run the a11ign:create-ticket skill for this request: {request}. Write each draft under {dir}/drafts.",
 };
-const manifest = (metadata: unknown, name: unknown = "a11ign") => JSON.stringify({ name, version: "0.1.0", ...(metadata === undefined ? {} : { metadata }) });
+const manifest = (metadata: unknown) => JSON.stringify({ name: "a11ign", version: "0.1.0", ...(metadata === undefined ? {} : { metadata }) });
 const reading = (text: string) => ({ read: () => text });
 const missing = { read: () => { throw new Error("ENOENT"); } };
+const readManifest = (metadata: unknown) => readPluginContract(INSTALL, reading(manifest(metadata)));
 const contractOf = (declared: unknown): Contract => {
-  const read = readPluginContract(INSTALL, reading(manifest({ agentOrg: declared })));
+  const read = readManifest({ agentOrg: declared });
   assert.equal(read.kind, "found");
-  return (read as { contract: Contract }).contract;
+  return (read as ContractOnly).contract;
 };
+
+const named = (tickets: Record<string, unknown>) => hostFactsOf(parseTicketSettings({ clones: { netbox: INSTALL }, tickets: { plugins: ["a11ign@a11ign-local"], connectors: HOST.connectors, ...tickets } }));
 /**
  * The rows of the contract `declared` against `host`, with the version and commands the test names.
  * @param declared the fields the contract declares, over the default ones
@@ -44,23 +47,23 @@ const contractOf = (declared: unknown): Contract => {
  * @param given.version the agent-org version reported, or null when none
  * @param given.commands whether a command is on the PATH
  */
-const rowsFor = (declared: Record<string, unknown>, { host = HOST, version = "0.260.0", commands = () => true }: { host?: HostFacts; version?: string | null; commands?: (command: string) => boolean } = {}) =>
+const rowsFor = (declared: Record<string, unknown>, { host = HOST, version = "0.260.0", commands = () => true }: RowsOptions = {}) =>
   contractRows({ entry: "a11ign@a11ign-local", name: "a11ign", contract: contractOf({ ...DECLARED, ...declared }), host, agentOrgVersion: () => version, onPath: commands });
-const kindsOf = (rows: { kind: string }[]) => rows.map(({ kind }) => kind);
+const kindsOf = (rows: readonly Pick<ContractRow, "kind">[]) => rows.map(({ kind }) => kind);
 
 test("a plugin with no contract declares none: no file, no metadata, no agentOrg, or a manifest that is not JSON", () => {
   assert.deepEqual(readPluginContract(INSTALL, missing), { kind: "none" });
-  assert.deepEqual(readPluginContract(INSTALL, reading(manifest(undefined))), { kind: "none" });
-  assert.deepEqual(readPluginContract(INSTALL, reading(manifest({ other: 1 }))), { kind: "none" });
+  assert.deepEqual(readManifest(undefined), { kind: "none" });
+  assert.deepEqual(readManifest({ other: 1 }), { kind: "none" });
   assert.deepEqual(readPluginContract(INSTALL, reading("not json")), { kind: "none" });
 });
 
 test("a plugin with no contract declares none, so it has no contract rows of its own", () => {
-  assert.equal(readPluginContract(INSTALL, reading(manifest(undefined))).kind, "none");
+  assert.equal(readManifest(undefined).kind, "none");
 });
 
 test("a matching contract is read as declared, and what it does not understand is left out", () => {
-  assert.deepEqual(readPluginContract(INSTALL, reading(manifest({ agentOrg: DECLARED }))), {
+  assert.deepEqual(readManifest({ agentOrg: DECLARED }), {
     kind: "found",
     name: "a11ign",
     contract: {
@@ -77,9 +80,9 @@ test("a matching contract against this machine's host keys has no rows", () => {
 });
 
 function assertMalformedDeclared(declared: unknown, why: RegExp): void {
-  const read = readPluginContract(INSTALL, reading(manifest({ agentOrg: declared })));
+  const read = readManifest({ agentOrg: declared });
   assert.equal(read.kind, "malformed", JSON.stringify(declared));
-  assert.match((read as { why: string }).why, why);
+  assert.match((read as MalformedReason).why, why);
 }
 
 test("a field the reader cannot understand is malformed, and the reason names that field", () => {
@@ -101,7 +104,7 @@ test("a field the reader cannot understand is malformed, and the reason names th
 test("a manifest with no name is malformed, since its skills cannot be told apart", () => {
   const read = readPluginContract(INSTALL, reading(JSON.stringify({ metadata: { agentOrg: DECLARED } })));
   assert.equal(read.kind, "malformed");
-  assert.match((read as { why: string }).why, /no name/);
+  assert.match((read as MalformedReason).why, /no name/);
 });
 
 test("a contract of a major this atomaut does not read is the only row", () => {
@@ -155,15 +158,15 @@ test("a bare prReview name is compared with the plugin's own prReview skill, by 
 });
 
 test("A11-139: the readers accept a skill name the plugin does not provide, and contractRows is the check that finds it", () => {
-  const named = (tickets: Record<string, unknown>) => hostFactsOf(parseTicketSettings({ clones: { netbox: INSTALL }, tickets: { plugins: ["a11ign@a11ign-local"], connectors: HOST.connectors, ...tickets } }));
   const writer = named({ writer: { run: "Run the a11ign:other skill for this request: {request}, in {dir}." } });
   assert.deepEqual(rowsFor({}, { host: writer }).map(({ kind, why }) => [kind, why]), [["skill-not-provided",
     "tickets.writer.run names a11ign:other, which a11ign@a11ign-local does not provide as its writer skill: name a skill it provides, or remove the key."]]);
-  assert.deepEqual(kindsOf(rowsFor({}, { host: named({ prReview: "a11ign:nothing" }) })), ["skill-not-provided"]);
+  const nothing = named({ prReview: "a11ign:nothing" });
+  assert.deepEqual(kindsOf(rowsFor({}, { host: nothing })), ["skill-not-provided"]);
 });
 
 test("the plan pattern must match the plan file the planner writes, with a sample ticket's id and slug", () => {
-  assert.deepEqual(rowsFor({}, { host: { ...HOST, plan: "-plan-[^/]*\\.md$" } }), []);
+  assert.deepEqual(rowsFor({}, { host: { ...HOST, plan: String.raw`-plan-[^/]*\.md$` } }), []);
   assert.deepEqual(kindsOf(rowsFor({}, { host: { ...HOST, plan: "^PLAN-" } })), ["plan-file"]);
   assert.match(rowsFor({}, { host: { ...HOST, plan: "^PLAN-" } })[0].why, /tickets\.plan does not match the plan file a11ign@a11ign-local's planner writes, such as A11-1-0001-plan-sample\.md/);
   assert.deepEqual(rowsFor({}, { host: { ...HOST, plan: null } }), [], "a host that names no plan pattern has none to match");

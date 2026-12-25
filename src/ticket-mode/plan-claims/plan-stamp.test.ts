@@ -30,8 +30,10 @@ test("a plan with no Paths section is stamped at its end", () => {
 });
 
 test("a stamp round-trips: the updatedAt, the hash, the files and the description as planned, with its headings, fences and quotes intact", () => {
-  assert.deepEqual(parseStamp(stampedPlan(PLAN, stamp())), stamp());
-  assert.equal(parseStamp(stampedPlan(PLAN, stamp({ updatedAt: null })))?.updatedAt, null);
+  const stamped = stampedPlan(PLAN, stamp());
+  assert.deepEqual(parseStamp(stamped), stamp());
+  const unset = stampedPlan(PLAN, stamp({ updatedAt: null }));
+  assert.equal(parseStamp(unset)?.updatedAt, null);
   const empty = stamp({ description: "", hash: descriptionHash("") });
   assert.deepEqual(parseStamp(stampedPlan(PLAN, empty)), empty);
 });
