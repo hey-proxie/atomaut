@@ -16,11 +16,11 @@ const declaredOf = (node: Node): DeclaredRow => ({ number: node.number, state: n
  * `null` where the title was not returned: "could not read", never "no reading".
  * @param node the row as the read answered it
  */
-const buildOf = (node: Node): BuildRowRead | null => (typeof node.title !== "string" ? null : { number: node.number, title: node.title, body: node.body ?? "", labels: labelNames(node),
-  milestone: node.milestone?.title ?? null, parent: node.parent?.number ?? null });
+const buildOf = (node: Node): BuildRowRead | null => (typeof node.title === "string" ? { number: node.number, title: node.title, body: node.body ?? "", labels: labelNames(node),
+  milestone: node.milestone?.title ?? null, parent: node.parent?.number ?? null } : null);
 
-const split = (repo: string): { owner: string; name: string } => {
-  const [owner, name] = repo.split("/");
+const split = (repository: string): { owner: string; name: string } => {
+  const [owner, name] = repository.split("/", 2);
   return { owner, name };
 };
 

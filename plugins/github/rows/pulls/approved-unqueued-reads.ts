@@ -66,7 +66,7 @@ export function editComment({ repo, id, body, run }: { repo: string; id: number;
  */
 export function reviewsOf({ repo, number, run }: { repo: string; number: number; run: Run }): RestReview[] {
   const reviews = JSON.parse(run(["api", "--paginate", "--slurp", `repos/${repo}/pulls/${number}/reviews`]));
-  if (!Array.isArray(reviews)) throw new Error("the reviews are not a list");
+  if (!Array.isArray(reviews)) throw new TypeError("the reviews are not a list");
   return reviews.flat();
 }
 
@@ -80,7 +80,7 @@ export function reviewsOf({ repo, number, run }: { repo: string; number: number;
  * @param args.run the `gh` the read goes through
  */
 export function mergedWindowOf({ repo, window, run }: { repo: string; window: number; run: Run }): unknown {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const query = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequests(states:MERGED,first:$n,orderBy:{field:UPDATED_AT,direction:DESC})"
     + "{nodes{number mergedAt reviews(first:50){nodes{state submittedAt}} timelineItems(first:5,itemTypes:[ADDED_TO_MERGE_QUEUE_EVENT]){nodes{... on AddedToMergeQueueEvent{createdAt}}}}}}}";
   return JSON.parse(run(["api", "graphql", "-f", `query=${query}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${window}`, "--jq",

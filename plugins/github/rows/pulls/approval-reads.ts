@@ -36,8 +36,8 @@ function jsonLinesOf(out: string): any[] {
 }
 
 function approvalSince(review: Review, pages: any[]): ApprovalFacts["approvals"][number] {
-  const ancestor = ["ahead", "identical"].includes(pages[0]?.status);
-  return { reviewer: review.reviewer, commitId: review.commitId, sinceApproval: ancestor ? pages.flatMap((page) => page.commits) : null };
+  const isAncestor = ["ahead", "identical"].includes(pages[0]?.status);
+  return { reviewer: review.reviewer, commitId: review.commitId, sinceApproval: isAncestor ? pages.flatMap((page) => page.commits) : null };
 }
 
 /**

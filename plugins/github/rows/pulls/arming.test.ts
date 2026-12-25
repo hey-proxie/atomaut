@@ -99,11 +99,11 @@ function arming({ merge = "" as string | Error, state = { state: "OPEN" } as unk
   const seen: string[] = [];
   const slept: number[] = [];
   const say: string[] = [];
-  const run = (args: string[]): string => {
-    const [first, second] = args;
-    const given = first === "pr" && second === "merge" ? merge : first === "pr" && second === "view" ? state : armed;
+  const run = (commandArguments: string[]): string => {
+    const [first, second] = commandArguments;
+    const given = first === "pr" && second === "merge" ? merge : (first === "pr" && second === "view" ? state : armed);
     seen.push(`${first} ${second}`);
-    if (given instanceof Error) throw given;
+    if (Error.isError(given)) throw given;
     return typeof given === "string" ? given : JSON.stringify(given);
   };
   const seams = { sleep: (ms: number) => { slept.push(ms); }, error: (line: string) => { say.push(line); } };
@@ -174,11 +174,11 @@ test("#2391: the queue seat is one GraphQL read, a read that answers no pull req
   assert.deepEqual(readQueueSeat({ number: "9", repo: REPO, run: read.run }), seat);
   assert.deepEqual(read.asked[0]!.slice(0, 2), ["api", "graphql"]);
   assert.ok(read.asked[0]!.includes("o=a11ign") && read.asked[0]!.includes("r=a11ign") && read.asked[0]!.includes("n=9"));
-  assert.match(read.asked[0]!.find((arg) => arg.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
+  assert.match(read.asked[0]!.find((argument) => argument.startsWith("query="))!, /id headRefOid mergeStateStatus mergeQueueEntry\{position state jump\}/);
   for (const answer of ["null", "{}", JSON.stringify({ id: 4 })]) assert.throws(() => readQueueSeat({ number: "9", repo: REPO, run: recording(answer).run }), /no pull request/, answer);
   const jump = recording("{}");
   jumpToFront({ id: "PR_1", headOid: "b".repeat(40), run: jump.run });
-  assert.match(jump.asked[0]!.find((arg) => arg.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
+  assert.match(jump.asked[0]!.find((argument) => argument.startsWith("query="))!, /enqueuePullRequest\(input:\{pullRequestId:\$id,jump:true,expectedHeadOid:\$oid\}\)/);
   assert.ok(jump.asked[0]!.includes("id=PR_1") && jump.asked[0]!.includes(`oid=${"b".repeat(40)}`));
   assert.throws(() => jumpToFront({ id: "PR_1", headOid: "b", run: recording(new Error("HTTP 422")).run }), /HTTP 422/);
 });

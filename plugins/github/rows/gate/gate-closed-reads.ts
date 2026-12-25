@@ -27,7 +27,7 @@ export function closedClaimedRowsOf({ repo, aim, numbers, claimLabel, run }: { r
 /** Row `number` as a closed row that still carries `claimLabel`, or `null` for one `api` answers 404 for, that is not closed, or that does not carry the label. */
 function closedClaimedRowOf(number: number, claimLabel: string, api: (path: string, flags?: string[]) => any): ClosedClaimedRead | null {
   const issue = absentIsNull(() => api(`issues/${number}`));
-  if (issue === null || issue.state !== "closed" || !issue.labels.some((label: { name: string }) => label.name === claimLabel)) return null;
+  if (issue === null || issue.state !== "closed" || issue.labels.every((label: { name: string }) => label.name !== claimLabel)) return null;
   return { number, labels: issue.labels, comments: commentsOf(api, number, issue.comments), closedByPullRequestsReferences: closingPullRequestsOf(api, number) };
 }
 
@@ -81,7 +81,7 @@ function json(text: string): any {
   try {
     return JSON.parse(text);
   } catch (error) {
-    throw new Error(`its answer was not JSON (${String((error as Error)?.message ?? error).trim().split("\n")[0]})`);
+    throw new Error(`its answer was not JSON (${String((error as Error)?.message ?? error).trim().split("\n", 1)[0]})`);
   }
 }
 
@@ -104,18 +104,18 @@ const ANSWER_ROW_LABELS = "labels(first:30){nodes{name}}";
  * @param pool the pool the read's refusals are remembered in
  */
 export function closedRowsCarryingLabels({ names, kind, run }: { names: string[]; kind: "issues" | "pullRequests"; run: RowsRun }, pool: RowsReadHelpers["pool"]): ClosedLabelledRow[] | null {
-  const args = labelledRowsQueryArgs(names, kind);
-  const parsed = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(args) }));
+  const commandArguments = labelledRowsQueryArguments(names, kind);
+  const parsed = JSON.parse(readUnlessRefused({ what: `CLOSED ${kind} labelled ${names.length} answer label(s)`, run, pool, read: () => run(commandArguments) }));
   const repository = parsed?.errors ? null : parsed?.data?.repository;
   if (repository === null || typeof repository !== "object") return null;
   const connections: any[] = Object.values(repository);
-  if (!connections.every((connection) => Array.isArray(connection?.nodes))) return null;
+  if (connections.some((connection) => !Array.isArray(connection?.nodes))) return null;
   const seen = new Set<number>();
   return connections.flatMap((connection) => connection.nodes).filter((row: any) => !seen.has(row.number) && seen.add(row.number))
     .map((row: any) => ({ ...row, labels: row.labels.nodes }));
 }
 
-function labelledRowsQueryArgs(names: string[], kind: "issues" | "pullRequests"): string[] {
+function labelledRowsQueryArguments(names: string[], kind: "issues" | "pullRequests"): string[] {
   const states = kind === "issues" ? "CLOSED" : "[CLOSED, MERGED]";
   const extra = kind === "issues" ? "" : " isDraft";
   const aliased = names.map((name, at) => `a${at}: ${kind}(labels: [${JSON.stringify(name)}], states: ${states}, first: ${CLOSED_ANSWER_ROWS_PER_LABEL}, `

@@ -22,7 +22,7 @@ const notModified = `HTTP/2.0 304 Not Modified\r\nEtag: "x"\r\n\r\n`;
  */
 function answering(stdout: string, status: number | null = 0) {
   const called: (readonly string[])[] = [];
-  const run: AnsweringRun = (args) => { called.push(args); return { status, stdout, stderr: "" }; };
+  const run: AnsweringRun = (commandArguments) => { called.push(commandArguments); return { status, stdout, stderr: "" }; };
   return { called, run };
 }
 

@@ -13,17 +13,17 @@ const DEQUEUE_MUTATION = "mutation($id:ID!){dequeuePullRequest(input:{id:$id}){m
  * @param args.run runs `gh` with the arguments and answers what it printed
  */
 export function queueEntriesOf({ repo, branch, run }: { repo: string; branch: string; run: Run }): QueueEntry[] {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const answer = JSON.parse(run(["api", "graphql", "-f", `query=${ENTRIES_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-f", `b=${branch}`]));
   const queue = answer?.data?.repository?.mergeQueue;
   if (queue === null || queue === undefined) throw new Error(`${repo} has no merge queue for ${branch}, or the answer did not carry one`);
   const nodes = queue.entries?.nodes;
-  if (!Array.isArray(nodes)) throw new Error("the merge queue's entries are not a list");
+  if (!Array.isArray(nodes)) throw new TypeError("the merge queue's entries are not a list");
   return nodes.map((node) => queueEntryOf(node));
 }
 
 function queueEntryOf(node: any): QueueEntry {
-  if (typeof node?.state !== "string" || typeof node?.enqueuedAt !== "string" || !Number.isInteger(node?.position)) throw new Error("a merge-queue entry carries no state, enqueuedAt or position");
+  if (typeof node?.state !== "string" || typeof node?.enqueuedAt !== "string" || !Number.isInteger(node?.position)) throw new TypeError("a merge-queue entry carries no state, enqueuedAt or position");
   return {
     state: node.state, enqueuedAt: node.enqueuedAt, position: node.position,
     headSha: typeof node.headCommit?.oid === "string" ? node.headCommit.oid : null,

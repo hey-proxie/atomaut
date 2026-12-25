@@ -11,7 +11,7 @@ import { recording } from "../recording-run.test.support.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const SHA = "abcdef12".padEnd(40, "0");
-const ESC = "\u001b";
+const ESC = "\u{1B}";
 const ESCAPE_REFUSAL = "the response contains terminal escape sequences; pass --allow-escape-sequences to output it anyway";
 const DETAILS = (job: string) => `https://github.com/o/r/actions/runs/555/job/${job}`;
 
@@ -26,18 +26,18 @@ const DETAILS = (job: string) => `https://github.com/o/r/actions/runs/555/job/${
  */
 function redRepository({ log = "AssertionError: expected 3, got 4\n", checks = [{ name: "suite", conclusion: "failure", job: "666" }], head = SHA, attempt = 1 }:
   { log?: string; checks?: { name: string; conclusion: string; job: string; details?: string }[]; head?: string; attempt?: number } = {}) {
-  return recording((args: string[]) => {
-    const path = args[1];
+  return recording((commandArguments: string[]) => {
+    const path = commandArguments[1];
     if (path.endsWith("/pulls/77")) return { head: { sha: head, ref: "agent/x-77" } };
     if (path.includes(`/commits/${head}/check-runs`)) {
       return { check_runs: checks.map((check) => ({ name: check.name, conclusion: check.conclusion, details_url: check.details ?? DETAILS(check.job) })) };
     }
     if (path.endsWith("/actions/runs/555")) return { name: "CI", run_attempt: attempt };
     if (path.endsWith("/logs")) {
-      if (log.includes(ESC) && !args.includes("--allow-escape-sequences")) return new Error(`Command failed: gh ${args.join(" ")}\n${ESCAPE_REFUSAL}`);
+      if (log.includes(ESC) && !commandArguments.includes("--allow-escape-sequences")) return new Error(`Command failed: gh ${commandArguments.join(" ")}\n${ESCAPE_REFUSAL}`);
       return path.includes("/jobs/667/") ? "##[error]a job reported 'failure', not success\n" : log;
     }
-    return new Error(`unexpected gh ${args.join(" ")}`);
+    return new Error(`unexpected gh ${commandArguments.join(" ")}`);
   });
 }
 const PR = { repo: "o/r", number: 77, head8: "abcdef12" };
@@ -55,7 +55,7 @@ test("the red check of a head: the pull request, its head's check runs, the run 
 test("the red check is the first failing one that is not the roll-up `gate`, whichever order the checks list in, and the roll-up's log is not read", () => {
   const gateFirst = redRepository({ checks: [{ name: "gate", conclusion: "failure", job: "667" }, { name: "suite", conclusion: "timed_out", job: "666" }] });
   assert.equal(redCheckOf({ ...PR, run: gateFirst.run })?.log, "AssertionError: expected 3, got 4\n");
-  assert.ok(gateFirst.asked.every((args) => !args[1].includes("/jobs/667/")), "the roll-up's log names no cause and is not read");
+  assert.ok(gateFirst.asked.every((commandArguments) => !commandArguments[1].includes("/jobs/667/")), "the roll-up's log names no cause and is not read");
   const onlyGate = redRepository({ checks: [{ name: "gate", conclusion: "failure", job: "667" }] });
   assert.equal(redCheckOf({ ...PR, run: onlyGate.run })?.log, "##[error]a job reported 'failure', not success\n", "with nothing else red, the roll-up is the check");
   const green = redRepository({ checks: [{ name: "suite", conclusion: "success", job: "666" }, { name: "lint", conclusion: "cancelled", job: "668" }] });
@@ -74,7 +74,7 @@ test("a head that moved, nothing red and a red check that is not a workflow job 
 test("a red check read that is refused, or answers something that is not JSON, THROWS: it is never 'not red'", () => {
   assert.throws(() => redCheckOf({ ...PR, run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
   assert.throws(() => redCheckOf({ ...PR, run: () => "<html>502</html>" }), SyntaxError);
-  const logRefused = recording((args: string[]) => (args[1].endsWith("/logs") ? new Error("HTTP 410: the logs have expired") : redRepository().run(args)));
+  const logRefused = recording((commandArguments: string[]) => (commandArguments[1].endsWith("/logs") ? new Error("HTTP 410: the logs have expired") : redRepository().run(commandArguments)));
   assert.throws(() => redCheckOf({ ...PR, run: logRefused.run }), /HTTP 410/);
 });
 
@@ -124,10 +124,10 @@ test("when a pull request merged is its `merged_at`, none while it has not; how 
   assert.equal(pullMergedAtOf({ repo: "a/b", number: 5004, run: () => '{"merged_at":null}' }), null);
   assert.throws(() => pullMergedAtOf({ repo: "a/b", number: 1, run: () => { throw new Error("HTTP 404"); } }), /HTTP 404/);
 
-  const behind = recording((args: string[]) => (args[1].includes("/compare/") ? { behind_by: 3 } : { state: "open", head: { sha: "h1" }, base: { ref: "release" } }));
+  const behind = recording((commandArguments: string[]) => (commandArguments[1].includes("/compare/") ? { behind_by: 3 } : { state: "open", head: { sha: "h1" }, base: { ref: "release" } }));
   assert.equal(openPullBehindBy({ repo: "a/b", number: 7, run: behind.run }), 3);
   assert.deepEqual(behind.asked, [["api", "repos/a/b/pulls/7"], ["api", "repos/a/b/compare/release...h1"]]);
-  const noBase = recording((args: string[]) => (args[1].includes("/compare/") ? {} : { state: "open", head: { sha: "h2" } }));
+  const noBase = recording((commandArguments: string[]) => (commandArguments[1].includes("/compare/") ? {} : { state: "open", head: { sha: "h2" } }));
   assert.equal(openPullBehindBy({ repo: "a/b", number: 7, run: noBase.run }), 0, "a compare that states no count is zero behind");
   assert.equal(noBase.asked[1][1], "repos/a/b/compare/main...h2", "a pull request that states no base is compared with main");
   const closed = recording({ state: "closed", head: { sha: "h3" } });
@@ -143,26 +143,26 @@ test("updating a pull request's branch is a PUT of its update-branch, and a refu
 });
 
 test("the incident row is filed after its label: the label made or updated, then the row with one label and the body, and its number is read off the address printed", () => {
-  const seen = recording((args: string[]) => (args[0] === "issue" ? "https://github.com/a11ign/a11ign/issues/9001\n" : ""));
+  const seen = recording((commandArguments: string[]) => (commandArguments[0] === "issue" ? "https://github.com/a11ign/a11ign/issues/9001\n" : ""));
   assert.equal(fileSharedFailureRow({ label: "ci-shared-failure", description: "One CI failure shared by several open pull requests", title: "CI failure shared by 2 PRs", body: "the body", run: seen.run }), 9001);
   assert.deepEqual(seen.asked, [
     ["label", "create", "ci-shared-failure", "--force", "--description", "One CI failure shared by several open pull requests"],
     ["issue", "create", "--title", "CI failure shared by 2 PRs", "--label", "ci-shared-failure", "--body", "the body"],
   ]);
   assert.equal(fileSharedFailureRow({ label: "l", description: "d", title: "t", body: "b", run: () => "created, but no address\n" }), null, "an answer that names no row is no row number");
-  const refusedLabel = recording((args: string[]) => (args[0] === "label" ? new Error("HTTP 403") : ""));
+  const refusedLabel = recording((commandArguments: string[]) => (commandArguments[0] === "label" ? new Error("HTTP 403") : ""));
   assert.throws(() => fileSharedFailureRow({ label: "l", description: "d", title: "t", body: "b", run: refusedLabel.run }), /HTTP 403/);
-  assert.deepEqual(refusedLabel.asked.map((args) => args[0]), ["label"], "no row is filed when its label could not be made");
+  assert.deepEqual(refusedLabel.asked.map((commandArguments) => commandArguments[0]), ["label"], "no row is filed when its label could not be made");
 });
 
 test("the incident rows are the by-label connection read with the fields the refresh needs, mapped to names, bodies, labels and the closing pull requests; a refusal throws", () => {
   const nodes = [{ number: 4988, body: "b", createdAt: "2026-10-11T09:00:00Z", closedAt: "2026-10-11T10:00:00Z", labels: ["ci-shared-failure", "backlog"],
     closedByPullRequestsReferences: [{ number: 5004, repository: { nameWithOwner: "a11ign/agent-org" } }] }];
-  const seen = recording((args: string[]) => (readsRowsByLabel(args) === null ? new Error("unexpected") : JSON.parse(connectionOf(nodes))));
+  const seen = recording((commandArguments: string[]) => (readsRowsByLabel(commandArguments) === null ? new Error("unexpected") : JSON.parse(connectionOf(nodes))));
   const [row] = rows().sharedFailureRowsOf({ label: "ci-shared-failure", state: "closed", newest: 20, run: seen.run });
   assert.deepEqual(row, { number: 4988, body: "b", createdAt: "2026-10-11T09:00:00Z", closedAt: "2026-10-11T10:00:00Z", labels: ["ci-shared-failure", "backlog"], closedBy: [{ number: 5004, repo: "a11ign/agent-org" }] });
   assert.deepEqual(readsRowsByLabel(seen.asked[0]), { label: "ci-shared-failure", state: "CLOSED" });
-  const query = seen.asked[0].find((arg) => arg.startsWith("query=")) ?? "";
+  const query = seen.asked[0].find((argument) => argument.startsWith("query=")) ?? "";
   assert.match(query, /number body createdAt closedAt labels\(first:20\)\{nodes\{name\}\} closedByPullRequestsReferences\(first:10\)\{nodes\{number repository\{nameWithOwner\}\}\}/);
   assert.deepEqual(rows().sharedFailureRowsOf({ label: "ci-shared-failure", state: "open", newest: 20, run: () => connectionOf([{ number: 1 }]) }).map((r) => [r.number, r.body, r.labels, r.closedBy]), [[1, "", [], []]], "a row that states nothing else has an empty body, no labels and no closing pull request");
   assert.throws(() => rows().sharedFailureRowsOf({ label: "ci-shared-failure", state: "open", newest: 20, run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);

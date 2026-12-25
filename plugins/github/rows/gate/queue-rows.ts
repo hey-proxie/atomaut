@@ -57,7 +57,7 @@ function workflowAndCheckRowsOf(own: RowsRun): Pick<QueueRows, "mainShaOf" | "ch
  */
 function apiBudgetOf(helpers: () => RowsHelpers, { repo, run }: { repo: string; run: RowsRun }): ApiBudgetReading | null {
   const { pool } = helpers();
-  const read = (args: readonly string[]) => pool.fromResponse(pool.rawResponse(args, run));
+  const read = (commandArguments: readonly string[]) => pool.fromResponse(pool.rawResponse(commandArguments, run));
   const core = read(["api", `repos/${repo}`, "-i", "--jq", ".name"]);
   const graphql = read(GRAPHQL_POOL_PROBE);
   return core === null && graphql === null ? null : { core, graphql };
@@ -71,7 +71,7 @@ export function checkRunBriefsOf({ repo, sha, run }: { repo: string; sha: string
 }
 
 export function pullQueueStatesOf({ repo, run }: { repo: string; run: RowsRun }): PullQueueNode[] | null {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const nodes = JSON.parse(run(["api", "graphql", "-f", `query=${QUEUE_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "--jq", ".data.repository.pullRequests.nodes"]));
   return Array.isArray(nodes) ? nodes : null;
 }

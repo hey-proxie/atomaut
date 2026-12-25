@@ -18,7 +18,7 @@ const A_404 = JSON.stringify({ message: "Not Found", documentation_url: "https:/
 const MARKER = "<!-- decision-confidence-post: 2026-10-10 -->";
 
 test("a marked comment is looked for among the epic's comments since the day (`--paginate`, projected to the ids of those that open with the marker) and, when none is, posted with the marker on its first line", () => {
-  const { run, asked } = recording((args: string[]) => (args[0] === "api" ? "" : "https://github.com/a11ign/a11ign/issues/4627#issuecomment-6100000009\n"));
+  const { run, asked } = recording((commandArguments: string[]) => (commandArguments[0] === "api" ? "" : "https://github.com/a11ign/a11ign/issues/4627#issuecomment-6100000009\n"));
   assert.deepEqual(postMarkedIssueComment({ repo: "a11ign/a11ign", issue: 4627, marker: MARKER, day: "2026-10-10", text: "the reading", run }), { posted: true, ref: "6100000009" });
   assert.deepEqual(asked, [
     ["api", "--paginate", "repos/a11ign/a11ign/issues/4627/comments?per_page=100&since=2026-10-10T00:00:00Z", "--jq", `.[] | select(.body | startswith("${MARKER}")) | .id`],
@@ -29,11 +29,11 @@ test("a marked comment is looked for among the epic's comments since the day (`-
 test("a day's comment that is already there is not posted twice (even among blank lines); a reference GitHub prints as something else is returned as printed, trimmed; a refused call throws (a post that could not tell must not guess)", () => {
   const present = recording("\n6100000001\n\n6100000002\n");
   assert.deepEqual(postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: present.run }), { posted: false });
-  assert.deepEqual(present.asked.map((args) => args[0]), ["api"], "no comment is made");
-  const odd = recording((args: string[]) => (args[0] === "api" ? "\n" : "  posted somewhere \n"));
+  assert.deepEqual(present.asked.map((commandArguments) => commandArguments[0]), ["api"], "no comment is made");
+  const odd = recording((commandArguments: string[]) => (commandArguments[0] === "api" ? "\n" : "  posted somewhere \n"));
   assert.deepEqual(postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: odd.run }), { posted: true, ref: "posted somewhere" });
   assert.throws(() => postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
-  assert.throws(() => postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: (args) => { if (args[0] === "issue") throw new Error("HTTP 403"); return ""; } }), /HTTP 403/);
+  assert.throws(() => postMarkedIssueComment({ repo: "o/r", issue: 4627, marker: MARKER, day: "2026-10-10", text: "t", run: (commandArguments) => { if (commandArguments[0] === "issue") throw new Error("HTTP 403"); return ""; } }), /HTTP 403/);
 });
 
 test("the path is issues/comments/{id} -- the one the incident got wrong -- of the repository asked", () => {
@@ -84,7 +84,7 @@ function assertNotACommentWithoutMessage(answer: string): void {
  */
 function answering(answer: { status: number | null; stdout?: string; stderr?: string; error?: string }) {
   const called: { args: readonly string[]; input: string | undefined }[] = [];
-  const run: AnsweringRun = (args, options) => { called.push({ args, input: options?.input }); return { stdout: "", stderr: "", ...answer }; };
+  const run: AnsweringRun = (commandArguments, options) => { called.push({ args: commandArguments, input: options?.input }); return { stdout: "", stderr: "", ...answer }; };
   return { called, run };
 }
 

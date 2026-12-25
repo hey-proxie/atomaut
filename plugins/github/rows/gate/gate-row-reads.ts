@@ -49,7 +49,7 @@ export function labeledEventTimesOf({ repo, number, label, run }: { repo?: strin
 export function newestLabellerOf({ number, label, run }: { number: number; label: string; run: RowsRun }): string | null {
   const out = run(["api", `repos/{owner}/{repo}/issues/${number}/events`, "--paginate", "--jq",
     `.[] | select(.event == "labeled" and .label.name == "${label}") | .actor.login`]);
-  const newest = out.split("\n").map((line) => line.trim()).filter((line) => line !== "").at(-1) ?? null;
+  const newest = out.split("\n").map((line) => line.trim()).findLast((line) => line !== "") ?? null;
   return newest === "null" ? null : newest;
 }
 
@@ -100,8 +100,8 @@ export function waitRefOf({ repo, number, run }: { repo: string; number: number;
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
 export function incidentItemOf({ ref, run }: { ref: string; run: RowsRun }): { open: boolean; labels: string[]; body: string } {
-  const [repo, number] = ref.split("#");
-  const item = JSON.parse(run(["api", `repos/${placeholderOr(repo)}/issues/${number}`, "--jq", "{state, body, labels: [.labels[].name]}"]));
+  const [repository, number] = ref.split("#", 2);
+  const item = JSON.parse(run(["api", `repos/${placeholderOr(repository)}/issues/${number}`, "--jq", "{state, body, labels: [.labels[].name]}"]));
   return { open: item?.state === "open", labels: Array.isArray(item?.labels) ? item.labels.map(String) : [], body: String(item?.body ?? "") };
 }
 
@@ -208,7 +208,7 @@ export function tagExistsOn({ repo, tag, run }: { repo: string; tag: string; run
  * @param args.run runs `gh` with an argument list and returns what it printed
  */
 export function newestCommentsOf({ repo, numbers, last, run }: { repo: string; numbers: number[]; last: number; run: RowsRun }): Map<number, any[]> | null {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const fields = numbers.map((n) => `r${n}: issue(number: ${Number(n)}) { number comments(last: ${last}) { nodes { id body createdAt author { login } } } }`);
   return orNull(() => commentsOfRepository(run, { owner, name, fields }));
 }
@@ -255,7 +255,7 @@ export type RecentlyClosedNode = { number: number; closedAt: string | null; upda
 export function recentlyClosedRowsOf({ limit, run }: { limit: number; run: AimedRun }, pool: RowsReadHelpers["pool"]): RecentlyClosedNode[] | null {
   const query = "query($owner:String!,$name:String!,$first:Int!){repository(owner:$owner,name:$name){issues(states:CLOSED,first:$first,"
     + "orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number closedAt updatedAt}}}}";
-  const args = ["api", "graphql", "-f", `query=${query}`, "-F", "owner={owner}", "-F", "name={repo}", "-F", `first=${limit}`];
-  const nodes = JSON.parse(readUnlessRefused({ what: `the ${limit} newest-updated CLOSED rows`, run, pool, read: () => run(args) }))?.data?.repository?.issues?.nodes;
+  const commandArguments = ["api", "graphql", "-f", `query=${query}`, "-F", "owner={owner}", "-F", "name={repo}", "-F", `first=${limit}`];
+  const nodes = JSON.parse(readUnlessRefused({ what: `the ${limit} newest-updated CLOSED rows`, run, pool, read: () => run(commandArguments) }))?.data?.repository?.issues?.nodes;
   return Array.isArray(nodes) ? nodes : null;
 }

@@ -2,7 +2,7 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { EJECTION_QUERY, armedFromApi, armedNodeOf, armedQueryArgs, armedReason, ejectionQueryArgs, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
+import { EJECTION_QUERY, armedFromApi, armedNodeOf, armedQueryArgs as armedQueryArguments, armedReason, ejectionQueryArgs as ejectionQueryArguments, queueEjectionOf, readQueueEjection } from "./armed-state.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };
 const added = (createdAt: string) => ({ __typename: "AddedToMergeQueueEvent", createdAt });
@@ -31,17 +31,17 @@ test("#2046: a pull request is armed when it merged, auto-merges or sits in the 
 });
 
 test("the armed query is one GraphQL read of the pull request, aimed at its owner, name and number", () => {
-  const args = armedQueryArgs({ number: 3460, repo: "a11ign/a11ign" });
-  assert.deepEqual(args.slice(0, 2), ["api", "graphql"]);
-  assert.ok(args.includes("o=a11ign") && args.includes("r=a11ign") && args.includes("n=3460"), args.join(" "));
-  assert.match(args.find((arg) => arg.startsWith("query="))!, /merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}/, "all three states are asked for: dropping one makes the rule answer false for it (#2004)");
-  assert.deepEqual(args.slice(-2), ["--jq", ".data.repository.pullRequest"]);
+  const commandArguments = armedQueryArguments({ number: 3460, repo: "a11ign/a11ign" });
+  assert.deepEqual(commandArguments.slice(0, 2), ["api", "graphql"]);
+  assert.ok(commandArguments.includes("o=a11ign") && commandArguments.includes("r=a11ign") && commandArguments.includes("n=3460"), commandArguments.join(" "));
+  assert.match(commandArguments.find((argument) => argument.startsWith("query="))!, /merged autoMergeRequest\{enabledAt\} mergeQueueEntry\{state\}/, "all three states are asked for: dropping one makes the rule answer false for it (#2004)");
+  assert.deepEqual(commandArguments.slice(-2), ["--jq", ".data.repository.pullRequest"]);
 });
 
 test("armedNodeOf reads the armed query's node through the run it is handed, and THROWS when the read is refused or is not JSON", () => {
   const asked: string[][] = [];
-  const node = armedNodeOf({ number: "7", repo: "o/r", run: (args) => { asked.push(args); return JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: { state: "QUEUED" } }); } });
-  assert.deepEqual(asked, [armedQueryArgs({ number: "7", repo: "o/r" })]);
+  const node = armedNodeOf({ number: "7", repo: "o/r", run: (commandArguments) => { asked.push(commandArguments); return JSON.stringify({ merged: false, autoMergeRequest: null, mergeQueueEntry: { state: "QUEUED" } }); } });
+  assert.deepEqual(asked, [armedQueryArguments({ number: "7", repo: "o/r" })]);
   assert.equal(armedFromApi(node), true);
   assert.throws(() => armedNodeOf({ number: "7", repo: "o/r", run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
   assert.throws(() => armedNodeOf({ number: "7", repo: "o/r", run: () => "<html>" }));
@@ -75,9 +75,9 @@ test("#3487 (4): an answer with no history is null, never 'not ejected'; a refus
 });
 
 test("the ejection query asks the last ten queue and push events of the pull request, and its arguments are armedQueryArgs' shape", () => {
-  const args = ejectionQueryArgs({ number: 3460, repo: "a11ign/a11ign" });
-  assert.match(args.find((arg) => arg.startsWith("query="))!, /timelineItems\(last:10,itemTypes:\[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT\]\)/);
-  assert.deepEqual(args.filter((arg) => /^[orn]=/.test(arg)), ["o=a11ign", "r=a11ign", "n=3460"]);
+  const commandArguments = ejectionQueryArguments({ number: 3460, repo: "a11ign/a11ign" });
+  assert.match(commandArguments.find((argument) => argument.startsWith("query="))!, /timelineItems\(last:10,itemTypes:\[ADDED_TO_MERGE_QUEUE_EVENT,REMOVED_FROM_MERGE_QUEUE_EVENT,HEAD_REF_FORCE_PUSHED_EVENT,PULL_REQUEST_COMMIT\]\)/);
+  assert.deepEqual(commandArguments.filter((argument) => /^[orn]=/.test(argument)), ["o=a11ign", "r=a11ign", "n=3460"]);
 });
 
 test("HEY-305: the ejection query reads the events of a person's hold in a connection of their own, with the head", () => {

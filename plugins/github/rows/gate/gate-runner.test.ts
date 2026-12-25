@@ -15,12 +15,12 @@ import { realExec } from "../../../../src/plugins/real-seams.ts";
 import { GhFailure } from "../../gh.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
 
-type Called = { file: string; args: readonly string[]; options: ExecOptions };
 
 function injected(answer: ExecResult) {
+  type Called = { file: string; args: readonly string[]; options: ExecOptions };
   const called: Called[] = [];
   const told: string[] = [];
-  return { called, told, deps: { exec: (file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args, options }); return answer; }, log: (line: string) => told.push(line) } };
+  return { called, told, deps: { exec: (file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args: commandArguments, options }); return answer; }, log: (line: string) => told.push(line) } };
 }
 
 test("a call is `gh` with the bound, aimed by GH_REPO where the caller names a repository and by nothing where it names none", () => {
@@ -109,7 +109,7 @@ test("a batch is ONE `node` with the worker's text, the calls as JSON and the bo
 test("#4148: the batch worker NAMES ITSELF to the ledger (the 852 calls that read /usr/bin/node): the first line of its text is where the wrapper's cut command line finds a script", () => {
   const { called, deps } = injected({ status: 0, stdout: "[]", stderr: "" });
   runGhTogether(deps, { calls: [], env: {}, callMs: 1, graceMs: 1, maxBuffer: 1 });
-  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replace(/\s+/g, " ")}`.slice(0, 160);
+  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replaceAll(/\s+/g, " ")}`.slice(0, 160);
   assert.equal(callerScript(cmdline), "work-gate.ts");
   assert.equal(callerScript("/usr/bin/node -e const { execFile } = require(\"node:child_process\"); const one"), "/usr/bin/node", "the control: without the name it IS the unnamed caller");
 });

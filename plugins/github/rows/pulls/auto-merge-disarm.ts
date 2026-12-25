@@ -12,7 +12,7 @@ const DISARM_QUERY = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,n
  * @param args.run the runner that calls `gh` and returns its output
  */
 export function readDisarmSeat({ number, repo, run }: { number: string; repo: string; run: Run }): DisarmSeat {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const pr = JSON.parse(run(["api", "graphql", "-f", `query=${DISARM_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`,
     "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"]));
   if (!pr || typeof pr.id !== "string" || typeof pr.merged !== "boolean") throw new Error("the read answered no pull request");

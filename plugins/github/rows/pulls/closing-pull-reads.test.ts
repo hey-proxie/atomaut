@@ -12,7 +12,7 @@ import { buildRowOf, closingRowsOfMergedPull, declaredBuildRowOf, declaredRowOf,
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: unknown) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return JSON.stringify(answer); } };
+  return { seen, run: (commandArguments: string[]): string => { seen.push(commandArguments); return JSON.stringify(answer); } };
 };
 const refused = (): string => { throw new Error("HTTP 502"); };
 

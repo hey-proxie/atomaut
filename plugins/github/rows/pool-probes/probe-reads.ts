@@ -49,7 +49,15 @@ function jsonOrNull(text: string): unknown {
 function newestUpdate(items: unknown[]): ProbeFacts | undefined {
   const times = items.map((item) => Date.parse(updatedAtOf(item) ?? ""));
   if (!times.every(Number.isFinite)) return undefined;
-  const newestMs = times.reduce((newest, ms) => Math.max(newest, ms), -Infinity);
+  let newestMs = -Infinity;
+
+  for (const [index, ms] of times.entries()) {
+    if (!(index in times)) {
+      continue;
+    }
+
+    newestMs = Math.max(newestMs, ms);
+  }
   return { newest: updatedAtOf(items[times.indexOf(newestMs)]) ?? null, count: items.length };
 }
 

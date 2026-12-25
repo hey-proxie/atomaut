@@ -160,7 +160,7 @@ test("checkRunBriefsOf: every page of the commit's check runs, cut to a line eac
 const headers = (remaining: number, limit = 5000) => `HTTP/2.0 200 OK\nX-Ratelimit-Limit: ${limit}\nX-Ratelimit-Remaining: ${remaining}\n\n{}`;
 
 test("#1405 apiBudgetOf reads both pools through the given run, with the argv the live call used", () => {
-  const { run, asked } = recording((args: string[]) => headers(args[1] === "graphql" ? 4990 : 4000));
+  const { run, asked } = recording((commandArguments: string[]) => headers(commandArguments[1] === "graphql" ? 4990 : 4000));
   const budget = rows().apiBudgetOf({ repo: REPO, run });
   assert.deepEqual(asked, [
     ["api", `repos/${REPO}`, "-i", "--jq", ".name"],
@@ -174,8 +174,8 @@ test("#1405 apiBudgetOf reads both pools through the given run, with the argv th
 });
 
 test("#1405 an EXHAUSTED pool is read off the failed call's stdout -- gh exits non-zero on the 403, and the headers are still there", () => {
-  const { run } = recording((args: string[]) => {
-    if (args[1] !== "graphql") return headers(4000);
+  const { run } = recording((commandArguments: string[]) => {
+    if (commandArguments[1] !== "graphql") return headers(4000);
     throw Object.assign(new Error("gh: HTTP 403"), { stdout: headers(0) });
   });
   const budget = rows().apiBudgetOf({ repo: REPO, run });
@@ -186,7 +186,7 @@ test("#1405 an EXHAUSTED pool is read off the failed call's stdout -- gh exits n
 test("#1405 a call that fails with no headers is UNREADABLE, and both failing is null -- never a zero, and it never throws", () => {
   const fail = (): never => { throw Object.assign(new Error("gh: could not connect"), { stdout: "" }); };
   assert.equal(rows().apiBudgetOf({ repo: REPO, run: fail }), null);
-  const oneOnly = rows().apiBudgetOf({ repo: REPO, run: (args) => (args[1] === "graphql" ? fail() : headers(4000)) });
+  const oneOnly = rows().apiBudgetOf({ repo: REPO, run: (commandArguments) => (commandArguments[1] === "graphql" ? fail() : headers(4000)) });
   assert.equal(oneOnly?.graphql, null);
   assert.equal(oneOnly?.core?.remaining, 4000, "the positive control: the readable pool beside it is still read");
 });

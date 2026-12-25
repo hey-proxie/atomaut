@@ -82,8 +82,8 @@ export function recentRunsOf({ repo, kind, limit, run }: { repo: string; kind: R
 
 export function jobOfCheckUrl(detailsUrl: string): { repo: string; jobId: string } | null {
   const ids = RUN_AND_JOB.exec(detailsUrl);
-  const repo = REPOSITORY_OF_ADDRESS.exec(detailsUrl)?.[1];
-  return ids === null || repo === undefined ? null : { repo, jobId: ids[2] };
+  const repository = REPOSITORY_OF_ADDRESS.exec(detailsUrl)?.[1];
+  return ids === null || repository === undefined ? null : { repo: repository, jobId: ids[2] };
 }
 
 export function jobFailedStepOf({ repo, jobId, run }: { repo: string; jobId: string | number; run: RowsRun }): string | null {

@@ -49,7 +49,7 @@ export function labelsOfRow({ repo, number, run }: { repo: string; number: numbe
  */
 export function readPullComments({ repo, number, run }: { repo: string; number: string | number; run: RowsRun }): { body: string }[] {
   const comments = JSON.parse(run(["pr", "view", String(number), "--repo", repo, "--json", "comments"])).comments;
-  if (!Array.isArray(comments)) throw new Error("the API returned no comment list");
+  if (!Array.isArray(comments)) throw new TypeError("the API returned no comment list");
   return comments.map((comment) => ({ body: String(comment?.body ?? "") }));
 }
 
@@ -89,7 +89,7 @@ export function readPullForArming({ repo, number, run }: { repo: string; number:
   return { labels: view.labels.map((label: { name: string }) => label.name), body: view.body, state: typeof view.state === "string" ? view.state : null, author: view.author?.login ?? null };
 }
 
-const SETTLED_STATES = ["MERGED", "CLOSED"];
+const SETTLED_STATES = new Set(["MERGED", "CLOSED"]);
 
 /**
  * HOW LONG TO KEEP ASKING after a refused arm, and how often. Measured on #1020: the arm was refused on a pull request that was merging that same second, and a read one second later said OPEN. Five reads
@@ -116,8 +116,8 @@ export function armMergeOf({ number, repo, run }: { number: string; repo: string
   try {
     armPullAuto({ repo, number, run });
     return { armed: true, reason: "auto-merge enabled" };
-  } catch (refusal) {
-    return outcomeOfRefusedArm(refusal, { number, repo, run }, { sleep, attempts, intervalMs, error });
+  } catch (error_) {
+    return outcomeOfRefusedArm(error_, { number, repo, run }, { sleep, attempts, intervalMs, error });
   }
 }
 
@@ -141,8 +141,8 @@ function outcomeOfRefusedArm(refusal: unknown, pull: { number: string; repo: str
 function armedReasonUnlessUnreadable({ number, repo, run }: { number: string; repo: string; run: RowsRun }, error: (line: string) => void): string | null {
   try {
     return armedReasonOf({ repo, number, run });
-  } catch (cause) {
-    error(`arm-pr: could not read whether #${number} is already armed: ${(cause as Error).message}`);
+  } catch (error_) {
+    error(`arm-pr: could not read whether #${number} is already armed: ${(error_ as Error).message}`);
     return null;
   }
 }
@@ -177,7 +177,7 @@ function settledStateOf(pull: { number: string; repo: string; run: RowsRun }, se
 function settledStateAsked(asked: number, { number, repo, run }: { number: string; repo: string; run: RowsRun }, { sleep, intervalMs }: Required<Pick<ArmMergeSeams, "sleep" | "intervalMs">>): string | null {
   if (asked > 0) sleep(intervalMs);
   const state = stateOrUnread({ repo, number, run });
-  return state !== null && SETTLED_STATES.includes(state) ? state : null;
+  return state !== null && SETTLED_STATES.has(state) ? state : null;
 }
 
 /**
@@ -190,8 +190,8 @@ function settledStateAsked(asked: number, { number, repo, run }: { number: strin
 function stateOrUnread({ repo, number, run }: { repo: string; number: string; run: RowsRun }): string | null {
   try {
     return pullStateOf({ repo, number, run });
-  } catch (cause) {
-    console.error(`arm-pr: could not read #${number}'s state: ${(cause as Error).message}`);
+  } catch (error) {
+    console.error(`arm-pr: could not read #${number}'s state: ${(error as Error).message}`);
     return null;
   }
 }
@@ -211,7 +211,7 @@ export function pullStateOf({ repo, number, run }: { repo: string; number: strin
 /** Why a pull request in `state` has nothing left to arm, or `null` when it is still open or its state is unknown. */
 export function settledReason(state: string | null): string | null {
   if (state === null) return null;
-  return SETTLED_STATES.includes(state) ? `it is already ${state.toLowerCase()}` : null;
+  return SETTLED_STATES.has(state) ? `it is already ${state.toLowerCase()}` : null;
 }
 
 /**
@@ -253,7 +253,7 @@ const JUMP_MUTATION = "mutation($id:ID!,$oid:GitObjectID!){enqueuePullRequest(in
  * @param args.run the `gh` the read goes through
  */
 export function readQueueSeat({ number, repo, run }: { number: string; repo: string; run: RowsRun }): QueueSeat {
-  const [owner, name] = repo.split("/");
+  const [owner, name] = repo.split("/", 2);
   const pr = JSON.parse(run(["api", "graphql", "-f", `query=${SEAT_QUERY}`, "-f", `o=${owner}`, "-f", `r=${name}`, "-F", `n=${number}`, "--jq", ".data.repository.pullRequest"]));
   if (!pr || typeof pr.id !== "string") throw new Error("the read answered no pull request");
   return pr;
