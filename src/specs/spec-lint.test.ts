@@ -10,10 +10,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   MAX_FILES, SPEC_LINT_FLAG, SPEC_REVIEW_LABEL, SPEC_REVIEW_THRESHOLD, SPEC_REVIEW_WAKE, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD,
-  bashParses, executableOnPath, executablesOf, fieldOf, lintRowBody, lintSpec, machineDeps, parseSpec, reviewSpec, specBlocksOf, specLintFlagOf,
+  bashParses, executablesOf, fieldOf, lintRowBody, lintSpec, parseSpec, reviewSpec, specBlocksOf, isSpecLintFlagOn,
   specLintRefusalReason, specReviewQuestion, specReviewVerdict, subsystemOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
-  type LintDeps, type SpecValue,
+  isExecutableOnPath, machineDependencies,
 } from "./spec-lint.ts";
+import type { FieldFindings, LintDependencies, RuleFindings } from "./spec-lint.types.ts";
+import type { SpecValue } from "../spec-lint/spec-block-parser.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { buildReport, readAll } from "../org-retro/journal-stats-and-verdicts.ts";
 import { readUnderspecified } from "../org-retro/retro-window-and-journal-patterns.ts";
 import { renderReport } from "../org-retro.ts";
@@ -43,7 +46,7 @@ const GOOD = [
 
 const PRESENT = new Set(["atomaut:src/specs/spec-lint.ts", "atomaut:src/org-retro.ts", "src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"]);
 const EXECUTABLES = new Set(["bash", "npx", "node", "pnpm"]);
-const deps = (over: Partial<LintDeps> = {}): LintDeps => ({
+const dependencies = (over: Partial<LintDependencies> = {}): LintDependencies => ({
   fileExists: (path) => PRESENT.has(path),
   onPath: (name) => EXECUTABLES.has(name),
   shellParses: () => true,
@@ -61,15 +64,15 @@ const parsed = (text: string): SpecValue => {
  * @param to the text put in its place
  * @param over the lint's dependencies to override
  */
-const lintWith = (from: string, to: string, over: Partial<LintDeps> = {}) => {
+const lintWith = (from: string, to: string, over: Partial<LintDependencies> = {}) => {
   assert.ok(GOOD.includes(from), `fixture drift: ${from}`);
-  return lintSpec(parsed(GOOD.replace(from, to)), deps(over));
+  return lintSpec(parsed(GOOD.replace(from, () => to)), dependencies(over));
 };
-const fieldsOf = (result: { findings: { field: string }[] }): string[] => result.findings.map((one) => one.field);
-const rulesOf = (result: { findings: { rule: string }[] }): string[] => result.findings.map((one) => one.rule);
+const fieldsOf = (result: FieldFindings): string[] => result.findings.map((one) => one.field);
+const rulesOf = (result: RuleFindings): string[] => result.findings.map((one) => one.rule);
 
 test("the good spec is clean, and nothing in it was left unchecked (positive control for every refusal below)", () => {
-  assert.deepEqual(lintSpec(parsed(GOOD), deps()), { findings: [], unchecked: [] });
+  assert.deepEqual(lintSpec(parsed(GOOD), dependencies()), { findings: [], unchecked: [] });
 });
 
 test("the reader reads mappings, lists, `- key:` items, quoted values, booleans, flow lists and comments", () => {
@@ -80,7 +83,7 @@ test("the reader reads mappings, lists, `- key:` items, quoted values, booleans,
     "  path: src/a.test.ts",
     "  cases:",
     "  - given: 'it''s one'",
-    "    when: \"two\\tthree\"",
+    String.raw`    when: "two\tthree"`,
     "    then: `x` is returned   # trailing comment",
     "  - given: a",
     "    when: b",
@@ -89,15 +92,16 @@ test("the reader reads mappings, lists, `- key:` items, quoted values, booleans,
     "flag: true",
     "off: false",
   ].join("\n").replace("then: `x` is returned", "then: \"`x` is returned\""));
-  assert.deepEqual(JSON.parse(JSON.stringify(value)), {
+  assert.deepEqual(structuredClone(value), {
     files: ["src/a.ts", "src/b, c.ts"],
+    // eslint-disable-next-line unicorn/no-thenable -- `then` is the spec's own field name, the data this test compares, not a promise
     tests: { path: "src/a.test.ts", cases: [{ given: "it's one", when: "two\tthree", then: "`x` is returned" }, { given: "a", when: "b", then: null }] },
     empty: null, flag: true, off: false,
   });
 });
 
 test("a Region-style `repo:path` value is a scalar, not a `key: value` pair", () => {
-  assert.deepEqual(JSON.parse(JSON.stringify(parsed("files:\n  - atomaut:src/x.ts\n  - path: atomaut:src/y.ts\n    new: true"))),
+  assert.deepEqual(structuredClone(parsed("files:\n  - atomaut:src/x.ts\n  - path: atomaut:src/y.ts\n    new: true")),
     { files: ["atomaut:src/x.ts", { path: "atomaut:src/y.ts", new: true }] });
 });
 
@@ -123,6 +127,8 @@ test("`spec` blocks are found by their fence, and only a fence named exactly `sp
   const body = `## What\n\n\`\`\`spec\nfiles:\n  - a\n\`\`\`\n\n\`\`\`yaml\nfiles: []\n\`\`\`\n\n\`\`\`spec\nrun: x\n\`\`\`\n`;
   assert.deepEqual(specBlocksOf(body), ["files:\n  - a\n", "run: x\n"]);
 });
+
+const files = (n: number) => ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"].slice(0, n).map((f) => `  - ${f}`).join("\n");
 
 test("a listed file that does not exist and is not `new: true` is refused, naming its entry", () => {
   const result = lintWith("atomaut:src/specs/spec-lint.ts", "atomaut:src/ghost.ts");
@@ -174,7 +180,8 @@ test("a `run:` that does not parse, whose program is not on PATH, or that never 
 
 test("`run:` is ONE command: a second line is refused", () => {
   const spec = "files:\n  - src/a.ts\ntests:\n  path: src/a.test.ts\n  new: true\n  cases:\n    - given: g\n      when: w\n      then: returns 1\nrun: \"npx rstest src/a.test.ts\\nnpx rstest src/a.test.ts\"\nout_of_scope:\n  - x";
-  assert.deepEqual(rulesOf(lintSpec(parsed(spec), deps())), ["run-not-executable"]);
+  const result = lintSpec(parsed(spec), dependencies());
+  assert.deepEqual(rulesOf(result), ["run-not-executable"]);
 });
 
 test("the executables of a command line: segments, `VAR=` prefixes, builtins skipped, and the inside of `bash -c`", () => {
@@ -200,15 +207,16 @@ function assertVagueRefused(text: string, phrase: string) {
 
 test("`handle edge cases` WITH its list is clean (the twin), and `errors:`/`examples:` are verbatim and are not scanned", () => {
   assert.deepEqual(lintWith("  - wiring the lint into row-file", "  - \"handle edge cases: an empty list, a duplicate key, a tab\"").findings, []);
-  assert.deepEqual(lintSpec(parsed(`${GOOD}\nerrors: "bash: etc. TBD as appropriate"\nexamples:\n  - "etc."`), deps()).findings, []);
+  assert.deepEqual(lintSpec(parsed(`${GOOD}\nerrors: "bash: etc. TBD as appropriate"\nexamples:\n  - "etc."`), dependencies()).findings, []);
 });
 
+const spec = (n: number) => `files:\n${files(n)}\ntests:\n  path: src/a.ts\n  cases:\n    - given: g\n      when: w\n      then: returns 1\nrun: npx rstest src/a.ts\nout_of_scope:\n  - x`;
+
 test("more than six files is refused, six is clean (the twin), and the finding names `files`", () => {
-  const files = (n: number) => ["src/a.ts", "src/b.ts", "src/c.ts", "src/d.ts", "src/e.ts", "src/f.ts", "src/g.ts"].slice(0, n).map((f) => `  - ${f}`).join("\n");
-  const spec = (n: number) => `files:\n${files(n)}\ntests:\n  path: src/a.ts\n  cases:\n    - given: g\n      when: w\n      then: returns 1\nrun: npx rstest src/a.ts\nout_of_scope:\n  - x`;
   assert.equal(MAX_FILES, 6);
-  assert.deepEqual(lintSpec(parsed(spec(MAX_FILES)), deps()).findings, []);
-  const seven = lintSpec(parsed(spec(MAX_FILES + 1)), deps());
+  const six = lintSpec(parsed(spec(MAX_FILES)), dependencies());
+  assert.deepEqual(six.findings, []);
+  const seven = lintSpec(parsed(spec(MAX_FILES + 1)), dependencies());
   assert.deepEqual([fieldsOf(seven), rulesOf(seven)], [["files"], ["too-many-files"]]);
   assert.match(seven.findings[0].message, /7 files/);
 });
@@ -229,42 +237,42 @@ test("an empty `out_of_scope` is refused in each shape of empty, and a non-empty
   for (const [label, replacement] of [["a missing key", ""], ["an empty list", "out_of_scope: []"], ["a bare key", "out_of_scope:"], ["a blank string", "out_of_scope: \"  \""]] as const) {
     assertEmptyOutOfScopeRefused(label, replacement);
   }
-  assert.deepEqual(lintSpec(parsed(GOOD), deps()).findings, []);
+  assert.deepEqual(lintSpec(parsed(GOOD), dependencies()).findings, []);
 });
 
 function assertEmptyOutOfScopeRefused(label: string, replacement: string) {
-  const result = lintSpec(parsed(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", replacement)), deps());
+  const result = lintSpec(parsed(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", () => replacement)), dependencies());
   assert.deepEqual(fieldsOf(result), ["out_of_scope"], label);
   assert.deepEqual(rulesOf(result), label === "a missing key" ? ["empty-out-of-scope"] : ["empty-out-of-scope"], label);
 }
 
 test("a missing required field names the field: `files`, `tests`, `run`", () => {
-  const result = lintSpec(parsed("out_of_scope:\n  - x"), deps());
-  assert.deepEqual(fieldsOf(result).sort(), ["files", "run", "tests"]);
+  const result = lintSpec(parsed("out_of_scope:\n  - x"), dependencies());
+  assert.deepEqual(fieldsOf(result).toSorted(compareCodeUnits), ["files", "run", "tests"]);
   assert.ok(rulesOf(result).every((rule) => rule === "missing"));
 });
 
 const rowBody = (block: string) => `## What it is\n\nprose\n\n\`\`\`spec\n${block}\n\`\`\`\n\n## Region\nsrc/a.ts\n`;
 
 test("a row with no block is `none`, and is refused only when the CALLER says it is a build row", () => {
-  assert.deepEqual(lintRowBody("## Region\nsrc/a.ts", deps()), { status: "none" });
-  assert.equal(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: deps() }), null, "a decomposition row is exempt by saying nothing");
-  assert.match(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: deps(), requireBlock: true }) ?? "", /build row and carries no fenced `spec` block/);
+  assert.deepEqual(lintRowBody("## Region\nsrc/a.ts", dependencies()), { status: "none" });
+  assert.equal(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: dependencies() }), null, "a decomposition row is exempt by saying nothing");
+  assert.match(specLintRefusalReason("## Region\nsrc/a.ts", 7, { deps: dependencies(), requireBlock: true }) ?? "", /build row and carries no fenced `spec` block/);
 });
 
 test("two blocks, and a block the reader cannot read, are refused on `spec` with the reader's line", () => {
-  const two = lintRowBody(`${rowBody(GOOD)}\n${rowBody(GOOD)}`, deps());
+  const two = lintRowBody(`${rowBody(GOOD)}\n${rowBody(GOOD)}`, dependencies());
   assert.deepEqual(two.status === "linted" ? rulesOf(two) : null, ["multiple-blocks"]);
-  const broken = lintRowBody(rowBody("files:\n  - a\nrun: |\n  x"), deps());
+  const broken = lintRowBody(rowBody("files:\n  - a\nrun: |\n  x"), dependencies());
   if (broken.status !== "linted") throw new Error("a block was present, so the row must have been linted");
   assert.deepEqual([fieldsOf(broken), rulesOf(broken)], [["spec"], ["unreadable"]]);
   assert.match(broken.findings[0].message, /^line 3: /);
 });
 
 test("the refusal reads as row-file's own, names every field, and says nothing was changed; a clean row is `null`", () => {
-  assert.equal(specLintRefusalReason(rowBody(GOOD), 5117, { deps: deps() }), null);
+  assert.equal(specLintRefusalReason(rowBody(GOOD), 5117, { deps: dependencies() }), null);
   const reason = specLintRefusalReason(rowBody(GOOD.replace("out_of_scope:\n  - wiring the lint into row-file", "")
-    .replace("then: it returns a finding with rule `no-assertion` on `tests.cases[0].then`", "then: it works")), 5117, { deps: deps() }) ?? "";
+    .replace("then: it returns a finding with rule `no-assertion` on `tests.cases[0].then`", "then: it works")), 5117, { deps: dependencies() }) ?? "";
   assert.match(reason, /^row-file: REFUSING to promote -- #5117's `spec` block fails the spec lint \(rows\.specLint\), 2 finding\(s\):/);
   assert.match(reason, /- tests\.cases\[0\]\.then \(no-assertion\)/);
   assert.match(reason, /- out_of_scope \(empty-out-of-scope\)/);
@@ -273,15 +281,15 @@ test("the refusal reads as row-file's own, names every field, and says nothing w
 
 test("`rows.specLint` is on only when exactly `true`: absent, false, a string, and unreadable text are all off", () => {
   assert.equal(SPEC_LINT_FLAG, "rows.specLint");
-  assert.equal(specLintFlagOf('{"rows":{"specLint":true}}'), true);
-  for (const text of ['{}', '{"rows":{}}', '{"rows":{"specLint":false}}', '{"rows":{"specLint":"true"}}', "not json", ""]) assert.equal(specLintFlagOf(text), false, text);
+  assert.equal(isSpecLintFlagOn('{"rows":{"specLint":true}}'), true);
+  for (const text of ['{}', '{"rows":{}}', '{"rows":{"specLint":false}}', '{"rows":{"specLint":"true"}}', "not json", ""]) assert.equal(isSpecLintFlagOn(text), false, text);
 });
 
 const MACHINE_ANSWERS = [
   { name: "bash -n parses a valid line", answer: () => bashParses("echo ok && true"), expected: true },
   { name: "bash -n refuses a line that does not parse", answer: () => bashParses("if then fi ("), expected: false },
-  { name: "PATH finds node", answer: () => executableOnPath("node"), expected: true },
-  { name: "PATH does not find a ghost program", answer: () => executableOnPath("definitely-not-a-program-5117"), expected: false },
+  { name: "PATH finds node", answer: () => isExecutableOnPath("node"), expected: true },
+  { name: "PATH does not find a ghost program", answer: () => isExecutableOnPath("definitely-not-a-program-5117"), expected: false },
 ];
 
 testEach("the machine's answers: `bash -n` parses without running, PATH finds node and not a ghost", MACHINE_ANSWERS, (c) => {
@@ -289,18 +297,18 @@ testEach("the machine's answers: `bash -n` parses without running, PATH finds no
 });
 
 test("the checkout's answers: a file under a declared root exists, a missing one does not, a prefix with no root is `null`", () => {
-  const dir = mkdtempSync(join(tmpdir(), "spec-lint-"));
+  const directory = mkdtempSync(join(tmpdir(), "spec-lint-"));
   try {
-    assertCheckoutAnswers(dir);
+    assertCheckoutAnswers(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertCheckoutAnswers(dir: string) {
-  mkdirSync(join(dir, "src"));
-  writeFileSync(join(dir, "src", "x.ts"), "");
-  const real = machineDeps({ "": dir, other: dir });
+function assertCheckoutAnswers(directory: string) {
+  mkdirSync(join(directory, "src"));
+  writeFileSync(join(directory, "src", "x.ts"), "");
+  const real = machineDependencies({ "": directory, other: directory });
   assert.equal(real.fileExists("src/x.ts"), true);
   assert.equal(real.fileExists("other:src/x.ts"), true);
   assert.equal(real.fileExists("src/gone.ts"), false);
@@ -321,7 +329,7 @@ test("at or above the threshold, on a fallback, on no answer and on a value that
   for (const score of [3, 4, 5]) assert.equal(specReviewVerdict({ value: score, fellBack: false }).warn, false, String(score));
   assert.equal(specReviewVerdict({ value: 1, fellBack: true }).warn, false, "a fallback is no reading, whatever number it carries");
   assert.equal(specReviewVerdict(null).warn, false);
-  for (const value of ["low", 0, 6, Number.NaN]) assert.equal(specReviewVerdict({ value, fellBack: false }).warn, false, String(value));
+  for (const value of ["low", 0, 6, NaN]) assert.equal(specReviewVerdict({ value, fellBack: false }).warn, false, String(value));
 });
 
 test("the question is the row's sentence over five levels, and its fallback is not a warning", () => {
@@ -382,11 +390,12 @@ test("the retro's own report line is not read back as a stop", () => {
   assert.deepEqual(underspecifiedStops([comment("- Underspecified stops by field: files 3 (3 in all)")], WINDOW), []);
 });
 
+const repeatedStops = (field: string, n: number) => Array.from({ length: n }, () => ({ at: NOW, row: null, field }));
+
 test("a field is over the limit above two a day, not at two", () => {
   assert.equal(UNDERSPECIFIED_DAILY_LIMIT, 2);
-  const stops = (field: string, n: number) => Array.from({ length: n }, () => ({ at: NOW, row: null, field }));
-  assert.deepEqual(underspecifiedReading([...stops("files", 3), ...stops("run", 2)]).overLimit, ["files"]);
-  assert.deepEqual(underspecifiedReading(stops("run", 2)).overLimit, []);
+  assert.deepEqual(underspecifiedReading([...repeatedStops("files", 3), ...repeatedStops("run", 2)]).overLimit, ["files"]);
+  assert.deepEqual(underspecifiedReading(repeatedStops("run", 2)).overLimit, []);
   assert.deepEqual(underspecifiedReading([]), { status: "read", total: 0, byField: {}, overLimit: [] });
 });
 
@@ -411,11 +420,12 @@ test("the retro prints \"Underspecified stops by field\" on its next run, `unkno
   assert.match(text, /`files` is above 2 a day/);
 });
 
+const said = (id: number, body: string, createdAt: string) => ({ id, body, createdAt });
+
 test("the live read asks each declared tracker for its comments once, and ONE refused list makes the whole reading `null`", () => {
   const declaration = { repo: "a11ign/a11ign", tracker: [{ repo: "a11ign/a11ign" }, { repo: "a11ign/agent-org" }] } as unknown as Parameters<typeof readUnderspecified>[0]["declaration"];
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  const said = (id: number, body: string, createdAt: string) => ({ id, body, createdAt });
   world.rows.set(6001, fakeRow(world, 6001, { comments: [said(1, "Underspecified: run", "2026-10-11T12:00:00Z"), said(2, "Underspecified: files", "2026-10-10T17:00:00Z")] }));
   substituteCodeHost(host);
   assert.deepEqual(readUnderspecified({ now: NOW, declaration }), { status: "read", total: 2, byField: { run: 2 }, overLimit: [] }, "the one stop inside the window, said on the one row, counted once per tracker");
@@ -428,10 +438,10 @@ test("the live read asks each declared tracker for its comments once, and ONE re
 
 test("`readAll` carries the read into the report's inputs through its seam", () => {
   const seen: number[] = [];
-  const stateDir = mkdtempSync(join(tmpdir(), "spec-lint-state-"));
+  const stateDirectory = mkdtempSync(join(tmpdir(), "spec-lint-state-"));
   try {
     const inputs = readAll({
-      now: NOW, stateDir,
+      now: NOW, stateDir: stateDirectory,
       readMergedRepositories: () => [], readHandFixes: () => ({ status: "unknown" }) as never, readUnwaited: () => null as never, readUntiered: () => null as never,
       readDoraReport: () => null, readAgentListing: () => null, readIdleHours: () => null, readOpenRowIncidents: () => null, readInertOptionReading: () => null,
       readDenials: () => null, readSharedRows: () => null, readOpenPrs: () => null, readUnderspecifiedStops: (at) => {
@@ -441,7 +451,7 @@ test("`readAll` carries the read into the report's inputs through its seam", () 
     });
     assertSeamCarriedRead(seen, inputs);
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 });
 

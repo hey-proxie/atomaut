@@ -13,7 +13,8 @@ import { testsFirstOf } from "../../pulls/merge-guard.ts";
 import { regionPathTokens, splitRegionEntry } from "../../specs/region-paths.ts";
 import { stateEntryPath } from "../../host/host-config.ts";
 import { FAILURE_LEDGER_FILE, SPEC_LINT_REFUSED_KIND, recordFailure } from "../../failures/failure-ledger.ts";
-import { lintRowBody, machineDeps as machineDependencies, specLintFlagOf, specLintRefusalReason, type LintDeps as LintDependencies } from "../../specs/spec-lint.ts";
+import { lintRowBody, machineDependencies, isSpecLintFlagOn, specLintRefusalReason } from "../../specs/spec-lint.ts";
+import type { LintDependencies } from "../../specs/spec-lint.types.ts";
 import type { FileableBodyOptions, LabelReadSeams, LintFinding, OpenUnclaimedState, PromoteGateDependencies, PromoteGateOutcome, PromoteRefusalOptions, SpecLintAtPromotion, SpecLintRecordOptions } from "./promotion-gate.types.ts";
 import { absentRegionTopDirectoryReason, checkoutOfKey, defaultRun, fileRefusalReason, repositoryHasTopLevelDirectory } from "../issue-body-and-region-checks.ts";
 
@@ -175,7 +176,7 @@ function specLintPromotionReason(body: string, issueNumber: number, { enabled = 
 export function readSpecLintFlag(settings: string = HOME_SETTINGS): boolean {
   const declarationPath = `${projectRootOrRefuse(settings, "the spec-lint flag (rows.specLint in .agent-org/project.json)")}/.agent-org/project.json`;
   try {
-    return specLintFlagOf(readFileSync(declarationPath, "utf8"));
+    return isSpecLintFlagOn(readFileSync(declarationPath, "utf8"));
   } catch (error) {
     void error;
     return false;

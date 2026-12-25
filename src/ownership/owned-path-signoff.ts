@@ -19,7 +19,7 @@ import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
-import type { OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;

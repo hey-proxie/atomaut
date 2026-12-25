@@ -5,8 +5,13 @@
  * `row-claim/file-overlap-rule.ts` and `row-reachability.ts` both read Regions through this module, so a row's Region means the same files to both tools.
  * Every git call here runs with `sandboxGitEnv`: an inherited `GIT_DIR` would make this module list another repository's root files as ours.
  */
+import type {
+  CountUnder, DirectoryReservation, EntryTest, ExclusionState, ExclusionStep, LabeledLineAt, LabelPatterns, LineAt, RegionEntry,
+  TopLevelWhere, TrackedListingReader, TrackedListingSeam, UnreadRegionItem,
+} from "./region-paths.types.ts";
 import { execFileSync } from "node:child_process";
 
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
@@ -40,7 +45,7 @@ const topLevelCache: Map<string, string[]> = new Map();
  * @param [countUnder] how many tracked files sit under a prefix
  * @returns
  */
-export function directoryReservations(body: string, countUnder: (prefix: string) => number = trackedFilesUnder): { entry: string; files: number; }[] {
+export function directoryReservations(body: string, countUnder: CountUnder = trackedFilesUnder): DirectoryReservation[] {
   return (declaredRegionFiles(body) ?? [])
     .filter((entry) => entry.endsWith("/") && splitRegionEntry(entry).key === "")    .map((entry) => ({ entry, files: countUnder(entry) }));
 }
@@ -64,7 +69,7 @@ export function directoryReservations(body: string, countUnder: (prefix: string)
  * @param [isDirectory] does this entry name a tracked directory
  * @returns declared entries that name a directory but do not end in `/`
  */
-export function slashlessDirectoryEntries(body: string, isDirectory: (entry: string) => boolean = namesTrackedDirectory): string[] {
+export function slashlessDirectoryEntries(body: string, isDirectory: EntryTest = isTrackedDirectoryEntry): string[] {
   return (declaredRegionFiles(body) ?? []).filter(
     (entry) => !entry.endsWith("/") && splitRegionEntry(entry).key === "" && isDirectory(entry),
   );
@@ -75,7 +80,7 @@ export function slashlessDirectoryEntries(body: string, isDirectory: (entry: str
  * it", so a path that is itself a tracked file answers false -- `packages/agent-org/src/row-file.ts/` holds nothing.
  * @param entry @returns {boolean}
  */
-function namesTrackedDirectory(entry: string): boolean {
+function isTrackedDirectoryEntry(entry: string): boolean {
   return trackedFilesUnder(`${entry}/`) > 0;
 }
 
@@ -111,11 +116,8 @@ export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body));
-  return [...new Set(shapedPaths(section).filter((token) => !isCoveredByDeclaration(token, declared)))];
+  return new Set(shapedPaths(section).filter((token) => !isCoveredByDeclaration(token, declared))).values().toArray();
 }
-
-/** An item of the Region, as written, and the paths in it that nothing declared. */
-export type UnreadRegionItem = Readonly<{ words: string; paths: readonly string[]; negated: boolean }>;
 
 /**
  * HEY-393: the Region's items that hold a path the reader did not take, so a miss can say which words were not read.
@@ -127,15 +129,14 @@ export function unreadRegionItems(body: string, root: Partial<TreeRoot> = {}): U
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body, root));
-  return regionItems(section).flatMap(({ words, negated }) => {
-    const paths = [...shapedPaths(words), ...shortFolders(words)].filter((path) => isTreePath(path) && !isCoveredByDeclaration(path, declared));
-    return paths.length === 0 ? [] : [{ words, negated, paths: [...new Set(paths)] }];
-  });
+  return regionItems(section)
+    .map(({ words, negated }) => ({ words, negated, paths: new Set([...shapedPaths(words), ...shortFolders(words)].filter((path) => isTreePath(path) && !isCoveredByDeclaration(path, declared))).values().toArray() }))
+    .filter((item) => item.paths.length > 0);
 }
 
 function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
   if (declared.has(token) || declared.has(`${token}/`)) return true;
-  return [...declared].some((d) => d.endsWith("/") && token.startsWith(d));
+  return declared.values().some((d) => d.endsWith("/") && token.startsWith(d));
 }
 
 export type { RootFileReading } from "../region-paths/root-file-reading.types.ts";
@@ -166,7 +167,7 @@ export function extractRegionSection(body: string): string | null {
   return null;
 }
 
-function regionSectionOnLine({ lines, index, line }: { lines: string[]; index: number; line: string; }): string | null {
+function regionSectionOnLine({ lines, index, line }: LineAt): string | null {
   const heading = REGION_HEADING.exec(line);
   if (heading) {
     const inline = heading[1].trim();
@@ -192,9 +193,7 @@ function withoutExclusionParagraphs(lines: string[]): string[] {
   });
 }
 
-type ExclusionState = { inFence: boolean; inExclusion: boolean; };
-
-function nextExclusionState(previous: ExclusionState, line: string): { state: ExclusionState; keep: boolean; } {
+function nextExclusionState(previous: ExclusionState, line: string): ExclusionStep {
   if (FENCE_LINE.test(line)) return { state: { inFence: !previous.inFence, inExclusion: false }, keep: true };
   if (previous.inFence) return { state: previous, keep: true };
   if (line.trim() === "") return { state: { inFence: false, inExclusion: false }, keep: true };
@@ -243,7 +242,7 @@ export function declaresNoCommit(body: string): boolean {
  * `.` and `..` name no directory in the tree: `../x/` is outside it and `../` is all of it.
  * @param entry a declared Region entry
  */
-const isTreePath = (entry: string) => !splitRegionEntry(entry).path.split("/").some((segment) => segment === "." || segment === "..");
+const isTreePath = (entry: string) => splitRegionEntry(entry).path.split("/").every((segment) => !(segment === "." || segment === ".."));
 const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
 
 /** A Region path token, keyed or bare: the shape `unrecognisedRegionPaths` reads, plus the `key:` prefix it cannot see (#855). */
@@ -256,7 +255,7 @@ const REGION_PATH_TOKEN = /(?:^|[\s`"'(])((?:[a-z0-9][a-z0-9-]*:)?[A-Za-z0-9_.-]
  */
 export function regionPathTokens(body: string): string[] {
   const section = extractRegionSection(body);
-  return section === null ? [] : [...section.matchAll(REGION_PATH_TOKEN)].map((match) => match[1]);
+  return section === null ? [] : section.matchAll(REGION_PATH_TOKEN).map((match) => match[1]).toArray();
 }
 
 /**
@@ -264,7 +263,7 @@ export function regionPathTokens(body: string): string[] {
  * @param entry a Region entry as written
  * @returns the entry split into its key and its path
  */
-export function splitRegionEntry(entry: string): { key: string; path: string; } {
+export function splitRegionEntry(entry: string): RegionEntry {
   const key = REGION_KEY_PREFIX.exec(entry)?.[1];
   return key === undefined ? { key: "", path: entry } : { key, path: entry.slice(key.length + 1) };
 }
@@ -274,12 +273,12 @@ export function splitRegionEntry(entry: string): { key: string; path: string; } 
  * -- `nvda-worker:src/x.ts` covers nothing in the first repository even when a file there has the same path -- and then it is
  * {@link regionCovers}, so the directory rule is not stated twice.
  * @param entry the Region entry
- * @param repoKey the key of the repository the file is in
+ * @param repositoryKey the key of the repository the file is in
  * @param file a repo-relative file of that repository
  */
-export function regionCoversIn(entry: string, repoKey: string, file: string) {
+export function regionCoversIn(entry: string, repositoryKey: string, file: string) {
   const { key, path } = splitRegionEntry(entry);
-  return key === repoKey && regionCovers(path, file);
+  return key === repositoryKey && regionCovers(path, file);
 }
 
 /**
@@ -319,13 +318,13 @@ export function regionCovers(entry: string, file: string) {
  * @param options.rootDirs the folders at the root, which a file named in prose lies under
  * @returns
  */
-export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files, rootDirs }: Partial<TreeRoot> = {}): string[] | null {
+export function declaredRegionFiles(body: string, { rootFiles: known = rootFilesOnMain().files, rootDirs: rootDirectories }: Partial<TreeRoot> = {}): string[] | null {
   const section = extractRegionSection(body);
   if (section === null) return null;
-  const roots = [...section.matchAll(ROOT_FILE_CANDIDATE)].map((m) => m[1]).filter((name) => known.has(name));
+  const roots = section.matchAll(ROOT_FILE_CANDIDATE).map((m) => m[1]).filter((name) => known.has(name)).toArray();
   const directories = standaloneDirectoryEntries(section);
   const bareRoots = bareRootEntries(section, known);
-  return [...new Set([...regionPathsFromBody(section, rootDirs), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)])];
+  return new Set([...regionPathsFromBody(section, rootDirectories), ...directories, ...roots, ...bareRoots, ...fencedPaths(section)]).values().toArray();
 }
 
 function standaloneDirectoryEntries(section: string): string[] {
@@ -357,11 +356,11 @@ function fencedPaths(section: string): string[] {
 
 function linesInsideFences(section: string): string[] {
   const inside: string[] = [];
-  let inFence = false;
+  let isInFence = false;
   for (const line of section.split(/\r\n|\r|\n/)) {
     if (FENCE_LINE.test(line)) {
-      inFence = !inFence;
-    } else if (inFence) {
+      isInFence = !isInFence;
+    } else if (isInFence) {
       inside.push(line);
     }
   }
@@ -371,11 +370,11 @@ function linesInsideFences(section: string): string[] {
 /**
  * Every repo-relative path named anywhere in an issue's body text, deduplicated. A global-flag regex is safe here because `matchAll` does not mutate its `lastIndex`.
  * @param body the issue's body text
- * @param [rootDirs] the root folders of the tree the paths are of; the project's by default
+ * @param [rootDirectories] the root folders of the tree the paths are of; the project's by default
  * @returns every repo-relative path named in it, deduplicated
  */
-export function regionPathsFromBody(body: string, rootDirs?: readonly string[]): string[] {
-  return [...new Set([...body.matchAll(pathInProse(rootDirs))].map((m) => m[1]))];
+export function regionPathsFromBody(body: string, rootDirectories?: readonly string[]): string[] {
+  return new Set(body.matchAll(pathInProse(rootDirectories)).map((m) => m[1])).values().toArray();
 }
 
 /**
@@ -392,21 +391,22 @@ export function regionPathsFromBody(body: string, rootDirs?: readonly string[]):
  * partway through one (so an extension nobody imagined still cannot become a different file). The
  * lookahead is what carries the property *"never the wrong file"*; the longer run only decides how many
  * real names get declared instead of nothing. A path starts with one of `rootDirs`, the tree's folders.
+ * @param rootDirectories the top-level folders a declared path starts with; the project's by default
  */
-export function pathInProse(rootDirs: readonly string[] = trackedTopLevelDirs()) {
-  const alts = rootDirs.map((d) => d.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") || "(?!)";
+export function pathInProse(rootDirectories: readonly string[] = trackedTopLevelDirs()) {
+  const alts = rootDirectories.map((d) => RegExp.escape(d)).join("|") || "(?!)";
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 
 const gitTrackedListing = (checkout: string): string => execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
-let trackedListing = gitTrackedListing;
+const listingSeam: TrackedListingSeam = { read: gitTrackedListing };
 
 /**
  * A test's stand-in for the one `git ls-files` behind {@link trackedTopLevelDirs}, so a unit test starts no program. What was read before is forgotten.
  * @param list what `git ls-files` would print in `checkout`; it throws where git would fail
  */
-export function standInTrackedListing(list: (checkout: string) => string): void {
-  trackedListing = list;
+export function standInTrackedListing(list: TrackedListingReader): void {
+  listingSeam.read = list;
   topLevelCache.clear();
 }
 
@@ -431,22 +431,22 @@ export function standInTrackedListing(list: (checkout: string) => string): void 
  * @param where.checkout **`git` runs in `checkout`, the PROJECT's (`HOME_CHECKOUT`), whatever directory the process works in (#3366).** With no `cwd` this listed the directories of whichever repository the tick was standing in -- the TOOL's (`src`, `host`, `docs`) -- so a Region path such as `packages/...` was silently not recognised as a path (found by the census of #3363, `git-reads-name-their-checkout.test.ts`).
  * @returns
  */
-export function trackedTopLevelDirs({ checkout = defaultTree() }: { checkout?: string; } = {}): string[] {
+export function trackedTopLevelDirs({ checkout = defaultTree() }: TopLevelWhere = {}): string[] {
   const known = topLevelCache.get(checkout);
   if (known) return known;
-  const out = trackedListing(checkout);
+  const out = listingSeam.read(checkout);
   const sorted = topLevelDirectoriesOf(out);
   topLevelCache.set(checkout, sorted);
   return sorted;
 }
 
 function topLevelDirectoriesOf(listing: string): string[] {
-  const dirs = new Set<string>();
+  const directories = new Set<string>();
   for (const line of listing.split("\n")) {
     const slash = line.indexOf("/");
-    if (slash > 0) dirs.add(line.slice(0, slash));
+    if (slash > 0) directories.add(line.slice(0, slash));
   }
-  return ([...dirs] as string[]).sort();
+  return [...directories].toSorted(compareCodeUnits);
 }
 
 /**
@@ -482,14 +482,14 @@ export function extractLabeledSection(body: string, fieldName: string): string |
   return null;
 }
 
-function labelPatterns(fieldName: string): { heading: RegExp; inline: RegExp; } {
-  const escaped = fieldName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const heading = new RegExp(`^\\s*#{1,6}\\s*${escaped}\\b(?::\\s*(.*))?.*$`, "i");
-  const inline = new RegExp(`^\\s*(?:\\*\\*|__)?${escaped}:(?:\\*\\*|__)?\\s*(.*)$`, "i");
+function labelPatterns(fieldName: string): LabelPatterns {
+  const escaped = RegExp.escape(fieldName);
+  const heading = new RegExp(String.raw`^\s*#{1,6}\s*${escaped}\b(?::\s*(.*))?.*$`, "i");
+  const inline = new RegExp(String.raw`^\s*(?:\*\*|__)?${escaped}:(?:\*\*|__)?\s*(.*)$`, "i");
   return { heading, inline };
 }
 
-function labeledSectionOnLine({ lines, index, line, heading, inline }: { lines: string[]; index: number; line: string; heading: RegExp; inline: RegExp; }): string | null {
+function labeledSectionOnLine({ lines, index, line, heading, inline }: LabeledLineAt): string | null {
   const headingMatch = heading.exec(line);
   if (headingMatch) {
     const trailingInline = (headingMatch[1] ?? "").trim();

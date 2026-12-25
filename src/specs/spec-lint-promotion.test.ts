@@ -24,7 +24,11 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { SPEC_LINT_REFUSED_KIND } from "../failures/failure-ledger.ts";
 import { promoteAndReviewRow, promoteRefusalReason, promoteRow, readSpecLintFlag, recordSpecLintRefusals, reviewPromotedSpec, specLintDependencies, type SpecLintAtPromotion } from "../row-file/roadmap-and-milestone-checks.ts";
-import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE, type LintDeps } from "./spec-lint.ts";
+import { SPEC_REVIEW_LABEL, SPEC_REVIEW_WAKE } from "./spec-lint.ts";
+import type { LintDependencies } from "./spec-lint.types.ts";
+import type {
+  FakeRowOptions, FetchCall, FetchInit, RecordedFinding, RigOptions, ShadowStateRestore, StderrAction, StderrCapture, StderrRedirect, SyncAction,
+} from "./spec-lint-promotion.types.ts";
 import { freshState } from "../routes/triage-provider.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
@@ -55,12 +59,12 @@ const ASSERTION_FREE = GOOD.replace("then: it returns a refusal naming `tests.ca
 assert.notEqual(ASSERTION_FREE, GOOD, "fixture drift: the assertion-free twin must differ from the good spec");
 
 const PRESENT = new Set(["atomaut:src/row-file.ts"]);
-const lintDeps = (over: Partial<LintDeps> = {}): LintDeps => ({ fileExists: (path) => PRESENT.has(path), onPath: () => true, shellParses: () => true, ...over });
+const lintDependencies = (over: Partial<LintDependencies> = {}): LintDependencies => ({ fileExists: (path) => PRESENT.has(path), onPath: () => true, shellParses: () => true, ...over });
 
 const ACCEPTANCE = `bash -c 'ATOMAUT_HOST=/home/agent/repos/a11y-witness/.agent-org/host.json npx rstest run --config scripts/rstest/rstest.config.ts ${TEST_FILE}'`;
 const OPEN_CHECK = "git grep -c \"specLintRefusalReason\" origin/main -- src | wc -l";
 
-const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: true, deps: lintDeps(), record: () => {}, ...over });
+const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: true, deps: lintDependencies(), record: () => {}, ...over });
 /**
  * `promoteRefusalReason` of an EXISTING row (`filing` false: it has an issue number), with the absent-top-dir rule's clones taken off the disk so only the lint can refuse.
  * @param text the row's body, with its claim template and its spec block
@@ -68,17 +72,20 @@ const on = (over: SpecLintAtPromotion = {}): SpecLintAtPromotion => ({ enabled: 
  */
 const reasonOf = (text: string, specLint: SpecLintAtPromotion) => promoteRefusalReason(text, ROW, { absentDeps: { code: [] }, specLint });
 
-/** Everything stderr said while `fn` ran. */
-async function withStderr<T>(fn: () => Promise<T> | T): Promise<{ result: T; stderr: string }> {
+/**
+ * Everything stderr said while `action` ran.
+ * @param action what runs while stderr is captured
+ */
+async function withStderr<T>(action: StderrAction<T>): Promise<StderrCapture<T>> {
   const capture = redirectStderr();
   try {
-    return { result: await fn(), stderr: capture.stderr() };
+    return { result: await action(), stderr: capture.stderr() };
   } finally {
     capture.restore();
   }
 }
 
-function redirectStderr(): { stderr: () => string; restore: () => void } {
+function redirectStderr(): StderrRedirect {
   const write = process.stderr.write.bind(process.stderr);
   let stderr = "";
   process.stderr.write = ((chunk: string | Uint8Array) => { stderr += String(chunk); return true; }) as typeof process.stderr.write;
@@ -112,7 +119,7 @@ async function assertFallbackPromotesSilently(name: string, options: Parameters<
  * @param options.failLabelWrite whether the label write throws a 502
  * @param options.status the row's board status
  */
-function fakeRow(options: { body: string | null; labels?: string[]; failLabelWrite?: boolean; status?: string } = { body: body() }) {
+function fakeRow(options: FakeRowOptions) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
@@ -137,14 +144,14 @@ function fakeRow(options: { body: string | null; labels?: string[]; failLabelWri
     adapter.postDecision = (ref, decision) => { writes.push("comment"); comments.push(decision.text); return post(ref, decision); };
     return adapter;
   };
-  const deps = {
+  const dependencies = {
     run: (): string => { throw new Error("the fake code host acts on its own state: no gh is run"); },
     fetchLabels: () => ({ number: ROW, title: "wire the spec lint", state: "OPEN" as const, labels: [...held.labels] }),
     fetchBoardStatus: () => row.status,
     moveStatus: (_n: number, status: string) => { row.status = status; writes.push(`status:${status}`); return { moved: true as const }; },
     ensureLabels: (labels: string[]) => { ensured.push([...labels]); },
   };
-  return { row, deps, writes, comments, ensured };
+  return { row, deps: dependencies, writes, comments, ensured };
 }
 
 /**
@@ -175,23 +182,23 @@ const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
  */
 const scoreReply = (level: number, confidence = 0.95) => ({ answers: { spec: { type: "score", score: level - 1 + 0.04, confidence } } });
 
-function rig(opts: { triage?: unknown; switches?: string; reply?: { status?: number; body?: unknown; throws?: boolean } } = {}) {
-  const dir = tmpDir("spec-lint-promotion-");
-  if (opts.switches !== undefined) {
-    mkdirSync(join(dir, ".agent-org"));
-    writeFileSync(decisionSwitchesPath(dir), opts.switches);
+function rig(options: RigOptions = {}) {
+  const directory = tmpDir("spec-lint-promotion-");
+  if (options.switches !== undefined) {
+    mkdirSync(join(directory, ".agent-org"));
+    writeFileSync(decisionSwitchesPath(directory), options.switches);
   }
-  const calls: { url: string; body: string }[] = [];
-  const reply = opts.reply ?? { body: scoreReply(2) };
-  const fetch = (async (url: string, init: { body?: string }) => {
+  const calls: FetchCall[] = [];
+  const reply = options.reply ?? { body: scoreReply(2) };
+  const fetch = (async (url: string, init: FetchInit) => {
     calls.push({ url, body: String(init?.body ?? "") });
     if (reply.throws) throw new Error("connection refused");
     return { ok: (reply.status ?? 200) < 400, status: reply.status ?? 200, json: async () => reply.body };
   }) as unknown as typeof globalThis.fetch;
-  const logPath = decisionLogPathFrom(join(dir, "state", "wake-ledger"));
+  const logPath = decisionLogPathFrom(join(directory, "state", "wake-ledger"));
   const decision: DecisionDeps = {
-    host: parseHostConfig(JSON.stringify(opts.triage === undefined ? HOST : { ...HOST, triage: opts.triage })), fetch, state: freshState(), timeoutMs: 50,
-    diagnostic: () => {}, readKey: () => "tsk-FAKE-0123456789", switchesPath: decisionSwitchesPath(dir), logPath, id: `a11ign/agent-org#${ROW}`, now: () => 1_000,
+    host: parseHostConfig(JSON.stringify(options.triage === undefined ? HOST : { ...HOST, triage: options.triage })), fetch, state: freshState(), timeoutMs: 50,
+    diagnostic: () => {}, readKey: () => "tsk-FAKE-0123456789", switchesPath: decisionSwitchesPath(directory), logPath, id: `a11ign/agent-org#${ROW}`, now: () => 1_000,
   };
   return { decision, calls, logPath };
 }
@@ -222,9 +229,10 @@ test("1. CONTROL: the good spec is promoted with the flag on, so the refusal abo
   assert.equal(reasonOf(body(), on()), null);
 });
 
+const noBlock = (over: Parameters<typeof body>[0]) => reasonOf(body({ spec: null, ...over }), on());
+
 test("1. MUTATION TARGET: requireBlock is true for a source-file Region with a `Tests-first:` or `spec` marker, and only then", () => {
   const missing = /is a build row and carries no fenced `spec` block/;
-  const noBlock = (over: Parameters<typeof body>[0]) => reasonOf(body({ spec: null, ...over }), on());
   assert.match(String(noBlock({})), missing, "source file + Tests-first, no block: refused");
   assert.match(String(noBlock({ marker: "## Spec\n\nsee below" })), missing, "source file + a `Spec` heading, no block: refused");
   assert.match(String(noBlock({ marker: "**Spec:** a table" })), missing, "source file + `Spec:`, no block: refused");
@@ -238,13 +246,14 @@ test("1. MUTATION TARGET: a Region prefix with no root on this machine is unchec
   const unrooted = specLintDependencies({});
   assert.equal(unrooted.fileExists("atomaut:src/never-heard-of-it.ts"), null);
   assert.equal(reasonOf(body(), on({ deps: unrooted })), null, "the good spec names files nothing can be asked about, and that is not a finding");
-  const rooted = lintDeps({ fileExists: () => false });
-  assert.match(String(reasonOf(body(), on({ deps: rooted }))), /files\[0\] \(file-absent\)|file-absent/);
+  const rooted = lintDependencies({ fileExists: () => false });
+  const refusal = reasonOf(body(), on({ deps: rooted }));
+  assert.match(String(refusal), /files\[0\] \(file-absent\)|file-absent/);
 });
 
 test("1. MUTATION TARGET: file existence is read from origin/main, not the working tree (a stale checkout must not refuse a file that exists)", () => {
   const root = tmpDir("spec-lint-origin-");
-  const git = (...args: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...args], { encoding: "utf8", env: sandboxGitEnv() });
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-C", root, "-c", "user.email=t@t", "-c", "user.name=t", ...commandArguments], { encoding: "utf8", env: sandboxGitEnv() });
   git("init", "-q", "-b", "main");
   mkdirSync(join(root, "src"));
   writeFileSync(join(root, "src", "on-main.ts"), "export {};\n");
@@ -252,11 +261,11 @@ test("1. MUTATION TARGET: file existence is read from origin/main, not the worki
   git("commit", "-q", "-m", "on main");
   git("update-ref", "refs/remotes/origin/main", "HEAD");
   writeFileSync(join(root, "src", "only-in-the-tree.ts"), "export {};\n");
-  const deps = specLintDependencies({ "": root });
-  assert.equal(deps.fileExists("src/on-main.ts"), true, "on origin/main: exists");
-  assert.equal(deps.fileExists("src/only-in-the-tree.ts"), false, "in the working tree only: not on origin/main, so absent (this is what a worker's PR will be checked against)");
+  const dependencies = specLintDependencies({ "": root });
+  assert.equal(dependencies.fileExists("src/on-main.ts"), true, "on origin/main: exists");
+  assert.equal(dependencies.fileExists("src/only-in-the-tree.ts"), false, "in the working tree only: not on origin/main, so absent (this is what a worker's PR will be checked against)");
   unlinkSync(join(root, "src", "on-main.ts"));
-  assert.equal(deps.fileExists("src/on-main.ts"), true, "deleted from the working tree but still on origin/main: still exists, which is why the tree is not asked");
+  assert.equal(dependencies.fileExists("src/on-main.ts"), true, "deleted from the working tree but still on origin/main: still exists, which is why the tree is not asked");
 });
 
 test("1. the promote act itself refuses (exit 1) and writes nothing, and the refusal is the lint's, with the flag on", () => {
@@ -276,17 +285,17 @@ test("1. TWIN: the same row, flag off, is promoted through the act: Status moved
   assert.ok(fake.row.labels.includes("ready"));
 });
 
-function syncWithStderr<T>(fn: () => T): { result: T; stderr: string } {
+function syncWithStderr<T>(action: SyncAction<T>): StderrCapture<T> {
   const capture = redirectStderr();
   try {
-    return { result: fn(), stderr: capture.stderr() };
+    return { result: action(), stderr: capture.stderr() };
   } finally {
     capture.restore();
   }
 }
 
 test("3. MUTATION TARGET: a refusal is told to `record` as (row, field, rule), once per finding, and a clean or unchecked row is told nothing", () => {
-  const told: [number, { field: string; rule: string }[]][] = [];
+  const told: [number, RecordedFinding[]][] = [];
   const record: SpecLintAtPromotion["record"] = (n, findings) => { told.push([n, findings.map(({ field, rule }) => ({ field, rule }))]); };
   assert.notEqual(reasonOf(body({ spec: ASSERTION_FREE }), on({ record })), null);
   assert.deepEqual(told, [[ROW, [{ field: "tests.cases[0].then", rule: "no-assertion" }]]]);
@@ -299,8 +308,8 @@ test("3. MUTATION TARGET: a refusal is told to `record` as (row, field, rule), o
 });
 
 test("3. MUTATION TARGET: the ledger line is `<kind>\\t<ts ms>\\t#<row> <field> <rule>`, which the failure ledger's own reader parses", () => {
-  const dir = tmpDir("spec-lint-ledger-");
-  const logPath = join(dir, FAILURE_LEDGER_FILE);
+  const directory = tmpDir("spec-lint-ledger-");
+  const logPath = join(directory, FAILURE_LEDGER_FILE);
   recordSpecLintRefusals(ROW, [{ field: "tests.cases[0].then", rule: "no-assertion" }, { field: "run", rule: "run-misses-tests" }], { logPath, now: 1_700_000_000_000 });
   const text = readFileSync(logPath, "utf8");
   assert.equal(text, [
@@ -312,8 +321,8 @@ test("3. MUTATION TARGET: the ledger line is `<kind>\\t<ts ms>\\t#<row> <field> 
   assert.equal(SPEC_LINT_REFUSED_KIND, "spec-lint-refused");
 });
 
-function runWithShadowStateDir<T>(state: string, run: () => T): T {
-  const restore = setShadowStateDir(state);
+function runWithShadowStateDirectory<T>(state: string, run: SyncAction<T>): T {
+  const restore = setShadowStateDirectory(state);
   try {
     return run();
   } finally {
@@ -321,7 +330,7 @@ function runWithShadowStateDir<T>(state: string, run: () => T): T {
   }
 }
 
-function setShadowStateDir(state: string): () => void {
+function setShadowStateDirectory(state: string): ShadowStateRestore {
   const before = process.env[SHADOW_STATE_DIR_ENV];
   process.env[SHADOW_STATE_DIR_ENV] = state;
   return () => {
@@ -334,7 +343,7 @@ test("3. MUTATION TARGET: the promote act logs its own refusal to the failure le
   const state = tmpDir("spec-lint-state-");
   writeFileSync(join(state, SHADOW_COPY_MARKER), "");
   const fake = fakeRow({ body: body({ spec: ASSERTION_FREE }) });
-  const { result: code } = runWithShadowStateDir(state, () => syncWithStderr(() => promoteRow([`--promote=${ROW}`], { ...fake.deps, specLint: { enabled: true, deps: lintDeps() } })));
+  const { result: code } = runWithShadowStateDirectory(state, () => syncWithStderr(() => promoteRow([`--promote=${ROW}`], { ...fake.deps, specLint: { enabled: true, deps: lintDependencies() } })));
   assert.equal(code, 1);
   const ledger = join(state, FAILURE_LEDGER_FILE);
   assert.ok(existsSync(ledger), "the refusal reached the ledger without the caller passing a `record`");
@@ -397,7 +406,8 @@ test("2. MUTATION TARGET: with rows.specLint off, or a row with no spec block, J
   assert.equal(asked, 0);
   assert.deepEqual([...off.writes, ...none.writes], []);
   const live = fakeRow({ body: body(), labels: ["ready"] });
-  assert.equal((await reviewPromotedSpec(ROW, { enabled: true, ...live.deps, ask }))?.warn, true);
+  const liveVerdict = await reviewPromotedSpec(ROW, { enabled: true, ...live.deps, ask });
+  assert.equal(liveVerdict?.warn, true);
   assert.equal(asked, 1);
 });
 

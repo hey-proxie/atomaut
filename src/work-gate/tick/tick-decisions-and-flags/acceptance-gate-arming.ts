@@ -14,7 +14,8 @@ import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decisions/decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
-import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict, type OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
+import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, isOutsideAcceptanceOn, shadowAcceptanceVerdict } from "../../../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts";
 import { INSIDE, declaredIdentities, reviewTrustOf } from "../../../review/review-trust.ts";
 import type { DeclaredIdentities } from "../../../review/review-trust.types.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
@@ -99,7 +100,7 @@ function familiesOf(env: Record<string, string | undefined>, outsideSwitches: ()
   return {
     acceptanceOn, guardsOn, switches,
     shadowGuards: !guardsOn && outsideGuardsOn(switches),
-    shadowAcceptance: !acceptanceOn && outsideAcceptanceOn(switches),
+    shadowAcceptance: !acceptanceOn && isOutsideAcceptanceOn(switches),
     shadowOwned: outsideOwnedPathsOn(switches),
   };
 }

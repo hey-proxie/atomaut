@@ -16,7 +16,7 @@ import { readDora, doraNumbers } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
-import type { UnderspecifiedReading } from "../specs/spec-lint.ts";
+import type { UnderspecifiedReading } from "../spec-lint/underspecified-stops.types.ts";
 import { MS_PER_MINUTE, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
 import { READINGS_FILE, previousReading, readReadings, type Readings } from "./readings-file.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";

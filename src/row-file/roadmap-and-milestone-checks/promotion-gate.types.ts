@@ -1,4 +1,4 @@
-import type { LintDeps as LintDependencies } from "../../specs/spec-lint.ts";
+import type { LintDependencies } from "../../specs/spec-lint.types.ts";
 import type { fetchLabels as fetchIssueLabels } from "../../row-claim.ts";
 import type { absentRegionTopDirectoryReason, defaultRun } from "../issue-body-and-region-checks.ts";
 

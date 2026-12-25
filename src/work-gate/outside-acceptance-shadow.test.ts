@@ -3,7 +3,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { OUTSIDE_ACCEPTANCE_FLAG, outsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict, type OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import { OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, orgSideAcceptanceEligibility, shadowAcceptanceVerdict } from "../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, TREE_WIDE_GUARDS_SWITCH_ENV, acceptanceJobOf, gateUnarmedOnAcceptance } from "./tick/tick-decisions-and-flags.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
@@ -54,8 +55,8 @@ function assertNoAcceptanceCallWhenOff(switches: Record<string, unknown>) {
 
 test("(1579 i) the flag is `outside.acceptance`, and only a literal true turns it on: absent, false and every other value are off", () => {
   assert.equal(OUTSIDE_ACCEPTANCE_FLAG, "outside.acceptance");
-  assert.equal(outsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
-  for (const off of [...OFF, { "outside.guards": true }, null, undefined]) assert.equal(outsideAcceptanceOn(off as never), false, JSON.stringify(off));
+  assert.equal(isOutsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
+  for (const off of [...OFF, { "outside.guards": true }, null, undefined]) assert.equal(isOutsideAcceptanceOn(off as never), false, JSON.stringify(off));
 });
 
 test("(1579 ii) flag absent or false: the gate logs nothing, asks no verdict, and its output is byte-identical to a call that never heard of the flag", () => {

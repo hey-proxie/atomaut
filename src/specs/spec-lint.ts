@@ -4,13 +4,17 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants, existsSync } from "node:fs";
 import { delimiter, join } from "node:path";
-import type { Question, ScoreLevels } from "../decisions/decision-provider.ts";
-import { parseSpec, quoteAfter, type SpecMap, type SpecValue } from "../spec-lint/spec-block-parser.ts";
+import type { ScoreLevels } from "../decisions/decision-provider.ts";
+import { parseSpec, quoteAfter } from "../spec-lint/spec-block-parser.ts";
+import type { SpecMap, SpecValue } from "../spec-lint/spec-block-parser.types.ts";
+import type {
+  Finding, LintDependencies, LintResult, ListedFile, ReviewVerdict, Rule, RowLintResult, ScoreAnswer, ScoreAsker, ScoreQuestion,
+  SpecLintRefusalOptions, SpecLintReport, VaguePhrase,
+} from "./spec-lint.types.ts";
 
-export { parseSpec, type ParseResult, type SpecMap, type SpecValue } from "../spec-lint/spec-block-parser.ts";
+export { parseSpec } from "../spec-lint/spec-block-parser.ts";
 export {
   SPEC_FIELDS, UNDERSPECIFIED_DAILY_LIMIT, UNNAMED_FIELD, fieldOf, underspecifiedLines, underspecifiedReading, underspecifiedStops,
-  type UnderspecifiedReading, type UnderspecifiedStop,
 } from "../spec-lint/underspecified-stops.ts";
 
 /**
@@ -24,7 +28,7 @@ export const SPEC_LINT_FLAG = "rows.specLint";
  *
  * @param declarationText the text of the project declaration
  */
-export function specLintFlagOf(declarationText: string): boolean {
+export function isSpecLintFlagOn(declarationText: string): boolean {
   try {
     return JSON.parse(declarationText)?.rows?.specLint === true;
   } catch {
@@ -35,22 +39,6 @@ export function specLintFlagOf(declarationText: string): boolean {
 
 const SPEC_FENCE = /^```spec[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
 
-
-/** The refusals the row names, one rule each. `unreadable`, `multiple-blocks` and `missing` are the structure the lint needs before it can ask any of them. */
-export type Rule = "unreadable" | "multiple-blocks" | "missing" | "file-absent" | "no-assertion" | "run-not-executable" | "run-misses-tests"
-  | "vague" | "too-many-files" | "too-many-subsystems" | "empty-out-of-scope";
-export type Finding = { field: string; rule: Rule; message: string };
-/** `findings` refuse. `unchecked` is what could not be ASKED (a checkout that is not there): it is reported and never refuses, and it is never folded into `findings`. */
-export type LintResult = { findings: Finding[]; unchecked: Finding[] };
-
-/** The three facts the lint asks the machine. `null` is "could not tell" in each, and is never read as `false`. */
-export type LintDeps = {
-  /** `path` may carry a Region-style `repo:` prefix. */
-  fileExists: (path: string) => boolean | null;
-  onPath: (executable: string) => boolean | null;
-  /** Does `command` PARSE as shell, without running it. */
-  shellParses: (command: string) => boolean | null;
-};
 
 /** More than this is a row to split: each file is a thing a worker must hold in mind, and the study's Haiku runs failed on breadth. */
 export const MAX_FILES = 6;
@@ -64,9 +52,6 @@ const finding = (field: string, rule: Rule, message: string): Finding => ({ fiel
 const isMap = (value: SpecValue | undefined): value is SpecMap => typeof value === "object" && value !== null && !Array.isArray(value);
 const isBlank = (value: SpecValue | undefined): boolean => value === undefined || value === null || (typeof value === "string" && value.trim() === "")
   || (Array.isArray(value) && value.length === 0);
-
-type Listed = { field: string; path: string; isNew: boolean };
-type Report = LintResult & { deps: LintDeps };
 
 const REPO_PREFIX = /^([A-Za-z0-9_.-]+):(?!\/)/;
 
@@ -82,7 +67,7 @@ const SHELL_C = /^(?:ba)?sh\s+-c\s+(['"])([\s\S]*)\1$/;
  * The phrases the row names. `handle edge cases` is allowed when it is followed by a colon and the cases, which is what "without a list" means; the other
  * three are never a spec, because each stands where the thing itself should be.
  */
-const VAGUE_PHRASES: readonly { name: string; pattern: RegExp }[] = Object.freeze([
+const VAGUE_PHRASES: readonly VaguePhrase[] = Object.freeze([
   { name: "TBD", pattern: /\bTBD\b/i },
   { name: "etc.", pattern: /\betc\b\.?/i },
   { name: "as appropriate", pattern: /\bas appropriate\b/i },
@@ -99,7 +84,7 @@ const VAGUE_PHRASES: readonly { name: string; pattern: RegExp }[] = Object.freez
  * @param options.deps the lint's three machine answers
  * @param options.requireBlock whether a row with no `spec` block is refused
  */
-export function specLintRefusalReason(body: string | null, issueNumber: number, options: { deps: LintDeps; requireBlock?: boolean }): string | null {
+export function specLintRefusalReason(body: string | null, issueNumber: number, options: SpecLintRefusalOptions): string | null {
   const { deps, requireBlock = false } = options;
   const result = lintRowBody(body ?? "", deps);
   if (result.status === "none") {
@@ -116,9 +101,9 @@ export function specLintRefusalReason(body: string | null, issueNumber: number, 
  * The lint of a row's BODY. `none` is a row with no `spec` block: the caller decides whether that row is a build row, because the body cannot say.
  *
  * @param body the row's body text
- * @param deps the lint's three machine answers
+ * @param dependencies the lint's three machine answers
  */
-export function lintRowBody(body: string, deps: LintDeps): { status: "none" } | ({ status: "linted" } & LintResult) {
+export function lintRowBody(body: string, dependencies: LintDependencies): RowLintResult {
   const blocks = specBlocksOf(body);
   if (blocks.length === 0) return { status: "none" };
   if (blocks.length > 1) {
@@ -126,7 +111,7 @@ export function lintRowBody(body: string, deps: LintDeps): { status: "none" } | 
   }
   const parsed = parseSpec(blocks[0]);
   if (!parsed.ok) return { status: "linted", findings: [finding("spec", "unreadable", `line ${parsed.line}: ${parsed.reason}`)], unchecked: [] };
-  return { status: "linted", ...lintSpec(parsed.value, deps) };
+  return { status: "linted", ...lintSpec(parsed.value, dependencies) };
 }
 
 /**
@@ -135,18 +120,18 @@ export function lintRowBody(body: string, deps: LintDeps): { status: "none" } | 
  * @param body the row's body text
  */
 export function specBlocksOf(body: string): string[] {
-  return [...body.matchAll(SPEC_FENCE)].map((match) => match[1]);
+  return body.matchAll(SPEC_FENCE).map((match) => match[1]).toArray();
 }
 
 
 /**
- * Lint ONE parsed spec. Pure over `deps`: the same spec and the same answers are the same findings. Sections being present is not enough: it refuses a spec whose content is vague, and names the field, because a refusal that names no field cannot be acted on.
+ * Lint ONE parsed spec. Pure over `dependencies`: the same spec and the same answers are the same findings. Sections being present is not enough: it refuses a spec whose content is vague, and names the field, because a refusal that names no field cannot be acted on.
  *
  * @param spec the parsed block
- * @param deps the lint's three machine answers
+ * @param dependencies the lint's three machine answers
  */
-export function lintSpec(spec: SpecValue, deps: LintDeps): LintResult {
-  const report: Report = { findings: [], unchecked: [], deps };
+export function lintSpec(spec: SpecValue, dependencies: LintDependencies): LintResult {
+  const report: SpecLintReport = { findings: [], unchecked: [], deps: dependencies };
   if (!isMap(spec)) {
     report.findings.push(finding("spec", "unreadable", "the block is not a mapping of fields (`files:`, `tests:`, `run:`, `out_of_scope:`)"));
     return { findings: report.findings, unchecked: report.unchecked };
@@ -155,7 +140,7 @@ export function lintSpec(spec: SpecValue, deps: LintDeps): LintResult {
   return { findings: report.findings, unchecked: report.unchecked };
 }
 
-function checkEveryField(spec: SpecMap, report: Report): void {
+function checkEveryField(spec: SpecMap, report: SpecLintReport): void {
   const listed = listedFiles(spec, report);
   checkFilesExist(listed, report);
   checkSize(listed, report);
@@ -165,19 +150,23 @@ function checkEveryField(spec: SpecMap, report: Report): void {
   checkVague(spec, report);
 }
 
-function checkScope(spec: SpecMap, report: Report): void {
+function checkScope(spec: SpecMap, report: SpecLintReport): void {
   if (isBlank(spec.out_of_scope)) {
     report.findings.push(finding("out_of_scope", "empty-out-of-scope", "`out_of_scope:` is empty; say what this row does NOT do, because a small model does everything it is not told to leave"));
   }
 }
 
-function checkVague(spec: SpecMap, report: Report): void {
+function checkVague(spec: SpecMap, report: SpecLintReport): void {
   for (const [path, text] of stringsOf(spec, "")) {
-    if (VERBATIM_FIELDS.has(path.split(/[.[]/)[0])) continue;
-    VAGUE_PHRASES.forEach(({ name, pattern }) => {
-      if (pattern.test(text)) report.findings.push(finding(path, "vague", `says "${name}" and names nothing; list the items, or say what is out of scope`));
-    });
+    if (VERBATIM_FIELDS.has(path.split(/[.[]/, 1)[0])) continue;
+    for (const { name } of vaguePhrasesIn(text)) {
+      report.findings.push(finding(path, "vague", `says "${name}" and names nothing; list the items, or say what is out of scope`));
+    }
   }
+}
+
+function vaguePhrasesIn(text: string) {
+  return VAGUE_PHRASES.filter(({ pattern }) => pattern.test(text));
 }
 
 /**
@@ -193,7 +182,7 @@ function stringsOf(value: SpecValue, path: string): [string, string][] {
   return [];
 }
 
-function checkRun(spec: SpecMap, report: Report): void {
+function checkRun(spec: SpecMap, report: SpecLintReport): void {
   const run = spec.run;
   if (typeof run !== "string" || run.trim() === "") {
     report.findings.push(finding("run", "missing", "`run:` is required: the ONE command that runs the tests"));
@@ -204,22 +193,23 @@ function checkRun(spec: SpecMap, report: Report): void {
   checkRunNamesTests(spec, run, report);
 }
 
-function checkRunIsOneCommand(run: string, report: Report): void {
+function checkRunIsOneCommand(run: string, report: SpecLintReport): void {
   if (run.trim().includes("\n")) report.findings.push(finding("run", "run-not-executable", "`run:` is ONE command; this one spans lines"));
   const parses = report.deps.shellParses(run);
   if (parses === false) report.findings.push(finding("run", "run-not-executable", "`run:` does not parse as a shell command"));
   else if (parses === null) report.unchecked.push(finding("run", "run-not-executable", "`run:` could not be parse-checked: no shell answered"));
 }
 
-function checkExecutables(run: string, report: Report): void {
-  for (const name of new Set(executablesOf(run))) {
+function checkExecutables(run: string, report: SpecLintReport): void {
+  const executables = new Set(executablesOf(run));
+  for (const name of executables) {
     const found = report.deps.onPath(name);
     if (found === false) report.findings.push(finding("run", "run-not-executable", `\`${name}\` is not an executable on this machine's PATH`));
     else if (found === null) report.unchecked.push(finding("run", "run-not-executable", `\`${name}\` could not be looked up`));
   }
 }
 
-function checkRunNamesTests(spec: SpecMap, run: string, report: Report): void {
+function checkRunNamesTests(spec: SpecMap, run: string, report: SpecLintReport): void {
   const tests = isMap(spec.tests) ? spec.tests.path : null;
   const named = typeof tests === "string" ? tests.replace(REPO_PREFIX, "") : "";
   if (named !== "" && !run.includes(named)) {
@@ -269,7 +259,7 @@ function operatorWidthAt(command: string, index: number): number {
   return /^(?:&&|\|\||;|\||\n)/.exec(command.slice(index))?.[0].length ?? 0;
 }
 
-function checkTests(spec: SpecMap, report: Report): void {
+function checkTests(spec: SpecMap, report: SpecLintReport): void {
   const tests = spec.tests;
   if (!isMap(tests)) {
     report.findings.push(finding("tests", "missing", "`tests:` is required: the test file `path:` and the `cases:`"));
@@ -279,15 +269,15 @@ function checkTests(spec: SpecMap, report: Report): void {
   checkCases(tests, report);
 }
 
-function checkCases(tests: SpecMap, report: Report): void {
+function checkCases(tests: SpecMap, report: SpecLintReport): void {
   if (isBlank(tests.cases) || !Array.isArray(tests.cases)) {
     report.findings.push(finding("tests.cases", "missing", "`tests.cases:` is required: at least one case with `given`, `when` and a concrete `then`"));
     return;
   }
-  tests.cases.forEach((entry, index) => checkCase(entry, index, report));
+  for (const [index, entry] of tests.cases.entries()) checkCase(entry, index, report);
 }
 
-function checkCase(entry: SpecValue, index: number, report: Report): void {
+function checkCase(entry: SpecValue, index: number, report: SpecLintReport): void {
   const base = `tests.cases[${index}]`;
   if (!isMap(entry)) {
     report.findings.push(finding(base, "missing", "a case is a mapping with `given:`, `when:` and `then:`"));
@@ -299,14 +289,14 @@ function checkCase(entry: SpecValue, index: number, report: Report): void {
   checkThen(entry.then, base, report);
 }
 
-function checkThen(then: SpecValue, base: string, report: Report): void {
+function checkThen(then: SpecValue, base: string, report: SpecLintReport): void {
   if (typeof then === "string" && then.trim() !== "" && !CONCRETE_VALUE.test(then)) {
     report.findings.push(finding(`${base}.then`, "no-assertion",
       "names no value, string, count or exit code a test could compare; write the exact assertion (`returns null`, `exit code 1`, a quoted message)"));
   }
 }
 
-function checkSize(listed: Listed[], report: Report): void {
+function checkSize(listed: ListedFile[], report: SpecLintReport): void {
   const paths = [...new Set(listed.map((one) => one.path))];
   if (paths.length > MAX_FILES) report.findings.push(finding("files", "too-many-files", `${paths.length} files listed; more than ${MAX_FILES} is a row to split`));
   const subsystems = [...new Set(paths.map(subsystemOf))];
@@ -322,19 +312,19 @@ function checkSize(listed: Listed[], report: Report): void {
  * @param path the path a row lists
  */
 export function subsystemOf(path: string): string {
-  const repo = REPO_PREFIX.exec(path)?.[1] ?? "";
+  const repository = REPO_PREFIX.exec(path)?.[1] ?? "";
   const segments = path.replace(REPO_PREFIX, "").split("/");
-  const top = segments.length === 1 ? "." : segments[0] === "packages" && segments.length > 2 ? `packages/${segments[1]}` : segments[0];
-  return repo === "" ? top : `${repo}:${top}`;
+  const top = segments.length === 1 ? "." : (segments[0] === "packages" && segments.length > 2 ? `packages/${segments[1]}` : segments[0]);
+  return repository === "" ? top : `${repository}:${top}`;
 }
 
-function checkFilesExist(listed: Listed[], report: Report): void {
+function checkFilesExist(listed: ListedFile[], report: SpecLintReport): void {
   for (const { field, path, isNew } of listed) {
     if (!isNew) checkFileExists(field, path, report);
   }
 }
 
-function checkFileExists(field: string, path: string, report: Report): void {
+function checkFileExists(field: string, path: string, report: SpecLintReport): void {
   const exists = report.deps.fileExists(path);
   if (exists === false) report.findings.push(finding(field, "file-absent", `\`${path}\` does not exist and is not marked \`new: true\``));
   else if (exists === null) report.unchecked.push(finding(field, "file-absent", `\`${path}\` could not be checked: no checkout of its repository was readable`));
@@ -346,7 +336,7 @@ function checkFileExists(field: string, path: string, report: Report): void {
  * @param spec the parsed block
  * @param report the findings so far, which this adds to
  */
-function listedFiles(spec: SpecMap, report: Report): Listed[] {
+function listedFiles(spec: SpecMap, report: SpecLintReport): ListedFile[] {
   const listed = listedFileEntries(spec.files, report);
   const tests = spec.tests;
   if (isMap(tests)) {
@@ -356,7 +346,7 @@ function listedFiles(spec: SpecMap, report: Report): Listed[] {
   return listed;
 }
 
-function listedFileEntries(files: SpecValue, report: Report): Listed[] {
+function listedFileEntries(files: SpecValue, report: SpecLintReport): ListedFile[] {
   if (isBlank(files)) {
     report.findings.push(finding("files", "missing", "`files:` is required: list the exact paths the worker may change"));
     return [];
@@ -366,13 +356,13 @@ function listedFileEntries(files: SpecValue, report: Report): Listed[] {
   return [];
 }
 
-function listedEntries(files: SpecValue[], report: Report): Listed[] {
-  const listed: Listed[] = [];
-  files.forEach((entry, index) => listed.push(...listedEntry(entry, index, report)));
+function listedEntries(files: SpecValue[], report: SpecLintReport): ListedFile[] {
+  const listed: ListedFile[] = [];
+  for (const [index, entry] of files.entries()) listed.push(...listedEntry(entry, index, report));
   return listed;
 }
 
-function listedEntry(entry: SpecValue, index: number, report: Report): Listed[] {
+function listedEntry(entry: SpecValue, index: number, report: SpecLintReport): ListedFile[] {
   const field = `files[${index}]`;
   const one = listedFile(entry, field);
   if (one !== null) return [one];
@@ -380,7 +370,7 @@ function listedEntry(entry: SpecValue, index: number, report: Report): Listed[] 
   return [];
 }
 
-function listedFile(entry: SpecValue, field: string): Listed | null {
+function listedFile(entry: SpecValue, field: string): ListedFile | null {
   if (typeof entry === "string" && entry.trim() !== "") return { field, path: entry.trim(), isNew: false };
   if (isMap(entry) && typeof entry.path === "string" && entry.path.trim() !== "") return { field, path: entry.path.trim(), isNew: entry.new === true };
   return null;
@@ -392,14 +382,14 @@ function listedFile(entry: SpecValue, field: string): Listed | null {
  *
  * @param roots the checkout of each repository, by its prefix
  */
-export function machineDeps(roots: Readonly<Record<string, string>>): LintDeps {
+export function machineDependencies(roots: Readonly<Record<string, string>>): LintDependencies {
   return {
     fileExists: (path) => {
       const prefix = REPO_PREFIX.exec(path)?.[1] ?? "";
       const root = roots[prefix];
       return root === undefined ? null : existsSync(join(root, path.replace(REPO_PREFIX, "")));
     },
-    onPath: (name) => executableOnPath(name),
+    onPath: (name) => isExecutableOnPath(name),
     shellParses: bashParses,
   };
 }
@@ -418,18 +408,22 @@ export function bashParses(command: string): boolean | null {
  * Is `name` an executable file on `PATH`, or (when it has a `/`) at that path. A candidate that is missing or not executable is `false`, and that is the only answer this question has.
  *
  * @param name the executable's name, or a path
- * @param env the environment to read `PATH` and `HOME` from
+ * @param environment the environment to read `PATH` and `HOME` from
  */
-export function executableOnPath(name: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
-  const candidates = name.includes("/") ? [name.replace(/^~(?=\/)/, env.HOME ?? "~")] : (env.PATH ?? "").split(delimiter).filter((dir) => dir !== "").map((dir) => join(dir, name));
-  return candidates.some((candidate) => {
-    try {
-      accessSync(candidate, constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+export function isExecutableOnPath(name: string, environment: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  const candidates = name.includes("/")
+    ? [name.replace(/^~(?=\/)/, () => environment.HOME ?? "~")]
+    : (environment.PATH ?? "").split(delimiter).filter((directory) => directory !== "").map((directory) => join(directory, name));
+  return candidates.some(isExecutableFile);
+}
+
+function isExecutableFile(candidate: string): boolean {
+  try {
+    accessSync(candidate, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 export const SPEC_REVIEW_LABEL = "spec:review";
@@ -439,10 +433,6 @@ export const SPEC_REVIEW_WAKE = "product-manager";
 export const SPEC_REVIEW_THRESHOLD = 3;
 export const SPEC_REVIEW_QUESTION = "Could an engineer who has never seen this repo build this from the spec alone, with no questions?";
 
-type ScoreQuestion = Extract<Question, { type: "score" }>;
-
-export type ReviewVerdict = { warn: false; reason: string } | { warn: true; reason: string; label: typeof SPEC_REVIEW_LABEL; wake: typeof SPEC_REVIEW_WAKE; score: number };
-
 /**
  * Ask Jev through `ask` (the caller binds it to `decide`, so this file stays a leaf) and return the verdict. NEVER THROWS and NEVER BLOCKS: an `ask` that
  * throws is no reading, said in the reason, because this is a warning and the promotion has already been decided by the lint above.
@@ -450,11 +440,11 @@ export type ReviewVerdict = { warn: false; reason: string } | { warn: true; reas
  * @param specText the spec block's text
  * @param ask asks the provider the score question about the spec
  */
-export async function reviewSpec(specText: string, ask: (question: ScoreQuestion, specText: string) => Promise<{ value: string | number; fellBack: boolean } | null>): Promise<ReviewVerdict> {
+export async function reviewSpec(specText: string, ask: ScoreAsker): Promise<ReviewVerdict> {
   try {
     return specReviewVerdict(await ask(specReviewQuestion(), specText));
   } catch (error) {
-    return { warn: false, reason: `Jev could not be asked (${String((error as Error)?.message ?? error).split("\n")[0]}), so there is no reading and no warning` };
+    return { warn: false, reason: `Jev could not be asked (${String((error as Error)?.message ?? error).split("\n", 1)[0]}), so there is no reading and no warning` };
   }
 }
 
@@ -464,10 +454,10 @@ export async function reviewSpec(specText: string, ask: (question: ScoreQuestion
  *
  * @param answer the provider's answer, or null when it was not asked
  */
-export function specReviewVerdict(answer: { value: string | number; fellBack: boolean } | null): ReviewVerdict {
+export function specReviewVerdict(answer: ScoreAnswer | null): ReviewVerdict {
   if (answer === null) return { warn: false, reason: "Jev was not asked, so there is no reading and no warning" };
   if (answer.fellBack) return { warn: false, reason: "Jev did not answer, so the fallback stood and there is no warning" };
-  const score = typeof answer.value === "number" ? answer.value : Number.NaN;
+  const score = typeof answer.value === "number" ? answer.value : NaN;
   if (!(score >= 1 && score <= 5)) return { warn: false, reason: `Jev's answer \`${String(answer.value)}\` is not a score from 1 to 5, so there is no reading` };
   if (score >= SPEC_REVIEW_THRESHOLD) return { warn: false, reason: `Jev scored the spec ${score} of 5, at or above ${SPEC_REVIEW_THRESHOLD}` };
   return { warn: true, reason: `Jev scored the spec ${score} of 5, below ${SPEC_REVIEW_THRESHOLD}: ${SPEC_REVIEW_QUESTION}`, label: SPEC_REVIEW_LABEL, wake: SPEC_REVIEW_WAKE, score };
