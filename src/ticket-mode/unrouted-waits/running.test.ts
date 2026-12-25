@@ -1,22 +1,38 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- git runs only in repositories this file builds in a temporary directory; nothing reaches the network, `gh` or the real home
+/**
+ * A11-516, HEY-355: whether the board's version holds a merge. Over the in-memory git (`claim-git-history.e2e.test.ts` holds it to real git);
+ * `running.e2e.test.ts` asks real git with the module's own seam.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { commitsHeld, fixRunning, pullOf, type Git } from "./running.ts";
+import { commitsHeld as heldBy, fixRunning as runningBy, pullOf, type Git } from "./running.ts";
 
-const GIT_ENV = sandboxGitEnv();
-const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=f", "-c", "user.email=f@example.invalid", ...args], { cwd, env: GIT_ENV, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+const memory = memoryClaimGit();
+const git = (cwd: string, ...args: string[]): string => memory.git(cwd, ...args).trim();
+/** The in-memory git as the module's seam. An error with no exit status is the stand-in's own refusal, and is not an answer. Takes `cwd`, `args`. */
+const inMemory: Git = async (cwd, args) => {
+  try {
+    return { status: 0, stdout: memory.git(cwd, ...args) };
+  } catch (error) {
+    return exitOf(error);
+  }
+};
+function exitOf(error: unknown): { status: number; stdout: string } {
+  const { status } = error as { status?: number };
+  if (status === undefined) throw error;
+  return { status, stdout: "" };
+}
+const fixRunning = (url: string, asked: Parameters<typeof runningBy>[1], seams: Parameters<typeof runningBy>[2] = {}) => runningBy(url, asked, { git: inMemory, ...seams });
+const commitsHeld = (commits: string[], seams: Parameters<typeof heldBy>[1] = {}) => heldBy(commits, { git: inMemory, ...seams });
 const pull = (n: number): string => `https://github.com/a11ign/agent-org/pull/${n}`;
 
 /** A tool install whose mirror has `v0.372.2` without #2145's merge, and `v0.372.3` with it; and a `main-<sha>` folder at the merge. */
 function install() {
   const work = tmpDir("running-work-");
-  git(work, "init", "--quiet", "--initial-branch=main");
+  memory.clone(work, {});
   const commit = (message: string): string => {
     writeFileSync(join(work, "file"), message);
     git(work, "add", "-A");
@@ -29,8 +45,7 @@ function install() {
   commit("chore(release): v0.372.3");
   git(work, "tag", "v0.372.3");
   const tool = tmpDir("running-tool-");
-  git(tool, "clone", "--quiet", "--bare", work, "repo.git");
-  git(join(tool, "repo.git"), "config", "remote.origin.url", "https://github.com/a11ign/agent-org.git");
+  memory.mirror(work, join(tool, "repo.git"), "https://github.com/a11ign/agent-org.git");
   const folder = (name: string): string => {
     const path = join(tool, "versions", name);
     mkdirSync(path, { recursive: true });
