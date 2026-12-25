@@ -8,7 +8,7 @@
  * `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory:
  *
  *  1. update's host install step passes on a ticket-only host, and says it installed nothing.
- *  2. `messaging:listen` never shows the `primary` refusal (HEY-102: with no `tickets.messaging` it refuses by name, saying where messaging is set), and neither do `start` and `status`.
+ *  2. `messaging:listen` never shows the `primary` refusal (HEY-374: with no `tickets.messaging` it says OFF, says where messaging is set, and exits 0), and neither do `start` and `status`.
  *  3. A row-mode host file with no `primary` refuses as before, in the host install step and in `messaging:listen`.
  *  4. `isTicketOnlyHost` is a test of the file's shape alone.
  */
@@ -104,12 +104,12 @@ test("HEY-101: update's host install step passes on a ticket-only host, and says
   assert.ok(upkeep.said.some((line) => line.startsWith("host install: nothing installed, this is a ticket-only host")), upkeep.said.join("\n"));
 });
 
-test("HEY-101, HEY-102: messaging:listen on a ticket-only host with no tickets.messaging refuses by name and says where messaging is set, and does not refuse for the primary", () => {
+test("HEY-374: messaging:listen on a ticket-only host with no tickets.messaging says OFF, says where messaging is set, and does not refuse for the primary", () => {
   const host = hostFile(TICKET_ONLY);
   const result = runOnHost(LISTEN, [], host);
-  assert.equal(result.status, 2, result.stderr);
-  assert.ok(result.stderr.includes(`messaging:listen: ${host}: tickets.messaging: not set.`), result.stderr);
-  assert.match(result.stderr, /A ticket-only host sets messaging in its host file's tickets\.messaging/);
+  assert.equal(result.status, 0, result.stderr);
+  assert.ok(result.stdout.includes(`messaging: OFF (no messaging is set in ${host}); nothing to listen for.`), result.stdout);
+  assert.match(result.stdout, /A ticket-only host sets messaging in its host file's tickets\.messaging/);
   assert.doesNotMatch(result.stderr, PRIMARY_REFUSAL);
 });
 

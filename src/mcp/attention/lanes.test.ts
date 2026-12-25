@@ -14,7 +14,7 @@ const LANE_OF_KIND: Readonly<Record<(typeof ATTENTION_KINDS)[number], AttentionL
   "filing-held": "findings-waiting",
   "tracker-full": "health", "workflow-not-starting": "health", "not-starting": "health", "run-frozen": "health",
   "findings-backlog": "watching", "pressure-cause": "watching", "release-failed": "watching", "scheduled-run-failed": "watching", "auto-update-stopped": "watching", "failure-repeats": "watching", "board-load": "watching", "idle-at-prompt": "watching", crashed: "watching", "reviewer-stalled": "watching", "not-merging": "watching", "round-not-done": "watching", "approval-not-covering-head": "watching", "unread-pull": "watching", "queue-held": "watching", "queue-stalled": "watching", "unblocked-idle": "watching", "short-run-waiting": "watching",
-  "target-missed": "watching", "ticketless-pull": "watching", stalled: "watching", "long-wait": "watching", "idle-fill-cap": "watching", "pull-conflict": "watching", "pull-red": "watching",
+  "target-missed": "watching", "ticketless-pull": "watching", "followed-pull-waiting": "watching", stalled: "watching", "long-wait": "watching", "idle-fill-cap": "watching", "pull-conflict": "watching", "pull-red": "watching",
 };
 
 const item = (kind: string, reason = "why") => ({ kind, reason });

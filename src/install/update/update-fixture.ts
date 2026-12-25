@@ -167,7 +167,7 @@ function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHou
   };
 }
 
-function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "out"> {
+function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "listener" | "restarts" | "out"> {
   return {
     upkeep: () => [],
     conventions: () => ({ said: [], failed: [] }),
@@ -175,7 +175,7 @@ function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventio
     hostInstall: () => ({ said: [], failed: [] }),
     hostCheckHistory: () => ({ said: [], failed: [] }),
     runsSlice: () => ({ said: [], failed: [] }),
-    watchdog: () => ({ said: [], failed: [] }),
+    watchdog: () => ({ said: [], failed: [] }), listener: () => ({ said: [], failed: [] }), restarts: () => ({ said: [], failed: [] }),
     out: { log: (line: string) => { scene.said.push(line); }, error: (line: string) => { scene.errors.push(line); } },
   };
 }

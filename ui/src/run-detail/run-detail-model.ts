@@ -106,15 +106,16 @@ const isWaitingOnRunning = (entry: RunEntry, queue: Pick<QueueView, "publish" | 
 export const drawnBoardOf = (entry: RunEntry, queue: Pick<QueueView, "publish" | "entries">, board: RunBoard): RunBoard => (isWaitingOnRunning(entry, queue, board) ? "queued" : board);
 
 /**
- * The title of a board's callout for a run: the board's, except that a run Waiting on the running board says Waiting, since nothing is at work in it (A11-272), one Approved, not merging says so (A11-291), and one whose block is being re-reviewed says Awaiting review (HEY-277). An approved pull request that nothing merges is on the Awaiting board, which draws no icon and whose title is for a draft: it says what it is (A11-291).
+ * The title of a board's callout for a run: the board's, except that a run Waiting on the running board says Waiting, since nothing is at work in it (A11-272). The Awaiting board's title is for a draft that waits for its Approve, so only a `draft-pr` run that is not being re-reviewed takes it: any other run there says its shown status, Awaiting review (HEY-277, HEY-377) or Approved, not merging (A11-291).
  * @param entry the run whose callout is drawn
  * @param queue the queue the shell read, for its publish run and its entries
  * @param board the run's board
  */
 const titleOf = (entry: RunEntry, queue: QueueView, board: RunBoard): string => {
   if (isWaitingOnRunning(entry, queue, board)) return labelOf("waiting");
-  if (board === "awaiting" && entry.rereviewing !== undefined) return labelOf("awaiting-review");
-  return shownStatus(entry, queue.publish, queue.entries) === "not-merging" ? labelOf("not-merging") : CALLOUT_TITLE[board];
+  if (board !== "awaiting") return CALLOUT_TITLE[board];
+  if (entry.rereviewing !== undefined) return labelOf("awaiting-review");
+  return entry.outcome?.kind === "draft-pr" ? CALLOUT_TITLE[board] : labelOf(shownStatus(entry, queue.publish, queue.entries));
 };
 
 /**

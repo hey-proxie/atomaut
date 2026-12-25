@@ -7,6 +7,7 @@ import type { DoctorDeps } from "./doctor-deps.ts";
 import { type Check, withRepair, ok } from "./rows/check-row.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
+import { restartChecks } from "../restart-watch/row.ts";
 import { boardFiguresWhenRunning, boardHealthChecks, loopChecks, hostHistoryChecks, drawChecks, reliabilityChecks, flakyTestsCheck } from "./rows/board-health-rows.ts";
 import { standingFolderChecks } from "./rows/folder-rows.ts";
 import { herdrPlaceOf, herdrRow, herdrUpkeepChecks, herdrScopeChecks } from "./rows/herdr-rows.ts";
@@ -122,6 +123,7 @@ function upkeepRows(services: Services, deps: DoctorDeps): Check[] {
     ok("pairing", PAIRING_STEPS),
     autoUpdateCheck(deps),
     watchdogCheck(deps),
+    ...restartChecks(deps),
     updateLagCheck(services.settings?.updateMaxDeferHours ?? 2, deps),
     ...drainChecks(deps),
     ...queueRows(services, deps),

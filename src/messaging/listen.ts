@@ -406,9 +406,9 @@ async function listenWhenConfigured(deps: Parameters<typeof main>[0], resolved: 
 }
 
 /**
- * The messaging to listen for, or the exit code of a listener that has nothing to run. A host with a project reads its project's `messaging` key, and an absent key is OFF. A ticket-only host (HEY-102; its
- * checkout is the blank {@link TICKET_ONLY_CHECKOUT}) has no project: it reads `tickets.messaging` of its host file, and an ABSENT key is a refusal that says where messaging is set, because a ticket-only
- * host runs the listener only when someone asked for messaging, and a silent OFF would hide the setup that is missing. `resolved` says where the host file is and where its words go.
+ * The messaging to listen for, or the exit code of a listener that has nothing to run. A host with a project reads its project's `messaging` key, and an absent key is OFF. A host with no project
+ * (ticket-only, HEY-102, or bare, HEY-374; its checkout is the blank {@link TICKET_ONLY_CHECKOUT}) reads `tickets.messaging` of its host file, and an ABSENT key is OFF and exit 0, with a line that says
+ * where messaging is set: a service that refused was started again by launchd for ever. `resolved` says where the host file is and where its words go.
  */
 function configOrExit(resolved: ListenerDeps): MessagingOn | number {
   const { root, home, out, env } = resolved;
@@ -417,7 +417,7 @@ function configOrExit(resolved: ListenerDeps): MessagingOn | number {
     const config = hostMessagingConfig({ root, hostPath, home });
     return config.enabled ? config : exitSaying(EXIT.ok, out, "messaging: OFF (no `messaging` key in .agent-org/project.json); nothing to listen for");
   }
-  if (!ticketHostSetsMessaging(hostPath)) return exitRefusing(`messaging:listen: ${hostPath}: tickets.messaging: not set. ${TICKET_HOST_SETS_MESSAGING}`, resolved);
+  if (!ticketHostSetsMessaging(hostPath)) return exitSaying(EXIT.ok, out, `messaging: OFF (no messaging is set in ${hostPath}); nothing to listen for. ${TICKET_HOST_SETS_MESSAGING}`);
   const config = hostMessagingConfig({ root, hostPath, home });
   return config.enabled ? config : exitSaying(EXIT.ok, out, `messaging: OFF (\`tickets.messaging.enabled\` is false in ${hostPath}); nothing to listen for`);
 }

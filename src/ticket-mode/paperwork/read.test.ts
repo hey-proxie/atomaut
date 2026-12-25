@@ -4,6 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
+import { unreadOf } from "./command-read.ts";
 import { readPaperwork, type ReadSeams } from "./read.ts";
 
 const HEAD = "a".repeat(40);
@@ -46,4 +47,11 @@ test("the acceptance file the head adds is read from the head's tree, so a compl
 
 test("a repository with no clone on this host is not read", async () => {
   await assert.rejects(readPaperwork("https://github.com/owner/other/pull/7", seams()), /no clone of owner\/other/);
+});
+
+test("a check that crashed says its error, not the version Node ends a crash with", () => {
+  const stderr = "node:internal/modules/package_json_reader:331\n\nError [ERR_MODULE_NOT_FOUND]: Cannot find package 'typescript'\n    at Object.getPackageJSONURL\n\nNode.js v24.24.0\n";
+  assert.deepEqual(unreadOf({ stderr }), { unread: "Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'typescript'" });
+  assert.deepEqual(unreadOf({ stderr: "file:///tool/project-config.ts:126\n  return new ProjectDeclarationRefusal({\n\nProjectDeclarationRefusal: it is unset\n    at run\n\nNode.js v24.24.0" }), { unread: "ProjectDeclarationRefusal: it is unset" });
+  assert.deepEqual(unreadOf({ stderr: "ticket:paperwork: no such pull request\n" }), { unread: "ticket:paperwork: no such pull request" });
 });

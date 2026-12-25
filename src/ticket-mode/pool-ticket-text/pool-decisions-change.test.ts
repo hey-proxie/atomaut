@@ -12,10 +12,16 @@ import { DECISIONS_CHANGED } from "../decisions/decisions-change.ts";
 import { droppedRoundSignals } from "../dropped-rounds/detect.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { PoolContext } from "../pool/pool-context.ts";
+import { settleDecision } from "../pool/standoff/pool-deciding.ts";
 import { settled } from "../pool/standoff/pool-standoff-fixture.ts";
 
+import { capPlannerRound } from "../queue/queue-cap.ts";
+import { requeueForUpdate } from "../queue/queue-pins.ts";
+import { settleRoundPulls } from "../queue/queue-round-pulls.ts";
+import { standoffRound } from "../queue/queue-standoff.ts";
 import { finish, markRunning, recordPullStates, respond } from "../queue/queue-transitions.ts";
-import { retry, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import { retry, type Entry, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -313,6 +319,73 @@ async function mergedDuring(over: Partial<Entry>) {
 
 test("HEY-348: a decision added while a run is at work or in a talk session is one item when its pull request merges before the run ends", async () => {
   for (const over of [{}, { waiting: true }, { talk: true }, { talk: true, phase: "queued" }] as const) await assertListedAfterSession(over);
+});
+
+const PLANNERS: readonly Partial<Entry>[] = [{ capRound: { latest: "still red" } }, { standoff: { stage: "planner" } as Entry["standoff"] }];
+const PLANNERS_ROUNDS: readonly Partial<Entry>[] = PLANNERS.flatMap((planner) => [planner, { ...planner, phase: "queued" as const }]);
+
+test("HEY-380: a decision added during a planner's round, queued or running, is one item when its pull request merges before the round ends", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertListedAfterSession(over);
+});
+
+test("HEY-380: a decision held during a planner's round says so, and the planner is not told of it", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertHeldUntold(over);
+});
+
+/** A planner's round left as `over` holds the new Decisions with its own reason, and nothing is sent to its agent. */
+async function assertHeldUntold(over: Partial<Entry>): Promise<void> {
+  const { fixture, entry } = await mergedDuring(over);
+  const held = (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" && event.step === "held" ? [[event.why, event.atWork]] : []));
+  assert.deepEqual(held, [["a planner's round was open on its run", undefined]], JSON.stringify(over));
+  assert.deepEqual(fixture.herdr.calls.filter((call) => call.includes("prompt")), []);
+  assert.equal(entry().briefedAgainst?.description, BEFORE);
+}
+
+test("HEY-380: a decision taken back during a planner's round leaves nothing", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertTakenBack(over);
+});
+
+/** A decision held during the round `over` leaves and then taken back is listed by no merge. */
+async function assertTakenBack(over: Partial<Entry>): Promise<void> {
+  const { entry, listed, end, merge, text, pool } = await mergedDuring(over);
+  assert.ok(entry().decisionsPending, `POSITIVE CONTROL: it was held: ${JSON.stringify(over)}`);
+  text.description = BEFORE;
+  await pool.refreshTracker();
+  assert.equal(entry().decisionsPending, undefined, JSON.stringify(over));
+  end();
+  merge();
+  assert.deepEqual(listed(), [], JSON.stringify(over));
+}
+
+test("HEY-380: a planner's round the board stops and queues again keeps the held decision, which a merge then lists", async () => {
+  await assertListedAfterRequeue((queue) => capPlannerRound(queue, queue.entries[0], { feedback: "still red", now: clock.ms }));
+  await assertListedAfterRequeue((queue) => standoffRound({ ...queue, entries: [{ ...queue.entries[0], standoff: STANDOFF }] }, "NBF-1", { stage: "planner", feedback: "not convinced", now: clock.ms }));
+});
+
+const STANDOFF: Entry["standoff"] = { url: "https://github.com/a11ign/nbl-ui-netbox/pull/1", head: HEAD, review: "blocked", reasons: "blocked", reply: "no", decisions: null, stage: "open" };
+
+/** The planner's round `route` queues is started, holds the new Decisions, is stopped for an update and queued again, and its pull request then merges. */
+async function assertListedAfterRequeue(route: (queue: Queue) => Queue): Promise<void> {
+  const { fixture, pool, entry, url } = finishedRun();
+  fixture.store.set(markRunning(route(fixture.store.get()), "NBF-1", { workspace: "w1", pane: "w1:p1" }));
+  await pool.refreshTracker();
+  assert.ok(entry().decisionsPending, "POSITIVE CONTROL: it was held");
+  fixture.store.set(requeueForUpdate(fixture.store.get(), "NBF-1", { target: "9.9.9", now: clock.ms }));
+  assert.equal(entry().phase, "queued", "POSITIVE CONTROL: the round was queued again");
+  fixture.store.set(settleRoundPulls(fixture.store.get(), "NBF-1", { states: { [url]: "merged" }, now: clock.ms }));
+  assert.equal(droppedRoundSignals(fixture.store.get().runLog ?? {}, clock.ms, fixture.store.get().entries).length, 1);
+}
+
+test("HEY-380: the deciding agent's own decision, read while its round is still writing it, is not left held", async () => {
+  const { fixture, pool, entry, text } = finishedRun({ description: BEFORE });
+  const planner = { ...entry(), ...AT_WORK, review: [{ repo: "nbl-ui-netbox", url: STANDOFF!.url }], standoff: { ...STANDOFF!, stage: "planner" as const } };
+  fixture.store.set({ ...fixture.store.get(), entries: [planner] });
+  const source: TicketSource = { ...trackerOf(text).tracker, updateTicketText: async (_key, written) => { Object.assign(text, written); await pool.refreshTracker(); } };
+  const ctx = { source, now: () => clock.ms, store: fixture.store, pullReads: new Map() } as unknown as PoolContext;
+  await settleDecision(ctx, planner, { decision: "upheld", reason: "the worker is right" });
+  const steps = (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" ? [event.step] : []));
+  assert.deepEqual(steps, ["held", "cleared"]);
+  assert.equal(entry().decisionsPending, undefined);
 });
 
 test("HEY-348: a talk session is not told of a change, and a decision taken back during one leaves nothing", async () => {

@@ -16,7 +16,7 @@ const answering = (answer: unknown): Gh => () => JSON.stringify(answer);
 test("A11-245: a run still going is read with its status, no conclusion and the jobs done of all", () => {
   assert.deepEqual(readCiRun(REPOSITORY, 42, answering(RUNNING)), {
     status: "in_progress", conclusion: null, url: URL, name: "ci", jobs: { done: 2, total: 3 },
-    jobList: [{ name: "lint", status: "completed", conclusion: "success", queuedAt: null }, { name: "types", status: "completed", conclusion: "success", queuedAt: null }, { name: "suite", status: "in_progress", conclusion: null, queuedAt: null }],
+    jobList: [{ name: "lint", status: "completed", conclusion: "success", queuedAt: null, completedAt: null }, { name: "types", status: "completed", conclusion: "success", queuedAt: null, completedAt: null }, { name: "suite", status: "in_progress", conclusion: null, queuedAt: null, completedAt: null }],
   });
 });
 
@@ -62,7 +62,7 @@ const REAL_ANSWER = {
 test("A11-245: the answer GitHub gave for a real run is read", () => {
   assert.deepEqual(readCiRun("a11ign/agent-org", 40177156793, answering(REAL_ANSWER)), {
     status: "completed", conclusion: "skipped", url: REAL_ANSWER.url, name: "auto-arm", jobs: { done: 5, total: 5 },
-    jobList: REAL_ANSWER.jobs.map(({ name }) => ({ name, status: "completed", conclusion: "skipped", queuedAt: null })),
+    jobList: REAL_ANSWER.jobs.map(({ name }) => ({ name, status: "completed", conclusion: "skipped", queuedAt: null, completedAt: null })),
   });
 });
 
@@ -80,9 +80,9 @@ test("HEY-264: the run's attempt, its start and each job's state and queue time 
   const read = readCiRun("a11ign/announcement-emulator", 51062588657, answering(INCIDENT));
   assert.deepEqual([read?.attempt, read?.startedAt], [3, "2026-12-22T13:27:07Z"]);
   assert.deepEqual(read?.jobList, [
-    { name: "mode", status: "completed", conclusion: "success", queuedAt: "2026-12-22T12:54:22Z" },
-    { name: "demo (darwin-arm64)", status: "queued", conclusion: null, queuedAt: "2026-12-22T13:39:36Z" },
-    { name: "held", status: "waiting", conclusion: null, queuedAt: null },
+    { name: "mode", status: "completed", conclusion: "success", queuedAt: "2026-12-22T12:54:22Z", completedAt: null },
+    { name: "demo (darwin-arm64)", status: "queued", conclusion: null, queuedAt: "2026-12-22T13:39:36Z", completedAt: null },
+    { name: "held", status: "waiting", conclusion: null, queuedAt: null, completedAt: null },
   ]);
 });
 
@@ -101,4 +101,14 @@ test("HEY-264: artifacts GitHub refuses, cuts short or answers in another shape 
   assert.equal(await read(() => JSON.stringify({ total_count: 101, artifacts: [] })), null);
   assert.equal(await read(() => JSON.stringify({ total_count: 1, artifacts: [{ expired: false }] })), null);
   assert.deepEqual(await read(() => JSON.stringify({ total_count: 0, artifacts: [] })), []);
+});
+
+test("HEY-369: a job's end and the names of its failed steps are read, and a job that lists no steps says none", () => {
+  const jobs = [
+    { name: "suite (1)", status: "completed", conclusion: "failure", completedAt: "2026-12-24T20:34:03Z", steps: [{ name: "Install", conclusion: "success" }, { name: "The declared Closes matches", conclusion: "failure" }] },
+    { name: "suite (2)", status: "in_progress", conclusion: "", completedAt: "0001-01-01T00:00:00Z" },
+  ];
+  const [done, going] = readCiRun(REPOSITORY, 42, answering({ ...RUNNING, jobs }))?.jobList ?? [];
+  assert.deepEqual([done?.completedAt, done?.failedSteps], ["2026-12-24T20:34:03Z", ["The declared Closes matches"]]);
+  assert.deepEqual([going?.completedAt, going?.failedSteps], [null, undefined]);
 });

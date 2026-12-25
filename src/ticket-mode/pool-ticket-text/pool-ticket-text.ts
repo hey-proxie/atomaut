@@ -17,7 +17,6 @@ import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
 import type { PullRead } from "../board-view/pull-review-state.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "../queue/queue-ticket-text.ts";
-import { isPlannersRound } from "../queue/queue-decisions.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
@@ -32,7 +31,7 @@ import { heldRepoOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
-import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf } from "./pool-decisions-change.ts";
+import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -243,10 +242,10 @@ async function followListedText(ctx: PoolContext, key: string, text: TicketText 
   noteRegion(ctx, entry.ticket.key, read.description);
   releaseOnDecision(ctx, entry, read);
   holdSessionDecisionsOf(ctx, entry, read);
-  if (entry.talk !== true) await followRun(ctx, entry, read);
+  if (!isToldNoChange(entry)) await followRun(ctx, entry, read);
 }
 
-/** What a changed text asks of the run `entry`, as `read` reads its ticket on `ctx`'s board, by where the run is. A talk session is told nothing, so it never comes here. */
+/** What a changed text asks of the run `entry`, as `read` reads its ticket on `ctx`'s board, by where the run is. A talk session and a planner's round are told nothing ({@link isToldNoChange}), so neither comes here. */
 async function followRun(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
   if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
   else if (entry.phase === "queued" && !resumesStoppedSession(entry)) await followQueued(ctx, entry, read);
@@ -256,20 +255,23 @@ async function followRun(ctx: PoolContext, entry: Entry, read: TicketRead): Prom
 
 /**
  * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
- * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions on one, whose new Decisions are held (HEY-348), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
+ * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions and planner's rounds on one, whose new Decisions are held (HEY-348, HEY-380), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
  * @param ctx the pool's context
  */
 function watchedKeys(ctx: PoolContext): string[] {
   const { store } = ctx;
   const watched = store.get().entries.filter((entry) => {
-    if (entry.talk === true) return holdsSessionDecisions(entry);
+    if (isToldNoChange(entry)) return isWatchedUntold(entry);
     if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry) || waitsOnDecision(entry);
     if (holdsBlockedPull(ctx, entry) || followsDecisions(entry) || waitsOnDecision(entry)) return true;
     if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
-    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry) && !isPlannersRound(entry);
+    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry);
   });
   return [...new Set(watched.map(({ ticket }) => ticket.key))];
 }
+
+/** Whether the run `entry`, whose open session is told of no change, is watched: to hold its decisions, or, for a queued planner's round that waits on other tickets, to end that wait. PURE. */
+const isWatchedUntold = (entry: Entry): boolean => holdsSessionDecisions(entry) || (entry.talk !== true && waitsOnDecision(entry));
 
 /** Whether the queued run `entry` is held by a wait its worker declared on other tickets, and the text the worker was last given is known: a decision the ticket gains after that ends the wait (HEY-248). PURE. */
 const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;

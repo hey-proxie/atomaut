@@ -6,7 +6,7 @@ import { asksForWork, decisionsChange, recordsLinksOnly } from "../decisions/dec
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { update } from "../pool/pool-state.ts";
-import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision } from "../queue/queue-decisions.ts";
+import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
 import { SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -21,16 +21,22 @@ export const followsDecisions = (entry: Entry): boolean =>
   (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
- * Whether a decision added now is one the run cannot get a round for because its session is open: it is at work or in a talk session, a pull request of its ticket is open, the tracker has not settled the ticket, and the text it was
+ * Whether no change of the Decisions is ever told to the run as it is now: it is a talk session, or a planner's round, queued or under way, whose agent changes no code (HEY-195, HEY-380). PURE.
+ * @param entry the run
+ */
+export const isToldNoChange = (entry: Entry): boolean => entry.talk === true || (entry.phase !== "finished" && isPlannersRound(entry));
+
+/**
+ * Whether a decision added now is one the run cannot get a round for because its session is open: it is at work, in a talk session or on a planner's round ({@link isToldNoChange}), a pull request of its ticket is open, the tracker has not settled the ticket, and the text it was
  * briefed with is known. PURE.
  * @param entry the run and its ticket
  */
 export const holdsSessionDecisions = (entry: Entry): boolean =>
-  (entry.phase === "running" || entry.talk === true) && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
+  (entry.phase === "running" || isToldNoChange(entry)) && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
  * Hold a change of the Decisions of a run whose session is open ({@link holdsSessionDecisions}), so that a merge before the session ends is listed (HEY-348), and clear the hold when the change is taken back. A run that was told of a
- * change is briefed with the new text, so the same text read again says nothing; a talk session is told nothing, so there it means the change is gone. A change that only records links ({@link recordsLinksOnly}) is read as no change, so a link
+ * change is briefed with the new text, so the same text read again says nothing; a talk session or a planner's round is told nothing ({@link isToldNoChange}), so there it means the change is gone. A change that only records links ({@link recordsLinksOnly}) is read as no change, so a link
  * added while a worker runs clears no held decision.
  * A merge is recorded only once the run is finished, ahead of the texts: one that finished with its pull request still open has the hold cleared, or gets a round, by {@link followDecisionsOf}.
  * @param ctx the pool's context, for the queue and the clock
@@ -41,7 +47,7 @@ export function holdSessionDecisionsOf(ctx: PoolContext, entry: Entry, read: Tic
   if (entry.briefedAgainst === undefined || !holdsSessionDecisions(entry)) return;
   const change = decisionsChange(entry.briefedAgainst.description, read.description);
   const isNothingToSay = change === null || recordsLinksOnly(change);
-  if (isNothingToSay && entry.talk !== true) return;
+  if (isNothingToSay && !isToldNoChange(entry)) return;
   if (asksForWork(change)) update(ctx, (queue) => holdSessionDecision(queue, entry.ticket.key, { added: change.added, now: ctx.now() }));
   else update(ctx, (queue) => clearDecisionsPending(queue, entry.ticket.key, ctx.now()));
 }

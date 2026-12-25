@@ -42,6 +42,7 @@ export function importClosure(entry: string, also: string[] = []): Set<string> {
 /**
  * The `pnpm.overrides` that give an offline `pnpm add` of the tool every runtime dependency it declares, each linked to the copy this checkout has installed, so no test reaches a registry.
  * One entry for each of `package.json`'s `dependencies` (the test of this file holds that), so a dependency added to the tool cannot leave the offline install to resolve it from a cold cache.
+ * `typescript` is given to the tool alone (`atomaut>`), since the project it is added to has a `typescript` of its own.
  */
 export function installedRuntimeOverrides(): Record<string, string> {
   return {
@@ -49,6 +50,7 @@ export function installedRuntimeOverrides(): Record<string, string> {
     "playwright-core": `link:${installedPlaywrightCore()}`,
     "@clack/prompts": `link:${installedClackPrompts()}`,
     "smol-toml": `link:${installedSmolToml()}`,
+    "atomaut>typescript": `link:${installedTypescript()}`,
     yaml: `link:${installedYaml()}`,
   };
 }
@@ -57,6 +59,9 @@ export function installedRuntimeOverrides(): Record<string, string> {
 export function installedPlaywrightCore(): string {
   return realpathSync(dirname(createRequire(import.meta.url).resolve("playwright-core/package.json")));
 }
+
+/** The directory of the `typescript` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain. */
+const installedTypescript = (): string => realpathSync(dirname(createRequire(import.meta.url).resolve("typescript/package.json")));
 
 /** The directory of the `@clack/prompts` this checkout resolves: an offline install of the tool is given it, as it is given the toolchain (A11-186, onboard's pickers). */
 export function installedClackPrompts(): string {

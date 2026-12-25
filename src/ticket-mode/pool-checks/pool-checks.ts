@@ -1,5 +1,6 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
+import { readBodyRed } from "../body-checks/read.ts";
 import type { Flake } from "../pull-reading/flakes.ts";
 import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -162,7 +163,7 @@ async function answerPull(watched: WatchedPull, known: CheckHead | undefined, fo
  * failure is not its change's ({@link answerUnrelatedReply}). Otherwise the logs are read: checks the code failed are rerun once (A11-300) and briefed only if red again; checks that failed for an infrastructure reason are rerun once and
  * named for a person if red again. A check that is red where the run's files are not (`foreign`, A11-179) starts no round and is not rerun, and it is looked at again on every watch, which is why it is the one record that does not end the
  * answer for its head. A pull request held as red on main whose checks main now passes is brought up to date with main instead ({@link updateHeld}), and so is one whose fix ticket, which the board filed, merged ({@link updateOnFix}, A11-428).
- * The fixes an update found the branch already has are taken, so the hold made next does not name them and its red is read afresh.
+ * A head red on its description alone whose description was edited since waits for the rerun that reads it (HEY-369): nothing is read, rerun or briefed for it. The fixes an update found the branch already has are taken, so the hold made next does not name them and its red is read afresh.
  * @param watch the pool's context, the run, the open pull request with what the board read of it, the record the board holds for it at its head, and the checks that fail where the run's files are not
  */
 async function answerReds(watch: RedsWatch): Promise<PullAnswer> {
@@ -170,9 +171,9 @@ async function answerReds(watch: RedsWatch): Promise<PullAnswer> {
   const step = checkStep(known, { on: "watch", read: pull.read, now: ctx.now() });
   if (step.do === "record-pass" && wroteFlakes({ ctx, entry, url: pull.url, step })) return { lines: [], answer: step.record };
   const next = step.do === "record-pass" ? step.otherwise : step;
-  if (next.do === "read-replies") return answerUnrelatedReply(watch);
-  if (next.do !== "read-logs") return UNANSWERED;
-  return answerRedLogs(watch);
+  if (next.do !== "read-logs" && next.do !== "read-replies") return UNANSWERED;
+  if ((await readBodyRed(ctx, pull.url, pull.read)).state === "waiting") return UNANSWERED;
+  return next.do === "read-replies" ? answerUnrelatedReply(watch) : answerRedLogs(watch);
 }
 
 /** What a watch of one open pull request's red checks reads from: the pool, the run, the pull request, its record at this head and the foreign reds. */

@@ -7,7 +7,7 @@ import type { Git } from "../worktree-ready/worktree.ts";
 
 /**
  * What one checkout holds. Refs are named in full (`refs/heads/x`, `origin/develop`), each with its commit.
- * `committed` is what `HEAD` changed beyond a base, `status` the lines of `status --porcelain=v1`, `files` what the default branch tracks,
+ * `committed` is what `HEAD` changed beyond a base, `status` the entries of `status --porcelain=v1 -z` (a rename's is its new path, a NUL and its old one), `files` what the default branch tracks,
  * `conflicts` the files a dry merge finds in conflict, `merge` how a real merge fails, and `pushRefused` what the remote says to a push.
  */
 export type Repository = Readonly<{
@@ -76,13 +76,19 @@ const lsRemote: Read = ({ repository, args }) => {
   return commit === undefined ? "" : `${commit}\t${args[2]}\n`;
 };
 
+/**
+ * Fields as git prints them with `-z`, each ended by a NUL.
+ * @param fields what git prints, one entry for each field
+ */
+const nulEnded = (fields: readonly string[]): string => fields.map((field) => `${field}\0`).join("");
+
 /** `diff --name-only` for `ask`: the files a merge left unmerged, or those committed beyond a base. */
 const diff: Read = (ask) => {
   const { repository, args } = ask;
   if (args.join(" ") === "diff --name-only --diff-filter=U") return printed(repository.merge?.unmerged ?? []);
-  if (!starts(args, "diff --name-only") || args.length !== 3 || !args[2].endsWith("...HEAD")) return undefined;
-  needs(ask, args[2].slice(0, -"...HEAD".length));
-  return printed(repository.committed ?? []);
+  if (!starts(args, "diff --name-only -z") || args.length !== 4 || !args[3].endsWith("...HEAD")) return undefined;
+  needs(ask, args[3].slice(0, -"...HEAD".length));
+  return nulEnded(repository.committed ?? []);
 };
 
 /** `ls-tree --name-only <ref> -- <path>` for `ask`: the path when the branch tracks it. */
@@ -134,7 +140,7 @@ const push: Read = ({ repository, args }) => {
 /** The commands a {@link Repository} answers, by subcommand. */
 const READS: Readonly<Record<string, Read>> = {
   "rev-parse": revParse, "ls-remote": lsRemote, diff, "ls-tree": lsTree, show, "merge-tree": mergeTree, merge, push,
-  status: ({ repository, args }) => (args.join(" ") === "status --porcelain=v1 -uall" ? printed(repository.status ?? []) : undefined),
+  status: ({ repository, args }) => (args.join(" ") === "status --porcelain=v1 -uall -z" ? nulEnded(repository.status ?? []) : undefined),
   fetch: ({ args }) => (starts(args, "fetch --quiet origin") ? "" : undefined),
   log: ({ args }) => (args.join(" ") === "log -1 --format=%cn%n%ce HEAD" ? COMMITTER : undefined),
 };

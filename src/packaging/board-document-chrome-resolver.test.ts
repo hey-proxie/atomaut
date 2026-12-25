@@ -1,17 +1,7 @@
 /**
- * The first test below reads this machine's real disk: a host without Chrome skips, and with CI=true it fails instead.
+ * The search on facts each test gives it. `board-document-chrome-resolver.e2e.test.ts` runs it on this machine's real disk.
  * An override that points at nothing is a misconfiguration, so it is never skipped.
- */
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { resolveChromeBinary } from "../board/board-document.ts";
-import { blankComments } from "../lib/blank-comments.ts";
-
-const SCRIPT = fileURLToPath(new URL("../board/board-document.ts", import.meta.url));
-
-/**
+ *
  * #280: `board-report.yml` had never once succeeded, on any route -- the publish step hardcoded
  * `/Applications/Google Chrome.app/...`, which does not exist on the `ubuntu-latest` runner the workflow
  * has run on since it was written. `resolveChromeBinary` replaces that literal with a search: an env-var
@@ -19,32 +9,14 @@ const SCRIPT = fileURLToPath(new URL("../board/board-document.ts", import.meta.u
  * with `existsSync`/`which` rather than executed, so a wrong guess reports "not found" instead of a
  * `spawnSync ... ENOENT` stack trace that names neither the missing browser nor what to do about it.
  */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { resolveChromeBinary } from "../board/board-document.ts";
+import { blankComments } from "../lib/blank-comments.ts";
 
-/**
- * #1551: THIS TEST ASSERTS THE MACHINE, so on a machine with no Chrome it has nothing real to find. The shared
- * `agents` host has none, and every local lab-suite run there showed this one red, which was not the change under test.
- *
- * The probe is the real resolver against real disk state. Only `exists` is wrapped, to record which install
- * locations it checked, so the skip names them; the resolver's own message names the PATH names it tried.
- */
-function probeThisMachine(): { found: string } | { missing: string } {
-  const checked: string[] = [];
-  try {
-    return { found: resolveChromeBinary({ exists: (path: string) => { checked.push(path); return existsSync(path); } }) };
-  } catch (error) {
-    return { missing: `checked ${checked.join(", ")}; ${(error as Error).message}` };
-  }
-}
-
-test("resolveChromeBinary finds the real Chrome on THIS machine, with no overrides", (context) => {
-  const probe = probeThisMachine();
-  if ("missing" in probe && process.env.CI !== "true" && !process.env.BOARD_DOCUMENT_CHROME) {
-    context.skip(`no Chrome on this machine -- ${probe.missing} Not run, and not a pass; with CI=true this absence fails.`);
-    return;
-  }
-  const found = resolveChromeBinary();
-  assert.ok(found.length > 0, "resolveChromeBinary() returned nothing on a machine known to have Chrome");
-});
+const SCRIPT = fileURLToPath(new URL("../board/board-document.ts", import.meta.url));
 
 test("the env var override is used when it points at something real", () => {
   const found = resolveChromeBinary({
