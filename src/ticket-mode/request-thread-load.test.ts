@@ -13,7 +13,7 @@ import { fileURLToPath } from "node:url";
 import { isRunning } from "../lib/stop-child.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { BOARD_THREAD_ROUTES, type Health, HOLD_LOG, ROUTES, startThrowawayInstance, timedRead, type Throwaway, waitFor } from "../../scripts/loop-load.ts";
-import type { RequestHealthView } from "./health-route.ts";
+import type { RequestHealthView } from "./health-route.types.ts";
 
 const ROUNDS = 3;
 /** The routes the request thread answers itself: every GET route but the ones the board thread answers. */

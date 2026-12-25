@@ -11,7 +11,8 @@ import { isMainThread, parentPort, workerData } from "node:worker_threads";
 import { loadActive, realPluginDeps } from "../plugins/active.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { reviewerStateOf } from "./reviewer-port/concern-states.ts";
-import { startRequestHealth, type RequestHealthDeps } from "./health-route.ts";
+import { startRequestHealth } from "./health-route.ts";
+import type { RequestHealthDependencies } from "./health-route.types.ts";
 import { createLoopRecorder, loopMinutesPath, timedAs, type LoopRecorder } from "./instance-health/loop-minutes.ts";
 import { isLive } from "./queue/queue-entries-and-outcomes.ts";
 import { cachedWatchdogView, watchdogPath } from "./instance-health/watchdog-record.ts";
@@ -64,7 +65,7 @@ function isExecutableFile(file: string): boolean {
  * @param options what a test may drive in place of a real interval
  * @param options.every the interval that drives the minutes of the loop's record
  */
-export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
+export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDependencies, "every"> = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });

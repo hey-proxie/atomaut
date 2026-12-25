@@ -17,28 +17,33 @@ import { loopHourVerdict, verdictLines, type LoopHourVerdict } from "./after-mer
 import { describeObserve, type ObserveSpec } from "./after-merge/observe.ts";
 import { afterMergeChecksPath, loadChecks, loadLoopReadings } from "./after-merge/store.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
+import type { CheckStanding, ChecksPrinter, ChecksRequest, ChecksResult, HeldStanding, UnheldStanding } from "./checks-command.types.ts";
 
 const USAGE = "usage: atomaut ticket:checks <KEY> [--json]";
 
-/** A check as this command answers it: the record's standing, or, for an adopted id the board does not hold, no record of it; with the verdict of the last hour where the board has reached none and a run may need one. */
-export type CheckStanding =
-  | Readonly<{ id: string; state: CheckRecord["state"]; runner: CheckRecord["runner"]; result?: string; closedBy?: CheckRecord["closedBy"]; watching?: string; undecided?: string; handedOff?: string; verdict?: LoopHourVerdict }>
-  | Readonly<{ id: string; state: "no-record"; verdict?: LoopHourVerdict }>;
 
-/** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
-export type ChecksResult = Readonly<{ code: number; out: string; refused?: true }>;
 
-/** Run the command on its arguments `argv`, for the board `env` names, at the time `now`. */
+/**
+ * Run the command on its arguments, for the board the environment names, at the time given.
+ * @param argv the command line's arguments, after the command's name
+ * @param environment the environment the board's host file is named in
+ * @param now the time the checks are read at, in ms since the epoch
+ */
 export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, now: number = Date.now()): ChecksResult {
   const keys = argv.filter((argument) => !argument.startsWith("--"));
   return keys.length === 1 ? answer({ key: keys[0], render: argv.includes("--json") ? asJson : asText }, environment, now) : { code: 2, out: USAGE, refused: true };
 }
 
-/** What was asked for: the ticket, and how to print its checks. */
-type Asked = Readonly<{ key: string; render: (key: string, checks: readonly CheckStanding[]) => string }>;
 
-/** The answer for the ticket `key`, printed by `render`, at the time `now`. A host or a file of `env` that cannot be read is said to be that: it is never a ticket with no check. */
-function answer({ key, render }: Asked, environment: NodeJS.ProcessEnv, now: number): ChecksResult {
+/**
+ * The answer for the ticket `key`, printed by `render`, at the time `now`. A host or a file of the environment that cannot be read is said to be that: it is never a ticket with no check.
+ * @param request the ticket asked for, and how its checks are printed
+ * @param request.key the ticket's key
+ * @param request.render prints the ticket's checks
+ * @param environment the environment the board's host file is named in
+ * @param now the time the checks are read at, in ms since the epoch
+ */
+function answer({ key, render }: ChecksRequest, environment: NodeJS.ProcessEnv, now: number): ChecksResult {
   try {
     return { code: 0, out: render(key, standingsOf(hostSettingsOf(environment).stateDir, key, now)) };
   } catch (error) {
@@ -46,10 +51,10 @@ function answer({ key, render }: Asked, environment: NodeJS.ProcessEnv, now: num
   }
 }
 
-/** How each check of `key` stands at `now` on the board whose state is in `stateDir`: those it holds, then the adopted ones it does not. */
-function standingsOf(stateDir: string, key: string, now: number): CheckStanding[] {
-  const { checks } = loadChecks(afterMergeChecksPath(stateDir));
-  const lastHour = (spec: ObserveSpec | undefined) => (spec?.kind === "loop-hour" ? { verdict: loopHourVerdict(loadLoopReadings(stateDir), now) } : {});
+/** How each check of `key` stands at `now` on the board whose state is in `stateDirectory`: those it holds, then the adopted ones it does not. */
+function standingsOf(stateDirectory: string, key: string, now: number): CheckStanding[] {
+  const { checks } = loadChecks(afterMergeChecksPath(stateDirectory));
+  const lastHour = (spec: ObserveSpec | undefined) => (spec?.kind === "loop-hour" ? { verdict: loopHourVerdict(loadLoopReadings(stateDirectory), now) } : {});
   const held = Object.values(checks).filter((check) => check.key === key).map((check): CheckStanding => ({ ...standingOf(check), ...lastHour(handedSpec(check)) }));
   const unheld = Object.entries(ADOPTED_CHECKS).filter(([id]) => id.startsWith(`${key}#`) && checks[id] === undefined);
   return [...held, ...unheld.map(([id, { spec }]): CheckStanding => ({ id, state: "no-record", ...lastHour(spec) }))];
@@ -67,15 +72,15 @@ function standingOf({ id, state, runner, result, closedBy, observe, handedOff }:
 }
 
 /** The standings `checks` of `key` as a person reads them. PURE. */
-const asText = (key: string, checks: readonly CheckStanding[]): string => (checks.length === 0 ? `${key}: no After-merge check on this board` : checks.map(linesOf).join("\n"));
+const asText: ChecksPrinter = (key, checks) => (checks.length === 0 ? `${key}: no After-merge check on this board` : checks.map(linesOf).join("\n"));
 
-const asJson = (key: string, checks: readonly CheckStanding[]): string => JSON.stringify({ key, checks });
+const asJson: ChecksPrinter = (key, checks) => JSON.stringify({ key, checks });
 
 /** The lines of one `check`. PURE. */
 const linesOf = (check: CheckStanding): string => (check.state === "no-record" ? unheldLines(check) : heldLines(check)).join("\n");
 
 /** The lines of a check the board holds no record of: its `id`, and the `verdict` of the last hour when there is one. PURE. */
-function unheldLines({ id, verdict }: Extract<CheckStanding, { state: "no-record" }>): string[] {
+function unheldLines({ id, verdict }: UnheldStanding): string[] {
   return [`${id}: no record of it on this board`, ...lastHourLines(verdict)];
 }
 
@@ -83,13 +88,13 @@ function unheldLines({ id, verdict }: Extract<CheckStanding, { state: "no-record
 const lastHourLines = (verdict: LoopHourVerdict | undefined): string[] => (verdict === undefined ? [] : ["over the last hour:", ...verdictLines(verdict)]);
 
 /** The lines of the record the board holds as `check`. PURE. */
-function heldLines(check: Exclude<CheckStanding, { state: "no-record" }>): string[] {
+function heldLines(check: HeldStanding): string[] {
   const { id, state, runner, result, closedBy = "person" } = check;
   const said = [["watching", check.watching], ["not decided", check.undecided], ["handed to an agent", check.handedOff]] as const;
   return [
     `${id}: ${state}, run by ${runner}`,
     ...(result === undefined ? [] : [`closed by ${closedBy}: ${result}`]),
-    ...said.flatMap(([name, words]) => (words === undefined ? [] : [`${name}: ${words}`])),
+    ...said.filter(([, words]) => words !== undefined).map(([name, words]) => `${name}: ${words}`),
     ...lastHourLines(check.verdict),
   ];
 }

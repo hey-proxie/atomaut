@@ -9,22 +9,24 @@ import { stopVerdict } from "./hook.ts";
 import { CAP_DECISION_FILE, CAP_PLANNER_FILE } from "./round-limits/cap-files.ts";
 import { parseCapDecision } from "./round-limits/cap-decision.ts";
 
-const write = (dir: string, outcome: object): void => writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+const write = (directory: string, outcome: object): void => writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome));
+
+const REVIEWED_OUTCOME = { kind: "reviewed" };
 
 /**
  * The planner's round at the cap: the board left its mark.
  * @param outcome the outcome the agent wrote, `reviewed` unless the test gives another
  */
-function capRound(outcome: object = { kind: "reviewed" }) {
-  const dir = tmpDir("ticket-hook-cap-");
-  write(dir, outcome);
-  writeFileSync(join(dir, CAP_PLANNER_FILE), "\n");
-  return dir;
+function capRound(outcome: object = REVIEWED_OUTCOME) {
+  const directory = tmpDir("ticket-hook-cap-");
+  write(directory, outcome);
+  writeFileSync(join(directory, CAP_PLANNER_FILE), "\n");
+  return directory;
 }
 
 test("A11-343: the planner's round at the cap is refused until it has written a decision, and says which two it may write and how to escalate", () => {
-  const dir = capRound();
-  const refused = stopVerdict(dir);
+  const directory = capRound();
+  const refused = stopVerdict(directory);
   assert.equal(refused.code, 2);
   const said = refused.say.join("\n");
   assert.match(said, /cap-decision\.json is not there/);
@@ -35,33 +37,33 @@ test("A11-343: the planner's round at the cap is refused until it has written a 
 
 /**
  * The planner's round whose decision file says `decision`, ending `reviewed` again after the refusal before it: what the hook then says.
- * @param dir the round's folder
+ * @param directory the round's folder
  * @param decision the decision the planner writes to its decision file
  */
-const saysOf = (dir: string, decision: object): string => {
-  writeFileSync(join(dir, CAP_DECISION_FILE), JSON.stringify(decision));
-  writeAgain(dir, { kind: "reviewed" });
-  return stopVerdict(dir).say.join("\n");
+const saysOf = (directory: string, decision: object): string => {
+  writeFileSync(join(directory, CAP_DECISION_FILE), JSON.stringify(decision));
+  writeAgain(directory, { kind: "reviewed" });
+  return stopVerdict(directory).say.join("\n");
 };
 
 /**
  * The agent writing its outcome again after a refusal: a file newer than the one refused, and the count of refusals in a row started again.
- * @param dir the round's folder
+ * @param directory the round's folder
  * @param outcome the outcome the agent writes again
  */
-function writeAgain(dir: string, outcome: object): void {
-  rmSync(join(dir, "stop-refusals"), { force: true });
+function writeAgain(directory: string, outcome: object): void {
+  rmSync(join(directory, "stop-refusals"), { force: true });
   const later = Date.now() / 1000 + 5;
-  write(dir, outcome);
-  utimesSync(join(dir, "outcome.json"), later, later);
+  write(directory, outcome);
+  utimesSync(join(directory, "outcome.json"), later, later);
 }
 
 test("A11-343: a `round` decision needs its reason, and a `waiting` one needs the key of a ticket", () => {
-  const dir = capRound();
-  assert.match(saysOf(dir, { decision: "round", reason: "  " }), /needs a reason/);
-  assert.match(saysOf(dir, { decision: "waiting", reason: "needs the Auth0 fix" }), /needs ticket: the key of the ticket to wait on/);
-  assert.match(saysOf(dir, { decision: "waiting", ticket: "the auth ticket", reason: "needs the Auth0 fix" }), /needs ticket/);
-  assert.match(saysOf(dir, { decision: "upheld", reason: "that is the stand-off's word" }), /needs decision: "round" or "waiting"/);
+  const directory = capRound();
+  assert.match(saysOf(directory, { decision: "round", reason: "  " }), /needs a reason/);
+  assert.match(saysOf(directory, { decision: "waiting", reason: "needs the Auth0 fix" }), /needs ticket: the key of the ticket to wait on/);
+  assert.match(saysOf(directory, { decision: "waiting", ticket: "the auth ticket", reason: "needs the Auth0 fix" }), /needs ticket/);
+  assert.match(saysOf(directory, { decision: "upheld", reason: "that is the stand-off's word" }), /needs decision: "round" or "waiting"/);
 });
 
 test("A11-343: either decision lets the round end, and an escalation needs no decision file", () => {
@@ -76,8 +78,8 @@ test("A11-343: either decision lets the round end, and an escalation needs no de
 });
 
 test("A11-343: an escalation that names no item of the list is refused, as it is in every other round", () => {
-  const dir = capRound({ kind: "needs-human", reason: "the pull request keeps getting feedback" });
-  assert.equal(stopVerdict(dir).code, 2);
+  const directory = capRound({ kind: "needs-human", reason: "the pull request keeps getting feedback" });
+  assert.equal(stopVerdict(directory).code, 2);
 });
 
 test("A11-343: a decision is read as the board reads it: a ticket key, with its team prefix and number", () => {

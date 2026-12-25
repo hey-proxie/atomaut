@@ -17,7 +17,6 @@ import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
 import { isBoardMcpTool } from "../mcp/tool-names.ts";
 import { judgedName, standsFor } from "../plugins/renamed-tools.ts";
 import { trackerRenamedTools } from "../plugins/registry.ts";
-import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
 import { OPENED_FILE, OUTCOME_FILE, READY_FILE, STOP_ACTIVE_FILE, STOP_COUNT_FILE, WRITER_FILE } from "./worker-files/worker-files.ts";
 import { BASH_REFUSALS, BOARD_FILINGS_ROUTE_REFUSAL, BOARD_HOST_ROUTE_REFUSAL, BOARD_KEY_REFUSAL, BOARD_PAIR_ROUTE_REFUSAL, BOARD_PULL_ROUTE_REFUSAL, BOARD_REPO_FILE_ROUTE_REFUSAL, BOARD_ROUTE_REFUSAL, BOARD_SETTINGS_ROUTE_REFUSAL, HOST_INSTALL_REFUSAL, KEY_READERS, boardFileWriteRefusal, namesKeyFile, protectedWriteRefusal } from "./hook/bash-refusals.ts";
 import { GH_OPEN, reviewedVerdict } from "./hook/pre-pr-review.ts";
@@ -30,6 +29,7 @@ import { PAPERWORK_COMMAND, type PaperworkAnswer, paperworkAnswerOf, unreadOf } 
 import { markStopActive, readOutcomeFile, stopOutcome } from "./hook/stop-run.ts";
 import { planFileNames } from "./hook/plan-retry-stops.ts";
 import { ALLOW, errLine, firstLine, refuse, refuses, type HookResult, type Refusal } from "./hook/refusal.ts";
+import type { CreatedRecord, FolderSettings, PullNowReply, RecordCreatedCall, RecordOpenedCall, StopFields, StopPayload, ToolPayload } from "./hook.types.ts";
 import type { StopOptions } from "./hook/stop-types.ts";
 import type { PullNow } from "./pull-now-command.ts";
 
@@ -92,8 +92,6 @@ const machineRefusalsOf = (machine: readonly Refusal[], command: string): readon
 /** The events the hook answers: the Stop, PreToolUse and PostToolUse hooks a worker's settings name (`worker-files.ts`'s `workerSettings`). */
 const HOOK_EVENTS: ReadonlySet<string> = new Set(["stop", "pre-tool-use", "post-tool-use"]);
 
-/** What a tool-use payload carries: the tool that ran, its input, its answer, and the working directory it ran in. */
-type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown }>;
 
 /**
  * The hook's verdict on one event. A payload or a count it cannot read is allowed out loud, since a hook that refused on what it could not read would stop every worker.
@@ -102,7 +100,7 @@ type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, un
  */
 export function main(stdin: string, argv: string[]): HookResult {
   const [event, ticketDir] = argv;
-  return HOOK_EVENTS.has(String(event)) && ticketDir ? eventVerdict(stdin, String(event), ticketDir) : usageAllowed();
+  return ticketDir && HOOK_EVENTS.has(String(event)) ? eventVerdict(stdin, String(event), ticketDir) : usageAllowed();
 }
 
 function usageAllowed(): HookResult {
@@ -123,7 +121,6 @@ function toolEventVerdict(stdin: string, event: string, ticketDir: string): Hook
   return event === "post-tool-use" ? postToolVerdict(ticketDir, tool, payload) : preToolVerdict(ticketDir, tool, payload);
 }
 
-type FolderSettings = Readonly<{ refusals: readonly Refusal[]; connectors: readonly RegExp[]; hostPrograms: readonly string[]; opened: readonly string[]; notes: readonly (string | undefined)[] }>;
 
 function preToolVerdict(ticketDir: string, tool: string, payload: ToolPayload): HookResult {
   const input = payload.tool_input ?? {};
@@ -131,7 +128,7 @@ function preToolVerdict(ticketDir: string, tool: string, payload: ToolPayload): 
   const resolved = resolvedInput(input);
   const verdict = toolVerdict(tool, resolved, toolOptions(ticketDir, payload, folder));
   const reviewed = reviewedVerdict({ toolName: tool, input: resolved, ticketDir, verdict });
-  const gated = reviewed.code === 0 && tool === "Bash" ? checkVerdict(input, payload.cwd) : reviewed;
+  const gated = tool === "Bash" && reviewed.code === 0 ? checkVerdict(input, payload.cwd) : reviewed;
   return withNotes(gated, folder.notes);
 }
 
@@ -163,9 +160,9 @@ function withNotes(gated: HookResult, notes: readonly (string | undefined)[]): H
 }
 
 /** The keys and UUIDs the record in `ticketDir` holds of the tickets a new-ticket run created; `created` is null when it cannot be read. */
-function createdRecord(ticketDir: string): Readonly<{ created: string[] | null; createdIds: string[] }> {
+function createdRecord(ticketDir: string): CreatedRecord {
   const made = readCreated(ticketDir);
-  return { created: made?.map(({ identifier }) => identifier) ?? null, createdIds: made?.flatMap(({ id }) => id ?? []) ?? [] };
+  return { created: made?.map(({ identifier }) => identifier) ?? null, createdIds: made?.flatMap(({ id }) => (id === undefined || id === null ? [] : [id])) ?? [] };
 }
 /** The verdict on the `tool` call in `ticketDir` after it ran: what `payload` shows it created is recorded, and the opening it leaves is judged on that record. */
 function postToolVerdict(ticketDir: string, tool: string, payload: ToolPayload): HookResult {
@@ -178,15 +175,15 @@ function postToolVerdict(ticketDir: string, tool: string, payload: ToolPayload):
  * Each is left out when the payload does not carry it as a string the verdict can use.
  * @param stdin the Stop payload, as JSON text
  */
-function stopPayload(stdin: string): { transcriptPath?: string; lastMessage?: string } {
+function stopPayload(stdin: string): StopFields {
   try {
-    return stopFields(JSON.parse(stdin) as { transcript_path?: unknown; last_assistant_message?: unknown } | null);
+    return stopFields(JSON.parse(stdin) as StopPayload | null);
   } catch {
     return {};
   }
 }
 
-function stopFields(payload: { transcript_path?: unknown; last_assistant_message?: unknown } | null): { transcriptPath?: string; lastMessage?: string } {
+function stopFields(payload: StopPayload | null): StopFields {
   const path = payload?.transcript_path;
   const message = payload?.last_assistant_message;
   return {
@@ -248,20 +245,21 @@ function paperworkNow(url: string, withinMs: number): PaperworkAnswer {
  */
 function pullNowViaCommand(url: string): PullNow | null {
   try {
-    return pullNowOf(execFileSync(process.execPath, [fileURLToPath(new URL("./pull-now-command.ts", import.meta.url)), url], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] }));
+    const script = fileURLToPath(new URL("./pull-now-command.ts", import.meta.url));
+    return pullNowOf(execFileSync(process.execPath, [script, url], { encoding: "utf8", timeout: 60_000, stdio: ["ignore", "pipe", "ignore"] }));
   } catch {
     return null;
   }
 }
 
 function pullNowOf(out: string): PullNow | null {
-  const { head, body } = JSON.parse(out) as { head?: unknown; body?: unknown };
+  const { head, body } = JSON.parse(out) as PullNowReply;
   return typeof head === "string" ? { head, body: typeof body === "string" ? body : "" } : null;
 }
 
-/** `git` run with `args` in `cwd` (the tree the command runs in, else the hook's own), its output; throws when git cannot answer. */
-function gitIn(cwd: unknown, args: string[]): string {
-  return execFileSync("git", args, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnv() });
+/** `git` run with `commandArguments` in `cwd` (the tree the command runs in, else the hook's own), its output; throws when git cannot answer. */
+function gitIn(cwd: unknown, commandArguments: string[]): string {
+  return execFileSync("git", commandArguments, { encoding: "utf8", cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined, timeout: 10_000, stdio: ["ignore", "pipe", "ignore"], env: sandboxGitEnv() });
 }
 
 /** The `check:changed` gate's verdict for a Bash call the others allowed (`check-gate.ts`) on the command in `input`, run in `cwd`: refused with its reason, or allowed, saying which pushes it could not check. */
@@ -334,7 +332,7 @@ function bashEarlyRefusal(command: string, options: ToolVerdictOptions): HookRes
  * @param call.response the tool's answer
  * @param call.writings the filing contracts of the trackers, the registry's by default
  */
-export function recordCreated(call: Readonly<{ ticketDir: string; toolName: string; response: unknown; writings?: readonly TrackerWriting[] }>): HookResult {
+export function recordCreated(call: RecordCreatedCall): HookResult {
   const { ticketDir, toolName, response, writings = trackerWritings() } = call;
   const name = standsFor(toolName, trackerRenamedTools());
   const writing = writings.find(({ createTool }) => createTool === name);
@@ -356,7 +354,7 @@ const UNREAD_ADDRESS = "ticket:hook: a command that creates a pull request ran, 
  * @param call.input the tool's input
  * @param call.response the tool's answer
  */
-export function recordOpened(call: Readonly<{ ticketDir: string; toolName: string; input: Record<string, unknown>; response: unknown }>): HookResult {
+export function recordOpened(call: RecordOpenedCall): HookResult {
   const { ticketDir, toolName, input, response } = call;
   return toolName === "Bash" ? recordBashOpening(ticketDir, String(input.command ?? ""), response) : ALLOW;
 }

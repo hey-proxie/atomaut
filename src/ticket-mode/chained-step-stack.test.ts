@@ -53,7 +53,8 @@ test("HEY-184: a ticket chained on a blocker between steps waits for the step's 
   const queue = readBy(read, blockerRun(), chained({ stackBase: { key: "A11-523", repo: REPO, branch: STEP_12_BRANCH, sha: HEAD } }));
   assert.deepEqual(startedKeys(queue), ["A11-528"], "a run recorded as stacked on it starts at once, while the blocker's step 12 is in review");
   assert.deepEqual(baseOf(queue), [{ key: "A11-523", url: CURRENT_STEP_PR, branch: STEP_12_BRANCH }]);
-  assert.equal(stackNote(stackedOn(chainedOf(queue), queue.entries)), "Stacked on A11-523 #812");
+  const stacked = stackedOn(chainedOf(queue), queue.entries);
+  assert.equal(stackNote(stacked), "Stacked on A11-523 #812");
   assert.equal(waitNote(chainedOf(queue), queue.entries), null, "and nothing holds it");
 });
 

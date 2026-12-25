@@ -1,0 +1,7 @@
+import type { HeldClaim } from "./plan-claims/path-claims.ts";
+
+/** The options of a planning run a test builds: the claims the board holds, and the order of its plans. */
+export type PlanningRunOptions = { claims?: readonly HeldClaim[] | null; order?: object };
+
+/** What the claims-retried mark holds: the folders the retry shares. */
+export type RetriedClaims = { folders: string[] };

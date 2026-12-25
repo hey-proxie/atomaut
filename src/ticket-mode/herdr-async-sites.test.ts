@@ -27,10 +27,9 @@ const KEY = "NBF-1";
 /**
  * A pool over `made` whose synchronous herdr throws and whose asynchronous seam answers as the fixture's fake does.
  * @param made the fixture pool whose fake herdr answers the asynchronous seam
- * @param over the pool options that replace the ones given here
  */
-function asyncOnly(made: ReturnType<typeof poolFixture>, over: Parameters<ReturnType<typeof poolFixture>["restart"]>[0] = {}) {
-  return made.restart({ herdr: synchronous, herdrAsync: async (commandArguments) => made.herdr.run(commandArguments), ...over });
+function asyncOnly(made: ReturnType<typeof poolFixture>) {
+  return made.restart({ herdr: synchronous, herdrAsync: async (commandArguments) => made.herdr.run(commandArguments) });
 }
 
 test("A11-282: a pass over a running, then idle run, and the sweep of the run directories ask herdr only through the asynchronous seam", async () => {
@@ -100,7 +99,7 @@ test("A11-282: a pane is read for a start dialog, a safety prompt and its screen
 test("A11-282: a start dialog both the settling after a start and the watch have read is answered once", async () => {
   const { made, ctx, place } = dialogOnScreen();
   const answered = await Promise.all([answerStartDialog(ctx, place), answerStartDialog(ctx, place)]);
-  assert.deepEqual(answered.toSorted(), [false, true]);
+  assert.deepEqual(answered.toSorted((left, right) => Number(left) - Number(right)), [false, true]);
   assert.equal(made.herdr.calls.filter((commandArguments) => commandArguments.includes("send-keys")).length, 1, "the keys went once");
 });
 
