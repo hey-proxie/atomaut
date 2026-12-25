@@ -4,7 +4,6 @@
     "plugins/atomic-reviewer/codex-trust.test.ts",
     "plugins/github/app-token.test.ts",
     "plugins/github/review-claim-read-cache.test.ts",
-    "plugins/github/rows/arm-refuses-an-ejected-pr-process.test.ts",
     "plugins/github/rows/arm-refuses-open-blocker-process.test.ts",
     "plugins/github/rows/close-rows-full-form-process.test.ts",
     "plugins/github/rows/close-rows-sweep-retry-process.test.ts",
