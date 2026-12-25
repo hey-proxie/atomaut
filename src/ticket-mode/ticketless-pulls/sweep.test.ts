@@ -405,7 +405,7 @@ test("HEY-410: a ticketless-pulls sweep the board's stop cut short leaves the st
   const signal = { kind: "ticketless-pull" as const, key: null, reason: "kept from the last sweep", since: 0, act: "none", target: "a/b" };
   setSignals(stateDir, "ticketless-pulls", [signal]);
   const codeHost = { openPullUrlsOf: async () => { markBoardStopping(); return []; }, readOwnLogin: async () => "bot" };
-  const ctx = { codeHost, reviewer: {}, settings: { stateDir }, now: () => 0 } as unknown as PoolContext;
+  const ctx = { codeHost, reviewer: {}, settings: { stateDir }, now: () => Date.UTC(2026, 11, 25) } as unknown as PoolContext;
   await takingStopBack(() => syncTicketlessPulls(ctx, async () => ["a/b", "c/d"]));
   assert.deepEqual(loadSignals(stateDir), [signal]);
 });
