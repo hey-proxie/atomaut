@@ -74,7 +74,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { CAN_SPAWN, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, SPAWNS_GIT_THROUGH_EXPRESSION, spawnCommands, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./git-spawn/spawn-census.ts";
+import { CHILD_PROCESS_IMPORT, COMMAND_IS_NOT_GIT, COMMAND_SUPPLIED_BY_OPERATOR, GIT_IS_DATA_NOT_A_SPAWN, GIT_IS_INJECTED_SEAM, SPAWNS_GIT_THROUGH_EXPRESSION, spawnCommands, spawnsGit, trackedSourceFiles, unscrubbedCommands, usesCanonicalHelper } from "./git-spawn/spawn-census.ts";
 
 test("the discovery finds a non-trivial population -- vacuity guard for the walk itself", () => {
   const files = trackedSourceFiles();
@@ -97,7 +97,7 @@ function assertDataNotASpawn(file: string, reason: string, tracked: Map<string, 
   const executable = stripComments(tracked.get(file) ?? "");
   assert.ok(spawnsGit(executable),
     `${file} is exempted from a rule it no longer trips -- delete the entry rather than carrying it`);
-  assert.ok(!CAN_SPAWN.test(executable),
+  assert.ok(!CHILD_PROCESS_IMPORT.test(executable),
     `${file} DOES import node:child_process, so "the literal is data" is false and this exemption is `
     + "hiding a real unscrubbed spawn -- the exact failure this whole test exists to prevent");
   assert.ok(reason.trim().length > 40,

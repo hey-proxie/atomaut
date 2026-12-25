@@ -77,8 +77,9 @@ test("#4148: api-pool-low names its spender, and says UNREADABLE rather than not
   assert.equal(named.discriminator, poolLowReading({ pools, spenderOf: () => null }).discriminator, "the spender is in the detail only: one spent window is still one signal");
 });
 
+const COUNTED = (time: string, used: number, cost = "") => [time, "app:scheduler", "graphql", cost, "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), "1791925000"].join("\t");
+
 test("agent-org#1395: what the counter moved that no call in the ledger accounts for is `unplaced`, and a window the counter was never read in stays a floor", () => {
-  const COUNTED = (time: string, used: number, cost = "") => [time, "app:scheduler", "graphql", cost, "0", "api graphql", "-", "/usr/bin/node /x/src/work-gate.ts", "-", "-", String(used), "1791925000"].join("\t");
   const entries = parseLedger([COUNTED("2026-10-13T20:00:00Z", 100), COUNTED("2026-10-13T20:01:00Z", 110, "3")].join("\n"));
   const top = topSpender(entries, { account: "app:scheduler", now: Date.parse("2026-10-13T20:05:00Z") });
   assert.equal(top?.counted?.unplaced, 7, "a caller of the token that is not in the ledger shows as a movement with no call to go to");
@@ -91,15 +92,16 @@ test("agent-org#1395: what the counter moved that no call in the ledger accounts
 
 test("agent-org#1395: the scheduler App's token is handed out by `plugins/github/wrapper/gh` alone, so every call that spends its pool is a ledger line", () => {
   const root = fileURLToPath(new URL("../..", import.meta.url));
-  const sources = (dir: string): string[] => readdirSync(join(root, dir), { withFileTypes: true }).flatMap((entry) => {
-    const rel = `${dir}/${entry.name}`;
-    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "fixtures" ? [] : sources(rel);
-    return /\.(ts|mjs|js|sh)$/.test(entry.name) && !entry.name.endsWith(".test.ts") ? [rel] : [];
+  const sources = (directory: string): string[] => readdirSync(join(root, directory), { withFileTypes: true }).flatMap((entry) => {
+    const relativePath = `${directory}/${entry.name}`;
+    if (entry.isDirectory()) return entry.name === "node_modules" || entry.name === "fixtures" ? [] : sources(relativePath);
+    return /\.(ts|mjs|js|sh)$/.test(entry.name) && !entry.name.endsWith(".test.ts") ? relativePath : [];
   });
   const MINTS = /mintInstallationToken|tokenPath\(|parseTokenFile|appToken\(/;
   const MINTER = "plugins/github/app-token.ts";
   const files = [...sources("src"), ...sources("scripts"), ...sources("plugins"), "plugins/github/wrapper/gh"];
-  const holders = files.filter((f) => MINTS.test(readFileSync(join(root, f), "utf8")) && f !== MINTER && f !== "plugins/github/wrapper/gh" && f !== "src/gh/app-token-cache.ts");
+  const readText = (file: string) => readFileSync(join(root, file), "utf8");
+  const holders = files.filter((file) => MINTS.test(readText(file)) && file !== MINTER && file !== "plugins/github/wrapper/gh" && file !== "src/gh/app-token-cache.ts");
   assert.deepEqual(holders, [], "nothing but the plugin's app-token.ts and wrapper (and wake's expiry reader) reads or mints an installation token");
-  assert.ok(MINTS.test(readFileSync(join(root, MINTER), "utf8")), "POSITIVE CONTROL: the pattern finds the minter, so an empty answer above is not a pattern that matches nothing");
+  assert.ok(MINTS.test(readText(MINTER)), "POSITIVE CONTROL: the pattern finds the minter, so an empty answer above is not a pattern that matches nothing");
 });

@@ -22,7 +22,7 @@ test("#2332: the leads list renders EXACTLY the declared decision-holders, each 
   const text = LEADS_LIST_TEXT;
   assert.deepEqual(listedIds(text), ["w6", "w2", "w5"], "every declared workspace, in the order declared, and no other");
   for (const [id, role] of [["w6", "ceo"], ["w2", "product-manager"], ["w5", "orchestrator"]]) {
-    assert.match(text, new RegExp(`^# ${id} ${role}\\n${id}$`, "m"), `${id} carries its role on the line above it`);
+    assert.match(text, new RegExp(String.raw`^# ${id} ${role}\n${id}$`, "m"), `${id} carries its role on the line above it`);
   }
   assert.doesNotMatch(text, /TEMPORARY/i,
     "there is no exception any more (#2333): nothing on this list is waiting to be removed");
