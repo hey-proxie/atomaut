@@ -1,0 +1,5 @@
+/** The settings a reply harness is built with: the most characters a reply may hold. */
+export type HarnessSettings = { maxText?: number; };
+
+/** Wraps a reader so that its calls are counted, given the reader's name and the reader itself. */
+export type CountedReader = (name: string, read: Function) => (...arguments_: any[]) => Promise<any>;

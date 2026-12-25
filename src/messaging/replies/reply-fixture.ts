@@ -7,6 +7,8 @@ import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createLedger } from "../ledger/ledger.ts";
 import { createReply } from "./reply.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
+import type { CountedReader, HarnessSettings } from "./reply-fixture.types.ts";
+import type { SendOutcome } from "./reply.types.ts";
 
 export const NOW = Date.parse("2026-10-02T14:05:30Z");
 export const STAMP = "as of 14:05Z";
@@ -16,7 +18,10 @@ export const HOUR = 60 * MINUTE;
 export const PLACEHOLDERS_ONLY = "#{{pr:2881.number}} is {{pr:2881.state}}, review {{pr:2881.review}}; {{ready.count}} ready.";
 
 export const scratch = tmpDirForFile("messaging-reply-");
-let nextLedger = 0;
+const ledgerNumbers = (function* countFrom() {
+  let count = 1;
+  while (true) yield count++;
+})();
 
 /**
  * Sends `text` through a fresh harness whose readers are `overrides`, and hands back the provider with what the checker returned.
@@ -33,7 +38,7 @@ export async function replyOver(overrides: Partial<import("../placeholders.ts").
  * @param options the settings of the reply
  * @param options.maxText the most characters the reply may hold
  */
-export function harness(overrides: Partial<import("../placeholders.ts").Readers> = {}, { maxText }: { maxText?: number; } = {}) {
+export function harness(overrides: Partial<import("../placeholders.ts").Readers> = {}, { maxText }: HarnessSettings = {}) {
   const provider = createFakeProvider();
   const ledger = freshLedger();
   const { readers, calls } = fixtureReaders(overrides);
@@ -43,19 +48,19 @@ export function harness(overrides: Partial<import("../placeholders.ts").Readers>
 
 /** A ledger in the scratch directory, at a path no other ledger of this file takes. */
 export function freshLedger() {
-  return createLedger({ path: join(scratch, `ledger-${nextLedger += 1}.jsonl`), now: () => NOW });
+  return createLedger({ path: join(scratch, `ledger-${ledgerNumbers.next().value}.jsonl`), now: () => NOW });
 }
 
 /**
  * A send's outcome, as `reply.send` returns it.
  */
-type Outcome = Awaited<ReturnType<ReturnType<typeof createReply>["send"]>>;
+
 
 /**
  * The corrected text of a refused send, for a test that sends it again. Throws, naming the outcome it had, when the refusal offers no correction.
  * @param outcome what `reply.send` returned
  */
-export function correctedOf(outcome: Outcome): string {
+export function correctedOf(outcome: SendOutcome): string {
   const { corrected } = refusalOf(outcome);
   if (corrected === undefined) throw new Error("the refusal offered no corrected text");
   return corrected;
@@ -65,7 +70,7 @@ export function correctedOf(outcome: Outcome): string {
  * A send's refusal, for a test that reads its `problems` or `corrected`. Throws, naming the outcome it had, when the send did not refuse.
  * @param outcome what `reply.send` returned
  */
-export function refusalOf(outcome: Outcome) {
+export function refusalOf(outcome: SendOutcome) {
   if (outcome.outcome !== "refused") throw new Error(`the send was not refused: its outcome was ${outcome.outcome}`);
   return outcome;
 }
@@ -91,7 +96,7 @@ export function fixtureReaders(overrides: Partial<import("../placeholders.ts").R
  */
 const unsupplied = (name: string) => async () => { throw new Error(`the fixture supplies no ${name} reader`); };
 
-function fixtureReaderTable(counted: (name: string, read: Function) => (...arguments_: any[]) => Promise<any>, overrides: Partial<import("../placeholders.ts").Readers>) {
+function fixtureReaderTable(counted: CountedReader, overrides: Partial<import("../placeholders.ts").Readers>) {
   return ({
     ...suppliedReaders(counted),
     open: unsupplied("open"),
@@ -106,7 +111,7 @@ function fixtureReaderTable(counted: (name: string, read: Function) => (...argum
  * @param counted wraps a reader so that its calls are counted
  * @returns the readers the fixture supplies
  */
-function suppliedReaders(counted: (name: string, read: Function) => (...arguments_: any[]) => Promise<any>) {
+function suppliedReaders(counted: CountedReader) {
   return ({
     issue: counted("issue", async (number: number) => ({ number, state: "open", labels: ["ready", "lane:any", "in-progress"] })),
     pr: counted("pr", async (number: number) => ({ number, state: "merged", review: "APPROVED" })),

@@ -3,6 +3,8 @@ import { inspect } from "node:util";
 
 import type { Stats } from "node:fs";
 
+import type { AnyAsyncFunction, ErrorWithCode, Secret, SecretFileRefusalOptions, SecretReaderOptions } from "./secret.types.ts";
+
 import { describeError, redact } from "../ledger/ledger.ts";
 
 const REDACTED = "<redacted>";
@@ -14,14 +16,12 @@ const WHITESPACE = /\s/;
 export class SecretFileRefusal extends Error {
   path: string;
 
-  constructor(path: string, reason: string, options: { cause?: unknown; } = {}) {
+  constructor(path: string, reason: string, options: SecretFileRefusalOptions = {}) {
     super(`${path}: ${reason}`, options);
     this.name = "SecretFileRefusal";
     this.path = path;
   }
 }
-
-export type Secret = { reveal(): string; scrub(text: string): string; toString(): string; toJSON(): string };
 
 /**
  * The permission bits as four octal digits, `0644`.
@@ -39,7 +39,7 @@ const runningUid = () => process.getuid?.() ?? -1;
  * @param options the reader's settings, of which the owner is the one field
  * @param options.uid the owner the file must have: the running user's, unless a test stands in for another
  */
-export function readSecretFile(path: string, { uid = runningUid() }: { uid?: number; } = {}): Secret {
+export function readSecretFile(path: string, { uid = runningUid() }: SecretReaderOptions = {}): Secret {
   const descriptor = openChecked(path, uid);
   try {
     return createSecret(tokenFrom(path, readFileSync(descriptor, "utf8")));
@@ -79,7 +79,7 @@ function openWithoutFollowing(path: string): number {
 }
 
 function openRefusal(path: string, cause: unknown): SecretFileRefusal {
-  const code = (cause as { code?: string }).code;
+  const code = (cause as ErrorWithCode).code;
   const reason = code === "ELOOP" ? "it is a symbolic link, and a secret is read from the file itself" : `it cannot be opened (${code ?? "unknown error"})`;
   return new SecretFileRefusal(path, reason, { cause });
 }
@@ -130,7 +130,7 @@ export function createSecret(value: string): Secret {
  * @param options the reader's settings, of which the owner is the one field
  * @param options.uid the owner the file must have, the running user's by default
  */
-export function secretFileProblem(path: string, { uid = runningUid() }: { uid?: number; } = {}): string | null {
+export function secretFileProblem(path: string, { uid = runningUid() }: SecretReaderOptions = {}): string | null {
   try {
     closeSync(openChecked(path, uid));
     return null;
@@ -147,7 +147,7 @@ export function secretFileProblem(path: string, { uid = runningUid() }: { uid?: 
  * @param fetchImpl the fetch to wrap
  * @param secret the token whose value is removed from what it throws
  */
-export function redactingFetch<F extends (...arguments_: any[]) => Promise<any>>(fetchImpl: F, secret: Secret): F {
+export function redactingFetch<F extends AnyAsyncFunction>(fetchImpl: F, secret: Secret): F {
   return (async (...arguments_: Parameters<F>) => {
     try {
       return await fetchImpl(...arguments_);
@@ -157,8 +157,14 @@ export function redactingFetch<F extends (...arguments_: any[]) => Promise<any>>
   }) as F;
 }
 
+/** The error a failed fetch throws instead of the original: its message is scrubbed, and its name says what it is. */
+class RedactedFetchError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RedactedFetchError";
+  }
+}
+
 function redactedError(error: unknown, secret: Secret): Error {
-  const redacted = new Error(secret.scrub(describeError(error)));
-  redacted.name = "RedactedFetchError";
-  return redacted;
+  return new RedactedFetchError(secret.scrub(describeError(error)));
 }

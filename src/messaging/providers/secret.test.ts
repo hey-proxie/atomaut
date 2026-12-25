@@ -15,7 +15,11 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 /** A test cannot chown a file to another user, so "another owner" is a stand-in uid passed to the reader. */
 const owner = process.getuid?.() ?? 0;
 const TOKEN = "987654321:AAH-the-bot-token_value";
-let next = 0;
+/** Counts the fresh paths a test takes, from 0. */
+const freshNumbers = (function* countFrom() {
+  let count = 0;
+  while (true) yield count++;
+})();
 
 /**
  * The path of a file holding `content`, at exactly that mode.
@@ -56,7 +60,7 @@ describe("the permission rule (done-when 2)", () => {
   test("a file owned by another user is REFUSED, naming the owner and not the content", () => {
     const path = fileWith(`${TOKEN}\n`, 0o600);
     const error = refusal(() => readSecretFile(path, { uid: owner + 1 }));
-    assert.match(error.message, new RegExp(`owned by uid ${owner}, not the running user \\(uid ${owner + 1}\\)`));
+    assert.match(error.message, new RegExp(String.raw`owned by uid ${owner}, not the running user \(uid ${owner + 1}\)`));
     assert.ok(!error.message.split(path).join("<path>").includes(TOKEN.slice(0, 3)));
   });
 
@@ -125,7 +129,8 @@ describe("a failed fetch is surfaced with the token removed (done-when 3)", () =
   });
 
   test("a message with no secret passes through unchanged, and a success is returned untouched (controls)", async () => {
-    assert.equal((await surfaced(new Error("ECONNRESET"))).message, "Error: ECONNRESET");
+    const surfacedError = await surfaced(new Error("ECONNRESET"));
+    assert.equal(surfacedError.message, "Error: ECONNRESET");
     const ok = redactingFetch((async () => "response"), createSecret("123:ABC"));
     assert.equal(await ok(FIXTURE), "response");
   });
@@ -133,7 +138,6 @@ describe("a failed fetch is surfaced with the token removed (done-when 3)", () =
 
 /** @param stem the name's start @returns a path in the scratch directory that no other test has used: `<stem>-<n>`, counting from 0 */
 function freshPath(stem: string): string {
-  const path = join(scratch, `${stem}-${next}`);
-  next += 1;
+  const path = join(scratch, `${stem}-${freshNumbers.next().value}`);
   return path;
 }

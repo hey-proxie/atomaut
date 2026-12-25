@@ -1,7 +1,7 @@
 /**
  * The token is in the URL (`/bot<token>/`), so every `fetch` goes through `redactingFetch`, and every line this module logs or throws is scrubbed again by the secret's own value.
  */
-import type { Secret } from "../../src/messaging/providers/secret.ts";
+import type { Secret } from "../../src/messaging/providers/secret.types.ts";
 import type { RedactingFetch } from "../../src/plugins/manifest.ts";
 
 /**

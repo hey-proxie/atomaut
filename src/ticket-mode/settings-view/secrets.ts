@@ -2,7 +2,8 @@
 import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, type Stats, writeSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
-import { createSecret, type Secret } from "../../messaging/providers/secret.ts";
+import type { Secret } from "../../messaging/providers/secret.types.ts";
+import { createSecret } from "../../messaging/providers/secret.ts";
 import { type PluginCliDeps, planContextOf, writePlan } from "../../plugins/cli.ts";
 import { blockOf } from "../../plugins/concerns.ts";
 import { messagingReport, type Plan, planConfig, type PlanContext } from "../../plugins/manage.ts";

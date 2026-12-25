@@ -6,6 +6,8 @@ import { rows } from "../../plugins/rows.ts";
 import { isBrokenRed } from "../../pulls/red-pr.ts";
 import { sincePageSize, type SinceRead } from "../../ticket-port/rows-since.ts";
 import { assertReadOnlyGh } from "./gh-read-only-guard.ts";
+import type { IssueCommentsQuery, LabelledIssuesQuery, MergedPullsQuery, RedPullsQuery } from "./gh-reader.types.ts";
+import type { GhRunOptions } from "./index.types.ts";
 
 export const GH_TIMEOUT_MS = 60_000;
 const GH_MAX_BUFFER = 64_000_000;
@@ -23,7 +25,7 @@ const runGh: AsyncRowsRun = (argv) => rows().asyncRunnerWith({ timeoutMs: GH_TIM
  * @param need what the reader runs its commands with
  * @param need.run runs one argument list and resolves with what `gh` printed
  */
-export function createGhReader({ run = runGh }: { run?: AsyncRowsRun; } = {}) {
+export function createGhReader({ run = runGh }: GhRunOptions = {}) {
   const readOnly = readOnlyRunner(run);
   return {
     issuesLabelled: labelledIssues.bind(undefined, readOnly),
@@ -41,23 +43,24 @@ function readOnlyRunner(run: AsyncRowsRun): AsyncRowsRun {
   };
 }
 
-async function labelledIssues(readOnly: AsyncRowsRun, { repo, label, comments = false, limit = 100 }: { repo: string; label: string; comments?: boolean; limit?: number; }) {
+async function labelledIssues(readOnly: AsyncRowsRun, { repo, label, comments = false, limit = 100 }: LabelledIssuesQuery) {
   const select = `number title url updatedAt${comments ? " comments(first:100){nodes{body createdAt authorAssociation}}" : ""}`;
   return connection(readOnly, { kind: "issues", states: ["OPEN"], label, orderBy: "CREATED_AT", repo, select, newest: limit });
 }
 
-async function issueCommentsOf(readOnly: AsyncRowsRun, { repo, number }: { repo: string; number: number; }) {
+async function issueCommentsOf(readOnly: AsyncRowsRun, { repo, number }: IssueCommentsQuery) {
   return rows().issueCommentsAsync({ repo, number, run: readOnly });
 }
 
-async function mergedPullsSinceOf(readOnly: AsyncRowsRun, { repo, sinceMs, limit = 100 }: { repo: string; sinceMs: number; limit?: number; }) {
+async function mergedPullsSinceOf(readOnly: AsyncRowsRun, { repo, sinceMs, limit = 100 }: MergedPullsQuery) {
   const maxPages = Math.ceil(limit / sincePageSize()) + 1;
   const pulls = await connection(readOnly, { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo, select: "number mergedAt", since: new Date(sinceMs).toISOString(), maxPages });
   return pulls.filter((pull) => Date.parse(pull.mergedAt) >= sinceMs);
 }
 
-async function redPullsOf(readOnly: AsyncRowsRun, { repo, limit = 100 }: { repo: string; limit?: number; }) {
-  return (await rows().openPullChecksAsync({ repo, limit, run: readOnly })).filter(isBrokenRed);
+async function redPullsOf(readOnly: AsyncRowsRun, { repo, limit = 100 }: RedPullsQuery) {
+  const checks = await rows().openPullChecksAsync({ repo, limit, run: readOnly });
+  return checks.filter(isBrokenRed);
 }
 
 async function restReadOf(readOnly: AsyncRowsRun, path: string) {

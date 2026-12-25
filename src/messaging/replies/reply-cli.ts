@@ -13,6 +13,8 @@ import type { AsyncRowsRun } from "../../plugins/contracts/code-host-rows-facts.
 import { rows } from "../../plugins/rows.ts";
 import { isSpokenProvider, pluginProviders } from "../providers/plugin.ts";
 import { createReply, prepareReply } from "./reply.ts";
+import type { CheckedCommand, ArgvAssertion, CheckedOutcome, CommandLine, CommandMessage, CommandRunner, FleetStatePaths, HostFiles, HostFilesInput, HostPathInput, LineWriter, OutputStreams, ProviderFactory, RefusedOutcome, ReplyLimits, StartConfigured, StartRefused } from "./reply-cli.types.ts";
+import type { PrepareOptions, SendOutcome } from "./reply.types.ts";
 import { SecretFileRefusal } from "../providers/secret.ts";
 import { isAccountDeclared, defaultLedgerPath, trackerRepo as trackerRepository } from "../ledger/state.ts";
 
@@ -49,7 +51,7 @@ export function assertReadOnlyGh(argv: readonly string[]) {
 }
 
 /** The providers this command can reach, keyed by `messaging.provider`: the messaging plugins the registry holds (A11-162), each building through its plugin. */
-const PROVIDERS: Record<string, (config: import("../config.ts").MessagingOn, dependencies: { fetch?: typeof fetch; }) => any> = pluginProviders({ announcements: false });
+const PROVIDERS: Record<string, ProviderFactory> = pluginProviders({ announcements: false });
 
 /** What a caller may leave out. A spread and not parameter defaults, as `watch.ts` does. */
 const DEFAULT_DEPS = () => ({
@@ -66,7 +68,7 @@ const DEFAULT_DEPS = () => ({
  * @param options.home the home directory
  * @param options.env the environment variables
  */
-async function hostWakeLedgerPath({ home, env }: { home: string; env: Record<string, string | undefined>; }): Promise<string> {
+async function hostWakeLedgerPath({ home, env }: HostPathInput): Promise<string> {
   const { stateEntryPath } = await import("../../host/host-config.ts");
   return stateEntryPath("wake-ledger", { home, env });
 }
@@ -78,7 +80,7 @@ async function readStdin(): Promise<string> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-function guardedRunner(file: string, assertRead: (argv: readonly string[]) => void): (argv: string[]) => Promise<string> {
+function guardedRunner(file: string, assertRead: ArgvAssertion): CommandRunner {
   return async (argv) => {
     assertRead(argv);
     const { stdout } = await execFileAsync(file, argv, { timeout: GH_TIMEOUT_MS, maxBuffer: GH_MAX_BUFFER, encoding: "utf8" });
@@ -133,7 +135,7 @@ async function replyFromCommandLine(argv: string[], dependencies: CommandDepende
  * @param message.replyTo the ref of the chairman's message it answers
  * @param dependencies the command's dependencies
  */
-function checkStart(message: { text: string; replyTo: string | undefined; }, dependencies: CommandDependencies): { config: MessagingOn; } | { refusal: string; } {
+function checkStart(message: CommandMessage, dependencies: CommandDependencies): StartConfigured | StartRefused {
   const { env, home } = dependencies;
   const flag = flagShapedWord(message.text);
   if (flag !== undefined) return { refusal: flagRefusal(flag) };
@@ -165,11 +167,11 @@ function offRefusal(dependencies: CommandDependencies): string {
 
 /**
  * Writes `line` with `err` and returns the refused code.
- * @param err the function that writes an error line
+ * @param writeError the function that writes an error line
  * @param line the line to write
  */
-function refuseSaying(err: (line: string) => void, line: string): number {
-  err(line);
+function refuseSaying(writeError: LineWriter, line: string): number {
+  writeError(line);
   return EXIT.refused;
 }
 
@@ -194,7 +196,7 @@ async function commandReaders(dependencies: CommandDependencies) {
  * @param checked.readers the readers that resolve placeholders
  * @param dependencies the command's dependencies
  */
-async function sendChecked(message: { text: string; replyTo: string | undefined; }, checked: { config: MessagingOn; readers: Parameters<typeof prepareReply>[1]["readers"]; }, dependencies: CommandDependencies): Promise<number> {
+async function sendChecked(message: CommandMessage, checked: CheckedCommand, dependencies: CommandDependencies): Promise<number> {
   const { home, now, out, err } = dependencies;
   const provider = await configuredProvider(checked.config, dependencies);
   const reply = createReply({ send: (outgoing) => provider.send(outgoing), ledger: createLedger({ path: defaultLedgerPath(home), now }), readers: checked.readers, now, ...replyLimits(provider.capabilities ?? {}) });
@@ -219,7 +221,7 @@ function configuredProvider(config: MessagingOn, { providers, fetch: fetchImpl }
  * @param capabilities.spoken whether the provider speaks rather than writes
  * @param capabilities.maxText the longest text the provider declares
  */
-function replyLimits({ spoken, maxText }: { spoken?: boolean; maxText?: number; }): { spoken?: boolean; maxText?: number; } {
+function replyLimits({ spoken, maxText }: ReplyLimits): ReplyLimits {
   return spoken === true ? { spoken, maxText } : {};
 }
 
@@ -228,18 +230,18 @@ function replyLimits({ spoken, maxText }: { spoken?: boolean; maxText?: number; 
  * @param config the messaging configuration of the dry run
  * @param dependencies the command's dependencies
  */
-async function dryRunLimits(config: MessagingOn, dependencies: CommandDependencies): Promise<ReturnType<typeof replyLimits>> {
+async function dryRunLimits(config: MessagingOn, dependencies: CommandDependencies): Promise<ReplyLimits> {
   return dependencies.isSpoken(config.provider) ? replyLimits((await configuredProvider(config, dependencies)).capabilities) : {};
 }
 
 /**
  * The line for `error` on `err` and its exit code; what is not an `Error` is thrown on.
  * @param error the failure to report
- * @param err the function that writes an error line
+ * @param writeError the function that writes an error line
  */
-function reportFailure(error: unknown, err: (line: string) => void): number {
+function reportFailure(error: unknown, writeError: LineWriter): number {
   if (!(Error.isError(error))) throw error;
-  err(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
+  writeError(`chairman:reply: ${error instanceof MessagingConfigRefusal ? "MALFORMED -- " : ""}${describeError(error)}`);
   return exitCodeFor(error);
 }
 
@@ -261,8 +263,8 @@ function exitCodeFor(error: Error): number {
  * @param options.wakeLedger resolves the wake ledger path
  * @param options.err the function that writes an error line
  */
-async function hostFiles({ root, wakeLedger, err }: { root: string; wakeLedger: () => Promise<string>; err: (line: string) => void; }): Promise<{ fleet: { statePath: string; capturesPath: string; }; gateRecordPath?: string; }> {
-  const fleet = { statePath: join(root, "runs", "fleet-watch-state.json"), capturesPath: join(root, "runs", "fleet-captures-state.json") };
+async function hostFiles({ root, wakeLedger, err }: HostFilesInput): Promise<HostFiles> {
+  const fleet: FleetStatePaths = { statePath: join(root, "runs", "fleet-watch-state.json"), capturesPath: join(root, "runs", "fleet-captures-state.json") };
   try {
     return { fleet, gateRecordPath: completionPath(await wakeLedger()) };
   } catch (error) {
@@ -278,7 +280,7 @@ async function hostFiles({ root, wakeLedger, err }: { root: string; wakeLedger: 
  * @param streams.out the function that writes an output line
  * @param streams.err the function that writes an error line
  */
-function report(result: Awaited<ReturnType<ReturnType<typeof createReply>["send"]>>, { out, err }: { out: (line: string) => void; err: (line: string) => void; }): number {
+function report(result: SendOutcome, { out, err }: OutputStreams): number {
   if (result.outcome === "sent") {
     out(`chairman:reply: sent ${result.messageRef}`);
     return EXIT.ok;
@@ -298,7 +300,7 @@ function report(result: Awaited<ReturnType<ReturnType<typeof createReply>["send"
  * @param refusal.sendable the text that could be sent instead, when there is one
  * @param refusal.corrected the corrected text, when the readers' values make it pass
  */
-function refusalLines({ problems, sendable, corrected }: Extract<Awaited<ReturnType<ReturnType<typeof createReply>["send"]>>, { outcome: "refused"; }>): string[] {
+function refusalLines({ problems, sendable, corrected }: RefusedOutcome): string[] {
   const lines = problems.map(({ placeholder, reason }) => `chairman:reply: REFUSED ${placeholder ?? "(free text)"}: ${reason}`);
   if (corrected !== undefined) lines.push(`chairman:reply: corrected, send this instead (every fact in it is re-read when it goes): ${corrected}`);
   if (sendable !== undefined) lines.push(`chairman:reply: sendable instead: ${sendable}`);
@@ -314,7 +316,7 @@ function refusalLines({ problems, sendable, corrected }: Extract<Awaited<ReturnT
  * @param streams.out the function that writes an output line
  * @param streams.err the function that writes an error line
  */
-async function dryRun(text: string, dependencies: Parameters<typeof prepareReply>[1], { out, err }: { out: (line: string) => void; err: (line: string) => void; }): Promise<number> {
+async function dryRun(text: string, dependencies: PrepareOptions, { out, err }: OutputStreams): Promise<number> {
   const prepared = await prepareReply(text, dependencies);
   if (prepared.outcome === "refused") return report({ ...prepared }, { out, err });
   for (const line of dryRunLines(prepared)) out(line);
@@ -327,7 +329,7 @@ async function dryRun(text: string, dependencies: Parameters<typeof prepareReply
  * @param prepared.text the text as it would go
  * @param prepared.values what each placeholder resolved to
  */
-function dryRunLines({ text, values }: Extract<Awaited<ReturnType<typeof prepareReply>>, { outcome: "checked"; }>): string[] {
+function dryRunLines({ text, values }: CheckedOutcome): string[] {
   const resolved = Object.entries(values).map(([placeholder, value]) => `chairman:reply:   ${placeholder} = ${value}`);
   return ["chairman:reply: dry run, would send:", text, ...resolved, "chairman:reply: dry run: nothing was sent and nothing was written to the ledger"];
 }
@@ -351,7 +353,7 @@ function flagShapedWord(text: string): string | undefined {
  * Returns the parsed arguments; the text is undefined when it is to be read from stdin
  * @param argv the arguments after the script
  */
-function parseCommandLine(argv: string[]): { text: string | undefined; replyTo: string | undefined; dryRun: boolean; } {
+function parseCommandLine(argv: string[]): CommandLine {
   const { values, positionals } = parseArgs({ args: argv, options: { to: { type: "string" }, "dry-run": { type: "boolean" } }, allowPositionals: true });
   return { text: positionals.length > 0 ? positionals.join(" ") : undefined, replyTo: values.to, dryRun: values["dry-run"] === true };
 }
