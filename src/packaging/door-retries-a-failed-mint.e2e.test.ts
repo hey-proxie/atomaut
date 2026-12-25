@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
+import type { MemoAndVerdictRequest, MintDoorRun } from "./door-retries-a-failed-mint.e2e.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -18,50 +19,46 @@ const REFUSED = "gh: refused: the reviewer call is NOT sent as the account. app-
 const UNAUTHORIZED = "HTTP 401: Bad credentials (https://api.github.com/repos/a11ign/agent-org/pulls/7/reviews)";
 const EXIT_NOT_POSTED = 6;
 
-interface Run { status: number | null; stderr: string; reviewCalls: number; memoAtCall: string[] }
-
 /**
  * Runs the door once. `failures` is what each `pr review` call says on stderr before it exits 1, in call order; a call past the list posts.
  * @param failures the stderr line of each `pr review` call in turn, and an exit 1 for it
- * @param options the run's settings
- * @param options.memo whether the failed-mint memo is on disk when the door starts
  */
-function runDoor(failures: string[], { memo = true }: { memo?: boolean } = {}): Run {
-  const dir = mkdtempSync(join(tmpdir(), "door-mint-"));
+function runDoor(failures: string[]): MintDoorRun {
+  const directory = mkdtempSync(join(tmpdir(), "door-mint-"));
   try {
-    return runDoorIn(dir, failures, { memo });
+    return runDoorIn(directory, failures);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runDoorIn(dir: string, failures: string[], { memo }: { memo: boolean }): Run {
-  const tokens = join(dir, "tokens");
-  const verdict = writeMemoAndVerdict({ dir, tokens, memo });
-  writeAnswers(dir, failures);
-  writeGhStub(dir);
-  const run = spawnDoor(dir, tokens, verdict);
-  return { status: run.status, stderr: run.stderr, ...postsMadeIn(dir) };
+function runDoorIn(directory: string, failures: string[]): MintDoorRun {
+  const tokens = join(directory, "tokens");
+  const verdict = writeMemoAndVerdict({ directory, tokens });
+  writeAnswers(directory, failures);
+  writeGhStub(directory);
+  const run = spawnDoor(directory, tokens, verdict);
+  return { status: run.status, stderr: run.stderr, ...postsMadeIn(directory) };
 }
 
-function writeMemoAndVerdict({ dir, tokens, memo }: { dir: string; tokens: string; memo: boolean }): string {
+function writeMemoAndVerdict({ directory, tokens }: MemoAndVerdictRequest): string {
   mkdirSync(tokens);
-  if (memo) writeFileSync(join(tokens, "reviewer.failed"), `${Math.floor(Date.now() / 1000)}\n`);
-  const verdict = join(dir, "verdict.md");
+  writeFileSync(join(tokens, "reviewer.failed"), `${Math.floor(Date.now() / 1000)}\n`);
+  const verdict = join(directory, "verdict.md");
   writeFileSync(verdict, `**Review of #7 at \`${HEAD.slice(0, 8)}\`, by reviewer-7: convinced (CI run 41)**\n\nbody\n`);
   return verdict;
 }
 
-function writeAnswers(dir: string, failures: string[]): void {
-  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-  writeFileSync(join(dir, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
-  writeFileSync(join(dir, "reviews.json"), "[]");
-  writeFileSync(join(dir, "failures"), failures.map((line) => `${line}\n`).join(""));
+function writeAnswers(directory: string, failures: string[]): void {
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeFileSync(join(directory, "user.json"), JSON.stringify({ login: "a11ign-bot" }));
+  writeFileSync(join(directory, "reviews.json"), "[]");
+  writeFileSync(join(directory, "failures"), failures.map((line) => `${line}\n`).join(""));
 }
 
-function writeGhStub(dir: string): void {
-  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
-D="${dir}"
+function writeGhStub(directory: string): void {
+  writeFileSync(join(directory, "gh"), `#!/usr/bin/env bash
+D="${directory}"
 a="$*"; printf '%s\\n' "$a" >> "$D/log"
 jq_arg=""; prev=""
 for x in "$@"; do [[ "$prev" == --jq ]] && jq_arg="$x"; prev="$x"; done
@@ -80,14 +77,14 @@ esac
 `, { mode: 0o755 });
 }
 
-function spawnDoor(dir: string, tokens: string, verdict: string) {
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", A11Y_APP_TOKEN_DIR: tokens, GH_REPO: "a11ign/agent-org" };
-  return spawnSync("bash", [DOOR, "7", "convinced", verdict], { env, encoding: "utf8" });
+function spawnDoor(directory: string, tokens: string, verdict: string) {
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7", A11Y_APP_TOKEN_DIR: tokens, GH_REPO: "a11ign/agent-org" };
+  return spawnSync("bash", [DOOR, "7", "convinced", verdict], { env: environment, encoding: "utf8" });
 }
 
-function postsMadeIn(dir: string): Pick<Run, "reviewCalls" | "memoAtCall"> {
-  const calls = join(dir, "calls");
-  const memoLog = join(dir, "memo");
+function postsMadeIn(directory: string): Pick<MintDoorRun, "reviewCalls" | "memoAtCall"> {
+  const calls = join(directory, "calls");
+  const memoLog = join(directory, "memo");
   return {
     reviewCalls: existsSync(calls) ? Number(readFileSync(calls, "utf8").trim()) : 0,
     memoAtCall: existsSync(memoLog) ? readFileSync(memoLog, "utf8").split("\n").filter(Boolean) : [],
