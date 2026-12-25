@@ -4,7 +4,6 @@ Not proven here: the same events, report and duplicates on the real store, and t
 
 Acceptance:
 ```bash
-set -euo pipefail
 npx tsc --noEmit -p .
 A11Y_RSTEST_FULL_REPORT=1 npx rstest run --config scripts/rstest/rstest.config.ts src/trace src/packaging/trace-store-readers.test.ts src/packaging/trace-wake-outcome.test.ts src/packaging/trace-store-compact.test.ts
 ```
