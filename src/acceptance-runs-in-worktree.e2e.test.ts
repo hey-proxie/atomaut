@@ -8,12 +8,13 @@
  */
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { sandboxGitEnv } from "./lib/git-env.ts";
+import { fixtureGit } from "./lib/git-fixture.ts";
 
 const SRC = new URL(".", import.meta.url);
 const ACCEPTANCE_COMMANDS = new URL("acceptance-commands/suite-and-checkout-commands.ts", SRC).href;
@@ -29,13 +30,9 @@ let runner: string;
 function initRepository(dir: string): void {
   mkdirSync(join(dir, "sub"), { recursive: true });
   writeFileSync(join(dir, "sub", "kept.txt"), "x\n");
-  git(dir, "init", "-q", "-b", "main");
-  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", ".");
-  git(dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "init");
-}
-
-function git(cwd: string, ...args: string[]): void {
-  execFileSync("git", args, { cwd, env: sandboxGitEnv(), stdio: "ignore" });
+  fixtureGit(dir, "init", "-q", "-b", "main");
+  fixtureGit(dir, "add", ".");
+  fixtureGit(dir, "commit", "-q", "-m", "init");
 }
 
 before(() => {
@@ -45,7 +42,7 @@ before(() => {
   elsewhere = join(root, "elsewhere");
   initRepository(primary);
   cpSync(primary, elsewhere, { recursive: true });
-  git(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
+  fixtureGit(primary, "worktree", "add", "-q", "-b", "agent/x-1", worktree);
   writeFileSync(join(worktree, "only-in-worktree.test.ts"), "");
   runner = join(root, "runner.mjs");
   writeFileSync(runner, `import { runAcceptanceCommand } from ${JSON.stringify(ACCEPTANCE_COMMANDS)};
