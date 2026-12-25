@@ -12,7 +12,10 @@ import { MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { Run, TimedAnswer } from "./pool-decision-rereview.types.ts";
+import type { TimedAnswer } from "./pool-decision-rereview.types.ts";
+
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the type reads standoffRun's return, and a types file that imports the standoff fixture would make the no-project-names scan count the fixture as product code
+type Run = Awaited<ReturnType<typeof standoffRun>>;
 
 const DESCRIPTION = "## Why\n\nScore it.";
 const DECIDED = "The speech is scored from a fresh fleet capture.";

@@ -9,7 +9,6 @@ import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { BeforeSettle, EndsOnParts, HeldTicket, ReaderParts, TrackerParts, WriterParts } from "./pool-answer-fixture.types.ts";
 import type { AnswerFixtureOptions } from "./pool-answer-fixture.types.ts";
-import type { Made } from "./pool-answer-fixture.types.ts";
 import type { Writes } from "./pool-answer-fixture.types.ts";
 
 const base = createFakeTracker();
@@ -79,14 +78,14 @@ function writerOf({ held, writes, control }: WriterParts<FixtureControl>): Pick<
   };
 }
 
-function herdrOf(made: Made, control: FixtureControl): Herdr {
+function herdrOf(made: ReturnType<typeof poolFixture>, control: FixtureControl): Herdr {
   return (arguments_) => {
     if (control.refuseMessage !== null && arguments_.includes("prompt")) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: control.refuseMessage } }) });
     return made.herdr.run(arguments_);
   };
 }
 
-async function endsOnRun({ pool, made, directory }: EndsOnParts, outcome: Record<string, unknown>, beforeSettle: BeforeSettle = () => {}): Promise<void> {
+async function endsOnRun({ pool, made, directory }: EndsOnParts<ReturnType<typeof poolFixture>>, outcome: Record<string, unknown>, beforeSettle: BeforeSettle = () => {}): Promise<void> {
   await pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await pool.tick();
@@ -96,6 +95,6 @@ async function endsOnRun({ pool, made, directory }: EndsOnParts, outcome: Record
   await pool.tick();
 }
 
-function promptsOf(made: Made): string[][] {
+function promptsOf(made: ReturnType<typeof poolFixture>): string[][] {
   return made.herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt"));
 }

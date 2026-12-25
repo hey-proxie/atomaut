@@ -14,7 +14,10 @@ import { logOf } from "../queue/run-log.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
-import type { Run, IdleOnNoteOptions } from "./pool-idle-transcript.types.ts";
+import type { IdleOnNoteOptions } from "./pool-idle-transcript.types.ts";
+
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the type reads liveRuns's return, and a types file that imports the allowance fixture would make the no-project-names scan count the fixture as product code
+type Run = Awaited<ReturnType<typeof liveRuns>>;
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";

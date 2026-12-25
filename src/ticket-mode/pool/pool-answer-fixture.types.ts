@@ -1,4 +1,3 @@
-import type { poolFixture } from "./pool-fixture.ts";
 import type { PoolDeps as PoolDependencies } from "./pool-context.ts";
 /** The in-memory ticket the fixture's tracker holds. */
 export type HeldTicket = { description: string; updatedAt: string };
@@ -11,8 +10,6 @@ export type AnswerFixtureOptions = Readonly<{
   description?: string; viewer?: string | null; withoutUpdate?: boolean;
   parent?: Readonly<{ key: string; description: string }>; tickets?: Readonly<Record<string, unknown>>; answerer?: PoolDependencies["answerer"];
 }>;
-
-export type Made = ReturnType<typeof poolFixture>;
 
 export type Writes = { description: string; herdrCallsBefore: number }[];
 
@@ -28,5 +25,8 @@ export type ReaderParts<Control> = Readonly<{ held: HeldTicket; parent: AnswerFi
 /** What the fake writer is built from: the held ticket, the writes, and the fixture control. */
 export type WriterParts<Control> = Readonly<{ held: HeldTicket; writes: Writes; control: Control }>;
 
+/** A fixture's `restart`, which gives back the pool a test ticks. */
+export type FixtureWithRestart = { restart: (...restartArguments: never[]) => { tick: (...tickArguments: never[]) => unknown } };
+
 /** What a run that ends on an outcome is driven through: its pool, the fixture it belongs to, and its ticket folder. */
-export type EndsOnParts = Readonly<{ pool: Pick<ReturnType<Made["restart"]>, "tick">; made: Made; directory: string }>;
+export type EndsOnParts<Made extends FixtureWithRestart = FixtureWithRestart> = Readonly<{ pool: Pick<ReturnType<Made["restart"]>, "tick">; made: Made; directory: string }>;
