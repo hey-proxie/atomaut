@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { missedAtStart } from "../api/session-cache.ts";
+import { wasMissedAtStart } from "../api/session-cache.ts";
 import type { Client } from "../api/client.ts";
 import { pageNameOf } from "../updating/update-report.ts";
 import { drawReportOf, isDrawOver, type DrawWatch } from "./draw-report.ts";
@@ -32,6 +32,6 @@ function onDrawn(watch: DrawWatch, drawn: (ms: number) => void): () => void {
 /** Settle the load's one report of `watch`, and send it with the `client` when there is one: the `drawn` page and the time its draw took. */
 function deliver(client: Pick<Client, "reportDraw">, watch: DrawWatch, drawn: Readonly<{ page: Page; ms: number }>): void {
   watch.stop();
-  const report = drawReportOf({ kind: watch.kind, skeleton: watch.skeleton, hidden: watch.hidden, missed: missedAtStart() }, pageNameOf(drawn.page), drawn.ms);
+  const report = drawReportOf({ kind: watch.kind, skeleton: watch.skeleton, hidden: watch.hidden, missed: wasMissedAtStart() }, pageNameOf(drawn.page), drawn.ms);
   if (report !== null) void client.reportDraw(report);
 }

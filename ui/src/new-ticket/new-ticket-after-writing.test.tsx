@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { QueueView } from "../api/types.ts";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { writerRun, writingConfig } from "./new-ticket-fixtures.ts";
 import { inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";

@@ -1,7 +1,7 @@
 import { useRef, useState, type Dispatch, type SetStateAction } from "react";
-import type { Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
-import type { PollState } from "../api/use-poll.ts";
+import type { PollState } from "../api/use-poll.types.ts";
 import type { Change, EditFile, PluginActionDone, PluginsAnswer, SecretDone, SettingsPreview } from "../api/types.ts";
 import { dangerousIn, inForceOfSaved, isConflict, nameOf } from "../settings/settings-model.ts";
 import { switchHeading, uninstallHeading, type Concern, type Plugin } from "./plugins-model.ts";

@@ -1,7 +1,7 @@
 /**
  * Only the fields the shell reads are filled, so the fixtures are cast to the server's types: a field the shell starts to read that is missing here fails its check.
  */
-import type { Fetch } from "../src/api/request.ts";
+import type { Fetch } from "../src/api/request.types.ts";
 import type { CiWeeksView, ConfigView, ConnectionsView, FilingsView, PickView, ProjectView, QueueView, People, SuggestionView, Ticket, TicketCheck, TicketsPageView, TicketView, ViewConnection, WritersView } from "../src/api/types.ts";
 
 export const HERE: ViewConnection = { name: "here", kind: "local" };

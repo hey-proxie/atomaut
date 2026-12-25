@@ -5,7 +5,7 @@ import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { discardPinnedEdits, salvageTracked } from "./salvage-pins.ts";
 import type { Recovery, ReportedWorktree } from "./prune-types.ts";
 import type { WorktreeGit } from "./worktree-git.ts";
-import type { RemovalRecord } from "../worktree/worktree-removal-log.ts";
+import type { RemovalRecord } from "../worktree/worktree-removal-log.types.ts";
 
 /** What the removal log names as the asker: this file's own CLI, run hourly by `a11ign-worktree-prune.service`. */
 const CALLER = "prune-worktrees.ts";

@@ -1,15 +1,14 @@
-import type { Answer } from "./answer.ts";
+import type { RecordedRequest } from "./client.types.ts";
+import type { Answer } from "./answer.types.ts";
 import { createClient } from "./client.ts";
 import type { ViewConnection } from "./types.ts";
 
 const SSH: ViewConnection = { name: "personal", kind: "ssh" };
 const LOCAL: ViewConnection = { name: "this machine", kind: "local" };
 
-type Seen = { url: string; init: RequestInit };
-
 /** A `fetch` that records each request and answers every one with `status` and `body`. */
 function answering(status: number, body: unknown) {
-  const seen: Seen[] = [];
+  const seen: RecordedRequest[] = [];
   const fetch = (async (url: string, init: RequestInit) => {
     seen.push({ url, init });
     return new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });

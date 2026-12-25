@@ -3,7 +3,7 @@
  */
 import { defaultScope, inScope } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { inProject } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import type { PollState, PollView } from "../api/use-poll.ts";
+import type { PollState, PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, QueueView, Ticket, TicketView, ViewConnection } from "../api/types.ts";
 import { NO_UPDATE, type UpdateView } from "../updating/update-model.ts";
 

@@ -1,7 +1,8 @@
 import { type Dispatch, type SetStateAction, useCallback, useEffect, useRef, useState } from "react";
 import type { Client } from "../api/client.ts";
 import type { ViewConnection, WritersView } from "../api/types.ts";
-import { type Poll, type PollState, usePoll } from "../api/use-poll.ts";
+import { usePoll } from "../api/use-poll.ts";
+import type { Poll, PollState } from "../api/use-poll.types.ts";
 
 type Runs = WritersView["runs"];
 type Run = Runs[number];

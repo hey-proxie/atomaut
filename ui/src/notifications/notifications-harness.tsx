@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { standFetch, type InstanceAnswers } from "../../test/fixtures.ts";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { FILED, REQUEST, writerBoard, writerRun, type Run, type WriterBoard } from "../new-ticket/new-ticket-fixtures.ts";
 import { standOn } from "../new-ticket/new-ticket-harness.tsx";
 import type { Page } from "../shell/routes.ts";

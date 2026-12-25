@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { appendOutcome, outcomeRecordOf, outcomesPath, type OutcomeRecord, type OutcomeReview, type OutcomeRound } from "../../../src/ticket-mode/outcomes/outcome-record.ts";
 import { outcomesAnswer } from "../../../src/ticket-mode/outcomes/route.ts";
 import type { PriceRow } from "../../../src/trace/prices.ts";
-import type { Fetch } from "../../src/api/request.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
 import { HERE, standFetch, type Failure, type Stand } from "../fixtures.ts";
 
 export const DAY = 24 * 60 * 60 * 1000;

@@ -3,14 +3,15 @@ import type { People } from "../api/types.ts";
 import { chosenConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { ANYONE, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { chosenProject, projectCounts } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { queueIsEmpty } from "../api/emptiness.ts";
+import { isQueueEmpty } from "../api/emptiness.ts";
 import { createClient, type Client } from "../api/client.ts";
-import type { Fetch } from "../api/request.ts";
-import type { Answer } from "../api/answer.ts";
+import type { Fetch } from "../api/request.types.ts";
+import type { Answer } from "../api/answer.types.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { ConfigView, ConnectionsView, QueueView, TicketView, ViewConnection } from "../api/types.ts";
 import { POLL_MS } from "../api/poll-schedule.ts";
-import { usePoll, type PollView } from "../api/use-poll.ts";
+import { usePoll } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import type { LifecycleView } from "../lifecycle/Lifecycle.tsx";
 import { NO_WRITERS, useWriterRuns, type WriterRuns } from "../new-ticket/use-writer-runs.ts";
 import {
@@ -203,7 +204,7 @@ type ConnectionState = ReturnType<typeof useConnectionState>;
 function useConnectionPolls({ client, connection, reload }: Readonly<{ client: Client; connection: ViewConnection | null; reload?: () => void }>) {
   const config = usePoll<ConfigView>(client.config, { connection, repeat: false, isEmpty: () => false });
   const updating = useRef(false);
-  const queue = usePoll<QueueView>(client.queue, { connection, isEmpty: queueIsEmpty, maxWaitMs: () => (updating.current ? POLL_MS : Infinity) });
+  const queue = usePoll<QueueView>(client.queue, { connection, isEmpty: isQueueEmpty, maxWaitMs: () => (updating.current ? POLL_MS : Infinity) });
   const update = useUpdate(queue.cached ? { state: queue.state, data: null } : queue, reload);
   useEffect(() => {
     updating.current = update.kind === "updating";

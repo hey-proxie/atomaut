@@ -30,7 +30,7 @@ declare global {
 /** Whether the draw `watch` watches is over `now` milliseconds after the navigation began: nothing is loading, or the time a report can state has run out. */
 export const isDrawOver = (watch: Pick<DrawWatch, "busy">, now: number): boolean => !watch.busy() || now >= DRAW_CAP_MS;
 
-/** What was seen of a page load when its draw was over: what the watch kept, and whether a read of the load `missed` the answers the tab kept (`session-cache.ts`'s `missedAtStart`). */
+/** What was seen of a page load when its draw was over: what the watch kept, and whether a read of the load `missed` the answers the tab kept (`session-cache.ts`'s `wasMissedAtStart`). */
 export type DrawSeen = Pick<DrawWatch, "kind" | "skeleton" | "hidden"> & Readonly<{ missed: boolean }>;
 
 /**

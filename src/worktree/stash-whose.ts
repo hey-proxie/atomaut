@@ -35,7 +35,8 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import type { StashEntry, StashOwner } from "./stash-whose.types.ts";
 
 const EXIT = { DONE: 0, CANNOT_ASK: 2 };
 
@@ -54,7 +55,7 @@ function main() {
 function readStashList(): string | null {
   try {
     return execFileSync("git", ["stash", "list", "--format=%gd%x09%s"],
-      { encoding: "utf8", env: sandboxGitEnv() });
+      { encoding: "utf8", env: sandboxGitEnvironment() });
   } catch (error) {
     process.stderr.write("CANNOT SAY what is in the stash: `git stash list` failed. This is "
       + `INCONCLUSIVE, not "no stashes" -- the two need opposite responses. ${
@@ -63,7 +64,7 @@ function readStashList(): string | null {
   }
 }
 
-function parseStashEntries(raw: string): { ref: string; subject: string; }[] {
+function parseStashEntries(raw: string): StashEntry[] {
   return raw.split("\n").filter(Boolean).map((line) => {
     const [ref, ...rest] = line.split("\t");
     return { ref, subject: rest.join("\t") };
@@ -78,7 +79,7 @@ function parseStashEntries(raw: string): { ref: string; subject: string; }[] {
  *
  * @param entries the stash entries as `git stash list` prints them, each with its ref and subject
  */
-export function stashLines(entries: { ref: string; subject: string; }[]): string[] {
+export function stashLines(entries: StashEntry[]): string[] {
   if (entries.length === 0) return ["No stashes. The shared pile is empty."];
   return entries.map(({ ref, subject }) => {
     const { branch, label } = ownerOf(subject);
@@ -97,7 +98,7 @@ export function stashLines(entries: { ref: string; subject: string; }[]): string
  *
  * @param subject the stash's subject line, as `git stash list` prints it
  */
-export function ownerOf(subject: string): { branch: string | null; label: string | null; } {
+export function ownerOf(subject: string): StashOwner {
   const wip = /^WIP on ([^:]+): /.exec(subject);
   if (wip) return { branch: wip[1], label: null };
   const named = /^On ([^:]+): (.*)$/.exec(subject);

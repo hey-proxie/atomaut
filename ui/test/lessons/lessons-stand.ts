@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Lesson, writeLessons } from "../../../src/ticket-mode/retro/lessons-store.ts";
 import { lessonsRoute } from "../../../src/ticket-mode/retro/lessons-route.ts";
-import type { Fetch } from "../../src/api/request.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
 import { HERE, standFetch, type Failure, type Stand } from "../fixtures.ts";
 
 export const CONFIRMED = Date.parse("2026-11-14T06:00:00Z");

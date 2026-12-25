@@ -1,5 +1,6 @@
 import type { SourceName, EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
-import { usePoll, type PollView } from "../api/use-poll.ts";
+import { usePoll } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 
 const SOURCE_WORDS: Readonly<Record<SourceName, string>> = { webhook: "Webhook", "gh-listen": "gh listen", poll: "Polling" };

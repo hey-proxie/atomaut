@@ -1,10 +1,11 @@
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
 import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
-import type { Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { Client } from "../api/client.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
 import type { PluginsAnswer } from "../api/types.ts";
-import { dataAfterFailure, type PollState, type PollView } from "../api/use-poll.ts";
+import { dataAfterFailure } from "../api/use-poll.ts";
+import type { PollState, PollView } from "../api/use-poll.types.ts";
 import type { ViewConnection } from "../api/types.ts";
 import { nextDelay } from "../api/poll-schedule.ts";
 import { useShell } from "../shell/ShellProvider.tsx";

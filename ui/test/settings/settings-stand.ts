@@ -3,7 +3,7 @@ import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { PROJECT_NOTE } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { settingsView, type Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";
-import type { Fetch } from "../../src/api/request.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
 import type { Change, ChoiceView, ConfigView, QueueView, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
 import { queueingConfig, standFetch, type Failure, type Request, type Stand } from "../fixtures.ts";

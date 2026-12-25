@@ -1,5 +1,5 @@
 import { ageOf, EVIDENCE_CHARS, evidenceRefusal } from "../../../src/ticket-mode/after-merge/checks.ts";
-import type { Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { AfterMergeCheck, CheckAnswer, CheckResult } from "../api/types.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
 

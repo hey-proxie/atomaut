@@ -1,6 +1,7 @@
 /** usePoll when the connection changes or the hook unmounts. */
+import type { AnswerSink } from "./use-poll-connections.types.ts";
 import { act, renderHook } from "@testing-library/react";
-import { type Answer } from "./answer.ts";
+import type { Answer } from "./answer.types.ts";
 import { usePoll } from "./use-poll.ts";
 import { type ViewConnection } from "./types.ts";
 import { ok, held, advance, setVisibility, LOCAL, polling, scripted } from "./use-poll-fixture.ts";
@@ -36,7 +37,7 @@ describe("usePoll connections", () => {
   });
 
   it("drops an answer read for the connection it left", async () => {
-    const answers: ((answer: Answer<string[]>) => void)[] = [];
+    const answers: AnswerSink[] = [];
     const read = () => new Promise<Answer<string[]>>((resolve) => { answers.push(resolve); });
     const { result, rerender } = renderHook(({ connection }) => usePoll(read, { connection }), { initialProps: { connection: LOCAL as ViewConnection } });
     await advance(0);

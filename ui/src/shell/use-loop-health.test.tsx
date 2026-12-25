@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import type { ViewConnection } from "../api/types.ts";
 import { LOOP_POLL_MS, useLoopHealth } from "./use-loop-health.ts";
 

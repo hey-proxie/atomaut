@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { STAGES, writerRun, type Run, type WriterBoard } from "./new-ticket-fixtures.ts";
 import { dialog, inDialog, openDialog, pageOver, sent, standOn, pageWith, strips, textOf, typeRequest, writeButton } from "./new-ticket-harness.tsx";
 import { writerBoard } from "./new-ticket-fixtures.ts";

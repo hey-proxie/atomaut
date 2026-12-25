@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { writerRun } from "../new-ticket/new-ticket-fixtures.ts";
 import { pageOver, strips } from "../new-ticket/new-ticket-harness.tsx";
 import { bell, failedRun, FILED, finished, inPanel, items, keeping, openPanel, pageIn, panel, panelOver, readAgain, REQUEST, textOf } from "./notifications-harness.tsx";

@@ -1,6 +1,6 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import type { Client } from "../api/client.ts";
-import type { Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { EditFile, SettingsPreview, SettingsSaved } from "../api/types.ts";
 import type { Row } from "../../../src/ticket-mode/settings-view/settings-view.ts";
 import { sameAsFile, type Drafts, idOf, inForceOfSaved, isConflict, nameOf, restoredWords, stagedIn, stagingOf, type Staged, type Staging } from "./settings-model.ts";

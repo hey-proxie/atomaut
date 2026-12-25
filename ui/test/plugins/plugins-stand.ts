@@ -6,7 +6,7 @@ import { defaultCatalog } from "../../../src/plugins/registry.ts";
 import type { MessagingState } from "../../../src/plugins/view.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { resolveProviders } from "../../../src/ticket-mode/providers/providers.ts";
-import type { Fetch } from "../../src/api/request.ts";
+import type { Fetch } from "../../src/api/request.types.ts";
 import type { PluginActionDone, PluginsAnswer, SecretDone } from "../../src/api/types.ts";
 import { CONFLICT_SENTENCE } from "../../src/settings/settings-model.ts";
 import { settingsFetch, standOf as settingsOf, viewOf, type Files, type SettingsStand } from "../settings/settings-stand.ts";

@@ -8,10 +8,12 @@ import { writeFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
+import type { StampDependencies, WhoseDependencies } from "./worktree-owner.types.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { resolutionLines } from "./worktree-scopes.ts";
 
-export { OWNER_FILE, worktreeOwner };
+export { OWNER_FILE, worktreeOwner } from "./worktree-owner-file.ts";
+
 
 /**
  * THE OWNER THE PERSON'S OWN CLAUDE SESSION STAMPS ITS TREE WITH. A ticket run is its own owner and a row's session is named by its row; a session the
@@ -28,10 +30,10 @@ export const INTERACTIVE_SESSION = "interactive";
  */
 function main() {
   refuseUnknownFlags(["--stamp"], { entry: import.meta.url, command: "pnpm run worktree:whose <path>" });
-  const args = process.argv.slice(2);
-  const target = args.find((a) => !a.startsWith("--")) ?? process.cwd();
+  const arguments_ = process.argv.slice(2);
+  const target = arguments_.find((a) => !a.startsWith("--")) ?? process.cwd();
   const session = process.env.A11Y_SESSION;
-  if (args.includes("--stamp")) return stamp(target, session);
+  if (arguments_.includes("--stamp")) return stamp(target, session);
   const asking = session ?? "(no A11Y_SESSION set)";
   process.stdout.write(`${whoseWorktree(target, asking)}\n`);
   for (const line of resolutionLines(target)) process.stdout.write(`${line}\n`);
@@ -46,7 +48,7 @@ function main() {
  * @param deps.owner the function that reads a worktree's owner, or null when it has none
  * @returns the line to print
  */
-export function whoseWorktree(worktree: string, asking: string, { owner = worktreeOwner }: { owner?: typeof worktreeOwner; } = {}): string {
+export function whoseWorktree(worktree: string, asking: string, { owner = worktreeOwner }: WhoseDependencies = {}): string {
   const who = owner(worktree);
   if (who === null) {
     return `${worktree}: UNSTAMPED -- nobody recorded an owner. That is not "free": every worktree made `
@@ -88,7 +90,7 @@ function refuseStamp(refusal: string) {
  * @param [deps] the seams for the write
  * @param deps.write writes the owner file; a seam for a test
  */
-export function stampWorktree(worktree: string, session: string, { write = writeFileSync }: { write?: typeof writeFileSync; } = {}) {
+export function stampWorktree(worktree: string, session: string, { write = writeFileSync }: StampDependencies = {}) {
   write(join(worktree, OWNER_FILE), `${session}\n`);
 }
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

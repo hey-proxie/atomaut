@@ -1,4 +1,4 @@
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { TicketsPage } from "../tickets/TicketsPage.tsx";
 import { ShellFrame } from "./ShellFrame.tsx";
 import { ShellProvider } from "./ShellProvider.tsx";

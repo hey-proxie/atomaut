@@ -1,5 +1,5 @@
 import { render, waitFor } from "@testing-library/react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import type { CiWeeksView } from "../api/types.ts";
 import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";

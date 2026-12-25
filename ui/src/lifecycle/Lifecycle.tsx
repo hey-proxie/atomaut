@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { PollView } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import { ErrorState } from "./ErrorState.tsx";
 import { ReconnectingNote } from "./ReconnectingNote.tsx";
 import { UnreachableFrame } from "./UnreachableFrame.tsx";

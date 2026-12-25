@@ -3,7 +3,7 @@ import { terminalTab } from "../../../src/ticket-mode/board-view/run-terminal.ts
 import { openTerminalWhenReady, type TerminalLook } from "../tickets/terminal.ts";
 import { isBlank, lookAtRun, type ActionInputs } from "../runs/use-run-actions.ts";
 import type { RunEntry } from "../runs/runs-model.ts";
-import type { Answer } from "../api/answer.ts";
+import type { Answer } from "../api/answer.types.ts";
 import type { QueueView } from "../api/types.ts";
 
 /** What the banner says when herdr could not be opened, and what to do. The first is the words `board-view.ts` already uses for Grill. */

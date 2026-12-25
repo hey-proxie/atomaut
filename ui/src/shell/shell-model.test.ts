@@ -1,5 +1,5 @@
 import { config, queueOf, ticket, OTHER } from "../../test/fixtures.ts";
-import type { PollView } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
 import { ALL_GOALS_ID, contextParentsOf, goalEntries, goalShown, mergedTickets, NO_GOAL_ID, pillOf, runningCount, scopeOf, ticketsInScope, ticketsOfGoal, ticketsView, isLive, unreachableOf } from "./shell-model.ts";
 

@@ -1,7 +1,8 @@
 /** Helpers the use-poll test files share: scripted reads, fake-time advance and page visibility. */
 import { act, renderHook } from "@testing-library/react";
-import { type Answer } from "./answer.ts";
+import type { Answer } from "./answer.types.ts";
 import { usePoll } from "./use-poll.ts";
+import type { PollOptions, PollRead } from "./use-poll.types.ts";
 import { type ViewConnection } from "./types.ts";
 
 export const ok = <T,>(data: T): Answer<T> => ({ ok: true, data });
@@ -42,8 +43,8 @@ export async function scriptedPoll<T>(script: readonly Answer<T>[]) {
  * @param read the read the hook polls
  * @param options the options the hook is rendered with, LOCAL by default
  */
-export async function polling<T>(read: (signal: AbortSignal) => Promise<Answer<T>>, options: Parameters<typeof usePoll<T>>[1] = { connection: LOCAL }) {
-  const rendered = renderHook(() => usePoll(read, options));
+export async function polling<T>(read: PollRead<T>, options?: PollOptions<T>) {
+  const rendered = renderHook(() => usePoll(read, options ?? { connection: LOCAL }));
   await advance(0);
   return rendered;
 }

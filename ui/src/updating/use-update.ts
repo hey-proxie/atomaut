@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { QueueView } from "../api/types.ts";
-import type { PollView } from "../api/use-poll.ts";
+import type { PollView } from "../api/use-poll.types.ts";
 import { BACK_AFTER_MS, IDLE, SLOW_AFTER_MS, trackAfter, viewOf, type UpdateView } from "./update-model.ts";
 
 /** The default way a Back moves on: the page loads its own address again, so it runs the new version's code, which the old page's code may not match. */

@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { RunDetailPage } from "../run-detail/RunDetailPage.tsx";
 import { runKeyOf, TITLES } from "../shell/routes.ts";
 import { ShellFrame } from "../shell/ShellFrame.tsx";

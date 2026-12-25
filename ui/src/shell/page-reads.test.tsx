@@ -8,7 +8,7 @@ import { outcomesFetch, outcomesFiles } from "../../test/outcomes/outcomes-stand
 import { pluginsFetch, pluginsSettings, standOf as pluginsOf } from "../../test/plugins/plugins-stand.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import { modelsConfig, settingsFetch, standOf as settingsOf } from "../../test/settings/settings-stand.ts";
-import type { Fetch } from "../api/request.ts";
+import type { Fetch } from "../api/request.types.ts";
 import { LessonsApp } from "../lessons/LessonsApp.tsx";
 import { OutcomesApp } from "../outcomes/OutcomesApp.tsx";
 import { PluginsApp } from "../plugins/PluginsApp.tsx";

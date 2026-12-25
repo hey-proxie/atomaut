@@ -1,57 +1,16 @@
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
-import type { Answer } from "./answer.ts";
-import { startPolling, type Poller } from "./poller.ts";
+import { startPolling } from "./poller.ts";
+import type { Poller } from "./poller.types.ts";
 import { POLL_MS } from "./poll-schedule.ts";
 import { readCached, writeCached } from "./session-cache.ts";
 import type { ViewConnection } from "./types.ts";
-
-/**
- * Where a page's data is: `loading` until the first answer, then `ready` or `empty`, or after a failure `error` (an error the server answered with), `unreachable` (an SSH connection
- * its proxy cannot reach) or `reconnecting` (no answer, or a 502 or 503: the instance or the service in front of it is restarting, and the poll is trying again).
- */
-export type PollState = "loading" | "ready" | "empty" | "error" | "unreachable" | "reconnecting";
-
-export type PollView<T> = Readonly<{
-  state: PollState;
-  /** The last good data: kept through `error`, `unreachable` and `reconnecting`, which is what a "Last known" view shows. Null before the first success. */
-  data: T | null;
-  /** The last failure's sentence as the server worded it, or null after a success. */
-  refusal: string | null;
-  /**
-   * True while `data` is the answer the tab kept from an earlier page (`session-cache.ts`) and no read made here has answered with data yet. A control that writes waits for
-   * fresh data, so a person does not meet the server's refusal of a stale base just for clicking in the first moment after a navigation.
-   */
-  cached: boolean;
-}>;
-
-export type PollOptions<T> = Readonly<{
-  connection: ViewConnection | null;
-  /** Whether a good answer is "nothing here": an empty array unless the page says otherwise. */
-  isEmpty?: (data: T) => boolean;
-  /** False for a read made once per connection and not again, unless `refresh` asks (see `startPolling`). True by default. */
-  repeat?: boolean;
-  /** The longest wait between reads while they fail, asked each time one is scheduled (see `startPolling`): the shell caps it while the page shows the Updating screen. */
-  maxWaitMs?: () => number;
-  /** False for a read not made at all, as for a thing the instance does not have. True by default. */
-  enabled?: boolean;
-  /** False for a read whose answer the tab does not keep: its kept answer is still looked up, so a start with none is still a miss. True by default. */
-  keep?: boolean;
-}>;
+import type { AnswerHeldRequest, CurrentDataRequest, FailedAnswer, Held, HeldPollRequest, IsEmpty, Latest, Poll, PollOptions, PollRead, PollState, PollView, UsePollRunRequest, ViewAfterRequest } from "./use-poll.types.ts";
 
 const isEmptyList = (data: unknown): boolean => Array.isArray(data) && data.length === 0;
 
-/** What a hook returns beyond the view: `refresh` reads now, `readAt` is when the last good data was read (null before the first), and `current` is the data fresh enough to act on. */
-export type Poll<T> = PollView<T> & Readonly<{ refresh: () => void; readAt: number | null; current: () => Promise<T | null> }>;
-
-type Held<T> = Readonly<{ connectionKey: string; view: PollView<T>; readAt: number | null }>;
-
-type Latest<T> = { read: PollRead<T>; isEmpty: (data: T) => boolean; connection: ViewConnection | null; held: Held<T>; maxWaitMs: (() => number) | undefined; start: Held<T>; keep: boolean };
-
 const LOADING = { state: "loading", data: null, refusal: null, cached: false } as const;
 
-/** A read the poll is given: the client's reads name their path, which is where the tab keeps the answer; a read with none is not kept. */
-export type PollRead<T> = ((signal: AbortSignal) => Promise<Answer<T>>) & Readonly<{ path?: string }>;
 
 /**
  * What a view is held under: the connection it was read from.
@@ -65,7 +24,7 @@ const keyOf = (connection: ViewConnection | null): string => (connection === nul
  * @param before the view the page holds before the failure
  * @param answer the failed answer
  */
-export const dataAfterFailure = <T,>(before: PollView<T>, answer: Extract<Answer<T>, { ok: false }>): T | null => before.data ?? (answer.unreachable ? (answer.lastKnown?.data ?? null) : null);
+export const dataAfterFailure = <T,>(before: PollView<T>, answer: FailedAnswer<T>): T | null => before.data ?? (answer.unreachable ? (answer.lastKnown?.data ?? null) : null);
 
 /**
  * A page's data from one of the client's reads, polled (see `startPolling`) while the page is shown. It starts from the answer the tab kept for the read (`cached`), else from `loading`, and
@@ -93,7 +52,7 @@ export function usePoll<T>(read: PollRead<T>, { connection, isEmpty = isEmptyLis
   return { ...shown.view, readAt: shown.readAt, refresh: () => void poller.current?.refresh(), current: () => currentData({ latest, poller, connectionKey }) };
 }
 
-function usePollRun<T>({ enabled, repeat, connectionKey, latest, setHeld, setPoller }: Readonly<{ enabled: boolean; repeat: boolean; connectionKey: string; latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; setPoller: (running: Poller<T> | undefined) => void }>): void {
+function usePollRun<T>({ enabled, repeat, connectionKey, latest, setHeld, setPoller }: UsePollRunRequest<T>): void {
   useEffect(() => {
     if (!enabled) return;
     const running = startHeldPolling({ latest, setHeld, connectionKey, repeat });
@@ -105,7 +64,7 @@ function usePollRun<T>({ enabled, repeat, connectionKey, latest, setHeld, setPol
   }, [connectionKey, repeat, enabled]);
 }
 
-function startHeldPolling<T>({ latest, setHeld, connectionKey, repeat }: Readonly<{ latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; connectionKey: string; repeat: boolean }>): Poller<T> {
+function startHeldPolling<T>({ latest, setHeld, connectionKey, repeat }: HeldPollRequest<T>): Poller<T> {
   return startPolling<T>({
     read: (signal) => latest.current.read(signal),
     repeat,
@@ -114,16 +73,16 @@ function startHeldPolling<T>({ latest, setHeld, connectionKey, repeat }: Readonl
   });
 }
 
-function answerHeld<T>({ latest, setHeld, connectionKey, answer }: Readonly<{ latest: { current: Latest<T> }; setHeld: Dispatch<SetStateAction<Held<T>>>; connectionKey: string; answer: Answer<T> }>): void {
+function answerHeld<T>({ latest, setHeld, connectionKey, answer }: AnswerHeldRequest<T>): void {
   const { read: { path }, connection: answered, keep: kept } = latest.current;
-  if (answer.ok && kept && path !== undefined) writeCached(answered, path, answer.data);
+  if (kept && path !== undefined && answer.ok) writeCached(answered, path, answer.data);
   setHeld((before) => {
     const prior = before.connectionKey === connectionKey ? before : latest.current.start;
     return { connectionKey, view: viewAfter({ before: prior.view, answer, isEmpty: latest.current.isEmpty, connection: latest.current.connection }), readAt: answer.ok ? Date.now() : prior.readAt };
   });
 }
 
-async function currentData<T>({ latest, poller, connectionKey }: Readonly<{ latest: { current: Latest<T> }; poller: { current: Poller<T> | undefined }; connectionKey: string }>): Promise<T | null> {
+async function currentData<T>({ latest, poller, connectionKey }: CurrentDataRequest<T>): Promise<T | null> {
   const { view } = latest.current.held;
   if (view.data !== null && isFresh(latest.current.held, connectionKey)) return view.data;
   const answer = await poller.current?.refresh();
@@ -138,7 +97,7 @@ async function currentData<T>({ latest, poller, connectionKey }: Readonly<{ late
  * @param options.isEmpty whether a good answer is nothing here
  * @param options.connection the connection the answer was read from, or null
  */
-function viewAfter<T>({ before, answer, isEmpty, connection }: Readonly<{ before: PollView<T>; answer: Answer<T>; isEmpty: (data: T) => boolean; connection: ViewConnection | null }>): PollView<T> {
+function viewAfter<T>({ before, answer, isEmpty, connection }: ViewAfterRequest<T>): PollView<T> {
   if (answer.ok) return { state: isEmpty(answer.data) ? "empty" : "ready", data: answer.data, refusal: null, cached: false };
   return { state: failureOf(connection, answer), data: dataAfterFailure(before, answer), refusal: answer.refusal, cached: before.cached };
 }
@@ -148,7 +107,7 @@ function viewAfter<T>({ before, answer, isEmpty, connection }: Readonly<{ before
  * @param connection the connection the answer was read from, or null
  * @param answer the failed answer, with its status and refusal
  */
-function failureOf(connection: ViewConnection | null, answer: Extract<Answer<unknown>, { ok: false }>): PollState {
+function failureOf(connection: ViewConnection | null, answer: FailedAnswer<unknown>): PollState {
   if (answer.unreachable) return "unreachable";
   return looksLikeRestart(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
 }
@@ -169,7 +128,7 @@ function isFresh<T>(held: Held<T>, connectionKey: string): boolean {
  * @param path the read's path, which the kept answer is held under
  * @param isEmpty whether a good answer is nothing here
  */
-function startOf<T>(connection: ViewConnection | null, path: string | undefined, isEmpty: (data: T) => boolean): Held<T> {
+function startOf<T>(connection: ViewConnection | null, path: string | undefined, isEmpty: IsEmpty<T>): Held<T> {
   const connectionKey = keyOf(connection);
   const kept = path === undefined ? null : readCached<T>(connection, path);
   if (kept === null) return { connectionKey, view: LOADING, readAt: null };

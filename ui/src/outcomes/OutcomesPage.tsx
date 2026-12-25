@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { OutcomesView } from "../api/types.ts";
-import { usePoll, type Poll } from "../api/use-poll.ts";
+import { usePoll } from "../api/use-poll.ts";
+import type { Poll } from "../api/use-poll.types.ts";
 import { EmptyState } from "../lifecycle/EmptyState.tsx";
 import { Lifecycle } from "../lifecycle/Lifecycle.tsx";
 import { ListSkeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";

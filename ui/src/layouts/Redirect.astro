@@ -1,10 +1,7 @@
 ---
-interface Props {
-  /** Where the browser goes on: an address of the site, such as `/tickets`. */
-  to: string;
-}
+import type { RedirectProps } from "./Redirect.types.ts";
 
-const { to } = Astro.props;
+const { to } = Astro.props as RedirectProps;
 ---
 
 <!doctype html>

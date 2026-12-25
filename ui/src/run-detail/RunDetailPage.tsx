@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { usePoll, type Poll } from "../api/use-poll.ts";
+import { usePoll } from "../api/use-poll.ts";
+import type { Poll } from "../api/use-poll.types.ts";
 import type { QueueEntryView, QueueView, RunDetailEntry } from "../api/types.ts";
 import { DetailSkeleton } from "../lifecycle/Skeleton.tsx";
 import { Lifecycle, type LifecycleView } from "../lifecycle/Lifecycle.tsx";

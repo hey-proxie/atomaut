@@ -1,5 +1,5 @@
 /** This file is pure and imports no React. */
-import type { PollState } from "../api/use-poll.ts";
+import type { PollState } from "../api/use-poll.types.ts";
 import type { QueueView } from "../api/types.ts";
 
 /** How long the queue poll must have failed, from its first failure of the outage, before Updating says it is taking longer than usual. A restart takes 10 to 30 s. */
