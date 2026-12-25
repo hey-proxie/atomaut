@@ -56,10 +56,24 @@ export function tickHere(dir: string, answers: TickAnswers = {}): TickRead {
   const atExit: (() => void)[] = [];
   const hands = handsOf(answers, { delivered, atExit });
   substituteCodeHost(answers.host ?? createFakeCodeHost());
-  const status = exitOf(() => tickFrom(newRun(ledger, ["wake.ts"], hands), ledger), said);
+  const status = exitOf(() => outsideAUnit(() => tickFrom(newRun(ledger, ["wake.ts"], hands), ledger)), said);
   for (const act of atExit) act();
   forgetActivation();
   return { status, stdout: said.stdout.join(""), stderr: said.stderr.join(""), delivered, ...leftBeside(ledger) };
+}
+
+/**
+ * Runs `act` without systemd's `INVOCATION_ID`. GitHub's machines run a job inside a unit, and a tick that finds the variable asks `systemctl` about its own unit.
+ * @param act the tick
+ */
+function outsideAUnit(act: () => void): void {
+  const { INVOCATION_ID: given } = process.env;
+  try {
+    delete process.env.INVOCATION_ID;
+    act();
+  } finally {
+    if (given !== undefined) process.env.INVOCATION_ID = given;
+  }
 }
 
 function handsOf({ gate = () => ({}), wake = () => ({}) }: TickAnswers, { delivered, atExit }: Kept): TickHands {
