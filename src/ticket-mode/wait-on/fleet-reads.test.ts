@@ -125,7 +125,7 @@ function failingReads(...failures: string[]) {
 }
 
 test("HEY-401: a dropped connection is tried again once, after a pause", async () => {
-  for (const why of [DROPPED, "failed: Connection closed by 10.0.0.1 port 22", "failed: Connection to control closed by remote host", "failed: read: connection reset"]) await assertTriedAgain(why);
+  for (const why of [DROPPED, "failed: Connection closed by 192.0.2.1 port 22", "failed: Connection to control closed by remote host", "failed: read: connection reset"]) await assertTriedAgain(why);
 });
 
 test("HEY-401: a connection dropped twice is the caller's after 2 calls", async () => {
