@@ -2,6 +2,7 @@
 import { existsSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { stateEntryPath } from "../../../host/host-config.ts";
+import type { FileCheck } from "./tick-exit-and-drain.types.ts";
 
 /**
  * FOUR STATES, AND THE POLARITY IS DELIBERATE.
@@ -35,10 +36,10 @@ export const DRAIN_MARKER = stateEntryPath("drain");
  *
  * It sits beside the wake ledger deliberately: one directory holds the org's runtime state.
  * @param path the marker file to look for, the drain marker by default
- * @param exists tells whether a file is there, `existsSync` by default
+ * @param isPresent tells whether a file is there, `existsSync` by default
  */
-export function draining(path: string = DRAIN_MARKER, exists: (p: string) => boolean = existsSync) {
-  return exists(path);
+export function draining(path: string = DRAIN_MARKER, isPresent: FileCheck = existsSync) {
+  return isPresent(path);
 }
 
 /**

@@ -3,6 +3,7 @@ import { homeProjectDeclaration } from "../../../project/project-config.ts";
 import { cachedReleaseBehind, npmRegistryRead, readReleaseBehind } from "../../../trunk/release-behind-main.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { defaultRun } from "./gh-runs.ts";
+import type { ReleaseBehindOptions } from "./release-behind-reads.types.ts";
 
 /**
  * #4128: THE RELEASE-BEHIND-MAIN FACTS, at most once an hour (see the comment in `GH_READS`). Through `defaultRun`, the identity the tick already reads as and never another config.
@@ -10,12 +11,12 @@ import { defaultRun } from "./gh-runs.ts";
  * @param where.stateDir the state directory the hour's facts are kept in
  * @returns `null` is a declaration that will not parse, a stated gap
  */
-export function releaseBehindNow({ stateDir = REVIEWER_STATE_DIR }: { stateDir?: string; } = {}): import("../../../trunk/release-behind-main.ts").RepoFact[] | null {
+export function releaseBehindNow({ stateDir: stateDirectory = REVIEWER_STATE_DIR }: ReleaseBehindOptions = {}): import("../../../trunk/release-behind-main.ts").RepoFact[] | null {
   try {
     const repositories = homeProjectDeclaration().dora;
-    return cachedReleaseBehind({ stateDir, now: Date.now(), read: () => readReleaseBehind({ gh: defaultRun, registry: npmRegistryRead, repositories }) });
-  } catch (err) {
-    process.stderr.write(`org-health: release-behind-main could not list the dora repositories (${String((err as any)?.message ?? err).split("\n")[0]})\n`);
+    return cachedReleaseBehind({ stateDir: stateDirectory, now: Date.now(), read: () => readReleaseBehind({ gh: defaultRun, registry: npmRegistryRead, repositories }) });
+  } catch (error) {
+    process.stderr.write(`org-health: release-behind-main could not list the dora repositories (${String((error as any)?.message ?? error).split("\n", 1)[0]})\n`);
     return null;
   }
 }

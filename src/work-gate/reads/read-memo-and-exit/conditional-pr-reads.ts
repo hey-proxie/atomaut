@@ -5,7 +5,8 @@ import { listOpenPrs, listPoints } from "./conditional-reads.ts";
 import type { Listed } from "./conditional-reads.types.ts";
 import type { GhRun } from "../../index.types.ts";
 import type { KeptOrAskedInput, PrReadsInput, ReadWholeInput } from "./conditional-pr-reads.types.ts";
-import { KEPT_READ_MAX_AGE_MS, type KeptPr, type KeptRepository, readKept, saveKept, said } from "./kept-reads-store.ts";
+import { KEPT_READ_MAX_AGE_MS, readKept, saveKept, said } from "./kept-reads-store.ts";
+import type { KeptPr, KeptRepository } from "./kept-reads-store.types.ts";
 import { prFields, readPrsAsListed, withChecksPending } from "./open-pr-listing.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";
 

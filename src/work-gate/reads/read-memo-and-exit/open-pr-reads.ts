@@ -1,16 +1,17 @@
 /** The gate's reads of the open pull request list: narrowed by the tick's scopes when they name it, read whole otherwise, and remembered between ticks. */
 import { DEFAULT_RECONCILE_MINUTES, stateEntryPath } from "../../../host/host-config.ts";
-import { type Scope } from "../../../events/event-queue.ts";
 import { narrowedPrList, readPrList, writePrList } from "../../../pulls/pr-list-memory.ts";
 import { readTickScopes } from "../../../ticks/tick-scopes.ts";
-import { pullViewArgs } from "../../../ticket-port/conditional-reads.ts";
+import { pullViewArgs as pullViewArguments } from "../../../ticket-port/conditional-reads.ts";
 import { conditionalPrs } from "./conditional-pr-reads.ts";
 import { conditionalFor } from "./conditional-reads.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
+import type { GhRun } from "../../index.types.ts";
 import { defaultRun, isAmbientRun, isGhRun } from "./gh-runs.ts";
-import { repoNow } from "./gh-spawn.ts";
+import { repoNow as repositoryNow } from "./gh-spawn.ts";
 import { prFields, readPrsAsListed } from "./open-pr-listing.ts";
 import { withPagedFiles } from "./paged-pr-files.ts";
+import type { PrViewReader, NarrowedOpenPrsInput, ReadPrsOptions, ReadWholeNotedInput, RememberOpenPrsInput, ScopesReadPr } from "./open-pr-reads.types.ts";
 
 /**
  * Open PRs with everything the draft lane needs: ONE call, and a second only for a list that filled its first page (`OPEN_PRS_FIRST_PAGE`).
@@ -27,13 +28,11 @@ import { withPagedFiles } from "./paged-pr-files.ts";
  * @param options.memoryPath the open list's memory file, the state directory's own when omitted
  * @param options.nowMs the clock in milliseconds, `Date.now()` by default
  */
-export function readPrs(run: (args: string[]) => string = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: { home?: boolean; tickScopesPath?: string; memoryPath?: string; nowMs?: number; } = {}): any[] | null {
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the held tests call readPrs(run, conditional, options) positionally, so the signature stays.
+export function readPrs(run: GhRun = defaultRun, conditional: ConditionalReads | null = isGhRun(run) ? conditionalFor(undefined) : null, { home = isAmbientRun(run), tickScopesPath = process.env[TICK_SCOPES_ENV], memoryPath, nowMs = Date.now() }: ReadPrsOptions = {}): any[] | null {
   const scopes = home && tickScopesPath !== undefined ? readTickScopes(tickScopesPath) : null;
   return readPrsWithScopes({ run, conditional, scopes, memoryPath, nowMs });
 }
-
-/** What `readPrs` hands the scopes-aware read: how `gh` is run, the conditional reader, the tick's scopes, the memory file's path and the clock. */
-type ScopesReadPr = Readonly<{ run: (args: string[]) => string; conditional: ConditionalReads | null; scopes: Scope[] | null; memoryPath: string | undefined; nowMs: number; }>;
 
 /**
  * THE READ WITH THE TICK'S SCOPES IN HAND: the whole list when the host declaration names no readable scopes, else the narrowed list when the declaration's
@@ -49,21 +48,29 @@ type ScopesReadPr = Readonly<{ run: (args: string[]) => string; conditional: Con
 function readPrsWithScopes(pr: ScopesReadPr): any[] | null {
   if (pr.scopes === null) return readPrsWhole(pr.run, pr.conditional);
   const memoryFile = pr.memoryPath ?? stateEntryPath(OPEN_PRS_MEMORY);
-  const repo = repoNow();
-  const narrowed = narrowedOpenPrs({ pr, scopes: pr.scopes, memoryFile, repo });
+  const repository = repositoryNow();
+  const narrowed = narrowedOpenPrs({ pr, scopes: pr.scopes, memoryFile, repo: repository });
   if (narrowed.mode === "narrowed") {
-    rememberOpenPrs({ memoryPath: memoryFile, repo, prs: narrowed.prs, readAtMs: narrowed.readAtMs });
+    rememberOpenPrs({ memoryPath: memoryFile, repo: repository, prs: narrowed.prs, readAtMs: narrowed.readAtMs });
     return withPagedFiles(narrowed.prs, { run: pr.run });
   }
-  return readWholeNoted({ pr, memoryFile, repo, narrowed });
+  return readWholeNoted({ pr, memoryFile, repo: repository, narrowed });
 }
 
-function narrowedOpenPrs({ pr, scopes, memoryFile, repo }: { pr: ScopesReadPr; scopes: Scope[]; memoryFile: string; repo: string; }) {
+function narrowedOpenPrs({ pr, scopes, memoryFile, repo }: NarrowedOpenPrsInput) {
   const memory = readPrList({ path: memoryFile, repo, nowMs: pr.nowMs, maxAgeMs: MAX_UNCHANGED_SECONDS * 1000 });
-  return narrowedPrList({ repo, memory, scopes, view: (number) => JSON.parse(pr.run(pullViewArgs(number, `${prFields()},state`))) });
+  return narrowedPrList({ repo, memory, scopes, view: viewPrOf(pr.run) });
 }
 
-function readWholeNoted({ pr, memoryFile, repo, narrowed }: { pr: ScopesReadPr; memoryFile: string; repo: string; narrowed: { reason: string; detail: string; }; }): any[] | null {
+/** The detail of one pull request, as `pr view` gives it through `run`. */
+function viewPrOf(run: GhRun): PrViewReader {
+  return (number) => {
+    const fields = `${prFields()},state`;
+    return JSON.parse(run(pullViewArguments(number, fields)));
+  };
+}
+
+function readWholeNoted({ pr, memoryFile, repo, narrowed }: ReadWholeNotedInput): any[] | null {
   const whole = readPrsWhole(pr.run, pr.conditional);
   if (whole === null || whole.length > 0) process.stderr.write(`work-gate: the open list is read whole (${narrowed.reason}: ${narrowed.detail})\n`);
   if (whole !== null && whole.length > 0) rememberOpenPrs({ memoryPath: memoryFile, repo, prs: whole, readAtMs: pr.nowMs });
@@ -75,7 +82,7 @@ function readWholeNoted({ pr, memoryFile, repo, narrowed }: { pr: ScopesReadPr; 
  * @param run how `gh` is run
  * @param conditional the conditional reader, or `null` when the flag is off
  */
-function readPrsWhole(run: (args: string[]) => string, conditional: ConditionalReads | null): any[] | null {
+function readPrsWhole(run: GhRun, conditional: ConditionalReads | null): any[] | null {
   const answered = conditional === null ? undefined : conditionalPrs({ run, conditional });
   return answered === undefined ? readPrsAsListed(run) : answered;
 }
@@ -97,10 +104,10 @@ export const MAX_UNCHANGED_SECONDS = DEFAULT_RECONCILE_MINUTES * 60;
  * @param options.prs the open pull requests to remember
  * @param options.readAtMs the clock in milliseconds at which the list was read
  */
-function rememberOpenPrs({ memoryPath, repo, prs, readAtMs }: { memoryPath: string; repo: string; prs: any[]; readAtMs: number; }): void {
+function rememberOpenPrs({ memoryPath, repo, prs, readAtMs }: RememberOpenPrsInput): void {
   try {
     writePrList({ path: memoryPath, repo, prs, readAtMs });
   } catch (error) {
-    process.stderr.write(`work-gate: the open list could not be remembered (${String((error as Error).message).split("\n")[0]}); the next webhook tick reads whole\n`);
+    process.stderr.write(`work-gate: the open list could not be remembered (${String((error as Error).message).split("\n", 1)[0]}); the next webhook tick reads whole\n`);
   }
 }

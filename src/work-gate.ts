@@ -31,7 +31,7 @@ import { verifyCheckoutOf, withVerifyStamps } from "./specs/verify-stamp.ts";
 import { readTrunkRed } from "./trunk/trunk-red.ts";
 import { requiredWhenNeeded, ownerOfPr } from "./work-gate/pr-orders/pr-gate-readings.ts";
 import { fileOutsideIdleTriage } from "./work-gate/pr-orders.ts";
-import { prOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
+import { isPrOwnerRoutingFlagOn, ownerlessUnreached, outsideSessionPrFlagOn } from "./work-gate/tick/tick-decisions-and-flags.ts";
 import { sessionPrOutsideNow } from "./work-gate/outside-session-pr.ts";
 import { declaredIdentities, VERDICT_DELIVERY_FLAG } from "./review/review-trust.ts";
 import { orgHealthTogether, readSweepFact, rulingOrdersNow, waitTickFacts } from "./work-gate/org-health.ts";
@@ -160,7 +160,7 @@ function readFirstLanes() {
   const readyRows = endGateSpan("readReadyRows", readReadyRows());
   const cannotAsk = cannotAskExit({ prs, readyRows, identity: () => declaredGhAccount() });
   if (cannotAsk !== null) process.exit(cannotAsk);
-  fileOutsideIdleTriage(prs ?? [], { declared: declaredIdentities(), nowMs: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line), enabled: prOwnerRoutingFlagOn() });
+  fileOutsideIdleTriage(prs ?? [], { declared: declaredIdentities(), nowMs: Date.now(), run: defaultRun, log: (line) => process.stderr.write(line), enabled: isPrOwnerRoutingFlagOn() });
   return { githubStatus, diskOrders, prs, readyRows };
 }
 

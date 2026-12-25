@@ -1,5 +1,5 @@
 import type { GhRun } from "../../index.types.ts";
-import type { KeptRepository } from "./kept-reads-store.ts";
+import type { KeptRepository } from "./kept-reads-store.types.ts";
 import type { ConditionalReads, Listed } from "./conditional-reads.types.ts";
 
 /** The inputs of `conditionalPrs`: the command runner and the conditional reader of the repository. */

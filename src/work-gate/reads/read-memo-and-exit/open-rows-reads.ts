@@ -1,8 +1,10 @@
 /** The gate's reads of the open rows: the unconditional `issue list`, and the conditional read that is kept while the REST listing is unchanged. */
 import { rows } from "../../../plugins/rows.ts";
+import type { GhRun } from "../../index.types.ts";
 import { REST_PAGE, restPages } from "./conditional-reads.ts";
 import type { ConditionalReads } from "./conditional-reads.types.ts";
-import { KEPT_READ_MAX_AGE_MS, type KeptRepository, readKept, said, saveKept } from "./kept-reads-store.ts";
+import { KEPT_READ_MAX_AGE_MS, readKept, said, saveKept } from "./kept-reads-store.ts";
+import type { IssuePageInput, KeepListedRowsInput, OpenIssueListing, OpenRowsReadInput } from "./open-rows-reads.types.ts";
 
 /** How many open rows `readOpenRows` asks the code host for (`openRowsOf`, once: `packaging/work-gate.test.ts` pins that the gate asks at this limit and asks once); a list that comes back this long may have been cut, and answers nothing a narrower list could be taken from. A drift between the two turns the fold off, which `work-gate.test.ts` (1a) reads. */
 export const OPEN_ROWS_LIMIT = 500;
@@ -14,7 +16,7 @@ export const OPEN_ROWS_LIMIT = 500;
  * @param options.run how `gh` is run
  * @param options.conditional the conditional reader for the repository
  */
-export function conditionalOpenRows({ run, conditional }: { run: (args: string[]) => string; conditional: ConditionalReads; }): any[] | null {
+export function conditionalOpenRows({ run, conditional }: OpenRowsReadInput): any[] | null {
   const { dir, now, repo } = conditional;
   const listing = listingOf(conditional);
   const all = readKept(dir);
@@ -26,17 +28,17 @@ export function conditionalOpenRows({ run, conditional }: { run: (args: string[]
   return rows;
 }
 
-function listingOf(conditional: ConditionalReads): ReturnType<typeof listOpenIssues> {
+function listingOf(conditional: ConditionalReads): OpenIssueListing | null {
   const { repo } = conditional;
   try {
     return listOpenIssues(conditional);
-  } catch (cause) {
-    process.stderr.write(`NOTE: the conditional read of ${repo}'s open rows failed (${said(cause)}); read as the gate always has\n`);
+  } catch (error) {
+    process.stderr.write(`NOTE: the conditional read of ${repo}'s open rows failed (${said(error)}); read as the gate always has\n`);
     return null;
   }
 }
 
-function keepListedRows({ dir, now, repo, all, listing, rows }: { dir: string; now: number; repo: string; all: Record<string, KeptRepository>; listing: ReturnType<typeof listOpenIssues>; rows: ReturnType<typeof readOpenRowsAsListed>; }): void {
+function keepListedRows({ dir, now, repo, all, listing, rows }: KeepListedRowsInput): void {
   if (listing === null || rows === null) return;
   const named = new Set(rows.map((row) => row?.number));
   if (listing.numbers.every((number) => named.has(number))) saveKept(dir, { ...all, [repo]: { ...all[repo], rows: { signature: listing.signature, readAt: now, rows } } });
@@ -46,20 +48,20 @@ function keepListedRows({ dir, now, repo, all, listing, rows }: { dir: string; n
  * The open ISSUES' numbers and `updated_at`, read page by page (pull requests, which this list also carries, are left out); `null` when every page was full, which may be a cut one.
  * @param conditional the conditional reader for the repository
  */
-function listOpenIssues(conditional: ConditionalReads): { numbers: number[]; signature: string; } | null {
+function listOpenIssues(conditional: ConditionalReads): OpenIssueListing | null {
   const stamps: string[] = [];
-  let whole = false;
+  let isWhole = false;
   restPages(conditional, (get) => {
-    for (let page = 1; page <= OPEN_ROWS_LIMIT / REST_PAGE && !whole; page += 1) {
-      whole = issuePageInto({ stamps, get, repo: conditional.repo, page });
+    for (let page = 1; !isWhole && page <= OPEN_ROWS_LIMIT / REST_PAGE; page += 1) {
+      isWhole = isLastPageInto({ stamps, get, repo: conditional.repo, page });
     }
   });
-  return whole ? { numbers: stamps.map((stamp) => Number(stamp.split("@")[0])), signature: stamps.join(",") } : null;
+  return isWhole ? { numbers: stamps.map((stamp) => Number(stamp.split("@", 1)[0])), signature: stamps.join(",") } : null;
 }
 
-function issuePageInto({ stamps, get, repo, page }: { stamps: string[]; get: Parameters<Parameters<typeof restPages>[1]>[0]; repo: string; page: number; }): boolean {
+function isLastPageInto({ stamps, get, repo, page }: IssuePageInput): boolean {
   const answer = get(`repos/${repo}/issues?state=open&per_page=${REST_PAGE}&page=${page}`, (body) => {
-    if (!Array.isArray(body)) throw new Error("the issue list was not a list");
+    if (!Array.isArray(body)) throw new TypeError("the issue list was not a list");
     return { count: body.length, stamps: body.filter((issue) => issue.pull_request === undefined).map((issue) => `${issue.number}@${issue.updated_at}`) };
   });
   stamps.push(...answer.stamps);
@@ -71,11 +73,11 @@ function issuePageInto({ stamps, get, repo, page }: { stamps: string[]; get: Par
  * The rows are asked once and filtered for each cause, so the read stays one `issue list`; `createdAt` and `subIssuesSummary` ride the same read.
  * @param run how `gh` is run
  */
-export function readOpenRowsAsListed(run: (args: string[]) => string): any[] | null {
+export function readOpenRowsAsListed(run: GhRun): any[] | null {
   try {
     return rows().openRowsOf({ limit: OPEN_ROWS_LIMIT, fields: "number,title,labels,body,blockedBy,milestone,updatedAt,subIssuesSummary,createdAt", run });
-  } catch (cause) {
-    process.stderr.write(`NOTE: the open rows could not be read (${said(cause)}); read as refused\n`);
+  } catch (error) {
+    process.stderr.write(`NOTE: the open rows could not be read (${said(error)}); read as refused\n`);
     return null;
   }
 }
