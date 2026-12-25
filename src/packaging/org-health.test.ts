@@ -10,6 +10,7 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import "./fixtures/org-health/scratch-project.ts";
+import type { HealthOrder, LastMerge, PullMergeRecord } from "./org-health.types.ts";
 
 const { NO_MERGE_HOURS, RED_PR_MINUTES, REFUSED_TICKS, PRIMARY_STALE_MINUTES, noMergeReading } = await import("../org-health/thresholds.ts");
 const { redPrReading, refusedRowReading, primaryReading } = await import("../org-health/overdue-readings.ts");
@@ -31,7 +32,7 @@ const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-01T12:00:00Z");
 
 afterEach(() => forgetActivation());
-const unusedRun = (args: string[]): string => { throw new Error(`the code host answers this, not a gh: ${args.join(" ")}`); };
+const unusedRun = (arguments_: string[]): string => { throw new Error(`the code host answers this, not a gh: ${arguments_.join(" ")}`); };
 const pullOf = (number: number, over: object) => ({ number, body: "", headRefName: `agent/p-${number}`, labels: [], isDraft: false, armed: false, merged: false, mergedAt: null, createdAt: "2026-09-30T00:00:00Z", comments: [], ...over });
 const mergedPull = (number: number, mergedAt: string) => pullOf(number, { merged: true, mergedAt });
 const closedPull = (number: number) => pullOf(number, { closedAt: "2026-09-30T01:00:00Z" });
@@ -40,8 +41,6 @@ const WORK = { greenPrs: 1, claimableRows: 0 };
 const NO_WORK = { greenPrs: 0, claimableRows: 0 };
 const CURRENT = { behind: 0, ahead: 0, dirty: [] as string[] };
 const STALE = { behind: 4, ahead: 0, dirty: ["packages/agent-org/src/work-gate.ts"] };
-
-type Order = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string };
 
 /**
  * The facts every signal reads, every one CLEAR, so a test names only the one it moves.
@@ -86,14 +85,14 @@ test("no-merge: a refused read is an UNKNOWN, never a clear -- the merge read, a
 
 test("no-merge: the offer names ceo, carries the hours and the first-tripped time, and is keyed on that hour so it HOLDS across ticks", () => {
   const facts = quiet({ lastMergedAt: NOW - 25 * HOUR_MS, work: { greenPrs: 2, claimableRows: 1 } });
-  const [order] = orgHealthOrders(orgHealthReadings(facts as never)) as Order[];
+  const [order] = orgHealthOrders(orgHealthReadings(facts as never)) as HealthOrder[];
   assert.equal(order.session, "ceo");
   assert.equal(order.cause, "org-health");
   assert.match(order.prompt, /`no-merge-while-work-exists` HAS TRIPPED\. 25 h since the last merge/);
   assert.match(order.prompt, /2 green unheld PR\(s\) and 1 claimable Ready row\(s\) exist/);
   assert.match(order.prompt, /It first tripped at 2026-09-30T14:00:00Z/);
   assert.equal(order.discriminator, "no-merge-while-work-exists@2026-09-30T14");
-  const later = orgHealthOrders(orgHealthReadings({ ...facts, now: NOW + 7 * MINUTE_MS } as never)) as Order[];
+  const later = orgHealthOrders(orgHealthReadings({ ...facts, now: NOW + 7 * MINUTE_MS } as never)) as HealthOrder[];
   assert.equal(later[0].causeKey, order.causeKey, "three ticks later: the same key, so wake holds it instead of asking again");
 });
 
@@ -140,7 +139,7 @@ test("red-pr: a refused PR read, or a red PR with no check time, is an UNKNOWN a
 
 test("red-pr: ONE order for the set, oldest first and capped at five, keyed on the OLDEST one's trip hour", () => {
   const redPrs = [1, 2, 3, 4, 5, 6, 7].map((n) => redPr({ number: 2900 + n, redSince: NOW - (n + 2) * HOUR_MS }));
-  const [order, ...rest] = orgHealthOrders(orgHealthReadings(quiet({ redPrs }) as never)) as Order[];
+  const [order, ...rest] = orgHealthOrders(orgHealthReadings(quiet({ redPrs }) as never)) as HealthOrder[];
   assert.equal(rest.length, 0, "one order per tripped signal, however many PRs");
   assert.match(order.prompt, /7 PR\(s\) red over 120 min with no comment from their owner since: #2907 \(red 9 h/);
   assert.match(order.prompt, /, and 2 more/);
@@ -148,8 +147,10 @@ test("red-pr: ONE order for the set, oldest first and capped at five, keyed on t
 });
 
 
+/** The refused Ready row `2845` as the refusal counter reads it, after `ticks` ticks. */
+const seen = (ticks: number) => ({ "2845": { reason: "--worktree=../wt-2845 ALREADY EXISTS, stamped by `worker-9`", ticks } });
+
 test("refused-row: trips at exactly 75 ticks and not at 74, quoting the refusal and naming the row", () => {
-  const seen = (ticks: number) => ({ "2845": { reason: "--worktree=../wt-2845 ALREADY EXISTS, stamped by `worker-9`", ticks } });
   const at = refusedRowReading({ refusals: seen(75) });
   assert.equal(at.status, "tripped");
   assert.match(at.detail, /1 Ready row\(s\) refused over 75 ticks: 2845 \(75 ticks, about 2\.6 h\): --worktree=\.\.\/wt-2845 ALREADY EXISTS/);
@@ -183,7 +184,7 @@ test("primary: a primary that could not be asked, or an age nothing could read, 
 });
 
 test("primary: the age is the OLDEST of the oldest missing commit and the oldest dirty file, and a failed read is no age", () => {
-  const run = (args: string[]) => { assert.ok(args.includes("HEAD..refs/remotes/origin/main")); return "2026-10-01T09:30:00+01:00\n"; };
+  const run = (arguments_: string[]) => { assert.ok(arguments_.includes("HEAD..refs/remotes/origin/main")); return "2026-10-01T09:30:00+01:00\n"; };
   const mtimes: Record<string, number> = { "a.mjs": Date.parse("2026-10-01T10:00:00Z"), "b.mjs": Date.parse("2026-10-01T07:00:00Z") };
   assert.equal(primaryStandingSince({ behind: 3, dirty: ["a.mjs", "b.mjs"] }, { root: "/p", run, mtimeOf: (p) => mtimes[p] }), Date.parse("2026-10-01T07:00:00Z"));
   assert.equal(primaryStandingSince({ behind: 3, dirty: [] }, { root: "/p", run, mtimeOf: () => 0 }), Date.parse("2026-10-01T08:30:00Z"));
@@ -218,12 +219,12 @@ function assertRefusedReadIsUnknown(refused: string) {
 
 /**
  * The fake code host in place holding, per repository, one merged pull request merged at the time given; `"null"` is a repository whose newest-updated pull requests merged none, `"refused"` one the host holds nothing of, which is a refused read.
- * @param byRepo each repository's merge time, or `"null"` or `"refused"`
+ * @param byRepository each repository's merge time, or `"null"` or `"refused"`
  */
-function mergesOf(byRepo: Record<string, string>) {
+function mergesOf(byRepository: Record<string, string>) {
   const { host, calls } = watched();
-  for (const [repo, at] of Object.entries(byRepo)) {
-    if (at !== "refused") host.rowsWorld.reports.health.foreignPulls.set(repo, [at === "null" ? closedPull(1) : mergedPull(1, at)]);
+  for (const [repository, at] of Object.entries(byRepository)) {
+    if (at !== "refused") host.rowsWorld.reports.health.foreignPulls.set(repository, [at === "null" ? closedPull(1) : mergedPull(1, at)]);
   }
   return { run: unusedRun, calls: () => calls.map((call) => call.request.repo as string) };
 }
@@ -239,7 +240,7 @@ const CLAIMABLE = { greenPrs: 0, claimableRows: 1 };
  * The reading the tick makes of a last merge `readLatestMerge` found: the facts the gate builds, handed to the same decider.
  * @param last the last merge `readLatestMerge` found, or null
  */
-const readingOf = (last: { at: number, repo: string } | null) =>
+const readingOf = (last: LastMerge | null) =>
   noMergeReading({ now: NOW, lastMergedAt: last?.at ?? null, lastMergedIn: last?.repo ?? null, work: CLAIMABLE });
 
 test("#4047: a project merge at T-7h and an atomaut merge at T-10min is a last merge of T-10min, so a claimable row does not trip", () => {
@@ -255,7 +256,7 @@ test("#4047: the reverse order picks the project's merge, and the detail of a tr
   assert.deepEqual(last, { at: NOW - 20 * MINUTE_MS, repo: PROJECT_REPO });
   assert.equal(readingOf(last).status, "clear");
   const old = readLatestMerge(mergesOf({ [PROJECT_REPO]: ago(5 * HOUR_MS), [TOOL_REPO]: ago(4 * HOUR_MS) }).run, [PROJECT_REPO, TOOL_REPO]);
-  assert.match(readingOf(old).detail, new RegExp(`\\(.* in ${TOOL_REPO}\\)`), "the later of the two is named");
+  assert.match(readingOf(old).detail, new RegExp(String.raw`\(.* in ${TOOL_REPO}\)`), "the later of the two is named");
   assert.doesNotMatch(noMergeReading({ now: NOW, lastMergedAt: NOW - 4 * HOUR_MS, work: CLAIMABLE }).detail, / in /, "a caller that names none says none");
 });
 
@@ -288,7 +289,7 @@ test("two tripped signals are TWO orders, each carrying the other, and unknowns 
   const readings = orgHealthReadings(facts as never);
   assert.deepEqual(readings.map((r) => [r.signal, r.status]), [["no-merge-while-work-exists", "tripped"], ["red-pr-unattended", "clear"],
     ["ready-row-refused", "unknown"], ["primary-not-at-main", "tripped"], ["fleet-auto-off-refusing", "clear"]]);
-  const orders = orgHealthOrders(readings) as Order[];
+  const orders = orgHealthOrders(readings) as HealthOrder[];
   assert.deepEqual(orders.map((o) => o.subject), ["no-merge-while-work-exists", "primary-not-at-main"]);
   assert.match(orders[0].prompt, /ALSO TRIPPED \(1\): primary-not-at-main\./);
   assert.match(orders[1].prompt, /ALSO TRIPPED \(1\): no-merge-while-work-exists\./);
@@ -296,15 +297,15 @@ test("two tripped signals are TWO orders, each carrying the other, and unknowns 
 
 test("the tick SAYS each unknown on stderr and does not say a tripped signal; it never throws", () => {
   const said: string[] = [];
-  const orders = orgHealthTick(quiet({ lastMergedAt: null, refusals: null, drift: null }) as never, { readRefusals: () => [], log: (line) => said.push(line) });
+  const orders = orgHealthTick(quiet({ lastMergedAt: null, refusals: null, drift: null }) as never, { readRefusals: () => [], log: (line) => { said.push(line); } });
   assert.deepEqual(orders, [], "three unknowns and one clear: nothing to offer");
   assert.equal(said.length, 3);
   assert.match(said.join(""), /org-health: no-merge-while-work-exists UNKNOWN -- the last merge could not be read.*not read as clear/);
   const tripped: string[] = [];
-  assert.equal(orgHealthTick(quiet({ lastMergedAt: NOW - 4 * HOUR_MS }) as never, { readRefusals: () => [], log: (line) => tripped.push(line) }).length, 1);
+  assert.equal(orgHealthTick(quiet({ lastMergedAt: NOW - 4 * HOUR_MS }) as never, { readRefusals: () => [], log: (line) => { tripped.push(line); } }).length, 1);
   assert.deepEqual(tripped, [], "a tripped signal's report is its order: a line written every tick would be offered by repeating-lines as a fault");
   const broke: string[] = [];
-  assert.deepEqual(orgHealthTick(quiet({ redPrs: [null] }) as never, { readRefusals: () => [], log: (line) => broke.push(line) }), []);
+  assert.deepEqual(orgHealthTick(quiet({ redPrs: [null] }) as never, { readRefusals: () => [], log: (line) => { broke.push(line); } }), []);
   assert.match(broke.join(""), /org-health: could not run/);
 });
 
@@ -325,7 +326,7 @@ test("`org-health` is declared once: in CAUSES and JUDGMENT_CAUSES, NOT a START 
  * The latest merge of the list as the last-merge reading reads it: the list is the repository's pull requests on the fake code host, the closed unmerged one among them.
  * @param list the repository's pull requests, as the fake code host holds them
  */
-const lastMergedAtOf = (list: { number: number; merged_at: string | null }[]) => {
+const lastMergedAtOf = (list: PullMergeRecord[]) => {
   const { host } = watched();
   host.rowsWorld.reports.health.foreignPulls.set("a11ign/a11ign", list.map((p) => (p.merged_at === null ? closedPull(p.number) : mergedPull(p.number, p.merged_at))));
   return readLastMergedAt(unusedRun, "a11ign/a11ign");
@@ -343,7 +344,7 @@ test("POSITIVE CONTROL: at 05:30Z on 2026-10-01 the merge list says 10 h since #
   const before = MERGES_AROUND_THE_IDLE_WINDOW.filter((p) => p.merged_at === null || p.merged_at < "2026-10-01T05:30:00Z");
   const lastMergedAt = lastMergedAtOf(before);
   assert.equal(lastMergedAt, Date.parse("2026-09-30T19:02:50Z"));
-  const orders = orgHealthTick({ ...quiet(), now: Date.parse("2026-10-01T05:30:00Z"), lastMergedAt, work: WORK } as never, { readRefusals: () => [], log: () => undefined }) as Order[];
+  const orders = orgHealthTick({ ...quiet(), now: Date.parse("2026-10-01T05:30:00Z"), lastMergedAt, work: WORK } as never, { readRefusals: () => [], log: () => undefined }) as HealthOrder[];
   assert.equal(orders.length, 1);
   assert.equal(orders[0].session, "ceo");
   assert.match(orders[0].prompt, /10 h since the last merge \(2026-09-30T19:02:50Z\); 1 green unheld PR\(s\)/);
@@ -361,11 +362,14 @@ const redHead = { number: 2880, headRefOid: "24b0e94f00000000", isDraft: false, 
 test("POSITIVE CONTROL: the #2880 shape, a red PR NO SESSION CAN BE NAMED FOR that its own account has commented on, is OFFERED once it is 120 min red", () => {
   const prs = withPrOwners([{ ...redHead, comments: [{ author: { login: "a11ign-ai-workers" }, createdAt: "2026-10-01T15:00:00Z" }] }], ROWS, { stampOf: () => null });
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
-  assert.equal(decided.find((o: Order) => o.cause === "pr-checks-failing")!.session, "ceo", "the precondition: nobody could be named");
+  assert.equal(decided.find((o: HealthOrder) => o.cause === "pr-checks-failing")!.session, "ceo", "the precondition: nobody could be named");
   const facts = redPrFacts(prs, decided);
   assert.deepEqual(facts, [{ number: 2880, owner: null, redSince: Date.parse("2026-10-01T14:40:00Z"), ownerCommentAts: [Date.parse("2026-10-01T15:00:00Z")] }],
     "red since the FIRST failing check FINISHED, when the first order was given");
-  const at = (iso: string) => (orgHealthOrders(orgHealthReadings(quiet({ now: Date.parse(iso), lastMergedAt: Date.parse(iso) - HOUR_MS, redPrs: facts }) as never)) as Order[]);
+  const at = (iso: string) => {
+    const now = Date.parse(iso);
+    return orgHealthOrders(orgHealthReadings(quiet({ now, lastMergedAt: now - HOUR_MS, redPrs: facts }) as never)) as HealthOrder[];
+  };
   assert.equal(at("2026-10-01T16:39:59Z").length, 0, "119 min 59 s");
   const [order] = at("2026-10-01T16:40:00Z");
   assert.match(order.prompt, /#2880 \(red 2 h, NO OWNER\)/);
@@ -384,15 +388,14 @@ test("redPrFacts consumes the orders `pr-checks-failing` gave: a PR whose red th
 });
 
 
-const rollupCheck = (name: string, conclusion: string, completedAt: string) => ({ name, status: "COMPLETED", conclusion, startedAt: completedAt, completedAt });
-const HOLD_RED = [rollupCheck("deliberateRefusals", "FAILURE", "2026-10-01T18:27:00Z"), rollupCheck("gate", "FAILURE", "2026-10-01T18:30:00Z")];
+const rollupCheck = (name: string, completedAt: string) => ({ name, status: "COMPLETED", conclusion: "FAILURE", startedAt: completedAt, completedAt });
+const HOLD_RED = [rollupCheck("deliberateRefusals", "2026-10-01T18:27:00Z"), rollupCheck("gate", "2026-10-01T18:30:00Z")];
 /**
  * An owned PR (`session:worker-7`) that `ceo` holds, with the hold's own red checks.
  * @param extra the checks added beside the hold's red
- * @param over the fields that replace the PR's defaults
  */
-const heldByCeo = (extra: unknown[] = [], over: Record<string, unknown> = {}) => ({ ...redHead, number: 2883, labels: [{ name: "session:worker-7" }, { name: "hold:ceo" }],
-  statusCheckRollup: [...HOLD_RED, ...extra], ...over });
+const heldByCeo = (extra: unknown[] = []) => ({ ...redHead, number: 2883, labels: [{ name: "session:worker-7" }, { name: "hold:ceo" }],
+  statusCheckRollup: [...HOLD_RED, ...extra] });
 
 /**
  * The facts the gate builds for `org-health`, and whether the signal is OFFERED three hours after the first red.
@@ -403,22 +406,23 @@ function offeredFor(pr: object) {
   const decided = decide({ prs, readyRows: [], openRows: ROWS });
   const facts = redPrFacts(prs, decided);
   const now = Date.parse("2026-10-01T21:45:00Z");
-  const orders = orgHealthOrders(orgHealthReadings(quiet({ now, lastMergedAt: now - HOUR_MS, redPrs: facts }) as never)) as Order[];
-  return { ordered: decided.some((o: Order) => o.cause === "pr-checks-failing"), facts, orders };
+  const orders = orgHealthOrders(orgHealthReadings(quiet({ now, lastMergedAt: now - HOUR_MS, redPrs: facts }) as never)) as HealthOrder[];
+  return { ordered: decided.some((o: HealthOrder) => o.cause === "pr-checks-failing"), facts, orders };
 }
 
 test("#2956/#2993 PRECONDITION: a PR held by `ceo` and owned by a worker is NOT ordered by `pr-checks-failing` while only the hold is red, and IS once a real job is -- org-health's decider is asked on its own", () => {
   assert.equal(offeredFor(heldByCeo()).ordered, false, "the hold's own red is an answer, whoever placed it");
-  assert.equal(offeredFor(heldByCeo([rollupCheck("ts / run", "FAILURE", "2026-10-01T19:00:00Z")])).ordered, true, "a real red under the same hold still orders its owner");
+  const realRed = heldByCeo([rollupCheck("ts / run", "2026-10-01T19:00:00Z")]);
+  assert.equal(offeredFor(realRed).ordered, true, "a real red under the same hold still orders its owner");
 });
 
 test("#2956: org-health does NOT offer a held PR whose only red is the hold's; it DOES offer a held PR with a REAL red, dated by THAT check; and still a PR with no owner", () => {
   const held = offeredFor(heldByCeo());
   assert.deepEqual(held.facts, [], "not even LISTED: listed with no time it would be an UNKNOWN said on stderr every tick, a repeating line about a decision");
   assert.deepEqual(held.orders, [], "the hold's deliberateRefusals + gate: a decision, not a breakage");
-  const real = offeredFor(heldByCeo([rollupCheck("ts / run", "FAILURE", "2026-10-01T19:00:00Z")]));
+  const real = offeredFor(heldByCeo([rollupCheck("ts / run", "2026-10-01T19:00:00Z")]));
   assert.equal(real.facts[0].redSince, Date.parse("2026-10-01T19:00:00Z"), "red since the REAL check, not the hold's gate at 18:30");
   assert.match(real.orders[0].prompt, /#2883 \(red 3 h, owner worker-7\)/);
-  const ownerless = offeredFor({ ...redHead, number: 2880, statusCheckRollup: [rollupCheck("gate", "FAILURE", "2026-10-01T18:00:00Z")] });
+  const ownerless = offeredFor({ ...redHead, number: 2880, statusCheckRollup: [rollupCheck("gate", "2026-10-01T18:00:00Z")] });
   assert.match(ownerless.orders[0].prompt, /#2880 \(red 4 h, NO OWNER\)/, "the #2936 control, unchanged");
 });

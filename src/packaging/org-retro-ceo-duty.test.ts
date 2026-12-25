@@ -18,32 +18,34 @@ import { SKIP_FIXTURE } from "./org-retro-fixture.ts";
 /**
  * A section of a markdown file: its heading line to the next `## ` heading, or null when absent. The extraction must not be satisfiable by a copy elsewhere: another section holding the phrase must not make this one pass.
  * @param markdown the whole text of a markdown file
- * @param heading the text after `## ` on the section's heading line
  */
-function section(markdown: string, heading: string): string | null {
+function section(markdown: string): string | null {
   const lines = markdown.split("\n");
-  const start = lines.findIndex((line) => line.startsWith(`## ${heading}`));
+  const start = lines.findIndex((line) => line.startsWith(`## ${RETRO_HEADING}`));
   if (start === -1) return null;
   const end = lines.findIndex((line, i) => i > start && line.startsWith("## "));
   return lines.slice(start, end === -1 ? undefined : end).join("\n");
 }
 
+/** The heading of the daily retrospective duty in ceo.md, the text after `## `. */
+const RETRO_HEADING = "The daily retrospective";
+
 const CEO_ROLE = readFileSync(join(HOME_CHECKOUT, ".agent-org/roles/ceo.md"), "utf8");
 
 test("ceo.md names the duty IN ITS OWN SECTION, not merely somewhere in the file", { skip: SKIP_FIXTURE }, () => {
-  const own = section(CEO_ROLE, "The daily retrospective");
+  const own = section(CEO_ROLE);
   assert.notEqual(own, null, "the section exists -- the positive control for the extraction itself");
   assert.ok(own!.includes(CLASS_FIX_INSTRUCTION), "the class-fix instruction, verbatim, in the section");
   assert.match(own!, /#928/);
   assert.match(own!, /nothing tripped/);
   assert.match(own!, /org-retro\.(mjs|ts)/);
   const elsewhere = CEO_ROLE.replace(own!, "");
-  assert.equal(section(elsewhere, "The daily retrospective"), null, "removing the section removes the heading it is found by");
-  assert.equal(section("## Other\nfind the CLASS and file a `ready` row for the class fix\n", "The daily retrospective"), null);
+  assert.equal(section(elsewhere), null, "removing the section removes the heading it is found by");
+  assert.equal(section("## Other\nfind the CLASS and file a `ready` row for the class fix\n"), null);
 });
 
 test("ceo.md states a bound for EVERY number the report trends, citing the 2026-10-02 baseline on #928", { skip: SKIP_FIXTURE }, () => {
-  const own = section(CEO_ROLE, "The daily retrospective");
+  const own = section(CEO_ROLE);
   assert.notEqual(own, null);
   const missing = NUMBERS.filter((n) => !own!.includes(`\`${n.id}\``)).map((n) => n.id);
   assert.deepEqual(missing, [], "a number added to NUMBERS without a bound in the role text goes red here");

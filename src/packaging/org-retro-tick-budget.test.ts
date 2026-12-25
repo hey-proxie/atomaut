@@ -16,6 +16,7 @@ import { join } from "node:path";
 import * as retro_0 from "../org-retro.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
 import { FakeClock } from "./fixtures/fake-clock.ts";
+import type { TickBudgetOptions } from "./org-retro-tick-budget.types.ts";
 
 const NOW = Date.parse("2026-10-12T01:00:00Z");
 const NEXT_TICK = NOW + 2 * 60 * 1000;
@@ -34,11 +35,11 @@ process.env.HOME = temporaryDirectoryForFile("retro-budget-home-");
  * DORA is complete at once (no repositories), so the rest of the read is the whole question. `budgetMs` is the tick's budget (the constant, unless a test says otherwise).
  */
 const MERGED_COST_MS = 70 * 1000;
-function tickWith(stateDir: string, now: number, { budgetMs, clock }: { budgetMs?: number; clock: FakeClock }) {
+function tickWith(stateDir: string, now: number, { budgetMs, clock }: TickBudgetOptions) {
   const said: string[] = [];
   const merged = { reads: 0 };
   const orders = retro_0.retrospectiveTick({
-    now, stateDir, log: (line) => said.push(line), readLedger: () => "", readUntiered: () => null,
+    now, stateDir, log: (line) => { said.push(line); }, readLedger: () => "", readUntiered: () => null,
     read: (where) => retro_0.readWhenDoraIsRead(where, {
       dora: { repositories: [] },
       readRest: (rest) => retro_0.readRetroClasses({

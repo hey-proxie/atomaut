@@ -25,6 +25,7 @@ import { FLEET_IDLE_HOURS, SIGNALS } from "../org-health/thresholds.ts";
 import { fleetIdleReading } from "../org-health/overdue-readings.ts";
 import { copyDriftReading, readDeclaredCopies } from "../org-health/sweep-readings.ts";
 import { orgHealthReadings, orgHealthOrders, orgHealthTick } from "../org-health/fleet-build-readings.ts";
+import type { DeclaredCopyPair, ProjectFileReader } from "./org-health-fleet-and-copies.types.ts";
 
 const HOUR_MS = 3_600_000;
 const NOW = Date.parse("2026-10-02T12:00:00Z");
@@ -39,16 +40,14 @@ const WAITING = { rows: [2870], labJobs: [] as string[] };
 const NOTHING_WAITING = { rows: [] as (number | string)[], labJobs: [] as string[] };
 const IDLE_FOR_A_DAY = { captures24h: 0, lastCaptureAt: NOW - 24 * HOUR_MS };
 
-type Pair = NonNullable<ReturnType<typeof readDeclaredCopies>>[number];
-
 /** One synthetic pair whose copy is the original under a header naming `changes`. */
 const header = (changes: string) => `// COPIED FROM \`a/orig.mjs\` at abcdef123 (#1): a test copy.\n// CHANGED FROM THE ORIGINAL${changes}\n// ==== end of copy header ====\n`;
-const pairOf = (over: Partial<Pair> = {}): Pair => ({
+const pairOf = (over: Partial<DeclaredCopyPair> = {}): DeclaredCopyPair => ({
   original: "a/orig.mjs", copy: "b/lib/orig.mjs", originalText: "one\ntwo\nthree\n",
   copyText: `${header(": NOTHING but this header.")}one\ntwo\nthree\n`, allowedLines: 0, ...over,
 });
 
-const recordedPairs = () => readDeclaredCopies({ root: FIXTURE_PROJECT, toolRoot: FIXTURE_TOOL }) as Pair[];
+const recordedPairs = () => readDeclaredCopies({ root: FIXTURE_PROJECT, toolRoot: FIXTURE_TOOL }) as DeclaredCopyPair[];
 
 test("the idle window is the chairman's 24 hours, written out here and pinned to the export", () => {
   assert.equal(FLEET_IDLE_HOURS, 24);
@@ -169,7 +168,7 @@ test("control: the recorded tree's declared copies are discovered, every origina
 
 test("control: the recorded isolation-gate pair with ONE BYTE changed in the original trips, naming both paths -- and the same byte in the copy trips too", () => {
   const pairs = recordedPairs();
-  const real = pairs.find((pair) => pair.copy === ISOLATION) as Pair;
+  const real = pairs.find((pair) => pair.copy === ISOLATION) as DeclaredCopyPair;
   assert.ok(real.originalText !== null && real.originalText.includes("const "), "the byte this mutates must exist");
   const original = real.originalText as string;
   const changedOriginal = pairs.map((pair) => (pair === real ? { ...pair, originalText: original.replace("const ", "cnst ") } : pair));
@@ -194,9 +193,9 @@ test("discovery: an unlistable directory is null, a file with no copy header is 
   };
   const pairs = readDeclaredCopies({
     root: "/r", toolRoot: "/tool", list: () => ["three.mjs", "plain.mjs", "one.mjs", "none.mjs"],
-    read: (path) => { if (path in files) return files[path]; throw new Error(`ENOENT ${path}`); },
-  }) as Pair[];
-  assert.deepEqual(pairs.map((pair) => [pair.copy.split("/").pop(), pair.allowedLines]), [["none.mjs", 0], ["one.mjs", 1], ["three.mjs", 3]].sort(),
+    read: (path) => { if (Object.hasOwn(files, path)) return files[path]; throw new Error(`ENOENT ${path}`); },
+  }) as DeclaredCopyPair[];
+  assert.deepEqual(pairs.map((pair) => [pair.copy.split("/").pop(), pair.allowedLines]), [["none.mjs", 0], ["one.mjs", 1], ["three.mjs", 3]].toSorted((a, b) => (String(a[0]) < String(b[0]) ? -1 : 1)),
     "plain.mjs holds no header and is not a copy");
   assert.ok(pairs.every((pair) => pair.original === "a/orig.mjs" && pair.originalText === "x\n"));
 });
@@ -213,7 +212,7 @@ const TOOLCHAIN_MANIFEST = JSON.stringify({ name: "@hey-proxie/toolchain", expor
  */
 const movedPairs = (header: string, project: Record<string, string>) => {
   const files: Record<string, string> = { "/tool/src/lib/moved.ts": header, ...project };
-  return readDeclaredCopies({ root: "/r", toolRoot: "/tool", list: () => ["moved.ts"], read: (path) => { if (path in files) return files[path]; throw new Error(`ENOENT ${path}`); } }) as Pair[];
+  return readDeclaredCopies({ root: "/r", toolRoot: "/tool", list: () => ["moved.ts"], read: (path) => { if (Object.hasOwn(files, path)) return files[path]; throw new Error(`ENOENT ${path}`); } }) as DeclaredCopyPair[];
 };
 const INSTALLED_MOVED = { "/r/node_modules/@hey-proxie/toolchain/package.json": TOOLCHAIN_MANIFEST, "/r/node_modules/@hey-proxie/toolchain/dist/lib/moved.mjs": "export const moved = 1;\n" };
 const COMPARING_TEST = { [`/tool/${COMPARER}`]: 'const PROBE_TABLES = {\n  "moved": () => ({}),\n};\n' };
@@ -251,7 +250,8 @@ test("control: a moved original that is truly gone, or a comparison that is not 
     ["the named test no longer probes this stem", { ...INSTALLED_MOVED, [`/tool/${COMPARER}`]: 'const PROBE_TABLES = {\n  "other": () => ({}),\n};\n' }, COMPARER],
   ];
   for (const [name, project, comparedIn] of cases) assertUnreadCopyNamed(name, project, comparedIn);
-  assert.equal(copyDriftReading({ pairs: movedPairs(movedHeader(COMPARER), { ...INSTALLED_MOVED, ...COMPARING_TEST }) }).status, "clear");
+  const pairs = movedPairs(movedHeader(COMPARER), { ...INSTALLED_MOVED, ...COMPARING_TEST });
+  assert.equal(copyDriftReading({ pairs }).status, "clear");
 });
 
 test("control: one gone original makes the whole reading unknown beside a clear moved pair, and a drifted pair still trips", () => {
@@ -261,7 +261,7 @@ test("control: one gone original makes the whole reading unknown beside a clear 
   assert.equal(copyDriftReading({ pairs: [moved, gone, pairOf({ originalText: "one\nTWO\nthree\n" })] }).status, "tripped");
 });
 
-function assertRealCopyHealthy(pair: Pair): void {
+function assertRealCopyHealthy(pair: DeclaredCopyPair): void {
   assert.match(pair.original, /^@hey-proxie\/toolchain\/lib\//, `${pair.copy} names an original that exists`);
   assert.notEqual(pair.originalText, null, `${pair.copy}: read where it is installed`);
   assert.equal(pair.comparedIn, COMPARER, `${pair.copy}: its header names a test that still probes it`);
@@ -273,11 +273,11 @@ test("the two real copies a11ign#4718 moved name the toolchain's module, and are
   const installed: Record<string, string> = { "/r/node_modules/@hey-proxie/toolchain/package.json": toolchain };
   for (const stem of stems) installed[`/r/node_modules/@hey-proxie/toolchain/dist/lib/${stem}.mjs`] = "export {};\n";
   const read = (path: string) => {
-    if (path in installed) return installed[path];
+    if (Object.hasOwn(installed, path)) return installed[path];
     if (path.startsWith("/r/")) throw new Error(`ENOENT ${path}`);
     return readFileSync(path, "utf8");
   };
-  const real = (reader: (path: string) => string) => (readDeclaredCopies({ root: "/r", read: reader }) as Pair[]).filter((pair) => stems.some((stem) => pair.copy === `src/lib/${stem}.ts`));
+  const real = (reader: ProjectFileReader) => (readDeclaredCopies({ root: "/r", read: reader }) as DeclaredCopyPair[]).filter((pair) => stems.some((stem) => pair.copy === `src/lib/${stem}.ts`));
   const pairs = real(read);
   assert.equal(pairs.length, 2, "both copies are still discovered");
   for (const pair of pairs) assertRealCopyHealthy(pair);
@@ -299,10 +299,10 @@ test("both signals are OFFERED to ceo through the org-health cause, with the num
 });
 
 test("an OMITTED fleet fact is silent (the caller does not ask), a NULL one is a stated unknown, and the tick never reports a refusal as a trip", () => {
-  const facts = { now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, claimRefusals: [], drift: { behind: 0, ahead: 0, dirty: [] as string[] }, primarySince: null, copies: [] as Pair[] };
+  const facts = { now: NOW, lastMergedAt: NOW - HOUR_MS, work: null, redPrs: [], refusals: {}, claimRefusals: [], drift: { behind: 0, ahead: 0, dirty: [] as string[] }, primarySince: null, copies: [] as DeclaredCopyPair[] };
   assert.equal(orgHealthReadings({ ...facts }).some((r) => r.signal === SIGNALS.FLEET_IDLE), false, "no fleet fact: no reading, so no unknown every tick");
   const said: string[] = [];
-  const orders = orgHealthTick({ ...facts, fleet: null } as never, { log: (line) => said.push(line) });
+  const orders = orgHealthTick({ ...facts, fleet: null } as never, { log: (line) => { said.push(line); } });
   assert.deepEqual(orders, []);
   assert.match(said.join(""), /org-health: fleet-idle-while-work-waits UNKNOWN -- the fleet's captures could not be read, so it is not known to be idle; it is not read as clear\./);
 });
@@ -312,9 +312,9 @@ test("the tick reads the copies itself when none are given: a drifted pair is of
   const drifted = orgHealthTick(facts as never, { log: () => {}, readCopies: () => [pairOf({ originalText: "one\nTWO\nthree\n" })] });
   assert.deepEqual(drifted.map((o) => o.subject), [SIGNALS.COPIES]);
   const said: string[] = [];
-  orgHealthTick(facts as never, { log: (line) => said.push(line), readCopies: () => null });
+  orgHealthTick(facts as never, { log: (line) => { said.push(line); }, readCopies: () => null });
   assert.match(said.join(""), /org-health: copies-drifted UNKNOWN -- the declared copies could not be read/);
   const standalone: string[] = [];
-  assert.deepEqual(orgHealthTick(facts as never, { log: (line) => standalone.push(line), readCopies: () => [pairOf({ originalText: null })] }), []);
+  assert.deepEqual(orgHealthTick(facts as never, { log: (line) => { standalone.push(line); }, readCopies: () => [pairOf({ originalText: null })] }), []);
   assert.deepEqual(standalone, [], "an extracted tool holds the headers and not the originals: nothing to compare, and not an unknown that repeats forever");
 });

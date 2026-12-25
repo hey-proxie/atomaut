@@ -6,3 +6,6 @@ export type OrderSubject = { subject: string };
 
 /** One order the org-health tick reports, read through its prompt text. */
 export type OrderPrompt = { prompt: string };
+
+/** One order the gate prints on stdout as a JSON line, as the org-health process tests read it. */
+export type GateStdoutOrder = { session: string; cause: string; subject: string; causeKey: string };
