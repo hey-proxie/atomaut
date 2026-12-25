@@ -23,6 +23,9 @@ import { completionPath } from "../lib/tick-completion.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { TestBody } from "../lib/environment-fixture.types.ts";
+import type { Restore } from "./suite-slot-hold.types.ts";
+import type { LaysTickFolder } from "./tick-heartbeat-is-written.types.ts";
 import { tickHere, type TickAnswers } from "../work-tick-cost/tick-in-process.test.support.ts";
 
 afterEach(() => forgetActivation());
@@ -40,11 +43,11 @@ const STANDING = "the standing comment";
  * @param answers what the gate and `wake` answer
  * @param prepare lays anything in the tick's folder before it starts
  */
-function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
+function runTick(answers: TickAnswers = {}, prepare: LaysTickFolder = () => undefined) {
   const world = hostWithStandingComment();
-  const dir = temporaryDirectory("tick-heartbeat-");
-  prepare(dir);
-  const ran = tickHere(dir, { host: world.host, ...answers });
+  const directory = temporaryDirectory("tick-heartbeat-");
+  prepare(directory);
+  const ran = tickHere(directory, { host: world.host, ...answers });
   return { ran, record: ran.record, ...world };
 }
 
@@ -87,17 +90,17 @@ test("#3880: a write that FAILS leaves the exit code unchanged and says one line
   assert.ok(ran.record !== null, "the file is written regardless");
   const lines = ran.stderr.split("\n").filter((line) => line.includes("HEARTBEAT NOT WRITTEN"));
   assert.equal(lines.length, TRACKERS.length, ran.stderr);
-  TRACKERS.forEach((repo, index) => {
-    assert.ok(lines[index].includes(HEARTBEAT_ACTIONS_NAME) && lines[index].includes(repo), lines[index]);
+  for (const [index, repository] of TRACKERS.entries()) {
+    assert.ok(lines[index].includes(HEARTBEAT_ACTIONS_NAME) && lines[index].includes(repository), lines[index]);
     assert.ok(lines[index].includes("HTTP 403"), "it carries gh's own reason");
-  });
+  }
 });
 
 test("#3896: a comment write that FAILS says HEARTBEAT COMMENT NOT WRITTEN once, leaves the exit unchanged, and the variable write still happened (positive control: a stub failing ONLY the comment call)", () => {
   const { ran, variables, comment } = refusingTick("editComment");
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
   assert.ok(ran.record !== null, "the file is written regardless");
-  assert.deepEqual(variables(), TRACKERS.map((repo) => `writeHeartbeatVariable ${repo}`), "every tracker's variable was still written");
+  assert.deepEqual(variables(), TRACKERS.map((repository) => `writeHeartbeatVariable ${repository}`), "every tracker's variable was still written");
   assert.equal(comment(), STANDING);
   const lines = ran.stderr.split("\n").filter((line) => line.includes("HEARTBEAT COMMENT NOT WRITTEN"));
   assert.equal(lines.length, 1, ran.stderr);
@@ -125,7 +128,7 @@ test("#3896: two consecutive completions carry DIFFERENT bodies, each opening wi
 });
 
 test("#3880: a completion record that could NOT be written leaves the heartbeat alone -- the off-host reader sees the stale value the file's reader sees", () => {
-  const { ran, variables, comment } = runTick({}, (dir) => mkdirSync(completionPath(join(dir, "ledger.jsonl"))));
+  const { ran, variables, comment } = runTick({}, (directory) => mkdirSync(completionPath(join(directory, "ledger.jsonl"))));
   assert.equal(ran.status, EXIT.QUIET, "the tick did its work");
   assert.match(ran.stderr, /COMPLETION NOT RECORDED/);
   assert.deepEqual([variables(), comment()], [[], STANDING]);
@@ -136,28 +139,28 @@ test("#3880: the unit-level `writeHeartbeat` never throws, whatever the code hos
   host.rowsWorld.failures.set("writeHeartbeatVariable", Object.assign(new Error("boom"), { stderr: "gh: nope" }));
   host.rowsWorld.failures.set("editComment", Object.assign(new Error("boom"), { stderr: "gh: nope" }));
   substituteCodeHost(host);
-  const written = captureStderr(() => assert.doesNotThrow(() => writeHeartbeat(1, () => TRACKERS.map((repo) => ({ repo })))));
+  const written = captureStderr(() => assert.doesNotThrow(() => writeHeartbeat(1, () => TRACKERS.map((repository) => ({ repo: repository })))));
   assert.equal(written.length, WRITES, "one line per object, the comment is attempted though the variable failed, and a refusal on one tracker stops no other write");
   assert.match(written[0], new RegExp(`HEARTBEAT NOT WRITTEN to ${TRACKER} variable ${HEARTBEAT_ACTIONS_NAME}: gh: nope`));
   assert.match(written[1], new RegExp(`HEARTBEAT COMMENT NOT WRITTEN to ${TRACKER} comment ${HEARTBEAT_COMMENT_ID}: gh: nope`));
-  TRACKERS.slice(1).forEach((repo, index) => {
-    assert.match(written[2 + index], new RegExp(`HEARTBEAT NOT WRITTEN to ${repo} variable ${HEARTBEAT_ACTIONS_NAME}: gh: nope`));
-  });
+  for (const [index, repository] of TRACKERS.slice(1).entries()) {
+    assert.match(written[2 + index], new RegExp(`HEARTBEAT NOT WRITTEN to ${repository} variable ${HEARTBEAT_ACTIONS_NAME}: gh: nope`));
+  }
 });
 
-function captureStderr(body: () => void): string[] {
+function captureStderr(body: TestBody): string[] {
   const written: string[] = [];
   runThenRestore(body, redirectStderr(written));
   return written;
 }
 
-function redirectStderr(written: string[]): () => void {
+function redirectStderr(written: string[]): Restore {
   const realWrite = process.stderr.write;
   process.stderr.write = ((text: string) => { written.push(text); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = realWrite; };
 }
 
-function runThenRestore(body: () => void, restore: () => void) {
+function runThenRestore(body: TestBody, restore: Restore) {
   try {
     body();
   } finally {

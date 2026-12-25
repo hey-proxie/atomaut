@@ -14,6 +14,9 @@ import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { EXIT, HEARTBEAT_COMMENT_ID, HEARTBEAT_ACTIONS_NAME, heartbeatCommentBody, writeHeartbeat } from "../work-tick.ts";
+import type { TestBody } from "../lib/environment-fixture.types.ts";
+import type { Restore } from "./suite-slot-hold.types.ts";
+import type { Call, Tick, TickPaths } from "./tick-heartbeat-is-written.e2e.types.ts";
 import { withEnvironment } from "../lib/env-fixture.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { completionPath, readCompletion } from "../lib/tick-completion.ts";
@@ -31,9 +34,6 @@ const TRACKER = TRACKERS[0];
 const WRITES = TRACKERS.length + 1;
 const GATE_THROWS = 'throw new Error("gate blew up");\n';
 
-type Call = { argv: string[]; completionExisted: boolean };
-type Tick = { gate: string; tickSource?: (original: string) => string };
-
 /**
  * The temporary `src/` needs its own package.json: without it tsx reads a loose .ts as CommonJS, and a .mjs fails on its top-level await.
  * The child takes no GH_CONFIG_DIR: with one, the tick's snapshot refresh makes its own read-only gh probes and writes under that account's config, and this test counts the tick's writes.
@@ -42,48 +42,48 @@ type Tick = { gate: string; tickSource?: (original: string) => string };
  * @param given.tickSource edits the source of work-tick.ts before it runs
  */
 function runTick({ gate, tickSource = (original) => original }: Tick) {
-  const dir = mkdtempSync(join(tmpdir(), "tick-heartbeat-"));
+  const directory = mkdtempSync(join(tmpdir(), "tick-heartbeat-"));
   try {
-    return runTickInDir(dir, { gate, tickSource });
+    return runTickInDirectory(directory, { gate, tickSource });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runTickInDir(dir: string, tick: Required<Tick>) {
-  const paths = setUpTick(dir, tick);
+function runTickInDirectory(directory: string, tick: Required<Tick>) {
+  const paths = setUpTick(directory, tick);
   const ran = spawnTick(paths);
   const calls = readCalls(paths.log);
   return { ran, calls, record: existsSync(paths.record) ? readCompletion(paths.record) : null };
 }
 
-type TickPaths = { dir: string; src: string; bin: string; ledger: string; record: string; log: string };
-
-function setUpTick(dir: string, tick: Required<Tick>): TickPaths {
-  const src = join(dir, "src");
-  const bin = join(dir, "bin");
-  writeTickSource(src, bin, tick);
-  const ledger = join(dir, "ledger.jsonl");
+function setUpTick(directory: string, tick: Required<Tick>): TickPaths {
+  const source = join(directory, "src");
+  const bin = join(directory, "bin");
+  writeTickSource(source, bin, tick);
+  const ledger = join(directory, "ledger.jsonl");
   const record = completionPath(ledger);
-  const log = join(dir, "gh.log");
+  const log = join(directory, "gh.log");
   writeFileSync(join(bin, "gh"), ghStub(log, record));
   chmodSync(join(bin, "gh"), 0o755);
-  return { dir, src, bin, ledger, record, log };
+  return { dir: directory, src: source, bin, ledger, record, log };
 }
 
-function writeTickSource(src: string, bin: string, tick: Required<Tick>) {
-  mkdirSync(src);
-  writeFileSync(join(src, "package.json"), '{"type":"module"}');
+function writeTickSource(source: string, bin: string, tick: Required<Tick>) {
+  mkdirSync(source);
+  writeFileSync(join(source, "package.json"), '{"type":"module"}');
   mkdirSync(bin);
   const own = new Set(["work-tick.ts", "work-gate.ts", "wake.ts"]);
-  for (const name of readdirSync(SRC).filter((entry) => !own.has(entry))) symlinkSync(join(SRC, name), join(src, name));
-  writeFileSync(join(src, "work-tick.ts"), tick.tickSource(readFileSync(join(SRC, "work-tick.ts"), "utf8")));
-  writeFileSync(join(src, "work-gate.ts"), tick.gate);
-  writeWakeStub(src);
+  const shared = readdirSync(SRC).filter((entry) => !own.has(entry));
+  for (const name of shared) symlinkSync(join(SRC, name), join(source, name));
+  const original = readFileSync(join(SRC, "work-tick.ts"), "utf8");
+  writeFileSync(join(source, "work-tick.ts"), tick.tickSource(original));
+  writeFileSync(join(source, "work-gate.ts"), tick.gate);
+  writeWakeStub(source);
 }
 
-function writeWakeStub(src: string) {
-  writeFileSync(join(src, "wake.ts"),
+function writeWakeStub(source: string) {
+  writeFileSync(join(source, "wake.ts"),
     `export * from ${JSON.stringify(join(SRC, "wake.ts"))};\n`
     + `import { fileURLToPath } from "node:url";\n`
     + `if (process.argv[1] === fileURLToPath(import.meta.url)) process.exit(0);\n`);
@@ -111,15 +111,15 @@ function ghStub(log: string, completion: string) {
 }
 
 const commentPath = `repos/${TRACKER}/issues/comments/${HEARTBEAT_COMMENT_ID}`;
-const variablePath = (repo: string) => `repos/${repo}/actions/variables/${HEARTBEAT_ACTIONS_NAME}`;
+const variablePath = (repository: string) => `repos/${repository}/actions/variables/${HEARTBEAT_ACTIONS_NAME}`;
 
 test("#3880/#3896/#4080: a tick that reaches its end makes EXACTLY the declared writes, of the completion's own `at` -- each tracker's variable, the standing comment after the first's -- each AFTER the completion file exists", () => {
   const { ran, calls, record } = runTick({ gate: "process.exit(0);" });
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.ok(record !== null);
   assert.ok(TRACKERS.length > 0, "the project declares a tracker, or the expectation below is vacuous");
-  const expected = TRACKERS.flatMap((repo, index) => [
-    ["api", "-X", "PATCH", variablePath(repo), "-f", `value=${record.at}`],
+  const expected = TRACKERS.flatMap((repository, index) => [
+    ["api", "-X", "PATCH", variablePath(repository), "-f", `value=${record.at}`],
     ...(index === 0 ? [["api", "-X", "PATCH", commentPath, "-f", `body=${heartbeatCommentBody(record.at)}`]] : []),
   ]);
   assert.equal(calls.length, WRITES, JSON.stringify(calls));
@@ -141,25 +141,25 @@ test("#3880: a tick that ends with CRASH makes NO write -- the gate throwing, an
  * PATH it inherited, which on the agents host is the App-authenticated wrapper, and the fixture's first tracker is a real repository: every host run of the
  * test below wrote heartbeat `1` there. A refusing `gh` is the condition that test means, a code host the tick cannot reach.
  */
-function withRefusingGh(body: () => void): void {
+function withRefusingGh(body: TestBody): void {
   const bin = temporaryDirectory("tick-heartbeat-refusing-gh-");
   writeFileSync(join(bin, "gh"), "#!/bin/sh\necho 'gh: refused by the test' >&2\nexit 1\n", { mode: 0o755 });
   withEnvironment({ ATOMAUT_HOST: "/nonexistent/host.json", PATH: `${bin}${delimiter}${process.env.PATH ?? ""}` }, body);
 }
 
-function captureStderr(body: () => void): string[] {
+function captureStderr(body: TestBody): string[] {
   const written: string[] = [];
   runThenRestore(body, redirectStderr(written));
   return written;
 }
 
-function redirectStderr(written: string[]): () => void {
+function redirectStderr(written: string[]): Restore {
   const realWrite = process.stderr.write;
   process.stderr.write = ((text: string) => { written.push(text); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = realWrite; };
 }
 
-function runThenRestore(body: () => void, restore: () => void) {
+function runThenRestore(body: TestBody, restore: Restore) {
   try {
     body();
   } finally {

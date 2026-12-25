@@ -10,8 +10,8 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export function toolNodeModules(): string {
-  for (let dir = dirname(fileURLToPath(import.meta.url)); ; dir = dirname(dir)) {
-    if (existsSync(join(dir, "node_modules", "yaml"))) return join(dir, "node_modules");
-    if (dirname(dir) === dir) throw new Error("no node_modules holding yaml above src/packaging: the copy of the tool could not resolve its packages");
+  for (let directory = dirname(fileURLToPath(import.meta.url)); ; directory = dirname(directory)) {
+    if (existsSync(join(directory, "node_modules", "yaml"))) return join(directory, "node_modules");
+    if (dirname(directory) === directory) throw new Error("no node_modules holding yaml above src/packaging: the copy of the tool could not resolve its packages");
   }
 }

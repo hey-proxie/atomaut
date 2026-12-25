@@ -27,21 +27,25 @@ const MAKES_A_FIXTURE = /\btemporaryDirectory(?:ForFile)?\s*\(|\bmkdtemp(?:Sync)
  */
 export function unfixturedWriters(source: string): string[] {
   const code = stripComments(source);
-  const found: string[] = [];
-  const fixtures = MAKES_A_FIXTURE.test(code);
-  for (const name of WRITERS) {
-    [...code.matchAll(new RegExp(`(?<![\\w.])${name}\\(`, "g"))].forEach((match) => {
-      const args = argumentsOf(code, (match.index ?? 0) + name.length);
-      if (args === null) return;
-      if (args.trim() === "" || !fixtures) found.push(`${name}(${args.trim().slice(0, 40)}${args.trim().length > 40 ? "…" : ""})`);
-    });
-  }
-  const pointed = /ATOMAUT_HOST|host-units-project\.ts/.test(code);
-  for (const match of code.matchAll(/(?<![\w.])(?:spawnSync|execFileSync|spawn|execFile|fork)\(/g)) {
-    const args = argumentsOf(code, (match.index ?? 0) + match[0].length - 1) ?? "";
-    if (/host-units\.ts|HOST_UNITS/.test(args) && !pointed) found.push("a spawn of host-units.ts that names no ATOMAUT_HOST, so the child reads the machine's host file");
-  }
-  return found;
+  return [...writerCallsWithoutFixture(code), ...spawnsWithoutHostFile(code)];
+}
+
+/** The identity writers called with no arguments, or with arguments in a file that makes no temporary directory. */
+function writerCallsWithoutFixture(code: string): string[] {
+  const isFixtures = MAKES_A_FIXTURE.test(code);
+  return WRITERS.flatMap((name) => [...code.matchAll(new RegExp(String.raw`(?<![\w.])${name}\(`, "g"))].flatMap((match) => {
+    const args = argumentsOf(code, (match.index ?? 0) + name.length);
+    if (args === null || (args.trim() !== "" && isFixtures)) return [];
+    return [`${name}(${args.trim().slice(0, 40)}${args.trim().length > 40 ? "…" : ""})`];
+  }));
+}
+
+/** The spawns of `host-units.ts` in a file that never names `ATOMAUT_HOST`. */
+function spawnsWithoutHostFile(code: string): string[] {
+  if (/ATOMAUT_HOST|host-units-project\.ts/.test(code)) return [];
+  return [...code.matchAll(/(?<![\w.])(?:spawnSync|execFileSync|spawn|execFile|fork)\(/g)]
+    .filter((match) => /host-units\.ts|HOST_UNITS/.test(argumentsOf(code, (match.index ?? 0) + match[0].length - 1) ?? ""))
+    .map(() => "a spawn of host-units.ts that names no ATOMAUT_HOST, so the child reads the machine's host file");
 }
 
 /**
@@ -60,11 +64,11 @@ function argumentsOf(code: string, open: number): string | null {
 
 /**
  * Every test file under `src`, as a path relative to the tool's root.
- * @param dir the directory to walk, `src` by default
+ * @param directory the directory to walk, `src` by default
  */
-function testFiles(dir: string = SRC): string[] {
-  return readdirSync(dir).flatMap((entry) => {
-    const path = join(dir, entry);
+function testFiles(directory: string = SRC): string[] {
+  return readdirSync(directory).flatMap((entry) => {
+    const path = join(directory, entry);
     if (statSync(path).isDirectory()) return testFiles(path);
     return /\.test\.(?:ts|mjs)$/.test(entry) ? [relative(TOOL_ROOT, path)] : [];
   });
@@ -72,7 +76,7 @@ function testFiles(dir: string = SRC): string[] {
 
 test("A11-84: every test that calls an identity writer, or spawns host-units.ts, passes it a fixture and not the machine's directories", () => {
   const offenders = testFiles()
-    .filter((path) => !path.endsWith("tests-never-write-the-real-bin-dir.test.ts"))
+    .filter((path) => !path.endsWith("tests-never-write-the-real-bin-directory.test.ts"))
     .map((path) => [path, unfixturedWriters(readFileSync(join(TOOL_ROOT, path), "utf8"))] as const)
     .filter(([, found]) => found.length > 0);
   assert.deepEqual(offenders, [], "a test that writes the host's identity files must take its directories from a fixture: see the rule at the top of this file");

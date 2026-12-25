@@ -12,13 +12,15 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, 
 import { tmpdir } from "node:os";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import type { ChildRun } from "../lib/canary-run-fixture.types.ts";
+import type { ResolvedPaths, UiProject } from "./tests-never-reach-the-real-host.types.ts";
 import { canaryUnderNodeTest, canaryUnderRootRunner, canaryUnderRstest, entriesUnder, NO_ROOT_CONFIG } from "../lib/canary-run-fixture.ts";
 
 const REPO = fileURLToPath(new URL("../../", import.meta.url));
 const UI = join(REPO, "ui");
 const UI_CONFIG_PATH = join(UI, "rstest.config.ts");
-type UiProject = { name: string; globalSetup?: string[]; setupFiles?: string[] };
-const uiProjects: UiProject[] | undefined = existsSync(UI_CONFIG_PATH) ? (await import(pathToFileURL(UI_CONFIG_PATH).href)).default.projects : undefined;
+const uiModule = existsSync(UI_CONFIG_PATH) ? await import(pathToFileURL(UI_CONFIG_PATH).href) : undefined;
+const uiProjects: UiProject[] | undefined = uiModule?.default.projects;
 const skipUi = uiProjects === undefined ? "ui/rstest.config.ts is not laid out beside this file" : NO_ROOT_CONFIG;
 
 const scratch = mkdtempSync(join(tmpdir(), "real-host-guard-"));
@@ -42,38 +44,41 @@ const RESOLVER = `const { writeFileSync } = await import("node:fs");
 /** A leak past the override: it writes to the sentinel's own files, by paths handed to it. */
 const WRITER = `const { writeFileSync } = await import("node:fs");
   writeFileSync(process.env.HEY74_SENTINEL_HOST, "{}");
-  writeFileSync(process.env.HEY74_SENTINEL_DECLARATION, "{\\"written\\":\\"by a test\\"}");`;
+  writeFileSync(process.env.HEY74_SENTINEL_DECLARATION, JSON.stringify({ written: "by a test" }));`;
 
 /** A worker's shell that names the sentinel as this machine's host, in the case `label`'s own directory. */
 function liveShell(label: string) {
-  const dir = join(scratch, label);
-  const temp = join(dir, "tmp");
-  mkdirSync(temp, { recursive: true });
-  writeFileSync(join(dir, "package.json"), "{\"type\":\"module\"}");
-  const sentinel = plantSentinel(join(dir, "sentinel"));
-  const machine = join(dir, "home");
+  const directory = join(scratch, label);
+  const temporary = join(directory, "tmp");
+  mkdirSync(temporary, { recursive: true });
+  writeFileSync(join(directory, "package.json"), "{\"type\":\"module\"}");
+  const sentinel = plantSentinel(join(directory, "sentinel"));
+  const machine = join(directory, "home");
   mkdirSync(join(machine, ".config", "systemd", "user"), { recursive: true });
   writeFileSync(join(machine, ".config", "systemd", "user", "atomaut-instance.service"), `Environment="ATOMAUT_HOST=${sentinel.host}"\n`);
-  const out = join(dir, "resolved.json");
-  const env: NodeJS.ProcessEnv = {
-    ...process.env, HOME: machine, TMPDIR: temp, A11Y_PRIVATE_TMP_BASE: join(dir, "base"), RSTEST_NO_AGENT: "1",
+  const out = join(directory, "resolved.json");
+  const environment: NodeJS.ProcessEnv = {
+    ...process.env, HOME: machine, TMPDIR: temporary, A11Y_PRIVATE_TMP_BASE: join(directory, "base"), RSTEST_NO_AGENT: "1",
     ATOMAUT_HOST: sentinel.host, ATOMAUT_TICKET_HOST: sentinel.host, ATOMAUT_HOME: sentinel.dir,
     HEY74_OUT: out, HEY74_SENTINEL_HOST: sentinel.host, HEY74_SENTINEL_DECLARATION: sentinel.declaration,
   };
-  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "ATOMAUT_TICKET", "NODE_TEST_CONTEXT"]) delete env[name];
-  return { dir, temp, sentinel, out, env };
+  for (const name of ["A11Y_PRIVATE_TMP_RUN", "ATOMAUT_TEST_HOST_LAID", "ATOMAUT_TICKET", "NODE_TEST_CONTEXT"]) delete environment[name];
+  return { dir: directory, temp: temporary, sentinel, out, env: environment };
 }
 
-/** A host file and its project in `dir`, standing for the machine's live ones. */
-function plantSentinel(dir: string) {
-  const checkout = join(dir, "project");
-  const host = join(dir, "host.json");
+/**
+ * A host file and its project in `directory`, standing for the machine's live ones.
+ * @param directory the folder the sentinel is planted in
+ */
+function plantSentinel(directory: string) {
+  const checkout = join(directory, "project");
+  const host = join(directory, "host.json");
   const declaration = join(checkout, ".agent-org", "project.json");
   mkdirSync(dirname(declaration), { recursive: true });
   writeFileSync(host, JSON.stringify({ schema: 1, primary: "live", projects: [{ id: "live", checkout }] }));
   writeFileSync(declaration, "{\"live\":true}");
   const read = () => [readFileSync(host, "utf8"), readFileSync(declaration, "utf8")];
-  return { dir, host, declaration, read, planted: read() };
+  return { dir: directory, host, declaration, read, planted: read() };
 }
 
 type Shell = ReturnType<typeof liveShell>;
@@ -85,9 +90,9 @@ function underUiProject(shell: Shell, body: string, project: UiProject | undefin
 }
 
 /** The run in `shell` passed, and everything it resolved is its own fixture: `status` and `output` are the child's. */
-function assertNeverReached(shell: Shell, { status, output }: { status: number | null; output: string }): void {
+function assertNeverReached(shell: Shell, { status, output }: ChildRun): void {
   assert.equal(status, 0, output);
-  const resolved = JSON.parse(readFileSync(shell.out, "utf8")) as { hosts: string[]; declaration: string; ticketHost: string | null };
+  const resolved = JSON.parse(readFileSync(shell.out, "utf8")) as ResolvedPaths;
   for (const path of [...resolved.hosts, resolved.declaration]) {
     assert.ok(path.startsWith(`${shell.temp}${sep}`), `${path} is not under the run's own temp directory ${shell.temp}`);
   }
@@ -97,7 +102,7 @@ function assertNeverReached(shell: Shell, { status, output }: { status: number |
 }
 
 /** The run failed and named both of the `sentinel`'s files: `status` and `output` are the child's. */
-function assertCaught({ sentinel }: Shell, { status, output }: { status: number | null; output: string }): void {
+function assertCaught({ sentinel }: Shell, { status, output }: ChildRun): void {
   assert.notEqual(status, 0, output);
   for (const path of [sentinel.host, sentinel.declaration]) assert.ok(output.includes(`${path} changed while the tests ran`), `the run names ${path}:\n${output}`);
 }

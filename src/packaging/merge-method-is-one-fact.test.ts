@@ -32,7 +32,8 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { pluginSources, toolSources, type ToolFile } from "./tool-source.ts";
+import { pluginSources, toolSources } from "./tool-source.ts";
+import type { ToolFile } from "./tool-source.types.ts";
 
 /** `gh(["pr", "merge", ...])` invocations, with the argument list as written: through the runner `gh`, or the `run` a plugin's operation is handed. */
 const GH_PR_MERGE = /(?:gh|run)\(\s*\[\s*"pr"\s*,\s*"merge"\s*,([^\]]*)\]/g;

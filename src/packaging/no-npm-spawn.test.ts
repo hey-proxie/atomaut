@@ -22,7 +22,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
-import { toolSources, type ToolFile } from "./tool-source.ts";
+import { toolSources } from "./tool-source.ts";
+import type { ToolFile } from "./tool-source.types.ts";
 
 /** The named files that keep npm, and why. The reason is for a reader; the test pins the FILE NAMES. */
 const ALLOWED: Record<string, string> = {
