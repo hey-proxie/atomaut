@@ -119,6 +119,20 @@ test("HEY-398: a press herdr refuses puts the run in the lane, and is tried agai
   assert.equal(presses(run).length, 1);
 });
 
+test("HEY-398: a pane that cannot be read keeps the run in the lane", async () => {
+  const run = await bootedOntoMenu("idle");
+  await run.advance(30_000);
+  await run.advance(61_000);
+  const answer = run.herdr.run;
+  run.herdr.run = (args: string[]) => {
+    if (args[3] === "read") throw new Error("herdr exited 1");
+    return answer(args);
+  };
+  const workspaces = createdWith(run.herdr.calls).length;
+  await run.advance(30_000);
+  assert.deepEqual([run.entry(KEY).waiting, createdWith(run.herdr.calls).length], [true, workspaces]);
+});
+
 test("HEY-398: the lane empties once the menu is answered in the terminal", async () => {
   const run = await bootedOntoMenu("idle");
   await run.advance(30_000);

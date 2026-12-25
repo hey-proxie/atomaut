@@ -28,11 +28,12 @@ export async function answerRunDialogs(ctx: PoolContext, run: RunWatch, seen: st
   const { read, shown } = await dialogPane(ctx, run, { seen, sitting });
   if (shown?.kind === "resume-menu" && run.entry.talk !== true) return onMenu(ctx, run, { read, prompt: shown });
   if (read?.read === "shown") noResumeMenu(ctx, run.name);
+  else if (!sitting && read !== null && run.entry.waiting === true) return null;
   const prompt = sitting ? shown : null;
   if (prompt !== null && await declineOnce(ctx, run, prompt)) { dialogGone(ctx, run.entry); return null; }
   const onDialog = run.quick ? heldForPass : restartOnDialog;
   if (!stillRunning(ctx, run.entry.ticket.key) || onDialog(ctx, run.entry, prompt)) return null;
-  return { read, prompt };
+  return { read: sitting ? read : null, prompt };
 }
 
 /** The pane of `run` in the pool `ctx` as `how` it was seen, read when it may sit on a dialog or is watched for the resume menu: the read, and the dialog in it. */

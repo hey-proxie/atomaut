@@ -4,6 +4,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testEach } from "../../lib/test-each.ts";
 import { herdrName } from "../pool/pool.ts";
+import { boardLogOf } from "../board-log/board-log-capture.ts";
+import { BACKGROUND_GONE, replace } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { RESUME_PROMPT } from "./pool-resume.ts";
 import { createdWith, liveRuns, MIN, PANES, T0 } from "./pool-resume-fixture.ts";
@@ -113,4 +115,34 @@ test("HEY-398: a run started again with its environment gets the wake as its fir
   await goOn(run);
   assert.equal(createdWith(run.herdr.calls).length, before + 1);
   assert.deepEqual(run.prompts(run.entry(KEY).pane!), []);
+});
+
+test("HEY-398: a run still working ten minutes after a restart is owed nothing, and is not told of it when it next sits", async () => {
+  const run = await onShell();
+  restart(run, "herdr");
+  run.status.set(herdrName(KEY), "working");
+  await run.advance(30_000);
+  await run.advance(11 * MIN);
+  run.status.set(herdrName(KEY), "idle");
+  await run.advance(30_000);
+  assert.deepEqual([run.prompts(PANES[KEY]), wakeEvents(run)], [[], []]);
+});
+
+test("HEY-398: a run whose background work the board found gone before the restart is not told the restart ended it", async () => {
+  const run = await onShell();
+  run.store.set(replace(run.store.get(), KEY, (entry) => ({ ...entry, working: { ...entry.working!, stallReason: BACKGROUND_GONE, noBackgroundSince: run.now() } })));
+  restart(run, "boot");
+  await run.advance(30_000);
+  assert.deepEqual(run.prompts(PANES[KEY]), [`${RESUME_PROMPT} You declared a wait on: ${SHELL}. Check each again before you declare it again.`]);
+  assert.deepEqual(wakeEvents(run), []);
+});
+
+test("HEY-398: a restarted run's idle pane, read for the resume menu, is not logged as a dialog the board missed", async () => {
+  const run = await onShell();
+  restart(run, "boot");
+  const lines = await boardLogOf(async () => {
+    await run.advance(30_000);
+    await run.advance(30_000);
+  });
+  assert.deepEqual(lines.filter((line) => line.includes("found no dialog on its pane")), []);
 });

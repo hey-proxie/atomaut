@@ -6,7 +6,7 @@ import { redactForLog } from "../pane-screen/pane-redact.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { runMembers, updateEach } from "../pool/pool-state.ts";
-import { replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, replace, type Entry, type Queue, type ResumeNote } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { noteLostEnvironment } from "./lost-environment.ts";
 import { type OwedRun, stillOwed } from "./owed-runs.ts";
@@ -23,9 +23,15 @@ export const wakeOf = (entry: Entry, owed: OwedRun | undefined): Ended | undefin
 /** Whether the run of `entry` waits on a command of its own terminal, noted before the restart `owed` was read for, which therefore ended with it. PURE. */
 function waitEnded(entry: Entry, owed: OwedRun): boolean {
   const note = entry.working;
-  if (note === undefined || note.waits !== undefined || note.at >= owed.at) return false;
+  if (note === undefined || note.waits !== undefined || note.at >= owed.at || goneBefore(note, owed.at)) return false;
   return note.waitingOn !== undefined || note.waiting === true;
 }
+
+/** Whether the board had already found the background work of `note` gone before `at`: a restart then did not end it. PURE. */
+const goneBefore = (note: NonNullable<Entry["working"]>, at: number): boolean => note.stallReason === BACKGROUND_GONE && (note.noBackgroundSince ?? at) < at;
+
+/** How long after a restart a working run may still be a restored session loading, or summarising itself: one still working later is at work, and is owed nothing. */
+const STILL_LOADING_MS = 10 * 60_000;
 
 /**
  * Whether a run that is working stays `owed` its resume: its background wait ended with the restart, or the board answered its resume menu and has not prompted it since. A restored session can read `working` while
@@ -35,7 +41,7 @@ function waitEnded(entry: Entry, owed: OwedRun): boolean {
  * @param owed What the run is owed, when it is.
  */
 export const staysOwed = (ctx: PoolContext, entry: Entry, owed: OwedRun | undefined): owed is OwedRun =>
-  owed !== undefined && (waitEnded(entry, owed) || menuAnsweredSince(ctx, entry, owed.at));
+  owed !== undefined && ctx.now() - owed.at < STILL_LOADING_MS && (waitEnded(entry, owed) || menuAnsweredSince(ctx, entry, owed.at));
 
 /** Whether herdr refused the wake a restart still owes the run of `entry` of the pool `ctx`: the restart's own pass tries it again, so the idle watch sends nothing beside it. */
 export const wakeStillOwed = (ctx: PoolContext, entry: Entry): boolean => entry.resume?.restart !== undefined && entry.resume.refused !== undefined && isOwed(ctx, entry);
