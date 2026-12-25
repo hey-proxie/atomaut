@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ioWeightWarning, keepRunsSlice, startService, unitFor, type ServiceName } from "../service.ts";
 import { IO_NOT_DELEGATED, memoryLines, RUNS_SLICE_TEXT, RUNS_WEIGHTS_TEXT } from "./service-memory.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
-import { runsSliceWiring, update } from "../update.ts";
+import { runsSliceWiring, didUpdate } from "../update.ts";
 import { stubServices, updateFixture } from "../update/update-fixture.ts";
 
 /** The services this stub host can write a unit for: the listener is macOS only, and the terminal needs herdr web ui. */
@@ -157,7 +157,7 @@ test("HEY-141: the update writes the slice and says so, and a refused reload is 
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
   stub.files.set(serviceFile(rig.home, "atomaut-herdr.service"), "[Service]\n");
-  update({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...runsSliceWiring(stub.services) }));
   assert.ok(rig.said.some((line) => line.startsWith("atomaut update: wrote the slice the runs are accounted in: ")), rig.said.join("\n"));
   assert.ok(stub.files.has(serviceFile(rig.home, "agent-org-runs.slice")));
 

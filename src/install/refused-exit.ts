@@ -8,25 +8,32 @@
  * THIS FILE IMPORTS NOTHING: `bin.ts` loads it, and `bin.ts` must work in a directory that holds no project.
  */
 
+import type { ExitVerdict } from "./refused-exit.types.ts";
+
 /** The exit status of a refusal: a host file that does not parse, a port in use. A crash or a failure exits with another, and is restarted. */
 export const REFUSED_EXIT = 2;
 
 /** The variable a tool daemon's plist sets to `0`. The systemd units, the interval jobs and a hand run do not set it. */
 export const REFUSED_EXIT_ENV = "ATOMAUT_REFUSED_EXIT";
 
-const isUnderLaunchd = (env: NodeJS.ProcessEnv): boolean => env[REFUSED_EXIT_ENV] === "0";
+const isUnderLaunchd = (environment: NodeJS.ProcessEnv): boolean => environment[REFUSED_EXIT_ENV] === "0";
 
-/** The code `bin.ts` exits with, and the line that says why it is not the program's, or null when it is. */
-type ExitVerdict = Readonly<{ code: number; line: string | null }>;
-
-/** What `atomaut <command>` (`command`), whose program exited `code`, exits with in the environment `env`: 0 for a refusal under launchd, `code` otherwise. PURE. */
-export function launchdExit(command: string, code: number, env: NodeJS.ProcessEnv): ExitVerdict {
-  if (code !== REFUSED_EXIT || !isUnderLaunchd(env)) return { code, line: null };
+/**
+ * What `atomaut <command>` (`command`), whose program exited `code`, exits with in the environment `env`: 0 for a refusal under launchd, `code` otherwise. PURE.
+ * @param command the command whose program exited
+ * @param code the code the program exited with
+ * @param environment the environment the program runs with
+ */
+export function launchdExit(command: string, code: number, environment: NodeJS.ProcessEnv): ExitVerdict {
+  if (code !== REFUSED_EXIT || !isUnderLaunchd(environment)) return { code, line: null };
   return { code: 0, line: `atomaut ${command}: refused (exit ${REFUSED_EXIT}); exiting 0 so launchd does not restart a refusal` };
 }
 
-/** `env` as `bin.ts` hands it to its program: without the variable when this process applies its rule, `env` itself otherwise. PURE. */
-export function withoutRefusedExit(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  if (!isUnderLaunchd(env)) return env;
-  return Object.fromEntries(Object.entries(env).filter(([key]) => key !== REFUSED_EXIT_ENV));
+/**
+ * `env` as `bin.ts` hands it to its program: without the variable when this process applies its rule, `env` itself otherwise. PURE.
+ * @param environment the environment the program runs with
+ */
+export function withoutRefusedExit(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  if (!isUnderLaunchd(environment)) return environment;
+  return Object.fromEntries(Object.entries(environment).filter(([key]) => key !== REFUSED_EXIT_ENV));
 }

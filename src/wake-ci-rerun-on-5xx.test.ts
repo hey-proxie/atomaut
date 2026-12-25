@@ -10,6 +10,7 @@
  */
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import type { Check, CheckSpec, FakeGhAnswers, TickOptions } from "./wake-ci-rerun-on-5xx.types.ts";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -37,16 +38,15 @@ const LOG_5XX = "ok 1 - setup\n##[error]gh: Server Error (HTTP 502)\n";
 const LOG_5XX_THEN_TEST = "gh: Server Error (HTTP 502)\nnot ok 2 - the real test\n  AssertionError: expected 1 to equal 2\n";
 const RERUN_CALL = `run rerun 555 --failed -R ${REPO}`;
 
-type Check = { name: string; conclusion: string; details_url: string };
-const check = ({ name, run, job, conclusion = "failure" }: { name: string; run: number; job: number; conclusion?: string }): Check => ({ name, conclusion, details_url: `https://github.com/${REPO}/actions/runs/${run}/job/${job}` });
+const check = ({ name, run, job, conclusion = "failure" }: CheckSpec): Check => ({ name, conclusion, details_url: `https://github.com/${REPO}/actions/runs/${run}/job/${job}` });
 
-const ledgerIn = (dir: string) => join(dir, "ledger");
-const freshDir = (name: string) => {
-  const dir = join(SCRATCH, name);
-  mkdirSync(dir, { recursive: true });
-  return dir;
+const ledgerIn = (directory: string) => join(directory, "ledger");
+const freshDirectory = (name: string) => {
+  const directory = join(SCRATCH, name);
+  mkdirSync(directory, { recursive: true });
+  return directory;
 };
-const rerunFileIn = (dir: string) => join(dir, CI_RERUN_LEDGER_FILE);
+const rerunFileIn = (directory: string) => join(directory, CI_RERUN_LEDGER_FILE);
 /**
  * A classifier that must not be reached (a rerun asks no provider) or, with `reached`, one that says so and answers the rule's own class.
  * @param reached the array each call to the classifier is pushed onto
@@ -55,8 +55,8 @@ const classifier = (reached: string[] = []) => () => {
   reached.push("classify");
   return Promise.resolve({ failureClass: "own-defect", route: "owner", via: "none", fellBack: false } as never);
 };
-const tick = (world: ReturnType<typeof host>, dir: string, { enabled, reached = [] }: { enabled: boolean; reached?: string[] }) =>
-  withCiFailureClass([ORDER], { host: {}, ledgerPath: ledgerIn(dir), gh: world.gh, now: NOW, classify: classifier(reached) as never, rerunFlags: { enabled } });
+const tick = (world: ReturnType<typeof host>, directory: string, { enabled, reached = [] }: TickOptions) =>
+  withCiFailureClass([ORDER], { host: {}, ledgerPath: ledgerIn(directory), gh: world.gh, now: NOW, classify: classifier(reached) as never, rerunFlags: { enabled } });
 
 /**
  * A fake `gh`: answers by the first key its arguments contain, records every call, and throws what `refuse` says for a call it contains.
@@ -66,7 +66,7 @@ const tick = (world: ReturnType<typeof host>, dir: string, { enabled, reached = 
  * @param opts.checks the check runs on the head
  * @param opts.refuse the part of a call that makes GitHub refuse it
  */
-function host({ log = LOG_5XX, attempt = 1, checks = [check({ name: "ts", run: 555, job: 666 })], refuse }: { log?: string; attempt?: number; checks?: Check[]; refuse?: string } = {}) {
+function host({ log = LOG_5XX, attempt = 1, checks = [check({ name: "ts", run: 555, job: 666 })], refuse }: FakeGhAnswers = {}) {
   const asked: string[] = [];
   const answers: Record<string, unknown> = {
     [`repos/${REPO}/pulls/77`]: { head: { sha: SHA, ref: "agent/x-77" } },
@@ -76,8 +76,8 @@ function host({ log = LOG_5XX, attempt = 1, checks = [check({ name: "ts", run: 5
     "actions/runs?": { workflow_runs: [] },
     "run rerun": "",
   };
-  const gh = (args: string[]) => {
-    const line = args.join(" ");
+  const gh = (arguments_: string[]) => {
+    const line = arguments_.join(" ");
     asked.push(line);
     if (refuse !== undefined && line.includes(refuse)) throw new Error("HTTP 403: Resource not accessible by integration");
     const key = Object.keys(answers).find((k) => line.includes(k));
@@ -89,44 +89,44 @@ function host({ log = LOG_5XX, attempt = 1, checks = [check({ name: "ts", run: 5
 }
 
 test("ON: a red whose last error is a GitHub 5xx is rerun once through the port, recorded on one ledger line, and the order says change nothing", async () => {
-  const dir = freshDir("on");
+  const directory = freshDirectory("on");
   const world = host();
   const reached: string[] = [];
-  const [order] = await tick(world, dir, { enabled: true, reached });
+  const [order] = await tick(world, directory, { enabled: true, reached });
   assert.equal(world.asked.filter((line) => line === RERUN_CALL).length, 1, `one rerun, as the port writes it: ${world.asked.join(" | ")}`);
-  const lines = readFileSync(rerunFileIn(dir), "utf8").trim().split("\n");
+  const lines = readFileSync(rerunFileIn(directory), "utf8").trim().split("\n");
   assert.equal(lines.length, 1, "one ledger line per rerun");
-  assert.match(lines[0], new RegExp(`^${NOW}\\tchecks rerun on 5xx: ${REPO} run 555 head abcdef12: the last error is a GitHub 5xx: .*HTTP 502`));
+  assert.match(lines[0], new RegExp(String.raw`^${NOW}\tchecks rerun on 5xx: ${REPO} run 555 head abcdef12: the last error is a GitHub 5xx: .*HTTP 502`));
   assert.ok(order.prompt.startsWith(ORDER.prompt) && /rerun this check's failed jobs once/.test(order.prompt) && /Change nothing/.test(order.prompt));
   assert.deepEqual(reached, [], "a rerun needs no classification: the provider is not asked");
 });
 
 test("OFF (shipped): the tick is today's route byte for byte -- the same reads, no rerun, no ledger line, the gate's order", async () => {
-  const dir = freshDir("off");
+  const directory = freshDirectory("off");
   const world = host();
-  const [order] = await tick(world, dir, { enabled: false });
+  const [order] = await tick(world, directory, { enabled: false });
   const today = host();
   readCiFailure({ repo: REPO, number: 77, head8: "abcdef12" }, today.gh, { now: NOW });
   assert.deepEqual(world.asked, today.asked, "the calls are exactly `readCiFailure`'s and nothing else");
-  assert.ok(!world.asked.some((line) => line.startsWith("run rerun")));
+  assert.ok(world.asked.every((line) => !line.startsWith("run rerun")));
   assert.equal(order.prompt, ORDER.prompt);
-  assert.equal(existsSync(rerunFileIn(dir)), false);
+  assert.equal(existsSync(rerunFileIn(directory)), false);
 });
 
 test("the shipped flag is what the tick reads when none is injected: ON, so a 5xx red is rerun once (agent-org#1180, a11ign#5230)", async () => {
-  const dir = freshDir("shipped");
+  const directory = freshDirectory("shipped");
   const world = host();
-  const [order] = await withCiFailureClass([ORDER], { host: {}, ledgerPath: ledgerIn(dir), gh: world.gh, now: NOW, classify: classifier() as never });
+  const [order] = await withCiFailureClass([ORDER], { host: {}, ledgerPath: ledgerIn(directory), gh: world.gh, now: NOW, classify: classifier() as never });
   assert.equal(world.asked.filter((line) => line === RERUN_CALL).length, 1, `one rerun, with no flag passed: ${world.asked.join(" | ")}`);
   assert.match(order.prompt, /rerun this check's failed jobs once/);
 });
 
 async function assertNegativeControlStaysOwners(name: string, world: ReturnType<typeof host>): Promise<void> {
-  const dir = freshDir(`neg-${name}`);
+  const directory = freshDirectory(`neg-${name}`);
   const reached: string[] = [];
-  const [order] = await tick(world, dir, { enabled: true, reached });
+  const [order] = await tick(world, directory, { enabled: true, reached });
   assert.equal(world.asked.some((line) => line.startsWith("run rerun")), false, name);
-  assert.equal(existsSync(rerunFileIn(dir)), false, name);
+  assert.equal(existsSync(rerunFileIn(directory)), false, name);
   assert.equal(order.prompt, ORDER.prompt, name);
   assert.deepEqual(reached, ["classify"], `${name}: the route is today's`);
 }
@@ -142,27 +142,28 @@ test("ON, negative controls: a 5xx earlier in the log and a test failure after i
 });
 
 test("ON: a rerun GitHub refuses is `owner` with the reason on the order, is still classified, and writes no ledger line", async () => {
-  const dir = freshDir("refused");
+  const directory = freshDirectory("refused");
   const world = host({ refuse: "run rerun" });
   const reached: string[] = [];
-  const [order] = await tick(world, dir, { enabled: true, reached });
+  const [order] = await tick(world, directory, { enabled: true, reached });
   assert.match(order.prompt, /GitHub refused: HTTP 403: Resource not accessible by integration\. The failure is yours\./);
   assert.deepEqual(reached, ["classify"]);
-  assert.equal(existsSync(rerunFileIn(dir)), false, "a rerun that did not happen is not counted");
+  assert.equal(existsSync(rerunFileIn(directory)), false, "a rerun that did not happen is not counted");
 });
 
 test("ON: the run rerun is the run of the check `readCiFailure` classified, not the roll-up `gate`'s", async () => {
-  const dir = freshDir("rollup");
+  const directory = freshDirectory("rollup");
   const world = host({ checks: [check({ name: "gate", run: 111, job: 222 }), check({ name: "ts", run: 555, job: 666 })] });
-  await tick(world, dir, { enabled: true });
+  await tick(world, directory, { enabled: true });
   assert.ok(world.asked.includes(RERUN_CALL));
-  assert.ok(world.asked.some((line) => line.includes("actions/jobs/666/logs")) && !world.asked.some((line) => line.includes("111")), "the log read and the run rerun are the same check's");
+  assert.ok(world.asked.some((line) => line.includes("actions/jobs/666/logs")) && world.asked.every((line) => !line.includes("111")), "the log read and the run rerun are the same check's");
   assert.deepEqual(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, world.gh), { runId: 555, conclusion: "failure" });
 });
 
 test("the port: `redRunOfHead` is `null` for a head that moved, no red, or a red that is no Actions job; `rerunFailedJobsOf` writes exactly the row's command and throws on a refusal", () => {
   assert.equal(redRunOfHead(REPO, { number: 77, head8: "99999999" }, host().gh), null);
-  assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, host({ checks: [check({ name: "ts", run: 555, job: 666, conclusion: "success" })] }).gh), null);
+  const successGh = host({ checks: [check({ name: "ts", run: 555, job: 666, conclusion: "success" })] }).gh;
+  assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, successGh), null);
   assert.equal(redRunOfHead(REPO, { number: 77, head8: "abcdef12" }, host({ checks: [{ name: "vercel", conclusion: "failure", details_url: "https://vercel.com/x" }] }).gh), null);
   const world = host();
   rerunFailedJobsOf(REPO, 555, world.gh);

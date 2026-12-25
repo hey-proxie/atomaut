@@ -3,7 +3,7 @@
  */
 
 import { test } from "node:test";
-import { HOUR, byName, deps } from "../fake-machine-fixture.ts";
+import { HOUR, byName, dependencies } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import { longWaits } from "../../../ticket-mode/board-view/long-waits.ts";
@@ -12,7 +12,7 @@ const longWait = (key: string, on: string, { moves, kind = "files" }: { moves: b
 
 test("A11-298: doctor lists each wait of more than two hours as a warning, with what it waits on and whether that ticket can move", async () => {
   const at = Date.UTC(2026, 9, 25, 13, 0, 0) + 31 * HOUR;
-  const checks = byName(await diagnose(deps({ now: () => at, longWaits: () => [longWait("A11-229", "A11-232", { moves: false }), longWait("A11-254", "A11-300", { moves: true, kind: "blocker" })] })));
+  const checks = byName(await diagnose(dependencies({ now: () => at, longWaits: () => [longWait("A11-229", "A11-232", { moves: false }), longWait("A11-254", "A11-300", { moves: true, kind: "blocker" })] })));
   const [files, blocker] = [checks["long wait A11-229"], checks["long wait A11-254"]];
   assert.deepEqual([files.ok, files.warning, blocker.ok, blocker.warning], [true, true, true, true], "a wait is not a failure");
   assert.deepEqual([files.detail, blocker.detail], [
@@ -24,7 +24,7 @@ test("A11-298: doctor lists each wait of more than two hours as a warning, with 
 });
 
 test("A11-298: doctor says nothing of waits when none is long, or the queue cannot be read", async () => {
-  const longWaitRows = async (over: Parameters<typeof deps>[0]) => Object.keys(byName(await diagnose(deps(over)))).filter((name) => name.startsWith("long wait"));
+  const longWaitRows = async (over: Parameters<typeof dependencies>[0]) => Object.keys(byName(await diagnose(dependencies(over)))).filter((name) => name.startsWith("long wait"));
   assert.deepEqual([await longWaitRows(undefined), await longWaitRows({ longWaits: () => null })], [[], []]);
 });
 
@@ -37,7 +37,7 @@ test("HEY-33: doctor lists the run that has waited 3 hours on an open pull reque
   const onFiles = run("A11-229", { paths: files, waitSince: { on: "A11-232", since: at - 3 * HOUR } });
   const blocked = run("A11-254", { ticket: { key: "A11-254", blockedBy: [{ key: "A11-300" }] }, waitSince: { on: "A11-300", since: at - 40 * 60_000 } });
   const entries = [holder, onFiles, blocked];
-  const checks = byName(await diagnose(deps({ now: () => at, longWaits: () => longWaits(entries, at) })));
+  const checks = byName(await diagnose(dependencies({ now: () => at, longWaits: () => longWaits(entries, at) })));
   assert.deepEqual(Object.keys(checks).filter((name) => name.startsWith("long wait")), ["long wait A11-229"]);
   assert.match(checks["long wait A11-229"].detail, /^A11-229 has waited 3 h 0 min on A11-232's files: /);
 });
@@ -45,7 +45,7 @@ test("HEY-33: doctor lists the run that has waited 3 hours on an open pull reque
 test("HEY-33: doctor shows the board's day record of queued waits, and nothing of it when it is given none to read", async () => {
   const at = Date.UTC(2026, 11, 16, 15, 0, 0);
   const record = { since: "2026-12-16", days: { "2026-12-16": { waits: {} } } };
-  const names = async (over: Parameters<typeof deps>[0]) => Object.keys(byName(await diagnose(deps({ now: () => at, ...over })))).filter((name) => name.startsWith("queued waits"));
+  const names = async (over: Parameters<typeof dependencies>[0]) => Object.keys(byName(await diagnose(dependencies({ now: () => at, ...over })))).filter((name) => name.startsWith("queued waits"));
   assert.deepEqual(await names({ waitDays: () => ({ kind: "read", record }) }), ["queued waits 2026-12-16", "queued waits week"]);
   assert.deepEqual(await names(undefined), []);
 });

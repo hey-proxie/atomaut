@@ -21,59 +21,29 @@ import { pathToFileURL } from "node:url";
 
 import { recordFailures } from "./failures/failure-ledger.ts";
 import { herdrRun } from "./agents/herdr-agents.ts";
-import { sandboxGitEnv } from "./lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { assertServiceManagerAllowed } from "./plugins/service-manager-under-tests.ts";
 import { attempt, attemptAsync } from "./lib/attempt.ts";
-import { importLaunchModules, launchFlags, type LaunchModules } from "./crash-recover/launch-flags.ts";
-import { planPaneActions, resumeCommand, type HerdrAgent, type LaunchProfile, type PaneAction } from "./crash-recover/pane-plan.ts";
-import { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked, type Git, type GitRepair } from "./crash-recover/git-repair.ts";
+import { importLaunchModules, launchFlags } from "./crash-recover/launch-flags.ts";
+import type { LaunchModules } from "./crash-recover/launch-flags.types.ts";
+import { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
+import type { LaunchProfile } from "./crash-recover/pane-plan.types.ts";
+import { repairGit, restoreTruncated } from "./crash-recover/git-repair.ts";
+import type { BootReadings, CrashStep, Detection, GitReading, HostFile, HostStateOptions, IncidentRecord, PaneNote, Ports, Report, SessionRoster, StatePortsOptions, UnitSpawner, ExitStatusError } from "./crash-recover.types.ts";
 
-export { emptyGitFiles, moveAside, planPaneActions, repairGit, resumeCommand, restoreTruncated, truncatedTracked };
-export type { Git, GitRepair, HerdrAgent, LaunchProfile, PaneAction };
+export { emptyGitFiles, moveAside, repairGit, restoreTruncated, truncatedTracked } from "./crash-recover/git-repair.ts";
+export { planPaneActions, resumeCommand } from "./crash-recover/pane-plan.ts";
+export type { Git, GitRepair } from "./crash-recover/git-repair.types.ts";
+export type { HerdrAgent, LaunchProfile, PaneAction } from "./crash-recover/pane-plan.types.ts";
 
 export const HARD_CRASH_CLASS = "host-hard-crash";
 const WEEK_MS = 7 * 24 * 3_600_000;
 const UNCLEAN_MARK = "uncleanly shut down";
 const DIAGNOSTIC_TAIL_LINES = 20;
 
-export type Detection = { unclean: boolean; newPstore: string[]; reasons: string[] };
-
-export type Ports = {
-  now: () => number;
-  pstoreIds: () => string[];
-  readPstore: (id: string) => string;
-  journalText: () => string;
-  git: Git;
-  checkouts: () => string[];
-  asideDir: string;
-  seenPath: string;
-  readSeen: () => { id: string; at: number }[];
-  writeSeen: (seen: { id: string; at: number }[]) => void;
-  herdrAgents: () => HerdrAgent[];
-  herdr: (args: string[]) => void;
-  seatProfiles: () => Map<string, LaunchProfile>;
-  traced: () => Map<string, LaunchProfile>;
-  /** Loads what the launch flags need (`wake.ts` reads the declarations), so it runs AFTER the files are restored and never on a clean boot. */
-  prepare: () => Promise<void>;
-  flagsFor: (action: Extract<PaneAction, { kind: "resume" }>) => string[];
-  /** The host declaration's path, which the resumed command names as `ATOMAUT_HOST` (#1484). Loaded with the launch flags, for the same reason. */
-  hostPath: () => string | undefined;
-  resetFailed: () => void;
-  announce: (text: string) => void;
-  fileIncident: (title: string, body: string) => void;
-  wakeCeo: (text: string) => void;
-  log: (line: string) => void;
-};
-
-export type Report = {
-  detection: Detection; restored: string[]; git: GitRepair[]; resumed: string[]; closed: string[]; skipped: string[]; repeat: boolean; resetFailed: boolean;
-};
-
 const EMPTY_REPORT = (detection: Detection): Report => ({ detection, restored: [], git: [], resumed: [], closed: [], skipped: [], repeat: false, resetFailed: false });
 
 const PSTORE_DIR = "/var/lib/systemd/pstore";
-
-export type HostFile = { tool?: string; stateDir?: string; projects?: { checkout: string; settings?: string }[]; crashRecover?: boolean };
 
 /**
  * The default host path is the home checkout's, resolved here and only as a path (never parsed as a declaration), so the import stays out of the
@@ -83,7 +53,7 @@ export async function main(): Promise<number> {
   const home = homedir();
   const { HOST_DECLARATION, resolveHomeCheckout } = await import("./project/project-config.ts");
   const host = readJson<HostFile>(process.env.ATOMAUT_HOST ?? join(resolveHomeCheckout(), HOST_DECLARATION), {});
-  if (!crashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
+  if (!isCrashRecoverEnabled(host)) { process.stderr.write("crash-recover: host.crashRecover is false; nothing done\n"); return 0; }
   const ports = await realPorts(host, home);
   const report = await recover(withLaunchFlags(ports, host.tool ?? ""));
   process.stderr.write(`crash-recover: ${JSON.stringify({ ...report, detection: report.detection.reasons })}\n`);
@@ -114,12 +84,12 @@ function readJson<T>(path: string, fallback: T): T {
 }
 
 async function realPorts(host: HostFile, home: string): Promise<Ports> {
-  const stateDir = await recoveryStateDir(host, home);
+  const stateDirectory = await recoveryStateDir(host, home);
   return {
     ...sensorPorts(host),
-    ...statePorts({ home, stateDir }),
-    ...herdrPorts({ host, stateDir }),
-    ...actionPorts({ host, stateDir }),
+    ...statePorts({ home, stateDir: stateDirectory }),
+    ...herdrPorts({ host, stateDir: stateDirectory }),
+    ...actionPorts({ host, stateDir: stateDirectory }),
   };
 }
 
@@ -128,13 +98,13 @@ function sensorPorts(host: HostFile): Pick<Ports, "now" | "pstoreIds" | "readPst
     now: () => Date.now(),
     pstoreIds: listPstoreIds,
     readPstore: readPstoreText,
-    journalText: () => runOrEmpty("journalctl", ["--user", "-b", "-1", "--no-pager", "-n", "200"]) + runOrEmpty("journalctl", ["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
+    journalText: () => journalOrEmpty(["--user", "-b", "-1", "--no-pager", "-n", "200"]) + journalOrEmpty(["-b", "0", "--no-pager", "-g", UNCLEAN_MARK]),
     git: realGit,
     checkouts: () => recoveredFolders(host),
   };
 }
 
-function statePorts({ home, stateDir }: { home: string; stateDir: string }): Pick<Ports, "asideDir" | "seenPath" | "readSeen" | "writeSeen"> {
+function statePorts({ home, stateDir }: StatePortsOptions): Pick<Ports, "asideDir" | "seenPath" | "readSeen" | "writeSeen"> {
   const seenPath = join(stateDir, "crash-recover-seen.json");
   return {
     asideDir: join(home, `crash-${new Date().toISOString().slice(0, 10)}`),
@@ -147,19 +117,19 @@ function statePorts({ home, stateDir }: { home: string; stateDir: string }): Pic
   };
 }
 
-function herdrPorts({ host, stateDir }: { host: HostFile; stateDir: string }): Pick<Ports, "herdrAgents" | "herdr" | "seatProfiles" | "traced"> {
+function herdrPorts({ host, stateDir }: HostStateOptions): Pick<Ports, "herdrAgents" | "herdr" | "seatProfiles" | "traced"> {
   const settings = host.projects?.[0]?.settings ?? primaryCheckout(host);
   return {
     herdrAgents: () => JSON.parse(herdrOrg(["agent", "list"])).result.agents,
-    herdr: (args) => {
-      herdrOrg(args);
+    herdr: (arguments_) => {
+      herdrOrg(arguments_);
     },
     seatProfiles: () => seatProfilesIn(settings),
     traced: () => tracedProfiles(stateDir),
   };
 }
 
-function actionPorts({ host, stateDir }: { host: HostFile; stateDir: string }): Pick<Ports, "prepare" | "flagsFor" | "hostPath" | "resetFailed" | "announce" | "fileIncident" | "wakeCeo" | "log"> {
+function actionPorts({ host, stateDir }: HostStateOptions): Pick<Ports, "prepare" | "flagsFor" | "hostPath" | "resetFailed" | "announce" | "fileIncident" | "wakeCeo" | "log"> {
   const tool = host.tool ?? "";
   const primary = primaryCheckout(host);
   return {
@@ -180,13 +150,13 @@ function primaryCheckout(host: HostFile): string {
   return host.projects?.[0]?.checkout ?? "";
 }
 
-function herdrOrg(args: string[]) {
-  return herdrRun(["--session", "org", ...args], 320_000);
+function herdrOrg(arguments_: string[]) {
+  return herdrRun(["--session", "org", ...arguments_], 320_000);
 }
 
-function runOrEmpty(cmd: string, args: string[]): string {
+function journalOrEmpty(arguments_: string[]): string {
   try {
-    return execFileSync(cmd, args, { encoding: "utf8", timeout: 60_000 });
+    return execFileSync("journalctl", arguments_, { encoding: "utf8", timeout: 60_000 });
   } catch {
     return "";
   }
@@ -209,13 +179,13 @@ function readPstoreText(id: string): string {
 }
 
 function seatProfilesIn(settings: string): Map<string, LaunchProfile> {
-  const roster = readJson<{ live?: ({ name: string } & LaunchProfile)[] }>(join(settings, ".agent-org/roles/sessions.json"), {});
+  const roster = readJson<SessionRoster>(join(settings, ".agent-org/roles/sessions.json"), {});
   return new Map((roster.live ?? []).map((s) => [s.name, { model: s.model, effort: s.effort, autocompact: s.autocompact }]));
 }
 
-function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
+function tracedProfiles(stateDirectory: string): Map<string, LaunchProfile> {
   try {
-    return lastTurnProfiles(readFileSync(join(stateDir, "trace/events.ndjson"), "utf8"));
+    return lastTurnProfiles(readFileSync(join(stateDirectory, "trace/events.ndjson"), "utf8"));
   } catch {
     return new Map();
   }
@@ -225,15 +195,15 @@ function tracedProfiles(stateDir: string): Map<string, LaunchProfile> {
  * Clears the units systemd keeps as failed; a test run is refused before anything starts (HEY-373).
  * @param spawn what starts the program
  */
-export function resetFailedUnits(spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
+export function resetFailedUnits(spawn: UnitSpawner = execFileSync): void {
   assertServiceManagerAllowed("systemctl", ["--user", "reset-failed"]);
   spawn("systemctl", ["--user", "reset-failed"], { timeout: 30_000 });
 }
 
-function fileCrashIncident(stateDir: string, title: string, body: string): void {
-  mkdirSync(stateDir, { recursive: true });
-  writeFileAtomic(join(stateDir, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
-  recordFailures({ logPath: join(stateDir, "failure-ledger"), events: [{ classKey: HARD_CRASH_CLASS, ref: title }], now: Date.now() });
+function fileCrashIncident(stateDirectory: string, title: string, body: string): void {
+  mkdirSync(stateDirectory, { recursive: true });
+  writeFileAtomic(join(stateDirectory, `crash-incident-${Date.now()}.txt`), `${title}\n\n${body}\n`);
+  recordFailures({ logPath: join(stateDirectory, "failure-ledger"), events: [{ classKey: HARD_CRASH_CLASS, ref: title }], now: Date.now() });
 }
 
 /**
@@ -256,13 +226,18 @@ export function wakeCeoThrough(tool: string, cwd: string, text: string): void {
   try {
     runToolVerb(tool, cwd, ["prompt:session", "ceo", text, "--needs-decision"]);
   } catch (error) {
-    if ((error as { status?: number }).status !== PROMPT_QUEUED) throw error;
+    if ((error as ExitStatusError).status !== PROMPT_QUEUED) throw error;
   }
 }
 
-/** One command of the tool at `tool`, its name and arguments in `args`, run in `cwd`. Throws when it exits other than 0. */
-function runToolVerb(tool: string, cwd: string, args: string[]): void {
-  execFileSync("node", [join(tool, "src/bin.ts"), ...args], { cwd, timeout: 120_000 });
+/**
+ * One command of the tool at `tool`, its name and arguments in `arguments_`, run in `cwd`. Throws when it exits other than 0.
+ * @param tool the folder of the tool
+ * @param cwd the folder the command runs in
+ * @param arguments_ the command's arguments
+ */
+function runToolVerb(tool: string, cwd: string, arguments_: string[]): void {
+  execFileSync("node", [join(tool, "src/bin.ts"), ...arguments_], { cwd, timeout: 120_000 });
 }
 
 /**
@@ -299,11 +274,11 @@ function writeAndSync(path: string, text: string): void {
 }
 
 function syncDirectory(path: string): void {
-  const dir = openSync(path, "r");
+  const directory = openSync(path, "r");
   try {
-    fsyncSync(dir);
+    fsyncSync(directory);
   } finally {
-    closeSync(dir);
+    closeSync(directory);
   }
 }
 
@@ -333,11 +308,11 @@ function parseTurnLine(line: string) {
   }
 }
 
-function realGit(cwd: string, args: string[]): { ok: boolean; out: string } {
+function realGit(cwd: string, arguments_: string[]): GitReading {
   try {
-    return { ok: true, out: execFileSync("git", args, { cwd, encoding: "utf8", timeout: 300_000, env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }) };
-  } catch (cause) {
-    return { ok: false, out: String((cause as Error).message) };
+    return { ok: true, out: execFileSync("git", arguments_, { cwd, encoding: "utf8", timeout: 300_000, env: sandboxGitEnvironment(), stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 }) };
+  } catch (error) {
+    return { ok: false, out: String((error as Error).message) };
   }
 }
 
@@ -345,7 +320,7 @@ function realGit(cwd: string, args: string[]): { ok: boolean; out: string } {
  * `host.crashRecover` is ON when absent: the flag is the off switch, so a host that never wrote it is protected.
  * @param host the host declaration as read, with the `crashRecover` flag
  */
-export function crashRecoverEnabled(host: HostFile): boolean {
+export function isCrashRecoverEnabled(host: HostFile): boolean {
   return host.crashRecover !== false;
 }
 
@@ -360,8 +335,8 @@ export async function recover(ports: Ports): Promise<Report> {
   runStep(ports, "git-repair", () => repairEveryCheckout(ports, report));
   await prepareLaunch(ports);
   runStep(ports, "panes", () => resumePanes(ports, report));
-  runStep(ports, "reset-failed", () => (report.resetFailed = resetFailedUnitsDone(ports)));
-  runStep(ports, "crashes", () => (report.repeat = flagCrashes(ports, report.detection)) && wakeRepeatCrash(ports));
+  runStep(ports, "reset-failed", () => (report.resetFailed = isResetFailedUnitsDone(ports)));
+  runStep(ports, "crashes", () => (report.repeat = isRepeatFlagged(ports, report.detection)) && wakeRepeatCrash(ports));
   runStep(ports, "announce", () => ports.announce(announcement(report)));
   return report;
 }
@@ -371,9 +346,9 @@ function detectBoot(ports: Ports): Detection {
   return detectUncleanBoot({ pstoreIds: ports.pstoreIds(), seen, journalText: ports.journalText() });
 }
 
-function runStep(ports: Ports, name: string, run: () => void): void {
+function runStep(ports: Ports, name: string, run: CrashStep): void {
   const done = attempt(run);
-  if (!done.ok) ports.log(`${name} failed: ${String((done.error as Error).message).split("\n")[0]}`);
+  if (!done.ok) ports.log(`${name} failed: ${String((done.error as Error).message).split("\n", 1)[0]}`);
 }
 
 function restoreEveryCheckout(ports: Ports, report: Report): void {
@@ -386,10 +361,10 @@ function repairEveryCheckout(ports: Ports, report: Report): void {
 
 async function prepareLaunch(ports: Ports): Promise<void> {
   const prepared = await attemptAsync(() => ports.prepare());
-  if (!prepared.ok) ports.log(`prepare failed: ${String((prepared.error as Error).message).split("\n")[0]}`);
+  if (!prepared.ok) ports.log(`prepare failed: ${String((prepared.error as Error).message).split("\n", 1)[0]}`);
 }
 
-function resetFailedUnitsDone(ports: Ports): boolean {
+function isResetFailedUnitsDone(ports: Ports): boolean {
   ports.resetFailed();
   return true;
 }
@@ -416,8 +391,8 @@ export function announcement(report: Report): string {
  * @param pstoreIds.seen `seen` -- the pstore records a previous run already handled
  * @param pstoreIds.journalText `journalText` -- the journal's text, searched for the unclean-shutdown mark
  */
-export function detectUncleanBoot({ pstoreIds, seen, journalText }: { pstoreIds: string[]; seen: ReadonlySet<string>; journalText: string }): Detection {
-  const newPstore = pstoreIds.filter((id) => !seen.has(id)).sort();
+export function detectUncleanBoot({ pstoreIds, seen, journalText }: BootReadings): Detection {
+  const newPstore = pstoreIds.filter((id) => !seen.has(id)).toSorted(compareCodeUnits);
   const reasons = [
     ...(journalText.includes(UNCLEAN_MARK) ? ["journald: previous boot was uncleanly shut down"] : []),
     ...newPstore.map((id) => `pstore record ${id}`),
@@ -430,13 +405,13 @@ function resumePanes(ports: Ports, report: Report): void {
   for (const action of actions) {
     try {
       notePaneAction({ action, ports, report });
-    } catch (cause) {
-      report.skipped.push(`${action.name}: ${String((cause as Error).message).split("\n")[0]}`);
+    } catch (error) {
+      report.skipped.push(`${action.name}: ${String((error as Error).message).split("\n", 1)[0]}`);
     }
   }
 }
 
-function notePaneAction({ action, ports, report }: { action: PaneAction; ports: Ports; report: Report }): void {
+function notePaneAction({ action, ports, report }: PaneNote): void {
   if (action.kind === "skip") report.skipped.push(`${action.name}: ${action.why}`);
   else if (action.kind === "close") { ports.herdr(["pane", "close", action.paneId]); report.closed.push(action.name); }
   else { ports.herdr(["pane", "run", action.paneId, resumeCommand(action, ports.flagsFor(action), ports.hostPath())]); report.resumed.push(action.name); }
@@ -444,8 +419,15 @@ function notePaneAction({ action, ports, report }: { action: PaneAction; ports: 
 
 const REPEAT_CRASH_WAKE = "Two hard crashes of the agents host inside seven days. Treat it as a hardware-health question (memory, disk, PSU) and brief the chairman; the pstore records are listed in the incident rows.";
 
+/**
+ * Orders two strings by their UTF-16 code units, which is the order the default sort gives.
+ * @param a the first string
+ * @param b the second string
+ */
+const compareCodeUnits = (a: string, b: string) => (a < b ? -1 : Number(a > b));
+
 /** Records the new pstore crashes `detection` found as seen through `ports`, files an incident row for each, and says whether this is a repeat: a second hard crash inside seven days. */
-function flagCrashes(ports: Ports, detection: Detection): boolean {
+function isRepeatFlagged(ports: Ports, detection: Detection): boolean {
   const now = ports.now();
   const seen = ports.readSeen();
   const added = detection.newPstore.map((id) => ({ id, at: now }));
@@ -453,7 +435,7 @@ function flagCrashes(ports: Ports, detection: Detection): boolean {
   for (const { id } of added) {
     ports.fileIncident(`Hard crash of the agents host (pstore ${id})`, incidentBody({ id, recordText: ports.readPstore(id) }));
   }
-  return repeatCrash([...seen, ...added].map(({ at }) => at), now);
+  return isRepeatCrash([...seen, ...added].map(({ at }) => at), now);
 }
 
 /**
@@ -462,7 +444,7 @@ function flagCrashes(ports: Ports, detection: Detection): boolean {
  * @param id.id the pstore record's id
  * @param id.recordText the record's text
  */
-export function incidentBody({ id, recordText }: { id: string; recordText: string }): string {
+export function incidentBody({ id, recordText }: IncidentRecord): string {
   const tail = recordText.split("\n").filter(Boolean).slice(-DIAGNOSTIC_TAIL_LINES).join("\n");
   return `Hard crash recorded by pstore (${id}). Last lines of the record:\n${tail}`;
 }
@@ -472,10 +454,15 @@ export function incidentBody({ id, recordText }: { id: string; recordText: strin
  * @param atMs the instants of the recorded crashes
  * @param now the instant the check runs at
  */
-export function repeatCrash(atMs: number[], now: number): boolean {
+export function isRepeatCrash(atMs: number[], now: number): boolean {
   return atMs.filter((at) => at >= now - WEEK_MS && at <= now).length >= 2;
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  main().then((code) => process.exit(code), (cause) => { process.stderr.write(`crash-recover: ${String(cause?.stack ?? cause)}\n`); process.exit(70); });
+  try {
+    process.exit(await main());
+  } catch (error) {
+    process.stderr.write(`crash-recover: ${String((error as Error)?.stack ?? error)}\n`);
+    process.exit(70);
+  }
 }

@@ -5,6 +5,8 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- every `git`, `row-claim` and `herdr` call here is an injected seam (the claim's `exec`, the pane's `run`), and the row the refusal is written on is the fake code host's; nothing imported reaches the real one
 import { test, after, afterEach } from "node:test";
+import type { LabelledAgent } from "./index.types.ts";
+import type { ToolchainGate } from "./wake/pull-request-spawn-orders.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -32,7 +34,6 @@ const { fakeRow } = await import("./plugins/fakes/code-host-rows.ts");
 afterEach(() => forgetActivation());
 /** The row the tier check reads: an ordinary one, so the claim never reaches the real `gh` for its labels (`readRowForTier`'s default). */
 const ORDINARY_ROW = () => ({ labels: [], body: "", title: "" });
-type ToolchainGate = import("./wake/pull-request-spawn-orders.ts").ToolchainGate;
 
 const ROW = 1169;
 const ORDER = {
@@ -45,7 +46,7 @@ const ORDER = {
 const ROLE = "worker-4";
 const ROW_DIR = `${HOST_REPOS}/wt-${ROW}`;
 const TYPESCRIPT = `${ROW_DIR}/node_modules/typescript/package.json`;
-const NOBODY: { label: string; status: string }[] = [];
+const NOBODY: LabelledAgent[] = [];
 
 /**
  * The claimed row spawned over a tree with a package.json, and a claim install line when `install` is given: the host, the herdr fake, what the row writer got, and the spawn's result.
@@ -68,19 +69,19 @@ function spawnOverClaim(install?: string) {
 function fakeHost(existing: string[], install?: string) {
   const fs = new Set(existing);
   const events: string[] = [];
-  const exec = (command: string, args: string[]) => {
-    events.push(`${command} ${args.join(" ")}`);
-    if (command === "git") return gitAnswer(fs, args);
-    if (args[1] === "claim") return claimedAnswer(fs, install);
+  const exec = (command: string, commandArguments: string[]) => {
+    events.push(`${command} ${commandArguments.join(" ")}`);
+    if (command === "git") return gitAnswer(fs, commandArguments);
+    if (commandArguments[1] === "claim") return claimedAnswer(fs, install);
     fs.delete(ROW_DIR);
     return { status: 0, output: `DECLINED -- #${ROW} is unclaimed again\n` };
   };
   return { exec, events, exists: (path: string) => fs.has(path) };
 }
 
-function gitAnswer(fs: Set<string>, args: string[]) {
-  if (args[0] === "worktree") fs.add(args[3]);
-  if (args[0] === "symbolic-ref") return { status: 1, output: "" };
+function gitAnswer(fs: Set<string>, commandArguments: string[]) {
+  if (commandArguments[0] === "worktree") fs.add(commandArguments[3]);
+  else if (commandArguments[0] === "symbolic-ref") return { status: 1, output: "" };
   return { status: 0, output: "" };
 }
 
@@ -106,10 +107,10 @@ function gateOver(host: ReturnType<typeof fakeHost>, written: string[]): Toolcha
 function fakeHerdr() {
   const calls: string[] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    const line = args.join(" ");
+  const run = (commandArguments: string[]) => {
+    const line = commandArguments.join(" ");
     calls.push(line);
-    const answered = pane(args);
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
     if (line.includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
@@ -129,6 +130,8 @@ function spawn(host: ReturnType<typeof fakeHost>, herdr: ReturnType<typeof fakeH
   });
 }
 
+const noGh = (commandArguments: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${commandArguments.join(" ")}`); };
+
 test("#1169 REFUSAL: a claimed tree whose node_modules resolves no typescript is not handed to its worker; the refusal names it, the claim is released, no pane opens", () => {
   const { host, herdr, written, got } = spawnOverClaim();
 
@@ -138,7 +141,7 @@ test("#1169 REFUSAL: a claimed tree whose node_modules resolves no typescript is
   assert.equal(written.length, 1, "the refusal is handed to the row writer once");
   assert.match(written[0], /`typescript` does not resolve from/);
   assert.deepEqual(herdr.calls.filter((c) => c.includes("workspace create")), [], "no pane is opened in the tree");
-  assert.ok(host.events.some((e) => e.includes("row-claim.ts decline")), `the claim is released: ${host.events.join(" | ")}`);
+  assert.ok(host.events.some((event) => event.includes("row-claim.ts decline")), `the claim is released: ${host.events.join(" | ")}`);
 });
 
 test("#1169 OFF: with no gate passed (`worktree.rebuildCheck` off), the same tree starts its worker, as today", () => {
@@ -148,7 +151,7 @@ test("#1169 OFF: with no gate passed (`worktree.rebuildCheck` off), the same tre
 
   assert.deepEqual(got.sent, [`${ROLE} <- ${ORDER.causeKey} (STARTED sonnet/high)`], JSON.stringify(got));
   assert.equal(herdr.calls.filter((c) => c.includes("workspace create")).length, 1, "the pane is opened, as before");
-  assert.ok(!host.events.some((e) => e.includes("row-claim.ts decline")), "and the claim is kept");
+  assert.ok(host.events.every((event) => !event.includes("row-claim.ts decline")), "and the claim is kept");
 });
 
 test("#1169 POSITIVE CONTROL: with typescript resolved from the claimed tree, the gate passes and the worker starts", () => {
@@ -166,7 +169,6 @@ test("#1169 the refusal is written on the row once for its cause, and not again 
   const world = host.rowsWorld;
   world.rows.set(ROW, fakeRow(world, ROW, { labels: ["ready"] }));
   substituteCodeHost(host);
-  const noGh = (args: string[]): string => { throw new Error(`the fake code host acts on its own state: no gh is run for ${args.join(" ")}`); };
   const write = sayToolchainRefusal({ run: noGh, post: noGh, warn: (line) => { throw new Error(line); } });
   const reason = "`typescript` does not resolve from /x/node_modules";
   const comments = () => world.rows.get(ROW)!.comments.map((comment) => comment.body);
@@ -210,7 +212,7 @@ test("#1169 (agent-org#1265) a refusal names the claim's install when it failed:
   assert.equal(got.refused.length, 1, JSON.stringify(got));
   assert.ok(got.refused[0].includes(`the claim's install: ${line}`), `the refusal carries the install line: ${JSON.stringify(got)}`);
   assert.ok(written[0].includes(`the claim's install: ${line}`), `the row carries the install line: ${written[0]}`);
-  assert.ok(host.events.some((e) => e.includes("row-claim.ts decline")), `the claim is still released: ${host.events.join(" | ")}`);
+  assert.ok(host.events.some((event) => event.includes("row-claim.ts decline")), `the claim is still released: ${host.events.join(" | ")}`);
 });
 
 test("#1169 (agent-org#1265) a refusal says `no install ran` when the claim's STARTED line carries no install outcome", () => {

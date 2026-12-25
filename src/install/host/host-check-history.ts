@@ -11,7 +11,8 @@
  */
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { agentOrgHome, hostFilePath, readOrNull, type Env } from "../paths.ts";
+import { agentOrgHome, hostFilePath, readOrNull } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { runProgram, type ConventionsUpdate } from "../programs/plugin-install.ts";
 import type { RunResult } from "../service.ts";
 import { currentLink } from "../tool-copy/tool-versions.ts";

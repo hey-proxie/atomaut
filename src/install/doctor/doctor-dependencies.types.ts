@@ -1,13 +1,8 @@
-// @ts-check
-/**
- * WHAT THE DOCTOR ASKS OF THE MACHINE: the readings and programs every row is made from. Types only.
- */
-
 import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
-import type { GitRead } from "../settings-uncommitted.ts";
-import type { Env } from "../paths.ts";
+import type { GitRead } from "../settings-uncommitted.types.ts";
+import type { Env as Environment } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
-import type { PluginDeps, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update/update-safety.ts";
@@ -18,8 +13,8 @@ import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { Drain } from "../update/update-drain.ts";
 import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";
 import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
-import type { WaitDaysRead } from "./doctor-wait-days.ts";
-import type { SpansRead } from "./doctor-spans.ts";
+import type { WaitDaysRead } from "./doctor-wait-days.types.ts";
+import type { SpansRead } from "./doctor-spans.types.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
@@ -27,15 +22,15 @@ import type { DeclaredRepository } from "../../project/declared-clone.ts";
 import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
 import type { FolderPaths } from "../migration/folder-move.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
-import type { EventTunnelReading } from "./doctor-event-tunnel.ts";
+import type { EventTunnelReading } from "./doctor-event-tunnel.types.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.ts";
 import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { MessagingState } from "../../plugins/view.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 import type { Restarting } from "../restart-watch/finding.ts";
-import type { RepairSeams } from "./doctor-repair.ts";
+import type { RepairSeams } from "./doctor-repair.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;
@@ -45,7 +40,7 @@ export type DoctorDeps = Readonly<{
   preflight?: PreflightExec;
   /** Reads a project's settings folder with `git` (HEY-74); `git` itself when absent. */
   git?: GitRead;
-  env: Env;
+  env: Environment;
   home: string;
   /** `node --version` of the `node` on PATH, or null when there is none. */
   nodeVersion: () => string | null;
@@ -64,9 +59,9 @@ export type DoctorDeps = Readonly<{
   /** Why the service manager will not load `name`'s unit, or null when it loads. */
   unitProblem: (name: ServiceName) => string | null;
   /** Runs a program for a plugin's checks (`security` for a key, `claude mcp list`): its exit status, and what it printed. */
-  exec: PluginDeps["exec"];
+  exec: PluginDependencies["exec"];
   /** Runs a program for a plugin's checks without holding the event loop (A11-376): the board reads the doctor's figures on its own thread, where a synchronous `gh` of half a second is a held loop. Absent, `exec` stands in for it (a test). */
-  execAsync?: PluginDeps["execAsync"];
+  execAsync?: PluginDependencies["execAsync"];
   /** What `--version` the pinned pnpm prints, run as install and update run it, and the runner it went through: both null when no runner exists, the version null when the runner cannot start it. */
   pnpmVersion: () => { version: string | null; via: PnpmRunner | null };
   /** GETs `/` of a host and port for a plugin's checks (an exposure asks whether a served port answers): the status, or null when nothing answered. */
@@ -116,10 +111,10 @@ export type DoctorDeps = Readonly<{
   spans?: () => SpansRead;
   /** The rolling health figures the instance on `port` serves at `/api/health` (A11-363), or null when it does not answer or is a version from before them. */
   boardFigures: (port: number) => Promise<HealthFigures | null>;
-  /** The reliability watches in `stateDir` (A11-366): the board-reliability tickets and the figures they name, or null when the board has none on record or the record cannot be read. */
-  reliabilityWatches: (stateDir: string) => readonly Watch[] | null;
-  /** The watchdog's record in `stateDir`, as `/api/health` serves it (A11-363): null when it has restarted nothing. */
-  watchdog: (stateDir: string) => WatchdogView | null;
+  /** The reliability watches in `stateDirectory` (A11-366): the board-reliability tickets and the figures they name, or null when the board has none on record or the record cannot be read. */
+  reliabilityWatches: (stateDirectory: string) => readonly Watch[] | null;
+  /** The watchdog's record in `stateDirectory`, as `/api/health` serves it (A11-363): null when it has restarted nothing. */
+  watchdog: (stateDirectory: string) => WatchdogView | null;
   /** The board UI's build, read now (A11-191). */
   uiBuild: () => UiBuildReading;
   /** The version this instance runs: its version folder's name, else its package's. */
@@ -149,10 +144,10 @@ export type DoctorDeps = Readonly<{
    * give it is not asked. The default reads them together without holding the process still, as the board's sweeps do (A11-433).
    */
   cloneRemotes?: (clones: Readonly<Record<string, string>>) => Promise<(path: string) => string | undefined>;
-  /** The starts of a reviewer herdr has refused, as the pool's reviewer memory in `stateDir` holds them (A11-241). A test injects them, so no file is read. */
-  reviewerRefusals: (stateDir: string) => readonly RefusedStart[];
-  /** The tests the flake log in `stateDir` lists as needing a fix (A11-300): flaked three times in seven days. A test injects them, so no file is read. */
-  flakes: (stateDir: string) => FlakesView;
+  /** The starts of a reviewer herdr has refused, as the pool's reviewer memory in `stateDirectory` holds them (A11-241). A test injects them, so no file is read. */
+  reviewerRefusals: (stateDirectory: string) => readonly RefusedStart[];
+  /** The tests the flake log in `stateDirectory` lists as needing a fix (A11-300): flaked three times in seven days. A test injects them, so no file is read. */
+  flakes: (stateDirectory: string) => FlakesView;
   /** The Chromium builds this machine has, read now: each build is a check, and `ticket:capture` needs both (A11-151). */
   chromium: () => ChromiumReport;
   /** Why the events tunnel the host asks for is not installed (HEY-340). Absent: doctor says nothing of it. A test injects one, so no host file is read. */
@@ -165,7 +160,7 @@ export type DoctorDeps = Readonly<{
    */
   agentOrgPlugins: Readonly<{
     catalog: () => Catalog;
-    load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDeps; blocks?: readonly ProviderBlock[] }>) => Promise<LoadResult>;
+    load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDependencies; blocks?: readonly ProviderBlock[] }>) => Promise<LoadResult>;
     messaging: () => Promise<MessagingState>;
     /** The rows the enabled messaging plugin declares, for the files the project's `messaging` key resolves to (A11-162). THROWS the reader's or the loader's refusal. */
     messagingChecks: () => Promise<readonly Check[]>;

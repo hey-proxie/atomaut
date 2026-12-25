@@ -1,5 +1,5 @@
 // @ts-check
-import type { DoctorDeps } from "../../install/doctor/doctor-deps.ts";
+import type { DoctorDeps } from "../../install/doctor/doctor-dependencies.types.ts";
 import { loadEnabled } from "../loader.ts";
 import { defaultCatalog } from "../registry.ts";
 

@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { endFinishedSpares } from "./wake/ci-class-and-spares.ts";
 import { spareInstances } from "./wake/merge-queue-wait.ts";
+import type { LabelledAgent } from "./index.types.ts";
 
 const NOW = Date.UTC(2026, 9, 1, 12, 0, 0);
 const HOUR = 3_600_000;
@@ -28,17 +29,17 @@ const PARTIAL = panes("worker-tooling");
  * @param listing the herdr workspaces the teardown reads, each with its label and status
  * @param over the facts to override for one test, by name
  */
-function run(listing: { label: string; status: string }[], over: Record<string, unknown> = {}) {
+function run(listing: LabelledAgent[], over: Record<string, unknown> = {}) {
   const cycles: unknown[] = [];
   const closes: string[][] = [];
   const registry = { "worker-7": { spawnedAt: NOW - 5 * HOUR, rows: [7] } };
-  const deps = {
+  const dependencies = {
     spares: spareInstances(listing), registry, now: NOW,
-    run: (args: string[]) => { closes.push(args); return "{}"; },
+    run: (arguments_: string[]) => { closes.push(arguments_); return "{}"; },
     heldRows: () => [] as number[] | null, rowState: () => "CLOSED" as string | null,
-    worktrees: () => [], record: (c: unknown) => cycles.push(c), warn: () => {}, ...over,
+    worktrees: () => [], record: (c: unknown) => { cycles.push(c); }, warn: () => {}, ...over,
   };
-  return { got: endFinishedSpares(listing, deps as never), cycles, closes };
+  return { got: endFinishedSpares(listing, dependencies as never), cycles, closes };
 }
 
 test("#2860 ACCEPTANCE: a registry entry with no workspace, in a complete listing, whose row is closed is SETTLED", () => {

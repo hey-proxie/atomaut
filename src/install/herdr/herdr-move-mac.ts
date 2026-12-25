@@ -7,7 +7,7 @@
  */
 import { join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
-import type { MoveDeps } from "./herdr-move.ts";
+import type { MoveDependencies } from "./herdr-move.ts";
 import type { HerdrPlace } from "./herdr-place.ts";
 import { unitFor, type Run, type RunResult, type ServiceDeps } from "../service.ts";
 
@@ -25,7 +25,7 @@ export type MacStandIn = Readonly<{
   /** Answers that replace the stand-in's own, by the command's first words (`launchctl bootstrap`). */
   answers?: Record<string, RunResult>;
   /** Starts the unit in place of `startService`: a promise that never settles shows the move's time-out. */
-  start?: MoveDeps["start"];
+  start?: MoveDependencies["start"];
 }>;
 
 const LAUNCHD_STARTS = new Set(["bootstrap", "kickstart"]);
@@ -39,7 +39,7 @@ export function macStandIn(options: MacStandIn) {
   const files = new Map<string, string>([[join(home, ".atomaut", "host.json"), JSON.stringify({ tickets: { herdrSession: "work" } })], ["/opt/bin/herdr", ""], ["/opt/bin/bun", ""]]);
   const { run, calls, placeOf } = recordingRun(from, options);
   const services = servicesOf(home, files, run);
-  const deps: MoveDeps = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
+  const deps: MoveDependencies = { services, liveRuns: () => 0, placeOf, wait: async () => undefined, ...(start === undefined ? {} : { start }) };
   return { deps, services, calls, files, unit: unitFor("herdr", services) };
 }
 

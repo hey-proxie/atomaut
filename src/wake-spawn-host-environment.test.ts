@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- `spawnEnvironment` and the brief sentences only build values and the fixture roles directories are temp dirs; nothing here reaches `gh` or `herdr`
 import { test } from "node:test";
+import type { HostVariableBody, HostVariableRestore } from "./wake-spawn-host-environment.types.ts";
 import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,7 +18,7 @@ import { moduleSource } from "./lib/source-text-reads.ts";
  * @param value the host declaration's path to set, or undefined to leave the variable absent
  * @param body the code to run while the variable is so set
  */
-function withHostVariable<T>(value: string | undefined, body: () => T): T {
+function withHostVariable<T>(value: string | undefined, body: HostVariableBody<T>): T {
   const restore = setHostVariable(value);
   try {
     return body();
@@ -30,12 +31,12 @@ function withHostVariable<T>(value: string | undefined, body: () => T): T {
  * Sets `ATOMAUT_HOST` to `value`, or deletes it, and returns the function that puts the caller's own value back.
  * @param value the host declaration's path to set, or undefined to leave the variable absent
  */
-function setHostVariable(value: string | undefined): () => void {
-  const had = Object.hasOwn(process.env, HOST_CONFIG_ENV);
+function setHostVariable(value: string | undefined): HostVariableRestore {
+  const isHad = Object.hasOwn(process.env, HOST_CONFIG_ENV);
   const before = process.env[HOST_CONFIG_ENV];
   if (value === undefined) delete process.env[HOST_CONFIG_ENV]; else process.env[HOST_CONFIG_ENV] = value;
   return () => {
-    if (had) process.env[HOST_CONFIG_ENV] = before; else delete process.env[HOST_CONFIG_ENV];
+    if (isHad) process.env[HOST_CONFIG_ENV] = before; else delete process.env[HOST_CONFIG_ENV];
   };
 }
 
@@ -59,10 +60,10 @@ function fixtureRoot(files: string[]): string {
 
 test("POSITIVE CONTROL: the spawn environment holds ATOMAUT_HOST equal to hostConfigPath(), the variable set in the caller's environment", () => {
   const named = "/somewhere/host.json";
-  const env = withHostVariable(named, () => ({ spawned: spawnEnvironment(), resolved: hostConfigPath() }));
-  assert.equal(env.resolved, named, "the control's fixture: the resolution is the variable's value");
-  assert.equal(env.spawned[HOST_CONFIG_ENV], named);
-  assert.equal(env.spawned.GH_CONFIG_DIR, "/home/agent/workers/gh", "the account the gate already laid is still there");
+  const environment = withHostVariable(named, () => ({ spawned: spawnEnvironment(), resolved: hostConfigPath() }));
+  assert.equal(environment.resolved, named, "the control's fixture: the resolution is the variable's value");
+  assert.equal(environment.spawned[HOST_CONFIG_ENV], named);
+  assert.equal(environment.spawned.GH_CONFIG_DIR, "/home/agent/workers/gh", "the account the gate already laid is still there");
 });
 
 test("the variable ABSENT from the caller's environment still gives the pane the file the gate resolved, never nothing", () => {
@@ -146,7 +147,7 @@ function spawnProblems(source: string): string[] {
   const start = source.indexOf("export function spawnEnvironment(");
   const body = start === -1 ? "" : source.slice(start, source.indexOf("\n}\n", start));
   if (!/\[HOST_CONFIG_ENV\]: hostConfigPath\(\)/.test(body)) problems.push("spawnEnvironment no longer lays ATOMAUT_HOST from hostConfigPath()");
-  if (body.indexOf("...override") === -1 || body.indexOf("...override") < body.indexOf("hostConfigPath()")) problems.push("an override no longer wins over the host");
+  if (!body.includes("...override") || body.indexOf("...override") < body.indexOf("hostConfigPath()")) problems.push("an override no longer wins over the host");
   const worker = source.slice(source.indexOf("function spawnWorker("));
   const refused = worker.indexOf("whyNoHost(env");
   if (refused === -1 || refused > worker.indexOf("claimer?.claim(")) problems.push("spawnWorker no longer refuses an unreadable host before the claim");

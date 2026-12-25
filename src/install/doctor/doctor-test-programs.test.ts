@@ -4,6 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testProgramChecks } from "./doctor-test-programs.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 
 const packages: Record<string, string> = {
   "/r/atomaut/package.json": JSON.stringify({ name: "atomaut" }),
@@ -17,7 +18,7 @@ const read = (path: string): string => {
   return text;
 };
 const without = (): null => null;
-const row = (clones: Record<string, string>, over: { which?: (name: string) => string | null; platform?: NodeJS.Platform } = {}) =>
+const row = (clones: Record<string, string>, over: Partial<Pick<DoctorDeps, "which" | "platform">> = {}) =>
   testProgramChecks(clones, { readFile: read, which: over.which ?? without, platform: over.platform ?? "linux" });
 
 test("HEY-238: an atomaut clone and no jq is one warning row that names jq and the Linux fix", () => {

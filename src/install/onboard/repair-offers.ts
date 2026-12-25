@@ -2,9 +2,10 @@
  * The doctor repairs onboard offers at its end: each one that is run, asking first for each repair that creates something, unless the profile is the consent.
  */
 import type { RunnableRepair } from "../../plugins/manifest.ts";
-import type { Check } from "../doctor/rows/check-row.ts";
-import { messageOf, needsFix } from "../doctor/doctor-repair.ts";
-import { PromptCancelled, type Prompts } from "../prompts.ts";
+import type { Check } from "../doctor/rows/check-row.types.ts";
+import { messageOf, isFixNeeded } from "../doctor/doctor-repair.ts";
+import { PromptCancelled } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.ts";
 
 /** A row whose repair onboard runs: it creates something, which is asked first, or it writes a setting onboard would write itself (`Repair.atOnboarding`). */
@@ -16,7 +17,7 @@ type Offer = Readonly<{ name: string; repair: RunnableRepair }>;
  */
 const isOffered = (repair: RunnableRepair): boolean => repair.creates !== undefined || repair.atOnboarding === true;
 
-const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(needsFix).flatMap(({ name, repair }) =>
+const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(isFixNeeded).flatMap(({ name, repair }) =>
   (repair === undefined || repair.item !== undefined || !isOffered(repair) ? [] : [{ name, repair }]));
 
 /** Whether to create what a repair names. */

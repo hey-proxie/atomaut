@@ -8,7 +8,7 @@ import type { PluginFailure } from "../herdr/herdr-status.ts";
 import type { RunResult } from "../service.ts";
 import { TERMINAL_PLUGIN } from "../terminal.ts";
 import { missingPluginBuild, type PluginFiles } from "../terminal-holder/terminal-release.ts";
-import type { HerdrUpkeepDeps, Lines, PluginReinstallDeps } from "./upkeep-seams.ts";
+import type { HerdrUpkeepDependencies, Lines, PluginReinstallDependencies } from "./upkeep-seams.ts";
 
 /** The command a terminal that did not restart onto a moved plugin is recorded with: what a person would run, and what the next upkeep run does again. */
 const TERMINAL_START_COMMAND = "atomaut start terminal";
@@ -68,7 +68,7 @@ export function describeInstalled(plugin: InstalledPlugin): string {
 }
 
 /** Installs the plugin `move` names at its tag through `deps`, with bun leading PATH, and reads it back from plugins.json and its folder; says what happened in `lines`. */
-export function movePlugin(deps: PluginReinstallDeps, lines: Lines, move: Move): Moved {
+export function movePlugin(deps: PluginReinstallDependencies, lines: Lines, move: Move): Moved {
   const { repo, tag } = move;
   const { command, run, speaker, folder } = installStep(deps, { repo, tag, repairRoot: isReinstall(move) ? move.before.root : null });
   if (installTried(move.earlier, command, tag)) return { failure: move.earlier };
@@ -83,7 +83,7 @@ function noBunMove(lines: Lines, move: Move): Moved {
   return { failure: undefined };
 }
 
-function installOutcome(deps: PluginReinstallDeps, lines: Lines, { move, step, installed }: Readonly<{ move: Move; step: Pick<InstallStep, "command" | "speaker" | "folder">; installed: RunResult }>): Moved {
+function installOutcome(deps: PluginReinstallDependencies, lines: Lines, { move, step, installed }: Readonly<{ move: Move; step: Pick<InstallStep, "command" | "speaker" | "folder">; installed: RunResult }>): Moved {
   const { repo, tag } = move;
   const failed = (line: string): Moved => ({ failure: recordFailure({ deps, lines, failure: { command: step.command, tag, output: herdrOutput(installed) }, line: `${line}; ${step.speaker} said:\n${herdrOutput(installed)}`, earlier: move.earlier }) });
   if (installed.status !== 0) return failed(`${leadOf(move)} and \`${step.command}\`${step.folder} failed (exit ${installed.status})`);
@@ -112,7 +112,7 @@ function takenLine(move: Move, command: string): string {
  * @param args.line the line that says it
  * @param args.earlier the last run's record
  */
-function recordFailure(args: Readonly<{ deps: Pick<HerdrUpkeepDeps, "now">; lines: Lines; failure: Omit<PluginFailure, "at">; line: string; earlier: PluginFailure | undefined }>): PluginFailure {
+function recordFailure(args: Readonly<{ deps: Pick<HerdrUpkeepDependencies, "now">; lines: Lines; failure: Omit<PluginFailure, "at">; line: string; earlier: PluginFailure | undefined }>): PluginFailure {
   const { deps, lines, failure, line, earlier } = args;
   if (earlier?.tag === failure.tag && earlier.command === failure.command) return earlier;
   lines.failed.push(line);
@@ -132,7 +132,7 @@ function recordFailure(args: Readonly<{ deps: Pick<HerdrUpkeepDeps, "now">; line
  * @param args.moved.movedTo the tag it moved to in this run, or null when it did not move
  * @returns the failure, if any, of a restart that was refused or the first uninstall that did not take
  */
-export function settlePlugin(args: Readonly<{ deps: PluginReinstallDeps; lines: Lines; step: Step; moved: { entries: PluginEntries; movedTo: string | null } }>): PluginFailure | undefined {
+export function settlePlugin(args: Readonly<{ deps: PluginReinstallDependencies; lines: Lines; step: Step; moved: { entries: PluginEntries; movedTo: string | null } }>): PluginFailure | undefined {
   const { deps, lines, step, moved } = args;
   const { entries, movedTo } = moved;
   const restarted = movedTo === null && uninstallOwed(step.earlier) && step.earlier?.tag === step.tag;
@@ -154,7 +154,7 @@ export function settlePlugin(args: Readonly<{ deps: PluginReinstallDeps; lines: 
  * @param args.movedTo the tag it moved to in this run, or null when it did not move
  * @param args.staleLeft whether stale copies are left
  */
-function terminalRunsCurrent(args: Readonly<{ deps: PluginReinstallDeps; lines: Lines; step: Step; movedTo: string | null; staleLeft: boolean }>): { runsCurrent: boolean; failure?: PluginFailure } {
+function terminalRunsCurrent(args: Readonly<{ deps: PluginReinstallDependencies; lines: Lines; step: Step; movedTo: string | null; staleLeft: boolean }>): { runsCurrent: boolean; failure?: PluginFailure } {
   const { deps, lines, step: { tag, earlier }, movedTo, staleLeft } = args;
   const state = deps.terminalState();
   if (state === "not-registered") return { runsCurrent: true };
@@ -175,7 +175,7 @@ function terminalRunsCurrent(args: Readonly<{ deps: PluginReinstallDeps; lines: 
  * @param args.stale the copies to uninstall
  * @returns the failure of the first uninstall that did not take
  */
-function removeStale(args: Readonly<{ deps: PluginReinstallDeps; lines: Lines; step: Step; stale: readonly InstalledPlugin[] }>): PluginFailure | undefined {
+function removeStale(args: Readonly<{ deps: PluginReinstallDependencies; lines: Lines; step: Step; stale: readonly InstalledPlugin[] }>): PluginFailure | undefined {
   const { deps, lines, step, stale } = args;
   for (const old of stale) {
     const failure = removeCopy(deps, lines, { ...step, old });
@@ -187,7 +187,7 @@ function removeStale(args: Readonly<{ deps: PluginReinstallDeps; lines: Lines; s
 /** A stale copy `old` of a plugin step's plugin. */
 type StaleCopy = Step & Readonly<{ old: InstalledPlugin }>;
 
-function removeCopy(deps: PluginReinstallDeps, lines: Lines, copy: StaleCopy): PluginFailure | undefined {
+function removeCopy(deps: PluginReinstallDependencies, lines: Lines, copy: StaleCopy): PluginFailure | undefined {
   const { repo, tag, old } = copy;
   const removed = deps.herdr(["plugin", "uninstall", old.pluginId]);
   const stillListed = pluginEntries(deps.pluginsJson(), repo)?.stale.some((entry) => entry.pluginId === old.pluginId) ?? false;
@@ -196,7 +196,7 @@ function removeCopy(deps: PluginReinstallDeps, lines: Lines, copy: StaleCopy): P
   return undefined;
 }
 
-function recordStaleLeft(deps: PluginReinstallDeps, lines: Lines, left: StaleCopy & Readonly<{ removed: RunResult }>): PluginFailure {
+function recordStaleLeft(deps: PluginReinstallDependencies, lines: Lines, left: StaleCopy & Readonly<{ removed: RunResult }>): PluginFailure {
   const { repo, tag, earlier, old, removed } = left;
   const command = pluginUninstallCommand(old.pluginId);
   const what = removed.status === 0 ? `\`${command}\` ran, but herdr's plugins.json still lists ${old.pluginId}` : `\`${command}\` failed (exit ${removed.status})`;
@@ -208,13 +208,13 @@ function recordStaleLeft(deps: PluginReinstallDeps, lines: Lines, left: StaleCop
  * Restarts the terminal service, which runs the web UI's code, so it runs the current copy at `tag`, and says so in `lines`; `deps` restarts it.
  * @returns why the service manager refused, or null when it restarted
  */
-function restartTerminal(deps: PluginReinstallDeps, lines: Lines, tag: string): string | null {
+function restartTerminal(deps: PluginReinstallDependencies, lines: Lines, tag: string): string | null {
   const refused = restartOrWhy(deps);
   if (refused === null) lines.said.push(`restarted the terminal service so it runs herdr web ui ${tag}`);
   return refused;
 }
 
-function restartOrWhy(deps: PluginReinstallDeps): string | null {
+function restartOrWhy(deps: PluginReinstallDependencies): string | null {
   try {
     deps.restartTerminal();
     return null;

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { onboard, OnboardRefusal, type OnboardDeps } from "../onboard.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { PassThrough, Writable } from "node:stream";
-import { clackPrompts, PromptCancelled, type Prompts } from "../prompts.ts";
+import { clackPrompts, PromptCancelled } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import { Screen } from "../screen-fixture.ts";
 import { trimmed, KEY, options, NO_PROMPTS, hostOf, deps, laptop, pressEnter } from "./onboard-world-fixture.ts";
 

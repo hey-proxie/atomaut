@@ -6,7 +6,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { onboard } from "../onboard.ts";
-import type { Prompts } from "../prompts.ts";
+import type { Prompts } from "../prompts.types.ts";
 import { hostOf, laptop, options, pressEnter, profileOf, seedProfile } from "./onboard-world-fixture.ts";
 
 const OTHERS = ["a11ign/agent-org", "a11ign/documents", "a11ign/lab", "a11ign/plugin"];

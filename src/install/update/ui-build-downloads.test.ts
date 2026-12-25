@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { update, UpdateRefusal } from "../update.ts";
+import { didUpdate, UpdateRefusal } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import { updateFixture } from "./update-fixture.ts";
 import { bsdtarLikeExec } from "../fixtures/release-server.ts";
@@ -32,7 +32,7 @@ test("A11-191: update downloads the UI build of the release it moves to, verifie
   shipRelease(made, "0.2.0");
   rig.said.length = 0;
   const atSwap: boolean[] = [];
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ swap: (name) => { atSwap.push(existsSync(join(versionDir(rig, name), "ui-build", "index.html"))); swapCurrent(rig.tool, name); } })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ swap: (name) => { atSwap.push(existsSync(join(versionDir(rig, name), "ui-build", "index.html"))); swapCurrent(rig.tool, name); } })), true);
   assert.deepEqual(atSwap, [true], "the build was in the folder when current was pointed at it");
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
@@ -44,11 +44,11 @@ test("A11-191: a release before the marker installs as it always did: no request
   const { rig, server } = await shipping();
   rig.release("0.1.0");
   rig.release("0.2.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.deepEqual(server.requests(), []);
   assert.equal(existsSync(join(versionDir(rig, "v0.2.0"), "ui-build")), false);
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual(server.requests(), [], "and the update that finds nothing newer asks for nothing either");
 });
 
@@ -101,7 +101,7 @@ async function shippingInstalledAt(version: string, { ships = false }: { ships?:
   const made = await shipping();
   made.rig.release(version, "a fix", ships ? SHIPS : {});
   if (ships) made.attach(`v${version}`);
-  update({ version: undefined, channel: "release" }, made.rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, made.rig.deps());
   made.rig.runFromVersion(`v${version}`);
   return made;
 }
@@ -111,7 +111,7 @@ test("A11-284: a release whose declared build is not attached yet is not release
   rig.states.ui = "running";
   rig.release("0.2.0", "a fix", SHIPS);
   for (const record of [rig.installs, rig.restarted, rig.said, rig.statuses]) record.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(versionNames(rig), ["v0.1.0"], "no v0.2.0 and no .partial is left");
   assert.deepEqual(rig.installs, [], "the dependency install is not spent on it");
@@ -122,7 +122,7 @@ test("A11-284: a release whose declared build is not attached yet is not release
   assert.deepEqual(server.requests(), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256"], "one probe, and no download");
   attach("v0.2.0");
   rig.said.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.deepEqual(rig.restarted, ["instance", "ui"], "the services restart once, after the build is in place");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
@@ -133,7 +133,7 @@ test("A11-284: only the release whose build is late is skipped: the update moves
   const { rig } = await installedWithLateRelease();
   rig.said.length = 0;
   rig.statuses.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.ok(rig.said.includes("atomaut update: v0.3.0 has not attached its UI build yet, so it is not released until it has; the next update tries again"), rig.said.join("\n"));
   assert.deepEqual(rig.statuses.map(({ installed, latest }) => [installed, latest]), [["v0.2.0", "v0.2.0"]]);
@@ -143,10 +143,10 @@ test("A11-284: the walk stops at the installed version and never asks about it, 
   const { rig, server } = await shippingInstalledAt("0.1.0", { ships: true });
   const before = server.requests().length;
   rig.release("0.2.0", "a fix", SHIPS);
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual(server.requests().slice(before), ["/v0.2.0/atomaut-ui-v0.2.0.tar.gz.sha256"], "v0.2.0 is asked about, and the installed v0.1.0 is not");
   rig.release("0.3.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.3.0");
   assert.equal(server.requests().length, before + 1, "v0.3.0 declares no build, so no request was made for it");
 });
@@ -155,11 +155,11 @@ test("A11-284: every 404 is not released, however long ago the tag was cut: the 
   const { rig, attach } = await shippingInstalledAt("0.1.0");
   rig.release("0.2.0", "a fix", SHIPS);
   rig.state.now = Date.now() + 48 * 3600e3;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(rig.errors, []);
   attach("v0.2.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
 });
 
@@ -168,7 +168,7 @@ test("A11-284: an installed version that is not one of the tags is not walked: t
   rig.runFromVersion("v0.9.9");
   rmSync(join(rig.tool, "current"), { force: true });
   rig.said.length = 0;
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /not moved to v0\.3\.0, because building it failed/.test(err.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /not moved to v0\.3\.0, because building it failed/.test(err.message));
   assert.equal(rig.said.some((line) => /not released/.test(line)), false);
 });
 
@@ -191,7 +191,7 @@ async function assertBuildFailureKeepsCurrent(breakServer: (made: Awaited<Return
   const made = await shippingInstalledAt("0.1.0");
   made.rig.release("0.2.0", "a fix", SHIPS);
   breakServer(made);
-  assert.throws(() => update({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(err.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because building it failed: UI build download failed/.test(err.message));
   assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
 }
 
@@ -199,7 +199,7 @@ test("A11-284: a version named with --version is not walked: an unattached one i
   const { rig } = await shippingInstalledAt("0.1.0");
   rig.release("0.2.0", "a fix", SHIPS);
   rig.installs.length = 0;
-  assert.throws(() => update({ version: "v0.2.0", channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /stays at v0\.1\.0, not moved to v0\.2\.0.*v0\.2\.0 has not attached its UI build yet \(CI attaches it a few minutes after the release\)/.test(err.message));
+  assert.throws(() => didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /stays at v0\.1\.0, not moved to v0\.2\.0.*v0\.2\.0 has not attached its UI build yet \(CI attaches it a few minutes after the release\)/.test(err.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(versionNames(rig), ["v0.1.0"], "no v0.2.0 and no .partial is left");
   assert.deepEqual(rig.installs, [], "the missing build is found before pnpm runs");
@@ -210,7 +210,7 @@ test("A11-191: a checksum that does not match fails the move, leaves current whe
   rig.release("0.2.0", "a fix", SHIPS);
   const { checksum } = attach("v0.2.0");
   writeFileSync(checksum, `${"0".repeat(64)}  atomaut-ui-v0.2.0.tar.gz\n`);
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), /because building it failed: UI build checksum failed: atomaut-ui-v0\.2\.0\.tar\.gz did not match its checksum, so it was not installed/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), /because building it failed: UI build checksum failed: atomaut-ui-v0\.2\.0\.tar\.gz did not match its checksum, so it was not installed/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual(versionNames(rig), ["v0.1.0"]);
 });
@@ -220,18 +220,18 @@ test("A11-191: the update that finds nothing newer completes the current folder'
   const { rig, server } = made;
   shipRelease(made, "0.2.0");
   rig.state.inUse = [versionDir(rig, "v0.1.0")];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rmSync(join(versionDir(rig, "v0.2.0"), "ui-build"), { recursive: true });
   const others = treeOf(versionDir(rig, "v0.1.0"));
   rig.said.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual(rig.said.slice(0, 2), ["atomaut is at v0.2.0: nothing newer", "atomaut update: ✓ UI build for v0.2.0 installed (2 files)"]);
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "index.html"), "utf8"), "<title>v0.2.0</title>\n");
   assert.deepEqual(treeOf(versionDir(rig, "v0.1.0")), others, "no other folder was touched");
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   const asked = server.requests().length;
   rig.said.length = 0;
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual(rig.said, ["atomaut is at v0.2.0: nothing newer", "atomaut update: the UI build of v0.2.0 is in place"], "once it has its build, an update asks for nothing, and says the build is in place");
   assert.equal(server.requests().length, asked);
 });
@@ -243,7 +243,7 @@ test("A11-266: a build that cannot be fetched for the folder that is already cur
   rig.statuses.length = 0;
   const upkeep: string[] = [];
   const refusal = (err: Error) => err instanceof UpdateRefusal && err.message === "atomaut is at v0.1.0, but it has no UI build, so the board shows \"The UI build is missing\": UI build download failed: v0.1.0 has not attached its UI build yet (CI attaches it a few minutes after the release), so it is not installed; the next update tries again";
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { upkeep.push("ran"); return []; } })), refusal);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { upkeep.push("ran"); return []; } })), refusal);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.equal(rig.statuses.length, 1, "the status file was written before the refusal");
   assert.deepEqual(upkeep, ["ran"], "the plugins' upkeep ran");
@@ -262,7 +262,7 @@ for (const [label, breakServer, message] of DOWNLOADS) {
     made.rig.release("0.2.0", "a fix", SHIPS);
     breakServer(made);
     made.rig.restarted.length = 0;
-    assert.throws(() => update({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && message.test(err.message));
+    assert.throws(() => didUpdate({ version: undefined, channel: "release" }, made.rig.deps()), (err: Error) => err instanceof UpdateRefusal && message.test(err.message));
     assert.equal(currentVersionName(made.rig.tool), "v0.1.0");
     assert.deepEqual(versionNames(made.rig), ["v0.1.0"], "no v0.2.0, no .partial, no ui-build");
     assert.deepEqual(made.rig.restarted, [], "nothing was restarted on a version that did not become current");
@@ -273,7 +273,7 @@ test("A11-266: a nothing-newer update whose build is missing and whose server ca
   const { rig } = await shippingInstalledAt("0.1.0", { ships: true });
   rmSync(join(versionDir(rig, "v0.1.0"), "ui-build"), { recursive: true });
   rig.fetchUiFrom("http://127.0.0.1:1/dl");
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(err.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps()), (err: Error) => err instanceof UpdateRefusal && /^atomaut is at v0\.1\.0, but it has no UI build.*UI build download failed: http:\/\/127\.0\.0\.1:1\/dl\/v0\.1\.0\//.test(err.message));
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
@@ -293,7 +293,7 @@ test("A11-266: a swap that is refused fails the update as a refusal that says cu
   rig.release("0.2.0");
   rig.restarted.length = 0;
   const refusing = rig.deps({ swap: () => { throw new Error("versions/v0.2.0 declares a UI build and has none, so current stays where it is"); } });
-  assert.throws(() => update({ version: undefined, channel: "release" }, refusing), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(err.message));
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refusing), (err: Error) => err instanceof UpdateRefusal && /^atomaut stays at v0\.1\.0, not moved to v0\.2\.0, because current could not be moved to it: versions\/v0\.2\.0 declares a UI build and has none/.test(err.message));
   assert.deepEqual(rig.restarted, []);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
@@ -302,7 +302,7 @@ test("A11-266: on macOS (launchd services, bsdtar), an update installs ui-build/
   const { rig, server, attach } = await shipping({ states: { instance: "running", ui: "running" }, platform: "darwin" });
   rig.fetchUiFrom(server.url, bsdtarLikeExec([], rig.world.exec));
   rig.release("0.1.0");
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.runFromVersion("v0.1.0");
   rig.release("0.2.0", "a fix", SHIPS);
   attach("v0.2.0");
@@ -310,7 +310,7 @@ test("A11-266: on macOS (launchd services, bsdtar), an update installs ui-build/
   rig.restarted.length = 0;
   const atSwap: boolean[] = [];
   assert.equal(rig.services.platform, "darwin");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ swap: (name) => { atSwap.push(existsSync(join(versionDir(rig, name), "ui-build", "index.html"))); swapCurrent(rig.tool, name); } })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ swap: (name) => { atSwap.push(existsSync(join(versionDir(rig, name), "ui-build", "index.html"))); swapCurrent(rig.tool, name); } })), true);
   assert.deepEqual(atSwap, [true], "ui-build/index.html was in the folder when current was pointed at it");
   assert.equal(readFileSync(join(versionDir(rig, "v0.2.0"), "ui-build", "_astro", "app.js"), "utf8"), "console.log(\"v0.2.0\");\n");
   assert.deepEqual(rig.said.filter((line) => /UI build/.test(line)), ["atomaut update: ✓ UI build for v0.2.0 installed (2 files)"]);
@@ -325,7 +325,7 @@ test("A11-191 pinning: a folder a run still names keeps its own build across an 
   const pinned = treeOf(versionDir(rig, "v0.1.0"));
   shipRelease(made, "0.2.0");
   rig.state.inUse = [versionDir(rig, "v0.1.0")];
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual(versionNames(rig), ["v0.1.0", "v0.2.0"], "the pruned set keeps the folder a run names");
   assert.deepEqual(treeOf(versionDir(rig, "v0.1.0")), pinned);
   assert.equal(readFileSync(join(versionDir(rig, "v0.1.0"), "ui-build", "index.html"), "utf8"), "<title>v0.1.0</title>\n");
@@ -333,7 +333,7 @@ test("A11-191 pinning: a folder a run still names keeps its own build across an 
   rig.runFromVersion("v0.2.0");
   rig.state.inUse = [];
   rig.release("0.3.0");
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual(versionNames(rig), ["v0.2.0", "v0.3.0"], "v0.1.0, which no run names any more, is pruned with its build");
 });
 
@@ -341,7 +341,7 @@ test("A11-191: the main channel has no Release, so it asks for nothing and says 
   const { rig, server } = await shipping();
   rig.release("0.1.0", "a fix", SHIPS);
   rig.onMain("a commit on main");
-  assert.equal(update({ version: undefined, channel: "main" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "main" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), rig.mainName());
   assert.deepEqual(server.requests(), []);
   assert.ok(rig.said.some((line) => /^atomaut update: main-[0-9a-f]{8} is not a release, so it has no UI build to fetch/.test(line)), rig.said.join("\n"));

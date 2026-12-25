@@ -3,7 +3,8 @@ import { CHECK_CHANGED_RULE, PUSH_ONCE_RULE } from "../../ticket-mode/ci-spend/r
 import { escalationList } from "../../ticket-mode/decisions/escalation.ts";
 import { END_AT_PUSH } from "../../ticket-mode/hook/ci-wait.ts";
 import { LIVE_HOST_RULE } from "../../ticket-mode/brief-text/live-host-rule.ts";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 
 /**
  * The shipped worker text names no organisation, because atomaut is public; an organisation's own rules travel in its profile as `notes.worker`. It claims no GitHub App identity, because on a laptop the workers act as the person.

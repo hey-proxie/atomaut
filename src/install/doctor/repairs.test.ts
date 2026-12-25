@@ -2,11 +2,11 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { Check } from "./rows/check-row.ts";
-import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
+import type { CloneAnswerRun, HostEdit, RepairedOnOptions, RepairedOnRun } from "./repairs.types.ts";
+import { byName, dependencies, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { type RepairContext, repairAll } from "./doctor-repair.ts";
+import type { DoctorDeps as DoctorDependencies } from "./doctor-dependencies.types.ts";
+import { repairAll } from "./doctor-repair.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
@@ -14,12 +14,34 @@ import type { StatusFile } from "../update/update-safety.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
 
+const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));
+
+/** The calls `doctor --fix` made when the code host answers `answer`, as `cloneWhenHostAnswers` gives them. */
+async function callsWhenHostAnswers(answer: string | null | undefined): Promise<string[]> {
+  const { calls } = await cloneWhenHostAnswers(answer);
+  return calls;
+}
+
 /** What `doctor --fix` does on that project when the code host says `repo` is now called `answer` (`undefined`: it has no such operation). Each repository asked about is in `asked`. */
-async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<{ calls: string[]; lines: string[]; asked: string[]; row: Check }> {
+async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<CloneAnswerRun> {
   const asked: string[] = [];
-  const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repo: string) => { asked.push(repo); return answer; } };
+  const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repository: string) => { asked.push(repository); return answer; } };
   const { calls, lines } = await repairedOn(over);
-  return { calls, lines, asked, row: byName(await diagnose(deps(over)))["clone of a11ign/widgets"] };
+  const cloneOfA11ignWidgetsChecks = await checksOf(over);
+  return { calls, lines, asked, row: cloneOfA11ignWidgetsChecks["clone of a11ign/widgets"] };
+}
+
+/** A ui build that is not on this machine, at `version` (or none declared). */
+const missing = (version: string | null) => ({ uiBuild: () => ({ found: null, declared: true, looked: "/tool/ui-build", version }) });
+
+/**
+ * The calls a repair run on `over` made, as `repairedOn` gives them.
+ * @param over the machine's readings that the diagnosis starts from
+ * @param options how the repair runs
+ */
+async function callsOn(over: Partial<DoctorDependencies>, options?: RepairedOnOptions): Promise<string[]> {
+  const { calls } = await repairedOn(over, options);
+  return calls;
 }
 
 /**
@@ -30,9 +52,9 @@ async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<
  * @param options.runsLive whether a run is live on this machine
  * @param options.context whether `doctor` or `update` runs the repair
  */
-async function repairedOn(over: Partial<DoctorDeps>, { host = HOST, runsLive = false, context = "doctor" }: { host?: string; runsLive?: boolean; context?: RepairContext } = {}): Promise<{ calls: string[]; lines: string[] }> {
+async function repairedOn(over: Partial<DoctorDependencies>, { host = HOST, runsLive = false, context = "doctor" }: RepairedOnOptions = {}): Promise<RepairedOnRun> {
   const { calls, seams } = recordingSeams(host);
-  const lines = await repairAll(await diagnose(deps({ ...over, repairs: seams })), { context, dryRun: false, runsLive: () => runsLive });
+  const lines = await repairAll(await diagnose(dependencies({ ...over, repairs: seams })), { context, dryRun: false, runsLive: () => runsLive });
   return { calls, lines };
 }
 
@@ -52,11 +74,11 @@ test("A11-500: a service not registered, refused or not answering is started, an
 });
 
 test("A11-500: herdr missing is installed at the pin, its service and scope are started, and the --move waits for a quiet board", async () => {
-  assert.deepEqual((await repairedOn({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`) })).calls, ["install herdr"]);
+  assert.deepEqual(await callsOn({ which: (name) => (name === "herdr" ? null : `/home/me/.local/bin/${name}`) }), ["install herdr"]);
   const noServer = await repairedOn({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") });
   assert.deepEqual(noServer.calls, ["atomaut start herdr"]);
   const inInstance = { herdrPlace: (): HerdrPlace => ({ kind: "instance", where: "/user.slice/agent-org.service" }) };
-  assert.deepEqual((await repairedOn(inInstance)).calls, ["atomaut start herdr --move"]);
+  assert.deepEqual(await callsOn(inInstance), ["atomaut start herdr --move"]);
   const live = await repairedOn(inInstance, { runsLive: true });
   assert.deepEqual(live.calls, []);
   assert.match(live.lines.join("\n"), /waits until no run is live.*herdr scope/);
@@ -67,7 +89,7 @@ test("A11-500: herdr's integrations are installed as the update installs them, a
   assert.deepEqual(outdated.calls, ["herdr integration install claude"]);
   const unreadable = await repairedOn({ herdrIntegrations: () => ({ status: 1, stdout: "", stderr: "herdr: no server" }) });
   assert.deepEqual(unreadable.calls, ["herdr integration install claude", "herdr integration install codex", "herdr integration install opencode"]);
-  assert.deepEqual((await repairedOn({ herdrStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
+  assert.deepEqual(await callsOn({ herdrStatus: () => ({ kind: "unreadable", why: "not JSON" }) }), ["atomaut update"]);
   const unlisted = await repairedOn({ herdrIntegrations: integrationsSaying("claude: current (v10)\ncodex: current (v8)\n") });
   assert.deepEqual(unlisted.calls, [], "the unlisted opencode integration warns and repairs nothing");
 });
@@ -83,7 +105,7 @@ test("A11-500, HEY-78: a herdr plugin whose build is gone is reinstalled, and so
   const recorded = await repairedOn({ herdrPlugins: () => web("v0.4.12"), herdrStatus: () => newestSeen("v0.4.13", failed) });
   assert.deepEqual(recorded.calls, ["reinstall herdr plugin devswha/herdr-web-ui at v0.4.13"], "the update does not install the same release again, so the repair does");
   const restart = { ...failed, command: "atomaut start terminal" };
-  assert.deepEqual((await repairedOn({ herdrPlugins: () => web("v0.4.13"), herdrStatus: () => newestSeen("v0.4.13", restart) })).calls, ["atomaut update"]);
+  assert.deepEqual(await callsOn({ herdrPlugins: () => web("v0.4.13"), herdrStatus: () => newestSeen("v0.4.13", restart) }), ["atomaut update"]);
 });
 
 test("A11-500: herdr at another version than its pin is frozen, and left for a person", async () => {
@@ -93,10 +115,10 @@ test("A11-500: herdr at another version than its pin is frozen, and left for a p
 });
 
 test("A11-500: the drain record, the update status and an install behind are repaired by the update", async () => {
-  assert.deepEqual((await repairedOn({ drain: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
-  assert.deepEqual((await repairedOn({ updateStatus: () => ({ kind: "unreadable", why: "not JSON" }) })).calls, ["atomaut update"]);
+  assert.deepEqual(await callsOn({ drain: () => ({ kind: "unreadable", why: "not JSON" }) }), ["atomaut update"]);
+  assert.deepEqual(await callsOn({ updateStatus: () => ({ kind: "unreadable", why: "not JSON" }) }), ["atomaut update"]);
   const behind = { kind: "status", status: { channel: "release", installed: "v0.300.0", latest: "v0.301.0", latestSince: "2026-10-17T00:00:00.000Z", checkedAt: "2026-10-18T09:50:00.000Z" } } as unknown as StatusFile;
-  assert.deepEqual((await repairedOn({ updateStatus: () => behind })).calls, ["atomaut update"]);
+  assert.deepEqual(await callsOn({ updateStatus: () => behind }), ["atomaut update"]);
 });
 
 test("A11-500: an unreadable flake log is moved aside, so the board starts a new one", async () => {
@@ -109,7 +131,7 @@ test("A11-500: a ticket writer that cannot read the tracker has its read tools a
   const host = hostWith({ writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." }, connectors: ["^mcp__claude_ai_Linear__save_"], terminal: TERMINAL });
   const { calls } = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? host : HOST) }, { host });
   assert.equal(calls.length, 1);
-  const [edit] = JSON.parse(calls[0].replace(/^edit host /, "")) as { path: string[]; value: string[] }[];
+  const [edit] = JSON.parse(calls[0].replace(/^edit host /, "")) as HostEdit[];
   assert.deepEqual(edit.path, ["tickets", "connectors"], "the old key the file holds them under");
   assert.equal(edit.value[0], "^mcp__claude_ai_Linear__save_", "what was there is kept");
   assert.ok(edit.value.length > 1 && edit.value.slice(1).every((pattern) => /^\^mcp__.*\$$/.test(pattern)), "each read tool is added as an exact pattern");
@@ -122,17 +144,17 @@ test("A11-500: tickets.terminal unset is written as onboard writes it", async ()
 });
 
 /** A project that declares `a11ign/widgets`, which the host file holds no clone of. */
-const DECLARES_WIDGETS: Partial<DoctorDeps> = { readFile: (path) => (path.endsWith("host.json") ? HOST_WITH_PROJECT : HOST), declaredRepositories: async () => [{ key: "widgets", repo: "a11ign/widgets" }] };
+const DECLARES_WIDGETS: Partial<DoctorDependencies> = { readFile: (path) => (path.endsWith("host.json") ? HOST_WITH_PROJECT : HOST), declaredRepositories: async () => [{ key: "widgets", repo: "a11ign/widgets" }] };
 
 /** What `doctor --fix` says on that project when the clone fails with `why`. */
 async function cloneFailing(why: string): Promise<string[]> {
   const { seams } = recordingSeams();
   const refusing = { ...seams, cloneRepository: () => Promise.reject(new Error(why)) };
-  return repairAll(await diagnose(deps({ ...DECLARES_WIDGETS, repairs: refusing })), { context: "doctor", dryRun: false, runsLive: () => false });
+  return repairAll(await diagnose(dependencies({ ...DECLARES_WIDGETS, repairs: refusing })), { context: "doctor", dryRun: false, runsLive: () => false });
 }
 
 test("A11-500: a declared repository with no clone is cloned, and a clone the code host refuses is left for a person (access)", async () => {
-  assert.deepEqual((await repairedOn(DECLARES_WIDGETS)).calls, ["clone a11ign/widgets"]);
+  assert.deepEqual(await callsOn(DECLARES_WIDGETS), ["clone a11ign/widgets"]);
   const lines = await cloneFailing("remote: Repository not found.");
   assert.ok(lines.includes("could not repair clone of a11ign/widgets: left for a person (access): the clone of a11ign/widgets failed: remote: Repository not found."), lines.join("\n"));
 });
@@ -153,13 +175,13 @@ test("HEY-247: a code host that does not answer clones nothing and says the next
 });
 
 test("HEY-247: the same name in other letters, and a code host without the operation, clone as before", async () => {
-  assert.deepEqual((await cloneWhenHostAnswers("A11ign/Widgets")).calls, ["clone a11ign/widgets"]);
-  assert.deepEqual((await cloneWhenHostAnswers(undefined)).calls, ["clone a11ign/widgets"]);
+  assert.deepEqual(await callsWhenHostAnswers("A11ign/Widgets"), ["clone a11ign/widgets"]);
+  assert.deepEqual(await callsWhenHostAnswers(undefined), ["clone a11ign/widgets"]);
 });
 
 test("HEY-247: a repository that already has a clone is never asked about", async () => {
   const asked: string[] = [];
-  await diagnose(deps({ currentRepositoryName: async (repo) => { asked.push(repo); return null; } }));
+  await diagnose(dependencies({ currentRepositoryName: async (repository) => { asked.push(repository); return null; } }));
   assert.deepEqual(asked, []);
 });
 
@@ -170,11 +192,11 @@ test("A11-500: an organisation that cannot be listed is left for a person (acces
 });
 
 test("A11-500: the UI build is fetched for a release, built in a checkout, and left alone on main", async () => {
-  const missing = (version: string | null) => ({ uiBuild: () => ({ found: null, declared: true, looked: "/tool/ui-build", version }) });
-  assert.deepEqual((await repairedOn(missing("v0.280.0"))).calls, ["fetch ui build"]);
-  assert.equal((await repairedOn(missing(null))).calls.length, 1);
-  assert.match((await repairedOn(missing(null))).calls[0], /^pnpm ui:build in /);
-  assert.deepEqual((await repairedOn(missing("main-1a2b3c4d"))).calls, [], "leaving main is the person's choice of channel");
+  assert.deepEqual(await callsOn(missing("v0.280.0")), ["fetch ui build"]);
+  const nullCalls = await callsOn(missing(null));
+  assert.equal(nullCalls.length, 1);
+  assert.match(nullCalls[0], /^pnpm ui:build in /);
+  assert.deepEqual(await callsOn(missing("main-1a2b3c4d")), [], "leaving main is the person's choice of channel");
 });
 
 test("A11-500: a missing browser is downloaded, and missing system libraries are left for a person (access)", async () => {
@@ -186,15 +208,15 @@ test("A11-500: a missing browser is downloaded, and missing system libraries are
   const root = await repairedOn({ chromium: () => lacking });
   assert.deepEqual(root.calls, []);
   assert.match(root.lines.join("\n"), /^left for a person \(access\): chromium headless shell: /);
-  assert.deepEqual((await repairedOn({ chromium: () => ({ builds: [], unchecked: "no playwright-core" }) })).calls, ["atomaut update"]);
+  assert.deepEqual(await callsOn({ chromium: () => ({ builds: [], unchecked: "no playwright-core" }) }), ["atomaut update"]);
 });
 
 test("A11-500: a shell that runs another copy of atomaut is repaired by command:check --fix", async () => {
-  assert.deepEqual((await repairedOn({ shellCommand: () => OLD_ALIAS })).calls, ["atomaut command:check --fix"]);
+  assert.deepEqual(await callsOn({ shellCommand: () => OLD_ALIAS }), ["atomaut command:check --fix"]);
 });
 
 test("A11-500: a passing row carries no repair, and a reader given no seams gets none but the escalation items", async () => {
-  const checks = await diagnose(deps({ serviceState: () => "not-registered", answers: async () => false, herdrVersion: () => "herdr 0.9.1" }));
+  const checks = await diagnose(dependencies({ serviceState: () => "not-registered", answers: async () => false, herdrVersion: () => "herdr 0.9.1" }));
   assert.ok(checks.filter((check) => check.ok && check.warning !== true).every((check) => check.repair === undefined));
   assert.deepEqual(checks.filter((check) => check.repair !== undefined).map((check) => [check.name, check.repair?.item]), [["herdr version", "frozen"]]);
 });
@@ -208,7 +230,7 @@ test("A11-500: a host file edit never writes a provider block with no provider: 
   const noExposure = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { tracker: { provider: "linear", key: { keychain: "agent-org-linear" }, ticketLabel: "Ticket mode" } } } });
   const terminal = await repairedOn({ readFile: (path) => (path.endsWith("host.json") ? noExposure : HOST) }, { host: noExposure });
   assert.ok(terminal.lines.some((line) => line.startsWith("could not repair terminal address: the host file has no exposure block that names its provider")), terminal.lines.join("\n"));
-  assert.ok(!terminal.calls.some((call) => call.startsWith("edit host")));
+  assert.ok(terminal.calls.every((call) => !call.startsWith("edit host")));
 });
 
 test("A11-500: the connectors are added to both lists the tracker's patterns are read from, so the two never differ", async () => {
@@ -227,22 +249,22 @@ test("A11-500: a running instance that does not answer is restarted only with no
   const live = await repairedOn(silent, { runsLive: true });
   assert.deepEqual(live.calls, [], "a restart of the instance would end the runs in it");
   assert.match(live.lines.join("\n"), /waits until no run is live.*instance answering/);
-  assert.deepEqual((await repairedOn(silent)).calls, ["atomaut start instance"]);
+  assert.deepEqual(await callsOn(silent), ["atomaut start instance"]);
   const down = await repairedOn({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), answers: async (port) => port === 4801 }, { runsLive: true });
   assert.deepEqual(down.calls, ["atomaut start instance"], "an instance that is not running has no run to interrupt");
 });
 
 test("A11-500: a service that is not running is started by doctor --fix, and left as it is by the update, since it may be a person's choice", async () => {
   const stopped = { serviceState: (name: ServiceName): ServiceState => (name === "ui" ? "stopped" : "running"), answers: async (port: number) => port !== 4801 };
-  assert.deepEqual((await repairedOn(stopped)).calls, ["atomaut start ui"]);
+  assert.deepEqual(await callsOn(stopped), ["atomaut start ui"]);
   const byUpdate = await repairedOn(stopped, { context: "update" });
   assert.deepEqual(byUpdate.calls, [], "the update undoes no `atomaut stop`");
   assert.match(byUpdate.lines.join("\n"), /left as it is by the update.*ui answering/);
   const optedOut = { serviceState: (name: ServiceName): ServiceState => (name === "terminal" || name === "auto-update" ? "not-registered" : "running"), healthy: async () => false };
-  assert.deepEqual((await repairedOn(optedOut, { context: "update" })).calls, [], "`onboard --no-terminal` and `--no-auto-update` are not undone by the update");
-  assert.deepEqual((await repairedOn(optedOut)).calls, ["atomaut start terminal", "atomaut start auto-update"]);
+  assert.deepEqual(await callsOn(optedOut, { context: "update" }), [], "`onboard --no-terminal` and `--no-auto-update` are not undone by the update");
+  assert.deepEqual(await callsOn(optedOut), ["atomaut start terminal", "atomaut start auto-update"]);
   const silentUi = { answers: async (port: number) => port !== 4801 };
-  assert.deepEqual((await repairedOn(silentUi, { context: "update" })).calls, ["atomaut start ui"], "a running ui that does not answer is restarted by the update");
+  assert.deepEqual(await callsOn(silentUi, { context: "update" }), ["atomaut start ui"], "a running ui that does not answer is restarted by the update");
 });
 
 test("A11-500: only a clone the code host refuses is left for a person (access)", async () => {

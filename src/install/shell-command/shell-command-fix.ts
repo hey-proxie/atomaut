@@ -9,7 +9,7 @@ const FILE_MODE = 0o644;
 /** An alias that is a statement of its own: nothing before it on the line, its value closed, at most a comment after it. */
 const STANDALONE_ALIAS = /^\s*alias\s+(?:-\S+\s+)?atomaut=(?:'[^']*'|"[^"]*"|\S+)\s*(?:#.*)?$/;
 
-export type FixDeps = Readonly<{
+export type FixDependencies = Readonly<{
   home: string;
   binDir: string;
   tool: string;
@@ -44,7 +44,7 @@ const closesOnItsLine = (line: string): boolean => {
  * @param reading what the shell said `atomaut` is
  * @param deps the fix's settings
  */
-export function fixShellCommand(reading: ShellReading, deps: FixDeps): FixResult {
+export function fixShellCommand(reading: ShellReading, deps: FixDependencies): FixResult {
   if (reading.kind === "unreadable" || reading.kind === "absent") return { done: ensureShim(deps), refused: null };
   if (reading.kind === "file" && reading.launcher === null) return refuse("the file on PATH could not be named, so it is left as it is");
   const replaced = reading.kind === "file" ? replaceFile(reading.launcher as string, deps) : commentOut(reading, deps);
@@ -55,7 +55,7 @@ export function fixShellCommand(reading: ShellReading, deps: FixDeps): FixResult
  * The shim in `binDir`, written when there is none (and the host's `host:install` does not own it). Never replaces one that is there: a stale one is a file on PATH, and the next pass replaces it.
  * @param deps the fix's settings
  */
-function ensureShim(deps: FixDeps): string[] {
+function ensureShim(deps: FixDependencies): string[] {
   const shim = join(deps.binDir, "atomaut");
   if (deps.orgHost || existsSync(shim)) return [];
   writeLauncher(shim, shimTextFor(deps.tool));
@@ -67,7 +67,7 @@ function ensureShim(deps: FixDeps): string[] {
  * @param path the file on PATH
  * @param deps the fix's settings
  */
-function replaceFile(path: string, deps: FixDeps): FixResult {
+function replaceFile(path: string, deps: FixDependencies): FixResult {
   const shim = join(deps.binDir, "atomaut");
   const why = whyPathStays(path, shim, deps);
   if (why !== null) return refuse(why);
@@ -77,7 +77,7 @@ function replaceFile(path: string, deps: FixDeps): FixResult {
   return { done: [`replaced ${tilde(path, deps.home)} with the installed shim (the file it replaced is kept as ${tilde(backup, deps.home)})`], refused: null };
 }
 
-function whyPathStays(path: string, shim: string, deps: FixDeps): string | null {
+function whyPathStays(path: string, shim: string, deps: FixDependencies): string | null {
   if (deps.orgHost && resolve(path) === resolve(shim)) {
     return `${tilde(path, deps.home)} is the launcher \`atomaut host:install\` owns on this host; run \`node ${currentLink(deps.tool)}/src/bin.ts host:install\` to rewrite it`;
   }
@@ -106,7 +106,7 @@ function realInsideHome(file: string, home: string): string | null {
  * @param reading the reading that names the definition
  * @param deps the fix's settings: the home folder, the clock and the shell check
  */
-function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: FixDeps): FixResult {
+function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: FixDependencies): FixResult {
   const { defined } = reading;
   if (defined === null || defined.line === null || reading.kind === "file") {
     return refuse("I could not find where `atomaut` is defined in your start-up files, so they are left as they are; remove it yourself (`type atomaut` shows what it is)");
@@ -120,7 +120,7 @@ function commentOut(reading: Extract<ShellReading, { defined: unknown }>, deps: 
 /** A definition found in a start-up file: the file as named and where it really lives, its first line's index, and the `file:line` a person is told. */
 type Definition = Readonly<{ file: string; real: string; start: number; kind: "alias" | "function"; where: string }>;
 
-function commentOutLines({ file, real, start, kind, where }: Definition, deps: FixDeps): FixResult {
+function commentOutLines({ file, real, start, kind, where }: Definition, deps: FixDependencies): FixResult {
   const original = readFileSync(real);
   const lines = original.toString("latin1").split("\n");
   const span = commentedLines({ lines, start, kind });
@@ -135,7 +135,7 @@ function commentOutLines({ file, real, start, kind, where }: Definition, deps: F
 /** A start-up file's edit: the file at `real`, its bytes before and its text after, where the copy of it is kept, and the `file:line` a person is told. */
 type Edit = Readonly<{ real: string; original: Buffer; edited: string; backup: string; where: string }>;
 
-function applyEdit(edit: Edit, deps: FixDeps): FixResult {
+function applyEdit(edit: Edit, deps: FixDependencies): FixResult {
   const failure = writeFailure(edit);
   if (failure !== null) return refuse(`${edit.where} could not be edited (${failure}), so it is left as it is`);
   if (!deps.accepts(edit.real)) return putBack(edit);

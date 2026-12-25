@@ -5,6 +5,7 @@
  * before the claim, since a pane started then is sent to a path that is not there and sits idle on it.
  */
 import { test, after } from "node:test";
+import type { BriefBody } from "./wake-spawn-brief-absent.types.ts";
 import assert from "node:assert/strict";
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -49,7 +50,7 @@ test("the brief the pane is sent to is at its absolute path under the home proje
 
 function assertRefusedWithoutBrief(refused: ReturnType<typeof spawn>) {
   assert.deepEqual(refused.got.sent, [], JSON.stringify(refused.got));
-  assert.match(refused.got.refused.join("\n"), new RegExp(`no spawn: the engineer brief is not at ${BRIEF.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  assert.match(refused.got.refused.join("\n"), new RegExp(`no spawn: the engineer brief is not at ${RegExp.escape(BRIEF)}`));
   assert.deepEqual(refused.said("row-claim claim"), [], "refused BEFORE the claim: no row is claimed");
   assert.deepEqual(refused.said("workspace create"), [], "and no pane is opened");
   assert.deepEqual(refused.events, [], "nothing at all was run: no `git`, no `row-claim`, no `herdr`");
@@ -68,11 +69,11 @@ function spawn() {
   const herdr = fakeHerdr(host.events);
   const got = deliver([ORDER], { agents: [], roster: [ROLE] }, { run: herdr.run, claimer: spawnClaimer({ exec: host.exec, exists: host.exists, readRow: ORDINARY_ROW }),
     registerSpawn: () => {}, record: () => {} });
-  const said = (needle: string) => host.events.filter((e) => e.includes(needle));
+  const said = (needle: string) => host.events.filter((event) => event.includes(needle));
   return { got, events: host.events, said };
 }
 
-function withBriefFile(body: () => void) {
+function withBriefFile(body: BriefBody) {
   try {
     writeFileSync(BRIEF, "# engineer brief (a fixture's one line)\n");
     body();
@@ -81,7 +82,7 @@ function withBriefFile(body: () => void) {
   }
 }
 
-function withEntryAtBrief(entry: () => void, body: () => void) {
+function withEntryAtBrief(entry: BriefBody, body: BriefBody) {
   try {
     entry();
     body();
@@ -98,12 +99,12 @@ function withEntryAtBrief(entry: () => void, body: () => void) {
 function fakeHerdr(events: string[]) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    events.push(`herdr ${args.join(" ")}`);
-    const answered = pane(args);
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments);
+    events.push(`herdr ${commandArguments.join(" ")}`);
+    const answered = pane(commandArguments);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (commandArguments.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -115,21 +116,21 @@ function fakeHerdr(events: string[]) {
 function fakeHost() {
   const events: string[] = [];
   const fs = new Set<string>();
-  const exec = (command: string, args: string[]) => {
+  const exec = (command: string, commandArguments: string[]) => {
     if (command === "git") {
-      return answerGit(args, events, fs);
+      return answerGit(commandArguments, events, fs);
     }
-    events.push(`row-claim ${args[1]} ${args.slice(2).join(" ")}`);
-    if (args[1] === "claim") fs.add(ROW_DIR);
-    return { status: 0, output: args[1] === "claim" ? `STARTED -- #${ROW} is now in-progress\n` : `DECLINED -- #${ROW} is unclaimed again\n` };
+    events.push(`row-claim ${commandArguments[1]} ${commandArguments.slice(2).join(" ")}`);
+    if (commandArguments[1] === "claim") fs.add(ROW_DIR);
+    return { status: 0, output: commandArguments[1] === "claim" ? `STARTED -- #${ROW} is now in-progress\n` : `DECLINED -- #${ROW} is unclaimed again\n` };
   };
   return { events, exec, exists: (path: string) => fs.has(path) };
 }
 
-function answerGit(args: string[], events: string[], fs: Set<string>) {
-  events.push(`git ${args.join(" ")}`);
-  if (args[0] === "worktree") fs.add(args[3]);
-  return { status: args[0] === "symbolic-ref" ? 1 : 0, output: "" };
+function answerGit(commandArguments: string[], events: string[], fs: Set<string>) {
+  events.push(`git ${commandArguments.join(" ")}`);
+  if (commandArguments[0] === "worktree") fs.add(commandArguments[3]);
+  return { status: commandArguments[0] === "symbolic-ref" ? 1 : 0, output: "" };
 }
 
 test("an absent brief refuses the spawn naming the path, claims no row and opens no pane; the same spawn with the file present opens one (POSITIVE CONTROL)", () => {

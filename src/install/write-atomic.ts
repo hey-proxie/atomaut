@@ -2,6 +2,7 @@
 import { randomBytes } from "node:crypto";
 import { copyFileSync, mkdirSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { AtomicWrite } from "./write-atomic.types.ts";
 
 /**
  * Write a file again in its own mode, and keep what it was beside it.
@@ -29,15 +30,15 @@ export function writeAtomic(path: string, text: string | Uint8Array, mode: numbe
   writeThenRename(path, temporary, { text, mode });
 }
 
-function writeThenRename(path: string, temporary: string, { text, mode }: { text: string | Uint8Array; mode: number }): void {
+function writeThenRename(path: string, temporary: string, { text, mode }: AtomicWrite): void {
   try {
     writeFileSync(temporary, text, { mode, flag: "wx" });
     renameSync(temporary, path);
-  } catch (err) {
+  } catch (error) {
     rmSync(temporary, { force: true });
-    throw err;
+    throw error;
   }
 }
 
 /** The time `at` as part of a file's name, which holds no `:` and no `.`. */
-export const nameStamp = (at: Date = new Date()): string => at.toISOString().replace(/[:.]/g, "-");
+export const nameStamp = (at: Date = new Date()): string => at.toISOString().replaceAll(/[:.]/g, "-");

@@ -4,9 +4,9 @@
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ConventionsUpdate } from "../programs/plugin-install.ts";
 import { messageOf, repairAll } from "../doctor/doctor-repair.ts";
-import type { UpdateDeps } from "./deps.ts";
+import type { UpdateDependencies } from "./deps.ts";
 
-export function runUpkeep(deps: UpdateDeps): void {
+export function runUpkeep(deps: UpdateDependencies): void {
   keepPlugins(deps);
   keepConventions(deps);
   keepHost(deps);
@@ -24,13 +24,13 @@ export function runUpkeep(deps: UpdateDeps): void {
  * @param deps what the repairs run on
  * @param before the version `current` named before the move, or null
  */
-export async function keepRepaired(deps: UpdateDeps, before: string | null): Promise<void> {
+export async function keepRepaired(deps: UpdateDependencies, before: string | null): Promise<void> {
   const repaired = await attemptAsync(() => repairUnlessMoved(deps, before));
   if (!repaired.ok) deps.out.error(`atomaut update: the doctor's repairs stopped: ${messageOf(repaired.error)}`);
 }
 
 /** The repairs of {@link keepRepaired} with `deps`, or the one line that says they wait when `current` is no longer `before`. THROWS what diagnosing or a repair threw. */
-async function repairUnlessMoved(deps: UpdateDeps, before: string | null): Promise<void> {
+async function repairUnlessMoved(deps: UpdateDependencies, before: string | null): Promise<void> {
   const now = deps.current();
   if (now !== before) {
     deps.out.log(`atomaut update: the doctor's repairs wait for the next update, which runs ${now ?? "the new install"}: this one runs the release it moved from`);
@@ -44,7 +44,7 @@ async function repairUnlessMoved(deps: UpdateDeps, before: string | null): Promi
  * What the plugins keep true, said as each says it: an error for one that failed, and nothing for one with nothing to say.
  * @param deps the upkeep and the output it is said to
  */
-function keepPlugins(deps: UpdateDeps): void {
+function keepPlugins(deps: UpdateDependencies): void {
   for (const { ok, detail } of deps.upkeep()) {
     if (detail === "") continue;
     (ok ? deps.out.log : deps.out.error)(`atomaut update: ${detail}`);
@@ -55,7 +55,7 @@ function keepPlugins(deps: UpdateDeps): void {
  * The conventions plugins, refreshed from their repositories at every update: a plugin that moved is said with its versions, and a step that failed is said as an error. Neither fails the update.
  * @param deps the conventions refresh and the output it is said to
  */
-function keepConventions(deps: UpdateDeps): void {
+function keepConventions(deps: UpdateDependencies): void {
   sayUpkeep(deps, deps.conventions());
 }
 
@@ -66,7 +66,7 @@ function keepConventions(deps: UpdateDeps): void {
  * @param upkeep.said the lines for each change
  * @param upkeep.failed the lines for each step that failed
  */
-function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void {
+function sayUpkeep(deps: UpdateDependencies, { said, failed }: ConventionsUpdate): void {
   for (const line of said) deps.out.log(`atomaut update: ${line}`);
   for (const line of failed) deps.out.error(`atomaut update: ${line}`);
 }
@@ -77,7 +77,7 @@ function sayUpkeep(deps: UpdateDeps, { said, failed }: ConventionsUpdate): void 
  * It installs from `current` and never from a checkout, on every run, since a person's `host:install` is refused inside a ticket run. A file edited on the host, or a unit a failed run left, is put right within one ten-minute cycle.
  * @param deps the host install and the output it is said to
  */
-function keepHost(deps: UpdateDeps): void {
+function keepHost(deps: UpdateDependencies): void {
   sayUpkeep(deps, deps.hostInstall());
 }
 
@@ -85,7 +85,7 @@ function keepHost(deps: UpdateDeps): void {
  * The reading of the host after a move of `current`, kept through `deps` (HEY-37). `from` is what `current` named before the move. Asked for only when `moveTool` answered that it moved: a move whose restart or status write then
  * threw answers nothing, so it keeps no reading, and the next move's entry shows the gap.
  */
-export function keepHostCheck(deps: UpdateDeps, from: string | null): void {
+export function keepHostCheck(deps: UpdateDependencies, from: string | null): void {
   const to = deps.current();
   if (to !== null) sayUpkeep(deps, deps.hostCheckHistory({ from, to }));
 }
@@ -96,6 +96,6 @@ export function keepHostCheck(deps: UpdateDeps, from: string | null): void {
  * for the first time into exit 1.
  * @param deps the herdr upkeep and the output it is said to
  */
-function keepHerdr(deps: UpdateDeps): void {
+function keepHerdr(deps: UpdateDependencies): void {
   sayUpkeep(deps, deps.herdr());
 }

@@ -2,7 +2,7 @@
 /**
  * This module never changes a port another entry holds.
  */
-import { defaultServiceDeps, reapplyServes, runWithin, type ServeCheck } from "../../install/service.ts";
+import { defaultServiceDependencies, reapplyServes, runWithin, type ServeCheck } from "../../install/service.ts";
 import { type PoolContext } from "./pool-context.ts";
 import { log } from "./pool-state.ts";
 
@@ -19,7 +19,7 @@ const REFUSED_BACKOFF = 5;
 export type ExposureState = { at: number | null; checks: readonly ServeCheck[]; said: Map<string, string> };
 
 /** The machine's own check: the exposure the host file enables, asked about each registered service, with a time limit on every `tailscale` call. The instance passes it as `serveCheck`; no test does. */
-export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServes({ ...defaultServiceDeps(), run: (file, args) => runWithin(file, args, SERVE_CALL_MS) });
+export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServes({ ...defaultServiceDependencies(), run: (file, args) => runWithin(file, args, SERVE_CALL_MS) });
 
 /**
  * Check the serves if none was checked in the last {@link EXPOSURE_EVERY_MS}, and keep the result. A check that throws is said, and tried again at the next. Null when no check is due (or the pool has none), so a pass

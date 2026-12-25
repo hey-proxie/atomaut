@@ -5,7 +5,8 @@
  * @module
  */
 import { join } from "node:path";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { readStatusText } from "../update/update-safety.ts";
 import { writeAtomic } from "../write-atomic.ts";
 

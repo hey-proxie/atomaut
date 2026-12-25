@@ -5,7 +5,7 @@
  */
 import { delimiter, isAbsolute, join } from "node:path";
 import { HERDR_INTEGRATIONS, type HerdrIntegration } from "../herdr-upkeep.ts";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 
 /** What says whether a host has opencode: the environment, the person's home and whether a path exists. */
 export type OpencodeHost = Readonly<{ env: Env; home: string; exists: (path: string) => boolean }>;

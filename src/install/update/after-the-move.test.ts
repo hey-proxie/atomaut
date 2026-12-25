@@ -5,14 +5,14 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { herdrWiring, runUpdate, update, UpdateRefusal, watchdogWiring } from "../update.ts";
+import { herdrWiring, runUpdate, didUpdate, UpdateRefusal, watchdogWiring } from "../update.ts";
 import { currentVersionName } from "../tool-copy/tool-install.ts";
 import type { RepairRuns } from "../../plugins/manifest.ts";
-import type { RepairableRow } from "../doctor/doctor-repair.ts";
+import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
 import { unitFor, type RunResult } from "../service.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
@@ -26,7 +26,7 @@ const HERDR_LINES = { newFailures: 0, said: ["reinstalled herdr's claude integra
 test("A11-184: update logs what herdr's upkeep changed as it does the plugins' and the conventions', and a failure is an error that fails nothing", () => {
   const rig = installed();
   let ran = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ herdr: () => { ran += 1; return HERDR_LINES; } })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ herdr: () => { ran += 1; return HERDR_LINES; } })), true);
   assert.equal(ran, 1);
   assert.ok(rig.said.includes(`atomaut update: ${HERDR_LINES.said[0]}`));
   assert.deepEqual(rig.errors, [`atomaut update: ${HERDR_LINES.failed[0]}`]);
@@ -45,22 +45,22 @@ test("A11-287: an update whose herdr upkeep met a new plugin failure exits 1 aft
 
 test("A11-184: herdr's upkeep runs when nothing is newer, when the build fails, and while a breaking release drains", () => {
   const quiet = installed();
-  update({ version: undefined, channel: "release" }, quiet.deps());
+  didUpdate({ version: undefined, channel: "release" }, quiet.deps());
   let ran = 0;
   const count = () => { ran += 1; return { said: [], failed: [], newFailures: 0 }; };
-  update({ version: undefined, channel: "release" }, quiet.deps({ herdr: count }));
+  didUpdate({ version: undefined, channel: "release" }, quiet.deps({ herdr: count }));
   assert.equal(ran, 1, "nothing newer");
   const broken = installed();
   broken.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, broken.deps({ herdr: count })), /building it failed/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, broken.deps({ herdr: count })), /building it failed/);
   assert.equal(ran, 2, "a failed build");
   const draining = updateFixture({ states: { instance: "running" }, live: 0 });
   draining.release("0.1.0");
-  update({ version: undefined, channel: "release" }, draining.deps());
+  didUpdate({ version: undefined, channel: "release" }, draining.deps());
   draining.runFromVersion("v0.1.0");
   draining.release("0.2.0", "Breaking: the queue file moves");
   draining.state.live = 2;
-  assert.equal(update({ version: undefined, channel: "release" }, draining.deps({ herdr: count })), false, "the breaking release waits on the live runs");
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, draining.deps({ herdr: count })), false, "the breaking release waits on the live runs");
   assert.equal(ran, 3, "a drain");
 });
 
@@ -68,7 +68,7 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   const rig = updateFixture({ states: { instance: "running", ui: "running" } });
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
-  const plugins = join(herdrConfigDir(stub.services.env, rig.home), "plugins.json");
+  const plugins = join(herdrConfigDirectory(stub.services.env, rig.home), "plugins.json");
   const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
   stub.files.set(plugins, entry("/h/herdr/plugins/old", null));
   stub.files.set("/opt/bin/bun", "");
@@ -87,7 +87,7 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   };
   const remoteTags = () => `${"a".repeat(40)}\trefs/tags/v0.4.12\n${"b".repeat(40)}\trefs/tags/v0.4.13\n`;
   const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, remoteTags });
-  update({ version: undefined, channel: "release" }, rig.deps({ ...wiring }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...wiring }));
   assert.ok(rig.said.includes("atomaut update: moved the herdr plugin devswha/herdr-web-ui from @35bf28fa to v0.4.13"), rig.said.join("\n"));
   assert.ok(rig.said.includes("atomaut update: restarted the terminal service so it runs herdr web ui v0.4.13"));
   assert.ok(calls.includes("herdr plugin install devswha/herdr-web-ui --ref v0.4.13 -y [PATH /opt/bin:/opt/bin:/usr/bin]"), calls.join("\n"));
@@ -109,7 +109,7 @@ function releasedTerminal() {
   addRelease(plugin, "0.5.16-aaaa");
   const env = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
   rig.files.set("/opt/bin/bun", "");
-  rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
+  rig.files.set(join(herdrConfigDirectory(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
   const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };
   const unitPath = join(rig.home, ".config", "systemd", "user", "atomaut-terminal.service");
   const services = {
@@ -123,7 +123,7 @@ function releasedTerminal() {
   const pluginAction = (_root: string, args: readonly string[]): RunResult => { seen.actions.push(args.join(" ")); return { status: 0, stdout: "", stderr: "" }; };
   const wiring = herdrWiring({ version: "0.9.5" }, services, { herdr, pluginAction, remoteTags: () => `${"b".repeat(40)}\trefs/tags/v0.4.13\n` });
   const migrate = () => migrateInstall({ oldRoot: rig.checkout, tool: rig.tool, home: rig.home, env, services, hostPath: rig.hostPath, binDir: rig.binDir, warn: (line) => { rig.errors.push(line); } });
-  const run = () => update({ version: undefined, channel: "release" }, rig.deps({ ...wiring, migrate }));
+  const run = () => didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...wiring, migrate }));
   return { rig, run, seen, unitPath };
 }
 
@@ -164,7 +164,7 @@ test("the update registers the watchdog service on a machine that runs the insta
   const calls: string[] = [];
   stub.files.set(unitFor("instance", stub.services).path, "the instance's unit");
   const services = { ...stub.services, run: (file: string, args: string[]): RunResult => { calls.push([file, ...args].join(" ")); return { status: 0, stdout: args[1] === "is-active" ? "active\n" : "", stderr: "" }; } };
-  update({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...watchdogWiring(services) }));
   assert.ok(rig.said.includes("atomaut update: registered the watchdog service, which restarts the instance when it stalls: `atomaut stop watchdog` turns it off"), rig.said.join("\n"));
   assert.ok(stub.files.has(unitFor("watchdog", services).path), "the timer is written");
   assert.ok(calls.includes("systemctl --user enable atomaut-watchdog.timer") && calls.includes("systemctl --user restart atomaut-watchdog.timer"), calls.join("\n"));
@@ -206,7 +206,7 @@ const repairRow = (ran: string[], name: string, { fails = false, runs }: { fails
 /** An install already at the newest release, so an update moves nothing. */
 function atNewest() {
   const rig = installed();
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.said.length = 0;
   return rig;
 }
@@ -286,7 +286,7 @@ const HOST_CHECK_SAYS = JSON.stringify({ asked: true, findings: HOST_CHECK.map((
 function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
   const rig = updateFixture();
   rig.release("0.327.2");
-  update({ version: "v0.327.2", channel: "release" }, rig.deps());
+  didUpdate({ version: "v0.327.2", channel: "release" }, rig.deps());
   rig.runFromVersion("v0.327.2");
   rig.release("0.327.3");
   rig.said.length = 0;
@@ -304,7 +304,7 @@ function keepingHistory(stdout = HOST_CHECK_SAYS, status = 0) {
 
 test("HEY-37: an update that moves the release adds one reading, taken from the new release after the host install, with every finding", () => {
   const { rig, deps, history, order, path } = keepingHistory();
-  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, deps()), true);
   assert.deepEqual(history(), [{ at: rig.state.now, from: "v0.327.2", to: "v0.327.3", reading: { ok: true, findings: HOST_CHECK } }]);
   assert.deepEqual(order, ["host:install", "host:check of v0.327.3"]);
   assert.ok(rig.said.includes(`atomaut update: host check history: kept 3 findings for v0.327.3 in ${path}`));
@@ -312,14 +312,14 @@ test("HEY-37: an update that moves the release adds one reading, taken from the 
 
 test("HEY-37: an update that finds nothing newer, a drain and a refused move add no entry", () => {
   const nothing = keepingHistory();
-  update({ version: "v0.327.2", channel: "release" }, nothing.deps());
+  didUpdate({ version: "v0.327.2", channel: "release" }, nothing.deps());
   const drained = keepingHistory();
   drained.rig.release("0.327.4", "Breaking: a run cannot resume");
   drained.rig.state.live = 1;
-  assert.equal(update({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, drained.deps({ state: () => "running" })), false);
   const refused = keepingHistory();
   refused.rig.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, refused.deps()), UpdateRefusal);
   for (const [label, { history, order }] of Object.entries({ nothing, drained, refused })) {
     assert.deepEqual([history(), order], [[], ["host:install"]], label);
   }
@@ -327,19 +327,19 @@ test("HEY-37: an update that finds nothing newer, a drain and a refused move add
 
 test("HEY-37: a host:check that gives no reading after a move is an entry that says it failed", () => {
   const { deps, history } = keepingHistory("Error: no project\n", 1);
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   assert.deepEqual(history().map(({ to, reading }) => [to, reading]), [["v0.327.3", { ok: false, why: "host:check exited 1 without a report" }]]);
 });
 
 test("HEY-37: a move whose status write then throws keeps no reading, since moveTool answered nothing, and the next move's entry shows the gap", () => {
   const { rig, deps, history, path } = keepingHistory();
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   rig.release("0.327.4");
-  assert.throws(() => update({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
   assert.equal(currentVersionName(rig.tool), "v0.327.4");
   assert.deepEqual(history().map(({ to }) => to), ["v0.327.3"]);
   rig.release("0.327.5");
-  update({ version: undefined, channel: "release" }, deps());
+  didUpdate({ version: undefined, channel: "release" }, deps());
   const [row] = hostHistoryRows(readFileSync(path, "utf8"), rig.state.now, path);
   assert.deepEqual([row?.name, row?.ok], ["host-check history", false]);
   assert.match(row?.detail ?? "", /a move from v0\.327\.3 to v0\.327\.4 left no entry/);
@@ -348,7 +348,7 @@ test("HEY-37: a move whose status write then throws keeps no reading, since move
 test("HEY-37: a history that cannot be written is one error line in the update's log, and fails nothing", () => {
   const { rig, deps, path } = keepingHistory();
   mkdirSync(path);
-  assert.equal(update({ version: undefined, channel: "release" }, deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, deps()), true);
   assert.equal(rig.errors.length, 1);
   assert.match(rig.errors[0] ?? "", /atomaut update: host check history: the reading for v0\.327\.3 was not kept/);
 });

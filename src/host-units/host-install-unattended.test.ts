@@ -36,7 +36,7 @@ import { hostIdentityInstall } from "./gh-wrapper-and-notes.ts";
 import { parseHostConfig } from "../host/host-config.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
-import { update } from "../install/update.ts";
+import { didUpdate } from "../install/update.ts";
 import { currentVersionName } from "../install/tool-copy/tool-install.ts";
 
 const UNITS = { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] as string[] };
@@ -230,7 +230,7 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   const onDisk = (unit: string) => readFileSync(join(installedDir, unit), "utf8");
 
   rig.release("0.1.0", "a fix", { files: shipsUnits("a11ign: the janitor of 0.1.0") });
-  update({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
+  didUpdate({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
   const first = rendered(SERVICE);
   assert.equal(onDisk(SERVICE), first, "the first release's unit is installed");
   assert.deepEqual(manager.filter((call) => call[0] === "enable"), [["enable", "--now", TIMER]], "and its timer, which was not installed before, is started");
@@ -239,7 +239,7 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
   rig.release("0.2.0", "the janitor changes", { files: shipsUnits("a11ign: the janitor of 0.2.0") });
   rig.said.length = 0;
   manager.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), true);
 
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.notEqual(rendered(SERVICE), first, "POSITIVE CONTROL: the release ships a unit that is not the one on the host");
@@ -250,7 +250,7 @@ test("A11-354: after an update to a release that ships a changed user unit, the 
 
   rig.said.length = 0;
   manager.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), false, "nothing is newer");
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), false, "nothing is newer");
   assert.deepEqual(manager, [], "and the install that follows it writes nothing and runs no systemctl");
   assert.deepEqual(rig.said.filter((line) => line.includes("installed")), []);
 });
@@ -260,14 +260,14 @@ test("A11-354: the install runs after the move, when nothing is newer, and when 
   const currents: Array<string | null> = [];
   const hostInstall = () => { currents.push(currentVersionName(rig.tool)); return { said: [], failed: [] }; };
   rig.release("0.1.0");
-  update({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
+  didUpdate({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall }));
   rig.runFromVersion("v0.1.0");
-  update({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
   rig.release("0.2.0");
   rig.state.failBuild = true;
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), /building it failed/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall })), /building it failed/);
   rig.state.failBuild = false;
-  update({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
   assert.deepEqual(currents, ["v0.1.0", "v0.1.0", "v0.1.0", "v0.2.0"], "after the first install, with nothing newer, after a build that failed (the host keeps what is current), and after the move");
 });
 
@@ -275,7 +275,7 @@ test("A11-354: what the install said is the update's log, and a failure is an er
   const rig = updateFixture({ states: {} });
   rig.release("0.1.0");
   const hostInstall = () => ({ said: [`installed ${SERVICE}`], failed: ["COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"] });
-  assert.equal(update({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall })), true);
+  assert.equal(didUpdate({ version: "v0.1.0", channel: "release" }, rig.deps({ hostInstall })), true);
   assert.ok(rig.said.includes(`atomaut update: installed ${SERVICE}`));
   assert.deepEqual(rig.errors, ["atomaut update: COULD NOT INSTALL the reviewers' door: install-reviewer-bin: source is missing"]);
   assert.equal(currentVersionName(rig.tool), "v0.1.0", "the tool moved");

@@ -4,7 +4,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { diagnose } from "../doctor/diagnose.ts";
-import { deps as doctorDeps } from "../doctor/fake-machine-fixture.ts";
+import { dependencies as doctorDeps } from "../doctor/fake-machine-fixture.ts";
 import { restartingServices } from "./finding.ts";
 import { machine } from "./restart-watch-fixture.ts";
 

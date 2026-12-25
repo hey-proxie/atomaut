@@ -13,7 +13,7 @@ import { sandboxGitEnv } from "../src/lib/git-env.ts";
 import { withoutKeys } from "../src/lib/without-keys.ts";
 import { buildVersion, fetchMirror, mirrorGit, seedMirror, swapCurrent, withUpdateLock, type Exec } from "../src/install/tool-copy/tool-install.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
-import { update, type UpdateDeps } from "../src/install/update.ts";
+import { didUpdate, type UpdateDependencies } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
@@ -60,14 +60,14 @@ function applyUpdate(layout: Layout, downMs: number): void {
   const said: string[] = [];
   const deps = updateDepsOf(layout, downMs, said);
   try {
-    const moved = withUpdateLock(layout.tool, () => update({ version: undefined, channel: "release" }, deps));
+    const moved = withUpdateLock(layout.tool, () => didUpdate({ version: undefined, channel: "release" }, deps));
     said.push(`moved: ${moved}`);
   } finally {
     writeFileSync(layout.log, `${said.join("\n")}\n`, { flag: "a" });
   }
 }
 
-function updateDepsOf(layout: Layout, downMs: number, said: string[]): UpdateDeps {
+function updateDepsOf(layout: Layout, downMs: number, said: string[]): UpdateDependencies {
   const env = { ATOMAUT_HOME: layout.org } as NodeJS.ProcessEnv;
   const git = mirrorGit(layout.tool);
   const drainFile = drainPath(env, join(layout.dir, "home"));
@@ -80,7 +80,7 @@ function updateDepsOf(layout: Layout, downMs: number, said: string[]): UpdateDep
   };
 }
 
-function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "swap" | "current"> {
+function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<UpdateDependencies, "root" | "git" | "fetch" | "build" | "completeUi" | "swap" | "current"> {
   return {
     root: join(layout.tool, "versions", "v0.273.0"), git,
     fetch: (channel) => fetchMirror(git, channel),
@@ -91,7 +91,7 @@ function releaseSeams(layout: Layout, git: ReturnType<typeof mirrorGit>): Pick<U
   };
 }
 
-function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<UpdateDeps, "pinned" | "state" | "restartsItself" | "restart" | "liveRuns" | "inUse" | "prune" | "migrate"> {
+function restartSeams(layout: Layout, downMs: number, said: string[]): Pick<UpdateDependencies, "pinned" | "state" | "restartsItself" | "restart" | "liveRuns" | "inUse" | "prune" | "migrate"> {
   return {
     pinned: () => undefined,
     state: () => "running",
@@ -116,7 +116,7 @@ function restartOnce(layout: Layout, downMs: number, said: string[]): (name: str
   };
 }
 
-function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | "startingRuns" | "pause" | "maxDeferHours" | "now" | "status"> {
+function drainSeams(drainFile: string): Pick<UpdateDependencies, "drain" | "released" | "startingRuns" | "pause" | "maxDeferHours" | "now" | "status"> {
   return {
     drain: { read: () => readDrain(drainFile), write: (record) => writeDrain(drainFile, record), clear: () => clearDrain(drainFile) },
     released: () => "attached", startingRuns: () => 0, pause: sleepSync,
@@ -124,7 +124,7 @@ function drainSeams(drainFile: string): Pick<UpdateDeps, "drain" | "released" | 
   };
 }
 
-function checkSeams(): Pick<UpdateDeps, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "repair"> {
+function checkSeams(): Pick<UpdateDependencies, "upkeep" | "conventions" | "hostInstall" | "hostCheckHistory" | "herdr" | "watchdog" | "runsSlice" | "listener" | "restarts" | "repair"> {
   return {
     upkeep: () => [], conventions: () => ({ said: [], failed: [] }), hostInstall: () => ({ said: [], failed: [] }), hostCheckHistory: () => ({ said: [], failed: [] }), herdr: () => ({ said: [], failed: [], newFailures: 0 }),
     watchdog: () => ({ said: [], failed: [] }), runsSlice: () => ({ said: [], failed: [] }), listener: () => ({ said: [], failed: [] }), restarts: () => ({ said: [], failed: [] }), repair: { diagnose: async () => [], runsLive: () => false },

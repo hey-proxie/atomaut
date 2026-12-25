@@ -12,7 +12,8 @@
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import { parseDraws, type StoredDraw } from "../../ticket-mode/page-reports/page-draws.ts";
 import type { PageName } from "../../ticket-mode/page-reports/page-reports.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { DrawCounts, SlowPage } from "./doctor-draws.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A page whose first loads have a p95 over this fails the row. */
@@ -20,9 +21,6 @@ const BUDGET_MS = 1000;
 /** How many pages after the slowest the row names. */
 const OTHER_PAGES = 3;
 const ROW = "page draws";
-
-/** A page and the p95 of its first loads. */
-type SlowPage = Readonly<{ page: PageName; p95: number }>;
 
 /** The row over the hour before `now`, or why it is not there. `text` is the file at `path`, null when it cannot be read. PURE. */
 export function drawRows(text: string | null, now: number, path: string): Check[] {
@@ -61,11 +59,11 @@ const overWords = (slow: SlowPage): string => `${slow.page} first-load p95 ${slo
 function slowestPages(firstLoads: readonly StoredDraw[]): SlowPage[] {
   const times = new Map<PageName, number[]>();
   for (const { page, ms } of firstLoads) times.set(page, [...(times.get(page) ?? []), ms]);
-  return [...times].map(([page, ms]) => ({ page, p95: nearestRank(ms, 0.95) })).sort((a, b) => b.p95 - a.p95);
+  return [...times].map(([page, ms]) => ({ page, p95: nearestRank(ms, 0.95) })).toSorted((a, b) => b.p95 - a.p95);
 }
 
 /** What a row within budget says: the slowest of `pages` and the few after it, and how many first loads and navigations the `counts` hold. PURE. */
-function withinWords(pages: readonly SlowPage[], counts: Readonly<{ firstLoads: number; navigations: number }>): string {
+function withinWords(pages: readonly SlowPage[], counts: DrawCounts): string {
   const [slowest, ...rest] = pages;
   const others = rest.slice(0, OTHER_PAGES).map(({ page, p95 }) => `${page} ${p95} ms`).join(", ");
   const slowestWords = slowest === undefined ? "" : `slowest first load ${slowest.page} p95 ${slowest.p95} ms${others === "" ? "" : ` (${others})`}, `;
@@ -75,6 +73,7 @@ function withinWords(pages: readonly SlowPage[], counts: Readonly<{ firstLoads: 
 /** One clause for each page a navigation to it showed a skeleton (`skeletons`), with the time of the latest, the latest page first. PURE. */
 function skeletonWords(skeletons: readonly StoredDraw[]): string[] {
   const latest = new Map<PageName, number>();
-  for (const { page, at } of skeletons.toSorted((a, b) => a.at - b.at)) latest.set(page, at);
-  return [...latest].sort(([, a], [, b]) => b - a).map(([page, at]) => `a navigation to ${page} showed a skeleton at ${clock(at)}`);
+  const bySkeletonTime = skeletons.toSorted((a, b) => a.at - b.at);
+  for (const { page, at } of bySkeletonTime) latest.set(page, at);
+  return [...latest].toSorted(([, a], [, b]) => b - a).map(([page, at]) => `a navigation to ${page} showed a skeleton at ${clock(at)}`);
 }

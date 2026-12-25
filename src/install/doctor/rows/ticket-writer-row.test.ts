@@ -3,16 +3,16 @@
  */
 
 import { test } from "node:test";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { diagnose } from "../diagnose.ts";
-import { deps, byName, hostWith, TERMINAL, HOST, pluginsAs, loaded } from "../fake-machine-fixture.ts";
+import { dependencies, byName, hostWith, TERMINAL, HOST, pluginsAs, loaded } from "../fake-machine-fixture.ts";
 import assert from "node:assert/strict";
 import type { PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
-import type { Check } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 
 test("A11-94: doctor says whether the ticket writer is configured, and fails one that cannot read a Linear ticket to check for duplicates", async () => {
   const writer = { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." };
-  const read = (over: Partial<DoctorDeps>) => diagnose(deps(over)).then((checks) => byName(checks)["ticket writer"]);
+  const read = (over: Partial<DoctorDeps>) => diagnose(dependencies(over)).then((checks) => byName(checks)["ticket writer"]);
   const absent = await read({});
   assert.deepEqual([absent.ok, absent.detail], [true, "no: New ticket is hidden, since tickets.writer is not named"], "informational when not named");
   const reading = await read({ readFile: (path) => (path.endsWith("host.json") ? hostWith({ writer, connectors: ["^mcp__linear__get_issue$"], terminal: TERMINAL }) : HOST) });
@@ -30,7 +30,7 @@ const providing = (skill: string): PluginContract => ({ entry: "a11ign@m", name:
 /** The ticket writer's check, for a host whose writer runs `run` and a session that loads `a11ign@m` with `contracts`, and how many times the install record was asked. */
 async function ticketWriter(run: string, contracts: PluginContract[]): Promise<{ check: Check; asked: number }> {
   let asked = 0;
-  const checks = byName(await diagnose(deps({
+  const checks = byName(await diagnose(dependencies({
     readFile: (path) => (path.endsWith("host.json") ? writerHost(run) : HOST),
     plugins: (input) => { asked += 1; return { ...pluginsAs([loaded("a11ign@m")])(input), contracts }; },
   })));

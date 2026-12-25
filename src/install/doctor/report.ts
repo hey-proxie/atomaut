@@ -3,7 +3,7 @@
  * THE ROWS AS TEXT.
  */
 
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
 
 /**
  * A row as the report prints it: `ok`, `WARN` or `FAIL`, its name and detail, and a failing row's fix on the line below.

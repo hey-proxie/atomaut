@@ -3,17 +3,18 @@
  */
 
 import { test } from "node:test";
-import { byName, deps, HOST_WITH_PROJECT, TERMINAL, execOf, ghFake, GH_LISTING, HOST } from "./fake-machine-fixture.ts";
+import { byName, dependencies, HOST_WITH_PROJECT, TERMINAL, execOf, ghFake, GH_LISTING, HOST } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { AskedGhCall } from "./code-host-section.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 
 test("A11-144: a code host that names stack false is not asked for the gh stack extension", async () => {
   const withoutStack = JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { providers: { codeHost: { provider: "github", stack: false } } } });
-  const checks = byName(await diagnose(deps({ readFile: () => withoutStack })));
+  const checks = byName(await diagnose(dependencies({ readFile: () => withoutStack })));
   assert.equal(Object.keys(checks).some((name) => name === "gh stack" || name === "stacked pull requests"), false);
   assert.equal(checks["code host (github)"].ok, true);
 });
@@ -23,7 +24,7 @@ const PLACE = { binDir: "/home/me/.local/bin", tool: "/opt/agent-org", checkout:
 
 test("doctor hands the code host plugin the host's place, and its wrapper rows are in the code host's section", async () => {
   const wrapperPath = "/home/me/.local/bin/gh";
-  const checks = await diagnose(deps({ readFile: (path) => { if (path === wrapperPath) throw new Error(`ENOENT: ${path}`); return path.endsWith("plugins/github/wrapper/gh") ? readFileSync(path, "utf8") : HOST_WITH_PROJECT; },
+  const checks = await diagnose(dependencies({ readFile: (path) => { if (path === wrapperPath) throw new Error(`ENOENT: ${path}`); return path.endsWith("plugins/github/wrapper/gh") ? readFileSync(path, "utf8") : HOST_WITH_PROJECT; },
     hostPlace: async () => ({ kind: "place", place: PLACE }) }));
   const wrapper = checks.find((check) => check.name === "gh wrapper");
   assert.equal(wrapper?.ok, false);
@@ -34,11 +35,11 @@ test("doctor hands the code host plugin the host's place, and its wrapper rows a
 });
 
 test("doctor passes the gh wrapper check as not applicable on a host that declares no project, and does not ask for the place", async () => {
-  let asked = false;
-  const checks = byName(await diagnose(deps({ hostPlace: async () => { asked = true; return { kind: "unreadable", reason: "field `primary` REFUSED: it is missing" }; } })));
+  let isAsked = false;
+  const checks = byName(await diagnose(dependencies({ hostPlace: async () => { isAsked = true; return { kind: "unreadable", reason: "field `primary` REFUSED: it is missing" }; } })));
   assert.equal(checks["gh wrapper"].ok, true);
   assert.match(checks["gh wrapper"].detail, /not applicable: host.json declares no project/);
-  assert.equal(asked, false);
+  assert.equal(isAsked, false);
 });
 
 test("doctor does not skip the gh wrapper check on a host file that is not accepted, and says the host file is wrong", async () => {
@@ -46,21 +47,21 @@ test("doctor does not skip the gh wrapper check on a host file that is not accep
 });
 
 async function assertPlaceStillAsked(unaccepted: string): Promise<void> {
-  let asked = false;
-  const checks = byName(await diagnose(deps({ readFile: () => unaccepted, hostPlace: async () => { asked = true; return { kind: "unreadable", reason: "x" }; } })));
+  let isAsked = false;
+  const checks = byName(await diagnose(dependencies({ readFile: () => unaccepted, hostPlace: async () => { isAsked = true; return { kind: "unreadable", reason: "x" }; } })));
   assert.equal(checks["host file"].ok, false, unaccepted);
-  assert.equal(asked, true, `${unaccepted}: the place is still asked`);
+  assert.equal(isAsked, true, `${unaccepted}: the place is still asked`);
 }
 
 test("doctor says a gh wrapper is not a pass when reading the host's place throws, and still prints the rest of the report", async () => {
-  const checks = await diagnose(deps({ readFile: () => HOST_WITH_PROJECT, hostPlace: async () => { throw new Error("field `primary` REFUSED: it is missing\nsecond line"); } }));
+  const checks = await diagnose(dependencies({ readFile: () => HOST_WITH_PROJECT, hostPlace: async () => { throw new Error("field `primary` REFUSED: it is missing\nsecond line"); } }));
   const row = byName(checks)["gh wrapper"];
   assert.deepEqual([row.ok, row.detail], [false, "cannot be checked: field `primary` REFUSED: it is missing"]);
   assert.ok(checks.some((check) => check.name === "pairing"), "the report goes on");
 });
 
 test("doctor says a gh wrapper it could not check is not a pass", async () => {
-  const checks = byName(await diagnose(deps({ readFile: () => HOST_WITH_PROJECT, hostPlace: async () => ({ kind: "unreadable", reason: "ENOENT: host.json" }) })));
+  const checks = byName(await diagnose(dependencies({ readFile: () => HOST_WITH_PROJECT, hostPlace: async () => ({ kind: "unreadable", reason: "ENOENT: host.json" }) })));
   assert.equal(checks["gh wrapper"].ok, false);
   assert.equal(checks["gh wrapper"].detail, "cannot be checked: ENOENT: host.json");
 });
@@ -69,7 +70,7 @@ const WORKERS_HOST = JSON.stringify({ gh: { workers: "/home/agent/workers" }, cl
 const GITHUB_ORIGIN = "git@github.com:a11ign/nbl-ui-netbox.git";
 
 test("A11-160: the code host plugin's rows, the wrapper's and then the stacking's, are in the code host's section, before the code host's row that summarises them", async () => {
-  const checks = await diagnose(deps({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN }) }));
+  const checks = await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN }) }));
   const names = checks.map(({ name }) => name);
   assert.deepEqual(names.filter((name) => ["gh wrapper", "gh stack", "stacked pull requests", "code host (github)", "herdr"].includes(name)), ["herdr", "gh wrapper", "gh stack", "stacked pull requests", "code host (github)"]);
   const row = byName(checks);
@@ -84,21 +85,22 @@ test("A11-160: a host file the reader refuses still shows the code host's rows, 
   const refusedText = JSON.stringify({ gh: { workers: "/home/agent/workers" }, tickets: {} });
   const built: string[] = [];
   const spying = fakeAgentOrgPlugins({ load: async (providers, catalog, options) => { built.push(...(options.blocks ?? ["every block"])); return (await fakeAgentOrgPlugins().load(providers, catalog, options)); } });
-  const refused = await diagnose(deps({ readFile: () => refusedText, agentOrgPlugins: spying }));
+  const refused = await diagnose(dependencies({ readFile: () => refusedText, agentOrgPlugins: spying }));
   const row = byName(refused);
   assert.equal(row["gh stack"].ok, true, "the row is shown though the file is refused");
   assert.match(row["gh stack"].detail, /^github\/gh-stack v0\.2\.1 \(for GH_CONFIG_DIR=/);
   assert.deepEqual(built, ["codeHost"], "only the code host is built: the tracker's key is not read for a file that does not read");
   assert.equal(refused.find(({ name }) => name === "host file")?.ok, false, "the failing row is the host file's, which says why");
-  const unknownHost = byName(await diagnose(deps({ readFile: () => JSON.stringify({ gh: { workers: "/home/agent/workers" }, clones: { netbox: "/src/netbox" }, tickets: { providers: { codeHost: { provider: "gitlab" } } } }) })));
+  const unknownHost = byName(await diagnose(dependencies({ readFile: () => JSON.stringify({ gh: { workers: "/home/agent/workers" }, clones: { netbox: "/src/netbox" }, tickets: { providers: { codeHost: { provider: "gitlab" } } } }) })));
   assert.match(unknownHost["gh stack"].detail, /\(for this machine's gh account\)$/, "a file whose providers are refused names no account, as the raw reading never did");
-  const unreadable = byName(await diagnose(deps({ readFile: () => { throw new Error("ENOENT"); } })));
+  const unreadable = byName(await diagnose(dependencies({ readFile: () => { throw new Error("ENOENT"); } })));
   assert.equal(unreadable["gh stack"].ok, true, "and for a host file that is not there");
   assert.equal(unreadable["host file"].ok, false);
 });
 
 test("A11-160: a failing plugin row fails the code host's row, which says what the plugin found and its fix", async () => {
-  const missing = byName(await diagnose(deps({ readFile: () => WORKERS_HOST, exec: execOf({ gh: ghFake("gh dash  dlvhdr/gh-dash  v4.0.0\n") }) })));
+  const missingExec = execOf({ gh: ghFake("gh dash  dlvhdr/gh-dash  v4.0.0\n") });
+  const missing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: missingExec })));
   const host = missing["code host (github)"];
   assert.deepEqual([missing["gh stack"].ok, missing["gh stack"].fix], [false, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `atomaut onboard`"]);
   assert.equal(host.ok, false);
@@ -107,12 +109,12 @@ test("A11-160: a failing plugin row fails the code host's row, which says what t
 });
 
 test("A11-160: the plugin's rows come from the host's clones and the workers' account: a clone's GitHub remote is asked about stacks, as the workers' gh account", async () => {
-  const asked: { args: readonly string[]; env: unknown }[] = [];
-  const exec: DoctorDeps["exec"] = (file, args, options) => {
-    if (file === "gh") asked.push({ args, env: options?.env });
-    return execOf({ origin: GITHUB_ORIGIN })(file, args, options);
+  const asked: AskedGhCall[] = [];
+  const exec: DoctorDeps["exec"] = (file, arguments_, options) => {
+    if (file === "gh") asked.push({ args: arguments_, env: options?.env });
+    return execOf({ origin: GITHUB_ORIGIN })(file, arguments_, options);
   };
-  await diagnose(deps({ readFile: () => WORKERS_HOST, exec }));
+  await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec }));
   const said = asked.map(({ args }) => args.join(" "));
   assert.deepEqual(said.slice(0, 2), ["extension list", "api repos/a11ign/nbl-ui-netbox/stacks"]);
   assert.equal(said.length, 3);
@@ -121,26 +123,33 @@ test("A11-160: the plugin's rows come from the host's clones and the workers' ac
 });
 
 test("A11-291: doctor finds a repository with no merge flow: the merge flow row names it, says what to add, and fails the code host's row; with the flow it passes", async () => {
-  const passing = byName(await diagnose(deps({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN }) })));
+  const passingExec = execOf({ origin: GITHUB_ORIGIN });
+  const passing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: passingExec })));
   assert.deepEqual([passing["merge flow"].ok, passing["merge flow"].detail], [true, "a11ign/nbl-ui-netbox have a merge flow (auto-merge, the merge queue ruleset requiring `gate` and .github/workflows/auto-arm.yml, or, for a private repository, .github/workflows/merge-bot.yml)"]);
-  const noFlow = byName(await diagnose(deps({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN, gh: ghFake(GH_LISTING, undefined, () => ({ autoMerge: false, workflow: false })) }) })));
+  const noFlowExec = execOf({ origin: GITHUB_ORIGIN, gh: ghFake(GH_LISTING, undefined, () => ({ autoMerge: false, workflow: false })) });
+  const noFlow = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: noFlowExec })));
   const row = noFlow["merge flow"];
   assert.deepEqual([row.ok, row.detail], [false, "1 of 1 repositories have no merge flow, so an approved pull request in one waits for a person: a11ign/nbl-ui-netbox: auto-merge is not allowed, no .github/workflows/auto-arm.yml on its default branch, no active ruleset with a merge queue, `gate` is not a required check"]);
   assert.match(row.fix ?? "", /^a11ign\/nbl-ui-netbox: add \.github\/workflows\/auto-arm\.yml with its `gate` check/);
   assert.match(row.fix ?? "", /turn on "Allow auto-merge"/);
   assert.equal(noFlow["code host (github)"].ok, false, "a failing plugin row fails the code host's row");
   assert.equal(noFlow["code host (github)"].fix, row.fix);
-  const noClone = byName(await diagnose(deps({ readFile: () => WORKERS_HOST })));
+  const noClone = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST })));
   assert.equal("merge flow" in noClone, false, "a host whose clones name no GitHub repository adds no row");
 });
 
+/**
+ * The identities the code host is handed for a host file: the reviewer's claim, as the plugins' load reads it.
+ * @param host the host file's text
+ */
+const claimed = async (host: string) => {
+  let seen: unknown = "never asked";
+  const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, options) => { seen = options.deps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, options); } });
+  await diagnose(dependencies({ readFile: () => host, agentOrgPlugins: plugins }));
+  return seen;
+};
+
 test("A11-172: doctor hands the code host the review claim's identities (reviewer writes, scheduler reads) only on a machine that starts a reviewer", async () => {
-  const claimed = async (host: string) => {
-    let seen: unknown = "never asked";
-    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, options) => { seen = options.deps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, options); } });
-    await diagnose(deps({ readFile: () => host, agentOrgPlugins: plugins }));
-    return seen;
-  };
   const withReviewer = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { ...tickets, providers: { ...JSON.parse(HOST).tickets.providers, reviewer: { provider: "atomic" } } } });
   assert.deepEqual(await claimed(withReviewer({ drafts: false })), ["reviewer:write", "scheduler:read"]);
   assert.deepEqual(await claimed(withReviewer({ drafts: true })), [], "drafts are not reviewed, so nothing is claimed");

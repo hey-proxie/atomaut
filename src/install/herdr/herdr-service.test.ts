@@ -12,7 +12,7 @@ import { herdrServerCommand, herdrServiceOf } from "../../ticket-mode/pool/pool-
 import { emptyQueue } from "../../ticket-mode/queue-store/queue.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { cgroupPath, type HerdrPlace, herdrPlace, isHerdrServer, type PlaceReads } from "./herdr-place.ts";
-import { startHerdr, type MoveDeps } from "./herdr-move.ts";
+import { startHerdr, type MoveDependencies } from "./herdr-move.ts";
 import { main, runAutoUpdateNow, SERVICE_NAMES, ServiceRefusal, startService, TOOL_SERVICES, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
 import { programStandIns } from "../../ticket-mode/pool/program-stand-ins.test.support.ts";
 
@@ -192,7 +192,7 @@ function mover(place: HerdrPlace, options: { live?: number | null } = {}) {
     return done();
   };
   const wired: ServiceDeps = { ...services, run };
-  const deps: MoveDeps = {
+  const deps: MoveDependencies = {
     services: wired, liveRuns: () => (options.live === undefined ? 2 : options.live), placeOf: () => current, wait: async () => undefined,
   };
   return { deps, calls, files };
@@ -241,7 +241,7 @@ test("start herdr with the server already in the unit starts it without stopping
 
 test("start herdr --move stops nothing when herdr will not stop, and starts no unit beside a server it could not stop", async () => {
   const { deps, calls } = mover({ kind: "instance", where: "/i" });
-  const refusing: MoveDeps = { ...deps, services: { ...deps.services, run: (file, args) => { calls.push([file, ...args].join(" ")); return file === "herdr" ? { status: 1, stdout: "", stderr: "boom" } : done(); } } };
+  const refusing: MoveDependencies = { ...deps, services: { ...deps.services, run: (file, args) => { calls.push([file, ...args].join(" ")); return file === "herdr" ? { status: 1, stdout: "", stderr: "boom" } : done(); } } };
   await assert.rejects(() => startHerdr({ move: true }, refusing), /herdr would not stop its server for session work: boom\. Nothing was started/);
   assert.equal(calls.some((call) => call.includes("systemctl")), false);
 });
@@ -281,7 +281,7 @@ test("start herdr --move registers the unit before it stops the server, so an in
   const { deps, calls, files } = mover({ kind: "elsewhere", where: "/x.scope" });
   const unitPath = unitFor("herdr", deps.services).path;
   assert.equal(files.has(unitPath), false);
-  const wired: MoveDeps = { ...deps, services: { ...deps.services, run: (file, args) => { if (file === "herdr") assert.equal(files.has(unitPath), true, "registered first"); return deps.services.run(file, args); } } };
+  const wired: MoveDependencies = { ...deps, services: { ...deps.services, run: (file, args) => { if (file === "herdr") assert.equal(files.has(unitPath), true, "registered first"); return deps.services.run(file, args); } } };
   await startHerdr({ move: true }, wired);
   assert.ok(calls.some((call) => call === "herdr --session work server stop"));
 });

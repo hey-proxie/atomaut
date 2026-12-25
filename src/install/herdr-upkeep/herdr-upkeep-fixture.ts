@@ -5,7 +5,7 @@
  */
 import type { RunResult, ServiceState } from "../service.ts";
 import type { StandingFacts } from "../migration/standing-facts.ts";
-import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDeps } from "../herdr-upkeep.ts";
+import type { HerdrIntegration, HerdrNewest, HerdrStatus, HerdrStatusFile, HerdrUpkeepDependencies } from "../herdr-upkeep.ts";
 import { herdrUpkeep } from "../herdr-upkeep.ts";
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { releaseLink } from "../terminal-holder/terminal-release-fixture.ts";
@@ -104,7 +104,7 @@ class HerdrWorld {
   }
 
   /** The upkeep's seams over this world. */
-  deps(): HerdrUpkeepDeps {
+  deps(): HerdrUpkeepDependencies {
     const { start } = this;
     return {
       herdr: (args, env) => this.herdr(args, env), pluginsJson: () => this.pluginsText(), standing: this.standing, integrations: () => wantedIntegrations({ env: { PATH: "/usr/bin:/bin" }, home: "/h", exists: (path) => this.exists(path) }),

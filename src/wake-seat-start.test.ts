@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { HAIKU_AUTOCOMPACT_WINDOW_TOKENS, HAIKU_MODEL_ID } from "./worker-profile.ts";
 import { SEAT_START_FLAGS, seatFirstPrompt, seatStartFlags, startAbsentSeats } from "./wake/release-line-and-seats.ts";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import type { StartedFlags } from "./wake-seat-start.types.ts";
 
 const scratch = tmpDirForFile("seat-4740-");
 const BRIEF = ".agent-org/roles/liaison.md";
@@ -24,7 +25,7 @@ const STANDING: [string, string][] = [["ceo", "idle"], ["orchestrator", "idle"]]
 /** The launcher's argv, written out so a change to the launcher cannot also change what these tests expect. */
 const FLAGS_BEFORE = ["--model", "sonnet", "--effort", "medium", "--dangerously-skip-permissions", "--disallowedTools", "AskUserQuestion"];
 
-let rosters = 0;
+const rosters = { next: 0 };
 
 function assertMalformedFieldRefused(fields: object, expected: RegExp) {
   const result = startedFlags(fields);
@@ -37,8 +38,8 @@ function assertMalformedFieldRefused(fields: object, expected: RegExp) {
  *
  * @param fields the extra fields the seat's roster entry declares, such as model, effort and autocompact
  */
-function startedFlags(fields: object): { flags: string[]; lines: string[]; starts: number } {
-  const herdr = fakeHerdr(STANDING);
+function startedFlags(fields: object): StartedFlags {
+  const herdr = fakeHerdr();
   const lines = startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(fields) });
   const [call] = herdr.starts();
   const rest = call?.slice(call.indexOf("--") + 1) ?? [];
@@ -46,27 +47,25 @@ function startedFlags(fields: object): { flags: string[]; lines: string[]; start
 }
 
 /**
- * A herdr that remembers what was created, so the start's read-back is a real one.
- *
- * @param labels the workspaces the fake starts with, as [label, agent status] pairs
+ * A herdr that remembers what was created, so the start's read-back is a real one, and starts with the standing workspaces.
  */
-function fakeHerdr(labels: [string, string][]) {
+function fakeHerdr() {
   const calls: string[][] = [];
-  const live = new Map(labels);
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const [group, verb] = [args[2], args[3]];
+  const live = new Map(STANDING);
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const [group, verb] = [arguments_[2], arguments_[3]];
     if (group === "workspace" && verb === "list") return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
     if (group === "workspace" && verb === "create") {
-      live.set(args[args.indexOf("--label") + 1], "unknown");
+      live.set(arguments_[arguments_.indexOf("--label") + 1], "unknown");
       return JSON.stringify({ result: { workspace: { workspace_id: "w100" }, root_pane: { pane_id: "w100:p1" } } });
     }
     if (group === "workspace" && verb === "close") return "{}";
     if (group === "agent" && verb === "start") {
-      live.set(args[4], "idle");
+      live.set(arguments_[4], "idle");
       return "{}";
     }
-    throw new Error(`unexpected herdr call ${args.join(" ")}`);
+    throw new Error(`unexpected herdr call ${arguments_.join(" ")}`);
   };
   const starts = () => calls.filter((c) => c[2] === "agent" && c[3] === "start");
   return { run, starts };
@@ -78,7 +77,7 @@ function fakeHerdr(labels: [string, string][]) {
  * @param fields the extra fields the liaison's roster entry declares
  */
 function rosterWith(fields: object): string {
-  const path = join(scratch, `sessions-${rosters++}.json`);
+  const path = join(scratch, `sessions-${rosters.next++}.json`);
   writeFileSync(path, JSON.stringify({ live: [{ name: "ceo", role: "ceo" }, { name: "liaison", role: "liaison", persistent: true, brief: BRIEF, ...fields }] }));
   return path;
 }
@@ -111,7 +110,7 @@ test("a seat declaring only `effort` or only `autocompact` changes only that", (
 });
 
 test("the prompt still goes before the flags, and the list-taking flag stays last", () => {
-  const herdr = fakeHerdr(STANDING);
+  const herdr = fakeHerdr();
   startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(HAIKU_FIELDS) });
   const [call] = herdr.starts();
   const after = call.slice(call.indexOf("--") + 1);
@@ -136,7 +135,7 @@ test("a malformed field is a SEAT NOT STARTED line naming the entry and the fiel
 });
 
 test("THE CHAIRMAN'S PIN: a restarted liaison, absent from herdr, is started on the declared Haiku 5.5 / high", () => {
-  const herdr = fakeHerdr(STANDING);
+  const herdr = fakeHerdr();
   const lines = startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith(HAIKU_FIELDS) });
   assert.equal(herdr.starts().length, 1);
   const flags = herdr.starts()[0];
@@ -147,7 +146,7 @@ test("THE CHAIRMAN'S PIN: a restarted liaison, absent from herdr, is started on 
 });
 
 test("its control: with the entry's fields dropped the same restart is started on sonnet / medium", () => {
-  const herdr = fakeHerdr(STANDING);
+  const herdr = fakeHerdr();
   startAbsentSeats({ run: herdr.run, env: {}, checkout: CHECKOUT, sessionsPath: rosterWith({}) });
   const flags = herdr.starts()[0];
   assert.equal(flags[flags.indexOf("--model") + 1], "sonnet");

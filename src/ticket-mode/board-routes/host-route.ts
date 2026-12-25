@@ -2,7 +2,7 @@
 import { execFile } from "node:child_process";
 import { availableParallelism, homedir, loadavg } from "node:os";
 import { type CompileCacheRead, readCompileCache } from "../../compile-cache/status.ts";
-import { defaultServiceDeps, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
+import { defaultServiceDependencies, type RunResult, SERVICE_NAMES, type ServiceName, type ServiceState, serviceStateAsync } from "../../install/service.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
 import type { BoardShare } from "../board-load/share.ts";
 import type { Psi } from "../host-pressure/psi.ts";
@@ -124,7 +124,7 @@ async function serviceRow(deps: HostDeps, name: ServiceName): Promise<ServiceRow
  * @param pressure the board's pressure reader, absent on a board with no jobserver
  */
 export function defaultHostDeps(pressure?: () => PressureRead): HostDeps {
-  const service = defaultServiceDeps();
+  const service = defaultServiceDependencies();
   return { load: loadavg, cores: availableParallelism, state: (name) => serviceStateAsync(name, service, stateCall), update: () => readUpdateStatus(updateStatusPath(process.env, homedir())), compileCache: () => readCompileCache(process.env, homedir()), ...(pressure === undefined ? {} : { pressure }) };
 }
 

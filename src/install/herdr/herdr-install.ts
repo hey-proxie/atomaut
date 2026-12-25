@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { herdrVersionOf } from "../herdr-upkeep.ts";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import { runProgram } from "../programs/plugin-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
 
@@ -91,7 +91,7 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
  * @param machine.platform the platform Node reports
  * @param machine.arch the CPU architecture, as Node names it
  */
-export function realHerdrInstallDeps({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
+export function realHerdrInstallDependencies({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
   return {
     home, env, platform, arch,
     download: downloadBody,

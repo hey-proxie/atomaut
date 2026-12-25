@@ -12,10 +12,14 @@ export class TimeLimitError extends Error {}
  * @param what the step, as the message names it
  * @param promise the wait to bound: `ms` passes first and it becomes a rejection
  */
-export function withinTime<T>(ms: number, what: string, promise: Promise<T>): Promise<T> {
+export async function withinTime<T>(ms: number, what: string, promise: Promise<T>): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const expired = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new TimeLimitError(`\`${what}\` did not finish within ${ms / MS_PER_SECOND}s`)), ms);
   });
-  return Promise.race([promise, expired]).finally(() => clearTimeout(timer));
+  try {
+    return await Promise.race([promise, expired]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

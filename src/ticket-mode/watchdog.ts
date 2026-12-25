@@ -96,7 +96,7 @@ async function runCommand({ readSettings, err = (line) => process.stderr.write(`
   const [{ readTicketSettings }, service, { boardKeyPath, readBoardKey }] = await Promise.all([import("./settings/settings.ts"), import("../install/service.ts"), import("./remote-access/board-key.ts")]);
   const settings = settingsOrRefusal(readSettings ?? readTicketSettings, err);
   if (settings === null) return REFUSED_EXIT;
-  const deps = service.defaultServiceDeps();
+  const deps = service.defaultServiceDependencies();
   const log = (line: string) => process.stderr.write(`${new Date().toISOString()} ${line}\n`);
   const key = keyOf(() => readBoardKey(boardKeyPath(settings.stateDir)), log);
   return exitCodeOf(() => runWatchdog({ now: Date.now, probe: () => probeHealth(settings.port, PROBE_MS, { key }), activeForMs: () => service.activeForMs("instance", deps, uptime() * 1000), restart: () => service.restartService("instance", deps),

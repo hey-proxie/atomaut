@@ -34,8 +34,12 @@ test("a finding in two consecutive entries fails the row, naming the unit and bo
 });
 
 test("each of the named classes fails it, and a change from one to another on a unit still lasted", () => {
-  for (const problem of ["DIVERGED", "DRIFTED", "host-install-pending"]) assert.equal(onlyRow(chain(found([UNIT, problem]), found([UNIT, problem]))).ok, false, problem);
-  assert.match(onlyRow(chain(found([UNIT, "DRIFTED"]), found([UNIT, "host-install-pending"]))).detail, /was DRIFTED at .* and host-install-pending at /);
+  for (const problem of ["DIVERGED", "DRIFTED", "host-install-pending"]) {
+    const same = found([UNIT, problem]);
+    assert.equal(onlyRow(chain(same, same)).ok, false, problem);
+  }
+  const changed = onlyRow(chain(found([UNIT, "DRIFTED"]), found([UNIT, "host-install-pending"])));
+  assert.match(changed.detail, /was DRIFTED at .* and host-install-pending at /);
 });
 
 test("two units that lasted are both named, each with its latest pair, and `at` is the latest of them", () => {
@@ -47,7 +51,8 @@ test("two units that lasted are both named, each with its latest pair, and `at` 
 
 test("a finding in one entry only, on two different units, or of another class gives an ok row", () => {
   assert.equal(onlyRow(chain(DIVERGED, CLEAR, DIVERGED)).ok, true);
-  assert.equal(onlyRow(chain(DIVERGED, found(["gh", "DIVERGED"]))).ok, true);
+  const other = found(["gh", "DIVERGED"]);
+  assert.equal(onlyRow(chain(DIVERGED, other)).ok, true);
   const disabled = found(["a11ign-work-tick.timer", "NOT ENABLED"], ["a11ign-board-report.service", "PROGRAM MISSING"]);
   assert.equal(onlyRow(chain(disabled, disabled)).ok, true);
 });

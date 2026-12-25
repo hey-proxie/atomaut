@@ -21,8 +21,10 @@ test("starting and running runs, a batch once, the publish run and a writer run 
   ]);
 });
 
+const agentsWithMe = () => [{ label: "a", status: "working" }, { label: "b", status: "idle" }, { label: "me", status: "working" }];
+
 test("only a working agent holds, and an ignored one does not", () => {
-  const agents = () => [{ label: "a", status: "working" }, { label: "b", status: "idle" }, { label: "me", status: "working" }];
+  const agents = agentsWithMe;
   assert.deepEqual(ticketHolds({ queue: () => emptyQueue(1), agents }, ["me"]), ["ticket agent a is mid-turn"]);
 });
 

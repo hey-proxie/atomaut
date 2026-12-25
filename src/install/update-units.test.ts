@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { COMMANDS } from "../commands.ts";
 import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
-import { unitFor, type RunResult, type ServiceDeps } from "./service.ts";
+import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "./service.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
+import type { RanProgram, ThroughCase } from "./update-units.types.ts";
 
 const TOOL = "/home/alice/.agent-org/tool";
 const OLD_ROOT = join(TOOL, "versions", "v1.0.0");
@@ -18,14 +19,14 @@ const ok = (stdout = "", stderr = ""): RunResult => ({ status: 0, stdout, stderr
  * @param options the seams
  * @param options.hasProgram whether `current` has the program
  */
-function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
+function through(result: RunResult, options: ThroughCase = {}) {
   const { hasProgram = true } = options;
-  const ran: { file: string; args: string[]; env: Record<string, string | undefined> | undefined }[] = [];
+  const ran: RanProgram[] = [];
   const warned: string[] = [];
   let inProcessCalls = 0;
   const lines = migrateThroughCurrent({
     tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => { inProcessCalls += 1; return ["in-process line"]; }, node: "/opt/node", env: { ATOMAUT_HOST: "/h/host.json" },
-    run: (file, args, env) => { ran.push({ file, args, env }); return result; }, exists: (path) => hasProgram && path === PROGRAM, warn: (line) => { warned.push(line); },
+    run: (file, arguments_, environment) => { ran.push({ file, args: arguments_, env: environment }); return result; }, exists: (path) => hasProgram && path === PROGRAM, warn: (line) => { warned.push(line); },
   });
   return { lines, ran, warned, inProcessCalls: () => inProcessCalls };
 }
@@ -71,14 +72,14 @@ function stale(platform: "darwin" | "linux") {
   const files = new Map<string, string>([["/opt/bin/herdr", ""], [join(home, ".agent-org", "host.json"), "{}"]]);
   const calls: string[] = [];
   const loaded = new Set<string>(["io.github.atomaut.instance"]);
-  const services: ServiceDeps = {
+  const services: ServiceDependencies = {
     platform, env: { PATH: "/opt/bin:/usr/bin" }, home, uid: 501, node: "/opt/node/bin/node", toolRoot: currentLink(TOOL), commands: COMMANDS, user: "alice",
     exists: (path) => files.has(path), read: (path) => files.get(path) ?? null, write: (path, text) => { files.set(path, text); },
-    run: (file, args): RunResult => {
-      calls.push([file, ...args].join(" "));
-      if (file === "launchctl" && args[0] === "bootout") loaded.delete(args[1]?.split("/")[2] ?? "");
-      if (file === "launchctl" && args[0] === "bootstrap") loaded.add("io.github.atomaut.instance");
-      if (file === "launchctl" && args[0] === "print") return loaded.has(args[1]?.split("/")[2] ?? "") ? ok("state = running\n") : { status: 113, stdout: "", stderr: "Could not find service" };
+    run: (file, arguments_): RunResult => {
+      calls.push([file, ...arguments_].join(" "));
+      if (file === "launchctl" && arguments_[0] === "bootout") loaded.delete(arguments_[1]?.split("/", 3)[2] ?? "");
+      if (file === "launchctl" && arguments_[0] === "bootstrap") loaded.add("io.github.atomaut.instance");
+      if (file === "launchctl" && arguments_[0] === "print") return loaded.has(arguments_[1]?.split("/", 3)[2] ?? "") ? ok("state = running\n") : { status: 113, stdout: "", stderr: "Could not find service" };
       return ok();
     },
     pause: () => undefined,
@@ -86,11 +87,12 @@ function stale(platform: "darwin" | "linux") {
   const unit = unitFor("instance", services);
   files.set(unit.path, unit.text.replace(REFUSED_EXIT_ENV, "ATOMAUT_OLD_RELEASE").replace("EnvironmentFile=-%h/.config/agent-org/claude.env\n", ""));
   const out: string[] = [];
-  const err: string[] = [];
-  const code = () => main(["--from", OLD_ROOT], { log: (line: string) => out.push(line), error: (line: string) => err.push(line) }, {
-    tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin"),
+  const error: string[] = [];
+  const code = () => main(["--from", OLD_ROOT], {
+    out: { log: (line: string) => { out.push(line); }, error: (line: string) => { error.push(line); } },
+    overrides: { tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin") },
   });
-  return { unit, files, calls, out, err, code };
+  return { unit, files, calls, out, err: error, code };
 }
 
 test("HEY-179: the program rewrites an instance plist that lacks the release's variable, loads it again, and says so (launchd)", () => {
@@ -111,14 +113,14 @@ test("HEY-179: the program rewrites a systemd unit that lacks the release's line
 });
 
 test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", () => {
-  const err: string[] = [];
-  assert.equal(main([], { log: () => undefined, error: (line: string) => err.push(line) }), 1);
-  assert.match(err[0] ?? "", /--from/);
+  const error: string[] = [];
+  assert.equal(main([], { out: { log: () => undefined, error: (line: string) => { error.push(line); } } }), 1);
+  assert.match(error[0] ?? "", /--from/);
 });
 
 test("HEY-364: a warning of the unit migration reaches warn as the line alone, so that the journal holds it once", () => {
   const said: unknown[][] = [];
   const line = "atomaut update: /h/.local/state/agent-org and /h/.local/state/atomaut are both there, so the state directory was not moved level=info";
-  migrateThroughCurrent({ tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => [], node: "/opt/node", env: {}, run: () => ok("", `${line}\nboom\n`), exists: () => true, warn: (...args: unknown[]) => { said.push(args); } });
+  migrateThroughCurrent({ tool: TOOL, oldRoot: OLD_ROOT, inProcess: () => [], node: "/opt/node", env: {}, run: () => ok("", `${line}\nboom\n`), exists: () => true, warn: (...arguments_: unknown[]) => { said.push(arguments_); } });
   assert.deepEqual(said, [[line], ["boom"]]);
 });

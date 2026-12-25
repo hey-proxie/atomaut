@@ -7,6 +7,8 @@
  * The `/proc/self/stat` fields 13 to 16 are utime, stime, cutime and cstime, in clock ticks of 100 a second.
  */
 import { afterEach, test } from "node:test";
+import type { Restore } from "./index.types.ts";
+import type { Recorder, SystemdRun } from "./work-tick-cost.types.ts";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -20,12 +22,12 @@ import { forgetActivation } from "./plugins/active.ts";
 afterEach(() => forgetActivation());
 
 /**
- * A tick's run as `finish` holds it, with its files in `dir` and nothing on its census.
- * @param dir where the cost file and the census are
+ * A tick's run as `finish` holds it, with its files in `directory` and nothing on its census.
+ * @param directory where the cost file and the census are
  * @param over the fields the test moves
  */
-function runIn(dir: string, over: Partial<Run> = {}): Run {
-  const path = (name: string) => join(dir, name);
+function runIn(directory: string, over: Partial<Run> = {}): Run {
+  const path = (name: string) => join(directory, name);
   return { recordPath: path("completion.json"), costPath: path(TICK_COST_FILE), censusPath: path("census.jsonl"), gateSpansPath: path("spans.jsonl"), markerPath: path("marker.json"),
     start: { at: 0, pid: process.pid }, wakeCommand: { node: "node", args: [] }, meter: createMeter(), wakes: 0, gateKilled: false, ...over };
 }
@@ -47,10 +49,10 @@ test("#3566: a fake tick of TWO phases leaves each one's wall and CPU, and the t
 });
 
 test("#3566: a second tick APPENDS a second line rather than replacing the first", () => {
-  const lines = withTempDir("tick-cost-append-", (dir) => {
-    offSystemd(() => recordCost(0, runIn(dir)));
-    recordASecondLater(runIn(dir));
-    return linesIn(join(dir, TICK_COST_FILE));
+  const lines = withTempDir("tick-cost-append-", (directory) => {
+    offSystemd(() => recordCost(0, runIn(directory)));
+    recordASecondLater(runIn(directory));
+    return linesIn(join(directory, TICK_COST_FILE));
   });
   assert.equal(lines.length, 2);
   assert.notEqual(lines[0].at, lines[1].at, "two ticks, two readings");
@@ -72,7 +74,7 @@ function recordASecondLater(run: Run): void {
 /**
  * @param ms how far `Date.now` is moved, until the answer is called
  */
-function clockAhead(ms: number): () => void {
+function clockAhead(ms: number): Restore {
   const now = Date.now;
   Date.now = () => now() + ms;
   return () => { Date.now = now; };
@@ -84,8 +86,8 @@ test("#3566: wakes are counted from the lines wake reports, and no other line", 
 });
 
 test("#3566: the cost line carries the tick's exit, its wakes and what the census says it started, and the census file is removed", () => {
-  withTempDir("tick-cost-line-", (dir) => {
-    const run = runIn(dir, { wakes: 3 });
+  withTempDir("tick-cost-line-", (directory) => {
+    const run = runIn(directory, { wakes: 3 });
     writeFileSync(run.censusPath, `${JSON.stringify({ cmd: "git", sub: "log", line: "git log", ms: 7, phase: "gate" })}\n`);
     const { result } = offSystemd(() => recordCost(1, run));
     assert.deepEqual([result?.exit, result?.wakes, result?.spawns], [1, 3, { git: { n: 1, wallMs: 7 } }]);
@@ -95,9 +97,9 @@ test("#3566: the cost line carries the tick's exit, its wakes and what the censu
 });
 
 test("#3566: a cost line that cannot be WRITTEN is said on stderr and does not change the tick's exit", () => {
-  withTempDir("tick-cost-unwritable-", (dir) => {
-    mkdirSync(join(dir, TICK_COST_FILE));
-    const { result, said } = offSystemd(() => recordCost(0, runIn(dir)));
+  withTempDir("tick-cost-unwritable-", (directory) => {
+    mkdirSync(join(directory, TICK_COST_FILE));
+    const { result, said } = offSystemd(() => recordCost(0, runIn(directory)));
     assert.equal(result, null, "nothing is thrown, so the tick goes on to exit with its own code");
     assert.match(said, /TICK COST NOT RECORDED at .*tick-cost\.jsonl/);
   });
@@ -112,14 +114,14 @@ test("#3566: the cost file sits beside the ledger and is trimmed to its last lin
   withTempDir("tick-cost-trim-", assertTrimmedCostFileKeepsNewest);
 });
 
-function assertTrimmedCostFileKeepsNewest(dir: string): void {
-  const path = join(dir, TICK_COST_FILE);
+function assertTrimmedCostFileKeepsNewest(directory: string): void {
+  const path = join(directory, TICK_COST_FILE);
   const line = JSON.stringify({ pad: "x".repeat(1000) });
   const count = Math.ceil(TICK_COST_BYTES / line.length) + 50;
   for (let index = 0; index < count; index += 1) appendTickCost(path, { pad: "x".repeat(1000), index });
   const kept = readFileSync(path, "utf8").split("\n").filter(Boolean).map((text) => JSON.parse(text));
   assert.ok(kept.length > 0 && kept.length < count, `${kept.length} of ${count}`);
-  assert.equal(kept[kept.length - 1].index, count - 1, "the newest line survives the trim");
+  assert.equal(kept.at(-1).index, count - 1, "the newest line survives the trim");
   const oneLine = 1100;
   assert.ok(statSync(path).size >= TICK_COST_BYTES / 2 - oneLine && TICK_COST_BYTES / 2 >= 1.6 * 1024 * 1024, `${statSync(path).size} bytes kept`);
 }
@@ -154,7 +156,7 @@ function phasesAfterGateSaid(...lines: string[]) {
  * What `record` answers when asked off systemd, with what it said on stderr.
  * @param record what records the cost
  */
-function offSystemd<T>(record: () => T): { result: T, said: string } {
+function offSystemd<T>(record: Recorder<T>): SystemdRun<T> {
   const said: string[] = [];
   const restore = takeOverHost(said);
   try {
@@ -168,10 +170,10 @@ function offSystemd<T>(record: () => T): { result: T, said: string } {
  * Removes systemd's mark from the environment and gathers stderr into `said`, and answers what puts both back.
  * @param said where the lines go
  */
-function takeOverHost(said: string[]): () => void {
+function takeOverHost(said: string[]): Restore {
   const [invocation, write] = [process.env.INVOCATION_ID, process.stderr.write];
   delete process.env.INVOCATION_ID;
-  process.stderr.write = ((text: string) => said.push(String(text)) > 0) as typeof process.stderr.write;
+  process.stderr.write = ((text: string) => { said.push(text); return true; }) as typeof process.stderr.write;
   return () => {
     process.stderr.write = write;
     if (invocation !== undefined) process.env.INVOCATION_ID = invocation;
@@ -209,7 +211,7 @@ const SHOWN = [
 
 const unitFacts = (shown: string) => readUnitFacts({
   env: { INVOCATION_ID: "x" }, readText: (path) => (path === "/proc/self/cgroup" ? "0::/user.slice/a11ign-work-tick.service\n" : "1048576"),
-  run: (_file, args) => { assert.ok(args.includes("--timestamp=us+utc") && args.includes("--property=ExecStartPre"), `asked for the steps in microseconds: ${args}`); return shown; },
+  run: (_file, commandArguments) => { assert.ok(commandArguments.includes("--timestamp=us+utc") && commandArguments.includes("--property=ExecStartPre"), `asked for the steps in microseconds: ${commandArguments}`); return shown; },
 });
 
 test("#920: readUnitFacts reads each ExecStartPre command's wall, and a step with no exit time is null for that step only", () => {
@@ -228,9 +230,9 @@ test("#920: off systemd every unit fact is null, and the steps with them", () =>
 });
 
 test("#920: the tick-cost line a tick writes carries prestartSteps (null off systemd, never absent)", () => {
-  const lines = withTempDir("tick-cost-prestart-", (dir) => {
-    offSystemd(() => recordCost(0, runIn(dir)));
-    return linesIn(join(dir, TICK_COST_FILE));
+  const lines = withTempDir("tick-cost-prestart-", (directory) => {
+    offSystemd(() => recordCost(0, runIn(directory)));
+    return linesIn(join(directory, TICK_COST_FILE));
   });
   assert.equal(lines.length, 1);
   assert.ok("prestartSteps" in lines[0], `the line has the field: ${Object.keys(lines[0])}`);

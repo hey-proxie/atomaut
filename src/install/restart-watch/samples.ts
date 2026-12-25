@@ -5,7 +5,8 @@
  */
 import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
-import { agentOrgHome, type Env } from "../paths.ts";
+import { agentOrgHome } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import type { Reading } from "./reading.ts";
 
 export const WINDOW_MS = 60 * 60_000;

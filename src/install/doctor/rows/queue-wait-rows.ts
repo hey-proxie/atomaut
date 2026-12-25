@@ -3,8 +3,9 @@
  * REPORT THE RUNS THAT WAIT.
  */
 
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { type Check, warned } from "./check-row.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import { warned } from "./check-row.ts";
+import type { Check } from "./check-row.types.ts";
 import { waitDayRows } from "../doctor-wait-days.ts";
 import { spanRows } from "../doctor-spans.ts";
 import { longWaitSentence, type LongWait } from "../../../ticket-mode/board-view/long-waits.ts";

@@ -9,7 +9,8 @@
  */
 import { clock, counted, nearestRank } from "../../lib/reading-words.ts";
 import { parseMinutes, routeOf, type LoopMinute } from "../../ticket-mode/instance-health/loop-minutes.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { JudgedRow, Route } from "./doctor-loop.types.ts";
 
 const HOUR_MS = 60 * 60_000;
 /** A minute with a run live whose request-thread p99 is this or more fails the "event loop" row. */
@@ -18,8 +19,6 @@ const LOOP_LIMIT_MS = 100;
 const READ_LIMIT_MS = 200;
 /** How many routes after the slowest the "page reads" row names. */
 const OTHER_ROUTES = 3;
-
-type Route = Readonly<{ route: string; count: number; p99Ms: number }>;
 
 /** The two rows over the hour before `now`, or why they are not there. `text` is the file at `path`, null when it cannot be read. PURE. */
 export function loopRows(text: string | null, now: number, path: string): Check[] {
@@ -35,7 +34,8 @@ const unmeasured = (why: string): Check => ({ name: "live-run hour", ok: true, w
 
 /** The worst p99 of the minutes with a run live (`live` holds at least one), and the minute it was. PURE. */
 function eventLoopRow(live: readonly LoopMinute[]): Check {
-  const worst = live.reduce((most, minute) => (minute.p99Ms > most.p99Ms ? minute : most));
+  let worst = live[0];
+  for (const minute of live) if (minute.p99Ms > worst.p99Ms) worst = minute;
   return judged("event loop", {
     failedAt: latest(live.filter((minute) => minute.p99Ms >= LOOP_LIMIT_MS)),
     detail: `worst request-thread p99 ${worst.p99Ms} ms at ${clock(worst.at)}, over ${counted(live.length, "minute")} with a run live in the last hour`,
@@ -44,7 +44,7 @@ function eventLoopRow(live: readonly LoopMinute[]): Check {
 }
 
 /** The row of `name` that says `detail`: `ok` when nothing failed it, else with its `fix` and, as its `at`, when the latest thing that did was (`failedAt`). PURE. */
-const judged = (name: string, { failedAt, detail, fix }: Readonly<{ failedAt: number | undefined; detail: string; fix: string }>): Check =>
+const judged = (name: string, { failedAt, detail, fix }: JudgedRow): Check =>
   (failedAt === undefined ? { name, ok: true, detail, fix: null } : { name, ok: false, detail, fix, at: failedAt });
 
 /** When the last of `minutes` ended, or undefined for none. PURE. */
@@ -56,25 +56,26 @@ function pageReadsRow(minutes: readonly LoopMinute[]): Check {
   if (routes.length === 0) return unmeasured("no page read in the last hour, so page reads are not measured");
   const slow = routes.filter((route) => route.p99Ms >= READ_LIMIT_MS);
   return judged("page reads", {
-    failedAt: latest(minutes.filter((minute) => hadSlowRead(minute, slow))),
+    failedAt: latest(minutes.filter((minute) => hasSlowRead(minute, slow))),
     detail: `${slowestWords(routes)}, ${counted(routes.reduce((sum, { count }) => sum + count, 0), "read")} in the last hour`,
     fix: "the request thread answers this route too slowly: file a ticket naming it",
   });
 }
 
 /** Whether `minute` holds a read of one of `routes` that took the limit or more. PURE. */
-const hadSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
+const hasSlowRead = (minute: LoopMinute, routes: readonly Route[]): boolean =>
   Object.entries(minute.reads).some(([name, durations]) => routes.some(({ route }) => route === routeOf(name)) && durations.some((ms) => ms >= READ_LIMIT_MS));
 
 /** The routes read in `minutes`, the slowest p99 first. PURE. */
 function routesOf(minutes: readonly LoopMinute[]): Route[] {
-  return [...durationsByRoute(minutes)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: nearestRank(durations, 0.99) })).sort((a, b) => b.p99Ms - a.p99Ms);
+  return [...durationsByRoute(minutes)].map(([route, durations]) => ({ route, count: durations.length, p99Ms: nearestRank(durations, 0.99) })).toSorted((a, b) => b.p99Ms - a.p99Ms);
 }
 
 /** Every duration of `minutes`, by route. PURE. */
 function durationsByRoute(minutes: readonly LoopMinute[]): Map<string, number[]> {
   const routes = new Map<string, number[]>();
-  for (const [name, durations] of minutes.flatMap((minute) => Object.entries(minute.reads))) {
+  const readings = minutes.flatMap((minute) => Object.entries(minute.reads));
+  for (const [name, durations] of readings) {
     const route = routeOf(name);
     routes.set(route, [...(routes.get(route) ?? []), ...durations]);
   }

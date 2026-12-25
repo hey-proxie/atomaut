@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { SPAN_CHECKS } from "../../ticket-mode/span-record/checks.ts";
 import { emptySpanRecord, observe, type Holding, type SpanRecord } from "../../ticket-mode/span-record/record.ts";
-import type { Check } from "./rows/check-row.ts";
+import type { Check } from "./rows/check-row.types.ts";
+import type { HoldingsAt } from "./doctor-spans.types.ts";
 import { readSpans, spanRows } from "./doctor-spans.ts";
 
 const MIN = 60_000;
@@ -15,7 +16,7 @@ const CHECK = SPAN_CHECKS.find(({ check }) => check === "A11-364#1")!;
 const stall = (since: number): Holding => ({ id: `stall from ${new Date(since).toISOString()}`, label: "1 queued run could start, 9 slots free", since });
 
 /** A record whose board read every 2 minutes from `from` to `to`, with what `holdingAt` says holds at each reading. */
-function watched(from: number, to: number, holdingAt: (time: number) => Holding[] = () => []): SpanRecord {
+function watched(from: number, to: number, holdingAt: HoldingsAt = () => []): SpanRecord {
   let record = emptySpanRecord(from);
   for (let time = from; time <= to; time += 2 * MIN) record = observe(record, { at: time, holding: holdingAt(time), keepFromMs: CHECK.keepFromMs });
   return record;
@@ -49,7 +50,8 @@ test("HEY-50: a stall from 14:20 of 10 min 30 s fails, and the row quotes the ti
 test("HEY-50: a stall of exactly 10 minutes is not over the limit", () => {
   const start = NOW - DAY;
   const span = { id: stall(start).id, label: stall(start).label, since: start, until: start + 10 * MIN };
-  assert.equal(named(rowsOf({ ...watched(NOW - 8 * DAY, NOW), spans: [span] }), "A11-364 check")!.ok, true);
+  const rows = rowsOf({ ...watched(NOW - 8 * DAY, NOW), spans: [span] });
+  assert.equal(named(rows, "A11-364 check")!.ok, true);
 });
 
 test("HEY-50: a stall still open for 11 minutes fails, counted to now, and says it is still open", () => {

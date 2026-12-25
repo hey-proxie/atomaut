@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { update } from "../update.ts";
+import { didUpdate } from "../update.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { buildVersion, currentVersionName, pruneVersions, swapCurrent } from "../tool-copy/tool-install.ts";
 import { ensureUiBuild } from "./ui-asset.ts";
@@ -21,7 +21,7 @@ test("while a release's dependencies install, versions/<tag> is not there yet, s
   const rig = installed();
   const folder = join(rig.tool, "versions", "v0.10.0");
   const seen: boolean[] = [];
-  update(NEWEST, rig.deps({ build: (name, ref) => buildVersion({ tool: rig.tool, name, ref, ui: OFFLINE, unpacker: rig.world.exec, exec: (_file, _args, run) => { seen.push(existsSync(folder)); mkdirSync(join((run as { cwd: string }).cwd, "node_modules")); } }) }));
+  didUpdate(NEWEST, rig.deps({ build: (name, ref) => buildVersion({ tool: rig.tool, name, ref, ui: OFFLINE, unpacker: rig.world.exec, exec: (_file, _args, run) => { seen.push(existsSync(folder)); mkdirSync(join((run as { cwd: string }).cwd, "node_modules")); } }) }));
   assert.deepEqual(seen, [false]);
   assert.equal(existsSync(join(folder, "src", "bin.ts")), true);
 });
@@ -31,7 +31,7 @@ test("a half-unpacked folder that a killed build left is thrown away, not unpack
   const partial = join(rig.tool, "versions", "v0.10.0.partial");
   mkdirSync(partial, { recursive: true });
   writeFileSync(join(partial, "stale.txt"), "half\n");
-  assert.equal(update(NEWEST, rig.deps()), true);
+  assert.equal(didUpdate(NEWEST, rig.deps()), true);
   assert.equal(existsSync(join(rig.tool, "versions", "v0.10.0", "stale.txt")), false);
 });
 
@@ -40,7 +40,7 @@ test("a tag whose tree holds no src/bin.ts is no release: the update refuses and
   rmSync(join(rig.work, "src", "bin.ts"));
   rig.world.commit(rig.work, "no program");
   rig.world.tag(rig.work, "v0.11.0");
-  assert.throws(() => update(NEWEST, rig.deps()), /v0\.11\.0, because building it failed: refs\/tags\/v0\.11\.0 holds no src\/bin\.ts/);
+  assert.throws(() => didUpdate(NEWEST, rig.deps()), /v0\.11\.0, because building it failed: refs\/tags\/v0\.11\.0 holds no src\/bin\.ts/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
@@ -56,18 +56,18 @@ test("a dependency install that ends well and leaves no node_modules is a failed
 test("a fetch that failed is not \"nothing newer\": the update fails, says nothing of being current, and writes no status", () => {
   const rig = installed();
   const fetch = () => { throw new Error("Could not resolve host: github.com"); };
-  assert.throws(() => update(NEWEST, rig.deps({ fetch })), /Could not resolve host/);
+  assert.throws(() => didUpdate(NEWEST, rig.deps({ fetch })), /Could not resolve host/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
   assert.deepEqual([rig.statuses, rig.said.filter((line) => /nothing newer/.test(line))], [[], []]);
 });
 
 test("the walk to the newest released release stops at the installed one, and never goes below it", () => {
   const rig = installed();
-  update({ version: "v0.2.0", channel: "release" }, rig.deps());
+  didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps());
   rig.runFromVersion("v0.2.0");
   const git = rig.deps().git;
   const declares = (args: string[]) => (args[0] === "show" && args[1]?.endsWith(":package.json") ? "{\"atomaut\":{\"shipsUiBuild\":true}}" : git(args));
-  assert.equal(update(NEWEST, rig.deps({ git: declares, released: (tag) => (tag === "v0.1.0" ? "attached" : "not-yet"), completeUi: () => ({ state: "present", folder: "" }) })), false);
+  assert.equal(didUpdate(NEWEST, rig.deps({ git: declares, released: (tag) => (tag === "v0.1.0" ? "attached" : "not-yet"), completeUi: () => ({ state: "present", folder: "" }) })), false);
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
 });
 

@@ -14,6 +14,7 @@
  * could not pass on a fixture that never had one.
  */
 import { test } from "node:test";
+import type { CommandFailure } from "./wake-spawn-refusal-reason.types.ts";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { deliver } from "./wake/fyi-queue.ts";
@@ -27,9 +28,9 @@ const ROSTER: string[] = [];
  * The error `execFileSync` throws when a child exits non-zero having written `stderr`, as `defaultRun` would.
  * The reason travels in the environment, so it is not in the argv Node echoes, as herdr's is not.
  * @param stderr what the child writes to its stderr before it exits
- * @param argv the arguments the failing command is run with, which Node echoes first in its error message
  */
-function failedCommand(stderr: string, argv: string[] = ["--session", "org", "agent", "start"]) {
+function failedCommand(stderr: string) {
+  const argv = ["--session", "org", "agent", "start"];
   const failure = execExpectingFailure(stderr, argv);
   if (failure === undefined) throw new Error("the child was meant to fail");
   return failure;
@@ -40,20 +41,20 @@ function execExpectingFailure(stderr: string, argv: string[]) {
     execFileSync(process.execPath, ["-e", "process.stderr.write(process.env.REASON); process.exit(3)", "--", ...argv],
       { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, REASON: stderr } });
     return undefined;
-  } catch (err) {
-    return err as Error & { stderr: string };
+  } catch (error) {
+    return error as CommandFailure;
   }
 }
 
 /** A herdr that opens a workspace and then refuses `agent start` with `failure`, recording every call. */
 function herdrRefusingStart(failure: unknown) {
   const calls: string[] = [];
-  const run = (args: string[]) => {
-    calls.push(args.join(" "));
-    if (args.includes("workspace") && args.includes("create")) {
+  const run = (commandArguments: string[]) => {
+    calls.push(commandArguments.join(" "));
+    if (commandArguments.includes("workspace") && commandArguments.includes("create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
-    if (args.includes("agent") && args.includes("start")) throw failure;
+    if (commandArguments.includes("agent") && commandArguments.includes("start")) throw failure;
     return "{}";
   };
   return { run, calls };
@@ -70,10 +71,9 @@ const engineerOrder = {
 
 /** The reviewer path needs a verified checkout; nothing here touches a disk. */
 const checkoutSeams = {
-  git: (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
-    if (line.includes("rev-parse --verify")) return `${"d".repeat(40)}\n`;
-    if (line.endsWith("rev-parse HEAD")) return `${"d".repeat(40)}\n`;
+  git: (_command: string, commandArguments: string[]) => {
+    const line = commandArguments.join(" ");
+    if (line.includes("rev-parse --verify") || line.endsWith("rev-parse HEAD")) return `${"d".repeat(40)}\n`;
     return "";
   },
   link: () => null,
@@ -83,11 +83,11 @@ const checkoutSeams = {
 };
 
 test("#3032 POSITIVE CONTROL: the fixture's error opens with the argv echo and keeps the reason on `stderr`", () => {
-  const err = failedCommand(REASON);
-  assert.match(err.message.split("\n")[0], /^Command failed: /, "the line the old refusal quoted");
-  assert.ok(err.message.split("\n")[0].includes("agent start"), "and it is the argv, not the reason");
-  assert.ok(!err.message.split("\n")[0].includes(REASON));
-  assert.equal(err.stderr, REASON, "herdr's own words are on `stderr`");
+  const error = failedCommand(REASON);
+  assert.match(error.message.split("\n", 1)[0], /^Command failed: /, "the line the old refusal quoted");
+  assert.ok(error.message.split("\n", 1)[0].includes("agent start"), "and it is the argv, not the reason");
+  assert.ok(!error.message.split("\n", 1)[0].includes(REASON));
+  assert.equal(error.stderr, REASON, "herdr's own words are on `stderr`");
 });
 
 test("#3032 REVIEWER: a refused `agent start` is refused WITH herdr's reason, and without the argv", () => {

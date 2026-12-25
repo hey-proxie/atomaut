@@ -3,32 +3,34 @@
  */
 
 import { test } from "node:test";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { diagnose } from "./diagnose.ts";
-import { deps, KEY, byName, execOf, HOST_WITH_PROJECT } from "./fake-machine-fixture.ts";
+import { dependencies, KEY, byName, execOf, HOST_WITH_PROJECT } from "./fake-machine-fixture.ts";
 import assert from "node:assert/strict";
-import { defaultDoctorDeps } from "./machine-deps.ts";
+import { defaultDoctorDependencies } from "./machine-dependencies.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import { report } from "./report.ts";
 import { spawnSync } from "node:child_process";
 
+/** The doctor's own asynchronous exec, which the test hands the plugins. */
+const execAsync: NonNullable<DoctorDeps["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
+
 test("doctor hands the plugins its own execAsync, not a wrapped synchronous exec, so a plugin check run on the board thread does not hold its loop (A11-376)", async () => {
   const handed: unknown[] = [];
-  const execAsync: NonNullable<DoctorDeps["execAsync"]> = async () => ({ status: 0, stdout: "", stderr: "" });
   const seam = fakeAgentOrgPlugins();
-  await diagnose(deps({ execAsync, agentOrgPlugins: { ...seam, load: (providers, catalog, options) => { handed.push(options.deps.execAsync); return seam.load(providers, catalog, options); } } }));
+  await diagnose(dependencies({ execAsync, agentOrgPlugins: { ...seam, load: (providers, catalog, options) => { handed.push(options.deps.execAsync); return seam.load(providers, catalog, options); } } }));
   assert.ok(handed.length > 0, "the doctor loaded the plugins");
   assert.ok(handed.every((given) => given === execAsync), "every load was handed the doctor's execAsync");
 });
 
 test("the doctor's real deps run a plugin's programs without holding the event loop (A11-376)", () => {
-  const real = defaultDoctorDeps();
+  const real = defaultDoctorDependencies();
   assert.equal(real.execAsync, realExecAsync);
 });
 
 test("doctor passes every check on a working install, and never prints the key", async () => {
-  const checks = await diagnose(deps());
+  const checks = await diagnose(dependencies());
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [
     ["node", true], ["pnpm", true], ["launcher", true], ["atomaut command", true], ["host file", true], ["herdr", true], ["herdr claude integration", true], ["herdr codex integration", true], ["herdr opencode integration", true], ["herdr version", true], ["claude login", true], ["claude token", true], ["ticket writer", true], ["instance service", true],
     ["instance answering", true], ["live-run hour", true], ["update readings", true], ["draw-report hour", true], ["herdr service", true], ["herdr scope", true], ["ui service", true], ["ui answering", true], ["ui build", true], ["terminal address", true], ["terminal service", true],
@@ -41,22 +43,22 @@ test("doctor passes every check on a working install, and never prints the key",
 });
 
 test("HEY-120: doctor has a `claude login` row and a `claude token` row, each a warning on an install where claude cannot be read and no token is set, and neither fails it", async () => {
-  const rows = byName(await diagnose(deps()));
+  const rows = byName(await diagnose(dependencies()));
   assert.deepEqual([rows["claude login"].ok, rows["claude login"].warning, rows["claude login"].fix], [true, true, "run `claude auth login` on this host"]);
   assert.deepEqual([rows["claude token"].ok, rows["claude token"].warning], [true, true]);
-  const expired = byName(await diagnose(deps({ exec: (file, args) => (file === "claude" && args[0] === "auth" ? { status: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" } : execOf()(file, args)) })));
+  const expired = byName(await diagnose(dependencies({ exec: (file, arguments_) => (file === "claude" && arguments_[0] === "auth" ? { status: 1, stdout: JSON.stringify({ loggedIn: false }), stderr: "" } : execOf()(file, arguments_)) })));
   assert.deepEqual([expired["claude login"].ok, expired["claude login"].fix], [false, "run `claude auth login` on this host"], "an expired login fails the doctor, as it stops every worker");
 });
 
 test("doctor's pairing check says how to pair a new device for the board and for the terminal, and always passes", async () => {
-  const pairing = byName(await diagnose(deps({ which: () => null, serviceState: () => "not-registered" }))).pairing;
+  const pairing = byName(await diagnose(dependencies({ which: () => null, serviceState: () => "not-registered" }))).pairing;
   assert.equal(pairing.ok, true);
   assert.match(pairing.detail, /atomaut ticket:pair`/);
   assert.match(pairing.detail, /atomaut ticket:pair --terminal`/);
 });
 
 test("doctor names the fix for a missing launcher, herdr, host file and service", async () => {
-  const checks = byName(await diagnose(deps({
+  const checks = byName(await diagnose(dependencies({
     which: () => null, readFile: () => { throw new Error("ENOENT"); }, serviceState: () => "not-registered",
   })));
   assert.match(checks.launcher.fix ?? "", /export PATH="\$HOME\/\.local\/bin:\$PATH"/);
@@ -82,9 +84,9 @@ function assertImportsWithNoProject(file: string): void {
 test("HEY-74: doctor's report carries a warning, right after the host file row, for a settings folder whose project.json is not committed", async () => {
   const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), projects: [{ id: "p", checkout: "/src/p", settings: "/settings/p" }] });
   const asked: string[] = [];
-  const checks = await diagnose(deps({ readFile: () => host, git: async (root, args) => {
+  const checks = await diagnose(dependencies({ readFile: () => host, git: async (root, arguments_) => {
     asked.push(root);
-    return { status: 0, stdout: args.includes("rev-parse") ? "true\n" : " M .agent-org/project.json\n" };
+    return { status: 0, stdout: arguments_.includes("rev-parse") ? "true\n" : " M .agent-org/project.json\n" };
   } }));
   const at = checks.findIndex((check) => check.name === "settings p");
   assert.equal(checks[at - 1].name, "host file");

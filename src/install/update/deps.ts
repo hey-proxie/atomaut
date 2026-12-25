@@ -1,10 +1,10 @@
 /**
- * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDeps`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
+ * What an update moves and repairs with: the dependencies its move and upkeep run on (`UpdateDependencies`), the lock it takes (`UpdateLock`), the release channel (`Channel`), and the refusal it throws when it cannot move (`UpdateRefusal`).
  */
 import type { ConventionsUpdate } from "../programs/plugin-install.ts";
-import type { HerdrUpkeep } from "../herdr-upkeep.ts";
+import type { HerdrUpkeep } from "../herdr-upkeep.types.ts";
 import type { Move } from "../host/host-check-history.ts";
-import type { RepairableRow } from "../doctor/doctor-repair.ts";
+import type { RepairableRow } from "../doctor/doctor-repair.types.ts";
 import type { Build, Git } from "../tool-copy/tool-install.ts";
 import type { UiAttached } from "./ui-asset.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
@@ -14,7 +14,7 @@ import type { StepResult } from "../../plugins/manifest.ts";
 
 export type Channel = "release" | "main";
 
-export type UpdateDeps = Readonly<{
+export type UpdateDependencies = Readonly<{
   /** The folder of the code running this: a version folder, or the checkout of an install that has not migrated. */
   root: string;
   /** git in the bare mirror. */

@@ -8,7 +8,7 @@ import type { HerdrIntegration } from "../herdr-upkeep.ts";
 import type { ServiceState } from "../service.ts";
 import type { PluginFiles } from "../terminal-holder/terminal-release.ts";
 
-export type HerdrUpkeepDeps = Readonly<{
+export type HerdrUpkeepDependencies = Readonly<{
   herdr: HerdrRun;
   /** The integrations this host wants: no other is installed. */
   integrations: () => readonly HerdrIntegration[];
@@ -40,7 +40,7 @@ export type HerdrUpkeepDeps = Readonly<{
 }>;
 
 /** What reinstalling one plugin needs: upkeep's seams but those that read and write the status file. */
-export type PluginReinstallDeps = Omit<HerdrUpkeepDeps, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus" | "standing">;
+export type PluginReinstallDependencies = Omit<HerdrUpkeepDependencies, "integrations" | "lastStatus" | "newestHerdr" | "writeStatus" | "standing">;
 
 /** What a run says as it goes: `newlyFailed` holds the lines of `failed` that are plugin steps failing for the first time in this run. */
 export type Lines = { said: string[]; failed: string[]; newlyFailed: string[] };

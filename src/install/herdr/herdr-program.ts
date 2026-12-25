@@ -4,7 +4,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { compareReleaseTags, isReleaseTag } from "../../lib/release-tag.ts";
-import type { Env } from "../paths.ts";
+import type { Env } from "../paths.types.ts";
 import type { RunResult } from "../service.ts";
 
 /** Where herdr publishes its newest version, by channel (`herdr channel show`). */

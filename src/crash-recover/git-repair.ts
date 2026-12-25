@@ -4,13 +4,10 @@
 
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from "node:fs";
 import { basename, join } from "node:path";
-
-export type Git = (cwd: string, args: string[]) => { ok: boolean; out: string };
-
-export type GitRepair = { checkout: string; moved: number; fetched: boolean; fsck: "clean" | "failed" | "skipped" };
+import type { EntryFilter, Git, GitRepair, GitRepairRequest, MoveAsideRequest } from "./git-repair.types.ts";
 
 const OBJECT_DIR = /^[0-9a-f]{2}$/;
-const WORKTREE_META = ["HEAD", "gitdir", "commondir"];
+const WORKTREE_META = new Set(["HEAD", "gitdir", "commondir"]);
 
 /**
  * Restore each truncated file from HEAD. A file that is 0 bytes holds no edit to lose, so `checkout HEAD --` is safe here and only here.
@@ -52,17 +49,17 @@ function isEmptyFile(path: string): boolean {
 
 /**
  * Move the empty files aside, refetch what they held (`--refetch`: a plain fetch negotiates "I have it" for a commit whose blob is gone and transfers nothing), and read the connectivity back. Skips a checkout with no `.git` directory (a linked worktree has a file).
- * @param checkout the git folder to repair: its `git` runner, and the `aside` folder its empty files go into
- * @param checkout.checkout the git folder to repair
- * @param checkout.git the git runner for that folder
- * @param checkout.aside the folder the empty files are moved into, which holds a folder named for the checkout
+ * @param request the checkout to repair, its git runner, and the folder its empty files go into
+ * @param request.checkout the git folder to repair
+ * @param request.git the git runner for that folder
+ * @param request.aside the folder the empty files are moved into
  */
-export function repairGit({ checkout, git, aside }: { checkout: string; git: Git; aside: string }): GitRepair {
-  const gitDir = join(checkout, ".git");
-  if (!existsSync(gitDir) || !lstatSync(gitDir).isDirectory()) return { checkout, moved: 0, fetched: false, fsck: "skipped" };
-  const files = emptyGitFiles(gitDir);
+export function repairGit({ checkout, git, aside }: GitRepairRequest): GitRepair {
+  const gitDirectory = join(checkout, ".git");
+  if (!existsSync(gitDirectory) || !lstatSync(gitDirectory).isDirectory()) return { checkout, moved: 0, fetched: false, fsck: "skipped" };
+  const files = emptyGitFiles(gitDirectory);
   if (files.length === 0) return { checkout, moved: 0, fetched: false, fsck: "skipped" };
-  moveAside({ gitDir, files, aside: join(aside, basename(checkout)) });
+  moveAside({ gitDirectory, files, aside: join(aside, basename(checkout)) });
   const fetched = git(checkout, ["fetch", "--quiet", "--refetch", "--tags", "--force", "origin"]).ok;
   const fsck = git(checkout, ["fsck", "--connectivity-only", "--no-progress"]).ok ? "clean" : "failed";
   return { checkout, moved: files.length, fetched, fsck };
@@ -70,15 +67,15 @@ export function repairGit({ checkout, git, aside }: { checkout: string; git: Git
 
 /**
  * Move (never delete) each empty git file into `aside`, named by its path under `.git` with `/` as `~`, so the chairman can see what the crash took.
- * @param gitDir the `.git` folder the files are moved from, with the `files` and the `aside` folder they go to
- * @param gitDir.gitDir the `.git` folder the files are under
- * @param gitDir.files the empty files to move
- * @param gitDir.aside the folder they are moved into
+ * @param request the `.git` folder the files are moved from, the empty files, and the folder they go to
+ * @param request.gitDirectory the `.git` folder the files are under
+ * @param request.files the empty files to move
+ * @param request.aside the folder they are moved into
  */
-export function moveAside({ gitDir, files, aside }: { gitDir: string; files: string[]; aside: string }): string[] {
+export function moveAside({ gitDirectory, files, aside }: MoveAsideRequest): string[] {
   mkdirSync(aside, { recursive: true });
   return files.map((file) => {
-    const target = join(aside, file.slice(gitDir.length + 1).replaceAll("/", "~"));
+    const target = join(aside, file.slice(gitDirectory.length + 1).replaceAll("/", "~"));
     renameSync(file, target);
     return target;
   });
@@ -86,27 +83,27 @@ export function moveAside({ gitDir, files, aside }: { gitDir: string; files: str
 
 /**
  * Empty object files, refs, FETCH_HEAD and linked-worktree metadata under a `.git` directory. `.keep` markers and the rest of `.git` are legitimately empty and left alone.
- * @param gitDir the `.git` directory to scan
+ * @param gitDirectory the `.git` directory to scan
  */
-export function emptyGitFiles(gitDir: string): string[] {
-  const objects = readdirSync(gitDir.concat("/objects")).filter((name) => OBJECT_DIR.test(name) || name === "pack").flatMap((name) => walkEmpty(join(gitDir, "objects", name), (file) => !file.endsWith(".keep")));
-  const refs = walkEmpty(join(gitDir, "refs"));
-  const fetchHead = isEmptyFile(join(gitDir, "FETCH_HEAD")) ? [join(gitDir, "FETCH_HEAD")] : [];
-  const worktrees = existsSync(join(gitDir, "worktrees")) ? walkEmpty(join(gitDir, "worktrees"), (name) => WORKTREE_META.includes(name)) : [];
+export function emptyGitFiles(gitDirectory: string): string[] {
+  const objects = readdirSync(gitDirectory.concat("/objects")).filter((name) => OBJECT_DIR.test(name) || name === "pack").flatMap((name) => walkEmpty(join(gitDirectory, "objects", name), (file) => !file.endsWith(".keep")));
+  const refs = walkEmpty(join(gitDirectory, "refs"));
+  const fetchHead = isEmptyFile(join(gitDirectory, "FETCH_HEAD")) ? [join(gitDirectory, "FETCH_HEAD")] : [];
+  const worktrees = existsSync(join(gitDirectory, "worktrees")) ? walkEmpty(join(gitDirectory, "worktrees"), (name) => WORKTREE_META.has(name)) : [];
   return [...objects, ...refs, ...fetchHead, ...worktrees];
 }
 
-function walkEmpty(dir: string, accept: (name: string) => boolean = () => true): string[] {
-  return readEntries(dir).flatMap((entry) => {
-    const path = join(dir, entry.name);
-    if (entry.isDirectory()) return walkEmpty(path, accept);
-    return entry.isFile() && accept(entry.name) && isEmptyFile(path) ? [path] : [];
+function walkEmpty(directory: string, isWanted: EntryFilter = () => true): string[] {
+  return readEntries(directory).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return walkEmpty(path, isWanted);
+    return entry.isFile() && isWanted(entry.name) && isEmptyFile(path) ? [path] : [];
   });
 }
 
-function readEntries(dir: string): import("node:fs").Dirent[] {
+function readEntries(directory: string): import("node:fs").Dirent[] {
   try {
-    return readdirSync(dir, { withFileTypes: true });
+    return readdirSync(directory, { withFileTypes: true });
   } catch {
     return [];
   }
