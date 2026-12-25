@@ -22,18 +22,19 @@ test("the Tailscale exposure passes the exposure contract suite, serving into a 
   for (const check of SANDBOXED) assert.ok(passed.includes(check), check);
   assert.deepEqual(state.web, {}, "the suite removed what it served");
   assert.deepEqual(state.funnel, {});
-  assert.ok(state.calls.some((args) => args[0] === "funnel" && args.includes("--set-path=/hook")), "the path was served through a funnel command");
+  assert.ok(state.calls.some((arguments_) => arguments_[0] === "funnel" && arguments_.includes("--set-path=/hook")), "the path was served through a funnel command");
 });
 
 test("outside a sandbox the serving checks are skipped with their reason, and nothing is served", async () => {
   const state = freshState();
   const { skipped } = await runExposureConformance(createExposure({}, { exec: createTailscale(state), env: {} }));
   assert.deepEqual(skipped.map(({ check }) => check), SANDBOXED);
-  assert.equal(state.calls.some((args) => args[0] === "serve" || args[0] === "funnel"), false, "no serve or funnel command ran");
+  assert.equal(state.calls.some((arguments_) => arguments_[0] === "serve" || arguments_[0] === "funnel"), false, "no serve or funnel command ran");
 });
 
 test("a Tailscale that is stopped has no name, so the suite holds it to the loopback-only kind, which it is not, and fails it by name", async () => {
   const state = freshState({ backend: "Stopped" });
-  await assert.rejects(runExposureConformance(createExposure({}, { exec: createTailscale(state), env: {} }), { sandboxed: true }), (error: unknown) => error instanceof ContractError && error.concern === "exposure"
+  const stoppedExposure = createExposure({}, { exec: createTailscale(state), env: {} });
+  await assert.rejects(runExposureConformance(stoppedExposure, { sandboxed: true }), (error: unknown) => error instanceof ContractError && error.concern === "exposure"
     && error.failures.map(({ check }) => check).join("|") === ["ports names the two ports a named exposure serves on, and none for a loopback-only one", "a loopback-only exposure answers no hosts, origins or terminal", SANDBOXED[3]].join("|"));
 });

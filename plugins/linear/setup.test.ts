@@ -3,13 +3,14 @@ import assert from "node:assert/strict";
 import { linearSource } from "./linear.ts";
 import { newTeam, stubLinear } from "./stub.ts";
 
-const sourceOver = (world: ReturnType<typeof stubLinear>, pick?: { team: string }) => linearSource({ key: "lin_api_x", fetch: world.fetch, ...(pick === undefined ? {} : { pick }) });
+const sourceOver = (world: ReturnType<typeof stubLinear>) => linearSource({ key: "lin_api_x", fetch: world.fetch });
 
 test("states and labels are read of the team named, with the workspace's labels and without a group", async () => {
   const other = { ...newTeam("OPS"), labels: [{ name: "Ticket mode", isGroup: false }, { name: "Area", isGroup: true }] };
   const world = stubLinear({ teams: [newTeam("NEW"), other] });
   const { setup } = sourceOver(world);
-  assert.deepEqual((await setup!.states("OPS")).map(({ name }) => name), ["Backlog", "Todo", "In Progress", "Done", "Canceled", "Duplicate"]);
+  const states = await setup!.states("OPS");
+  assert.deepEqual(states.map(({ name }) => name), ["Backlog", "Todo", "In Progress", "Done", "Canceled", "Duplicate"]);
   assert.deepEqual(await setup!.labels("OPS"), ["Ticket mode"]);
   assert.deepEqual(world.requests.map(({ variables }) => variables), [{ key: "OPS" }, { id: "team-OPS" }, { id: "team-OPS" }], "the team's id is read once");
   assert.match(world.requests[1].query, /workflowStates\(first: 250, filter: \{ team: \{ id: \{ eq: \$id \} \} \}\)/);
@@ -24,7 +25,7 @@ test("a state is made with the type asked and the colour Linear requires, a labe
   await setup!.createLabel("NEW", "Ticket mode");
   assert.deepEqual(await setup!.createEpic("NEW", { title: "Dependency updates", description: "About them." }), { key: "NEW-1" });
   assert.match(world.mutations().at(-1)!.variables.input.id, /^[0-9a-f-]{36}$/, "the epic names its own id");
-  assert.deepEqual(world.mutations().map(({ query, variables: { input: { id: _id, ...input } } }) => [/\{ (\w+)\(/.exec(query)?.[1], input]), [
+  assert.deepEqual(world.mutations().map(({ query, variables: { input } }) => [/\{ (\w+)\(/.exec(query)?.[1], Object.fromEntries(Object.entries(input).filter(([key]) => key !== "id"))]), [
     ["workflowStateCreate", { teamId: "team-NEW", name: "Planned", type: "unstarted", color: "#e2e2e2" }],
     ["workflowStateCreate", { teamId: "team-NEW", name: "Doing", type: "started", color: "#f2c94c" }],
     ["issueLabelCreate", { teamId: "team-NEW", name: "Ticket mode" }],

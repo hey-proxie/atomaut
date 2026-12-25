@@ -17,12 +17,12 @@ test("download() fetches each Linear upload the description links to, with the k
   const ticket = { key: "NBF-1", description: `![one](${loadable}) text ![two](${refused}) again ${loadable} and https://example.com/not-ours.png` } as Ticket;
   assert.deepEqual(uploadLinks(ticket.description), [loadable, refused], "each upload once, in order, and only Linear's");
   const { fetch, requests } = linear([attached()], { [loadable]: { status: 200, body: "PNG", type: "image/png" }, [refused]: { status: 403 } });
-  const dir = tmpDir("ticket-linear-download-");
-  const paths = await linearSource({ key: "k", fetch }).download(ticket, dir);
+  const directory = tmpDir("ticket-linear-download-");
+  const paths = await linearSource({ key: "k", fetch }).download(ticket, directory);
   assert.equal(paths.length, 1);
   assert.match(paths[0], /attachment-1\.png$/);
   assert.equal(readFileSync(paths[0], "utf8"), "PNG");
-  assert.ok(!existsSync(`${dir}/attachment-2.jpg`));
+  assert.ok(!existsSync(`${directory}/attachment-2.jpg`));
   assert.ok(requests.every(({ init }) => (init.headers as Record<string, string>).Authorization === "k"), "uploads are only readable with the key");
 });
 
@@ -35,9 +35,9 @@ test("download() also fetches the uploads attached to the ticket, after the desc
   const { fetch, requests } = linear(
     [attached({ url: plan, title: "NBF-1936-0001-plan-shared-config-lint-rules.md" }, { url: inline, title: "shot" }, { url: pull, title: "feat: lint" }, { url: lookalike, title: "x.md" })],
     { [inline]: { status: 200, body: "PNG" }, [plan]: { status: 200, body: "# Plan", type: "text/markdown" } });
-  const dir = tmpDir("ticket-linear-attached-");
-  const paths = await linearSource({ key: "k", fetch }).download(ticket, dir);
-  assert.deepEqual(paths, [`${dir}/attachment-1.png`, `${dir}/attachment-2-NBF-1936-0001-plan-shared-config-lint-rules.md`], "an upload the description links to is fetched once");
+  const directory = tmpDir("ticket-linear-attached-");
+  const paths = await linearSource({ key: "k", fetch }).download(ticket, directory);
+  assert.deepEqual(paths, [`${directory}/attachment-1.png`, `${directory}/attachment-2-NBF-1936-0001-plan-shared-config-lint-rules.md`], "an upload the description links to is fetched once");
   assert.equal(readFileSync(paths[1], "utf8"), "# Plan");
   assert.deepEqual(JSON.parse(String(requests[0].init.body)).variables, { team: "NBF", number: 1936 });
   assert.deepEqual(requests.slice(1).map(({ url }) => url), [inline, plan], "a pull request link, or a link that only mentions an upload, is never fetched with the key");
@@ -104,7 +104,8 @@ test("A11-207: a blocker's pull request carries its attachment's title, and one 
     ] } } },
     { type: "blocks", issue: { identifier: "A11-190", branchName: "a11-190", state: { type: "started", name: "In Progress" }, attachments: { nodes: [{ url: untitled, sourceType: "github", metadata: { status: "open" } }] } } },
   ] } }] } } }]);
-  const [first, second] = (await linearSource({ key: "k", fetch }).blockers!(["A11-207"])).get("A11-207")!;
+  const blockersByTicket = await linearSource({ key: "k", fetch }).blockers!(["A11-207"]);
+  const [first, second] = blockersByTicket.get("A11-207")!;
   assert.deepEqual(first.titles, { [titled]: "feat(ticket-mode): a title" });
   assert.deepEqual(first.pulls, { [titled]: "merged", [untitled]: "open", [blank]: "open" }, "every pull request is listed, titled or not");
   assert.equal("titles" in second, false, "a blocker none of whose pull requests has a title carries no titles at all");
@@ -147,8 +148,10 @@ test("addBlockers() makes nothing when Linear has every relation already, so a c
 });
 
 test("addBlockers() is refused when Linear answers success false, and when it has no ticket by either key", async () => {
-  await assert.rejects(linearSource({ key: "k", fetch: linear([blocked(), { data: { k0: { nodes: [{ id: "uuid-2" }] } } }, notCreated]).fetch }).addBlockers!("NBF-4", ["NBF-2"]),
+  const refused = linear([blocked(), { data: { k0: { nodes: [{ id: "uuid-2" }] } } }, notCreated]);
+  await assert.rejects(linearSource({ key: "k", fetch: refused.fetch }).addBlockers!("NBF-4", ["NBF-2"]),
     /Linear did not record that NBF-2 blocks NBF-4/);
   await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).addBlockers!("NBF-404", ["NBF-2"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
-  await assert.rejects(linearSource({ key: "k", fetch: linear([blocked(), { data: { k0: { nodes: [] } } }]).fetch }).addBlockers!("NBF-4", ["NBF-404"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
+  const blockedOnly = linear([blocked(), { data: { k0: { nodes: [] } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch: blockedOnly.fetch }).addBlockers!("NBF-4", ["NBF-404"]), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
 });

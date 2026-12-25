@@ -6,8 +6,10 @@ import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { answered, type Client, send } from "./call-send.ts";
 import { issue, noSuchTicket, query } from "./graphql-requests.ts";
-import { ATTACHMENTS, type Attachments, UPLOAD_ORIGIN, uploadsIn } from "./ticket-fields.ts";
-import { BEFORE_PLANNING, moveTo, STATEFUL, type Stateful } from "./ticket-states.ts";
+import { ATTACHMENTS, UPLOAD_ORIGIN, uploadsIn } from "./ticket-fields.ts";
+import type { Attachments } from "./ticket-fields.types.ts";
+import { BEFORE_PLANNING, moveTo, STATEFUL } from "./ticket-states.ts";
+import type { Stateful } from "./ticket-states.types.ts";
 
 /** What attaching a plan reads of its ticket: its id, its state's type, its team's states, and the files already attached. */
 type Planning = Stateful & Attachments;

@@ -142,8 +142,9 @@ test("A11-178: undoAutomaticCompletion() answers none for a ticket that is not c
   assert.equal(requests.length, 1);
 });
 
+const names = async (moves: unknown[]) => linearSource({ key: "k", fetch: linear([completedWith(moves)]).fetch }).undoAutomaticCompletion!("NBF-1", "put back");
+
 test("A11-178: undoAutomaticCompletion() says so and moves nothing when the history names nobody, or not the state the ticket left, or the team no longer has it", async () => {
-  const names = async (moves: unknown[]) => linearSource({ key: "k", fetch: linear([completedWith(moves)]).fetch }).undoAutomaticCompletion!("NBF-1", "put back");
   assert.deepEqual(await names([]), { reopened: null, by: "unknown", note: "Linear's history does not say who moved NBF-1 to Done" });
   assert.deepEqual(await names([move("2026-10-23T17:02:01Z")]), { reopened: null, by: "unknown", note: "Linear's history does not say who moved NBF-1 to Done" });
   assert.deepEqual(await names([move("2026-10-23T17:02:01Z", { botActor: GITHUB_BOT, fromState: null })]),
@@ -155,8 +156,10 @@ test("A11-178: undoAutomaticCompletion() says so and moves nothing when the hist
 test("A11-178: undoAutomaticCompletion() is refused when Linear has no ticket by that key, or answers success false to the move or the comment", async () => {
   await assert.rejects(linearSource({ key: "k", fetch: linear([{ data: { issues: { nodes: [] } } }]).fetch }).undoAutomaticCompletion!("NBF-404", "c"), /Linear matched no ticket for NBF-404 \(filter: team key NBF, number 404, archived tickets included\)/);
   const integration = [move("2026-10-23T17:02:01Z", { botActor: GITHUB_BOT })];
-  await assert.rejects(linearSource({ key: "k", fetch: linear([completedWith(integration), notDone]).fetch }).undoAutomaticCompletion!("NBF-1", "c"), /Linear did not move NBF-1 to In Progress/);
-  await assert.rejects(linearSource({ key: "k", fetch: linear([completedWith(integration), done, { data: { commentCreate: { success: false } } }]).fetch }).undoAutomaticCompletion!("NBF-1", "c"),
+  const notMoved = linear([completedWith(integration), notDone]);
+  await assert.rejects(linearSource({ key: "k", fetch: notMoved.fetch }).undoAutomaticCompletion!("NBF-1", "c"), /Linear did not move NBF-1 to In Progress/);
+  const noComment = linear([completedWith(integration), done, { data: { commentCreate: { success: false } } }]);
+  await assert.rejects(linearSource({ key: "k", fetch: noComment.fetch }).undoAutomaticCompletion!("NBF-1", "c"),
     /Linear did not post a comment on NBF-1/);
 });
 

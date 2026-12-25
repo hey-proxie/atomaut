@@ -2,7 +2,7 @@
  * The requests the board makes to Linear: a query, a create made once, a ticket read by its key, the batched reads, and the move of a ticket's state.
  */
 import type { TicketMissing } from "../../src/plugins/contracts/tracker.ts";
-import type { Create } from "./tracker-writes.ts";
+import type { Create } from "./tracker-writes.types.ts";
 import { answered, type Client, type Operation, post } from "./call-send.ts";
 
 /** A tracker key, split into its team and number. */

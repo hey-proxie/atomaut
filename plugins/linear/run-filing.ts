@@ -7,9 +7,9 @@
  */
 import type { ResolvedRunTicket, RunFiling, RunTicket } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
-import { LINEAR_PRIORITIES, createIssueUnder, teamKeyed, teamOfWorkspace, type LinearCalls, type Team } from "./tracker-writes.ts";
-
-type Filed = { identifier: string; url: string };
+import { LINEAR_PRIORITIES, createIssueUnder, teamKeyed, teamOfWorkspace } from "./tracker-writes.ts";
+import type { Filed, IssueLabelsLookup, IssueRead, LinearCalls, ParentIssue, Placement, Team } from "./tracker-writes.types.ts";
+import type { FiledReader, ProjectsLookup } from "./run-filing.types.ts";
 
 /**
  * Linear's {@link RunFiling}.
@@ -45,7 +45,10 @@ async function resolveIn(calls: LinearCalls, ticket: RunTicket, pick: PickScope)
  * @param at.parentId the UUID of a parent the run filed, or null
  */
 async function createIn(calls: LinearCalls, { input }: ResolvedRunTicket, { id, parentId }: Parameters<RunFiling["create"]>[1]): ReturnType<RunFiling["create"]> {
-  const read = (): Promise<Filed | null> => calls.query<{ issue: Filed | null }>("query($id: String!) { issue(id: $id) { identifier url } }", { id }).then(({ issue }) => issue);
+  const read: FiledReader = async () => {
+    const { issue } = await calls.query<IssueRead<Filed>>("query($id: String!) { issue(id: $id) { identifier url } }", { id });
+    return issue;
+  };
   const issue = (await filedUnder(read)) ?? await createIssueUnder<Filed>(calls, { id, fields: "identifier url", input: { ...input, ...(parentId === null ? {} : { parentId }) } });
   if (issue === null) throw new Error(`Linear did not file the ticket "${String(input.title)}"`);
   return { key: issue.identifier, url: issue.url };
@@ -55,12 +58,12 @@ async function createIn(calls: LinearCalls, { input }: ResolvedRunTicket, { id, 
  * What `read` answers, or null when Linear says it holds nothing by that id: a read that failed for another reason is thrown, since the ticket may be there.
  * @param read the read of the ticket by its id
  */
-async function filedUnder(read: () => Promise<Filed | null>): Promise<Filed | null> {
+async function filedUnder(read: FiledReader): Promise<Filed | null> {
   try {
     return await read();
-  } catch (err) {
-    if (/entity not found/i.test(String((err as Error).message))) return null;
-    throw err;
+  } catch (error) {
+    if (/entity not found/i.test(String((error as Error).message))) return null;
+    throw error;
   }
 }
 
@@ -70,10 +73,10 @@ async function filedUnder(read: () => Promise<Filed | null>): Promise<Filed | nu
  * @param ticket the ticket as the run wrote it
  * @param pick the board's `tickets.pick` scope
  */
-async function placeOf(calls: LinearCalls, ticket: RunTicket, pick: PickScope): Promise<Readonly<{ team: Team; parentId: string | null }>> {
-  const parent = ticket.parent === null ? null : await calls.issue<{ id: string; team: Team }>(ticket.parent, "id team { id key }");
-  if (ticket.parent !== null && parent === null) throw calls.noSuchTicket(ticket.parent);
-  const team = ticket.team !== null ? await teamKeyed(calls, ticket.team) : parent?.team ?? await teamOfWorkspace(calls, pick);
+async function placeOf(calls: LinearCalls, ticket: RunTicket, pick: PickScope): Promise<Placement> {
+  const parent = ticket.parent === null ? null : await calls.issue<ParentIssue>(ticket.parent, "id team { id key }");
+  if (parent === null && ticket.parent !== null) throw calls.noSuchTicket(ticket.parent);
+  const team = ticket.team === null ? parent?.team ?? await teamOfWorkspace(calls, pick) : await teamKeyed(calls, ticket.team);
   return { team, parentId: parent?.id ?? null };
 }
 
@@ -83,7 +86,7 @@ async function placeOf(calls: LinearCalls, ticket: RunTicket, pick: PickScope): 
  * @param name the project's name
  */
 async function projectIdOf(calls: LinearCalls, name: string): Promise<string> {
-  const { projects }: { projects: { nodes: { id: string }[] } } = await calls.query("query($name: String!) { projects(first: 2, filter: { name: { eq: $name } }) { nodes { id } } }", { name });
+  const { projects }: ProjectsLookup = await calls.query("query($name: String!) { projects(first: 2, filter: { name: { eq: $name } }) { nodes { id } } }", { name });
   if (projects.nodes.length !== 1) throw new Error(`Linear has ${projects.nodes.length === 0 ? "no" : "more than one"} project named ${name}`);
   return projects.nodes[0].id;
 }
@@ -95,7 +98,7 @@ async function projectIdOf(calls: LinearCalls, name: string): Promise<string> {
  * @param team the team the ticket is filed in
  */
 async function labelIdOf(calls: LinearCalls, name: string, team: Team): Promise<string> {
-  const { issueLabels }: { issueLabels: { nodes: { id: string; team: { id: string } | null }[] } } = await calls.query(
+  const { issueLabels }: IssueLabelsLookup = await calls.query(
     "query($name: String!) { issueLabels(first: 50, filter: { name: { eq: $name } }) { nodes { id team { id } } } }", { name });
   const usable = issueLabels.nodes.find((label) => label.team?.id === team.id) ?? issueLabels.nodes.find((label) => label.team === null);
   if (usable === undefined) throw new Error(`team ${team.key} has no label named ${name}`);

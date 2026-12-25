@@ -7,7 +7,7 @@
  * `linear.ts`, which is long already; the calls are `linear.ts`'s own, passed in as {@link LinearCalls}, as `tracker-writes.ts` does. Every value is a GraphQL variable, never written into a query's text.
  */
 import type { ActiveCount, ClosedTicket, TicketSource } from "../../src/plugins/contracts/tracker.ts";
-import type { LinearCalls } from "./tracker-writes.ts";
+import type { LinearCalls } from "./tracker-writes.types.ts";
 
 /**
  * The issues Linear's free plan holds that are not archived, of every state. Linear's API serves no plan limit to read, so it is a constant: the a11ign workspace is on the free plan, and on 2026-12-05 Linear refused every

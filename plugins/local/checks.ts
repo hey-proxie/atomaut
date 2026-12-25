@@ -1,5 +1,6 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
+import type { PluginCheck, PluginDeps as PluginDependencies, PluginRepairs, PluginSettings, Repair } from "../../src/plugins/manifest.ts";
+import type { Service, ServicePort } from "./checks.types.ts";
 
 const ok = (name: string, detail: string): PluginCheck => ({ name, ok: true, detail, fix: null });
 const failed = (name: string, detail: string, fix: string): PluginCheck => ({ name, ok: false, detail, fix });
@@ -11,8 +12,6 @@ const DEFAULT_PORT = 4747;
 const DEFAULT_UI_PORT = 4748;
 
 const portOf = (value: unknown, fallback: number): number => (typeof value === "number" ? value : fallback);
-
-type Service = "instance" | "ui";
 
 /**
  * The repair of a silent service: `atomaut start <service>`, core's own repair of the service rows, so the two run it once. Core's row of the same service comes first and reads its state, so it decides
@@ -27,10 +26,10 @@ const startRepair = (repairs: PluginRepairs, service: Service): Repair => repair
  * The rows of the local exposure.
  * It never calls Tailscale: the switch to this plugin takes a tailscale exposure's entries off the tailnet (`atomaut plugin enable local`), and refuses a switch that cannot, so there is nothing on the tailnet to look for.
  * @param settings the local plugin's settings
- * @param deps the core's probe and repair helpers
+ * @param dependencies the core's probe and repair helpers
  */
-export async function localChecks(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck[]> {
-  return [await portsCheck(settings, deps), terminalCheck(settings)];
+export async function localChecks(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck[]> {
+  return [await portsCheck(settings, dependencies), terminalCheck(settings)];
 }
 
 /**
@@ -40,8 +39,8 @@ export async function localChecks(settings: PluginSettings, deps: PluginDeps): P
 function terminalCheck(settings: PluginSettings): PluginCheck {
   const address = typeof settings.terminal === "string" ? settings.terminal : null;
   if (address === null) return ok("local terminal", "no terminal address is set, so the board links no run to a terminal");
-  return loopbackPort(address) === null ? ok("local terminal", `the terminal address is ${address}, served by another machine`)
-    : ok("local terminal", `the terminal address is on this machine's loopback, port ${loopbackPort(address)}`);
+  const port = loopbackPort(address);
+  return ok("local terminal", port === null ? `the terminal address is ${address}, served by another machine` : `the terminal address is on this machine's loopback, port ${port}`);
 }
 
 /**
@@ -50,22 +49,22 @@ function terminalCheck(settings: PluginSettings): PluginCheck {
  */
 export function loopbackPort(template: unknown): number | null {
   if (typeof template !== "string") return null;
-  const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replace(/\{[a-z]+\}/g, "x"));
+  const match = /^http:\/\/(?:127\.0\.0\.1|localhost):(\d+)(?:[/?]|$)/.exec(template.replaceAll(/\{[a-z]+\}/g, "x"));
   return match ? Number(match[1]) : null;
 }
 
 /**
  * The instance's port and the page's both answer on 127.0.0.1: a service that is registered but crashed does not.
  * @param settings the local plugin's settings, which may name the two ports
- * @param deps the core's probe helper
+ * @param dependencies the core's probe helper
  */
-async function portsCheck(settings: PluginSettings, deps: PluginDeps): Promise<PluginCheck> {
-  const ports: { service: Service; port: number }[] = [{ service: "instance", port: portOf(settings.port, DEFAULT_PORT) }, { service: "ui", port: portOf(settings.uiPort, DEFAULT_UI_PORT) }];
-  const silent: { service: Service; port: number }[] = [];
+async function portsCheck(settings: PluginSettings, dependencies: PluginDependencies): Promise<PluginCheck> {
+  const ports: ServicePort[] = [{ service: "instance", port: portOf(settings.port, DEFAULT_PORT) }, { service: "ui", port: portOf(settings.uiPort, DEFAULT_UI_PORT) }];
+  const silent: ServicePort[] = [];
   for (const entry of ports) {
-    if (await deps.probe({ host: "127.0.0.1", port: entry.port, tls: false, timeoutMs: ANSWER_MS }) === null) silent.push(entry);
+    if (await dependencies.probe({ host: "127.0.0.1", port: entry.port, tls: false, timeoutMs: ANSWER_MS }) === null) silent.push(entry);
   }
   if (silent.length === 0) return ok("local ports", ports.map(({ service, port }) => `${service} answers on 127.0.0.1:${port}`).join(", "));
   const row = failed("local ports", `nothing answers on 127.0.0.1 for the ${silent.map(({ service, port }) => `${service} (port ${port})`).join(" and the ")}`, `run \`atomaut start ${silent[0].service}\``);
-  return deps.repairs === undefined ? row : { ...row, repair: startRepair(deps.repairs, silent[0].service) };
+  return dependencies.repairs === undefined ? row : { ...row, repair: startRepair(dependencies.repairs, silent[0].service) };
 }
