@@ -14,6 +14,8 @@ import { unclaimedBlockerClearedOrders } from "../../work-gate/causes/rows-block
 import { forgetRefusedReads } from "../../ticket-port/rows-by-label.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { blockedRow, IN_WINDOW, inFlight, TODAY, heldRow, backlogRow, decide } from "./gate-builders-fixture.ts";
+import type { OrderedCause } from "./index.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -22,20 +24,20 @@ beforeEach(() => forgetRefusedReads());
 test("a drain withholds every START cause, so nothing new is taken on", () => {
   const orders = decide({ prs: [], readyRows: [{ number: 90, labels: [{ name: "ready" }] }],
     promotableRows: [{ number: 91, labels: [{ name: "backlog" }] }], drain: true });
-  assert.deepEqual(orders.map((o: { cause: string }) => o.cause), [],
+  assert.deepEqual(orders.map((o: OrderedCause) => o.cause), [],
     "a row claimed after the rewrite is a branch the force-push strands");
 });
 
 test("a drain still delivers the FINISH causes -- work in flight must be able to land", () => {
   const causes = decide({ prs: inFlight(), readyRows: [], drain: true })
-    .map((o: { cause: string }) => o.cause).sort();
+    .map((o: OrderedCause) => o.cause).toSorted(compareCodeUnits);
   assert.deepEqual(causes, ["draft-awaiting-verdict", "draft-convinced-not-ready"],
     "the two open drafts needed a verdict and a ready-marking; a stopped tick strands both");
 });
 
 test("chairman-blocked survives a drain -- it is the WINDOW'S OWN subject", () => {
   const orders = decide({ prs: [], readyRows: [], chairmanBlocked: [blockedRow(63, 4)], drain: true, nowMs: IN_WINDOW });
-  assert.deepEqual(orders.map((o: { cause: string }) => o.cause), ["chairman-blocked"],
+  assert.deepEqual(orders.map((o: OrderedCause) => o.cause), ["chairman-blocked"],
     "during a transfer the chairman is the one doing the work; silencing their brief silences the "
     + "thing the drain exists to serve");
 });

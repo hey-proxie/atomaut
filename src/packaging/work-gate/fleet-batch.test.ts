@@ -256,22 +256,21 @@ test("#2161: the SAME row is announced with no pull request and screened once on
 
 /**
  * An open pull request that carries labels. A held one declares its holder is waiting, so it is not evidence the holder acted on a clearing.
- * @param number the pull request's number
- * @param body the pull request's body, with its `Closes:` lines
+ * It is #2376, closing #2359, and carries the given label names.
  * @param labels the names of the pull request's labels
  */
-const heldPrOf = (number: number, body: string, labels: string[]) =>
-  ({ ...openPr(number, body), labels: labels.map((name) => ({ name })) });
+const heldPrOf = (labels: string[]) =>
+  ({ ...openPr(2376, "Closes #2359"), labels: labels.map((name) => ({ name })) });
 
 test("#2493: the holder of a row whose LAST blocker closed is woken although a HELD pull request names the row", () => {
   const waiting = heldRow(2359, "worker-9", { blockedBy: { nodes: [{ number: 2399, state: "OPEN" }] } });
-  assert.deepEqual(blockerClearedOrders([waiting], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(2376, "Closes #2359", ["hold:worker-9"])] }), [],
+  assert.deepEqual(blockerClearedOrders([waiting], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["hold:worker-9"])] }), [],
     "while the edge is OPEN nobody is woken -- the positive control's other side");
   const cleared = heldRow(2359, "worker-9", { blockedBy: { nodes: [{ number: 2399, state: "CLOSED" }] } });
-  const [order] = blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(2376, "Closes #2359", ["hold:worker-9"])] });
+  const [order] = blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["hold:worker-9"])] });
   assert.equal(order?.session, "worker-9", "the edge is what wakes the owner: no other message is needed");
   assert.equal(order?.causeKey, "worker-9/blocker-cleared/row-2359/2399");
-  assert.deepEqual(blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(2376, "Closes #2359", ["session:worker-9"])] }), [],
+  assert.deepEqual(blockerClearedOrders([cleared], { today: TODAY, nowMs: NOW, openPrs: [heldPrOf(["session:worker-9"])] }), [],
     "and an UNHELD open PR still screens, exactly as #2161 says: only the hold changes the reading");
 });
 
