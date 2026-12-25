@@ -39,12 +39,12 @@ export type Earcon = keyof typeof EARCONS;
 /** `text` as it is to be said: no markdown, no address and no time stamp, on any line. Empty when there is nothing left to say. */
 export function spokenWords(text: string): string {
   return text
-    .replace(/\[([^\]]*)\](?:\([^)]*\))?/g, "$1")
-    .replace(/\bwww\.[^\s<>]*[^\s<>.,;:!?'")\]}]/gi, "")
-    .replace(ISO_STAMP, "").replace(CLOCK, "")
-    .replace(/^[ \t]*(?:#{1,6}|[-+*])[ \t]+/gm, "")
-    .replace(/[`*~]+/g, "").replace(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
-    .replace(/\(\s*\)/g, "").replace(/[ \t]+/g, " ").replace(/ +([.,;:!?])/g, "$1").replace(/ *\n\s*/g, "\n")
+    .replaceAll(/\[([^\]]*)\](?:\([^)]*\))?/g, "$1")
+    .replaceAll(/\bwww\.[^\s<>]*[^\s<>.,;:!?'")\]}]/gi, "")
+    .replaceAll(ISO_STAMP, "").replaceAll(CLOCK, "")
+    .replaceAll(/^[ \t]*(?:#{1,6}|[-+*])[ \t]+/gm, "")
+    .replaceAll(/[`*~]+/g, "").replaceAll(/(?<![\p{L}\p{N}])_+|_+(?![\p{L}\p{N}])/gu, "")
+    .replaceAll(/\(\s*\)/g, "").replaceAll(/[ \t]+/g, " ").replaceAll(/ +([.,;:!?])/g, "$1").replaceAll(/ *\n\s*/g, "\n")
     .trim();
 }
 

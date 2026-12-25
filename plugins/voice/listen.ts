@@ -55,7 +55,7 @@ type Said = Readonly<{ overReply: boolean; voicedMs: number; level: number }>;
 /** `ms` as the log says a length: seconds, to one decimal. */
 const secondsOf = (ms: number): string => (ms / MS_PER_SECOND).toFixed(1);
 /** `db` as the log says a level: whole dBFS. */
-const wholeDb = (db: number): number => Math.round(db);
+const wholeDatabase = (database: number): number => Math.round(database);
 
 export type ListenerPorts = Readonly<{
   settings: Pick<VoiceSettings, "capture" | "duplex" | "sleepAfterSeconds" | "wakePhrases" | "stopPhrases" | "endSilenceMs"> & Partial<Pick<VoiceSettings, "quickEndMs">>;
@@ -160,12 +160,12 @@ class Listener {
 
   #hear(frame: Int16Array, at: number): void {
     if (this.#ports.queue.isPlaying()) this.#lastPlayed = at;
-    const overPlayback = at - this.#lastPlayed < ECHO_TAIL_MS;
-    if (overPlayback && this.#ports.settings.duplex === "half") return this.#hearNothing();
+    const isOverPlayback = at - this.#lastPlayed < ECHO_TAIL_MS;
+    if (isOverPlayback && this.#ports.settings.duplex === "half") return this.#hearNothing();
     const before = this.#vad.sofar?.mark ?? null;
-    const segment = this.#vad.push(frame, { overPlayback, endSilenceMs: this.#endSilenceMs() });
-    if (segment !== null) this.#take(segment, { hasCut: this.#hasBargedIn, cutReply: this.#hasCutReply, text: this.#transcriptOf(before) });
-    else this.#endTurnIfFinished();
+    const segment = this.#vad.push(frame, { overPlayback: isOverPlayback, endSilenceMs: this.#endSilenceMs() });
+    if (segment === null) {this.#endTurnIfFinished();}
+    else {this.#take(segment, { hasCut: this.#hasBargedIn, cutReply: this.#hasCutReply, text: this.#transcriptOf(before) });}
     this.#bargeInWhenTalkedOver();
     if (!this.#vad.active) [this.#hasBargedIn, this.#hasCutReply, this.#nextBargeInCheckMs] = [false, false, 0];
   }
@@ -235,8 +235,7 @@ class Listener {
   /** Cuts the speech once an utterance that began over a playing sound has been voiced for `BARGE_IN_MS`. A sound that already ended is not cut, but the person is still heard. */
   #bargeInWhenTalkedOver(): void {
     const heard = this.#vad.heard;
-    if (heard === null || this.#hasBargedIn || !this.#canBargeIn()) return;
-    if (!heard.overPlayback || heard.voicedMs < Math.max(this.#bargeInMs(), this.#nextBargeInCheckMs)) return;
+    if (heard === null || this.#hasBargedIn || !this.#canBargeIn() || !heard.overPlayback || heard.voicedMs < Math.max(this.#bargeInMs(), this.#nextBargeInCheckMs)) return;
     if (this.#isEnrolled(this.#vad.sofar?.segment ?? null)) this.#bargeIn();
     else this.#nextBargeInCheckMs = heard.voicedMs + VERIFIED_BARGE_IN_MS;
   }
@@ -269,7 +268,7 @@ class Listener {
   /** Says that talk over a playing sound cut it, with how long it was voiced and how loud, so a sound that is not the person's can be told from their voice. No words are logged. */
   #logCut(): void {
     const segment = this.#vad.sofar?.segment ?? null;
-    if (segment !== null) this.#log(`voice: talk over a playing sound for ${segment.voicedMs} ms cut it (${wholeDb(segment.level)} dBFS)`);
+    if (segment !== null) this.#log(`voice: talk over a playing sound for ${segment.voicedMs} ms cut it (${wholeDatabase(segment.level)} dBFS)`);
   }
 
   /** Queues `segment`, which `hasCut` the speech when the person talked over it (`cutReply` when a reply was still playing to cut), with `text`, its transcript when the quick end made one. What began over a playing sound waits behind nothing else, since all it can do is stop it, unless it cut it: then it is an utterance like any other. */
@@ -368,7 +367,7 @@ class Listener {
   #forward(text: string, said: Said): void {
     const handled = acceptUtterance(text, { options: this.#options, now: this.#ports.now });
     if (handled.action === "forward") {
-      this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDb(said.level)} dBFS)`);
+      this.#log(`voice: forwarded an utterance voiced for ${secondsOf(said.voicedMs)} s (${wholeDatabase(said.level)} dBFS)`);
       this.#forwarding.add("forwarding a message", () => this.#frontThenForward(text, handled.accepted));
     }
     if (handled.action === "reply") this.#sounds.start(this.#ports.send({ text: handled.text }));

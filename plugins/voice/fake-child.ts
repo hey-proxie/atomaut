@@ -25,12 +25,12 @@ export class Started extends EventEmitter {
   #ended = false;
   readonly #forget: (pid: number) => void;
 
-  constructor(program: string, args: readonly string[], forget: (pid: number) => void) {
+  constructor(program: string, commandArguments: readonly string[], forget: (pid: number) => void) {
     super();
     this.program = program;
-    this.args = args;
+    this.args = commandArguments;
     this.#forget = forget;
-    this.played = playedFile(args.at(-1));
+    this.played = playedFile(commandArguments.at(-1));
     this.stdin = new Writable({ write: (chunk, _encoding, done) => { this.input.push(chunk as Buffer); done(); } });
   }
 

@@ -2,7 +2,7 @@
 /**
  * module: one utterance while it is being heard, and the segment it makes (HEY-70)
  */
-import { FRAME_MS, framesIn, levelDb, VAD } from "./levels.ts";
+import { FRAME_MS, framesIn, levelDatabase, VAD } from "./levels.ts";
 
 /** One utterance: its audio (pre-roll and trailing silence included), how long somebody spoke in it, the mean level of that voiced part in dBFS, and whether it began over a playing reply. */
 export type Segment = Readonly<{ samples: Int16Array; voicedMs: number; level: number; overPlayback: boolean }>;
@@ -27,9 +27,9 @@ export class Utterance {
   }
 
   /** Takes `frame`, which is silence below `silentBelowDb`. */
-  add(frame: Int16Array, silentBelowDb: number): void {
+  add(frame: Int16Array, silentBelowDatabase: number): void {
     this.#frames.push(frame);
-    const isSilent = levelDb(frame) < silentBelowDb;
+    const isSilent = levelDatabase(frame) < silentBelowDatabase;
     this.#silent = isSilent ? this.#silent + 1 : 0;
     if (!isSilent) this.#voicedUntil = this.#frames.length;
   }
@@ -62,7 +62,7 @@ export class Utterance {
   segment(): Segment | null {
     const voiced = this.#frames.slice(this.#voicedFrom, this.#voicedUntil);
     const { voicedMs } = this;
-    const level = levelDb(joined(voiced));
+    const level = levelDatabase(joined(voiced));
     if (voicedMs < VAD.minVoicedMs || level < VAD.gateDb) return null;
     return { samples: joined(this.#frames), voicedMs, level, overPlayback: this.#overPlayback };
   }

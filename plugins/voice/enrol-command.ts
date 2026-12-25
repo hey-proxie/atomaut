@@ -24,11 +24,11 @@ const FLAGS = new Set(["--device", "--state-dir"]);
 const SWITCHES = new Set(["--helper"]);
 
 /** Reads `args`, enrols, and sets the exit code: 0 when a voiceprint was kept, 1 when enrolment failed, and `REFUSED` for `args` the command does not read. */
-async function runCommand(args: string[]): Promise<void> {
-  const unknown = args.filter((arg, at) => arg.startsWith("-") && !FLAGS.has(arg) && !SWITCHES.has(arg) && !FLAGS.has(args[at - 1] ?? ""));
+async function runCommand(commandArguments: string[]): Promise<void> {
+  const unknown = commandArguments.filter((argument, at) => argument.startsWith("-") && !FLAGS.has(argument) && !SWITCHES.has(argument) && !FLAGS.has(commandArguments[at - 1] ?? ""));
   if (unknown.length > 0) return refuse(`atomaut voice:enrol: ${unknown[0]} is not a flag this command reads`);
-  const stateDir = flagOf(args, "--state-dir") ?? join(homedir(), ".local", "state", "atomaut");
-  return enrolOrSayWhy({ source: enrolSourceOf(args, stateDir), stateDir, recorders: RECORDERS });
+  const stateDir = flagOf(commandArguments, "--state-dir") ?? join(homedir(), ".local", "state", "atomaut");
+  return enrolOrSayWhy({ source: enrolSourceOf(commandArguments, stateDir), stateDir, recorders: RECORDERS });
 }
 
 /** Enrols from `where`, and says why when it cannot, with exit code 1. */
@@ -36,7 +36,7 @@ async function enrolOrSayWhy(where: Readonly<{ source: EnrolSource; stateDir: st
   try {
     await enrol(where);
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(Error.isError(error) ? error.message : String(error));
     process.exitCode = 1;
   }
 }
@@ -64,8 +64,8 @@ async function ensureModel(path: string): Promise<void> {
 
 /** {@link ENROL_SECONDS} of the microphone `device`, 16 kHz mono, held in memory. */
 function recorded(device: string): Promise<Int16Array> {
-  const args = ["-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, "-t", String(ENROL_SECONDS), "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "pipe:1"];
-  const ffmpeg = spawn("ffmpeg", args, { stdio: ["ignore", "pipe", "inherit"] });
+  const commandArguments = ["-loglevel", "error", "-f", "avfoundation", "-i", `:${device}`, "-t", String(ENROL_SECONDS), "-ar", String(SAMPLE_RATE), "-ac", "1", "-f", "s16le", "pipe:1"];
+  const ffmpeg = spawn("ffmpeg", commandArguments, { stdio: ["ignore", "pipe", "inherit"] });
   const chunks: Buffer[] = [];
   ffmpeg.stdout.on("data", (chunk: Buffer) => chunks.push(chunk));
   return new Promise((resolve, reject) => {
@@ -90,8 +90,8 @@ function samplesOf(bytes: Buffer): Int16Array {
 }
 
 /** The value after `flag` in `args`, if it is there. */
-function flagOf(args: string[], flag: string): string | undefined {
-  return args.includes(flag) ? args[args.indexOf(flag) + 1] : undefined;
+function flagOf(commandArguments: string[], flag: string): string | undefined {
+  return commandArguments.includes(flag) ? commandArguments[commandArguments.indexOf(flag) + 1] : undefined;
 }
 
 /** Says `message` on standard error and sets the exit code to `REFUSED`. */

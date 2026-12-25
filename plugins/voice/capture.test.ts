@@ -1,7 +1,7 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { type Capture, captureArgs, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
+import { type Capture, captureArgs as captureArguments, captureFrames, NO_SOUND_DEVICE, RESTART_AFTER_MS, SILENT_FRAMES, SILENT_RETRY_MS } from "./capture.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { FRAME_MS, FRAME_SAMPLES } from "./levels.ts";
@@ -40,13 +40,13 @@ const running = async (started: Started[], count: number) => {
 };
 
 test("ffmpeg records 16 kHz mono PCM from the avfoundation audio device onto its output, never into a file", () => {
-  assert.deepEqual(captureArgs("2"), ["-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", ":2", "-ar", "16000", "-ac", "1", "-f", "s16le", "-"]);
+  assert.deepEqual(captureArguments("2"), ["-hide_banner", "-loglevel", "error", "-f", "avfoundation", "-i", ":2", "-ar", "16000", "-ac", "1", "-f", "s16le", "-"]);
 });
 
 test("its output is read as frames of 30 ms however it is cut into chunks, and abort kills it", async () => {
   const { processes, controller, frames, done } = capture();
   const ffmpeg = await running(processes.started, 1);
-  assert.deepEqual([ffmpeg.program, ffmpeg.args], ["ffmpeg", captureArgs("0")]);
+  assert.deepEqual([ffmpeg.program, ffmpeg.args], ["ffmpeg", captureArguments("0")]);
   const audio = Buffer.alloc(FRAME_BYTES * 2 + 10);
   audio.writeInt16LE(1234, FRAME_BYTES);
   ffmpeg.stdout.write(audio.subarray(0, 7));
@@ -194,7 +194,7 @@ class Run {
 
   async *chunks(): AsyncGenerator<Buffer> {
     for (let item = await this.#next(); item !== null; item = await this.#next()) {
-      if (item instanceof Error) throw item;
+      if (Error.isError(item)) throw item;
       yield item;
     }
   }

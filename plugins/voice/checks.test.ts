@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { NO_SOUND_DEVICE } from "./capture.ts";
@@ -17,15 +17,15 @@ type World = { down?: string[]; ffmpeg?: boolean; microphone?: boolean; silent?:
 const LISTENER = "/opt/homebrew/opt/node/bin/node";
 const stateFile = (state: MicrophoneState["state"], pid: number): MicrophoneState => ({ state, binary: LISTENER, pid, at: "2026-12-15T07:00:00.000Z" });
 
-const rows = async (world: World, settings = {}) => (await doctorChecks(settings, deps(world).deps)).map(({ name, ok, detail }) => ({ name, ok, detail }));
+const rows = async (world: World, settings = {}) => (await doctorChecks(settings, dependencies(world).deps)).map(({ name, ok, detail }) => ({ name, ok, detail }));
 const failing = async (world: World, settings = {}) => (await rows(world, settings)).filter(({ ok }) => !ok).map(({ detail }) => detail);
 
-function deps({ down = [], ffmpeg = true, microphone = true, silent = false, players = ["ffplay"], listener }: World = {}) {
+function dependencies({ down = [], ffmpeg = true, microphone = true, silent = false, players = ["ffplay"], listener }: World = {}) {
   const ran: (readonly string[])[] = [];
   const asked: string[] = [];
   return {
     ran, asked,
-    deps: fakePluginDeps({
+    deps: fakePluginDependencies({
       env: { PATH: "/usr/bin:/opt/bin" },
       readFile: (path) => {
         if (listener !== undefined && path === "/state/voice/microphone.json") return JSON.stringify(listener);
@@ -37,10 +37,10 @@ function deps({ down = [], ffmpeg = true, microphone = true, silent = false, pla
         if (down.some((part) => url.includes(part))) throw new TypeError("fetch failed");
         return new Response("not found", { status: 404 });
       }) as typeof fetch,
-      execAsync: async (_file, args) => {
-        ran.push(args);
-        const isVersion = args[0] === "-version";
-        const status = !ffmpeg ? 127 : !isVersion && !microphone ? 1 : 0;
+      execAsync: async (_file, commandArguments) => {
+        ran.push(commandArguments);
+        const isVersion = commandArguments[0] === "-version";
+        const status = ffmpeg ? (isVersion || microphone ? 0 : 1) : 127;
         const heard = silent && !isVersion ? "\0".repeat(96_000) : "bytes";
         return { status, stdout: status === 0 ? heard : "", stderr: "", spawnError: ffmpeg ? undefined : "ENOENT" };
       },
@@ -49,7 +49,7 @@ function deps({ down = [], ffmpeg = true, microphone = true, silent = false, pla
 }
 
 test("all is well: each server answers, ffmpeg runs, the microphone records, the listener has not opened it yet and there is a player", async () => {
-  const world = deps();
+  const world = dependencies();
   const checks = await doctorChecks({}, world.deps);
   assert.deepEqual(checks.map(({ name, ok, fix }) => [name, ok, fix]), [
     ["voice Whisper", true, null], ["voice Kokoro", true, null], ["voice ffmpeg", true, null], ["voice microphone", true, null], ["voice listener microphone", true, null], ["voice player", true, null],
@@ -64,7 +64,7 @@ test("Whisper down is named, and Kokoro down is named, each alone", async () => 
 });
 
 test("HEY-296: the fix for a server that is down says to restart the listener, which read its address when it started", async () => {
-  const checks = await doctorChecks({}, deps({ down: [":2022"] }).deps);
+  const checks = await doctorChecks({}, dependencies({ down: [":2022"] }).deps);
   assert.match(checks[0].fix ?? "", /voice sttUrl=<url>`, then restart the listener/);
 });
 
@@ -76,7 +76,7 @@ test("a missing ffmpeg, a microphone that cannot be opened and a missing player 
 });
 
 test("a setting that would be refused is one failed row saying why, and nothing is probed", async () => {
-  const world = deps();
+  const world = dependencies();
   const checks = await doctorChecks({ sttUrl: "http://example.com/v1" }, world.deps);
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice settings", false]]);
   assert.match(checks[0].detail, /voice: messaging\.sttUrl must be/);
@@ -84,7 +84,7 @@ test("a setting that would be refused is one failed row saying why, and nothing 
 });
 
 test("a microphone that gives only digital silence fails, naming the device, the grant of the program that runs doctor, and a device that sends no sound", async () => {
-  const checks = await doctorChecks({}, deps({ silent: true }).deps);
+  const checks = await doctorChecks({}, dependencies({ silent: true }).deps);
   const row = checks.find(({ name }) => name === "voice microphone");
   assert.equal(row?.ok, false);
   assert.equal(row?.detail, `the microphone input :default gives only digital silence: macOS has not granted the microphone to the program that runs doctor (your terminal app), or ${NO_SOUND_DEVICE}`);
@@ -93,8 +93,8 @@ test("a microphone that gives only digital silence fails, naming the device, the
 });
 
 test("a recording with one sample of sound is a microphone that hears, and an empty one is not opened", async () => {
-  const world = deps();
-  const noisy = fakePluginDeps({ ...world.deps, execAsync: async (_file, args) => ({ status: 0, stdout: args[0] === "-version" ? "ffmpeg" : `${"\0".repeat(95_999)}\u0001`, stderr: "" }) });
+  const world = dependencies();
+  const noisy = fakePluginDependencies({ ...world.deps, execAsync: async (_file, commandArguments) => ({ status: 0, stdout: commandArguments[0] === "-version" ? "ffmpeg" : `${"\0".repeat(95_999)}\u{1}`, stderr: "" }) });
   assert.deepEqual((await doctorChecks({}, noisy)).filter(({ ok }) => !ok), []);
   assert.deepEqual(await failing({ microphone: false }), ["the microphone input :default could not be opened"], "no output is not silence: it is a microphone that did not open");
 });
@@ -107,14 +107,15 @@ function endedPid(): number {
 }
 
 test("a listener that hears only silence, and is still running, fails the doctor row naming its node and the grant", async () => {
-  const [row] = (await doctorChecks({}, deps({ listener: stateFile("silent", process.pid) }).deps)).filter(({ name }) => name === "voice listener microphone");
+  const row = (await doctorChecks({}, dependencies({ listener: stateFile("silent", process.pid) }).deps)).find(({ name }) => name === "voice listener microphone");
+  assert.ok(row !== undefined);
   assert.equal(row.ok, false);
   assert.equal(row.detail, `the listener (${LISTENER}) hears only digital silence: macOS has not granted it the microphone, or its input device sends no sound`);
   assert.equal(row.fix, `System Settings › Privacy & Security › Microphone: turn on node (${LISTENER}). If it is not listed, run \`atomaut stop listener; atomaut start listener\` with the Mac unlocked and allow the prompt`);
 });
 
 test("a listener that hears passes, one that heard only silence and is gone passes with that said, and none yet passes", async () => {
-  const listenerRow = async (listener?: MicrophoneState) => (await doctorChecks({}, deps({ listener }).deps)).find(({ name }) => name === "voice listener microphone");
+  const listenerRow = async (listener?: MicrophoneState) => (await doctorChecks({}, dependencies({ listener }).deps)).find(({ name }) => name === "voice listener microphone");
   const hearing = await listenerRow(stateFile("hearing", process.pid));
   assert.deepEqual([hearing?.ok, hearing?.detail], [true, `the listener (${LISTENER}) hears the microphone`]);
   const gone = await listenerRow(stateFile("silent", endedPid()));
@@ -136,12 +137,12 @@ function withHelper({ built = true, codesign = 0, running, listener }: { built?:
     writeFileSync(join(stateDir, "voice", "microphone.json"), JSON.stringify(listener));
   }
   const ran: string[] = [];
-  const base = deps({});
-  const world = fakePluginDeps({
+  const base = dependencies({});
+  const world = fakePluginDependencies({
     ...base.deps, env: { HOME: home, PATH: "" }, stateDir, mode: (path) => (path === app && built ? 0o755 : null),
     readFile: (path) => readFileSync(path, "utf8"),
-    execAsync: async (file, args) => {
-      ran.push([file, ...args].join(" "));
+    execAsync: async (file, commandArguments) => {
+      ran.push([file, ...commandArguments].join(" "));
       return { status: file === "codesign" ? codesign : 99, stdout: "", stderr: codesign === 0 ? "" : "code object is not signed at all\n" };
     },
   });
@@ -157,7 +158,7 @@ test("HEY-72: with the voice helper doctor shows the helper's row and not ffmpeg
 });
 
 test("HEY-72: with ffmpeg there is no voice helper row", async () => {
-  assert.equal((await doctorChecks({}, deps().deps)).some(({ name }) => name === "voice helper"), false);
+  assert.equal((await doctorChecks({}, dependencies().deps)).some(({ name }) => name === "voice helper"), false);
 });
 
 test("HEY-72: an app that is not built, or whose signature does not verify, fails the helper's row and says to run build.sh", async () => {
@@ -186,14 +187,14 @@ test("HEY-72: a listener that hears only silence through the helper is told to t
 });
 
 test("HEY-72: a state folder whose helper socket could never be bound is one failed row naming the path, not a crash", async () => {
-  const long = fakePluginDeps({ ...deps().deps, env: { HOME: "/Users/me" }, stateDir: `/${"a".repeat(110)}` });
+  const long = fakePluginDependencies({ ...dependencies().deps, env: { HOME: "/Users/me" }, stateDir: `/${"a".repeat(110)}` });
   const checks = await doctorChecks({ capture: "helper" }, long);
   assert.deepEqual(checks.map(({ name, ok }) => [name, ok]), [["voice helper", false]]);
   assert.match(checks[0].detail, /over the 103 macOS allows/);
 });
 
 test("HEY-72: a failure of the ffmpeg rows is still doctor's to show, and is not relabelled as the voice helper's", async () => {
-  const world = deps();
-  const broken = fakePluginDeps({ ...world.deps, execAsync: async () => { throw new Error("spawn EMFILE"); } });
+  const world = dependencies();
+  const broken = fakePluginDependencies({ ...world.deps, execAsync: async () => { throw new Error("spawn EMFILE"); } });
   await assert.rejects(doctorChecks({}, broken), /spawn EMFILE/);
 });

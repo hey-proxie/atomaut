@@ -4,4 +4,4 @@
  */
 
 /** The message of `error`, or the value itself when it is not an `Error`. */
-export const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+export const reasonOf = (error: unknown): string => (Error.isError(error) ? error.message : String(error));

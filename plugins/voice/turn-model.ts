@@ -48,35 +48,35 @@ export type TurnModelDeps = Readonly<{ path: string; fetch: typeof fetch; log: (
  * not there yet. The model is loaded at the first question, not at start, so a listener without it starts as quickly as one with it. When the model cannot be had
  * (no onnxruntime-node, no network, a download that is not the pinned model), the reason is logged once and every answer is null: the pause rules decide.
  */
-export function lazyFinishedTurn(deps: TurnModelDeps): (samples: Int16Array) => Promise<boolean | null> {
+export function lazyFinishedTurn(dependencies: TurnModelDeps): (samples: Int16Array) => Promise<boolean | null> {
   let model: Promise<TurnModel | null> | null = null;
   return async (samples) => {
-    model ??= loadModel(deps);
+    model ??= loadModel(dependencies);
     const loaded = await model;
     return loaded === null ? null : (await loaded(floatsOf(samples))) > FINISHED_OVER;
   };
 }
 
 /** The model `deps` names, downloaded first if it is not there; null, said once in its log, when it cannot be had. */
-async function loadModel(deps: TurnModelDeps): Promise<TurnModel | null> {
+async function loadModel(dependencies: TurnModelDeps): Promise<TurnModel | null> {
   try {
-    await ensureModel(deps);
-    return await (deps.load ?? onnxTurnModel)(deps.path);
+    await ensureModel(dependencies);
+    return await (dependencies.load ?? onnxTurnModel)(dependencies.path);
   } catch (error) {
-    deps.log(`voice: the turn model is not used, so the pause rules decide when you have finished: ${error instanceof Error ? error.message : String(error)}`);
+    dependencies.log(`voice: the turn model is not used, so the pause rules decide when you have finished: ${Error.isError(error) ? error.message : String(error)}`);
     return null;
   }
 }
 
 /** Downloads the pinned model to the `path` of `deps` unless it is there already. THROWS when the download is not the pinned model, which is then not kept. */
-async function ensureModel(deps: TurnModelDeps): Promise<void> {
-  const pin = deps.pin ?? TURN_MODEL;
-  if (existsSync(deps.path) && isPinnedTurnModel(readFileSync(deps.path), pin)) return;
-  const bytes = new Uint8Array(await (await deps.fetch(pin.url)).arrayBuffer());
+async function ensureModel(dependencies: TurnModelDeps): Promise<void> {
+  const pin = dependencies.pin ?? TURN_MODEL;
+  if (existsSync(dependencies.path) && isPinnedTurnModel(readFileSync(dependencies.path), pin)) return;
+  const bytes = new Uint8Array(await (await dependencies.fetch(pin.url)).arrayBuffer());
   if (!isPinnedTurnModel(bytes, pin)) throw new Error(`the download of ${pin.url} is not the pinned model, so it was not kept`);
-  mkdirSync(dirname(deps.path), { recursive: true });
-  writeFileSync(`${deps.path}.partial`, bytes);
-  renameSync(`${deps.path}.partial`, deps.path);
+  mkdirSync(dirname(dependencies.path), { recursive: true });
+  writeFileSync(`${dependencies.path}.partial`, bytes);
+  renameSync(`${dependencies.path}.partial`, dependencies.path);
 }
 
 /** The minimal onnxruntime-node surface this module uses. */

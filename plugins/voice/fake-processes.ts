@@ -21,9 +21,9 @@ export class FakeProcesses implements Processes {
   readonly #alive = new Map<number, Started>();
   readonly #options: FakeOptions;
 
-  spawn = (file: string, args: readonly string[]): Started => {
+  spawn = (file: string, commandArguments: readonly string[]): Started => {
     const program = file.split("/").at(-1) ?? file;
-    const child = new Started(program, args, (pid) => this.#alive.delete(pid));
+    const child = new Started(program, commandArguments, (pid) => this.#alive.delete(pid));
     this.started.push(child);
     this.#options.onStart?.(child);
     if (this.#options.missing?.includes(program) === true) child.failToStart();

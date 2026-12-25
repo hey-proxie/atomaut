@@ -30,10 +30,10 @@ const ORDER = [/alongside/i, /week/i, /speech/i, /Shortcuts/];
 describe("HEY-73: the cut-over guide", () => {
   test("it has four steps, numbered from 1, in the ticket's order", () => {
     assert.equal(STEPS.length, ORDER.length, STEPS.map((step) => step.title).join(" | "));
-    STEPS.forEach((step, index) => {
+    for (const [index, step] of STEPS.entries()) {
       assert.match(step.title, new RegExp(`^Step ${index + 1}: `), step.title);
       assert.match(step.title, ORDER[index], step.title);
-    });
+    }
   });
 
   test("each step has a Check paragraph and a Go back paragraph, each with words in it", () => {

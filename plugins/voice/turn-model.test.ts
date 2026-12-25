@@ -43,7 +43,7 @@ const PIN = { url: "https://example.test/model.onnx", sha256: createHash("sha256
 /** A fetch that answers `bytes` and counts its calls. */
 function fetchOf(bytes: Uint8Array) {
   const calls: string[] = [];
-  const fake = (async (url: string) => { calls.push(String(url)); return new Response(new Blob([Uint8Array.from(bytes)])); }) as unknown as typeof fetch;
+  const fake = (async (url: string) => { calls.push(url); return new Response(new Blob([Uint8Array.from(bytes)])); }) as unknown as typeof fetch;
   return { fetch: fake, calls };
 }
 

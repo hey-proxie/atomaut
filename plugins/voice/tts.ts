@@ -112,7 +112,7 @@ function concatenated(first: ReadableStream<Uint8Array>, later: Promise<Readable
   void (async () => {
     await first.pipeTo(writable, { preventClose: true });
     await (await later).pipeTo(writable);
-  })().catch((reason: unknown) => writable.abort(reason).catch(() => undefined));
+  })().catch((error: unknown) => writable.abort(error).catch(() => undefined));
   return readable;
 }
 

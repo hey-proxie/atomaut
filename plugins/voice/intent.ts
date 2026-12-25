@@ -60,7 +60,7 @@ function wakeWithin(transcript: string, wakes: Phrases["wake"]): Match {
 
 function foldedWords(text: string): Word[] {
   return [...text.matchAll(WORD)].map((found) => {
-    const word = found[0].toLowerCase().replace(/['’]/g, "");
+    const word = found[0].toLowerCase().replaceAll(/['’]/g, "");
     return { word: ALIASES.has(word) ? "claude" : word, end: found.index + found[0].length };
   });
 }
@@ -82,7 +82,7 @@ function isMadeOf(words: readonly string[], phrases: readonly (readonly string[]
   const reached = new Set([0]);
   for (let at = 0; at < words.length; at += 1) {
     const lengths = reached.has(at) ? endsFrom(words.slice(at), phrases) : [];
-    lengths.forEach((length) => reached.add(at + length));
+    for (const length of lengths) reached.add(at + length);
   }
   return reached.has(words.length);
 }
@@ -108,5 +108,5 @@ export function soundsFinished(transcript: string): boolean {
   const text = transcript.trim();
   if (!/[.?!]["')\]]*$/u.test(text) || /(?:\.\.\.|…)["')\]]*$/u.test(text)) return false;
   const words = wordsOf(text);
-  return words.length > 0 && !TRAILING_WORDS.has(words[words.length - 1]);
+  return words.length > 0 && !TRAILING_WORDS.has(words.at(-1) ?? "");
 }

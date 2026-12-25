@@ -361,7 +361,7 @@ test("quick end: a sentence that trails off is not ended by the short pause, and
     await room.say("hey claude");
     await room.talk("can you check the deploy and", 900);
     await room.quiet(700);
-    assert.ok(!seen.some((line) => line.startsWith("forward")), "not ended on the short pause");
+    assert.ok(seen.every((line) => !line.startsWith("forward")), "not ended on the short pause");
     await room.hush();
   }, { endSilenceMs: 3000 });
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward can you check the deploy and"]);
@@ -372,7 +372,7 @@ test("quick end: quickEndMs 0 waits for the full pause", async () => {
     await room.say("hey claude");
     await room.talk("what is ready?", 900);
     await room.quiet(700);
-    assert.ok(!seen.some((line) => line.startsWith("forward")), "nothing forwarded before endSilenceMs");
+    assert.ok(seen.every((line) => !line.startsWith("forward")), "nothing forwarded before endSilenceMs");
     await room.hush();
   }, { endSilenceMs: 3000, quickEndMs: 0 });
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is ready?"]);
@@ -390,16 +390,16 @@ test("with a voice front, its sentence is said first, and the liaison is given w
 });
 
 test("a new release waits for a quiet moment: awake the listener is never asked and hears the whole question; once asleep and quiet it ends", async () => {
-  let replaced = false;
+  let isReplaced = false;
   const log = { lines: [] as string[] };
   const { did, endedByItself } = await listen(async (room, lines) => {
     log.lines = lines;
     await room.say("hey claude");
-    replaced = true;
+    isReplaced = true;
     await room.talk("what is the board doing", 600);
     await room.hush();
     await room.quiet(2500);
-  }, { sleepAfterSeconds: 1, endWhenQuiet: () => { log.lines.push("asked"); return replaced; } });
+  }, { sleepAfterSeconds: 1, endWhenQuiet: () => { log.lines.push("asked"); return isReplaced; } });
   assert.deepEqual(did.filter((line) => line.startsWith("forward")), ["forward what is the board doing"], "the question said after the release was replaced is still heard");
   const awake = did.slice(did.indexOf("intent wake"), did.indexOf("intent sleep"));
   assert.equal(awake.includes("asked"), false, `never asked while awake: ${did.join(", ")}`);

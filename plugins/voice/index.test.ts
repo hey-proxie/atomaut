@@ -5,7 +5,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, st
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { runMessagingConformance } from "../../src/plugins/conformance/messaging.ts";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { Started } from "./fake-child.ts";
 import { FakeProcesses } from "./fake-processes.ts";
 import { fakeServers } from "./fake-servers.ts";
@@ -53,14 +53,14 @@ test("what it declares: spoken, 600 characters, one destination, no silence, but
 
 test("create touches nothing: no program runs and no file is written until it sends or listens", () => {
   const stateDir = join(scratch, "untouched");
-  create({}, fakePluginDeps({ stateDir }));
+  create({}, fakePluginDependencies({ stateDir }));
   assert.equal(existsSync(stateDir), false);
-  assert.throws(() => create({ duplex: "quarter" }, fakePluginDeps({ stateDir })), /voice: messaging\.duplex must be "half" or "full"/);
+  assert.throws(() => create({ duplex: "quarter" }, fakePluginDependencies({ stateDir })), /voice: messaging\.duplex must be "half" or "full"/);
 });
 
 test("there is nothing to pair", async () => {
   const printed: string[] = [];
-  assert.equal(await pair({ tokenFile: "", chairmanFile: "", print: (line) => printed.push(line) }, fakePluginDeps()), 0);
+  assert.equal(await pair({ tokenFile: "", chairmanFile: "", print: (line) => printed.push(line) }, fakePluginDependencies()), 0);
   assert.deepEqual(printed, ["voice needs no pairing: run atomaut doctor for its self-test"]);
   assert.deepEqual(onboardSteps, []);
 });
@@ -220,7 +220,7 @@ test("HEY-71: with speak off the listener does not wait for Kokoro, which it is 
 
 test("voiceprint on with no voiceprint enrolled is refused by name, saying to run enrol.ts, before the microphone opens", () => {
   const stateDir = join(scratch, "no-print");
-  assert.throws(() => create({ voiceprint: "on" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
+  assert.throws(() => create({ voiceprint: "on" }, fakePluginDependencies({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && /run plugins\/voice\/enrol\.ts/.test(error.message));
 });
 
 test("a voiceprint recorded through another capture than the listener's is set aside, said once in the log with how to enrol again, so it cannot drop the enrolled person", () => {
@@ -236,12 +236,12 @@ test("a voiceprint recorded through another capture than the listener's is set a
 
 test("HEY-72: capture helper is refused by name where there is no Mac, as a refusal that no restart mends, and touches nothing", { skip: process.platform === "darwin" }, () => {
   const stateDir = join(scratch, "no-mac");
-  assert.throws(() => create({ capture: "helper" }, fakePluginDeps({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && new RegExp(`voice: messaging\\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
+  assert.throws(() => create({ capture: "helper" }, fakePluginDependencies({ stateDir })), (error: Error & { refusal?: boolean }) => error.refusal === true && new RegExp(`voice: messaging\\.capture "helper" needs macOS, and this is ${process.platform}`).test(error.message));
   assert.equal(existsSync(stateDir), false);
 });
 
 test("HEY-72: capture ffmpeg, the default, is made as before on any machine", () => {
-  assert.doesNotThrow(() => create({ capture: "ffmpeg" }, fakePluginDeps({ stateDir: join(scratch, "as-before") })));
+  assert.doesNotThrow(() => create({ capture: "ffmpeg" }, fakePluginDependencies({ stateDir: join(scratch, "as-before") })));
 });
 
 test("ack spoken: \"hey Claude\" on its own is answered with a short spoken phrase, and not the Pop", async () => {
@@ -272,7 +272,7 @@ test("ack front, through the provider: the front starts when listening starts, a
     inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => ({ action: "forward", accepted: event as never }) },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
   });
-  while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
+  while (processes.started.every(({ program }) => program !== "ffmpeg")) await realSleep(1);
   assert.equal(claude.started.length, 1, "started before anything was said");
   const tone = Buffer.alloc(32_000);
   for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
@@ -304,7 +304,7 @@ test("ack front: the message the front passes on reaches the liaison as the very
     inbound: { handle: () => ({ action: "drop", reason: "" }), accept: (event) => { const accepted = Object.freeze({ ...(event as object) }); minted.push(accepted); return { action: "forward", accepted: accepted as never }; } },
     offsets: { read: () => undefined, write: () => {} }, chairman: { userId: 1, chatId: 1 }, sleep: realSleep, signal: controller.signal, onForward: (accepted) => { forwarded.push(accepted); },
   });
-  while (!processes.started.some(({ program }) => program === "ffmpeg")) await realSleep(1);
+  while (processes.started.every(({ program }) => program !== "ffmpeg")) await realSleep(1);
   const tone = Buffer.alloc(32_000);
   for (let at = 0; at < 16_000; at += 1) tone.writeInt16LE(at % 2 === 0 ? 8000 : -8000, at * 2);
   processes.started.find(({ program }) => program === "ffmpeg")?.stdout.write(Buffer.concat([tone, Buffer.alloc(64_000)]));
@@ -325,7 +325,7 @@ test("ack front: the front is the claude on the PATH, run in a folder of its own
   chmodSync(join(bin, "claude"), 0o755);
   const stateDir = freshStateDir();
   const mode = (path: string) => (existsSync(path) ? statSync(path).mode : null);
-  assert.doesNotThrow(() => create({ ack: "front" }, fakePluginDeps({ stateDir, env: { PATH: bin }, mode })));
+  assert.doesNotThrow(() => create({ ack: "front" }, fakePluginDependencies({ stateDir, env: { PATH: bin }, mode })));
   assert.equal(existsSync(stateDir), false, "made, it touches nothing");
   const front = frontOf({ env: { PATH: bin }, mode, stateDir, log: () => {} });
   assert.deepEqual(await front.answer("what is ready"), { say: "Okay.", pass: true });

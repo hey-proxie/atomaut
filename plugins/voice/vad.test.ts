@@ -1,13 +1,13 @@
 // @ts-check
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { FRAME_MS, FRAME_SAMPLES, levelDb, VAD } from "./levels.ts";
+import { FRAME_MS, FRAME_SAMPLES, levelDatabase, VAD } from "./levels.ts";
 import type { Segment } from "./utterance.ts";
 import { Vad } from "./vad.ts";
 
 /** A frame whose RMS level is `db` dBFS. */
-function frameAt(db: number): Int16Array {
-  const amplitude = Math.round(32_768 * 10 ** (db / 20));
+function frameAt(database: number): Int16Array {
+  const amplitude = Math.round(32_768 * 10 ** (database / 20));
   return Int16Array.from({ length: FRAME_SAMPLES }, (_, at) => (at % 2 === 0 ? amplitude : -amplitude));
 }
 const QUIET = frameAt(-70);
@@ -22,8 +22,8 @@ const framesOf = (ms: number) => Math.ceil(ms / FRAME_MS);
 const END = framesOf(VAD.endSilenceMs);
 
 test("levelDb reads the RMS level in dBFS", () => {
-  assert.equal(Math.round(levelDb(frameAt(-20))), -20);
-  assert.equal(levelDb(new Int16Array(FRAME_SAMPLES)), -Infinity);
+  assert.equal(Math.round(levelDatabase(frameAt(-20))), -20);
+  assert.equal(levelDatabase(new Int16Array(FRAME_SAMPLES)), -Infinity);
 });
 
 test("an utterance ends after the default 1.5 s of silence and carries 300 ms from before it began", () => {

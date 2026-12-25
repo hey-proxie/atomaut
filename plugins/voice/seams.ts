@@ -11,7 +11,7 @@ import type { EventEmitter } from "node:events";
 export type Child = Pick<ChildProcess, "pid" | "stdin" | "stdout" | "stderr" | "kill"> & Pick<EventEmitter, "once">;
 
 export type Processes = Readonly<{
-  spawn: (file: string, args: readonly string[], options: SpawnOptions) => Child;
+  spawn: (file: string, commandArguments: readonly string[], options: SpawnOptions) => Child;
   isAlive: (pid: number) => boolean;
   signal: (pid: number, signal: NodeJS.Signals) => void;
 }>;
@@ -21,7 +21,7 @@ export type Sleep = (ms: number) => Promise<void>;
 export const realSleep: Sleep = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 
 export const realProcesses: Processes = Object.freeze({
-  spawn: (file: string, args: readonly string[], options: SpawnOptions) => spawn(file, [...args], options),
+  spawn: (file: string, commandArguments: readonly string[], options: SpawnOptions) => spawn(file, [...commandArguments], options),
   isAlive: (pid: number) => pid === process.pid || isThere(pid),
   signal: signalProcess,
 });

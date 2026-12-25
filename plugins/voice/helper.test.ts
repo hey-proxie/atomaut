@@ -39,9 +39,9 @@ function standIns(programs: Record<string, string>) {
 
 const PATH_OF_PLAIN_TOOLS = "/usr/bin:/bin";
 
-function build(world: { directory: string }, env: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
+function build(world: { directory: string }, environment: Record<string, string> = {}, path = `${world.directory}:${PATH_OF_PLAIN_TOOLS}`) {
   const installTo = join(scratch, "installed");
-  return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...env } });
+  return spawnSync("/bin/sh", [join(helper, "build.sh")], { encoding: "utf8", env: { PATH: path, HOME: scratch, TMPDIR: scratch, VOICE_HELPER_INSTALL_DIR: installTo, ...environment } });
 }
 
 test("build.sh is valid POSIX sh", () => {

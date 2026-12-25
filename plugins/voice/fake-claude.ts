@@ -24,11 +24,11 @@ class FakeClaude {
 
   /** What the front is given to start its program with. */
   get processes(): Processes {
-    return { spawn: (file, args) => this.#spawn(file, args), isAlive: () => true, signal: () => {} };
+    return { spawn: (file, commandArguments) => this.#spawn(file, commandArguments), isAlive: () => true, signal: () => {} };
   }
 
-  #spawn(file: string, args: readonly string[]): Child {
-    this.started.push({ file, args });
+  #spawn(file: string, commandArguments: readonly string[]): Child {
+    this.started.push({ file, args: commandArguments });
     const [stdin, stdout, events] = [new PassThrough(), new PassThrough(), new EventEmitter()];
     stdin.on("data", (chunk: Buffer) => this.#answer(String(chunk), stdout));
     const kill = () => {

@@ -4,7 +4,7 @@
  *
  * Audio stays in memory: a segment is the samples of one utterance, and it is dropped here when it is too short or too quiet to be worth transcribing.
  */
-import { framesIn, levelDb, VAD } from "./levels.ts";
+import { framesIn, levelDatabase, VAD } from "./levels.ts";
 import { type Segment, Utterance } from "./utterance.ts";
 
 export class Vad {
@@ -64,15 +64,15 @@ export class Vad {
   }
 
   /** Counts the frames in a row that reach `loudFromDb`, keeping the pre-roll before `frame`. */
-  #listenForStart(frame: Int16Array, loudFromDb: number): void {
-    this.#loud = levelDb(frame) >= loudFromDb ? this.#loud + 1 : 0;
+  #listenForStart(frame: Int16Array, loudFromDatabase: number): void {
+    this.#loud = levelDatabase(frame) >= loudFromDatabase ? this.#loud + 1 : 0;
     this.#recent.push(frame);
     if (this.#recent.length > framesIn(VAD.preRollMs) + VAD.startFrames) this.#recent.shift();
   }
 
   /** Adds `frame` to `utterance`, silence below `silentBelowDb`; returns the segment once the silence or the cap ends it. */
-  #listenForEnd(utterance: Utterance, frame: Int16Array, silentBelowDb: number): Segment | null {
-    utterance.add(frame, silentBelowDb);
+  #listenForEnd(utterance: Utterance, frame: Int16Array, silentBelowDatabase: number): Segment | null {
+    utterance.add(frame, silentBelowDatabase);
     if (!utterance.isOver) return null;
     this.reset();
     return utterance.segment();

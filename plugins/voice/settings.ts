@@ -17,7 +17,7 @@ export type CaptureSource = "ffmpeg" | "helper";
  */
 export type Ack = "earcon" | "spoken" | "off" | "front";
 
-const ACKS: readonly Ack[] = ["earcon", "spoken", "off", "front"];
+const ACKS: ReadonlySet<Ack> = new Set(["earcon", "spoken", "off", "front"]);
 
 export type VoiceSettings = Readonly<{
   sttUrl: string; ttsUrl: string; voice: string; inputDevice: string; capture: CaptureSource; wakePhrases: readonly string[]; stopPhrases: readonly string[];
@@ -85,7 +85,7 @@ function pauseOf(name: string, value: unknown): number {
 }
 
 function ackOf(name: string, value: unknown): Ack {
-  return ACKS.includes(value as Ack) ? value as Ack : refuse(name, 'must be "earcon", "spoken", "off" or "front"');
+  return ACKS.has(value as Ack) ? value as Ack : refuse(name, 'must be "earcon", "spoken", "off" or "front"');
 }
 
 function duplexOf(name: string, value: unknown): Duplex {

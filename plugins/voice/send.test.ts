@@ -258,14 +258,14 @@ test("an interrupt never removes a file this plugin did not make", async () => {
 });
 
 test("an interrupt while Kokoro is still answering cancels the reply", async () => {
-  let requested = false;
+  let isRequested = false;
   const slow = (async (_url: string, init: { signal: AbortSignal }) => {
-    requested = true;
+    isRequested = true;
     return new Promise<Response>((_resolve, reject) => { init.signal.addEventListener("abort", () => reject(init.signal.reason)); });
   }) as unknown as typeof fetch;
   const { provider, processes } = voice({ over: { fetch: slow } });
   const sending = provider.send({ text: "slow" });
-  await until(() => requested);
+  await until(() => isRequested);
   await provider.interrupt?.();
   assert.equal((await sending).interrupted, true);
   assert.equal(processes.started.length, 0);
@@ -352,12 +352,12 @@ test("ack front: the front's sentence is the acknowledgement, the plain phrase i
 
 test("a reply waits while the person is still talking, and is said once they stop", async () => {
   const setup = voice();
-  let talking = true;
-  const speaker = frontSpeaker(setup, [], { isHearing: () => talking });
+  let isTalking = true;
+  const speaker = frontSpeaker(setup, [], { isHearing: () => isTalking });
   const sent = speaker.send({ text: "The ticket is in the backlog." });
   await realSleep(300);
   assert.deepEqual(setup.servers.spoken(), [], "nothing is synthesised or played while they talk");
-  talking = false;
+  isTalking = false;
   await sent;
   assert.deepEqual(setup.servers.spoken().join(" ").includes("backlog"), true);
 });
