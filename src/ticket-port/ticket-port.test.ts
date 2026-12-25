@@ -23,6 +23,7 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsOffBoard } from "../work-gate/causes/rows-off-board.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
+import type { CodeHostWork } from "./ticket-port.types.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -120,7 +121,7 @@ test("#484 NEGATIVE CONTROL: the source test reports a port file that spawns `gh
   assert.deepEqual(ghFindings(`import { exec } from "node:child_process";\nexec("gh issue list");\n`), ["imports node:child_process", "calls exec()", 'names the command "gh issue list"'], "and the imported one is");
 });
 
-function withCodeHost(host: Parameters<typeof substituteCodeHost>[0], work: () => void): void {
+function withCodeHost(host: Parameters<typeof substituteCodeHost>[0], work: CodeHostWork): void {
   try {
     substituteCodeHost(host);
     work();

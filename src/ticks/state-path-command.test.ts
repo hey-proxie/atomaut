@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { withoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { withoutStateDir as withoutStateDirectory } from "../lib/undeclared-host-fixture.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
@@ -15,10 +15,10 @@ const RUN_LIMIT_MS = 60_000;
 const USAGE_EXIT = 2;
 
 test("HEY-267: state:path prints the entry under the host's stateDir", () => {
-  const stateDir = join(tmpDir("state-path-declared-"), "state");
-  const run = statePath(site(projectHost(stateDir)), "lab-jobs");
-  assert.deepEqual([run.status, run.stdout], [0, `${stateDir}/lab-jobs\n`], run.stderr);
-  assert.equal(existsSync(stateDir), false, "it creates nothing");
+  const stateDirectory = join(tmpDir("state-path-declared-"), "state");
+  const run = statePath(site(projectHost(stateDirectory)), "lab-jobs");
+  assert.deepEqual([run.status, run.stdout], [0, `${stateDirectory}/lab-jobs\n`], run.stderr);
+  assert.equal(existsSync(stateDirectory), false, "it creates nothing");
 });
 
 test("HEY-267: state:path prints the default when the host declares no stateDir", () => {
@@ -44,9 +44,9 @@ test("HEY-267: state:path never answers the default for a host file it cannot re
 });
 
 /** The run's laid host, which has a project, with `stateDir` in place of its own, or with none. */
-function projectHost(stateDir?: string): string {
-  const host = withoutStateDir(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
-  return JSON.stringify(stateDir === undefined ? host : { ...host, stateDir });
+function projectHost(stateDirectory?: string): string {
+  const host = withoutStateDirectory(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"));
+  return JSON.stringify(stateDirectory === undefined ? host : { ...host, stateDir: stateDirectory });
 }
 
 /** `args` on `where` is refused with the usage and no path. */

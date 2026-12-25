@@ -247,12 +247,12 @@ async function attempt<T>(step: ClaimStep, action: () => Promise<T>): Promise<Re
 /**
  * Why a `gh` call failed (A11-172): the first line `gh` printed on stderr, which is GitHub's own reason (`gh: Resource not accessible by integration (HTTP 403)`), and only
  * when it printed none the first line of the error's message (`Command failed: gh api ...`, which names the command and tells a reader nothing of why).
- * @param err the error the failed call threw
+ * @param error the error the failed call threw
  */
-export function reasonOf(err: unknown): string {
-  const stderr = (err as { stderr?: unknown } | null)?.stderr;
+export function reasonOf(error: unknown): string {
+  const stderr = (error as { stderr?: unknown } | null)?.stderr;
   const printed = firstLineOf(typeof stderr === "string" ? stderr : (Buffer.isBuffer(stderr) ? stderr.toString("utf8") : ""));
-  const reason = printed === "" ? firstLineOf(String((err as Error)?.message ?? err)) : printed;
+  const reason = printed === "" ? firstLineOf(String((error as Error)?.message ?? error)) : printed;
   return reason.length > MAX_REASON_CHARACTERS ? `${reason.slice(0, MAX_REASON_CHARACTERS)}...` : reason;
 }
 

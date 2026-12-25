@@ -39,10 +39,10 @@ export function tickRecordPath(ledgerPath: string): string {
 /**
  * The threshold in force: the constant, unless `A11Y_TICK_SLOW_SECONDS` names another positive number. The override is the TEST'S seam -- a test cannot
  * wait three minutes -- and nothing in `host/` sets it.
- * @param [env] @returns the number
+ * @param [environment] @returns the number
  */
-export function slowThresholdSeconds(env: NodeJS.ProcessEnv = process.env): number {
-  const named = Number(env.A11Y_TICK_SLOW_SECONDS);
+export function slowThresholdSeconds(environment: NodeJS.ProcessEnv = process.env): number {
+  const named = Number(environment.A11Y_TICK_SLOW_SECONDS);
   return Number.isFinite(named) && named > 0 ? named : TICK_SLOW_SECONDS;
 }
 
@@ -167,7 +167,7 @@ function namedMarkerOf({ at, pid, phase, phaseAt }: { at: number; pid: number; p
  * @param sources.alive whether a pid is still running
  * @returns the marker, or null when there is none
  */
-export function readKilledTick(path: string, { alive = processAlive }: { alive?: (pid: number) => boolean; } = {}): Marker | null {
+export function readKilledTick(path: string, { alive = isProcessAlive }: { alive?: (pid: number) => boolean; } = {}): Marker | null {
   const marker = readMarker(path);
   if (marker === null) return null;
   return marker.pid !== null && alive(marker.pid) ? null : marker;
@@ -178,7 +178,7 @@ export function readKilledTick(path: string, { alive = processAlive }: { alive?:
  * @param pid the process id
  * @returns whether it holds
  */
-function processAlive(pid: number): boolean {
+function isProcessAlive(pid: number): boolean {
   try {
     process.kill(pid, 0);
     return true;
@@ -460,7 +460,7 @@ function killedPhaseText(marker: Marker, { foundAt, costPath }: { foundAt: numbe
  * @param given.spawn runs the command, `spawnSync` by default
  * @param given.say where a line is written, stderr by default
  */
-export function deliverTickOrders(orders: TickOrder[], { node, args, spawn = spawnSync, say = (text) => process.stderr.write(text) }: { node: string; args: string[]; spawn?: typeof spawnSync; say?: (text: string) => void; }): boolean {
+export function isTickOrderDelivered(orders: TickOrder[], { node, args, spawn = spawnSync, say = (text) => process.stderr.write(text) }: { node: string; args: string[]; spawn?: typeof spawnSync; say?: (text: string) => void; }): boolean {
   if (orders.length === 0) return false;
   const kinds = orders.map((order) => order.subject).join(", ");
   const ran = spawn(node, args, { encoding: "utf8", input: orders.map((order) => `${JSON.stringify(order)}\n`).join("") });

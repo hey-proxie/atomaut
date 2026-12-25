@@ -7,6 +7,7 @@ import { readStoreLight } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
 import { CHECK_KINDS, checkKindOf } from "./check-kind.ts";
 import type { CheckKind } from "./check-kind.ts";
+import type { Figures, CheckTime, Window } from "./check-time.types.ts";
 
 export const DEFINITIONS = [
   "RUN: one session (`event.session`). Its turns are those in the window; a subagent's (sidechain) turns are left out.",
@@ -19,10 +20,6 @@ export const DEFINITIONS = [
 const MEDIAN = 50;
 const P90 = 90;
 const MS_PER_SECOND = 1000;
-
-export type Figures = { runsWithTime: number; medianMs: number | null; p90Ms: number | null; totalMs: number | null };
-export type CheckTime = { measuredRuns: number; unmeasuredRuns: string[]; kinds: Record<CheckKind | "all", Figures> };
-export type Window = { since?: number; until?: number };
 
 /**
  * HEY-134: how long a run spent in local checks. A turn's `toolMs` says how long its tool call took and `toolCall.commands` says what ran, and this sums the one by the other.

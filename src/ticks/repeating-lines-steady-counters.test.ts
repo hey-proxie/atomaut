@@ -55,19 +55,19 @@ const READ_MEMO_CHILD = `const [entry, readsPath, exitPath] = process.argv.slice
  * it the gate, asks one read twice through a stub `gh` on PATH, and the line is what it says on stderr.
  */
 function readMemoLine(): string | undefined {
-  const dir = mkdtempSync(join(tmpdir(), "steady-counters-"));
+  const directory = mkdtempSync(join(tmpdir(), "steady-counters-"));
   try {
-    return readMemoLineIn(dir);
+    return readMemoLineIn(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function readMemoLineIn(dir: string): string | undefined {
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\necho answer\n");
-  chmodSync(join(dir, "gh"), 0o755);
+function readMemoLineIn(directory: string): string | undefined {
+  writeFileSync(join(directory, "gh"), "#!/bin/sh\necho answer\n");
+  chmodSync(join(directory, "gh"), 0o755);
   const result = spawnSync(process.execPath, ["--input-type=module", "-e", READ_MEMO_CHILD, WORK_GATE, READS_MODULE, READS], {
-    encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` },
+    encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}` },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.stderr.split("\n").find((line) => line.startsWith("read memo: "));

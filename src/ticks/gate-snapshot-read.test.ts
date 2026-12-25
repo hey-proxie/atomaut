@@ -52,14 +52,14 @@ test("(f) a missing, unreadable or unnamed store is said with its reason and is 
 test("(f) the board is the newest snapshot by its file's time, named by path", () => {
   const root = tmpDir("gate-snapshot-read-board-");
   assert.equal(readBoard({ dir: join(root, "runs", "board-snapshots") }).ok, false);
-  const dir = join(root, "runs", "board-snapshots");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "old.json"), "{}");
-  writeFileSync(join(dir, "new.json"), "{}");
-  utimesSync(join(dir, "old.json"), new Date(NOW - 600_000), new Date(NOW - 600_000));
-  utimesSync(join(dir, "new.json"), new Date(NOW - 60_000), new Date(NOW - 60_000));
-  const board = readBoard({ dir });
-  assert.deepEqual(board.ok && board.items, [join(dir, "new.json")]);
+  const directory = join(root, "runs", "board-snapshots");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "old.json"), "{}");
+  writeFileSync(join(directory, "new.json"), "{}");
+  utimesSync(join(directory, "old.json"), new Date(NOW - 600_000), new Date(NOW - 600_000));
+  utimesSync(join(directory, "new.json"), new Date(NOW - 60_000), new Date(NOW - 60_000));
+  const board = readBoard({ dir: directory });
+  assert.deepEqual(board.ok && board.items, [join(directory, "new.json")]);
   assert.equal(board.ok && board.readAtMs, NOW - 60_000);
 });
 

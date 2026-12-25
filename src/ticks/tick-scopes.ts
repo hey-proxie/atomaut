@@ -4,6 +4,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { Scope } from "../events/event-queue.ts";
+import type { ParsedScopesFile, ScopesFileWrite } from "./tick-scopes.types.ts";
 
 const VERSION = 1;
 const NUMBERED = new Set(["pr", "issue"]);
@@ -31,7 +32,7 @@ const plain = (scope: Scope): Scope => ("number" in scope ? { repo: scope.repo, 
  * @param given.path where the file goes; its folder is created when it is missing
  * @param given.scopes what `scopesOf` returns for the tick's events, in first-seen order, one per pull request
  */
-export function writeTickScopes({ path, scopes }: { path: string; scopes: readonly Scope[]; }): void {
+export function writeTickScopes({ path, scopes }: ScopesFileWrite): void {
   const bad = scopes.find((scope) => !isScope(scope));
   if (bad !== undefined) throw new TypeError(`writeTickScopes: not a scope: ${JSON.stringify(bad)}`);
   mkdirSync(dirname(path), { recursive: true });
@@ -53,7 +54,7 @@ export function readTickScopes(path: string): Scope[] | null {
   }
 }
 
-function scopesOfFile(parsed: { version?: unknown; scopes?: unknown; }): Scope[] | null {
+function scopesOfFile(parsed: ParsedScopesFile): Scope[] | null {
   if (parsed?.version !== VERSION || !Array.isArray(parsed.scopes) || !parsed.scopes.every(isScope)) return null;
   return (parsed.scopes as Scope[]).map(plain);
 }

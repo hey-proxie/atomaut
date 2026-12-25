@@ -20,7 +20,7 @@ import { tickHealthFooter } from "../trace/trace.ts";
 import { ORG_HEALTH_CLASSES } from "../work-gate/org-health-suppression.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { TICK_KILLED, TICK_MARKER_FILE, TICK_OVERRAN, TICK_RECORD_FILE, TICK_RECORD_MARKER, TICK_RECORD_TABLE_ROWS, TICK_SLOW_SECONDS, clearOwnMarker,
-  deliverTickOrders, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord,
+  isTickOrderDelivered, isSlowTick, killedTickOrders, parseCostLines, percentile, readKilledTick, readMarker, readTickRecordState, recordSlowTick, renderTickRecord,
   slowThresholdSeconds, standingRowFor, tickHealthLine, tickHealthOf, tickRecordOf, tickRecordTargetFrom, tickRecordUnwrittenLine, tickWallIsHigh,
   overranWakesOf, TICK_RECORD_ROW_TITLE, tickRecordRowBody, phaseMarker, writeStartMarker, type CostLine, type RecordIo } from "./work-tick-health.ts";
 
@@ -83,24 +83,24 @@ test("#3567 CONTROL: a 60 s tick is not slow, and neither is one of exactly the 
   assert.equal(isSlowTick(costLine(100, { prestartMs: 90_000 })), true, "ExecStartPre counts toward the wall, because `TimeoutStartSec` counts it");
 });
 
-test("agent-org#1208 CONTROL: a fast tick with nothing owed touches nothing: no read, no write, no state file", () => inDir((dir) => {
+test("agent-org#1208 CONTROL: a fast tick with nothing owed touches nothing: no read, no write, no state file", () => inDir((directory) => {
   const { io, calls } = sink();
-  const done = recording({ dir, line: costLine(60), io });
+  const done = recording({ dir: directory, line: costLine(60), io });
   assert.equal(done.outcome, "not-due");
   assert.deepEqual(calls, []);
   assert.equal(existsSync(done.statePath), false);
 }));
 
-test("agent-org#1208: a 181 s tick is ONE write to the standing comment and carries no order (the first one posts it, the next ones EDIT it)", () => inDir((dir) => {
+test("agent-org#1208: a 181 s tick is ONE write to the standing comment and carries no order (the first one posts it, the next ones EDIT it)", () => inDir((directory) => {
   const first = sink();
-  const one = recording({ dir, line: costLine(181), io: first.io });
+  const one = recording({ dir: directory, line: costLine(181), io: first.io });
   assert.equal(one.outcome, "written");
   assert.deepEqual(first.calls, ["find", "post"], "no cached id: look for the comment by its marker once, then post it");
   assert.equal(first.bodies[0].split("\n", 1)[0], TICK_RECORD_MARKER);
 
   writeFileSync(one.statePath, JSON.stringify({ commentId: 6_100_000_001, unwritten: null }));
   const second = sink();
-  const two = recording({ dir, line: costLine(200), io: second.io });
+  const two = recording({ dir: directory, line: costLine(200), io: second.io });
   assert.equal(two.outcome, "written");
   assert.deepEqual(second.calls, ["edit 6100000001"], "an edit in place: no find, no post, so the row does not grow");
   assert.equal(two.state.commentId, 6_100_000_001);
@@ -156,9 +156,9 @@ test("#3730: a longest phase some other process timed has a wall and NO CPU, and
   assert.doesNotMatch(body, /NaN/);
 });
 
-test("agent-org#1208: a refused write is `unwritten` with the reason, said once, and the NEXT tick (a fast one) retries it and clears it", () => inDir((dir) => {
+test("agent-org#1208: a refused write is `unwritten` with the reason, said once, and the NEXT tick (a fast one) retries it and clears it", () => inDir((directory) => {
   const refused = sink({ fail: "find" });
-  const first = recording({ dir, line: costLine(181), io: refused.io });
+  const first = recording({ dir: directory, line: costLine(181), io: refused.io });
   assert.equal(first.outcome, "unwritten");
   assert.equal(first.state.unwritten?.since, NOW);
   assert.match(first.state.unwritten?.why ?? "", /HTTP 403/);
@@ -166,27 +166,27 @@ test("agent-org#1208: a refused write is `unwritten` with the reason, said once,
   assert.match(first.said.join(""), /TICK RECORD NOT WRITTEN .*the next tick retries it/);
 
   const still = sink({ fail: "post" });
-  const second = recording({ dir, line: costLine(60, { at: NOW + 120_000 }), io: still.io, now: NOW + 120_000 });
+  const second = recording({ dir: directory, line: costLine(60, { at: NOW + 120_000 }), io: still.io, now: NOW + 120_000 });
   assert.equal(second.outcome, "unwritten");
   assert.equal(second.state.unwritten?.since, NOW, "the unwritten line says since when, not since the last retry");
 
   const landing = sink({ found: 42 });
-  const third = recording({ dir, line: costLine(60, { at: NOW + 240_000 }), io: landing.io, now: NOW + 240_000 });
+  const third = recording({ dir: directory, line: costLine(60, { at: NOW + 240_000 }), io: landing.io, now: NOW + 240_000 });
   assert.equal(third.outcome, "written");
   assert.deepEqual(landing.calls, ["find", "edit 42"]);
   assert.equal(third.state.unwritten, null);
   assert.equal(third.state.commentId, 42);
 }));
 
-test("agent-org#1208: an edit refused for a cached id forgets the id, so the retry looks the comment up again (it may have been deleted)", () => inDir((dir) => {
-  writeFileSync(join(dir, TICK_RECORD_FILE), JSON.stringify({ commentId: 7, unwritten: null }));
-  const done = recording({ dir, line: costLine(181), io: sink({ fail: "edit" }).io });
+test("agent-org#1208: an edit refused for a cached id forgets the id, so the retry looks the comment up again (it may have been deleted)", () => inDir((directory) => {
+  writeFileSync(join(directory, TICK_RECORD_FILE), JSON.stringify({ commentId: 7, unwritten: null }));
+  const done = recording({ dir: directory, line: costLine(181), io: sink({ fail: "edit" }).io });
   assert.equal(done.outcome, "unwritten");
   assert.equal(done.state.commentId, null);
 }));
 
-test("agent-org#1208: a row the project does not declare is a refused write with its reason, and calls nothing", () => inDir((dir) => {
-  const done = recording({ dir, line: costLine(181), io: { refusal: "the project declaration does not declare units.tickRecordIssue" } });
+test("agent-org#1208: a row the project does not declare is a refused write with its reason, and calls nothing", () => inDir((directory) => {
+  const done = recording({ dir: directory, line: costLine(181), io: { refusal: "the project declaration does not declare units.tickRecordIssue" } });
   assert.equal(done.outcome, "unwritten");
   assert.match(done.state.unwritten?.why ?? "", /units\.tickRecordIssue/);
 }));
@@ -197,11 +197,11 @@ test("agent-org#1208: org-health's one line names the reason and since when, and
   assert.match(line ?? "", /unwritten since 2026-10-04T22:30:04\.000Z \(10 min\): gh: HTTP 403\. Slow ticks are not being recorded and wake nobody\./);
 });
 
-test("agent-org#1208: an unreadable state file is an unwritten record, never a quiet one", () => inDir((dir) => {
-  const path = join(dir, TICK_RECORD_FILE);
+test("agent-org#1208: an unreadable state file is an unwritten record, never a quiet one", () => inDir((directory) => {
+  const path = join(directory, TICK_RECORD_FILE);
   writeFileSync(path, "{not json");
   assert.match(readTickRecordState(path, NOW).unwritten?.why ?? "", /not valid JSON/);
-  assert.deepEqual(readTickRecordState(join(dir, "absent.json"), NOW), { commentId: null, row: null, unwritten: null }, "CONTROL: no file is nothing owed");
+  assert.deepEqual(readTickRecordState(join(directory, "absent.json"), NOW), { commentId: null, row: null, unwritten: null }, "CONTROL: no file is nothing owed");
 }));
 
 test("agent-org#1208: the standing row is read from `units.tickRecordIssue` in the FIRST tracker's repository, and an absent or malformed one is a reason", () => {
@@ -260,21 +260,21 @@ function deadPid(): number {
   return Number(ran.stdout);
 }
 
-test("#3567: no marker is no killed tick, and a marker whose process ENDED is one", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#3567: no marker is no killed tick, and a marker whose process ENDED is one", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   assert.equal(readKilledTick(path), null, "CONTROL: nothing there");
   writeStartMarker(path, { at: START, pid: deadPid() });
   assert.deepEqual(readKilledTick(path), { at: START, pid: readMarker(path)?.pid, unreadable: false, phase: null, phaseAt: null });
 }));
 
-test("#3567: a marker whose process is still ALIVE is a tick running beside this one, not a killed one", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#3567: a marker whose process is still ALIVE is a tick running beside this one, not a killed one", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   writeStartMarker(path, { at: START, pid: process.ppid });
   assert.equal(readKilledTick(path), null);
 }));
 
-test("#3567: a marker that cannot be parsed is STILL a killed tick, said to be unreadable, and not a quiet one", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#3567: a marker that cannot be parsed is STILL a killed tick, said to be unreadable, and not a quiet one", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   writeFileSync(path, '{"at": 17');
   const marker = readKilledTick(path);
   assert.equal(marker?.unreadable, true);
@@ -282,8 +282,8 @@ test("#3567: a marker that cannot be parsed is STILL a killed tick, said to be u
   assert.match(order.prompt, /MARKER WAS UNREADABLE/);
 }));
 
-test("#3567: a tick clears only ITS OWN marker", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#3567: a tick clears only ITS OWN marker", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   writeStartMarker(path, { at: START, pid: 4242 });
   clearOwnMarker(path, process.pid);
   assert.equal(existsSync(path), true, "another process's marker is left for its reader");
@@ -303,8 +303,8 @@ test("#3567: a killed tick's order names when it started and how long it ran at 
   assert.equal(order.causeKey, `ceo/${TICK_OVERRAN}/${TICK_KILLED}-${START}`);
 });
 
-test("#1542: a killed tick's marker names the phase it was in, and the order says how long it had been in it", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#1542: a killed tick's marker names the phase it was in, and the order says how long it had been in it", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   phaseMarker(path, { at: START, pid: deadPid() })("recover");
   const marker = readKilledTick(path);
   assert.equal(marker?.phase, "recover");
@@ -316,8 +316,8 @@ test("#1542: a killed tick's marker names the phase it was in, and the order say
   assert.equal(order.causeKey, `ceo/${TICK_OVERRAN}/${TICK_KILLED}-${START}`);
 }));
 
-test("#1542: a marker with only `{at,pid}` gets today's prompt, said to name no phase, under the same causeKey", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#1542: a marker with only `{at,pid}` gets today's prompt, said to name no phase, under the same causeKey", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   writeStartMarker(path, { at: START, pid: deadPid() });
   const marker = readKilledTick(path);
   assert.equal(marker?.phase, null, "CONTROL: an older marker names no phase");
@@ -328,8 +328,8 @@ test("#1542: a marker with only `{at,pid}` gets today's prompt, said to name no 
   assert.equal(order.causeKey, `ceo/${TICK_OVERRAN}/${TICK_KILLED}-${START}`);
 }));
 
-test("#1542: a marker is replaced WHOLE at each boundary through a temporary file, and a refused write leaves the old one whole", () => inDir((dir) => {
-  const path = join(dir, TICK_MARKER_FILE);
+test("#1542: a marker is replaced WHOLE at each boundary through a temporary file, and a refused write leaves the old one whole", () => inDir((directory) => {
+  const path = join(directory, TICK_MARKER_FILE);
   const temporary = `${path}.${process.pid}.tmp`;
   writeStartMarker(path, { at: START, pid: 4242, phase: "gate", phaseAt: START });
   mkdirSync(temporary);
@@ -339,12 +339,12 @@ test("#1542: a marker is replaced WHOLE at each boundary through a temporary fil
   writeStartMarker(path, { at: START, pid: 4242, phase: "version", phaseAt: START + 1 });
   assert.equal(readMarker(path)?.phase, "version");
   assert.equal(readMarker(path)?.phaseAt, START + 1);
-  assert.deepEqual(readdirSync(dir).filter((name) => name.endsWith(".tmp")), [], "the rename leaves no temporary file behind");
+  assert.deepEqual(readdirSync(directory).filter((name) => name.endsWith(".tmp")), [], "the rename leaves no temporary file behind");
 }));
 
-test("#1542: a phase write that cannot be made does not throw, is SAID once, and the tick goes on", () => inDir((dir) => {
+test("#1542: a phase write that cannot be made does not throw, is SAID once, and the tick goes on", () => inDir((directory) => {
   const said: string[] = [];
-  const blocker = join(dir, "not-a-directory");
+  const blocker = join(directory, "not-a-directory");
   writeFileSync(blocker, "");
   const phase = phaseMarker(join(blocker, TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => said.push(text));
   assert.doesNotThrow(() => phase("gate"));
@@ -352,9 +352,9 @@ test("#1542: a phase write that cannot be made does not throw, is SAID once, and
   assert.equal(said.length, 1, "said once, not per phase");
   assert.match(said[0], /TICK PHASE NOT RECORDED at .*A killed tick will not say which phase it was in\./);
   const good: string[] = [];
-  phaseMarker(join(dir, "fine", TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => good.push(text))("gate");
+  phaseMarker(join(directory, "fine", TICK_MARKER_FILE), { at: START, pid: 4242 }, (text) => good.push(text))("gate");
   assert.deepEqual(good, [], "CONTROL: a marker that can be written says nothing");
-  assert.equal(readMarker(join(dir, "fine", TICK_MARKER_FILE))?.phase, "gate");
+  assert.equal(readMarker(join(directory, "fine", TICK_MARKER_FILE))?.phase, "gate");
 }));
 
 test("#3567: delivery hands `wake` one JSON line per order, and a `wake` that refuses is SAID, never swallowed", () => {
@@ -362,20 +362,20 @@ test("#3567: delivery hands `wake` one JSON line per order, and a `wake` that re
   const said: string[] = [];
   const seen: { input: string }[] = [];
   const fake = (status: number) => ((_node: string, _arguments: string[], options: { input: string }) => { seen.push(options); return { status, stdout: "", stderr: "" }; }) as unknown as typeof spawnSync;
-  assert.equal(deliverTickOrders([], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), false, "no order, no wake");
+  assert.equal(isTickOrderDelivered([], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), false, "no order, no wake");
   assert.equal(seen.length, 0);
-  assert.equal(deliverTickOrders([order], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), true);
+  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(0), say: (text) => said.push(text) }), true);
   assert.deepEqual(JSON.parse(seen[0].input), order);
   assert.deepEqual(said, []);
   const refused: string[] = [];
-  assert.equal(deliverTickOrders([order], { node: "n", args: [], spawn: fake(1), say: (text) => refused.push(text) }), false);
+  assert.equal(isTickOrderDelivered([order], { node: "n", args: [], spawn: fake(1), say: (text) => refused.push(text) }), false);
   assert.match(refused.join(""), /TICK HEALTH NOT DELIVERED \(tick-killed\).*nowhere to go/);
 });
 
 const DECLARATION = (units: object) => JSON.stringify({ tracker: [{ key: "", repo: "a11ign/a11ign" }], units });
 
-test("agent-org#1208: with no row declared the tick creates the standing row ONCE, keeps its number, and never creates a second", () => inDir((dir) => {
-  const statePath = join(dir, TICK_RECORD_FILE);
+test("agent-org#1208: with no row declared the tick creates the standing row ONCE, keeps its number, and never creates a second", () => inDir((directory) => {
+  const statePath = join(directory, TICK_RECORD_FILE);
   const created: string[] = [];
   const create = (repository: string) => { created.push(repository); return 4242; };
   const first = standingRowFor({ declarationText: DECLARATION({}), state: readTickRecordState(statePath, NOW), statePath, create });
@@ -386,8 +386,8 @@ test("agent-org#1208: with no row declared the tick creates the standing row ONC
   assert.deepEqual(created, ["a11ign/a11ign"], "ONE create across two ticks");
 }));
 
-test("agent-org#1208: a declared row is used and nothing is created; a refused create is a reason, retried next tick, never a wake", () => inDir((dir) => {
-  const statePath = join(dir, TICK_RECORD_FILE);
+test("agent-org#1208: a declared row is used and nothing is created; a refused create is a reason, retried next tick, never a wake", () => inDir((directory) => {
+  const statePath = join(directory, TICK_RECORD_FILE);
   const never = () => { throw new Error("must not create"); };
   assert.deepEqual(standingRowFor({ declarationText: DECLARATION({ tickRecordIssue: 9 }), state: readTickRecordState(statePath, NOW), statePath, create: never }), { repo: "a11ign/a11ign", issue: 9 });
   const refused = standingRowFor({ declarationText: DECLARATION({}), state: readTickRecordState(statePath, NOW), statePath, create: () => { throw new Error("HTTP 403: label lane:ceo"); } });
@@ -395,8 +395,8 @@ test("agent-org#1208: a declared row is used and nothing is created; a refused c
   assert.equal(readTickRecordState(statePath, NOW).row, null, "nothing was recorded for a row that does not exist");
 }));
 
-test("agent-org#1208: through recordSlowTick the row is created lazily, only when a write is due, and the comment goes to the row it made", () => inDir((dir) => {
-  const statePath = join(dir, TICK_RECORD_FILE);
+test("agent-org#1208: through recordSlowTick the row is created lazily, only when a write is due, and the comment goes to the row it made", () => inDir((directory) => {
+  const statePath = join(directory, TICK_RECORD_FILE);
   const asked: string[] = [];
   const io = () => { asked.push("io"); return { find: () => null, post: () => 1, edit: () => {} } as RecordIo; };
   assert.equal(recordSlowTick({ line: costLine(60), costText: "", now: NOW, costPath: COST_PATH, statePath, io, say: () => {} }), "not-due");
@@ -444,12 +444,12 @@ test("agent-org#1208: the org-health wall reading is clear below the limit (and 
   assert.equal(orgHealthOrders(orgHealthReadings({ ...HEALTH_FACTS, tickHealth: fast } as never)).filter((order) => order.subject === SIGNALS.TICK_WALL_HIGH).length, 0);
 });
 
-test("agent-org#1208: the weekly report prints the same two figures from the same files, and says so when the cost file is unreadable", () => inDir((dir) => {
-  writeFileSync(join(dir, "tick-cost.jsonl"), [60, 250].map((s, i) => JSON.stringify({ ...costLine(s), at: HEALTH_NOW - (i + 1) * 60_000 })).join("\n"));
-  writeFileSync(join(dir, "wake-ledger"), `${ledgerLine(60_000, `${TICK_KILLED}-1`)}\n`);
-  const [line] = tickHealthFooter(dir, HEALTH_NOW);
+test("agent-org#1208: the weekly report prints the same two figures from the same files, and says so when the cost file is unreadable", () => inDir((directory) => {
+  writeFileSync(join(directory, "tick-cost.jsonl"), [60, 250].map((s, i) => JSON.stringify({ ...costLine(s), at: HEALTH_NOW - (i + 1) * 60_000 })).join("\n"));
+  writeFileSync(join(directory, "wake-ledger"), `${ledgerLine(60_000, `${TICK_KILLED}-1`)}\n`);
+  const [line] = tickHealthFooter(directory, HEALTH_NOW);
   assert.match(line, /^TICK HEALTH \(last 24 h, the record's own cost file\): tick wall over 2 ticks in 24 h: p50 60\.0 s, p95 250\.0 s .*tick-overran wakes per day: slow 0, killed 1$/);
-  assert.match(tickHealthFooter(join(dir, "absent"), HEALTH_NOW)[0], /^TICK HEALTH: not read: .*tick-cost\.jsonl could not be read$/);
+  assert.match(tickHealthFooter(join(directory, "absent"), HEALTH_NOW)[0], /^TICK HEALTH: not read: .*tick-cost\.jsonl could not be read$/);
 }));
 
 test("agent-org#1208: the standing row's body names the declaration key and its title says what it is (the create itself is the code host's: plugins/github/rows/writes.test.ts)", () => {

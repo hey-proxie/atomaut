@@ -18,6 +18,7 @@ import assert from "node:assert/strict";
 import { claimStallTick, type TrackerClaims } from "../work-gate/claim-stall-tick.ts";
 import { claimRecordComment } from "../row-claim.ts";
 import { loadAllowlist, normaliseLine, parseTicks, repeatingLines } from "./repeating-lines.ts";
+import type { StallCountWorld } from "./repeating-lines-claim-stall-count.types.ts";
 
 const TICKS = 40;
 const TICK_MINUTES = 2;
@@ -68,14 +69,10 @@ function trackerWith(count: number): TrackerClaims {
  * Every line one tick of the pass prints, with the newline the formatter ends each with taken off.
  * @param opts the tracker claims, the home's rows and comments, and the agents, each defaulting as in the signature
  * @param opts.trackers the trackers whose claims are read
- * @param opts.home the home repository's rows and claimed comments
- * @param opts.home.rows the home repository's open rows
- * @param opts.home.comments the claimed comments on the home repository, or `null` when they could not be read
+ * @param opts.home the home repository's open rows, and its claimed comments (`null` when they could not be read)
  * @param opts.agents the agents and their statuses
  */
-function linesOf({ trackers = [], home = { rows: [], comments: [] as object[] | null }, agents = ALL_IDLE }: {
-  trackers?: TrackerClaims[]; home?: { rows: object[]; comments: object[] | null }; agents?: { label: string; status: string; }[];
-}): string[] {
+function linesOf({ trackers = [], home = { rows: [], comments: [] as object[] | null }, agents = ALL_IDLE }: StallCountWorld): string[] {
   const log: string[] = [];
   claimStallTick({ rows: home.rows, claimedComments: home.comments, openPrs: [], mergedPrs: null, io: noGit, repo: "/repo", now: T0,
     restartAt: null, agents, agentSessions: null, stateDir: "/state", ledger: () => "", log: (line: string) => log.push(line), trackers,

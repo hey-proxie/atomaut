@@ -50,95 +50,95 @@ const recordingGh = (tag = "t1") => {
   return { calls: readouts.probeAsks };
 };
 
-const generation = (dir: string, repository: string) => readFileSync(join(dir, "read-cache", "gen", slugOf(repository)), "utf8").trim();
-const counter = (dir: string, repository: string) => Number(generation(dir, repository).split(" ", 1)[0]);
-const verified = (dir: string, repository: string) => Number(generation(dir, repository).split(" ", 2)[1]);
-const heldTags = (dir: string) => JSON.parse(readFileSync(join(dir, "read-cache", "etags.json"), "utf8"));
+const generation = (directory: string, repository: string) => readFileSync(join(directory, "read-cache", "gen", slugOf(repository)), "utf8").trim();
+const counter = (directory: string, repository: string) => Number(generation(directory, repository).split(" ", 1)[0]);
+const verified = (directory: string, repository: string) => Number(generation(directory, repository).split(" ", 2)[1]);
+const heldTags = (directory: string) => JSON.parse(readFileSync(join(directory, "read-cache", "etags.json"), "utf8"));
 
 /** A cache directory that has had one poll refresh at `T0`, so every repository holds a generation (counter 1) and tags. Returns the directory. */
 function polled() {
-  const dir = tmpDir("tick-snapshot-events-cfg-");
+  const directory = tmpDir("tick-snapshot-events-cfg-");
   recordingGh();
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 });
-  return dir;
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 });
+  return directory;
 }
 const healthy = (changed: string[] = [], reconcileEverySeconds = RECONCILE_SECONDS) => ({ changed: new Set(changed), healthy: true, reconcileEverySeconds });
 
 test("POSITIVE CONTROL: with no `events` the poll path runs two probes per repository, moves a generation when a probe says changed, and logs as it always did", () => {
-  const dir = polled();
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [1, 1]);
+  const directory = polled();
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [1, 1]);
   const same = recordingGh("t1");
-  const quiet = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 10 * SEC });
+  const quiet = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 10 * SEC });
   assert.equal(same.calls.length, 2 * REPOS.length, "two probes per declared repository, whatever the answer");
   assert.deepEqual(same.calls.map((ask) => ask.path).sort(), REPOS.flatMap(probePaths).sort());
   assert.deepEqual(quiet, [`${HOME_REPO}: unchanged (200 same tag, 200 same tag) generation 1`, `${OTHER}: unchanged (200 same tag, 200 same tag) generation 1`]);
   const moved = recordingGh("t2");
-  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 20 * SEC });
+  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 20 * SEC });
   assert.equal(moved.calls.length, 4);
   assert.match(lines[0], /CHANGED \(200 new tag, 200 new tag\) generation 2$/);
-  assert.equal(counter(dir, OTHER), 2);
+  assert.equal(counter(directory, OTHER), 2);
 });
 
 test("NEGATIVE CONTROL: a healthy receiver with nothing named makes ZERO gh calls, keeps every counter and tag, and still moves verified-at", () => {
-  const dir = polled();
-  const tagsBefore = heldTags(dir);
+  const directory = polled();
+  const tagsBefore = heldTags(directory);
   const { calls } = recordingGh("would-be-new");
-  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 60 * SEC, events: healthy() });
+  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 60 * SEC, events: healthy() });
   assert.deepEqual(calls, [], "a quiet tick in webhook mode asks GitHub nothing");
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [1, 1], "no event, so no generation moves: the cache keeps serving");
-  assert.deepEqual([verified(dir, HOME_REPO), verified(dir, OTHER)], [(T0 + 60 * SEC) / SEC, (T0 + 60 * SEC) / SEC], "the live receiver vouches for the repositories, so verified-at moves");
-  assert.equal(generation(dir, "").split(" ", 1)[0], "1", "the `default` generation (the home repository's) is written too");
-  assert.deepEqual(heldTags(dir)[HOME_REPO].tags, tagsBefore[HOME_REPO].tags, "the held ETags are kept for the tick the receiver is found dead");
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [1, 1], "no event, so no generation moves: the cache keeps serving");
+  assert.deepEqual([verified(directory, HOME_REPO), verified(directory, OTHER)], [(T0 + 60 * SEC) / SEC, (T0 + 60 * SEC) / SEC], "the live receiver vouches for the repositories, so verified-at moves");
+  assert.equal(generation(directory, "").split(" ", 1)[0], "1", "the `default` generation (the home repository's) is written too");
+  assert.deepEqual(heldTags(directory)[HOME_REPO].tags, tagsBefore[HOME_REPO].tags, "the held ETags are kept for the tick the receiver is found dead");
   assert.deepEqual(lines, [`${HOME_REPO}: unchanged (no event) generation 1`, `${OTHER}: unchanged (no event) generation 1`]);
 });
 
 test("an event moves `bumpedAt` and leaves `factsReadAt` where the content was last read: the event does not re-read anything (agent-org#1431)", () => {
-  const dir = polled();
+  const directory = polled();
   recordingGh();
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 30 * SEC, events: healthy([OTHER]) });
-  assert.equal(heldTags(dir)[OTHER].bumpedAt, (T0 + 30 * SEC) / SEC, "the event moved the window");
-  assert.equal(heldTags(dir)[OTHER].factsReadAt, T0 / SEC, "the content was read at the poll, and the event after it did not read it again");
-  assert.equal(heldTags(dir)[HOME_REPO].factsReadAt, T0 / SEC, "a repository no event named keeps its read time too");
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 30 * SEC, events: healthy([OTHER]) });
+  assert.equal(heldTags(directory)[OTHER].bumpedAt, (T0 + 30 * SEC) / SEC, "the event moved the window");
+  assert.equal(heldTags(directory)[OTHER].factsReadAt, T0 / SEC, "the content was read at the poll, and the event after it did not read it again");
+  assert.equal(heldTags(directory)[HOME_REPO].factsReadAt, T0 / SEC, "a repository no event named keeps its read time too");
 });
 
 test("an event for one repository bumps only that repository's generation, and the repository is matched without regard to case", () => {
-  const dir = polled();
+  const directory = polled();
   const { calls } = recordingGh();
-  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 30 * SEC, events: healthy([OTHER]) });
+  const lines = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 30 * SEC, events: healthy([OTHER]) });
   assert.deepEqual(calls, []);
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [1, 2], "only the named repository moved");
-  assert.equal(generation(dir, "").split(" ", 1)[0], "1", "the home repository was not named, so its `default` entry did not move");
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [1, 2], "only the named repository moved");
+  assert.equal(generation(directory, "").split(" ", 1)[0], "1", "the home repository was not named, so its `default` entry did not move");
   assert.deepEqual(lines, [`${HOME_REPO}: unchanged (no event) generation 1`, `${OTHER}: CHANGED (event) generation 2`]);
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 40 * SEC, events: healthy(["A11IGN/A11IGN"]) });
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [2, 2], "GitHub's spelling of full_name is not the declaration's: still the same repository");
-  assert.equal(generation(dir, "").split(" ", 1)[0], "2");
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + 50 * SEC, events: healthy(["someone/else"]) });
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [2, 2], "an undeclared repository moves nothing");
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 40 * SEC, events: healthy(["A11IGN/A11IGN"]) });
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [2, 2], "GitHub's spelling of full_name is not the declaration's: still the same repository");
+  assert.equal(generation(directory, "").split(" ", 1)[0], "2");
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + 50 * SEC, events: healthy(["someone/else"]) });
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [2, 2], "an undeclared repository moves nothing");
 });
 
 test("`due` uses the reconcile interval in place of MAX_UNCHANGED_SECONDS while events answer, and an unhealthy tick still uses MAX_UNCHANGED_SECONDS", () => {
   assert.ok(RECONCILE_SECONDS > MAX_UNCHANGED_SECONDS, "the test only separates the two intervals if the reconcile one is the longer");
-  const dir = polled();
+  const directory = polled();
   const { calls } = recordingGh();
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + MAX_UNCHANGED_SECONDS * SEC + SEC, events: healthy() });
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [1, 1], "past MAX_UNCHANGED_SECONDS but inside the reconcile interval: not re-read");
-  const justBefore = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + (RECONCILE_SECONDS - 1) * SEC, events: healthy() });
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [1, 1]);
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + MAX_UNCHANGED_SECONDS * SEC + SEC, events: healthy() });
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [1, 1], "past MAX_UNCHANGED_SECONDS but inside the reconcile interval: not re-read");
+  const justBefore = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + (RECONCILE_SECONDS - 1) * SEC, events: healthy() });
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [1, 1]);
   assert.ok(justBefore.every((line) => !line.includes("re-read due")));
-  const due = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + RECONCILE_SECONDS * SEC, events: healthy() });
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [2, 2], "the reconcile interval is up: every repository is re-read");
+  const due = refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + RECONCILE_SECONDS * SEC, events: healthy() });
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [2, 2], "the reconcile interval is up: every repository is re-read");
   assert.match(due[0], /CHANGED \(no event; re-read due\) generation 2$/);
   assert.equal(calls.length, 4, "and the reconcile is the one place a probe runs while events answer: the pair, once per repository (agent-org#982, the drift check)");
   const dead = recordingGh();
-  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0 + (RECONCILE_SECONDS + MAX_UNCHANGED_SECONDS) * SEC, events: { ...healthy(), healthy: false } });
+  refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0 + (RECONCILE_SECONDS + MAX_UNCHANGED_SECONDS) * SEC, events: { ...healthy(), healthy: false } });
   assert.equal(dead.calls.length, 4, "an unhealthy receiver is the poll path, which asks");
-  assert.deepEqual([counter(dir, HOME_REPO), counter(dir, OTHER)], [3, 3], "and re-reads on MAX_UNCHANGED_SECONDS as it always did");
+  assert.deepEqual([counter(directory, HOME_REPO), counter(directory, OTHER)], [3, 3], "and re-reads on MAX_UNCHANGED_SECONDS as it always did");
 });
 
 test("a reconcile interval that is not a positive number is refused rather than never re-reading", () => {
-  const dir = polled();
+  const directory = polled();
   for (const bad of [0, -1, NaN, Infinity]) {
-    assert.throws(() => refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: dir, nowMs: T0, events: healthy([], bad) }), /reconcileEverySeconds/);
+    assert.throws(() => refreshTickSnapshot({ repos: REPOS, homeRepo: HOME_REPO, configDir: directory, nowMs: T0, events: healthy([], bad) }), /reconcileEverySeconds/);
   }
 });
 
@@ -147,13 +147,13 @@ test("a reconcile interval that is not a positive number is refused rather than 
  * @param source whether the host is set to webhook events or to polling
  */
 function webhookHost(source: "webhook" | "poll" = "webhook") {
-  const stateDir = tmpDir("tick-snapshot-events-state-");
-  mkdirSync(join(stateDir, "events"), { recursive: true });
+  const stateDirectory = tmpDir("tick-snapshot-events-state-");
+  mkdirSync(join(stateDirectory, "events"), { recursive: true });
   const events = source === "webhook"
     ? { source, receiver: { port: 8787, secretPath: "/abs/path/to/webhook-secret", tunnel: "cloudflare" }, reconcileMinutes: RECONCILE_MINUTES }
     : { source };
-  const host = parseHostConfig(JSON.stringify({ ...HOST_BASE, stateDir, events }), "host.json");
-  const queue = join(stateDir, EVENT_QUEUE_ENTRY);
+  const host = parseHostConfig(JSON.stringify({ ...HOST_BASE, stateDir: stateDirectory, events }), "host.json");
+  const queue = join(stateDirectory, EVENT_QUEUE_ENTRY);
   return { host, queue, cursor: `${queue}.cursor`, alive: `${queue}.alive` };
 }
 const entry = (over: Partial<QueueLine> = {}): QueueLine => ({ deliveryId: "d-1", event: "pull_request", action: "opened", repo: OTHER, number: 7, sha: "abc", receivedAt: new Date(T0).toISOString(), ...over });

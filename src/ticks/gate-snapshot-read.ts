@@ -58,11 +58,11 @@ const USAGE = "usage: atomaut gate-snapshot-read <prs|rows|board> [--repo <owner
  * @param options.root the checkout whose `runs/board-snapshots` is read
  * @returns the exit status
  */
-export function main(argv: readonly string[], { nowMs = Date.now(), env = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
+export function main(argv: readonly string[], { nowMs = Date.now(), env: environment = process.env, root = process.cwd() }: { nowMs?: number; env?: NodeJS.ProcessEnv; root?: string; } = {}): number {
   const [what, ...rest] = argv;
   const misuse = usageMisuse(what, rest);
   if (misuse !== null) return exitWithStderr(`${misuse}\n`, 2);
-  const repository = flagValue(rest, "--repo") ?? env.GH_REPO;
+  const repository = flagValue(rest, "--repo") ?? environment.GH_REPO;
   if (isRepositoryMissing(what, repository)) return exitWithStderr(`gate-snapshot-read ${what}: name the repository with --repo <owner/name>\n${USAGE}\n`, 2);
   const read = what === "board" ? readBoard({ dir: snapshotDirFor(flagValue(rest, "--root") ?? root) }) : readStoreFromState({ what, rest, repo: repository!, nowMs });
   return printRead({ what, read, json: rest.includes("--json"), nowMs });
@@ -111,11 +111,11 @@ function usageMisuse(what: string, rest: readonly string[]): string | null {
 /**
  * Whether `what` needs a repository named and `repo` is not one: `board` reads the host's own snapshots and names none.
  * @param what the argument naming what to read
- * @param repo the repository named by `--repo` or the environment, if any
+ * @param repository the repository named by `--repo` or the environment, if any
  * @returns whether the run must refuse for want of a repository
  */
-function isRepositoryMissing(what: string, repo: string | undefined): boolean {
-  return what !== "board" && (repo === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repo));
+function isRepositoryMissing(what: string, repository: string | undefined): boolean {
+  return what !== "board" && (repository === undefined || !/^[^/\s]+\/[^/\s]+$/.test(repository));
 }
 
 /**
@@ -127,12 +127,12 @@ function isRepositoryMissing(what: string, repo: string | undefined): boolean {
  * @param given.nowMs the instant the age is measured from
  */
 function readStoreFromState({ what, rest, repo, nowMs }: { what: string; rest: readonly string[]; repo: string; nowMs: number; }): SnapshotRead | string {
-  const stateDir = stateDirFor(flagValue(rest, "--state"));
-  if ("error" in stateDir) return `gate-snapshot-read: the state directory is not known here: ${(stateDir.error as Error).message.split("\n", 1)[0]}\n`;
-  return readOpenStore({ what, stateDir: stateDir.dir, repo, nowMs });
+  const stateDirectory = stateDirectoryFor(flagValue(rest, "--state"));
+  if ("error" in stateDirectory) return `gate-snapshot-read: the state directory is not known here: ${(stateDirectory.error as Error).message.split("\n", 1)[0]}\n`;
+  return readOpenStore({ what, stateDir: stateDirectory.dir, repo, nowMs });
 }
 
-function stateDirFor(given: string | undefined): { dir: string; } | { error: unknown; } {
+function stateDirectoryFor(given: string | undefined): { dir: string; } | { error: unknown; } {
   try {
     return { dir: given ?? stateEntryPath("") };
   } catch (error) {
