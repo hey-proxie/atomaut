@@ -193,13 +193,13 @@ test("#912: the same state produces byte-identical orders, so the ledger can ded
 const refusing = () => { throw new Error("gh exited non-zero with empty stdout"); };
 
 test("#1286: a refused read returns null, an empty one returns [] -- and they are not the same", () => {
-  assert.equal(readPrs(refusing), null, "a refused PR read is null, NEVER [] -- [] reads as an empty queue");
+  assert.equal(readPrs({ run: refusing }), null, "a refused PR read is null, NEVER [] -- [] reads as an empty queue");
   assert.equal(readReadyRows(refusing), null, "a refused Ready read is null, NEVER []");
 
-  assert.deepEqual(readPrs(() => "[]"), [], "an empty queue is [] and means quiet");
+  assert.deepEqual(readPrs({ run: () => "[]" }), [], "an empty queue is [] and means quiet");
   assert.deepEqual(readReadyRows(() => connectionOf([])), []);
 
-  assert.equal(readPrs(() => '{"message":"Bad credentials"}'), null);
+  assert.equal(readPrs({ run: () => '{"message":"Bad credentials"}' }), null);
 });
 
 test("#912: the exit contract keeps its states (PACED is PARTIAL's twin, agent-org#1414), and 0 is QUIET on purpose", () => {
@@ -255,7 +255,7 @@ test("#2685 BEFORE: two causes capped for a shared reason still escalate as two,
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
+  const labelled = escalateStuck(stuck, { run: noGh, log: () => {} });
   assert.deepEqual(labelled, [101, 102], "TWO rows labelled answer:ceo for what may be one shared outage");
   assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [["answer:ceo"], ["answer:ceo"]]);
 });
@@ -270,7 +270,7 @@ test("#2685 AFTER: work-gate's shared-outage reading collapses the SAME two caus
 
   const world = seedWorld();
   for (const number of [101, 102]) world.rows.set(number, fakeRow(world, number));
-  const labelled = escalateStuck(stuck, noGh, { log: () => {} });
+  const labelled = escalateStuck(stuck, { run: noGh, log: () => {} });
   assert.deepEqual(labelled, [], "ZERO rows labelled -- collapsed to one outage signal, not two stuck rows");
   assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [[], []], "no label was even attempted for either row");
 });

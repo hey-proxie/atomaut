@@ -1,3 +1,5 @@
+import type { RunCommand } from "../org-health/index.types.ts";
+import type { ConditionalReads } from "./reads/read-memo-and-exit/conditional-reads.types.ts";
 import type { Scope } from "./vocabulary.ts";
 import type { runBatch } from "./reads/read-memo-and-exit.ts";
 
@@ -28,11 +30,13 @@ export type MergedPr = { number: number; headRefName: string; mergedAt: string; 
 /** The arguments of the due index a read writes: its path, the repository it is for, and the open rows. */
 export type DueIndexArguments = { path: string; repo: string; rows: any[]; };
 
-/** The options of `readOpenRows`: whether it runs at home, whether webhooks are on, and where the due index is. */
-export type ReadOpenRowsOptions = { home?: boolean; webhook?: boolean; dueIndexPath?: string; };
+/** The options of `readOpenRows`: how commands run, the conditional reader, whether it runs at home, whether webhooks are on, and where the due index is. */
+export type ReadOpenRowsOptions = { run?: RunCommand; conditional?: ConditionalReads | null; home?: boolean; webhook?: boolean; dueIndexPath?: string; };
 
-/** The options of `readElsewherePrs`: how commands run, the reads already known, and the batch runner. */
+/** The options of `readElsewherePrs`: the repositories to read, how commands run, the reads already known, and the batch runner. */
 export type ElsewherePrsOptions = {
+  /** The repositories to read; the home project's own when omitted. */
+  scopes?: readonly Scope[];
   /** How commands run for the scope. */
   run?: (commandArguments: string[], repository?: string) => string;
   /** The reads already made, by scope. */

@@ -18,10 +18,10 @@ export function anyChecksRed(prs: any[]): boolean {
 }
 
 /**
- * PURE. The pull requests `shouldBeMerging` judges, as OBJECTS rather than numbers.
+ * PURE. The pull requests `greenUnheldPrNumbers` judges, as OBJECTS rather than numbers.
  *
  * EXTRACTED RATHER THAN COPIED (#2084), because two readers now ask the same question of the same
- * population and the second one needs a field the first throws away. `shouldBeMerging` wants numbers to
+ * population and the second one needs a field the first throws away. `greenUnheldPrNumbers` wants numbers to
  * hand to `readUnarmed`; `reviewBlocked` below wants each PR's `reviewDecision`. A second copy of these
  * three filters is how `pr-hold-state.ts`'s own header records #645 going wrong -- the predicate written
  * twice, one copy correct -- and here it would be worse than a wrong answer: the two causes would report

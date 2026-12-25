@@ -154,7 +154,7 @@ test("the function that looks up a cite spawns nothing, and the scan that says s
   const source = workGateSource();
   const start = source.indexOf("export function settleCitedRepeatingLines");
   const body = source.slice(start, source.indexOf("\n}\n", start));
-  assert.ok(start > 0 && body.length > 500, "the scan found the function it is about");
+  assert.ok(start > 0 && body.includes("isCitedByAnOpenRow("), "the scan found the function it is about");
   assert.equal(isSpawning(body), false, "the lookup reaches a tracker only through the `portFor` it is handed");
   const spawner = ["exec", "File", "Sync"].join("");
   assert.equal(isSpawning(`${body}\n  ${spawner}("gh", ["issue", "view"]);`), true, "the scan notices a direct spawn");

@@ -18,7 +18,7 @@ import { GH_READ_TIMEOUT_MS } from "./work-gate/reads/read-memo-and-exit.ts";
 import { moduleSource } from "./lib/source-text-reads.ts";
 
 test("(4) the bound is the named constant, the one `wake.ts`'s `defaultGh` cuts a `gh` at", () => {
-  assert.match(moduleSource("wake/exit-and-limits.ts"), /export const defaultGh = \(args: string\[\]\) => rows\(\)\.ownRun\(args\);/, "positive control: `defaultGh` is the code host's own runner");
+  assert.match(moduleSource("wake/exit-and-limits.ts"), /export const defaultGh = \(commandArguments: string\[\]\) => rows\(\)\.ownRun\(commandArguments\);/, "positive control: `defaultGh` is the code host's own runner");
   const pluginBound = /export const GH_TIMEOUT_MS = (\d[\d_]*)/.exec(readFileSync(new URL("../plugins/github/gh.ts", import.meta.url), "utf8"))?.[1];
   assert.ok(pluginBound !== undefined, "positive control: the plugin's bound was found in plugins/github/gh.ts");
   assert.equal(GH_READ_TIMEOUT_MS, Number(pluginBound.replaceAll("_", "")));

@@ -348,7 +348,7 @@ function reportWoken(handed: ReturnType<typeof deliverHandoffs>, sent: string[],
 
 function escalateStuckCauses(stuck: string[], { ledgerPath, unavailable, seams }: EscalationInput): void {
   for (const line of stuck) process.stderr.write(`STUCK ${line}\n`);
-  escalateStuck(stuck, seams?.run, { ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
+  escalateStuck(stuck, { run: seams?.run, ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
 }
 
 function exitIfStuck(stuck: string[]): void {

@@ -11,7 +11,7 @@ import type { GateTick, HandoffsTick, QueuedTick, ReadyTick, ReviewerTick, Route
 export type BriefedSeat = { briefRole?: string };
 
 /** The seams an escalation is given: the herdr runner and the function that asks the session. */
-export type EscalationSeams = { run: (arguments_: string[]) => string; ask: NonNullable<Parameters<typeof escalateStuck>[2]>["ask"] };
+export type EscalationSeams = { run: (arguments_: string[]) => string; ask: NonNullable<Parameters<typeof escalateStuck>[1]>["ask"] };
 /** The options a delivery takes beyond its orders and roster. */
 export type DeliverOptions = NonNullable<Parameters<typeof deliver>[2]>;
 /** The parts of one wake tick, as the tick wires them together. */

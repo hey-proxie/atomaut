@@ -69,7 +69,7 @@ test("(2) the other lanes' reads are intact: a reader whose `gh` hung answers `n
   withStubGh(() => {
     const told: string[] = [];
     const run = ghWithin(BOUND_MS, { log: (line) => { told.push(line); } });
-    assert.equal(readPrs(run), null, "the lane whose `gh` hung is a refused read");
+    assert.equal(readPrs({ run }), null, "the lane whose `gh` hung is a refused read");
     assert.deepEqual(JSON.parse(run(["api", "repos/o/r/labels"])), [{ name: "ready" }], "the next lane's read is made and answered");
     assert.equal(told.length, 1, "one cut told, and the answered read tells nothing");
   });

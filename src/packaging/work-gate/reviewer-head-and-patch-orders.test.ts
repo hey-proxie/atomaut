@@ -237,10 +237,10 @@ test("#3045 #2365: a head with the same patch keeps the SAME causeKey; a changed
 
 test("#2365 `readPrs` asks for `reviews` -- not `latestReviews`, whose commit oid is empty -- on the one list call", () => {
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.equal(calls.length, 1);
   const fields = new Set(calls[0][calls[0].indexOf("--json") + 1].split(","));
   assert.ok(fields.has("reviews"));

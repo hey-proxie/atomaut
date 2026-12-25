@@ -4,6 +4,12 @@ import type { TicketPort } from "../ticket-port/port.types.ts";
 /** The text of a row a repeating line is searched for in: its title and its body. */
 export type CitedItem = { title?: string; body?: string; };
 
+/** The seams the cited repeating lines are settled through: the open rows, the port of each tracker, the environment, the log and the clock. */
+export type SettleCitedSeams = {
+  openRows: OpenRowForCitation[]; portFor: (scope: string) => TicketPort;
+  environment?: Record<string, string | undefined>; log?: (line: string) => void; now?: number;
+};
+
 /** A row a repeating line may be cited by: its number and, when it is not the tracker's own, its repository. */
 export type CitableRow = { number: number; repo?: string; };
 

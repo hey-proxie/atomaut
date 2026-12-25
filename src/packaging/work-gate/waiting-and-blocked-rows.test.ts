@@ -32,10 +32,10 @@ test("the gate's read count is counted, not remembered", () => {
     "nothing is conditional on silence any more -- the second open-rows read was deleted");
   assert.ok(!("conditionalOnEmptyShelf" in GH_READS), "no read is conditional on the shelf any more -- the epics ride the all-open read");
   const openRead: string[][] = [];
-  readOpenRows((commandArguments: string[]) => {
+  readOpenRows({ run: (commandArguments: string[]) => {
     openRead.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.match(openRead[0][openRead[0].indexOf("--json") + 1], /subIssuesSummary/, "or epicRowsOf would find no epic to be finished");
   assert.match(openRead[0][openRead[0].indexOf("--json") + 1], /createdAt/, "or the tick cannot tell a filing from a stateless row");
   assert.ok(GH_READS.conditionalOnRed.includes("requiredCheckNames"));
@@ -165,7 +165,7 @@ test("main hands the switch the UN-COALESCED read, not the `?? []` one", () => {
   assert.ok(name, `main must pass openRows into the switch; found ${JSON.stringify(calls)}`);
   assert.match(source, new RegExp(String.raw`const \{[^}]*\b${name}\b[^}]*\} = readLanesAfterOutageCheck\(\);`),
     `${name} must be the raw read -- a \`?? []\` here reads a gh outage as a healthy silent org (#1286)`);
-  assert.match(source, /openRowsRead: readOpenRows\(read\),/,
+  assert.match(source, /openRowsRead: readOpenRows\(\{ run: read \}\),/,
     "the wave hands back readOpenRows' own answer, `null` for a refusal, never coalesced inside it");
   assert.equal(source.match(/rows\(\)\.openRowsOf\(\{ limit: OPEN_ROWS_LIMIT,/g)?.length, 1,
     "the gate asked for the same 500 open rows twice; the second was a strict subset of the first");
@@ -313,10 +313,10 @@ test("a CLEARED blocker makes the epic unfiled again, with no human involved", (
 
 test("readOpenRows fetches the fields an epic cause lives in", () => {
   const calls: string[][] = [];
-  readOpenRows((commandArguments: string[]) => {
+  readOpenRows({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   const json = calls[0][calls[0].indexOf("--json") + 1];
   assert.match(json, /body/);
   assert.match(json, /blockedBy/);

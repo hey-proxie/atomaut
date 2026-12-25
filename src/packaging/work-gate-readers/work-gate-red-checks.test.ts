@@ -185,7 +185,7 @@ const escalatedHeldPr = (checkNames: [string, string][]) => {
   const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
   const labelsOfRow = escalationHost();
   const { sent, stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
-  const escalated = escalateStuck(stuck, noGhRun, { log: () => {} });
+  const escalated = escalateStuck(stuck, { run: noGhRun, log: () => {} });
   return { orders, sent, stuck, labelled: escalated, labels: labelsOfRow() };
 };
 /**
@@ -217,7 +217,7 @@ test("a PR held by SOMEBODY ELSE at the cap is not stuck and gets no needs:chair
     const counts = new Map(orders.map((o) => [o.causeKey, MAX_DELIVERIES]));
     const labelsOfRow = escalationHost();
     const { stuck } = deliver(orders, { agents: [], roster: [] }, { counts, run: () => { throw new Error("nothing may be sent"); } });
-    const labelled = escalateStuck(stuck, noGhRun, { log: () => {} });
+    const labelled = escalateStuck(stuck, { run: noGhRun, log: () => {} });
     return { orders, stuck, labelled, labels: labelsOfRow() };
   };
   const held = at(HELD_RED);

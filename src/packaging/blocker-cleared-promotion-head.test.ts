@@ -29,21 +29,21 @@ const promptOf = (orders: PromptedOrder[]) => {
 };
 
 test("the promotion order carries a `Head: <sha>` line when the gate read a head", () => {
-  const prompt = promptOf(unclaimedBlockerClearedOrders([clearedRow], TODAY, { head: SHA }));
+  const prompt = promptOf(unclaimedBlockerClearedOrders([clearedRow], { today: TODAY, head: SHA }));
   assert.match(prompt, HEAD_LINE, "a line of its own, which is what the class's line-anchored pattern reads");
   assert.ok(prompt.split("\n").includes(`Head: ${SHA}`), "and it names the head that was read, whole");
 });
 
 test("POSITIVE CONTROL: no head available, no `Head:` line -- so the class holds, as today", () => {
   for (const head of [undefined, null, "", "unknown", "origin/main", "ZZZZZZZ", "abc123"] as const) {
-    const prompt = promptOf(unclaimedBlockerClearedOrders([clearedRow], TODAY, head === undefined ? {} : { head }));
+    const prompt = promptOf(unclaimedBlockerClearedOrders([clearedRow], { today: TODAY, ...head === undefined ? {} : { head } }));
     assert.doesNotMatch(prompt, /^\s*Head:/im, `head ${JSON.stringify(head)} leaves no line`);
   }
 });
 
 test("the head is not in the causeKey: a moving main does not make one clearing a new question", () => {
-  const [bare] = unclaimedBlockerClearedOrders([clearedRow], TODAY);
-  const [headed] = unclaimedBlockerClearedOrders([clearedRow], TODAY, { head: SHA });
+  const [bare] = unclaimedBlockerClearedOrders([clearedRow], { today: TODAY });
+  const [headed] = unclaimedBlockerClearedOrders([clearedRow], { today: TODAY, head: SHA });
   assert.equal(headed.causeKey, bare.causeKey);
   assert.equal(headed.discriminator, bare.discriminator);
 });

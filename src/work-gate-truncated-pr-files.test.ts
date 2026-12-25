@@ -230,7 +230,7 @@ test("`readPrs` is the reader that pages, so every lane and every sibling reposi
   const previous = useShadowStateDirectory(directory);
   try {
     const gh = fakeGh([reportedPr()], allFiles(REGION_FILE).join("\n"));
-    assertPagedListCachedIn(readPrs(gh.run) ?? [], directory);
+    assertPagedListCachedIn(readPrs({ run: gh.run }) ?? [], directory);
   } finally {
     if (previous === undefined) delete process.env.A11IGN_SHADOW_STATE_DIR; else process.env.A11IGN_SHADOW_STATE_DIR = previous;
     rmSync(directory, { recursive: true, force: true });

@@ -110,10 +110,10 @@ test("#3674 an open list with room left in its first page is ONE call, at the na
 
 function assertOpenListIsOneCall(openCount: number) {
   const calls: string[][] = [];
-  const prs = readPrs((commandArguments: string[]) => {
+  const prs = readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return openList(openCount);
-  });
+  } });
   assert.equal(calls.length, 1, `${openCount} open: the first page was not full, so it is the whole list and nothing is asked twice`);
   assert.equal(limitOf(calls[0]), OPEN_PRS_FIRST_PAGE);
   assert.equal(prs?.length, openCount);
@@ -121,20 +121,20 @@ function assertOpenListIsOneCall(openCount: number) {
 
 test("#3674 a FULL first page is asked again at the limit, so no pull request falls out of the list silently", () => {
   const calls: string[][] = [];
-  const prs = readPrs((commandArguments: string[]) => {
+  const prs = readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return openList(limitOf(commandArguments) === OPEN_PRS_LIMIT ? 35 : OPEN_PRS_FIRST_PAGE);
-  });
+  } });
   assert.deepEqual(calls.map(limitOf), [OPEN_PRS_FIRST_PAGE, OPEN_PRS_LIMIT]);
   assert.equal(prs?.length, 35, "the list is the wide read's, 35 pull requests, never the 20 of a page that may have been cut");
   assert.ok(calls.every((commandArguments) => commandArguments.slice(0, 4).join(" ") === "pr list --state open"), "both are the open list, nothing else");
 });
 
 test("#3674 a refused second read is null, never the first page standing in for a list that may be cut", () => {
-  const prs = readPrs((commandArguments: string[]) => {
+  const prs = readPrs({ run: (commandArguments: string[]) => {
     if (limitOf(commandArguments) === OPEN_PRS_LIMIT) throw new Error("gh exited non-zero with empty stdout");
     return openList(OPEN_PRS_FIRST_PAGE);
-  });
+  } });
   assert.equal(prs, null, "#1286: a list that could not be read whole is refused, and the callers keep refused apart from empty");
   assert.ok(OPEN_PRS_FIRST_PAGE < OPEN_PRS_LIMIT, "a first page as wide as the limit would make the second read the same call");
 });
@@ -149,10 +149,10 @@ test("#3674 the census states the narrow open list, the widening and the per-rep
 
 test("#2101 `body` rides on readPrs's existing field list -- another field, never another call", () => {
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.equal(calls.length, 1);
   assert.match(calls[0].join(" "), /changedFiles,body/);
 });
@@ -168,10 +168,10 @@ test("#2493 `held` comes off the `labels` readPrs already returns, and only a `h
   assert.equal(comparablePrFiles(raw(["session:worker-1", "ready"]))[0].held, false);
   assert.equal(comparablePrFiles(raw([]))[0].held, false);
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.match(calls[0].join(" "), /,labels,/, "the field is already on the call");
 });
 
@@ -185,10 +185,10 @@ test("#2493 blockersFromRows answers from the open rows already read, and `null`
 
 test("#2084 `reviewDecision` rides on readPrs's existing field list -- another field, never another call", () => {
   const calls: string[][] = [];
-  readPrs((commandArguments: string[]) => {
+  readPrs({ run: (commandArguments: string[]) => {
     calls.push(commandArguments);
     return "[]";
-  });
+  } });
   assert.equal(calls.length, 1, "one call, or the field stopped being free");
   assert.match(calls[0].join(" "), /reviewDecision/,
     "`pr-review-blocked` goes silently empty without it, and an empty cause looks exactly like a healthy queue");

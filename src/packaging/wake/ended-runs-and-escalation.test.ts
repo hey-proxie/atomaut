@@ -147,7 +147,7 @@ afterEach(() => forgetActivation());
 test("a stuck cause labels its row answer:ceo", () => {
   const world = forge(1234, 1235);
   const out: string[] = [];
-  const labelled = escalateStuck(["ceo/lane-backlog-unpromoted/row-1234: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
+  const labelled = escalateStuck(["ceo/lane-backlog-unpromoted/row-1234: delivered 6 times"], { log: (line: string) => { out.push(line); } });
   assert.deepEqual(labelled, [1234]);
   assert.deepEqual(world.rows.get(1234)?.labels, ["answer:ceo"], "the stuck cause's row, and only it, carries the label");
   assert.deepEqual(world.rows.get(1235)?.labels, [], "another row is left alone");
@@ -157,7 +157,7 @@ test("a stuck cause labels its row answer:ceo", () => {
 test("a causeKey naming no row is reported, never guessed at", () => {
   const world = forge(0, 1234);
   const out: string[] = [];
-  const labelled = escalateStuck(["ceo/chairman-blocked/0: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
+  const labelled = escalateStuck(["ceo/chairman-blocked/0: delivered 6 times"], { log: (line: string) => { out.push(line); } });
   assert.deepEqual(labelled, []);
   assert.match(out.join(""), /names no row/);
   assert.deepEqual(world.rows.values().map((row) => row.labels).toArray(), [[], []], "no row of the tracker was labelled");
@@ -175,7 +175,7 @@ test("a refused label is reported, never swallowed", () => {
   const world = forge(9);
   world.failures.set("addLabelToRow", new Error("HTTP 403: forbidden"));
   const out: string[] = [];
-  const labelled = escalateStuck(["x/y/row-9: delivered 6 times"], undefined, { log: (line: string) => { out.push(line); } });
+  const labelled = escalateStuck(["x/y/row-9: delivered 6 times"], { log: (line: string) => { out.push(line); } });
   assert.match(out.join(""), /COULD NOT ESCALATE #9: HTTP 403/);
   assert.deepEqual(labelled, [], "a row that could not be labelled is not reported as escalated");
   assert.deepEqual(world.rows.get(9)?.labels, []);

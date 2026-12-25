@@ -22,27 +22,27 @@ test("#3566: an open list the tick already read is not read again by `readElsewh
     asked.push(`${repository} ${commandArguments.includes("merged") ? "merged" : "open"}`);
     return JSON.stringify(commandArguments.includes("merged") ? [] : [{ number: 38 }]);
   };
-  readElsewherePrs(scopes as never, { run: run as never });
+  readElsewherePrs({ scopes: scopes as never, run: run as never });
   assert.deepEqual(asked, ["a11ign/agent-org open", "a11ign/agent-org merged", "a11ign/control open", "a11ign/control merged"], "the control: with nothing known, both lists are asked of both");
 
   asked.length = 0;
   const readAlready = [{ number: 41, repoKey: "agent-org", repo: "a11ign/agent-org" }];
   const known = [{ scope: scopes[1], read: { prs: readAlready } }, { scope: scopes[2], read: { prs: null } }];
-  const read = readElsewherePrs(scopes as never, { run: run as never, known: known as never })!;
+  const read = readElsewherePrs({ scopes: scopes as never, run: run as never, known: known as never })!;
   assert.deepEqual(asked, ["a11ign/agent-org merged", "a11ign/control merged"], "only the merged lists, which the lanes do not read, are asked");
   assert.equal(read.open, null, "a refused list stays refused: the claim is skipped, never read as `no open pull request`");
-  const oneKnown = readElsewherePrs([scopes[0], scopes[1]] as never, { run: run as never, known: known as never })!;
+  const oneKnown = readElsewherePrs({ scopes: [scopes[0], scopes[1]] as never, run: run as never, known: known as never })!;
   assert.deepEqual(oneKnown.open, readAlready, "the known list is what is returned, not a re-read one");
 
   asked.length = 0;
-  readElsewherePrs(scopes as never, { run: run as never, known: [known[0]] as never });
+  readElsewherePrs({ scopes: scopes as never, run: run as never, known: [known[0]] as never });
   assert.deepEqual(asked, ["a11ign/agent-org merged", "a11ign/control open", "a11ign/control merged"], "a repository not among the known lanes is still read in full");
 });
 
 test("#3566: `main` hands the lanes `readOtherScopes` read to the claim-stall read, so no other repository's open list is asked twice", () => {
   const source = workGateSource();
   assert.match(source, /claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? null \}\)/);
-  assert.match(source, /elsewhere: \(\) => readElsewherePrs\(undefined, \{ known: otherScopes \}\)/);
+  assert.match(source, /elsewhere: \(\) => readElsewherePrs\(\{ known: otherScopes \}\)/);
 });
 
 /**

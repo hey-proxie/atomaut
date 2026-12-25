@@ -37,7 +37,7 @@ function escalate({ open = [] as OpenRow[], board = BOARD as typeof BOARD | null
   if (fail !== null) world.failures.set(fail, new Error("GraphQL: Could not resolve to a ProjectV2"));
   substituteCodeHost(host);
   const log: string[] = [];
-  const labelled = escalateStuck([`${KEY}: delivered ${MAX_DELIVERIES} times`], noRun, { log: (line: string) => { log.push(line); }, repoOf: declared, boardOf: () => board });
+  const labelled = escalateStuck([`${KEY}: delivered ${MAX_DELIVERIES} times`], { run: noRun, log: (line: string) => { log.push(line); }, repoOf: declared, boardOf: () => board });
   const held = new Set(open.map((row) => row.number));
   const filed = world.rows.values().filter((row) => !held.has(row.number)).toArray();
   return { world, filed, labelled, log: log.join("") };

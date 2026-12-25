@@ -54,7 +54,7 @@ function hostHolding(hits: Hit[] = []) {
 /** The title the tick files for `MERGED`, read off a first escalation so the fixture does not restate its wording. */
 const filedTitle = (() => {
   const world = hostHolding();
-  escalateStuck([`${MERGED}: x`], noRun, { log: () => {}, repoOf: declared });
+  escalateStuck([`${MERGED}: x`], { run: noRun, log: () => {}, repoOf: declared });
   forgetActivation();
   return filedRows(world)[0].title;
 })();
@@ -76,7 +76,7 @@ function tick(key: string, hits: Hit[], { refuse }: RefuseOption = {}) {
   const log: string[] = [];
   const posts: Post[] = [];
   const ask = { post: (row: number, body: string) => { posts.push({ row, body }); }, stateOf: () => "idle", now: () => NOW };
-  const labelled = escalateStuck([`${key}: delivered ${MAX_DELIVERIES} times`], noRun, { log: (line: string) => { log.push(line); }, repoOf: declared, escalated: new Set([key]), ask });
+  const labelled = escalateStuck([`${key}: delivered ${MAX_DELIVERIES} times`], { run: noRun, log: (line: string) => { log.push(line); }, repoOf: declared, escalated: new Set([key]), ask });
   const creates = filedRows(world);
   return { world, creates, posts, labelled, log: log.join("") };
 }
@@ -122,7 +122,7 @@ test("a label row of the primary is not read here: its re-ask is `reaskCleared`"
 
 test("a caller with no asker files nothing, as the label row's re-ask does", () => {
   const world = hostHolding([closedAgo(2 * REASK_AFTER_MS)]);
-  escalateStuck([`${MERGED}: x`], noRun, { log: () => {}, repoOf: declared, escalated: new Set([MERGED]) });
+  escalateStuck([`${MERGED}: x`], { run: noRun, log: () => {}, repoOf: declared, escalated: new Set([MERGED]) });
   assert.deepEqual(filedRows(world), []);
 });
 

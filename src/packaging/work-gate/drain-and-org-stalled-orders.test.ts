@@ -86,7 +86,7 @@ testEach("an order names its session, cause, key and prompt", [
   {
     name: "#2139: an UNCLAIMED row whose declared blockers have ALL closed reaches product-manager",
     order: () => unclaimedBlockerClearedOrders([backlogRow(1998,
-      { blockedBy: { nodes: [{ number: 1993, state: "CLOSED" }, { number: 1972, state: "CLOSED" }] } })], TODAY)[0],
+      { blockedBy: { nodes: [{ number: 1993, state: "CLOSED" }, { number: 1972, state: "CLOSED" }] } })], { today: TODAY })[0],
     session: "product-manager",
     sessionMessage: "promotion is that session's call -- agent-practices makes it first reader for rows and promotions",
     cause: "unclaimed-blocker-cleared",

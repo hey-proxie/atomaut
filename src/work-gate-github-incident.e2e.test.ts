@@ -76,7 +76,7 @@ function assertStaleReadingNeverStands({ url, stop, file }: StaleReadingCase) {
 }
 
 test("a reading left by an EARLIER tick is never this tick's: the file is matched to the tick that asked for it", async () => {
-  const { url, stop } = await serve(summary("operational", { incidents: [] }));
+  const { url, stop } = await serve(summary({ actions: "operational", extra: { incidents: [] } }));
   const directory = mkdtempSync(join(tmpdir(), "github-incident-"));
   const file = join(directory, "status.json");
   try {

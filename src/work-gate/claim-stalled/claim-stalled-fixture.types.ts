@@ -2,6 +2,9 @@ import type { decide } from "../tick/tick-decisions-and-flags.ts";
 import type { claimReading } from "../../claim-stall/stall-causes-and-claim-readings.ts";
 import type { performRelease } from "../../wake/ci-class-and-spares.ts";
 
+/** The options of the `row` fixture: its labels, and the fields it adds. */
+export type FixtureRowOptions = { labels?: string[]; extra?: object; };
+
 /** A claim comment as the code host holds it: its body, when it was posted, and who posted it. */
 export type Comment = { body: string; createdAt: string; author: { login: string } };
 

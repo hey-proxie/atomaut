@@ -271,13 +271,13 @@ function oldestUpdatedWhenOrdered(listed: any[]): number | undefined {
  * unavailable, as before. It is NOT in `causeKey`: a moving `main` must not turn one clearing into a new question.
  *
  * @param rows every open row
- * @param today today's date, as `YYYY-MM-DD`
  * @param options what the tick read for the ask
+ * @param options.today today's date, as `YYYY-MM-DD`
  * @param options.closings when each blocker closed, or `null` when the read was refused or not asked
  * @param options.now the clock, in epoch milliseconds
  * @param options.head the `origin/main` commit the gate read this tick, or `null`
  */
-export function unclaimedBlockerClearedOrders(rows: any[], today: string = todayIso(), { closings = null, now = Date.now(), head = null }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
+export function unclaimedBlockerClearedOrders(rows: any[], { today = todayIso(), closings = null, now = Date.now(), head = null }: UnclaimedAskOptions = {}): UnclaimedOrder[] {
   const orders: ReturnType<typeof promotionOrder>[] = [];
   for (const { row, cleared } of unclaimedClearings(rows, today, now)) {
     orders.push(...askOrderFor({ row, cleared, closings, now, head }));

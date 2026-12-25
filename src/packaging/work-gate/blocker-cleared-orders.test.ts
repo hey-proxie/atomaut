@@ -174,19 +174,19 @@ testEach("#2780: a CLAIMED row that is WAITING, so its cleared blockers order no
 });
 
 test("#2139: the three shapes that are NOT a clearing, against the one that is", () => {
-  assert.deepEqual(unclaimedBlockerClearedOrders([backlogRow(1998)], TODAY), [],
+  assert.deepEqual(unclaimedBlockerClearedOrders([backlogRow(1998)], { today: TODAY }), [],
     "a row that never declared a blocker is not freshly unblocked -- without this, every backlog row in "
     + "the tracker is announced on the first tick after this ships");
   assert.deepEqual(unclaimedBlockerClearedOrders([backlogRow(1998,
-    { blockedBy: { nodes: [{ number: 1993, state: "CLOSED" }, { number: 1918, state: "OPEN" }] } })], TODAY), [],
+    { blockedBy: { nodes: [{ number: 1993, state: "CLOSED" }, { number: 1918, state: "OPEN" }] } })], { today: TODAY }), [],
     "the LAST condition to clear is the one that frees a row");
   assert.deepEqual(unclaimedBlockerClearedOrders([backlogRow(1998,
-    { ...blockedByClosed, body: "Not-before: 2026-09-30" })], TODAY), [],
+    { ...blockedByClosed, body: "Not-before: 2026-09-30" })], { today: TODAY }), [],
     "its `blockedBy` cleared and its `Not-before:` did not -- `waitingOn` is asked in full");
   assert.deepEqual(unclaimedBlockerClearedOrders([{ ...backlogRow(1998), ...blockedByClosed,
-    labels: [{ name: "backlog" }, { name: `${ANSWER_PREFIX}ceo` }] }], TODAY), [],
+    labels: [{ name: "backlog" }, { name: `${ANSWER_PREFIX}ceo` }] }], { today: TODAY }), [],
     "#2005's rule: a row waiting on a ruling must not be made to look free");
-  assert.equal(unclaimedBlockerClearedOrders([backlogRow(1998, blockedByClosed)], TODAY).length, 1,
+  assert.equal(unclaimedBlockerClearedOrders([backlogRow(1998, blockedByClosed)], { today: TODAY }).length, 1,
     "POSITIVE CONTROL: the genuinely runnable row still reaches product-manager");
 });
 
@@ -200,29 +200,29 @@ testEach("#2583: a row labelled `needs:chairman` is WAITING, so its cleared bloc
 ], (scenario) => {
   const labelled = { ...backlogRow(scenario.number, blockedByClosed),
     labels: [{ name: "backlog" }, { name: "lane:any" }, { name: scenario.label }] };
-  assert.deepEqual(unclaimedBlockerClearedOrders([labelled], TODAY), [], scenario.waiting);
+  assert.deepEqual(unclaimedBlockerClearedOrders([labelled], { today: TODAY }), [], scenario.waiting);
   assert.equal(unclaimedClearings([labelled], TODAY).length, 0,
     "`main` reads this population before paying for `readRecentlyClosed`, so it must not count the row either");
   assert.equal(unclaimedBlockerClearedOrders([{ ...labelled,
-    labels: [{ name: "backlog" }, { name: "lane:any" }] }], TODAY).length, 1, scenario.control);
+    labels: [{ name: "backlog" }, { name: "lane:any" }] }], { today: TODAY }).length, 1, scenario.control);
 });
 
 test("#2139: a CLAIMED row is `blocker-cleared`'s, and a `ready` row is already offered", () => {
   const claimed = { ...backlogRow(1908), ...blockedByClosed,
     labels: [{ name: "in-progress" }, { name: "session:worker-capture" }] };
-  assert.deepEqual(unclaimedBlockerClearedOrders([claimed], TODAY), [],
+  assert.deepEqual(unclaimedBlockerClearedOrders([claimed], { today: TODAY }), [],
     "the two causes address different populations and must not be collapsed: this one would tell "
     + "`product-manager` to promote a row somebody is already building");
   assert.equal(blockerClearedOrders([claimed], { today: TODAY }).length, 1,
     "POSITIVE CONTROL on that exclusion -- the claimed row is not dropped, it is the other cause's");
   assert.deepEqual(unclaimedBlockerClearedOrders([{ ...backlogRow(1998), ...blockedByClosed,
-    labels: [{ name: "ready" }, { name: "lane:any" }] }], TODAY), [],
+    labels: [{ name: "ready" }, { name: "lane:any" }] }], { today: TODAY }), [],
     "`ready-row-unclaimed` owns a row that is already on the shelf");
 });
 
 test("#2139: a row hidden by a NOT_PICKABLE label is REPORTED with the label named, never as free", () => {
   const [order] = unclaimedBlockerClearedOrders([{ ...backlogRow(1561), ...blockedByClosed,
-    labels: [{ name: "backlog" }, { name: "blocked" }] }], TODAY);
+    labels: [{ name: "backlog" }, { name: "blocked" }] }], { today: TODAY });
   assert.ok(order, "excluding it is how #1561 sat 4h30m after its own edge cleared");
   assert.match(order?.prompt ?? "", /IT STILL CARRIES `blocked`/,
     "the order must not report a row that nothing will pick up as free");
@@ -230,7 +230,7 @@ test("#2139: a row hidden by a NOT_PICKABLE label is REPORTED with the label nam
   assert.match(order?.prompt ?? "", /if the wait is real, record it in\s+one of the three fields above, so that it clears itself/);
   assert.doesNotMatch(order?.prompt ?? "", /a person/);
   assert.doesNotMatch(order?.prompt ?? "", /4h30m|2026-09-23/, "the cost of the 2026-09-23 incident lives in the builder's comment, not the order (#3444)");
-  const clean = unclaimedBlockerClearedOrders([backlogRow(1998, blockedByClosed)], TODAY);
+  const clean = unclaimedBlockerClearedOrders([backlogRow(1998, blockedByClosed)], { today: TODAY });
   assert.doesNotMatch(clean[0]?.prompt ?? "", /IT STILL CARRIES/,
     "POSITIVE CONTROL on the sentence: a row with nothing hiding it does not carry the warning, so the "
     + "assertion above is not matching text every order has");
@@ -273,7 +273,7 @@ const clearedRow = () => backlogRow(2161, { blockedBy: { nodes: [{ number: 2139,
 const closedAtT0 = new Map([[2139, T0]]);
 
 const askKeys = (rows: object[], now: number, closings: Map<number, number> | null = closedAtT0) =>
-  unclaimedBlockerClearedOrders(rows, TODAY, { closings, now }).map((o) => o.causeKey);
+  unclaimedBlockerClearedOrders(rows, { today: TODAY, closings, now }).map((o) => o.causeKey);
 
 const FIRST_KEY = "product-manager/unclaimed-blocker-cleared/row-2161/2139";
 
@@ -390,7 +390,7 @@ test("#2286: THROUGH wake's ledger, ten hours of an unanswered row is 2 deliveri
   const replay = (closings: Map<number, number> | null) => {
     let ledger = "";
     let delivered = 0;
-    const pendingAt = (now: number) => undelivered(unclaimedBlockerClearedOrders(row, TODAY, { closings, now }),
+    const pendingAt = (now: number) => undelivered(unclaimedBlockerClearedOrders(row, { today: TODAY, closings, now }),
       readLedger("ledger", { read: () => ledger, now, judgment }));
     for (let now = T0 + TICK; now <= T0 + 10 * HOUR; now += TICK) {
       for (const order of pendingAt(now)) {

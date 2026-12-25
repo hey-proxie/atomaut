@@ -17,6 +17,9 @@ export type EscalationMemory = {
   repoOf?: RepositoryLookup; ask?: Asker | null; boardOf?: BoardLookup;
 };
 
+/** The options of `escalateStuck`: the seam `gh` is run through, and the memory the escalations are made with. */
+export type EscalationOptions = EscalationMemory & { run?: CommandRunner; };
+
 /** The seams one stuck line is escalated through, and the memory the escalations are recorded in. */
 export type EscalationSeams = {
   run: CommandRunner; log: LineWriter; escalated: Set<string>; record: EscalationRecorder;

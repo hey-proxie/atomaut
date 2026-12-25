@@ -167,7 +167,7 @@ test("#2470 the release comment says the truth about the pool: a row that was NO
 });
 
 test("#2470 a NUDGE is a plain prompt: it carries `resume`, and a standing seat is not `/clear`ed before it", () => {
-  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, ["in-progress", "session:worker-capture"])] });
+  const { orders } = tickWith({ commit: null }, [claim(N_MIN + 200, { session: "worker-capture" })], { rows: [row(2407, { labels: ["in-progress", "session:worker-capture"] })] });
   assert.equal(orders[0].resume, true);
   const sent: string[][] = [];
   deliver([orders[0] as never], { agents: [{ label: "worker-capture", status: "idle" }], roster: ["worker-capture"] }, { run: (arguments_: string[]) => { sent.push(arguments_); return ""; } });

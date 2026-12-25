@@ -177,16 +177,16 @@ export function isStartingFresh(order: FreshOrder): boolean {
 
  */
 export function spawnWorker(order: SpawnWorkerOrder, options: SpawnWorkerOptions): StartedWorker | RefusalOutcome {
-  const { run = defaultRun, env = spawnEnvironment(), claimer, claimRefused, toolchain, isFile = isRegularFile } = options;
+  const { run = defaultRun, env: environment = spawnEnvironment(), claimer, claimRefused, toolchain, isFile = isRegularFile } = options;
   const role = roleOrRefusal(order, options);
   if ("refusal" in role) return role;
-  const unhosted = whyNoHost(env, isFile);
+  const unhosted = whyNoHost(environment, isFile);
   if (unhosted !== null) return { refusal: `no spawn: ${unhosted}` };
   const unbriefed = whyNoBrief(isFile);
   if (unbriefed !== null) return { refusal: `no spawn: ${unbriefed}` };
-  const claimed = claimer?.claim(order, role.role, env);
+  const claimed = claimer?.claim(order, role.role, environment);
   if (claimed !== undefined && "refusal" in claimed) return claimRefusal(order, claimed.refusal, claimRefused);
-  return spawnAfterClaim(order, { role: role.role, env, claimed, run, claimer, toolchain });
+  return spawnAfterClaim(order, { role: role.role, env: environment, claimed, run, claimer, toolchain });
 }
 
 function roleOrRefusal(order: Parameters<typeof spawnWorker>[0], options: SpawnWorkerOptions): RoleOutcome | RefusalOutcome {

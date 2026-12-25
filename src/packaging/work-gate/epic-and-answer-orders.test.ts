@@ -197,10 +197,10 @@ test("answer-label-unexplained is FINISH and an ACTION cause, `claim-stalled`'s 
 });
 
 test("readOpenRows refuses rather than reporting an empty tracker", () => {
-  assert.equal(readOpenRows(() => { throw new Error("HTTP 502"); }), null);
-  assert.equal(readOpenRows(() => "not json"), null);
+  assert.equal(readOpenRows({ run: () => { throw new Error("HTTP 502"); } }), null);
+  assert.equal(readOpenRows({ run: () => "not json" }), null);
   const rows = [owedRow(914, "ceo"), { number: 2, labels: [{ name: "backlog" }] }];
-  assert.equal(readOpenRows(() => JSON.stringify(rows))?.length, 2, "it returns EVERY open row...");
+  assert.equal(readOpenRows({ run: () => JSON.stringify(rows) })?.length, 2, "it returns EVERY open row...");
   assert.deepEqual(withAnswerLabel(rows).map((r: NumberedRow) => r.number), [914],
     "...and each cause filters it, so one read serves both");
 });

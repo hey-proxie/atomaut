@@ -34,7 +34,7 @@ export type RefusedReadInput = { row: any; cleared: number[]; closings: Closings
 export type ClearedDecision = { reason: BlockerClearedDropReason; at: number; };
 
 /** The options of the unclaimed-row asks: when each blocker closed, the clock, and the `origin/main` commit the gate read. */
-export type UnclaimedAskOptions = { closings?: Map<number, number> | null; now?: number; head?: string | null; };
+export type UnclaimedAskOptions = { today?: string; closings?: Map<number, number> | null; now?: number; head?: string | null; };
 
 /** One order to `product-manager` for an unclaimed row whose blockers have closed. */
 export type UnclaimedOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string; };
