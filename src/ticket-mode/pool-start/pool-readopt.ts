@@ -11,7 +11,7 @@ import type { AgentLookup, CrashedRunReadopt, LiveRunReconcile, PaneSeat, Seated
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { isLive, type Entry, type Phase, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { markPublishRunning, unpark } from "../queue/queue-transitions.ts";
-import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, agentNotOpened } from "../queue/queue-readopt.ts";
+import { adoptCrashed, adoptStarting, loseInRestart, requeueStarting, isAgentNotOpened } from "../queue/queue-readopt.ts";
 import { joined, markWriterRunning, writerEnded } from "../queue-store/queue.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { capPane, raisePanes } from "../run-scope/cap-pane.ts";
@@ -171,7 +171,7 @@ function takeBack(context: PoolContext, entry: Entry): void {
  */
 function requeueOrLose(context: PoolContext, members: readonly Entry[], leftover: ListedAgent | undefined): void {
   closeLeftover(context, leftover);
-  if (members.every(agentNotOpened)) updateEach(context, members, (queue, key) => requeueStarting(queue, key, context.now()));
+  if (members.every(isAgentNotOpened)) updateEach(context, members, (queue, key) => requeueStarting(queue, key, context.now()));
   else updateEach(context, members, (queue, key) => loseInRestart(queue, key, context.now()));
 }
 

@@ -3,7 +3,8 @@
  * Nothing here reads a file: the caller reads the files and passes their text in.
  */
 import { isTicketKey } from "../queue/queue-cap.ts";
-import { breaksAnEdgeOf, type CycleDecision, type CycleEdge } from "../queue/queue-cycle.ts";
+import { doesBreakAnEdgeOf } from "../queue/queue-cycle.ts";
+import type { CycleDecision, CycleEdge } from "../queue/queue-cycle.types.ts";
 
 /**
  * The words that list a cycle's blocker relations, as the planner may name one: `NBF-2 blocks NBF-1; NBF-1 blocks NBF-2`. PURE.
@@ -31,7 +32,7 @@ export function parseCycleDecision(text: string, file: string, edges: readonly C
   if (!isKey(from) || !isKey(blocker)) return `${file} needs from and blocker: the keys of the run that waits and of the blocker it stops waiting on, such as "A11-341"`;
   if (typeof reason !== "string" || reason.trim() === "") return `${file} needs a reason, in words`;
   const decision = { from: from.trim(), blocker: blocker.trim(), reason: reason.trim() };
-  if (!breaksAnEdgeOf(edges, decision)) return `${file} names ${decision.blocker} blocking ${decision.from}, which is not a blocker relation of the cycle: name one of ${relationsWords(edges)}`;
+  if (!doesBreakAnEdgeOf(edges, decision)) return `${file} names ${decision.blocker} blocking ${decision.from}, which is not a blocker relation of the cycle: name one of ${relationsWords(edges)}`;
   return decision;
 }
 

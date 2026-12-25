@@ -4,10 +4,13 @@
  */
 import { openPulls, type CheckHead } from "../../board-view/view-types-and-filters.ts";
 import { isWatched, resumesOnConflict } from "../../board-view/pull-status-and-notes.ts";
-import { capPlannerRound, type RoundOptions } from "../queue-cap.ts";
+import { capPlannerRound } from "../queue-cap.ts";
+import type { RoundOptions } from "../queue-cap.types.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../queue-round-cap.ts";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "../queue-conflict-rounds.ts";
-import { countedFindings, type Finding, spentFindingNote } from "../queue-finding-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue-conflict-rounds.ts";
+import type { ConflictOn } from "../queue-conflict-rounds.types.ts";
+import { countedFindings, spentFindingNote } from "../queue-finding-rounds.ts";
+import type { Finding } from "../queue-finding-rounds.types.ts";
 import { logEvent, markStateOnly, shortReason, type RoundCause } from "../run-log.ts";
 import { find, type Entry, type Queue, replace, reviewRound } from "../queue-entries-and-outcomes.ts";
 
@@ -72,7 +75,7 @@ function roundOrHandBack(given: RoundAt & Readonly<{ options: RoundOptions | und
   const { queue, entry, feedback, now, options } = given;
   const { uncounted = false, conflictOnly } = options ?? {};
   const rounds = entry.rounds ?? 0;
-  if (conflictOnly !== undefined && conflictRoundLeft(entry, conflictOnly)) return queueConflictRound({ ...given, on: conflictOnly });
+  if (conflictOnly !== undefined && isConflictRoundLeft(entry, conflictOnly)) return queueConflictRound({ ...given, on: conflictOnly });
   if (uncounted && (entry.freeRounds ?? 0) < MAX_FEEDBACK_ROUNDS) return queueUncountedRound(given);
   if (rounds < MAX_FEEDBACK_ROUNDS) return queueRound(given);
   if (isWatched(entry)) return capPlannerRound(queue, entry, { feedback, now });
@@ -203,7 +206,7 @@ function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | 
 export function conflictRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; on: ConflictOn }>): Queue {
   const { feedback, now, on } = given;
   const entry = find(queue, key);
-  const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !resumesOnConflict(entry) || !conflictRoundLeft(entry, on);
+  const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !resumesOnConflict(entry) || !isConflictRoundLeft(entry, on);
   if (cannotResume) return queue;
   return queueConflictRound({ queue, entry, feedback, now, cause: "conflict", on });
 }

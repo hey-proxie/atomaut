@@ -8,7 +8,7 @@ import { byName, deps, NOW, HOUR } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { RunVersion } from "../../../ticket-mode/queue/queue-pins.ts";
+import type { RunVersion } from "../../../ticket-mode/queue/queue-pins.types.ts";
 
 const RELEASES = ["v0.243.0", "v0.244.0", "v0.245.0", "v0.246.0", "v0.247.0", "v0.248.0"];
 const status = (over: Partial<UpdateStatus> = {}): UpdateStatus => ({

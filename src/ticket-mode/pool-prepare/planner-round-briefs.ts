@@ -10,7 +10,7 @@ import { doesAttachPlans } from "../pool/standoff/pool-cap.ts";
 import { feedbackAfterReplaced } from "../outside-calls/fallback-once.ts";
 import { planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { logOf } from "../queue/run-log.ts";
-import { type CycleRound } from "../queue/queue-cycle.ts";
+import type { CycleRound } from "../queue/queue-cycle.types.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { waitEndsIn } from "../board-view/waits-on.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";

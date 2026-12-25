@@ -4,7 +4,7 @@ import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
-import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
+import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.types.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArg, keysArg, objectSchema, optionalFlag, optionalText, textArg } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

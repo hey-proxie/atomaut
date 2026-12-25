@@ -27,9 +27,11 @@ const SECOND_STEP_PR = "https://github.com/a11ign/agent-org/pull/1812";
  * @param over the entry's own fields, set over run A's entry
  */
 const mergedPartial = (partial: string, over: Partial<Queue["entries"][number]> = {}) => {
-  let queue = finish(markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 0 }), "A", { now: 1 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }], partial }, now: 9 });
+  const enqueued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 0 });
+  const starting = markStarting(enqueued, "A", { now: 1 });
+  let queue = finish(markRunning(starting, "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }], partial }, now: 9 });
   queue = recordPullStates(recordMove(queue, "A", { from: "Todo", to: "In Progress" }), new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]]));
-  return { ...queue, entries: queue.entries.map((e) => ({ ...e, session: "session-1", planned: true, paths: ["atomaut:src/a.ts"], plannedRepo: "agent-org", projectRepo: "agent-org", declared: { kind: "none" as const, urls: [FIRST_STEP_PR] }, ...over })) };
+  return { ...queue, entries: queue.entries.map((entry) => ({ ...entry, session: "session-1", planned: true, paths: ["atomaut:src/a.ts"], plannedRepo: "agent-org", projectRepo: "agent-org", declared: { kind: "none" as const, urls: [FIRST_STEP_PR] }, ...over })) };
 };
 
 test("A11-168: queueNextStep appends the merged step and its pull requests, and drops partial, session, outcome, pull states and movedFrom", () => {
@@ -57,7 +59,8 @@ test("A11-175: recordPaths records the step sections' paths beside the plan's, r
 });
 
 test("A11-175: a queued run whose plan is written again drops the paths of its steps with the plan's paths", () => {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 })), new Map([["A", ["atomaut:src/a.ts"]]]), new Map([["A", STEP_PATHS]]));
+  const enqueuedQueued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 });
+  const queued = recordPaths(resumeQueue(enqueuedQueued), new Map([["A", ["atomaut:src/a.ts"]]]), new Map([["A", STEP_PATHS]]));
   assert.deepEqual(queued.entries[0].stepPaths, STEP_PATHS);
   const [again] = replan(queued, "A", { plan: { model: "opus", effort: "max" }, previous: [], change: undefined }).entries;
   assert.deepEqual([again.paths, again.stepPaths], [undefined, undefined]);
@@ -68,7 +71,9 @@ test("A11-175: the next step's run carries the step sections' paths with the pla
   const [next] = queueNextStep(finished, "A", { step: { step: 1, of: 2, prs: [FIRST_STEP_PR] }, now: 50 }).entries;
   assert.deepEqual(next.stepPaths, STEP_PATHS, "the next step is queued with every step's paths, and reads its own from them");
   assert.deepEqual(queueNextStep(mergedPartial("step 1 of 2"), "A", { step: { step: 1, of: 2, prs: [FIRST_STEP_PR] }, now: 50 }).entries[0].stepPaths, undefined, "a plan with none carries none");
-  const asked = finish(markRunning(markStarting({ ...emptyQueue(1), entries: [next] }, "A", { now: 51 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: SECOND_STEP_PR }], partial: "step 2 of 2" }, now: 70 });
+  const startingNext = markStarting({ ...emptyQueue(1), entries: [next] }, "A", { now: 51 });
+  const runningNext = markRunning(startingNext, "A", { workspace: "w1", pane: "w1:p1" });
+  const asked = finish(runningNext, "A", { outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: SECOND_STEP_PR }], partial: "step 2 of 2" }, now: 70 });
   const withSession = { ...asked, entries: [{ ...asked.entries[0], session: "s-2" }] };
   assert.deepEqual(approve(withSession, "A", 80).entries[0].stepPaths, STEP_PATHS, "a review round carries them");
   assert.deepEqual(talk(withSession, "A", 90).entries[0].stepPaths, STEP_PATHS, "a talk session carries them");
@@ -78,7 +83,9 @@ test("A11-175: the next step's run carries the step sections' paths with the pla
 
 test("A11-168: a queued next step keeps its steps through a review round, a talk session and a retry, so each knows which step it is", () => {
   const [next] = queueNextStep(mergedPartial("step 1 of 3"), "A", { step: { step: 1, of: 3, prs: [FIRST_STEP_PR] }, now: 50 }).entries;
-  const crashed = finish(markRunning(markStarting({ ...emptyQueue(1), entries: [next] }, "A", { now: 51 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "crashed", reason: "boom" }, now: 52 });
+  const startingCrash = markStarting({ ...emptyQueue(1), entries: [next] }, "A", { now: 51 });
+  const runningCrash = markRunning(startingCrash, "A", { workspace: "w1", pane: "w1:p1" });
+  const crashed = finish(runningCrash, "A", { outcome: { kind: "crashed", reason: "boom" }, now: 52 });
   assert.deepEqual(retry(crashed, "A", { now: 60 }).entries[0].steps, next.steps, "a retried step is still that step");
   const asked = finish({ ...crashed, entries: [{ ...crashed.entries[0], session: "s-2" }] }, "A", { outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: SECOND_STEP_PR }], partial: "step 2 of 3" }, now: 70 });
   assert.deepEqual(approve(asked, "A", 80).entries[0].steps, next.steps, "a review round carries them");
@@ -88,14 +95,15 @@ test("A11-168: a finished run whose partial pull request merged is due its next 
   const due = nextStepRuns(mergedPartial("step 1 of 9 of the plan"));
   assert.deepEqual(due.map(({ entry, step }) => [entry.ticket.key, step]), [["A", { step: 1, of: 9, prs: [FIRST_STEP_PR] }]]);
   const queue = queueNextStep(mergedPartial("step 1 of 9 of the plan"), "A", { step: due[0].step, now: 70 });
-  assert.deepEqual(queue.entries.map((e) => [e.phase, e.steps?.length]), [["queued", 1]]);
+  assert.deepEqual(queue.entries.map((entry) => [entry.phase, entry.steps?.length]), [["queued", 1]]);
   assert.deepEqual(nextStepRuns(queue), [], "a queued run is not due again");
 });
 
 test("A11-168: no next step is due for a run with no declaration, an unmerged or closed pull request, a settled ticket, a parked workspace, or a declaration that moves nowhere", () => {
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { partial: undefined })), [], "no declaration: the pull request completes the ticket");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { pullStates: { [FIRST_STEP_PR]: "open" } })), [], "still open");
-  assert.deepEqual(nextStepRuns(recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "closed" as const }]]))), [], "closed unmerged");
+  const closedPull = recordPullStates(mergedPartial("step 1 of 9"), new Map([["A", { [FIRST_STEP_PR]: "closed" as const }]]));
+  assert.deepEqual(nextStepRuns(closedPull), [], "closed unmerged");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { trackerState: "completed" })), [], "the tracker finished the ticket");
   assert.deepEqual(nextStepRuns(mergedPartial("step 1 of 9", { workspace: "w1", pane: "w1:p1" })), [], "its workspace is still open");
   for (const partial of ["the settings page", "step 9 of 9", "step 1 of 9"]) {
@@ -115,7 +123,7 @@ test("A11-168: a merged partial run is not Completed: it needs a person while no
   assert.equal(runStatus(entry), "needs-you");
   assert.equal(runStatus({ ...entry, partial: undefined }), "completed", "a pull request with no declaration still completes the run");
   const queued = queueNextStep(queuedA(), "A", { step: { step: 1, of: 2, prs: [FIRST_STEP_PR] }, now: 5 });
-  assert.deepEqual(queued.entries.map((e) => e.steps), [undefined]);
+  assert.deepEqual(queued.entries.map((entry) => entry.steps), [undefined]);
 });
 
 test("A11-167: a stale plan written again leaves the run what it had: the record of its move, its merged steps and the overlap it was started past, and the choice it was planned with", () => {
@@ -123,7 +131,7 @@ test("A11-167: a stale plan written again leaves the run what it had: the record
   const steps = [{ step: 1, of: 2, prs: [] }];
   const overlap = { holder: "B", pull: null, path: "src/a.ts", at: 5 };
   let queue = markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 0 }), "A", { now: 1 });
-  queue = { ...queue, entries: queue.entries.map((e) => ({ ...e, movedFrom: move, steps, overlapOverride: overlap, plan: { model: "opus", effort: "max" } })) };
+  queue = { ...queue, entries: queue.entries.map((entry) => ({ ...entry, movedFrom: move, steps, overlapOverride: overlap, plan: { model: "opus", effort: "max" } })) };
   const [planned] = planDone(queue, "A").entries;
   assert.deepEqual([planned.movedFrom, planned.steps, planned.overlapOverride, planned.plannedWith], [move, steps, overlap, { model: "opus", effort: "max" }]);
   const bare = withoutKeys(queue.entries[0], "movedFrom", "steps", "overlapOverride", "plan");
@@ -133,7 +141,7 @@ test("A11-167: a stale plan written again leaves the run what it had: the record
 test("A11-167: a retried review round keeps the text it was briefed with, so it can say what changed, and a retried planned run keeps the choice it was planned with", () => {
   const read = { updatedAt: null, hash: "a".repeat(64), description: "old", readAt: 1 };
   const pr = { repo: "r", url: "https://github.com/x/r/pull/1" };
-  const failed = finish({ ...queuedA(), entries: queuedA().entries.map((e) => ({ ...e, review: [pr], briefedAgainst: read, plannedWith: { model: "opus", effort: "max" } })) }, "A", { outcome: { kind: "crashed", reason: "x" }, now: 5 });
+  const failed = finish({ ...queuedA(), entries: queuedA().entries.map((entry) => ({ ...entry, review: [pr], briefedAgainst: read, plannedWith: { model: "opus", effort: "max" } })) }, "A", { outcome: { kind: "crashed", reason: "x" }, now: 5 });
   const [retried] = retry(failed, "A", { now: 9 }).entries;
   assert.deepEqual([retried.briefedAgainst, retried.plannedWith], [read, { model: "opus", effort: "max" }]);
 });
@@ -156,13 +164,15 @@ test("A11-173: a merged partial run that names no step is due the step after the
   assert.deepEqual(nextStepRuns(mergedPartial("the identity work", { planSteps: 1 })), [], "a one-step plan has no step after its first");
   const [queued] = queueNextStep(mergedPartial("step 2 of the plan", { planSteps: 9 }), "A", { step: { step: 2, of: 9, prs: [FIRST_STEP_PR], counted: true }, now: 50 }).entries;
   assert.deepEqual([queued.steps, queued.planSteps], [[{ step: 2, of: 9, prs: [FIRST_STEP_PR], counted: true }], 9], "the next step's run keeps the count and records the step as counted");
-  const asked = finish(markRunning(markStarting({ ...emptyQueue(1), entries: [{ ...queued, session: "s-2" }] }, "A", { now: 51 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: SECOND_STEP_PR }], partial: "step 3 of 9" }, now: 52 });
+  const startingSession = markStarting({ ...emptyQueue(1), entries: [{ ...queued, session: "s-2" }] }, "A", { now: 51 });
+  const runningSession = markRunning(startingSession, "A", { workspace: "w1", pane: "w1:p1" });
+  const asked = finish(runningSession, "A", { outcome: { kind: "draft-pr", prs: [{ repo: "agent-org", url: SECOND_STEP_PR }], partial: "step 3 of 9" }, now: 52 });
   assert.equal(approve(asked, "A", 60).entries[0].planSteps, 9, "a review round carries it");
 });
 
 test("A11-173: the plan's step count is wanted by a merged partial run that gives no total, once, and 0 is a count", () => {
-  assert.deepEqual(planStepsUnread(mergedPartial("step 2 of the plan")).map((e) => e.ticket.key), ["A"]);
-  assert.deepEqual(planStepsUnread(mergedPartial("the identity work")).map((e) => e.ticket.key), ["A"]);
+  assert.deepEqual(planStepsUnread(mergedPartial("step 2 of the plan")).map((entry) => entry.ticket.key), ["A"]);
+  assert.deepEqual(planStepsUnread(mergedPartial("the identity work")).map((entry) => entry.ticket.key), ["A"]);
   assert.deepEqual(planStepsUnread(mergedPartial("step 2 of 9")), [], "the declaration gives the total");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { steps: [{ step: 1, of: 9, prs: [] }] })), [], "the record gives it");
   assert.deepEqual(planStepsUnread(mergedPartial("the work", { planSteps: 0 })), [], "already counted, even as 0");
@@ -180,8 +190,10 @@ const AFTER_MERGE_TICKET = { ...ticket("A"), description: "## Done-when\n\n### B
  * @param over the entry's own fields, set over run A's entry
  */
 const mergedWithChecks = (over: Partial<Queue["entries"][number]> = {}): Queue => {
-  const queue = finish(markRunning(markStarting(enqueue(emptyQueue(1), [AFTER_MERGE_TICKET], { choice, now: 0 }), "A", { now: 1 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }] }, now: 9 });
-  return { ...recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])), entries: recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])).entries.map((e) => ({ ...e, ...over })) };
+  const enqueued = enqueue(emptyQueue(1), [AFTER_MERGE_TICKET], { choice, now: 0 });
+  const starting = markStarting(enqueued, "A", { now: 1 });
+  const queue = finish(markRunning(starting, "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "ready-pr", prs: [{ repo: "agent-org", url: FIRST_STEP_PR }] }, now: 9 });
+  return { ...recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])), entries: recordPullStates(queue, new Map([["A", { [FIRST_STEP_PR]: "merged" as const }]])).entries.map((entry) => ({ ...entry, ...over })) };
 };
 
 test("A11-173: a Completed run whose pull requests merged is due its After-merge lines once, and a declared, unmerged, listed or line-less one is not", () => {
@@ -192,16 +204,19 @@ test("A11-173: a Completed run whose pull requests merged is due its After-merge
   assert.deepEqual(afterMergeDue(recorded), [], "recorded once, never again");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ partial: "step 1 of 3" })), [], "a partial run is not Completed");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ pullStates: { [FIRST_STEP_PR]: "open" } })), [], "the pull request is still open");
-  assert.deepEqual(afterMergeDue(mergedWithChecks({ ticket: ticket("A") })), [], "a ticket with no After-merge line");
+  const withoutLine = mergedWithChecks({ ticket: ticket("A") });
+  assert.deepEqual(afterMergeDue(withoutLine), [], "a ticket with no After-merge line");
   assert.deepEqual(afterMergeDue(mergedWithChecks({ trackerState: "completed" })).map(({ entry }) => entry.ticket.key), ["A"], "a ticket the tracker closed on Closes is listed too");
-  assert.deepEqual(afterMergeUnposted(recorded).map((e) => e.ticket.key), ["A"], "listed and not yet posted");
+  assert.deepEqual(afterMergeUnposted(recorded).map((entry) => entry.ticket.key), ["A"], "listed and not yet posted");
   const posted = markAfterMergePosted(recorded, "A");
   assert.deepEqual(afterMergeUnposted(posted), [], "marked posted: not posted again");
-  assert.deepEqual(afterMergeUnposted(markAfterMergeUnposted(posted, "A")).map((e) => e.ticket.key), ["A"], "unmarked after a failed post: tried again");
+  assert.deepEqual(afterMergeUnposted(markAfterMergeUnposted(posted, "A")).map((entry) => entry.ticket.key), ["A"], "unmarked after a failed post: tried again");
   assert.deepEqual(afterMergeUnposted(mergedWithChecks()), [], "nothing is posted that was never listed");
   const carried = talkRound(posted.entries[0], 70);
   assert.deepEqual([carried.afterMerge, carried.afterMergePosted], [lines, true], "a talk session opened on the run keeps what was listed and posted, so it is not posted again");
-  const done = finish(markRunning(markStarting(enqueue(emptyQueue(1), [AFTER_MERGE_TICKET], { choice, now: 0 }), "A", { now: 1 }), "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "done", reason: "r", evidence: ["e"] }, now: 9 });
+  const enqueued = enqueue(emptyQueue(1), [AFTER_MERGE_TICKET], { choice, now: 0 });
+  const starting = markStarting(enqueued, "A", { now: 1 });
+  const done = finish(markRunning(starting, "A", { workspace: "w1", pane: "w1:p1" }), "A", { outcome: { kind: "done", reason: "r", evidence: ["e"] }, now: 9 });
   assert.equal(runStatus(done.entries[0]), "completed");
   assert.deepEqual(afterMergeDue(done), [], "a done with no merged pull request verified every Done-when item: nothing is left to list");
 });

@@ -3,7 +3,7 @@
  */
 import { log } from "../pool/pool-state.ts";
 import { type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { loadLedger } from "../board-filing/ledger.ts";
 import { agentName, freshId, queueAgentWriterRequest } from "../board-filing/writer-requests.ts";

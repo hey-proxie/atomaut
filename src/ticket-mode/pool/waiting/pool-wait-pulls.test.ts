@@ -11,7 +11,7 @@ import { ticketDir } from "../../ticket-source/ticket-paths.ts";
 import { runStatus } from "../../board-view/pull-status-and-notes.ts";
 import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
-import { requeuesOnLoss } from "../../queue/queue-readopt.ts";
+import { doesRequeueOnLoss } from "../../queue/queue-readopt.ts";
 import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-files.ts";
 import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
@@ -233,7 +233,7 @@ test("A11-358: the pull requests a run opened are watched, but are not the ones 
   assert.deepEqual(openPulls(entry).map(({ url }) => url), [listed.url, lab.url], "watched");
   assert.deepEqual(listedOpenPulls(entry).map(({ url }) => url), [listed.url], "but Approve, and the review run's mark to ready them, name only what the outcome lists");
   const running = { phase: "running", opened: [lab] } as unknown as Entry;
-  assert.equal(requeuesOnLoss(running), true, "a run lost in a restart is queued again, as before it opened one: its brief lists the ticket's pull requests");
+  assert.equal(doesRequeueOnLoss(running), true, "a run lost in a restart is queued again, as before it opened one: its brief lists the ticket's pull requests");
 });
 
 test("A11-358: a record of opened pull requests that cannot be read is said in the log, once, and nothing already recorded is forgotten", async () => {

@@ -2,7 +2,7 @@
 // no-token: gh -- A11-374: a conflict round answers no review, so it is not one of the board's own rounds
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, roundsLeft } from "./queue/queue-transitions.ts";
 
@@ -59,11 +59,11 @@ test("A11-374: a conflict at the base the last conflict round was started at cou
   assert.equal(at(stuck).phase, "finished", "and at the cap no round is queued");
   const capped = feedbackRound(queueOf({ ...watched({ rounds: MAX_FEEDBACK_ROUNDS, conflictBase: { [URL_A]: "base-1" } }) }), "A11-1", { feedback: "A conflict.", now: 12, heads: undefined, options: { conflictOnly: on("base-1") } });
   assert.deepEqual([at(capped).handedBack, at(capped).capRound?.latest], [undefined, "A conflict."], "a watched run goes to the cap round's deciding agent there (A11-495)");
-  assert.equal(conflictRoundLeft(at(first), on("base-2")), true, "a base that moved earns one");
+  assert.equal(isConflictRoundLeft(at(first), on("base-2")), true, "a base that moved earns one");
   const atCap = { ...at(first), rounds: MAX_FEEDBACK_ROUNDS } as Entry;
-  assert.equal(conflictRoundLeft(atCap, on("base-2")), true, "even at the cap");
-  assert.equal(conflictRoundLeft(atCap, on(null)), false, "but a conflict whose base is not known counts as every conflict round did, and the cap stops it");
-  assert.equal(conflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
+  assert.equal(isConflictRoundLeft(atCap, on("base-2")), true, "even at the cap");
+  assert.equal(isConflictRoundLeft(atCap, on(null)), false, "but a conflict whose base is not known counts as every conflict round did, and the cap stops it");
+  assert.equal(isConflictRoundLeft({ ...atCap, rounds: 0 } as Entry, on(null)), true, "while it has rounds left");
 });
 
 function assertRoundNamed(queue: Queue, round: number): void {

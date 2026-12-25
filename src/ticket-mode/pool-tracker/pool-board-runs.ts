@@ -1,7 +1,8 @@
 // @ts-check
 
 import { type PublishRun, type WriterRun, type WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
-import { notQueued, type AfterWriting } from "../queue/queue-after-writing.ts";
+import { notQueued } from "../queue/queue-after-writing.ts";
+import type { AfterWriting } from "../queue/queue-after-writing.types.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { CREATED_FILE, DECISIONS_FILE, parseWriterOutcome, readCreatedKeys } from "../run-filing/writer.ts";
 import { fileRunTickets, FILING_FILE } from "../run-filing/file.ts";

@@ -9,6 +9,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import type { PullRequest, ProposedEdit } from "./queue-entries-and-outcomes/run-outcome-types.ts";
 import type { Phase, Entry, RunChoice } from "./queue-entries-and-outcomes/queue-entry.ts";
 import type { Queue } from "./queue-entries-and-outcomes/queue-record.ts";
+import type { PlanFirst, ChildOrder, EnqueueOptions, EntryChange, RetryOptions } from "./queue-entries-and-outcomes.types.ts";
 
 /** Moved to `declared-remains.ts` (HEY-154), so the outcome file and ticket references read it without loading the queue; re-exported here, so the queue's importers are unchanged. */
 export { declaredRemains } from "../ticket-source/declared-remains.ts";
@@ -25,12 +26,6 @@ export const BACKGROUND_GONE = "background work gone";
 /** How long a run whose pane shows no background work may sit idle on a `working` note before the board marks it stalled: six 30-second ticks. */
 export const BACKGROUND_GONE_MS = 3 * 60_000;
 
-/**
- * What the board reads of a run's background work: `live` when a shell, a Monitor or an agent runs, `over` when the run's transcript shows none running, `none` when its
- * pane counts none (a pane cannot show a background agent alone, so this may be wrong), or null when neither can be read.
- */
-export type Background = "live" | "none" | "over" | null;
-
 /** What a queued run records of its wait on files, all dropped when the wait ends. */
 export const WAIT_FIELDS = ["overlapSince", "reservedSince", "waitedPaths", "waitedUnnamed"] as const;
 
@@ -42,12 +37,6 @@ export const find = (queue: Queue, key: string): Entry | undefined => queue.entr
 
 /** The most tickets one planning run plans. A larger batch is split into runs of this many, in queue order. */
 export const PLAN_BATCH_MAX = 8;
-
-/** Which tickets one press of Queue plans first, and on what. `batch` plans them together, {@link PLAN_BATCH_MAX} to a run. */
-export type PlanFirst = Readonly<{ keys: ReadonlySet<string>; choice: RunChoice; batch?: boolean }>;
-
-/** The order a parent's children are queued in, and what the board says about how it was found. */
-export type ChildOrder = Readonly<{ keys: readonly string[]; note: string | null }>;
 
 /**
  * The order to queue a parent's open sub-issues in. PURE.
@@ -61,7 +50,7 @@ export type ChildOrder = Readonly<{ keys: readonly string[]; note: string | null
  * @param blockers each child's blockers, or null when the tracker cannot say
  */
 export function childOrder(children: readonly string[], blockers: ReadonlyMap<string, readonly Pick<Blocker, "key">[]> | null): ChildOrder {
-  const keys = [...new Set(children)].sort(byIdentifier);
+  const keys = [...new Set(children)].toSorted(byIdentifier);
   if (blockers === null) return { keys, note: "the tracker gives no blocking order, so they are queued in identifier order" };
   const siblings = new Set(keys);
   const waitsFor = new Map(keys.map((key) => [key, new Set((blockers.get(key) ?? []).map(({ key: blocker }) => blocker).filter((b) => siblings.has(b) && b !== key))]));
@@ -112,7 +101,7 @@ export function byIdentifier(left: string, right: string): number {
  * @param options.now the clock the tickets are queued at
  * @param options.planFirst which tickets are planned first, or null for none
  */
-export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now, planFirst = null }: { choice: RunChoice; now: number; planFirst?: PlanFirst | null }): Queue {
+export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now, planFirst = null }: EnqueueOptions): Queue {
   refuseParents(tickets.filter((ticket) => find(queue, ticket.key) === undefined));
   const fresh = tickets.filter((ticket) => find(queue, ticket.key) === undefined);
   const planned = fresh.filter((ticket) => planFirst?.keys.has(ticket.key)).map((ticket) => ticket.key);
@@ -120,16 +109,28 @@ export function enqueue(queue: Queue, tickets: readonly Ticket[], { choice, now,
   const plan = (ticket: Ticket) => (planFirst?.keys.has(ticket.key) ? { plan: planFirst.choice } : {});
   const batch = (ticket: Ticket) => (batches.has(ticket.key) ? { batch: batches.get(ticket.key) } : {});
   const added: Queue = { ...queue, entries: [...queue.entries, ...fresh.map((ticket): Entry => ({ ticket, repos: [], ...choice, ...plan(ticket), ...batch(ticket), ...(planFirst?.keys.has(ticket.key) ? {} : planRemoved(queue, ticket.key)), phase: "queued", queuedAt: now }))] };
-  return fresh.reduce<Queue>((next, ticket) => logEvent(next, ticket.key, { at: now, body: { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true } }), added);
+  let next: Queue = added;
+  for (const ticket of fresh) next = logEvent(next, ticket.key, { at: now, body: { kind: "queued", model: choice.model, effort: choice.effort, planFirst: planFirst?.keys.has(ticket.key) === true } });
+  return next;
 }
 
 function planBatches(planned: readonly string[], planFirst: PlanFirst | null, now: number): Map<string, string> {
   const batches = new Map<string, string>();
   for (let start = 0; planFirst?.batch === true && start < planned.length; start += PLAN_BATCH_MAX) {
     const run = planned.slice(start, start + PLAN_BATCH_MAX);
-    if (run.length > 1) run.forEach((key) => batches.set(key, `b${now}-${start / PLAN_BATCH_MAX}`));
+    batchRun(batches, run, `b${now}-${start / PLAN_BATCH_MAX}`);
   }
   return batches;
+}
+
+/**
+ * Names a run of at least two planned keys as one batch: each key of `run` gets `name`.
+ * @param batches the batch name of each key, which this adds to
+ * @param run the planned keys of one batch
+ * @param name the batch name the keys of `run` get
+ */
+function batchRun(batches: Map<string, string>, run: readonly string[], name: string): void {
+  if (run.length > 1) for (const key of run) batches.set(key, name);
 }
 
 /**
@@ -155,7 +156,7 @@ export function leaveBatch(queue: Queue, key: string): Queue {
   return replace(queue, key, ({ batch: _left, ...entry }) => entry);
 }
 
-export function replace(queue: Queue, key: string, change: (entry: Entry) => Entry): Queue {
+export function replace(queue: Queue, key: string, change: EntryChange): Queue {
   return { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? change(entry) : entry)) };
 }
 
@@ -177,7 +178,7 @@ export function amend(queue: Queue, key: string, choice: Partial<RunChoice>): Qu
  */
 export function remove(queue: Queue, key: string, now?: number): Queue {
   const entry = find(queue, key);
-  const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key !== key || each.phase !== "queued" ? [each] : each.talkFrom ? [{ ...each.talkFrom }] : [])) };
+  const removed = { ...queue, entries: queue.entries.flatMap((each): Entry[] => (each.ticket.key === key && each.phase === "queued" ? (each.talkFrom ? [{ ...each.talkFrom }] : []) : [each])) };
   return entry?.phase === "queued" && entry.talkFrom === undefined ? logEvent(removed, key, { at: now, body: { kind: "removed", ...planKept(entry) } }) : removed;
 }
 
@@ -247,7 +248,7 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
   const isUnsettledEntry = entry === undefined || entry.phase !== "finished" || isParked(entry) || isBeingPublished(entry, queue.publish);
   if (isUnsettledEntry) return queue;
   const left = heldDecisionsOf(logOf(queue, key)).open === null || SETTLED.has(entry.trackerState ?? "") ? undefined : openPulls(entry)[0]?.url;
-  return logEvent({ ...queue, entries: queue.entries.filter((e) => e.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left === undefined ? {} : { left }) } });
+  return logEvent({ ...queue, entries: queue.entries.filter((entry) => entry.ticket.key !== key) }, key, { at: now, body: { kind: "dismissed", ...(left === undefined ? {} : { left }) } });
 }
 
 /**
@@ -260,13 +261,13 @@ export function dismiss(queue: Queue, key: string, now?: number): Queue {
  * @param options.now the clock the retried run is queued at
  * @param options.why the reason for the requeue
  */
-export function retry(queue: Queue, key: string, { now, why = "retry" }: { now: number; why?: RequeueWhy }): Queue {
+export function retry(queue: Queue, key: string, { now, why = "retry" }: RetryOptions): Queue {
   const entry = find(queue, key);
   if (entry === undefined || retryRefusal(entry) !== null) return queue;
-  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why } });
+  if (entry.cycleRound !== undefined) return logEvent({ ...queue, entries: [...queue.entries.filter((entry) => entry.ticket.key !== key), { ...withoutKeys(entry.cycleRound.before, ...WAIT_FIELDS), queuedAt: now }] }, key, { at: now, body: { kind: "requeued", why } });
   const round = resumedRound(entry);
   const retried = retriedEntry({ entry, round, now, why });
-  const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((e) => e.ticket.key !== key), retried];
+  const entries = retried.decisions === true ? withDecisionsRound(queue.entries, retried) : [...queue.entries.filter((entry) => entry.ticket.key !== key), retried];
   return logEvent({ ...queue, entries }, key, { at: now, body: { kind: "requeued", why } });
 }
 
@@ -278,8 +279,8 @@ export function retry(queue: Queue, key: string, { now, why = "retry" }: { now: 
  */
 function resumedRound(entry: Entry) {
   const { session, published, feedback, asked, decisions, conflict, overlapOverride, rounds, continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds } = entry;
-  return { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback !== undefined ? { feedback } : {}), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
-    ...(conflict !== undefined ? { conflict } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds !== undefined ? { rounds } : {}), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds }) };
+  return { ...(session ? { session } : {}), ...(published ? { published } : {}), ...(feedback === undefined ? {} : { feedback }), ...(asked ? { asked } : {}), ...(decisions ? { decisions } : {}),
+    ...(conflict === undefined ? {} : { conflict }), ...(overlapOverride ? { overlapOverride } : {}), ...(rounds === undefined ? {} : { rounds }), ...carriedFields({ continues, outcomeRun, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps, afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, briefedAgainst, afterRound, standoff, capPlans, freeRounds, opened, regionPaths, overlapStack, pushed, conflictRounds, conflictBase, findingRounds }) };
 }
 
 /**
@@ -299,13 +300,13 @@ function retriedEntry({ entry, round, now, why }: { entry: Entry; round: ReturnT
 }
 
 /** The `fallbacks` a requeue for `why` keeps (A11-490): every requeue the board makes keeps them, and a person's Retry starts the ticket with none. PURE. */
-const boardsFallbacks = (fallbacks: Entry["fallbacks"], why: RequeueWhy): Pick<Entry, "fallbacks"> => (fallbacks !== undefined && why !== "retry" ? { fallbacks } : {});
+const boardsFallbacks = (fallbacks: Entry["fallbacks"], why: RequeueWhy): Pick<Entry, "fallbacks"> => (fallbacks === undefined || why === "retry" ? {} : { fallbacks });
 
 /**
  * A finished run a person can start a review round of: it holds no workspace, the tracker has not settled it, and a pull request is open.
  * @param entry the entry to check
  */
-export const reviewable = (entry: Entry): boolean =>
+export const isReviewable = (entry: Entry): boolean =>
   entry.phase === "finished" && !isParked(entry) && !SETTLED.has(entry.trackerState ?? "") && openPulls(entry).length > 0;
 
 /**
@@ -333,7 +334,7 @@ const roundOfItsOwn = ({ cycleRound, capRound, plannerRead }: Entry) => ({ ...(c
 export function talkRound(entry: Entry, now: number): Entry {
   const before = withoutKeys(entry, "talkFrom");
   const { ticket, repos, model, effort, plan, planned, session, batch, published, overlapOverride, toolRoot, toolVersion, pluginCopy } = entry;
-  const pin = { ...(toolRoot !== undefined ? { toolRoot } : {}), ...(toolVersion !== undefined ? { toolVersion } : {}), ...(pluginCopy !== undefined ? { pluginCopy } : {}) };
+  const pin = { ...(toolRoot === undefined ? {} : { toolRoot }), ...(toolVersion === undefined ? {} : { toolVersion }), ...(pluginCopy === undefined ? {} : { pluginCopy }) };
   const review = entry.review ?? (entry.outcome && "prs" in entry.outcome ? entry.outcome.prs : undefined);
   return { ticket, repos, model, effort, ...(plan ? { plan } : {}), ...(planned ? { planned } : {}), ...(session ? { session } : {}), ...(batch ? { batch } : {}),
     ...(review ? { review } : {}), ...(published ? { published } : {}), ...(overlapOverride ? { overlapOverride } : {}), ...carriedFields(entry), ...pin,
@@ -354,8 +355,8 @@ const carriedFields = (fields: Pick<Entry, "continues" | "findingRounds" | "fall
 function carriedPlanFields(fields: Pick<Entry, "briefedAgainst" | "paths" | "stepPaths" | "plannedRepo" | "projectRepo" | "pullFiles" | "partial" | "declared" | "partialOverruled" | "steps" | "stepBase" | "planSteps">) {
   const { briefedAgainst, paths, stepPaths, plannedRepo, projectRepo, pullFiles, partial, declared, partialOverruled, steps, stepBase, planSteps } = fields;
   return {
-    ...(briefedAgainst ? { briefedAgainst } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo !== undefined ? { plannedRepo } : {}), ...(projectRepo !== undefined ? { projectRepo } : {}), ...(pullFiles ? { pullFiles } : {}),
-    ...(partial !== undefined ? { partial } : {}), ...(declared ? { declared } : {}), ...(partialOverruled ? { partialOverruled } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(planSteps !== undefined ? { planSteps } : {}),
+    ...(briefedAgainst ? { briefedAgainst } : {}), ...(paths ? { paths } : {}), ...(stepPaths ? { stepPaths } : {}), ...(plannedRepo === undefined ? {} : { plannedRepo }), ...(projectRepo === undefined ? {} : { projectRepo }), ...(pullFiles ? { pullFiles } : {}),
+    ...(partial === undefined ? {} : { partial }), ...(declared ? { declared } : {}), ...(partialOverruled ? { partialOverruled } : {}), ...(steps ? { steps } : {}), ...(stepBase ? { stepBase } : {}), ...(planSteps === undefined ? {} : { planSteps }),
   };
 }
 
@@ -367,8 +368,8 @@ function carriedStepFields(fields: Pick<Entry, "afterMerge" | "afterMergePosted"
   const { afterMerge, afterMergePosted, stackBase, checkHeads, queueHeads, ciSince, ciTold, afterRound, standoff, plannedWith, capPlans, freeRounds } = fields;
   return {
     ...(afterMerge ? { afterMerge } : {}), ...(afterMergePosted ? { afterMergePosted } : {}), ...(stackBase ? { stackBase } : {}), ...(checkHeads ? { checkHeads } : {}), ...(queueHeads ? { queueHeads } : {}),
-    ...(ciSince !== undefined ? { ciSince } : {}), ...(ciTold ? { ciTold } : {}), ...(afterRound ? { afterRound } : {}), ...(standoff ? { standoff } : {}), ...(plannedWith ? { plannedWith } : {}),
-    ...(capPlans !== undefined ? { capPlans } : {}), ...(freeRounds !== undefined ? { freeRounds } : {}),
+    ...(ciSince === undefined ? {} : { ciSince }), ...(ciTold ? { ciTold } : {}), ...(afterRound ? { afterRound } : {}), ...(standoff ? { standoff } : {}), ...(plannedWith ? { plannedWith } : {}),
+    ...(capPlans === undefined ? {} : { capPlans }), ...(freeRounds === undefined ? {} : { freeRounds }),
   };
 }
 

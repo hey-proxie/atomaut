@@ -1,5 +1,5 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { MergeResult } from "../stacked-pulls/stack-rebase.ts";

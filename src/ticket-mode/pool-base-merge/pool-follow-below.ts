@@ -14,7 +14,7 @@ import type { FoundMember } from "./pool-found-stack.ts";
 import { followHead } from "./pool-restack-close.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { numberOf, type ConflictRound } from "../stacked-pulls/stack-restack.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 

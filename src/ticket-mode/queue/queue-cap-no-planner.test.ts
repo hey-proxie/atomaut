@@ -15,14 +15,16 @@ const PRS = [{ repo: "a11ign/agent-org", url: URL }];
 const ENDED = 1_000;
 const NOW = 2_000;
 
+const READY_PR_OUTCOME: Parameters<typeof finishedWith>[1] = { kind: "ready-pr", prs: PRS };
+
 /** `KEY` finished on `outcome` with every one of the board's own rounds used, holding `PRS` open. */
-const capped = (outcome: Parameters<typeof finishedWith>[1] = { kind: "ready-pr", prs: PRS }): Queue =>
+const capped = (outcome: Parameters<typeof finishedWith>[1] = READY_PR_OUTCOME): Queue =>
   replace(finishedWith(KEY, outcome, { at: ENDED }), KEY, (entry) => ({ ...entry, review: PRS, rounds: MAX_FEEDBACK_ROUNDS, pullStates: { [URL]: "open" } }));
 
 const entryOf = (queue: Queue): Entry => find(queue, KEY)!;
 
 /** What the log of the run in `queue` says of its rounds and its hand-backs: each round's cause, and `needs-you` for a hand-back. */
-const said = (queue: Queue): string[] => logOf(queue, KEY).flatMap((event) => (event.kind === "round" ? [event.cause] : event.kind === "needs-you" ? ["needs-you"] : []));
+const said = (queue: Queue): string[] => logOf(queue, KEY).filter((event) => event.kind === "round" || event.kind === "needs-you").map((event) => (event.kind === "round" ? event.cause : "needs-you"));
 
 test("A11-495: new feedback on a watched run at its cap starts the deciding agent's round, not Needs you, with no planner option given", () => {
   const routed = feedbackRound(capped(), KEY, { feedback: "still red", now: NOW });

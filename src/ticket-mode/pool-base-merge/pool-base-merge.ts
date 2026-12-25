@@ -16,7 +16,8 @@ import type { PoolContext } from "../pool/pool-context.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import type { PullFeedback, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
 import { find, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { onStepBelow } from "../queue/queue-stacked-step.ts";
 import { restoreStep } from "../queue/queue-round-restore.ts";
 import { type BaseMergeStep, logEvent, shortReason } from "../queue/run-log.ts";
@@ -201,7 +202,7 @@ function startRound(ctx: PoolContext, key: string, ready: readonly OpenPull[]): 
 export function keptPullRound(queue: Queue, key: string, given: Readonly<{ pulls: readonly PullRequest[]; feedback: string; now: number; on: ConflictOn }>): Queue {
   const { pulls, feedback, now, on } = given;
   const entry = find(queue, key);
-  if (entry === undefined || !takesRound(entry) || !conflictRoundLeft(entry, on)) return queue;
+  if (entry === undefined || !takesRound(entry) || !isConflictRoundLeft(entry, on)) return queue;
   const { stepBase } = entry;
   const below = stepBase !== undefined && entry.phase === "queued" && stepBase.started !== true && pulls.some(({ url }) => url === stepBase.url);
   const review = [...(entry.phase === "finished" ? openPulls(entry) : []), ...pulls].filter(({ url }, at, all) => all.findIndex((pull) => pull.url === url) === at);
@@ -404,7 +405,7 @@ function decideRound({ ctx, entry, pull, listing }: Readonly<{ ctx: PoolContext;
  */
 function conflictStep(entry: Entry, url: string, baseSha: string | null): "held" | "round" | "capped" {
   if (ownsPull(entry, url) && !resumesOnConflict(entry)) return "held";
-  return conflictRoundLeft(entry, { [url]: { base: baseSha } }) ? "round" : "capped";
+  return isConflictRoundLeft(entry, { [url]: { base: baseSha } }) ? "round" : "capped";
 }
 
 /**
@@ -479,7 +480,7 @@ function triedAt({ known, head, entry, url, now }: Readonly<{ known: BaseMerge |
   if (known === undefined || known.head !== head) return false;
   if (known.step === "waiting" || known.step === "refused") return false;
   if (known.step === "held") return !resumesOnConflict(entry);
-  return known.step === "capped" ? !conflictRoundLeft(entry, { [url]: { base: known.baseSha ?? null } }) && now - (known.at ?? now) < MERGE_GRACE_MS : true;
+  return known.step === "capped" ? !isConflictRoundLeft(entry, { [url]: { base: known.baseSha ?? null } }) && now - (known.at ?? now) < MERGE_GRACE_MS : true;
 }
 
 /**

@@ -5,7 +5,7 @@
  */
 
 import type { PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
+import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";

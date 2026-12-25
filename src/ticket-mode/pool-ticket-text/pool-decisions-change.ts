@@ -6,7 +6,7 @@ import { asksForWork, decisionsChange, recordsLinksOnly } from "../decisions/dec
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { update } from "../pool/pool-state.ts";
-import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
+import { doesAwaitDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
 import { SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -14,12 +14,12 @@ import { type TicketRead } from "../ticket-source/ticket-read.ts";
 import type { DecisionsMarkSource } from "./pool-decisions-change.types.ts";
 
 /**
- * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link awaitsDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was
+ * Whether the board follows the Decisions of a run, one that is finished or a round queued to answer it ({@link doesAwaitDecisionsPlace}): a pull request of its ticket is open, the tracker has not settled the ticket, it is no talk session, and the text it was
  * briefed with is known, which is what a change is told from. A run that ended before the board kept that text has nothing to compare, and the tracker is not asked about it. PURE.
  * @param entry the run and its ticket
  */
 export const doesFollowDecisions = (entry: Entry): boolean =>
-  (entry.phase === "finished" || awaitsDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
+  (entry.phase === "finished" || doesAwaitDecisionsPlace(entry)) && entry.talk !== true && entry.briefedAgainst !== undefined && openPulls(entry).length > 0 && !SETTLED.has(entry.trackerState ?? "");
 
 /**
  * Whether no change of the Decisions is ever told to the run as it is now: it is a talk session, or a planner's round, queued or under way, whose agent changes no code (HEY-195, HEY-380). PURE.

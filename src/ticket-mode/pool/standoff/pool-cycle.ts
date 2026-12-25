@@ -7,7 +7,8 @@ import { CYCLE_DECISION_FILE } from "../../round-limits/cycle-files.ts";
 import { type PoolContext } from "../pool-context.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
-import { cycleDecided, cycleRoundStarted, type CycleDecision, type CycleEdge } from "../../queue/queue-cycle.ts";
+import { cycleDecided, cycleRoundStarted } from "../../queue/queue-cycle.ts";
+import type { CycleDecision, CycleEdge } from "../../queue/queue-cycle.types.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { CycleSettled } from "./pool-cycle.types.ts";
 

@@ -2,7 +2,8 @@
 import type { PullState } from "../ticket-source/source.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { find, replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { briefsWorker, heldDecisionsOf, type HeldDecision } from "./held-decisions.ts";
+import { doesBriefWorker, heldDecisionsOf } from "./held-decisions.ts";
+import type { HeldDecision } from "./held-decisions.types.ts";
 import { type ApprovedPull, logEvent, logHas, logOf, type RoundCause, type RunEvent } from "./run-log.ts";
 import { ticketTextRead } from "./queue-held-text.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -231,7 +232,7 @@ function waitingRoundOf(queue: Queue, key: string) {
 function heldForQueuedRound(queue: Queue, key: string): HeldDecision | null {
   const log = logOf(queue, key);
   const started = log.findLastIndex((event) => event.kind === "started");
-  const queued = log.findIndex((event, at) => at > started && briefsWorker(event));
+  const queued = log.findIndex((event, at) => at > started && doesBriefWorker(event));
   return queued === -1 ? null : heldDecisionsOf(log.slice(0, queued)).open;
 }
 

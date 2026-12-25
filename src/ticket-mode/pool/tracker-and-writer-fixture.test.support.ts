@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { herdrName, ticketDir } from "./pool.ts";
 import { type Queue, type WriterForm } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolDeps } from "./pool-context.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import { queueWriter, writerOf } from "../queue-store/queue.ts";
 import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";

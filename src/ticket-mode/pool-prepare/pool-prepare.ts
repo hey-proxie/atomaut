@@ -35,7 +35,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
 import { recordPluginCopy } from "../queue/queue-pins.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
 import { replacedThisStart } from "../outside-calls/fallback-once.ts";
 import { type FindingsGiven } from "../plan-claims/blocker-findings-check.ts";
@@ -99,7 +99,7 @@ async function gatherRun(ctx: PoolContext, entry: Entry) {
   const parent = await parentOf(ctx, ticket, dir);
   const notes = notesFile(ctx.settings.brief, "tickets.brief");
   const replaced = replacedThisStart(entry);
-  const resume = resumesStoppedSession(entry) ? sessionToResume(ctx, entry) : undefined;
+  const resume = doesResumeStoppedSession(entry) ? sessionToResume(ctx, entry) : undefined;
   return { ticket, read, findings, dir, folder, closed, attachments, parent, notes, connectors: ctx.settings.connectors, replaced, resume };
 }
 

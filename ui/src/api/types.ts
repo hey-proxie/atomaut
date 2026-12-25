@@ -21,7 +21,7 @@ export type { ActionDone as PluginActionDone, ActionRequest as PluginActionReque
 export type { PlannedStep } from "../../../src/ticket-mode/plan-claims/plan-step-sections.ts";
 export type { RunWorker } from "../../../src/ticket-mode/queue/queue-run-detail.ts";
 export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-log.ts";
-export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.ts";
+export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.types.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.ts";
 export type { FlakesView, FlakyTest } from "../../../src/ticket-mode/pull-reading/flakes.types.ts";
 export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.ts";

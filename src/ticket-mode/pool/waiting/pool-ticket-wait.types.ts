@@ -1,4 +1,4 @@
-import type { BlockerWait } from "../../queue/queue-blocker-wait.ts";
+import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 import type { WaitCycle } from "../../board-view/wait-cycles.ts";
 

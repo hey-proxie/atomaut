@@ -12,7 +12,8 @@ import type { BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { heldDecisionsOf, type HeldDecision } from "../queue/held-decisions.ts";
+import { heldDecisionsOf } from "../queue/held-decisions.ts";
+import type { HeldDecision } from "../queue/held-decisions.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { RoundCause, RunEvent } from "../queue/run-log.ts";
 

@@ -8,9 +8,7 @@ import { isStaleBlockNote } from "../board-view/stale-block.ts";
 import { isDecisionVerdictNote } from "../decisions/decision-verdict.ts";
 import { type Queue } from "./queue-entries-and-outcomes.ts";
 import { recordHandedBackNote } from "./queue-pull-heads.ts";
-
-/** A note a look at run `key`'s pull requests puts on it, or null to clear the one of its kind, written at `now`. */
-export type Noted = Readonly<{ key: string; note: string | null; now?: number }>;
+import type { Noted } from "./queue-decision-verdict.types.ts";
 
 /**
  * The board's note on the finished run `key`, whose pull request's reviewer asks for a decision (`decisionNoteOf`): the `note` becomes its `handedBack` in `queue`, as of `now`, and a null note clears a `handedBack` this wrote. It takes the place of a

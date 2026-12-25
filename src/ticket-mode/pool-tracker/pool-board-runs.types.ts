@@ -1,5 +1,5 @@
 import type { WriterRun, WriterTicket } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
 import type { WrittenTicket } from "../run-filing/tickets.ts";
 import type { Ticket } from "../ticket-source/source.ts";

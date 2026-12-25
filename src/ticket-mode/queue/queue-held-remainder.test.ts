@@ -40,7 +40,7 @@ const blocker = (): Entry => ({
 }) as unknown as Entry;
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 3, paused: false }) as unknown as Queue;
-const entryOf = (queue: Queue, key: string): Entry => queue.entries.find((entry) => entry.ticket.key === key)!;
+const entryOf = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-589")!;
 
 test("HEY-106: a held-back remainder whose blocker has merged is the next step the sweep selects, with step 1 recorded as merged", () => {
   const queue = queueOf(heldRemainder(), blocker());
@@ -54,7 +54,7 @@ test("HEY-106: queuing that step leaves one queued step 2, with step 1 recorded 
   const queue = queueOf(heldRemainder(), blocker());
   const [{ entry, step }] = nextStepRuns(queue);
   const queued = queueNextStep(queue, entry.ticket.key, { step, now: 200 });
-  const next = entryOf(queued, "A11-589");
+  const next = entryOf(queued);
   assert.equal(queued.entries.filter(({ ticket }) => ticket.key === "A11-589").length, 1, "one entry for the ticket");
   assert.equal(next.phase, "queued");
   assert.deepEqual(next.steps, [{ step: 1, of: 2, prs: [STEP_ONE_PR] }], "step 1 once, merged: its `open` is gone");
@@ -111,5 +111,5 @@ test("HEY-106: queuing the step past a stall records the step that finished once
   const behind = heldRemainder({ partial: "step 1 of 3", steps: [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR] }] });
   assert.deepEqual(remainingStepOf(behind), { step: 3, of: 3 });
   const queued = queueNextStep(queueOf(behind), "A11-589", { step: remainingStepRun(behind)!, now: 200 });
-  assert.deepEqual(entryOf(queued, "A11-589").steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
+  assert.deepEqual(entryOf(queued).steps, [{ step: 1, of: 3, prs: [OTHER_PR] }, { step: 2, of: 3, prs: [BLOCKER_PR, STEP_ONE_PR] }], "step 2 stays one record");
 });

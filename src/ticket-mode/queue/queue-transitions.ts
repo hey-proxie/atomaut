@@ -14,7 +14,8 @@ import { pathsUnread } from "./start-reads.ts";
 import { declaredMark, repeatOf, undeclaredMark } from "../wait-on/wait-note.ts";
 import type { Judged } from "../wait-on/wait-verdict.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
-import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, reviewable, type Background, type Entry, type PullRequest, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
+import { BACKGROUND_GONE, BACKGROUND_GONE_MS, LIVE, find, isLive, replace, reviewRound, isReviewable, type Entry, type PullRequest, type Queue, type WorkingNote, writerLive } from "./queue-entries-and-outcomes.ts";
+import type { Background } from "./queue-entries-and-outcomes.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { lastTerminalOf } from "./queue-transitions/run-endings.ts";
 
@@ -57,7 +58,7 @@ export function respond(queue: Queue, key: string, { now, foundOnHost = [] }: { 
  */
 export function approve(queue: Queue, key: string, now: number): Queue {
   const entry = find(queue, key);
-  if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !reviewable(entry)) return queue;
+  if (entry === undefined || entry.outcome?.kind !== "draft-pr" || !isReviewable(entry)) return queue;
   const queued = { ...queue, entries: [...queue.entries.filter((e) => e.ticket.key !== key), reviewRound(withoutKeys(entry, "findingRounds"), listedOpenPulls(entry), now)] };
   return loggedPersonRound(queued, entry, { by: "approve", now, reason: null });
 }

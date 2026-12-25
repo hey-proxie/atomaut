@@ -6,7 +6,7 @@ import { repoOf as repositoryOf } from "../board-view/waits-on.ts";
 import { overlapHits } from "../board-view/overlap-hold.ts";
 import { blockingHits } from "../board-view/overlap-stack.ts";
 import { READ_RETRY_MS } from "../queue/start-reads.ts";
-import { dropSettledOverlapStacks, recordOverlapStack, recordCommittedFiles, recordPushedHeads, recordRegionPaths, sameList } from "../queue/queue-overlap-stack.ts";
+import { dropSettledOverlapStacks, recordOverlapStack, recordCommittedFiles, recordPushedHeads, recordRegionPaths, isSameList } from "../queue/queue-overlap-stack.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
@@ -55,7 +55,7 @@ const stampUncontested = (context: PoolContext, queue: Queue): Queue =>
  * @param list the paths to store
  */
 function stampList(queue: Queue, field: "generated" | "neverHold", list: readonly string[]): Queue {
-  const stamped = queue.entries.map((entry) => (sameList(entry[field] ?? [], list) ? entry : withList(entry, field, list)));
+  const stamped = queue.entries.map((entry) => (isSameList(entry[field] ?? [], list) ? entry : withList(entry, field, list)));
   return stamped.some((entry, at) => entry !== queue.entries[at]) ? { ...queue, entries: stamped } : queue;
 }
 
@@ -80,7 +80,7 @@ export function noteRegion(context: PoolContext, key: string, description = ""):
   const entry = context.store.get().entries.find((each) => each.ticket.key === key);
   if (entry === undefined || !isQueuedOrLive(entry)) return;
   const paths = regionClaimsOf(description, Object.keys(context.settings.clones));
-  if (!sameList(entry.regionPaths, paths)) update(context, (queue) => recordRegionPaths(queue, key, paths));
+  if (!isSameList(entry.regionPaths, paths)) update(context, (queue) => recordRegionPaths(queue, key, paths));
 }
 
 /**

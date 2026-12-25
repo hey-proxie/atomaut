@@ -1,4 +1,4 @@
-import type { CapDecision } from "../../queue/queue-cap.ts";
+import type { CapDecision } from "../../queue/queue-cap.types.ts";
 
 /** What settling the planner's round at the cap decided: the decision it took, or the words that say why it could not be taken. */
 export type CapSettled = Readonly<{ decided: CapDecision } | { refused: string }>;

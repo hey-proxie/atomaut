@@ -6,12 +6,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { roundsLeft } from "./queue-round-cap.ts";
 import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
-
-/** The conflict the board starts a round for on one pull request: the commit its base is at (null when not known), and the files the conflict touches when they were listed. */
-export type ConflictAt = Readonly<{ base: string | null; files?: readonly string[] | null }>;
-
-/** The conflicts a round answers, by the address of the pull request. */
-export type ConflictOn = Readonly<Record<string, ConflictAt>>;
+import type { ConflictOn, ConflictFeedback, CollisionCount, CollisionAt, CollidingWith } from "./queue-conflict-rounds.types.ts";
 
 /** The conflict rounds from the 4th on one pull request name the pull requests it keeps colliding with: a conflict that "recurs more than 3 times". */
 export const CONFLICT_RECURS_AFTER = 3;
@@ -25,7 +20,7 @@ export const CONFLICT_RECURS_AFTER = 3;
 const isCounted = (entry: Entry, on: ConflictOn): boolean => Object.entries(on).some(([url, { base }]) => base === null || entry.conflictBase?.[url] === base);
 
 /** Whether the board may start a conflict round on `entry` for `on`: always, unless it would count (see {@link isCounted}) and the board's own rounds are used up. PURE. */
-export const conflictRoundLeft = (entry: Entry, on: ConflictOn): boolean => !isCounted(entry, on) || roundsLeft(entry);
+export const isConflictRoundLeft = (entry: Entry, on: ConflictOn): boolean => !isCounted(entry, on) || roundsLeft(entry);
 
 /**
  * The fields a conflict round writes on the run: each pull request's conflict count and base, and, only for a conflict at an unmoved or unknown base, one round of the board's own. PURE.
@@ -67,7 +62,7 @@ const updatedAt = (entry: Entry): number => Math.max(entry.finishedAt ?? 0, entr
  * @param options.on the conflicts the round answers, by pull request address
  * @param options.feedback the text the round gives the worker after the conflict lines
  */
-export function conflictRoundFeedback(queue: Queue, entry: Entry, { on, feedback }: { on: ConflictOn; feedback: string }): string {
+export function conflictRoundFeedback(queue: Queue, entry: Entry, { on, feedback }: ConflictFeedback): string {
   const counted = Object.entries(on).map(([url, at]) => ({ url, at, count: (entry.conflictRounds?.[url] ?? 0) + 1 }));
   const head = `Conflict ${counted.map(({ url, count }) => `${count} on ${numbered(url)}`).join(", ")}:`;
   const recurring = counted.filter(({ count }) => count > CONFLICT_RECURS_AFTER).map(({ url, at, count }) => keepsCollidingWith(queue, entry, { url, at, count }));
@@ -83,7 +78,7 @@ export function conflictRoundFeedback(queue: Queue, entry: Entry, { on, feedback
  * @param options.at the conflict the round answers for it
  * @param options.count how many times the pull request has conflicted, this round included
  */
-function keepsCollidingWith(queue: Queue, entry: Entry, { url, at, count }: { url: string; at: ConflictAt; count: number }): string {
+function keepsCollidingWith(queue: Queue, entry: Entry, { url, at, count }: CollisionCount): string {
   const colliding = collidingWith(queue, entry, { url, at });
   const names = colliding.length === 0 ? "other pull requests that change the same files" : colliding.map(({ label, files }) => `${label} (${files.join(", ")})`).join("; ");
   const advice = colliding.length === 0 ? "" : ` Stack on the one most recently updated, ${colliding[0].label}, or merge its branch in, so this conflict is resolved once and not again with each merge.`;
@@ -98,10 +93,10 @@ function keepsCollidingWith(queue: Queue, entry: Entry, { url, at, count }: { ur
  * @param options.url the pull request's address
  * @param options.at the conflict the round answers for it
  */
-function collidingWith(queue: Queue, entry: Entry, { url, at }: { url: string; at: ConflictAt }): { label: string; files: string[]; at: number }[] {
+function collidingWith(queue: Queue, entry: Entry, { url, at }: CollisionAt): CollidingWith[] {
   const mine = at.files ?? entry.pullFiles?.[url] ?? [];
-  return queue.entries.filter((other) => other.ticket.key !== entry.ticket.key).flatMap((other) => pullsOf(other).flatMap((pull) => {
-    const shared = (other.pullFiles?.[pull.url] ?? []).filter((file) => file !== "" && mine.includes(file));
-    return shared.length === 0 ? [] : [{ label: `${other.ticket.key} ${numbered(pull.url)}`, files: shared, at: updatedAt(other) }];
-  })).sort((a, b) => b.at - a.at);
+  return queue.entries.filter((other) => other.ticket.key !== entry.ticket.key).flatMap((other) => pullsOf(other)
+    .map((pull) => ({ pull, shared: (other.pullFiles?.[pull.url] ?? []).filter((file) => file !== "" && mine.includes(file)) }))
+    .filter(({ shared }) => shared.length > 0)
+    .map(({ pull, shared }) => ({ label: `${other.ticket.key} ${numbered(pull.url)}`, files: shared, at: updatedAt(other) }))).toSorted((a, b) => b.at - a.at);
 }

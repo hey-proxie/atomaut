@@ -6,7 +6,7 @@ import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-a
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { markRunning, markStarting, resumeQueue, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { ageHolds, isCiHeld, requeueForCiHold, tellFinishedRun } from "./hold.ts";
@@ -55,8 +55,8 @@ test("A11-261: the card says why a held run waits, until it is released", () => 
 });
 
 test("A11-261: a held run resumes its session when it starts", () => {
-  assert.equal(resumesStoppedSession(find(held(), "NBF-1")!), true);
-  assert.equal(resumesStoppedSession(find(running(), "NBF-1")!), false);
+  assert.equal(doesResumeStoppedSession(find(held(), "NBF-1")!), true);
+  assert.equal(doesResumeStoppedSession(find(running(), "NBF-1")!), false);
 });
 
 test("A11-261: the round that follows a hold is logged as a ci-budget round, drops the hold, and counts toward no cap", () => {

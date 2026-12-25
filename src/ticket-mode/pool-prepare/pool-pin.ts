@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { toolVersionAt } from "../../install/tool-copy/tool-versions.ts";
-import { type PluginCopy, type ToolPin } from "../queue/queue-pins.ts";
+import type { PluginCopy, ToolPin } from "../queue/queue-pins.types.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 
 /**

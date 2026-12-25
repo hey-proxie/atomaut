@@ -2,7 +2,8 @@
 import { isClosedOrGone } from "../../pool-start/pool-drain.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool-state.ts";
 import { find, type Entry, type WorkingNote } from "../../queue/queue-entries-and-outcomes.ts";
-import { type BlockerWait, recordStoppedStates, requeueBehindBlocker, sameKey, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
+import { recordStoppedStates, requeueBehindBlocker, isSameKey, unlistedKeysDue } from "../../queue/queue-blocker-wait.ts";
+import type { BlockerWait } from "../../queue/queue-blocker-wait.types.ts";
 import { judgedWait } from "../../wait-on/wait-watch.ts";
 import { waitCycles, type WaitCycle } from "../../board-view/wait-cycles.ts";
 import { tellWaitCycles, isWaitCyclesDue } from "./pool-wait-cycles.ts";
@@ -161,7 +162,7 @@ function queueBehind(context: PoolContext, run: BehindBlocker): void {
 }
 
 /** The tickets of `keys` that the blockers `listed` did not name before the board recorded them (HEY-248): the relation is the board's own, which a person's decision on the ticket ends the wait for. PURE. */
-const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => (listed ?? []).every((blocker) => !sameKey(blocker.key, waited)));
+const relationsMadeBy = (keys: readonly string[], listed: readonly Blocker[] | undefined): string[] => keys.filter((waited) => (listed ?? []).every((blocker) => !isSameKey(blocker.key, waited)));
 
 /**
  * Record in the tracker that each of `keys` blocks ticket `key`. A tracker that cannot, or refuses, is said in the log: the stop's own record holds the run behind them all the same.

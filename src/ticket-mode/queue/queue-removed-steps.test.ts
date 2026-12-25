@@ -31,14 +31,16 @@ test("HEY-248: a run with no merged step logs a bare removal and queues again wi
   const plain = enqueue(emptyQueue(3), [ticketOf("A11-798")], { choice: CHOICE, now: 1 });
   const removed = remove(plain, "A11-798", 5);
   assert.deepEqual(logOf(removed, "A11-798").at(-1), { kind: "removed", at: 5 });
-  assert.equal(find(enqueue(removed, [ticketOf("A11-798")], { choice: CHOICE, now: 6 }), "A11-798")?.steps, undefined);
+  const enqueuedRemoved = enqueue(removed, [ticketOf("A11-798")], { choice: CHOICE, now: 6 });
+  assert.equal(find(enqueuedRemoved, "A11-798")?.steps, undefined);
 });
 
 test("HEY-248: steps are taken only when the removal is the last thing that happened to the ticket", () => {
   const removed = remove(withSteps(), "A11-798", 5);
   const requeued = enqueue(removed, [ticketOf("A11-798")], { choice: CHOICE, now: 6 });
   const gone = remove(replace(requeued, "A11-798", ({ steps: _steps, planSteps: _size, ...entry }) => entry), "A11-798", 7);
-  assert.equal(find(enqueue(gone, [ticketOf("A11-798")], { choice: CHOICE, now: 8 }), "A11-798")?.steps, undefined, "the newest removal had none: the older one is not read");
+  const enqueuedGone = enqueue(gone, [ticketOf("A11-798")], { choice: CHOICE, now: 8 });
+  assert.equal(find(enqueuedGone, "A11-798")?.steps, undefined, "the newest removal had none: the older one is not read");
 });
 
 test("HEY-248: a ticket queued to be planned first takes no steps from its removed run", () => {

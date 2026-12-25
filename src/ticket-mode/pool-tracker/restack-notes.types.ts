@@ -1,4 +1,4 @@
-import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import type { RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.ts";
 import type { FoundMember, StackMember } from "../pool-base-merge/pool-found-stack.ts";

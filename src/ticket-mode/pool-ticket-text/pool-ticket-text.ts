@@ -30,7 +30,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { heldRepoOf as heldRepositoryOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
-import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { releaseWait, doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, doesFollowDecisions, doesHoldSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
 import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
@@ -245,7 +245,7 @@ async function followListedText(context: PoolContext, key: string, text: TicketT
 /** What a changed text asks of the run `entry`, as `read` reads its ticket on `context`'s board, by where the run is. A talk session and a planner's round are told nothing ({@link isToldNoChange}), so neither comes here. */
 async function followRun(context: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
   if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(context, entry, read);
-  else if (entry.phase === "queued" && !resumesStoppedSession(entry)) await followQueued(context, entry, read);
+  else if (entry.phase === "queued" && !doesResumeStoppedSession(entry)) await followQueued(context, entry, read);
   else if (entry.phase === "finished") followFinished(context, entry, read);
   else await tellLiveRun(context, entry, read);
 }
@@ -261,7 +261,7 @@ function watchedKeys(context: PoolContext): string[] {
     if (isToldNoChange(entry)) return isWatchedUntold(entry);
     if (entry.review !== undefined && entry.phase === "queued") return doesFollowDecisions(entry) || isWaitingOnDecision(entry);
     if (hasBlockedPull(context, entry) || doesFollowDecisions(entry) || isWaitingOnDecision(entry)) return true;
-    if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(context);
+    if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !doesResumeStoppedSession(entry) && canReplan(context);
     return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(context, entry);
   });
   return [...new Set(watched.map(({ ticket }) => ticket.key))];
@@ -458,7 +458,7 @@ async function copyThenDetach(context: PoolContext, entry: Entry, stamp: Planned
  * @param fresh the ticket as it reads now
  */
 function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | null {
-  if (entry.plannedAgainst === undefined || resumesStoppedSession(entry)) return null;
+  if (entry.plannedAgainst === undefined || doesResumeStoppedSession(entry)) return null;
   if (isDescriptionStale(entry, fresh.description)) return "description";
   return unnamedFindings(entry).length > 0 ? "findings" : null;
 }

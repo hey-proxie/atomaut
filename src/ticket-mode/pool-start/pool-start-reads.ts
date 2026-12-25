@@ -4,7 +4,7 @@ import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { isHeadsToRead, readBlockers, readHeads, readPaths } from "./pool-start.ts";
 import { readCommittedFiles, readPushedHeads, takeBranchesToRead, takeWorktreesToRead } from "./pool-overlap.ts";
 import { declaredPaths, readGenerated, takeGeneratedToRead } from "../generated-files/read.ts";
-import { sameList } from "../queue/queue-overlap-stack.ts";
+import { isSameList } from "../queue/queue-overlap-stack.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { checkTransfers, clonesDueForTransferCheck } from "../repo-holds/transfer-check.ts";
@@ -100,7 +100,7 @@ function readGeneratedBeside(context: PoolContext, wake: AwaitedWork): void {
   if (context.startReads.reading.has(GENERATED_READING)) return;
   const declarations = takeGeneratedToRead(context);
   const before = declaredPaths(context);
-  const wakeIfChanged = (): Promise<void> => (sameList(before, declaredPaths(context)) ? Promise.resolve() : wake());
+  const wakeIfChanged = (): Promise<void> => (isSameList(before, declaredPaths(context)) ? Promise.resolve() : wake());
   if (declarations.length > 0) readBeside(context, { held: [GENERATED_READING], read: () => readGenerated(context, declarations), wake: wakeIfChanged });
 }
 

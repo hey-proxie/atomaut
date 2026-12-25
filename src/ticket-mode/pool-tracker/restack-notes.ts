@@ -1,6 +1,7 @@
 /** The restack and the follow of a finished run's stack: the member below that merged is found, its open member is brought up to date, and what each pull request needs said (A11-248, HEY-89). */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { conflictRoundLeft, type ConflictAt, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep, type ConflictRound, type RestackBelow } from "../stacked-pulls/stack-restack.ts";
@@ -149,7 +150,7 @@ async function openedMember(context: PoolContext, entry: Entry, need: RestackMem
  * @param on the conflicts found, by pull request
  */
 function conflictRoundOf(entry: Entry, on: ConflictOn): ConflictRound {
-  if (resumesOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
+  if (resumesOnConflict(entry)) return isConflictRoundLeft(entry, on) ? "round" : "capped";
   return "none";
 }
 

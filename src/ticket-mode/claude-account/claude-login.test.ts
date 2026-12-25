@@ -13,7 +13,7 @@ import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, lo
 import { reasonOf } from "../board-view/run-reason.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { requeueStopped } from "../queue/queue-pins.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { markStarting } from "../queue/queue-transitions.ts";
 import { LIST_FIELDS } from "../queue-view/queue-view.ts";
 import { attentionItems } from "../../mcp/needs-attention.ts";
@@ -117,7 +117,7 @@ test("HEY-120: a run held at the login screen reads Waiting: Claude login, never
   assert.equal(back.workspace, undefined);
   assert.equal(back.session, "session-1", "a session that did start is resumed with its context");
   assert.equal(back.fallbacks, undefined, "not a fallback: the run did no work and was not at fault");
-  assert.equal(resumesStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
+  assert.equal(doesResumeStoppedSession(back), true, "its next round resumes the session, as after an update or a blocker wait");
   assert.equal(markStarting(resumed, "NBF-1", { now: NOW + 700_000 }).entries[0].stoppedForLogin, undefined, "and the mark goes once the round starts");
   assert.deepEqual(resumed.runLog?.["NBF-1"]?.at(-1), { at: NOW + 600_000, kind: "requeued", why: "login-restored" });
   assert.equal(requeueStopped(held, "NBF-1", { now: NOW, why: "update", record: {} }).entries[0].loginHeld, undefined);

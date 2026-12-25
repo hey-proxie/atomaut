@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { finishedWith, ticketOf } from "../pull-reading/kept-pulls-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
-import { queueOnChoice, rechoose, type QueueRequest } from "./queue-rechoose.ts";
+import { queueOnChoice, rechoose } from "./queue-rechoose.ts";
+import type { QueueRequest } from "./queue-rechoose.types.ts";
 import { stalledAfterMerge } from "../board-view/plan-steps.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { markRunning, markStarting } from "./queue-transitions.ts";
@@ -65,7 +66,8 @@ test("queueOnChoice adds a new ticket, changes one that is queued, and answers e
   const { queue, choices } = queueOnChoice(queued(), request([ticketOf(KEY), ticketOf("A11-529")]));
   assert.deepEqual(choices, [{ key: KEY, outcome: "changed", ...SONNET, from: OPUS }, { key: "A11-529", outcome: "queued", ...SONNET }]);
   assert.deepEqual(queue.entries.map(({ ticket, model, effort }) => [ticket.key, model, effort]), [[KEY, "sonnet", "high"], ["A11-529", "sonnet", "high"]]);
-  assert.deepEqual(queueOnChoice(queue, request([ticketOf(KEY)])).choices, [{ key: KEY, outcome: "unchanged", ...SONNET }]);
+  const requested = request([ticketOf(KEY)]);
+  assert.deepEqual(queueOnChoice(queue, requested).choices, [{ key: KEY, outcome: "unchanged", ...SONNET }]);
 });
 
 test("queueOnChoice refuses a parent whole, so a ticket already queued is not changed either", () => {

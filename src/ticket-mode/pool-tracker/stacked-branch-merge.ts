@@ -2,7 +2,8 @@
 import { existsSync } from "node:fs";
 import { find, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions.ts";
-import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import { isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
@@ -146,7 +147,7 @@ function roundFeedbackOf(latest: Entry, found: StackBaseRecord, head: string): R
   const roundable = resumesOnConflict(latest) && openPulls(latest).some((pr) => pr.repo === found.repo);
   const urls = openPulls(latest).filter((pr) => pr.repo === found.repo).map((pr) => pr.url);
   const conflictOn: ConflictOn = Object.fromEntries(urls.map((url) => [url, { base: `${found.key} ${head}` }]));
-  const capped = conflictRoundLeft(latest, conflictOn) ? undefined : MAX_FEEDBACK_ROUNDS;
+  const capped = isConflictRoundLeft(latest, conflictOn) ? undefined : MAX_FEEDBACK_ROUNDS;
   return { roundable, urls, conflictOn, capped };
 }
 

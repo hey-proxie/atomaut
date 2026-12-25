@@ -2,7 +2,7 @@
 import { waitedFiles } from "../board-view/overlap-reserve.ts";
 import { runActions } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, type Queue, WAIT_FIELDS } from "./queue-entries-and-outcomes.ts";
-import { sameList } from "./queue-overlap-stack.ts";
+import { isSameList } from "./queue-overlap-stack.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 /** When a pass runs and how long a run waits on files before it holds a reservation (`tickets.overlapReserveMinutes`), both in milliseconds. */
@@ -30,7 +30,7 @@ export function recordReservations(queue: Queue, now: number, reserveAfterMs: nu
 /** Whether `before` and `after`, two records of one run, say the same of its wait on files. PURE. */
 const isSameWait = (before: Entry, after: Entry): boolean =>
   before.overlapSince === after.overlapSince && before.reservedSince === after.reservedSince && before.waitedUnnamed === after.waitedUnnamed
-  && (before.waitedPaths === undefined) === (after.waitedPaths === undefined) && sameList(before.waitedPaths ?? [], after.waitedPaths ?? []);
+  && (before.waitedPaths === undefined) === (after.waitedPaths === undefined) && isSameList(before.waitedPaths ?? [], after.waitedPaths ?? []);
 
 /** `entry` with what a run that waits on files records as of `clock`, judged against the queue `entries`, or without it when it waits on none. PURE. */
 function recordedAt(entry: Entry, entries: readonly Entry[], clock: Clock): Entry {

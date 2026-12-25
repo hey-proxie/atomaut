@@ -4,7 +4,7 @@
 import { type KeeperDeps } from "../accepted-writes/keeper.ts";
 import { type TerminalMint } from "../remote-access/terminal-pair.ts";
 import { createPool, type PoolDeps } from "../pool/pool.ts";
-import { type QueuedChoice } from "../queue/queue-rechoose.ts";
+import type { QueuedChoice } from "../queue/queue-rechoose.types.ts";
 import { type QueuedOrigin } from "../queue/run-log.ts";
 import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import { type TicketSettings } from "../settings/settings.ts";
