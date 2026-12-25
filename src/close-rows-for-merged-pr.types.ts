@@ -1,5 +1,5 @@
 import type { ClosesNonePlan, ClosureBasis, closurePlan } from "./close-rows-for-merged-pr/closure-plan.ts";
-import type { Refusal, SettleOutcome } from "./settle-closed-status.ts";
+import type { Refusal, SettleOutcome } from "./settle-closed-status.types.ts";
 import type { LabelledRow, LeftoverRow, OwedAnswer } from "./index.types.ts";
 
 /** The repository and the pull request number, both as the command line gives them. */

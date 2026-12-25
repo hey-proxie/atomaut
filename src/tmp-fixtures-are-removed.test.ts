@@ -8,6 +8,8 @@ import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { stripComments } from "@hey-proxie/toolchain/lib/source-text";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
+import type { FixtureRun } from "./tmp-fixtures-are-removed.types.ts";
 
 const SRC = dirname(fileURLToPath(import.meta.url));
 const TOOL_ROOT = dirname(SRC);
@@ -37,7 +39,7 @@ function unremovedReason(source: string): string | undefined {
   const code = stripComments(source);
   if (!MAKES_A_DIRECTORY.test(code)) return undefined;
   const removing = removingFunctions(code);
-  if (teardownRegions(code).some((region) => removes(region, removing))) return undefined;
+  if (teardownRegions(code).some((region) => doesRemove(region, removing))) return undefined;
   return "makes a temporary directory and holds no removal reachable from an after/afterEach/afterAll/.after/finally";
 }
 
@@ -66,7 +68,7 @@ function closeOf(code: string, open: number): number | undefined {
   let depth = 0;
   for (let position = open; position < code.length; position++) {
     const ch = code[position];
-    if (ch === '"' || ch === "'" || ch === "`") {
+    if (["\"", "'", "`"].includes(ch)) {
       position = endOfLiteral(code, position);
     } else if (ch === opener) {
       depth++;
@@ -86,9 +88,9 @@ function endOfLiteral(code: string, start: number): number {
   return code.length;
 }
 
-function removes(text: string, removingNames: Set<string>): boolean {
+function doesRemove(text: string, removingNames: Set<string>): boolean {
   if (REMOVAL_CALL.test(text)) return true;
-  return [...removingNames].some((name) => new RegExp(`\\b${name}\\s*\\(`).test(text));
+  return [...removingNames].some((name) => new RegExp(String.raw`\b${name}\s*\(`).test(text));
 }
 
 /**
@@ -99,14 +101,38 @@ function removingFunctions(code: string): Set<string> {
   const bodies = new Map<string, string>();
   for (const match of code.matchAll(NAMED_FUNCTION)) bodies.set(match[1] ?? match[2] ?? match[3], bodyOf(code, match.index + match[0].length, match[0]));
   const removing = new Set<string>();
-  let grew = true;
-  while (grew) {
-    grew = false;
-    [...bodies].forEach(([name, body]) => {
-      if (!removing.has(name) && removes(body, removing)) { removing.add(name); grew = true; }
-    });
+  let isGrew = true;
+  while (isGrew) {
+    isGrew = addRemovingBodies(bodies, removing);
   }
   return removing;
+}
+
+/**
+ * Adds to `removing` every function whose body removes something, given the names already in it.
+ * @param bodies each function's name and body
+ * @param removing the names of the functions that remove something so far, grown in place
+ * @returns whether this pass added a name
+ */
+function addRemovingBodies(bodies: Map<string, string>, removing: Set<string>): boolean {
+  let isGrew = false;
+  for (const [name, body] of bodies) {
+    isGrew = addAsRemover(name, body, removing) || isGrew;
+  }
+  return isGrew;
+}
+
+/**
+ * Adds one function to `removing` when its body removes something and it is not there yet.
+ * @param name the function's name
+ * @param body the function's body
+ * @param removing the names of the functions that remove something, grown in place
+ * @returns whether the name was added
+ */
+function addAsRemover(name: string, body: string, removing: Set<string>): boolean {
+  if (removing.has(name) || !doesRemove(body, removing)) return false;
+  removing.add(name);
+  return true;
 }
 
 /**
@@ -117,20 +143,21 @@ function removingFunctions(code: string): Set<string> {
  */
 function bodyOf(code: string, from: number, matched: string): string {
   const rest = code.slice(from);
-  const arrow = matched.endsWith("=>");
-  const start = arrow ? rest.search(/\S/) : rest.search(/\{/);
+  const isArrow = matched.endsWith("=>");
+  const start = rest.search(isArrow ? /\S/ : /\{/);
   if (start === -1) return "";
-  if (rest[start] !== "{") return rest.slice(start).split("\n")[0];
+  if (rest[start] !== "{") return rest.slice(start).split("\n", 1)[0];
   const end = closeOf(code, from + start);
   return end === undefined ? "" : code.slice(from + start, end);
 }
+
+const isTest = (path: string) => /\.test\.(?:ts|mjs)$/.test(path);
 
 /**
  * Every test file under src, plus the support files. The tool's own modules are not read: carry-branch.ts removes
  * through git worktree remove, and reconstitution-drill.ts leaves its clone for the operator on purpose.
  */
 function sourceFiles(): string[] {
-  const isTest = (path: string) => /\.test\.(?:ts|mjs)$/.test(path);
   const tests = readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .filter((path) => isTest(path) && !path.split("/").includes("node_modules"))
     .map((path) => `src/${path}`);
@@ -184,10 +211,12 @@ test("POPULATION CONTROL: the walk reads many test files, the support files, and
 });
 
 test("every test and support file that makes a temporary directory removes it from a teardown", () => {
-  const offenders = sourceFiles().flatMap((path) => {
-    const reason = unremovedReason(read(path));
-    return reason === undefined ? [] : [`${path}: ${reason}`];
-  });
+  const offenders = sourceFiles()
+    .map((path) => {
+      const reason = unremovedReason(read(path));
+      return reason === undefined ? undefined : `${path}: ${reason}`;
+    })
+    .filter((offender) => offender !== undefined);
   assert.deepEqual(offenders, [], `use lib/tmp-fixture.ts's tmpDir, or register the removal with the runner's own teardown:\n${offenders.join("\n")}`);
 });
 
@@ -196,21 +225,21 @@ const TSX_CACHE = /^tsx-\d+$/;
 
 /**
  * What a run left in `dir`: the names, sorted, so a failure says which prefix leaked.
- * @param dir the directory the run was given
+ * @param directory the directory the run was given
  */
-const leftIn = (dir: string) => readdirSync(dir).filter((name) => !TSX_CACHE.test(name)).sort();
+const leftIn = (directory: string) => readdirSync(directory).filter((name) => !TSX_CACHE.test(name)).toSorted(compareCodeUnits);
 
 /**
  * Runs node with the given arguments under a temporary directory of its own, and reports what the run left in it.
  * A directory of its own gives the same reading as listing /tmp before and after, without another session's suite writing into the count.
- * @param args the node arguments
+ * @param arguments_ the node arguments
  * @returns what was left, the exit status and the output
  */
-function runUnderOwnTmp(args: string[]): { left: string[], status: number | null, output: string } {
+function runUnderOwnTemporary(arguments_: string[]): FixtureRun {
   const own = mkdtempSync(join(tmpdir(), "tmp-fixtures-live-"));
   const scratch = mkdtempSync(join(tmpdir(), "tmp-fixtures-host-"));
   try {
-    const run = spawnSync(process.execPath, args, { cwd: TOOL_ROOT, env: envWithHost(scratch, own), encoding: "utf8" });
+    const run = spawnSync(process.execPath, arguments_, { cwd: TOOL_ROOT, env: environmentWithHost(scratch, own), encoding: "utf8" });
     return { left: leftIn(own), status: run.status, output: `${run.stdout}${run.stderr}` };
   } finally {
     rmSync(own, { recursive: true, force: true });
@@ -223,15 +252,15 @@ function runUnderOwnTmp(args: string[]): { left: string[], status: number | null
  * @param scratch the directory a fixture project may be written into
  * @param own the directory that TMPDIR is pointed at
  */
-function envWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
-  const env = { ...process.env, TMPDIR: own };
-  if (process.env.ATOMAUT_HOST) return env;
+function environmentWithHost(scratch: string, own: string): NodeJS.ProcessEnv {
+  const environment = { ...process.env, TMPDIR: own };
+  if (process.env.ATOMAUT_HOST) return environment;
   const project = join(scratch, "project");
   cpSync(join(SRC, "packaging/fixtures/org-health/project"), project, { recursive: true });
   const hostFile = join(scratch, "host.json");
   writeFileSync(hostFile, JSON.stringify({ schema: 1, home: scratch, binDir: join(scratch, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: project }],
     gh: { workers: join(scratch, "workers"), leads: join(scratch, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
-  return { ...env, ATOMAUT_HOST: hostFile };
+  return { ...environment, ATOMAUT_HOST: hostFile };
 }
 
 /** The files this row fixed. Each is run for real, so a regression to a bare `mkdtempSync` shows as a name. */
@@ -246,14 +275,14 @@ const FIXED_FILES = [
 ];
 
 test("LIVE POSITIVE CONTROL: a script that makes a directory and never removes it leaves one, and the reading says so", () => {
-  const { left } = runUnderOwnTmp(["-e", 'require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "leaky-"))']);
+  const { left } = runUnderOwnTemporary(["-e", 'require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "leaky-"))']);
   assert.equal(left.length, 1);
   assert.match(left[0], /^leaky-/);
 });
 
 test("LIVE: running the files this row fixed leaves no entry in the temp directory they were given", { timeout: 600_000 }, () => {
   for (const file of FIXED_FILES) assert.ok(relative(TOOL_ROOT, join(TOOL_ROOT, file)) === file, file);
-  const { left, status, output } = runUnderOwnTmp(["--test", ...FIXED_FILES]);
+  const { left, status, output } = runUnderOwnTemporary(["--test", ...FIXED_FILES]);
   assert.equal(status, 0, `the fixed files did not pass under node --test, so what they left is not a reading:\n${output.slice(-2000)}`);
   assert.deepEqual(left, []);
 });

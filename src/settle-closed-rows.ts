@@ -6,6 +6,8 @@ import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal, floorReadRefusal } from "./settle-closed-status.ts";
+import type { SettleOutcome } from "./settle-closed-status.types.ts";
+import type { ClosedRowWalk } from "./settle-closed-rows.types.ts";
 import { rows } from "./plugins/rows.ts";
 import { REPO } from "./project/project-identity.ts";
 import { fetchBoardItems, PROJECT_NUMBER } from "./board/board-snapshot.ts";
@@ -37,13 +39,13 @@ function main() {
 function readBoardItems(): BoardItem[] {
   try {
     return fetchBoardItems({ fetchReady: () => [] });
-  } catch (cause) {
-    refuseBoardRead(cause);
+  } catch (error) {
+    refuseBoardRead(error);
   }
 }
 
 function refuseBoardRead(cause: unknown): never {
-  const { degraded, line } = boardReadRefusal(cause instanceof Error ? cause.message : String(cause));
+  const { degraded, line } = boardReadRefusal(Error.isError(cause) ? cause.message : String(cause));
   console.error(line);
   process.exit(degraded ? EXIT.DONE : EXIT.CANNOT_ASK);
 }
@@ -51,23 +53,25 @@ function refuseBoardRead(cause: unknown): never {
 function readBoardedClosedRows(): number[] {
   try {
     return closedRowsOnProject();
-  } catch (cause) {
-    refuseFloorRead(cause);
+  } catch (error) {
+    refuseFloorRead(error);
   }
 }
 
 function refuseFloorRead(cause: unknown): never {
-  const { line } = floorReadRefusal(cause instanceof Error ? cause.message : String(cause));
+  const { line } = floorReadRefusal(Error.isError(cause) ? cause.message : String(cause));
   console.error(line);
   process.exit(EXIT.CANNOT_ASK);
 }
 
 function refuseShortRead(items: BoardItem[], boardedClosedRows: number[]) {
   const short = shortReadRefusal(items, boardedClosedRows);
-  if (short) {
-    console.error(`${LOG_PREFIX}: CANNOT ASK -- ${short}`);
-    process.exit(EXIT.CANNOT_ASK);
+  if (!short) {
+    return;
   }
+
+  console.error(`${LOG_PREFIX}: CANNOT ASK -- ${short}`);
+  process.exit(EXIT.CANNOT_ASK);
 }
 
 function settleAndExit(items: BoardItem[]) {
@@ -87,7 +91,7 @@ function settleAndExit(items: BoardItem[]) {
  * @param n the row to settle
  * @param heldStatus the Status the board sweep already read for this row, or null
  */
-function settleOne(n: number, heldStatus: string | null): import("./settle-closed-status.ts").SettleOutcome {
+function settleOne(n: number, heldStatus: string | null): SettleOutcome {
   return settleClosedStatus(n, { ...LIVE_SETTLE_DEPS, currentStatus: () => heldStatus, prefix: LOG_PREFIX });
 }
 
@@ -106,7 +110,7 @@ function settleOne(n: number, heldStatus: string | null): import("./settle-close
  * It takes REPO and PROJECT_NUMBER from the modules that declare them, never a literal.
  */
 export function closedRowsOnProject(): number[] {
-  const [owner, name] = REPO.split("/");
+  const [owner, name] = REPO.split("/", 2);
   let walk: ClosedRowWalk = { numbers: [], after: null, done: false };
   for (let page = 0; page < CLOSED_ROWS_MAX_PAGES && !walk.done; page++) {
     walk = readClosedRowPage(walk, owner, name);
@@ -117,8 +121,6 @@ export function closedRowsOnProject(): number[] {
   }
   return walk.numbers;
 }
-
-type ClosedRowWalk = { numbers: number[]; after: string | null; done: boolean };
 
 function readClosedRowPage(walk: ClosedRowWalk, owner: string, name: string): ClosedRowWalk {
   const result = rows().closedRowPageOf({ owner, name, after: walk.after, projectNumber: PROJECT_NUMBER, run: rows().runnerWith({}) });

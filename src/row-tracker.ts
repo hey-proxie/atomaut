@@ -4,9 +4,9 @@
  */
 import { productRegionsOf, rowKind } from "./work-gate/causes/rows-offer.ts";
 import { splitRegionEntry } from "./specs/region-paths.ts";
-import { toolRepoIn } from "./project/project-config.ts";
-
-export type Tracker = import("./project/project-config.ts").Tracker;
+import { toolRepoIn as toolRepositoryIn } from "./project/project-config.ts";
+import type { CodeRepository, Tracker } from "./project/project-config.ts";
+import type { TrackerChoice, TrackerLookup } from "./row-tracker.types.ts";
 
 /**
  * The tracker `entries` belong in. A product row goes to the home tracker, the first declared. An org row goes to the tracker declared under the tool's own key when there is one, else to the home tracker. A row whose every entry is in another declared `code` repository stays with the home tracker, because that work is not the tool's. A bare entry is not counted as another repository: a row written from inside the tool's own tree carries bare paths, and reading them as the home repository's would send the tool's own rows away. `unreadable` is set when the Region has no entries, so the caller can say the row went to the default tracker.
@@ -14,13 +14,13 @@ export type Tracker = import("./project/project-config.ts").Tracker;
  * @param dora what `productRegionsOf` reads: the declaration's `code` and `dora` lists
  * @param trackers the declaration's `tracker` list, home first
  */
-export function rowTracker(entries: string[] | null, dora: Parameters<typeof productRegionsOf>[0], trackers: readonly Tracker[]): { tracker: Tracker; unreadable: boolean; } {
+export function rowTracker(entries: string[] | null, dora: Parameters<typeof productRegionsOf>[0], trackers: readonly Tracker[]): TrackerChoice {
   const [home] = trackers;
   if (home === undefined) throw new Error("rowTracker: the declaration names no tracker, so there is nowhere to file a row.");
   const { kind, unreadable } = rowKind(entries, productRegionsOf(dora));
-  const elsewhere = kind === "org" && entries !== null && entries.length > 0 && entries.every((entry) => namesOtherCodeRepository(entry, dora.code));
-  const toolRepo = toolRepoIn(trackers);
-  const org = kind === "org" && !elsewhere ? trackers.find((tracker) => tracker.repo === toolRepo) : undefined;
+  const elsewhere = kind === "org" && entries !== null && entries.length > 0 && entries.every((entry) => doesNameOtherCodeRepository(entry, dora.code));
+  const toolRepository = toolRepositoryIn(trackers);
+  const org = kind === "org" && !elsewhere ? trackers.find((tracker) => tracker.repo === toolRepository) : undefined;
   return { tracker: org ?? home, unreadable };
 }
 
@@ -29,9 +29,9 @@ export function rowTracker(entries: string[] | null, dora: Parameters<typeof pro
  * @param entry one of the row's Region entries
  * @param code the declaration's `code` repositories
  */
-function namesOtherCodeRepository(entry: string, code: { key: string; repo: string; }[]): boolean {
+function doesNameOtherCodeRepository(entry: string, code: CodeRepository[]): boolean {
   const { key } = splitRegionEntry(entry);
-  return key !== "" && code.some((repository) => repository.key === key && repository.repo !== toolRepoIn(code));
+  return key !== "" && code.some((repository) => repository.key === key && repository.repo !== toolRepositoryIn(code));
 }
 
 /**
@@ -39,7 +39,7 @@ function namesOtherCodeRepository(entry: string, code: { key: string; repo: stri
  * @param trackers the declaration's `tracker` list, home first
  * @param key the `--tracker=` value given on the command line
  */
-export function trackerNamed(trackers: readonly Tracker[], key: string): { tracker: Tracker; } | { refusal: string; } {
+export function trackerNamed(trackers: readonly Tracker[], key: string): TrackerLookup {
   const tracker = trackers.find((candidate) => candidate.key === key);
   if (tracker !== undefined) return { tracker };
   const declared = trackers.map((candidate) => `${JSON.stringify(candidate.key)} (${candidate.repo})`).join(", ");

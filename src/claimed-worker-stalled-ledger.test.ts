@@ -11,7 +11,7 @@ import { CLAIMED_WORKER_STALLED, nudgeKey } from "./claims/claim-stall.ts";
 import { STALL_UNTOLD_RELEASE_MS } from "./claim-stall/stall-causes-and-claim-readings.ts";
 import { FAILURE_LEDGER_FILE, parseFailureLedger, repeatsIn } from "./failures/failure-ledger.ts";
 import type { Comment, Holder, Order, TickOptions, WithDirectory } from "./claimed-worker-stalled-ledger.types.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { STOPPED_CLAIMANT_MINUTES } from "./claims/idle-claimant.ts";
 import { StallMemory } from "./claim-stall/stall-memory.test.support.ts";
 

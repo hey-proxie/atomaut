@@ -15,7 +15,7 @@ import { holdRepository, withRepositoryReads } from "./plugins/fakes/code-host-h
 import { parseProjectDeclaration } from "./project/project-config.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import type { ReportInputsOptions } from "./org-retro-merged-repositories.types.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 

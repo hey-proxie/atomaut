@@ -2,20 +2,16 @@
  * This file must stay pure of `gh`: it imports nothing whose closure carries a token, so `moveStatus` is injected and the entry points supply it. RESTING_STATUS and `statusContradictions` come from board-status-health.ts, the one module that spells their rules, and that module is pure of `gh` too.
  */
 import { RESTING_STATUS, statusContradictions } from "./board/board-status-health.ts";
+import type { AttemptedAndUnsettled, BoardItem, ClosedRowsToSettle, LogLine, MoveToRestingInput, ReadRefusal, Refusal, RefuseMoveInput, SettleBoardDependencies, SettleFromStatusInput, SettleOutcome, SettleRow, SettleableRow, SettleStatusDependencies, StatusRead, StatusReader, UnsettledVerdict } from "./settle-closed-status.types.ts";
 
 export const PROJECT_UNREADABLE = "project-unreadable";
-
-export type Refusal = { row: number, cause: "project-unreadable" | "other", message: string };
-export type SettleOutcome = { settled: boolean, refused: Refusal[] };
-export type BoardItem = import("./board/board-status-health.ts").BoardItem;
-export type SettleableRow = { number: number, status: string | null };
 
 /**
  * THE BRIDGE'S WHOLE DECISION, PURE: a run is DEGRADED -- not failed -- only when it has refusals and EVERY one
  * is `project-unreadable`. `other` names the refusals that still fail the run; empty refusals are neither.
  * @param unsettled the refusals the run collected
  */
-export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; other: Refusal[]; } {
+export function unsettledVerdict(unsettled: Refusal[]): UnsettledVerdict {
   const other = unsettled.filter((r) => r.cause !== PROJECT_UNREADABLE);
   return { degraded: unsettled.length > 0 && other.length === 0, other };
 }
@@ -63,18 +59,13 @@ export function unsettledVerdict(unsettled: Refusal[]): { degraded: boolean; oth
  *   that cannot see its cause fails every CI run on a token that cannot read the Project.
  */
 export function settleClosedStatus(rowNumber: number, { moveStatus, currentStatus = () => null, log = console.log,
-  prefix = "CLOSE-ROWS" }: {
-        moveStatus: (n: number, status: string) => ({ moved: true; } | { moved: false; reason: string; notOnBoard: boolean; });
-        currentStatus?: (n: number) => string | null;
-        prefix?: string;
-        log?: (line: string) => void;
-    }): SettleOutcome {
+  prefix = "CLOSE-ROWS" }: SettleStatusDependencies): SettleOutcome {
   const read = readStatusOrFailure(rowNumber, currentStatus);
   if ("failure" in read) return refuseMove({ rowNumber, reason: read.failure, log, prefix });
   return settleFromStatus({ rowNumber, status: read.status, moveStatus, log, prefix });
 }
 
-function readStatusOrFailure(rowNumber: number, currentStatus: (n: number) => string | null): { status: string | null; } | { failure: string; } {
+function readStatusOrFailure(rowNumber: number, currentStatus: StatusReader): StatusRead {
   try {
     return { status: currentStatus(rowNumber) };
   } catch (error) {
@@ -83,34 +74,24 @@ function readStatusOrFailure(rowNumber: number, currentStatus: (n: number) => st
   }
 }
 
-function settleFromStatus({ rowNumber, status, moveStatus, log, prefix }: {
-  rowNumber: number; status: string | null;
-  moveStatus: (n: number, status: string) => ({ moved: true; } | { moved: false; reason: string; notOnBoard: boolean; });
-  log: (line: string) => void; prefix: string;
-}): SettleOutcome {
+function settleFromStatus({ rowNumber, status, moveStatus, log, prefix }: SettleFromStatusInput): SettleOutcome {
   if (status === RESTING_STATUS) return logSettled(`${prefix}: #${rowNumber} Status is already ${RESTING_STATUS} -- no move.`, log);
   return moveToResting({ rowNumber, moveStatus, log, prefix });
 }
 
-function moveToResting({ rowNumber, moveStatus, log, prefix }: {
-  rowNumber: number;
-  moveStatus: (n: number, status: string) => ({ moved: true; } | { moved: false; reason: string; notOnBoard: boolean; });
-  log: (line: string) => void; prefix: string;
-}): SettleOutcome {
+function moveToResting({ rowNumber, moveStatus, log, prefix }: MoveToRestingInput): SettleOutcome {
   const result = moveStatus(rowNumber, RESTING_STATUS);
   if (result.moved) return logSettled(`${prefix}: #${rowNumber} Status -> ${RESTING_STATUS}.`, log);
   if (result.notOnBoard) return logSettled(`${prefix}: #${rowNumber} is not on the Project -- no Status to move.`, log);
   return refuseMove({ rowNumber, reason: result.reason, log, prefix });
 }
 
-function logSettled(line: string, log: (line: string) => void): SettleOutcome {
+function logSettled(line: string, log: LogLine): SettleOutcome {
   log(line);
   return { settled: true, refused: [] };
 }
 
-function refuseMove({ rowNumber, reason, log, prefix }: {
-  rowNumber: number; reason: string; log: (line: string) => void; prefix: string;
-}): SettleOutcome {
+function refuseMove({ rowNumber, reason, log, prefix }: RefuseMoveInput): SettleOutcome {
   log(`${prefix}: #${rowNumber} CLOSED but Status NOT moved -- ${reason}`);
   return { settled: false, refused: [{ row: rowNumber, cause: refusalCause(reason), message: reason }] };
 }
@@ -147,17 +128,14 @@ export function refusalCause(message: string): Refusal["cause"] {
  * @returns every row a move was issued for, and the
  *   classified refusal for each one whose Status did not move
  */
-export function settleBoardRows(items: BoardItem[], { settle, log = console.log }: {
-        settle: (n: number, heldStatus: string | null) => SettleOutcome;
-        log?: (line: string) => void;
-    }): { attempted: number[]; unsettled: Refusal[]; } {
+export function settleBoardRows(items: BoardItem[], { settle, log = console.log }: SettleBoardDependencies): AttemptedAndUnsettled {
   const { atLiveStatus, withNoStatus } = closedRowsToSettle(items);
   log(`SETTLE-BOARD: ${items.length} board item(s) read -- ${atLiveStatus.length} CLOSED at a live Status, `
     + `${withNoStatus.length} CLOSED with no Status at all (#1228: counted apart, same repair).`);
   return settleEachRow([...atLiveStatus, ...withNoStatus], settle);
 }
 
-function settleEachRow(rows: SettleableRow[], settle: (n: number, heldStatus: string | null) => SettleOutcome): { attempted: number[]; unsettled: Refusal[]; } {
+function settleEachRow(rows: SettleableRow[], settle: SettleRow): AttemptedAndUnsettled {
   const attempted: number[] = [];
   const unsettled: Refusal[] = [];
   for (const { number, status } of rows) {
@@ -200,7 +178,7 @@ function settleEachRow(rows: SettleableRow[], settle: (n: number, heldStatus: st
  *
  * @param items the board, as the caller read it
  */
-export function closedRowsToSettle(items: BoardItem[]): { atLiveStatus: SettleableRow[]; withNoStatus: SettleableRow[]; } {
+export function closedRowsToSettle(items: BoardItem[]): ClosedRowsToSettle {
   const { closedButLive, closedUnboarded } = statusContradictions(items);
   const withIssueNumber = (rows: BoardItem[]) => rows
     .filter((i) => typeof i.number === "number")
@@ -226,7 +204,7 @@ export function closedRowsToSettle(items: BoardItem[]): { atLiveStatus: Settleab
  * @param message the message `fetchBoardItems` threw
  * @returns `degraded` is "stop, but do not fail the run"
  */
-export function boardReadRefusal(message: string): { degraded: boolean; line: string; } {
+export function boardReadRefusal(message: string): ReadRefusal {
   return refusalCause(message) === PROJECT_UNREADABLE
     ? { degraded: true, line: "SETTLE-BOARD: DEGRADED -- the board could not be read, so no Status was "
       + `examined: the token cannot read the Project (#546). ${message}` }
@@ -281,7 +259,7 @@ export function shortReadRefusal(items: BoardItem[], closedRowsOnBoard: number[]
  * @param message the message the population read threw
  * @returns `degraded` is always false, and that is the decision
  */
-export function floorReadRefusal(message: string): { degraded: boolean; line: string; } {
+export function floorReadRefusal(message: string): ReadRefusal {
   return { degraded: false, line: "SETTLE-BOARD: CANNOT ASK -- the floor's own population could not be "
     + `read, so this pass cannot tell a complete board read from a partial one: ${message}` };
 }

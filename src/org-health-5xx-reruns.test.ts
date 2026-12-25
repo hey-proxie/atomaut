@@ -9,7 +9,7 @@ import { SIGNALS } from "./org-health/thresholds.ts";
 import { manualRerunsReading, readRerunsOn5xx, requiredRedOn5xxReading, rerunsPerDay } from "./org-health/claim-and-tick-readings.ts";
 import { orgHealthReadings } from "./org-health/fleet-build-readings.ts";
 import { CI_RERUN_LEDGER_FILE, rerunLedgerLine } from "./ci/ci-rerun-on-5xx.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 
 const NOON = Date.parse("2026-10-15T12:00:00Z");
 const YESTERDAY = Date.parse("2026-10-14T12:00:00Z");

@@ -17,7 +17,7 @@ import { copyFileSync, mkdirSync, readdirSync, realpathSync, writeFileSync } fro
 import { join } from "node:path";
 import { PROJECT_ROOT } from "./packaging/host-units-project.ts";
 import { driftReport, emptyProjectUnitsFinding, hostUnitsInstall, projectUnitsLine } from "./host-units.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import { sandboxGitEnv as sandboxGitEnvironment } from "./lib/git-env.ts";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import type { CheckoutFixture } from "./host-units-project-checkout.types.ts";

@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { hostFileWithoutStateDir } from "./lib/undeclared-host-fixture.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { SpendRun, SpendSetup } from "./manager-spend-post.types.ts";
 
 const SHIPPED_DIR = fileURLToPath(new URL("../host/", import.meta.url));

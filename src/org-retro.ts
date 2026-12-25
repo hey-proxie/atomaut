@@ -18,7 +18,8 @@ import { safetyCheckDenialEvents } from "./failures/safety-check-denial-incident
 import { inertOptionEvents } from "./failures/inert-option-incident.ts";
 import { mergedRowOpenEvents } from "./failures/merged-row-open-incident.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
-import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, parseUntieredMemory, UNTIERED_MEMORY_FILE, type UntieredRow } from "./untiered-ready-rows.ts";
+import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, parseUntieredMemory, UNTIERED_MEMORY_FILE } from "./untiered-ready-rows.ts";
+import type { UntieredRow } from "./untiered-ready-rows.types.ts";
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 import { READINGS_FILE, buildReport, ledgerEntries, readAll, readReadings, retroClasses, sharedFailureEvents } from "./org-retro/journal-stats-and-verdicts.ts";
 import { attempt } from "./lib/attempt.ts";

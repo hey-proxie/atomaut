@@ -11,13 +11,14 @@ import { PARKED_LABEL } from "./holds/wait-condition.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { Hit, Post, RefuseOption } from "./stuck-row-reask-filed.types.ts";
 
 afterEach(() => forgetActivation());
 /**
  * The `run` the tick is handed: the rows are the fake's, so nothing may reach it.
- * @param args the `gh` or `git` arguments the tick would have run
+ * @param arguments_ the `gh` or `git` arguments the tick would have run
  */
-const noRun = (args: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${args.join(" ")}`); };
+const noRun = (arguments_: string[]): string => { throw new Error(`the fake code host answers every read; nothing may run ${arguments_.join(" ")}`); };
 const FIRST_FILED = 3200;
 /** The numbers of the rows a world was given, by world: the rows past them are the ones the tick filed. */
 const given = new WeakMap<object, Set<number>>();
@@ -28,13 +29,12 @@ const PRIMARY = `worker-3075/trunk-red/pr-56/${SHA}`;
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const declared = (key: string): string | null => (key === "agent-org" ? "a11ign/agent-org" : null);
 
-type Hit = { number: number; title: string; state: "OPEN" | "CLOSED"; closedAt: string | null };
 
 /**
  * The rows the tick filed: the ones past the rows it was given.
  * @param world the fake code host's world, as `hostHolding` returns it
  */
-const filedRows = (world: ReturnType<typeof hostHolding>) => [...world.rows.values()].filter((row) => !given.get(world)!.has(row.number));
+const filedRows = (world: ReturnType<typeof hostHolding>) => world.rows.values().filter((row) => !given.get(world)!.has(row.number)).toArray();
 
 /**
  * A fake code host whose next filed row is #3200 and which holds `hits` as the rows of the parked label, closed or open.
@@ -70,13 +70,13 @@ const opened = (number = 3102, title = filedTitle): Hit => ({ number, title, sta
  * @param options the read the fake is told to refuse, when one is given
  * @param options.refuse the fake read that fails with HTTP 502
  */
-function tick(key: string, hits: Hit[], { refuse }: { refuse?: string } = {}) {
+function tick(key: string, hits: Hit[], { refuse }: RefuseOption = {}) {
   const world = hostHolding(hits);
   if (refuse !== undefined) world.failures.set(refuse, new Error("HTTP 502"));
   const log: string[] = [];
-  const posts: { row: number; body: string }[] = [];
+  const posts: Post[] = [];
   const ask = { post: (row: number, body: string) => { posts.push({ row, body }); }, stateOf: () => "idle", now: () => NOW };
-  const labelled = escalateStuck([`${key}: delivered ${MAX_DELIVERIES} times`], noRun, { log: (line: string) => log.push(line), repoOf: declared, escalated: new Set([key]), ask });
+  const labelled = escalateStuck([`${key}: delivered ${MAX_DELIVERIES} times`], noRun, { log: (line: string) => { log.push(line); }, repoOf: declared, escalated: new Set([key]), ask });
   const creates = filedRows(world);
   return { world, creates, posts, labelled, log: log.join("") };
 }
