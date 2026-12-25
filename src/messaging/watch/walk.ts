@@ -1,6 +1,6 @@
 import { prepareReply } from "../replies/reply.ts";
 import { stepLine } from "../sources/requests.ts";
-import type { Step, Verify, Walk } from "../sources/requests.types.ts";
+import type { Step, Verify } from "../sources/requests.types.ts";
 import type { Prepared } from "../replies/reply.types.ts";
 import type { AdvancedInput, FinishInput, LedgerFields, NotSeenInput, Press, ReadDependencies, RecordSent, ShownStep, StaleStepInput, StepMessage, VerdictStep, WalkDependencies, WalkReply, Progress, Verdict } from "./walk.types.ts";
 

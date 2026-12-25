@@ -11,7 +11,9 @@ import { join } from "node:path";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
-import { BASELINE_FILE, FIRST_BASELINE, baselineText, grownFrom, growthAgainstBase, type GrowthReads } from "./blocking-calls-growth-fixture.ts";
+import { BASELINE_FILE, FIRST_BASELINE, baselineText, grownFrom, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
+import type { GrowthReads } from "./blocking-calls-growth-fixture.types.ts";
+import type { BaselineSeed } from "./blocking-calls-ratchet.types.ts";
 
 /** A branch whose `main` lists `files` in its baseline, and what rewrites that list on the branch. */
 function branchOffBaseline(files: readonly string[]) {
@@ -20,17 +22,17 @@ function branchOffBaseline(files: readonly string[]) {
 }
 
 /** A repository whose `origin/main` holds what `seed` wrote, with a branch off it checked out: how it is read, and how a file of it is written. */
-function branchOffMain(seed: { file: string; text: string }) {
-  const dir = temporaryDirectory("blocking-calls-");
-  const repository = new MemoryRepository(dir);
-  const write = (file: string, text: string): void => writeFileSync(join(dir, file), text);
+function branchOffMain(seed: BaselineSeed) {
+  const directory = temporaryDirectory("blocking-calls-");
+  const repository = new MemoryRepository(directory);
+  const write = (file: string, text: string): void => writeFileSync(join(directory, file), text);
   write(seed.file, seed.text);
   repository.commit("base");
   repository.branch("origin/main");
   repository.checkout("main");
   repository.branch("changes");
   const reads: GrowthReads = { pin: memoryPinGit(repository), textAt: (_, ref, file) => repository.files(ref).get(file) ?? null, renamed: () => new Map() };
-  return { dir, write, judge: () => growthAgainstBase(dir, {}, reads) };
+  return { dir: directory, write, judge: () => growthAgainstBase(directory,{ environment: {}, reads }) };
 }
 
 test("NEGATIVE CONTROL: a branch that adds a file to the baseline is refused against its base, naming the file, and one that drops a file is not", () => {

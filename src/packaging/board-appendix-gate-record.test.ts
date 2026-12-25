@@ -13,6 +13,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { isConformanceGate, reported, worstVerdict } from "../board/board-data.ts";
+import type { GateOutput } from "./board-appendix-gate-record.types.ts";
 
 /**
  * This guard reads only `docs` and `.agent-org` (read by `repo-identity.mjs`), so a diff that cannot reach them need not run it.
@@ -29,10 +30,10 @@ test("#429, ON THE TRACKED RECORD: the appendix slot holds a conformance gate th
   const { latestGate, gates } = reported();
   assert.ok(gates.length > 0, "no gate recorded, so this asserts over nothing");
   if (latestGate === null) {
-    assert.ok(!gates.some((g: unknown) => isConformanceGate(g) && worstVerdict((g as { output?: string }).output) !== null),
+    assert.ok(gates.every((g: unknown) => !isConformanceGate(g) || worstVerdict((g as GateOutput).output) === null),
       "the slot is empty while a verdict-bearing conformance gate is recorded");
     return;
   }
-  assert.ok(isConformanceGate(latestGate), `the slot holds a non-conformance entry: ${String(latestGate.command).split("\n")[0]}`);
+  assert.ok(isConformanceGate(latestGate), `the slot holds a non-conformance entry: ${String(latestGate.command).split("\n", 1)[0]}`);
   assert.notEqual(worstVerdict(latestGate.output), null, "the slot holds a conformance run with no verdict line");
 });

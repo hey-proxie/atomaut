@@ -10,14 +10,17 @@ test("the repository's own `@changesets/cli` is installed, so the run below is t
   assert.ok(existsSync(CHANGESET_BIN), `${CHANGESET_BIN} is missing: run pnpm install`);
 });
 
+/** The CHANGELOG.md a release writes for the section `lines`, with `older` (the last tag's section) kept below it. */
+const changelog = (lines: string[], older = LAST_TAG_SECTION) => `# ${PACKAGE_NAME}\n\n## ${NEXT_VERSION}\n\n### Patch Changes\n\n${lines.join("\n")}\n\n${older}`;
+
 test("CONTROL: the reading refuses a section that drops a change, lists one twice, or loses the last tag's section", () => {
   const summaries = changesetSummaries();
   const entries = summaries.map((summary) => `- abc1234: ${summary}`);
-  const changelog = (lines: string[], older = LAST_TAG_SECTION) => `# ${PACKAGE_NAME}\n\n## ${NEXT_VERSION}\n\n### Patch Changes\n\n${lines.join("\n")}\n\n${older}`;
+  const missingOne = entries.slice(1);
 
   assert.deepEqual(changelogProblems(changelog(entries), summaries), [], "the well-formed section is refused");
-  assert.notDeepEqual(changelogProblems(changelog(entries.slice(1)), summaries), [], "a section missing one change");
-  assert.notDeepEqual(changelogProblems(changelog([...entries.slice(1), entries[1]!]), summaries), [], "a section listing one change twice and dropping another");
+  assert.notDeepEqual(changelogProblems(changelog(missingOne), summaries), [], "a section missing one change");
+  assert.notDeepEqual(changelogProblems(changelog([...missingOne, entries[1]!]), summaries), [], "a section listing one change twice and dropping another");
   assert.notDeepEqual(changelogProblems(changelog(entries, ""), summaries), [], "a changelog that lost the last tag's section");
 });
 

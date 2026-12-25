@@ -10,8 +10,7 @@ import { primaryMilestoneRefusal } from "../row-file/roadmap-and-milestone-check
 import { parseProjectDeclaration, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { measureRepository } from "../readings/dora.ts";
 import { isShipped } from "../trunk/release-behind-main.ts";
-
-type Any = any;
+import type { ReleaseCase, ReleaseCounter, Untyped } from "./adopter-documentation.types.ts";
 
 const PRIMARY = "v3 — Ready for a first outside adopter";
 const CODE = [
@@ -26,17 +25,17 @@ const DOCS = ["README.md", "RELEASE.md", "docs/try-it.md"];
 /**
  * The declaration as it stands: `a11ign/a11ign` releases `packages/cli/`, and the tooling repositories declare `adopterFacing: false`, which is what makes the milestone rule active.
  * `adopterDocs` goes on the named repository, or on none. It builds declarations by hand, past the parser, so it can name a tooling repository that the parser refuses.
- * @param adopterDocs the list to declare, or none to declare no list
+ * @param adopterDocumentation the list to declare, or none to declare no list
  * @param on the repository whose entry gets the list
  */
-const declared = (adopterDocs?: string[], on = "a11ign/a11ign"): Any => ({
+const declared = (adopterDocumentation?: string[], on = "a11ign/a11ign"): Untyped => ({
   tracker: TRACKERS, code: CODE,
   dora: [
     { repo: "a11ign/a11ign", releasablePaths: ["packages/cli/"] },
     { repo: "a11ign/agent-org", releasablePaths: ["src/"] },
     { repo: "a11ign/lab", releasablePaths: ["src/"], adopterFacing: false },
     { repo: "a11ign/toolchain", releasablePaths: ["src/"], adopterFacing: false },
-  ].map((entry) => (adopterDocs !== undefined && entry.repo === on ? { ...entry, adopterDocs } : entry)),
+  ].map((entry) => (adopterDocumentation !== undefined && entry.repo === on ? { ...entry, adopterDocs: adopterDocumentation } : entry)),
 });
 const PROJECT = { schema: 1, tracker: TRACKERS, code: [{ key: "", repo: "a11ign/a11ign" }, { key: "lab", repo: "a11ign/lab" }] };
 /**
@@ -59,7 +58,7 @@ test("a docs-only Region is `org` with no adopterDocs (CONTROL) and `adopter` wi
 function assertAdopterOnlyWithTheKey(file: string): void {
   const before = adopterRowKind([`a11ign:${file}`], WITHOUT);
   assert.equal(before.kind, "org", `CONTROL: ${file} is org without the key`);
-  assert.match(String(before.because), new RegExp(`\`a11ign:${file.replace(/\./g, "\\.")}\` lies under no releasable path of an adopter-facing repository`), "the reason a filer reads is unchanged");
+  assert.match(String(before.because), new RegExp(`\`a11ign:${file.replaceAll(".", String.raw`\.`)}\` lies under no releasable path of an adopter-facing repository`), "the reason a filer reads is unchanged");
   assert.deepEqual(adopterRowKind([`a11ign:${file}`], WITH), { kind: "adopter", unreadable: false, because: null }, `${file} is adopter with it`);
 }
 
@@ -71,26 +70,27 @@ test("ONE entry under adopterDocs is enough, and the key is the repository's: a 
   assert.equal(adopterRowKind(null, WITH).unreadable, true, "an unreadable Region stays unreadable");
 });
 
+const parseDocsOnTooling = () => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: false, adopterDocs: ["README.md"] }), "fixture");
+
 test("the same Region under an adopterFacing: false repository stays org, and declaring adopterDocs on that entry is refused", () => {
   const onTooling = declared(["README.md"], "a11ign/lab");
   assert.deepEqual(adopterRowKind(["lab:README.md"], onTooling).kind, "org", "the list on a tooling repository is not read");
   assert.match(String(adopterRowKind(["lab:README.md"], onTooling).because), /lies under no releasable path of an adopter-facing repository|adopterFacing: false/);
   assert.equal(adopterRowKind(["atomaut:README.md"], declared(["README.md"], "a11ign/agent-org")).kind, "org", "the tool's own entry is no adopter's either");
-  const refused = () => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: false, adopterDocs: ["README.md"] }), "fixture");
-  assert.throws(refused, ProjectDeclarationRefusal);
-  assert.throws(refused, /dora\[0\]\.adopterDocs.*adopterFacing: false/);
+  assert.throws(parseDocsOnTooling, ProjectDeclarationRefusal);
+  assert.throws(parseDocsOnTooling, /dora\[0\]\.adopterDocs.*adopterFacing: false/);
   assert.doesNotThrow(() => parseProjectDeclaration(withDora({ repo: "a11ign/lab", adopterFacing: true, adopterDocs: ["README.md"] }), "fixture"), "CONTROL: the same list on an adopter-facing entry parses");
 });
 
 test("primaryMilestoneRefusal refuses the docs-only Region without the key and returns null with it", () => {
   const body = "## Region\n\n```\na11ign:README.md\na11ign:docs/try-it.md\n```\n";
-  const deps = { primaryMilestones: () => [PRIMARY], run: () => "" } as Any;
-  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITHOUT, ...deps });
+  const dependencies = { primaryMilestones: () => [PRIMARY], run: () => "" } as Untyped;
+  const refused = primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Untyped, declaration: WITHOUT, ...dependencies });
   assert.match(String(refused), /REFUSING to file an org row into the primary milestone/);
   assert.match(String(refused), /`a11ign:README\.md` lies under no releasable path of an adopter-facing repository/);
-  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null);
+  assert.equal(primaryMilestoneRefusal(["--milestone", PRIMARY], body, { tracker: TRACKERS[0] as Untyped, declaration: WITH, ...dependencies }), null);
   const code = "## Region\n\n```\na11ign:src/notes.md\n```\n";
-  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Any, declaration: WITH, ...deps }), null, "a file the list does not name is still refused with the key declared");
+  assert.notEqual(primaryMilestoneRefusal(["--milestone", PRIMARY], code, { tracker: TRACKERS[0] as Untyped, declaration: WITH, ...dependencies }), null, "a file the list does not name is still refused with the key declared");
 });
 
 const MILESTONE = { number: 8, title: PRIMARY, description: "Primary: yes" };
@@ -99,7 +99,7 @@ const openRow = (number: number, entries: string[]) => ({
   body: `## Region\n\n\`\`\`\n${entries.join("\n")}\n\`\`\`\n\n## Acceptance\n\n\`\`\`\nnpx rstest run\n\`\`\`\n`,
 });
 const NOW = Date.parse("2026-10-09T09:00:00Z");
-const counted = (declaration: Any, rows: unknown[]) => milestoneClockFact({ openRowsRead: rows, prsRead: [], now: NOW, declaration })?.rows.map((row) => row.number);
+const counted = (declaration: Untyped, rows: unknown[]) => milestoneClockFact({ openRowsRead: rows, prsRead: [], now: NOW, declaration })?.rows.map((row) => row.number);
 
 test("milestoneClockFact counts the docs-only row with adopterDocs and not without; a code row counts either way", () => {
   const rows = [openRow(4529, ["a11ign:README.md"]), openRow(4530, ["a11ign:packages/cli/src/run.ts"]), openRow(4531, ["toolchain:README.md"])];
@@ -107,27 +107,28 @@ test("milestoneClockFact counts the docs-only row with adopterDocs and not witho
   assert.deepEqual(counted(WITH, rows), [4529, 4530], "with it the docs row counts too, and the tooling row still does not");
 });
 
+const repository = (adopterDocumentation?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocumentation === undefined ? {} : { adopterDocs: adopterDocumentation }) }) as Untyped;
+const countedFor: ReleaseCounter = (repositoryConfig, paths) => {
+  const readers = {
+    releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),
+    mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths }],
+  } as Untyped;
+  return JSON.stringify(measureRepository(repositoryConfig, readers, { now: NOW })).includes("\"changes\":1") ? 1 : 0;
+};
+
 test("isReleasable and isShipped answer the SAME for README.md with and without adopterDocs: not releasable either way", () => {
-  const repository = (adopterDocs?: string[]) => ({ repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], ...(adopterDocs === undefined ? {} : { adopterDocs }) }) as Any;
-  const countedFor = (repo: Any, paths: string[]): number => {
-    const readers = {
-      releases: () => [], regressions: () => [], range: () => ({ status: "ahead", commits: [] }),
-      mergedPrs: () => [{ number: 13, mergedAt: "2026-10-09T03:27:00Z", mergeCommit: "a".repeat(40), paths }],
-    } as Any;
-    return JSON.stringify(measureRepository(repo, readers, { now: NOW })).includes("\"changes\":1") ? 1 : 0;
-  };
-  for (const adopterDocs of [undefined, DOCS]) assertDocsNeverReleasable(adopterDocs, { repo: repository(adopterDocs), countedFor });
+  for (const adopterDocumentation of [undefined, DOCS]) assertDocumentationNeverReleasable(adopterDocumentation, { repo: repository(adopterDocumentation), countedFor });
 });
 
-function assertDocsNeverReleasable(adopterDocs: string[] | undefined, { repo, countedFor }: { repo: Any; countedFor: (repo: Any, paths: string[]) => number }): void {
-  for (const file of DOCS) assertNotReleasable(file, adopterDocs, { repo, countedFor });
+function assertDocumentationNeverReleasable(adopterDocumentation: string[] | undefined, { repo, countedFor }: ReleaseCase): void {
+  for (const file of DOCS) assertNotReleasable(file, adopterDocumentation, { repo, countedFor });
   assert.equal(isShipped("packages/cli/src/run.ts", repo.releasablePaths), true, "positive control: a releasable path still ships");
   assert.equal(countedFor(repo, ["packages/cli/src/run.ts"]), 1, "positive control: and the DORA reading counts it");
 }
 
-function assertNotReleasable(file: string, adopterDocs: string[] | undefined, { repo, countedFor }: { repo: Any; countedFor: (repo: Any, paths: string[]) => number }): void {
-  assert.equal(isShipped(file, repo.releasablePaths), false, `isShipped ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
-  assert.equal(countedFor(repo, [file]), 0, `isReleasable ${file} (adopterDocs ${adopterDocs === undefined ? "absent" : "named"})`);
+function assertNotReleasable(file: string, adopterDocumentation: string[] | undefined, { repo, countedFor }: ReleaseCase): void {
+  assert.equal(isShipped(file, repo.releasablePaths), false, `isShipped ${file} (adopterDocs ${adopterDocumentation === undefined ? "absent" : "named"})`);
+  assert.equal(countedFor(repo, [file]), 0, `isReleasable ${file} (adopterDocs ${adopterDocumentation === undefined ? "absent" : "named"})`);
 }
 
 test("the 60% product share is NOT widened: productRegionsOf is deepEqual with and without adopterDocs, by choice", () => {
@@ -136,8 +137,8 @@ test("the 60% product share is NOT widened: productRegionsOf is deepEqual with a
 });
 
 test("no module but the milestone rule reads adopterDocs (a marker that notices the one reader, then finds the others empty)", () => {
-  const src = join(import.meta.dirname, "..");
-  const reads = (file: string) => readFileSync(join(src, file), "utf8").includes("adopterDocs");
+  const source = join(import.meta.dirname, "..");
+  const reads = (file: string) => readFileSync(join(source, file), "utf8").includes("adopterDocs");
   assert.equal(reads("work-gate/org-health/milestone-clock-rows.ts"), true, "positive control: the marker recognises the one reader");
   for (const file of ["readings/dora.ts", "trunk/release-behind-main.ts", "work-gate.ts"]) assert.equal(reads(file), false, `${file} never reads adopterDocs`);
 });
@@ -145,8 +146,10 @@ test("no module but the milestone rule reads adopterDocs (a marker that notices 
 test("(declaration) adopterDocs is read when named, absent stays absent, and every malformed shape is refused naming dora[0].adopterDocs", () => {
   const parsed = parseProjectDeclaration(withDora({ adopterDocs: DOCS }), "fixture").dora[0];
   assert.deepEqual(parsed.adopterDocs, DOCS);
-  assert.equal(Object.hasOwn(parseProjectDeclaration(withDora({}), "fixture").dora[0], "adopterDocs"), false, "absent stays absent: no key is added");
-  assert.equal(Object.hasOwn(parseProjectDeclaration(withDora({ adopterFacing: true }), "fixture").dora[0], "adopterDocs"), false);
+  const plainEntry = parseProjectDeclaration(withDora({}), "fixture").dora[0];
+  const facingEntry = parseProjectDeclaration(withDora({ adopterFacing: true }), "fixture").dora[0];
+  assert.equal(Object.hasOwn(plainEntry, "adopterDocs"), false, "absent stays absent: no key is added");
+  assert.equal(Object.hasOwn(facingEntry, "adopterDocs"), false);
   for (const bad of ["README.md", [], [""], ["README.md", ""], [1], [null], { 0: "README.md" }, null, true]) {
     assert.throws(() => parseProjectDeclaration(withDora({ adopterDocs: bad }), "fixture"), /dora\[0\]\.adopterDocs.*non-empty list/, `refused: ${JSON.stringify(bad)}`);
   }
@@ -158,7 +161,7 @@ test("(end to end) a parsed declaration carrying adopterDocs flows through adopt
     { repo: "a11ign/a11ign", release: { kind: "tag" }, releasablePaths: ["packages/cli/"], adopterDocs: ["README.md"] },
     { repo: "a11ign/lab", release: { kind: "tag" }, releasablePaths: ["src/"], adopterFacing: false },
   ] });
-  const parsed = parseProjectDeclaration(text, "fixture") as Any;
+  const parsed = parseProjectDeclaration(text, "fixture") as Untyped;
   assert.equal(adopterRowKind(["a11ign:README.md"], parsed).kind, "adopter");
   assert.equal(adopterRowKind(["a11ign:RELEASE.md"], parsed).kind, "org", "positive control: a file the parsed list does not name");
 });

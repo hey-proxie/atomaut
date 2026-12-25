@@ -16,10 +16,10 @@ import { startFixtureProject, SKIP_FIXTURE, REAL_FILE } from "./acceptance-comma
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
-/** Composes a report for `body` with every command exiting `exitCode`, counting how many `run` was handed. */
-function reportCountingRuns(body: string, exitCode: number) {
+/** Composes a report for `body` with every command exiting 0, counting how many `run` was handed. */
+function reportCountingRuns(body: string) {
   let runs = 0;
-  const report = acceptanceReport(body, () => { runs += 1; return exitCode; });
+  const report = acceptanceReport(body, () => { runs += 1; return 0; });
   return { report, runs };
 }
 
@@ -203,11 +203,11 @@ test("extractAcceptanceSection: bolded/markdown-emphasised headers are recognise
 });
 
 test("acceptanceReport: MISSING -> ok:false, exactly the MISSING line, and `run` is never called", () => {
-  let called = false;
-  const report = acceptanceReport("no acceptance section here", () => { called = true; return 0; });
+  let isCalled = false;
+  const report = acceptanceReport("no acceptance section here", () => { isCalled = true; return 0; });
   assert.equal(report.ok, false);
   assert.deepEqual(report.lines, ["ACCEPTANCE: MISSING"]);
-  assert.equal(called, false, "a MISSING body must never invoke run() at all");
+  assert.equal(isCalled, false, "a MISSING body must never invoke run() at all");
 });
 
 test("acceptanceReport: a stated none is ok:true and names the reason", () => {
@@ -232,7 +232,7 @@ test("acceptanceReport: a REFUSED command never calls run(), and does not fail t
   const called: string[] = [];
   const report = acceptanceReport(
     "Acceptance:\nnpm run fleet:deploy\nnode -e \"process.exit(0)\"\n",
-    (cmd) => { called.push(cmd); return 0; });
+    (command) => { called.push(command); return 0; });
   assert.deepEqual(called.filter((c) => c.includes("fleet")), [],
     "a refused command must never actually execute");
   assert.equal(report.ok, true,
@@ -242,7 +242,7 @@ test("acceptanceReport: a REFUSED command never calls run(), and does not fail t
 
 test("acceptanceReport: REFUSED and a real failure together -- the real failure decides, REFUSED is still just named", { skip: SKIP_FIXTURE }, () => {
   const body = "Acceptance:\nnpm run fleet:deploy\nnode -e \"process.exit(1)\"\n";
-  const report = acceptanceReport(body, (cmd) => (cmd.includes("fleet") ? 0 : 1));
+  const report = acceptanceReport(body, (command) => (command.includes("fleet") ? 0 : 1));
   assert.equal(report.ok, false, "the real, runnable command failing must still fail the whole report");
   assert.equal(report.lines.length, 2);
   assert.match(report.lines[0], /^ACCEPTANCE: REFUSED/);
@@ -251,7 +251,7 @@ test("acceptanceReport: REFUSED and a real failure together -- the real failure 
 
 test("acceptanceReport: multiple runnable commands all pass -> ok:true, one line each", () => {
   const body = "Acceptance:\nnode -e \"process.exit(0)\"\nnode -e \"process.exit(0)\"\n";
-  const { report, runs } = reportCountingRuns(body, 0);
+  const { report, runs } = reportCountingRuns(body);
   assert.equal(report.ok, true);
   assert.equal(runs, 2);
   assert.equal(report.lines.length, 2);
@@ -292,7 +292,7 @@ test("testFileArgumentsResolve: flags are never treated as file arguments", () =
 
 test("acceptanceReport: a tsx --test command matching nothing fails the report WITHOUT calling run()", () => {
   const body = 'Acceptance:\nnpx tsx --test "packages/lab/src/packaging/nothing-matches-this-*.test.ts"\n';
-  const { report, runs } = reportCountingRuns(body, 0);
+  const { report, runs } = reportCountingRuns(body);
   assert.equal(report.ok, false);
   assert.equal(runs, 0, "a command already known to be bogus must never actually run");
   assert.match(report.lines[0], /matched no file/);

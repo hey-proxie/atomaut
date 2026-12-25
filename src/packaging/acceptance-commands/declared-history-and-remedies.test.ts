@@ -10,6 +10,8 @@ import { testFileArgumentsResolve } from "../../acceptance-commands/acceptance-r
 import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { hasFullHistoryDeclaration, jobCapabilities, deriveClosureRequirements, closureRequirementMessage } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { startFixtureProject, REAL_FILE } from "./acceptance-commands-fixture.ts";
+import type { CommandsSection } from "./index.types.ts";
+import type { ClosureHit } from "../../acceptance-commands/command-classes-and-declarations.types.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
@@ -24,7 +26,7 @@ test("#1035 ACCEPTANCE: a bare `History: full` INSIDE the section leaves the rea
   const body = `## Acceptance\n\nHistory: full\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
   const section = extractAcceptanceSection(body);
   assert.equal(section.kind, "commands");
-  assert.deepEqual((section as { commands: string[] }).commands, [HISTORY_CMD],
+  assert.deepEqual((section as CommandsSection).commands, [HISTORY_CMD],
     "the fenced command must survive -- it used to be dropped entirely, because the prose line both "
     + "became the command and terminated the scan on the blank line after it");
 });
@@ -40,14 +42,14 @@ test("#1035: and the declaration is still HONOURED there -- skipped, not refused
 
 test("#1035: OUTSIDE the section is unchanged -- the documented placement must keep working exactly", () => {
   const body = `History: full\n\n## Acceptance\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
-  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD]);
+  assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands, [HISTORY_CMD]);
   assert.equal(hasFullHistoryDeclaration(body), true);
 });
 
 test("#1035: a line that merely MENTIONS history is still a command -- the skip is anchored to the exact "
   + "declaration, not to the word", () => {
   const body = "## Acceptance\n\nnode scripts/x.mjs --History: full-run\n";
-  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands,
+  assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands,
     ["node scripts/x.mjs --History: full-run"]);
 });
 
@@ -55,37 +57,37 @@ test("#1035: `History: full` as the ONLY thing in the section is MISSING, not a 
   assert.equal(extractAcceptanceSection("## Acceptance\n\nHistory: full\n").kind, "missing");
 });
 
-function assertBoldedDeclarationIsHonoured(decl: string): void {
-  const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
-  assert.equal(hasFullHistoryDeclaration(body), true, `${decl} must be honoured`);
-  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
-    `${decl} must not become the command`);
+function assertBoldedDeclarationIsHonoured(declaration: string): void {
+  const body = `## Acceptance\n\n${declaration}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
+  assert.equal(hasFullHistoryDeclaration(body), true, `${declaration} must be honoured`);
+  assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands, [HISTORY_CMD],
+    `${declaration} must not become the command`);
 }
 
 test("#1036: a BOLDED declaration is honoured and does not eat the command -- `commandLinesAfter`'s own "
   + "stop rule six lines below already tolerates the wrapper", () => {
-  for (const decl of ["**History: full**", "__History: full__"]) {
-    assertBoldedDeclarationIsHonoured(decl);
+  for (const declaration of ["**History: full**", "__History: full__"]) {
+    assertBoldedDeclarationIsHonoured(declaration);
   }
 });
 
-function assertNearMissIsNotHonoured(decl: string): void {
-  const body = `## Acceptance\n\n${decl}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
-  assert.equal(hasFullHistoryDeclaration(body), false, `${decl} is not the declaration`);
-  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands, [HISTORY_CMD],
-    `${decl} must not become the command either`);
+function assertNearMissIsNotHonoured(declaration: string): void {
+  const body = `## Acceptance\n\n${declaration}\n\n\`\`\`bash\n${HISTORY_CMD}\n\`\`\`\n`;
+  assert.equal(hasFullHistoryDeclaration(body), false, `${declaration} is not the declaration`);
+  assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands, [HISTORY_CMD],
+    `${declaration} must not become the command either`);
 }
 
 test("#1036: a NEAR-MISS is skipped but NOT honoured -- one refusal, and it names the real problem", () => {
-  for (const decl of ["History: full.", "History: shallow", "**History: full** — and why"]) {
-    assertNearMissIsNotHonoured(decl);
+  for (const declaration of ["History: full.", "History: shallow", "**History: full** — and why"]) {
+    assertNearMissIsNotHonoured(declaration);
   }
 });
 
 test("#1036: the tolerance is for the WRAPPER, never for surrounding text -- a real command mentioning "
   + "History is still a command", () => {
   const body = "## Acceptance\n\nnode scripts/x.mjs --History: full-run\n";
-  assert.deepEqual((extractAcceptanceSection(body) as { commands: string[] }).commands,
+  assert.deepEqual((extractAcceptanceSection(body) as CommandsSection).commands,
     ["node scripts/x.mjs --History: full-run"]);
   assert.equal(hasFullHistoryDeclaration(body), false);
 });
@@ -95,7 +97,7 @@ const MERGE_GUARD_TEST = join(TOOL_SRC, "packaging", "merge-guard.test.ts");
 
 test("#1116: a closure refusal names `// no-token:` when that declaration would actually hold", () => {
   const hits = deriveClosureRequirements(MERGE_GUARD_TEST);
-  const token = hits.find((h: { requirement: string }) => h.requirement === "token");
+  const token = hits.find((h: ClosureHit) => h.requirement === "token");
   assert.ok(token, "merge-guard.test.ts reaches `gh` through mergeReadiness -- if this is empty the "
     + "fixture has changed and the rest of this test proves nothing");
   const message = closureRequirementMessage(token);
@@ -121,7 +123,7 @@ test("#1116: the remedy is NOT offered on a declaration already judged wrong", (
 
 test("#1116: the remedy names the DISCRIMINATING condition, not only the mechanical one", () => {
   const token = deriveClosureRequirements(MERGE_GUARD_TEST)
-    .find((h: { requirement: string }) => h.requirement === "token");
+    .find((h: ClosureHit) => h.requirement === "token");
   assert.ok(token, "the fixture must still reach `gh`, or this proves nothing");
   const message = closureRequirementMessage(token);
   assert.match(message, /not part of what this file tests/,
@@ -145,17 +147,18 @@ test("#728: a piped line is REFUSED as unparseable, never reported as missing fi
     + "`xargs` are not files the author asked for, and one of them is not a filename at all");
 });
 
+const namedConstruct = (command: string) => {
+  const resolution = testFileArgumentsResolve(command);
+  return "unparseable" in resolution ? resolution.unparseable : null;
+};
+
 test("#728: the constructs are NAMED, because a message has to be followable", () => {
-  const named = (command: string) => {
-    const resolution = testFileArgumentsResolve(command);
-    return "unparseable" in resolution ? resolution.unparseable : null;
-  };
-  assert.equal(named("a | xargs npx tsx --test"), "a pipe");
-  assert.equal(named("a && npx tsx --test x.test.ts"), "an `&&`");
-  assert.equal(named("a || npx tsx --test x.test.ts"), "a `||`");
-  assert.equal(named("npx tsx --test $(ls) "), "a subshell");
-  assert.equal(named("npx tsx --test x.test.ts > out.txt"), "a redirection");
-  assert.equal(named("a ; npx tsx --test x.test.ts"), "a `;`");
+  assert.equal(namedConstruct("a | xargs npx tsx --test"), "a pipe");
+  assert.equal(namedConstruct("a && npx tsx --test x.test.ts"), "an `&&`");
+  assert.equal(namedConstruct("a || npx tsx --test x.test.ts"), "a `||`");
+  assert.equal(namedConstruct("npx tsx --test $(ls) "), "a subshell");
+  assert.equal(namedConstruct("npx tsx --test x.test.ts > out.txt"), "a redirection");
+  assert.equal(namedConstruct("a ; npx tsx --test x.test.ts"), "a `;`");
 });
 
 test("#728 THE CONTROL: the guard #419 built still discriminates -- this must not pass by refusing less", () => {

@@ -8,8 +8,9 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { BoardEntryBody } from "./declaration-headers.types.ts";
 import { deriveClosureRequirements, closureRequirementMessage, SPAWNS_GH } from "../../acceptance-commands/command-classes-and-declarations.ts";
-import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, tempFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
+import { startFixtureProject, spell, BOARD_STYLE_FIXTURE, BOARD_DOCUMENT, spawnLineOf, syntheticBoardDocument, temporaryFixture, writeSyntheticMixedModule, reader } from "./acceptance-commands-fixture.ts";
 
 const THIS_FILE = fileURLToPath(import.meta.url);
 
@@ -32,17 +33,17 @@ function assertDeclaredSpawnIsWrong(verb: string, quote: string, gh: string): vo
  * @param lines the entry's own code, one source line each
  */
 function deriveDeclaredEntry(name: string, lines: string[]) {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    const entry = writeDeclaredEntry(dir, name, lines);
+    const entry = writeDeclaredEntry(directory, name, lines);
     return deriveClosureRequirements(entry);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeDeclaredEntry(dir: string, name: string, lines: string[]): string {
-  const entry = join(dir, "consumer.test.mjs");
+function writeDeclaredEntry(directory: string, name: string, lines: string[]): string {
+  const entry = join(directory, "consumer.test.mjs");
   writeFileSync(entry, [`// no-token: ${name}`, "import { execFileSync, execSync, execFile, spawnSync, spawn } from \"node:child_process\";", ...lines].join("\n"));
   return entry;
 }
@@ -76,8 +77,8 @@ test("#1140 CONTROL: `// no-token: gh` still HOLDS where gh is only MENTIONED --
   }
 });
 
-function assertExecFileOfGhIsCharged(dir: string, gh: string): void {
-  const entry = join(dir, "consumer.test.mjs");
+function assertExecFileOfGhIsCharged(directory: string, gh: string): void {
+  const entry = join(directory, "consumer.test.mjs");
   writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${gh}", ["issue", "list"], () => {});`].join("\n"));
   const hits = deriveClosureRequirements(entry);
   assert.deepEqual(hits.map((h) => h.requirement), ["token"], `execFile("${gh}", ...) must be charged; got ${JSON.stringify(hits)}`);
@@ -85,26 +86,26 @@ function assertExecFileOfGhIsCharged(dir: string, gh: string): void {
 
 test("#1449 ACCEPTANCE: an undeclared entry that spawns gh through `execFile` is charged token", () => {
   const gh = spell("g", "h");
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    assertExecFileOfGhIsCharged(dir, gh);
+    assertExecFileOfGhIsCharged(directory, gh);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertExecFileOfOtherCommandIsUncharged(dir: string): void {
-  const entry = join(dir, "consumer.test.mjs");
+function assertExecFileOfOtherCommandIsUncharged(directory: string): void {
+  const entry = join(directory, "consumer.test.mjs");
   writeFileSync(entry, ["import { execFile } from \"node:child_process\";", `execFile("${spell("gi", "t")}", ["status"], () => {});`].join("\n"));
   assert.deepEqual(deriveClosureRequirements(entry), [], "only a gh spawn is a token requirement");
 }
 
 test("#1449 CONTROL: `execFile` of a DIFFERENT command is not charged", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-token-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-token-"));
   try {
-    assertExecFileOfOtherCommandIsUncharged(dir);
+    assertExecFileOfOtherCommandIsUncharged(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -116,23 +117,23 @@ const PADDING_LINES = 7;
  * @param boardDocument the source written to the board document's path in the tree
  * @param body receives the path of the copied entry test, and its result is returned
  */
-function withBoardDocumentTree<T>(boardDocument: string, body: (entry: string) => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-1458-"));
+function withBoardDocumentTree<T>(boardDocument: string, body: BoardEntryBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-1458-"));
   try {
-    const entry = seedBoardDocumentTree(dir, boardDocument);
+    const entry = seedBoardDocumentTree(directory, boardDocument);
     return body(entry);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function seedBoardDocumentTree(dir: string, boardDocument: string): string {
-  mkdirSync(join(dir, "scripts"), { recursive: true });
-  mkdirSync(join(dir, "packages/agent-org/src"), { recursive: true });
-  mkdirSync(join(dir, "packages/agent-org/src/board"), { recursive: true });
-  mkdirSync(join(dir, "packages/lab/src/packaging"), { recursive: true });
-  writeFileSync(join(dir, BOARD_DOCUMENT), boardDocument);
-  const entry = join(dir, BOARD_STYLE_FIXTURE);
+function seedBoardDocumentTree(directory: string, boardDocument: string): string {
+  mkdirSync(join(directory, "scripts"), { recursive: true });
+  mkdirSync(join(directory, "packages/agent-org/src"), { recursive: true });
+  mkdirSync(join(directory, "packages/agent-org/src/board"), { recursive: true });
+  mkdirSync(join(directory, "packages/lab/src/packaging"), { recursive: true });
+  writeFileSync(join(directory, BOARD_DOCUMENT), boardDocument);
+  const entry = join(directory, BOARD_STYLE_FIXTURE);
   writeFileSync(entry, readFileSync(BOARD_STYLE_FIXTURE, "utf8"));
   return entry;
 }
@@ -140,7 +141,7 @@ function seedBoardDocumentTree(dir: string, boardDocument: string): string {
 test("#1458 CONTROL: lines inserted above publishToDraftRelease move the shape lookup, the derived hit and the "
   + "message together", () => {
   const real = syntheticBoardDocument();
-  const moved = real.replace(/^function publishToDraftRelease\(/m, "// #1458 padding\n".repeat(PADDING_LINES) + "function publishToDraftRelease(");
+  const moved = real.replace(/^function publishToDraftRelease\(/m, () => "// #1458 padding\n".repeat(PADDING_LINES) + "function publishToDraftRelease(");
   assert.notEqual(moved, real, "the insertion must land");
   const realLine = spawnLineOf(real);
   assert.ok(realLine !== null, "the stand-in must have the shape before a moved copy can");
@@ -161,13 +162,13 @@ test("#1458 CONTROL: the shape lookup finds nothing when the function's spawns a
   + "precedes the function -- a location that cannot be followed refuses rather than guesses", () => {
   const real = syntheticBoardDocument();
   const gh = spell("g", "h");
-  const spawnsGone = real.replace(new RegExp(SPAWNS_GH.source, "g"), `execFileSync("${spell("tr", "ue")}"`)
+  const spawnsGone = real.replace(new RegExp(SPAWNS_GH.source, "g"), () => `execFileSync("${spell("tr", "ue")}"`)
     + `\nfunction laterSpawn() { return execFileSync("${gh}", []); }\n`;
   assert.notEqual(spawnsGone, real, "the replacement must land");
   assert.equal(spawnLineOf(spawnsGone), null,
     "no gh spawn inside publishToDraftRelease; a spawn in a LATER function is not this one");
   const earlier = real.replace(/^function publishToDraftRelease\(/m,
-    `const earlier = () => execFileSync("${gh}", []);\nfunction publishToDraftRelease(`);
+    () => `const earlier = () => execFileSync("${gh}", []);\nfunction publishToDraftRelease(`);
   assert.notEqual(earlier, real, "the insertion must land");
   assert.equal(spawnLineOf(earlier), null,
     "the deriver would report the earlier spawn, which is not publishToDraftRelease's");
@@ -194,17 +195,17 @@ function assertMalformedDeclarationRefused(malformed: string): void {
 }
 
 function deriveWithHeaders(headers: string[], extraCode: string[] = []) {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-1465-"));
   try {
-    return hitsAndMessages(writeHeaderEntry(dir, headers, extraCode));
+    return hitsAndMessages(writeHeaderEntry(directory, headers, extraCode));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function writeHeaderEntry(dir: string, headers: string[], extraCode: string[]): string {
-  writeSyntheticMixedModule(dir, "checkRelease");
-  const entry = join(dir, "consumer.test.mjs");
+function writeHeaderEntry(directory: string, headers: string[], extraCode: string[]): string {
+  writeSyntheticMixedModule(directory, "checkRelease");
+  const entry = join(directory, "consumer.test.mjs");
   writeFileSync(entry, [...headers, "import { safeRender } from \"./mixed-module.mjs\";", "safeRender(1);", ...extraCode].join("\n"));
   return entry;
 }
@@ -229,9 +230,9 @@ test("#1465: a `// no-token:` line the declaration grammar cannot read is REFUSE
 });
 
 test("#1465: EVERY header line is verified -- a wrong SECOND declaration is named at its own line", () => {
-  const cmd = spell("chec", "kRelease");
+  const command = spell("chec", "kRelease");
   const { hits } = deriveWithHeaders(["// no-token: safeRender2", "// no-token: checkRelease"],
-    ["import { checkRelease } from \"./mixed-module.mjs\";", `${cmd}();`]);
+    ["import { checkRelease } from \"./mixed-module.mjs\";", `${command}();`]);
   assert.equal(hits.length, 1, `the second declaration names a function the entry calls; got ${JSON.stringify(hits)}`);
   assert.equal(hits[0].wrongDeclaration, true);
   assert.equal(hits[0].line, 2, "flagged at the second header's own line, not the first's");
@@ -241,7 +242,7 @@ test("#1465: EVERY header line is verified -- a wrong SECOND declaration is name
 
 test("#1465: the one real header with a reason, row-claim-stale-rule.test.ts, derives no requirement and is not refused", () => {
   const file = join(TOOL_SRC, "packaging", "row-claim-stale-rule.test.ts");
-  assert.match(readFileSync(file, "utf8").split("\nimport ")[0], /^\/\/ no-token: gh -- /m, "the fixture's premise: its header carries a reason");
+  assert.match(readFileSync(file, "utf8").split("\nimport ", 1)[0], /^\/\/ no-token: gh -- /m, "the fixture's premise: its header carries a reason");
   assert.deepEqual(deriveClosureRequirements(file), []);
 });
 
@@ -304,70 +305,70 @@ const corpusHits = (entry: string) => deriveClosureRequirements(entry).filter((h
 
 test("#1636 ACCEPTANCE: a test importing only a pure function is NOT charged, though its module imports a corpus "
   + "reader that only an entry-guarded main() uses", () => {
-  const dir = tempFixture({
+  const directory = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate(),
     "entry.test.ts": 'import { pure } from "./calibrate.mjs";\nvoid pure([]);\n',
   });
   try {
-    assert.deepEqual(deriveClosureRequirements(join(dir, "entry.test.ts")), [],
+    assert.deepEqual(deriveClosureRequirements(join(directory, "entry.test.ts")), [],
       "nothing the test runs reaches readCorpus: the import binds it, and only main() -- which an import never runs -- calls it");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertUsesReaderIsCharged(dir: string): void {
-  const hits = corpusHits(join(dir, "entry.test.ts"));
+function assertUsesReaderIsCharged(directory: string): void {
+  const hits = corpusHits(join(directory, "entry.test.ts"));
   assert.equal(hits.length, 1, `expected the reached reader to be charged: ${JSON.stringify(hits)}`);
   assert.ok(hits[0].file.endsWith("reader.mjs"));
 }
 
 test("#1636 CONTROL: importing a function whose body calls the reader IS charged, through one more import", () => {
-  const dir = tempFixture({
+  const directory = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate("export function usesReader() { return readCorpus(); }\n"),
     "entry.test.ts": 'import { usesReader } from "./calibrate.mjs";\nvoid usesReader;\n',
   });
   try {
-    assertUsesReaderIsCharged(dir);
+    assertUsesReaderIsCharged(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("#1636 CONTROL: a local helper that a reached body calls is followed too -- reachability never under-charges "
   + "a read two calls down", () => {
-  const dir = tempFixture({
+  const directory = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": calibrate("function helper() { return readCorpus(); }\nexport function viaHelper() { return helper(); }\n"),
     "entry.test.ts": 'import { viaHelper } from "./calibrate.mjs";\nvoid viaHelper;\n',
   });
   try {
-    assert.equal(corpusHits(join(dir, "entry.test.ts")).length, 1, "viaHelper -> helper -> readCorpus reads the corpus");
+    assert.equal(corpusHits(join(directory, "entry.test.ts")).length, 1, "viaHelper -> helper -> readCorpus reads the corpus");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("#1636 CONTROL: a module whose TOP LEVEL reaches the reader -- through a local function -- is charged on any "
   + "import, because an import runs the top level", () => {
-  const dir = tempFixture({
+  const directory = temporaryFixture({
     "reader.mjs": reader(),
     "calibrate.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function pure(rows) { return rows; }\n'
       + "function warm() { return readCorpus(); }\nexport const WARM = warm();\n",
     "entry.test.ts": 'import { pure } from "./calibrate.mjs";\nvoid pure;\n',
   });
   try {
-    assert.equal(corpusHits(join(dir, "entry.test.ts")).length, 1, "WARM = warm() runs at import and reaches readCorpus");
+    assert.equal(corpusHits(join(directory, "entry.test.ts")).length, 1, "WARM = warm() runs at import and reaches readCorpus");
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 function importOrderFixture(order: string[]): string {
   const imports = { a: 'import { pure } from "./a.mjs";\n', b: 'import { usesReader } from "./b.mjs";\n' };
-  return tempFixture({
+  return temporaryFixture({
     "reader.mjs": reader(),
     "a.mjs": calibrate(),
     "b.mjs": 'import { readCorpus } from "./reader.mjs";\nexport function usesReader() { return readCorpus(); }\n',
@@ -378,11 +379,11 @@ function importOrderFixture(order: string[]): string {
 test("#1636: a module reached by two imports keeps the UNION of what each reaches -- the order they are met in "
   + "cannot hide a read", () => {
   for (const order of [["a", "b"], ["b", "a"]]) {
-    const dir = importOrderFixture(order);
+    const directory = importOrderFixture(order);
     try {
-      assert.equal(corpusHits(join(dir, "entry.test.ts")).length, 1, `imports met in order ${order.join(", ")}`);
+      assert.equal(corpusHits(join(directory, "entry.test.ts")).length, 1, `imports met in order ${order.join(", ")}`);
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(directory, { recursive: true, force: true });
     }
   }
 });

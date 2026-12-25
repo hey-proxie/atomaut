@@ -17,6 +17,7 @@ import { REPO } from "../board/board-data.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { watchedRows } from "../plugins/fakes/watched-rows.test.support.ts";
+import type { HeldWorkflowRun } from "./board-liveness.types.ts";
 import { EXIT, daysSince, livenessVerdict, newestEditionDay }
   from "../board/board-schedule-liveness.ts";
 
@@ -28,7 +29,7 @@ afterEach(() => forgetActivation());
  * The fake code host holding the runs of each workflow of the project's repository; `calls` is what its rows were asked.
  * @param runs `workflow` to its runs, newest first; a workflow it does not hold is a refused read
  */
-function runsHeld(runs: Record<string, { createdAt: string }[]>) {
+function runsHeld(runs: Record<string, HeldWorkflowRun[]>) {
   const host = createFakeCodeHost();
   host.rowsWorld.repo = REPO;
   for (const [workflow, held] of Object.entries(runs)) host.rowsWorld.reports.board.workflowRuns.set(`${REPO}@${workflow}`, held);
@@ -39,22 +40,22 @@ function runsHeld(runs: Record<string, { createdAt: string }[]>) {
 const noRunner = () => assert.fail("the code host's rows are asked, not a runner");
 
 /** No summary was ever written — the gate would refuse every day. */
-const NO_SUMMARIES = () => false;
+const HAS_NO_SUMMARY = () => false;
 /** A summary was written every day — the gate had no reason to refuse on any of them. */
-const ALL_SUMMARIES = () => true;
+const HAS_ALL_SUMMARIES = () => true;
 
 test("an edition from today reads ALIVE", () => {
-  const verdict = livenessVerdict({ lastDay: "2026-09-20", now: NOW, hasSummary: ALL_SUMMARIES });
+  const verdict = livenessVerdict({ lastDay: "2026-09-20", now: NOW, hasSummary: HAS_ALL_SUMMARIES });
   assert.equal(verdict.code, EXIT.ALIVE);
 });
 
 test("a single missed day is not a finding — the gate refusing once is the pipeline working", () => {
-  const verdict = livenessVerdict({ lastDay: "2026-09-19", now: NOW, hasSummary: ALL_SUMMARIES });
+  const verdict = livenessVerdict({ lastDay: "2026-09-19", now: NOW, hasSummary: HAS_ALL_SUMMARIES });
   assert.equal(verdict.code, EXIT.ALIVE, "one day without an edition must not accuse the schedule");
 });
 
 test("STOPPED: a week of missed editions WITH summaries written accuses the schedule, and names the fix", () => {
-  const verdict = livenessVerdict({ lastDay: "2026-09-13", now: NOW, hasSummary: ALL_SUMMARIES });
+  const verdict = livenessVerdict({ lastDay: "2026-09-13", now: NOW, hasSummary: HAS_ALL_SUMMARIES });
   assert.equal(verdict.code, EXIT.STOPPED);
   assert.match(verdict.detail, /disabled after 60 days/,
     "the detail must name the actual mechanism -- a scheduled workflow GitHub disabled for inactivity -- "
@@ -65,7 +66,7 @@ test("STOPPED: a week of missed editions WITH summaries written accuses the sche
 });
 
 test("NOT stopped: the same week of missed editions with NO summaries is the gate working, not a fault", () => {
-  const verdict = livenessVerdict({ lastDay: "2026-09-13", now: NOW, hasSummary: NO_SUMMARIES });
+  const verdict = livenessVerdict({ lastDay: "2026-09-13", now: NOW, hasSummary: HAS_NO_SUMMARY });
   assert.equal(verdict.code, EXIT.ALIVE,
     "no summary means the 08:00 job refused by design; accusing the schedule here would report a working "
     + "gate as a broken one");
@@ -73,7 +74,7 @@ test("NOT stopped: the same week of missed editions with NO summaries is the gat
 });
 
 test("never published at all is stated as its own state, not folded into 'stopped since'", () => {
-  const verdict = livenessVerdict({ lastDay: null, now: NOW, hasSummary: ALL_SUMMARIES });
+  const verdict = livenessVerdict({ lastDay: null, now: NOW, hasSummary: HAS_ALL_SUMMARIES });
   assert.equal(verdict.code, EXIT.STOPPED);
   assert.match(verdict.headline, /NO board edition has ever been published/,
     "a pipeline nobody has run and one that has died need different first moves, so they must not print "
@@ -182,7 +183,7 @@ test("#1154: the ref is split at the `@` first, because the git ref half contain
   assert.equal(
     hostWorkflowFile({ GITHUB_WORKFLOW_REF: "o/r/.github/workflows/reusable-build-test.yml@refs/heads/main" }),
     "reusable-build-test.yml", "the run being reported on is the reusable one, not `ci.yml` that called it");
-  for (const ref of [undefined, "", "   ", "o/r/.github/workflows/trunk@refs/heads/main", "refs/heads/main"]) {
+  for (const ref of [undefined, "", " ".repeat(3), "o/r/.github/workflows/trunk@refs/heads/main", "refs/heads/main"]) {
     assert.equal(hostWorkflowFile({ GITHUB_WORKFLOW_REF: ref }), null,
       `a ref that does not resolve to a workflow FILE must be null, not a guess: ${String(ref)}`);
   }

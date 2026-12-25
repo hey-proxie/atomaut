@@ -9,6 +9,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { statedWritingTime } from "../board/board-summary-check.ts";
 import { requireSummaryIsFresh } from "../board/board-document.ts";
+import type { Restore } from "./board-snapshot/drift-report.types.ts";
+import type { Captured, CapturedBody } from "./board-summary-check.types.ts";
 
 test("#1345 ACCEPTANCE: written at 23:50 on 13 September and read at 00:30 London on the 14th is 40 minutes old", () => {
   assert.deepEqual(statedWritingTime("Written at 23:50 on 13 September.", new Date("2026-09-13T23:30:00Z")),
@@ -35,9 +37,7 @@ test("#1345: with no day stated, or an \"HH:MM\" now, the age is within one day,
   assert.equal(statedWritingTime("We are on the date.", new Date("2026-09-13T07:13:00Z")), null);
 });
 
-type Captured = { exits: (string | number | null | undefined)[], errors: string[] };
-
-function withCapturedExit(body: (captured: Captured) => void): void {
+function withCapturedExit(body: CapturedBody): void {
   const captured: Captured = { exits: [], errors: [] };
   const restore = stubExitAndConsoleError(captured);
   try {
@@ -47,11 +47,11 @@ function withCapturedExit(body: (captured: Captured) => void): void {
   }
 }
 
-function stubExitAndConsoleError(captured: Captured): () => void {
+function stubExitAndConsoleError(captured: Captured): Restore {
   const realExit = process.exit;
   const realError = console.error;
   process.exit = ((code?: string | number | null) => { captured.exits.push(code); throw new Error(`exit ${code}`); }) as typeof process.exit;
-  console.error = (...args: unknown[]) => { captured.errors.push(args.join(" ")); };
+  console.error = (...messages: unknown[]) => { captured.errors.push(messages.join(" ")); };
   return () => {
     process.exit = realExit;
     console.error = realError;

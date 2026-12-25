@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ProgramRun } from "./bin-commands.types.ts";
 
 export const REFUSED = 2;
 
@@ -13,7 +14,7 @@ export const REFUSED = 2;
  * @param run.stderr what it wrote to stderr
  * @param pattern the reason it must give
  */
-export function assertRefusesAndListsCommands(run: { status: number | null; stdout: string; stderr: string }, pattern: RegExp): void {
+export function assertRefusesAndListsCommands(run: ProgramRun, pattern: RegExp): void {
   assert.equal(run.status, REFUSED, run.stderr);
   assert.match(run.stderr, pattern);
   for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);

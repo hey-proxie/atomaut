@@ -4,12 +4,14 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import type { WhyReading } from "./mutation-and-measured.types.ts";
 import { testFilesAmong, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { changedFilesOfThisPullRequest } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
 import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
 import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
 
 const FENCE = "```";
+const EM_DASH = "\u{2014}";
 
 const TEST_DIFF = { ok: true as const, files: ["packages/lab/src/packaging/x.test.ts", "README.md"] };
 
@@ -49,7 +51,7 @@ test("#2305: a record, or `Mutation: none -- <reason>`, passes; a `none` with no
   assert.match(record.line, /^MUTATION: RECORDED/);
   const prose = mutationRecordReport({ body: "Mutation:\nDeleted the guard; the test went red.", diff: TEST_DIFF });
   assert.equal(prose.ok, true);
-  const none = mutationRecordReport({ body: "Mutation: none \u2014 a rename, no behaviour", diff: TEST_DIFF });
+  const none = mutationRecordReport({ body: `Mutation: none ${EM_DASH} a rename, no behaviour`, diff: TEST_DIFF });
   assert.deepEqual(none, { ok: true, line: "MUTATION: NONE -> a rename, no behaviour" });
   assert.equal(mutationRecordReport({ body: "Mutation: none -- a rename", diff: TEST_DIFF }).ok, true,
     "the ASCII spelling the row wrote is accepted too");
@@ -89,7 +91,7 @@ test("#2305: the diff is the PR's OWN files -- HEAD^1..HEAD of the merge commit,
 test("#2305: a HEAD that is not a merge commit is UNREADABLE, never a diff of only its last commit", () => {
   const reading = readingOf({ ...MERGED, parents: 1, afterDeepen: 1 });
   assert.equal(reading.ok, false, "a non-merge HEAD is never read as the PR's diff");
-  assert.match((reading as { why: string }).why, /not a parent-bearing merge: re-push or update the branch; a rerun reuses it/, "agent-org#1524: the why names the fix, not the state");
+  assert.match((reading as WhyReading).why, /not a parent-bearing merge: re-push or update the branch; a rerun reuses it/, "agent-org#1524: the why names the fix, not the state");
 });
 
 test("a depth-1 checkout is deepened and then read", () => {

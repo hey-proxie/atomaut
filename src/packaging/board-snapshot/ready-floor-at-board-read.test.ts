@@ -108,7 +108,7 @@ test("fetchBoardItems: two ready rows both missing Status are both named", () =>
   for (const number of [717, 718]) onBoard(world, number, { title: `row ${number}`, ready: true });
   assert.throws(() => fetchBoardItems(), (error: Error) => {
     assert.match(error.message, /2 open ready row\(s\) are not accounted for/);
-    for (const number of [717, 718]) assert.match(error.message, new RegExp(`#${number}\\b`));
+    for (const number of [717, 718]) assert.match(error.message, new RegExp(String.raw`#${number}\b`));
     return true;
   });
 });

@@ -2,7 +2,7 @@
 // no-token: none -- `run` answers from a recorded table: no GitHub CLI runs
 /**
  * A11-160 (step 5): THE GITHUB READS AND WRITES BEHIND ARMING ONE PULL REQUEST. What `arm-pr` DECIDES is core's and its tests run on the fake code host; what it ASKS OF GITHUB, and how it reads the
- * answer, is here: the arguments each operation sends and the shapes of answer it refuses. Moved from `arm-refuses-open-blocker.test.ts` (#3544, #470), `arm-pr-row-repo.test.ts`, `arm-pr-labels-live.test.ts`
+ * answer, is here: the arguments each operation sends and the shapes of answer it refuses. Moved from `arm-refuses-open-blocker.test.ts` (#3544, #470), `arm-pr-row-repository.test.ts`, `arm-pr-labels-live.test.ts`
  * and `auto-arm-token.test.ts` (#1022, #2046, #2391), whose `run` stubs answered these reads for `arm-pr` itself.
  */
 import { test } from "node:test";

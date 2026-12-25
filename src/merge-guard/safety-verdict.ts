@@ -44,13 +44,13 @@ export type { TestsFirstFacts } from "../ticket-port/tests-first-reads.ts";
  */
 export function lookupTestsFirstFacts(
   pr: TestsFirstPull,
-  { run, enabled = readTestsFirstFlag(), repo = REPO }: TestsFirstOptions = {},
+  { run, enabled = readTestsFirstFlag(), repo: repository = REPO }: TestsFirstOptions = {},
 ): TestsFirstFacts | null | undefined {
   if (!enabled) return undefined;
-  const rows = closedRowsOf(pr.body ?? "", repo);
+  const rows = closedRowsOf(pr.body ?? "", repository);
   if (rows.length === 0) return undefined;
   return lookup(() => testsFirstReadsOf({
-    repo, number: pr.number, head: pr.head, author: pr.author, rows,
+    repo: repository, number: pr.number, head: pr.head, author: pr.author, rows,
     pathsOf: (rowBody) => testsFirstOf(rowBody).paths, isApproval: (reviewBody) => TESTS_FIRST_APPROVAL.test(reviewBody),
   }, run));
 }
@@ -58,12 +58,12 @@ export function lookupTestsFirstFacts(
 /**
  * The rows a PR body closes by its `Closes` line, each with the repository it is in.
  * @param prBody the pull request's body
- * @param repo the repository a bare `#n` is in
+ * @param repository the repository a bare `#n` is in
  */
-export function closedRowsOf(prBody: string, repo: string = REPO): ClosedRowRef[] {
+export function closedRowsOf(prBody: string, repository: string = REPO): ClosedRowRef[] {
   const seen = new Map<string, ClosedRowRef>();
   for (const [, list] of prBody.matchAll(CLOSING_LIST)) {
-    for (const [, named = repo, number] of list.matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)) {
+    for (const [, named = repository, number] of list.matchAll(/([\w.-]+\/[\w.-]+)?#(\d+)/g)) {
       seen.set(`${named}#${number}`, { number: Number(number), repo: named });
     }
   }

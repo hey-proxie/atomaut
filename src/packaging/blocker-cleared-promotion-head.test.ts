@@ -12,6 +12,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { unclaimedBlockerClearedOrders } from "../work-gate/causes/rows-blocker-cleared.ts";
 import { decide } from "../work-gate/tick/tick-decisions-and-flags.ts";
+import type { CausedOrder, PromptedOrder } from "./blocker-cleared-promotion-head.types.ts";
 
 const TODAY = "2026-10-12";
 const SHA = "ce80fa55b1c2d3e4f5061728394a5b6c7d8e9f01";
@@ -22,7 +23,7 @@ const clearedRow = {
   number: 1998, title: "a row whose blocker closed", labels: [{ name: "backlog" }, { name: "lane:any" }],
   blockedBy: { nodes: [{ number: 1993, state: "CLOSED" }] },
 };
-const promptOf = (orders: { prompt: string }[]) => {
+const promptOf = (orders: PromptedOrder[]) => {
   assert.equal(orders.length, 1, "one unclaimed row whose blockers all closed is one order");
   return orders[0].prompt;
 };
@@ -47,9 +48,10 @@ test("the head is not in the causeKey: a moving main does not make one clearing 
   assert.equal(headed.discriminator, bare.discriminator);
 });
 
+const promotion = (primaryDrift: unknown) => decide({ prs: [], readyRows: [], openRows: [clearedRow], primaryDrift } as never)
+  .filter((order: CausedOrder) => order.cause === "unclaimed-blocker-cleared");
+
 test("`decide` hands the order the head it read: `primaryDrift.originSha`, and none when the drift was unreadable", () => {
-  const promotion = (primaryDrift: unknown) => decide({ prs: [], readyRows: [], openRows: [clearedRow], primaryDrift } as never)
-    .filter((order: { cause: string }) => order.cause === "unclaimed-blocker-cleared");
   const drift = { sha: SHA, originSha: SHA, behind: 0, ahead: 0, dirty: [] };
   assert.match(promptOf(promotion(drift)), HEAD_LINE);
   assert.doesNotMatch(promptOf(promotion(null)), /^\s*Head:/im, "an unreadable drift is silence, never a head");

@@ -22,12 +22,10 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
+import type { ArmFixture, Blocker, CallRecordingWorld, RowPut, RowSpec, VerdictLike, WorldArrangement } from "./arm-refuses-open-blocker.types.ts";
 
 const { runArmPr, EXIT } = armPr;
 const REPO = "a11ign/a11ign";
-type Blocker = [number, "OPEN" | "CLOSED"];
-/** A row of the world: the blockers it names (a blocker with no row of its own reads as open, as a node with no state does), or `"unread"` for an edge list that cannot be read whole. */
-type RowSpec = Blocker[] | "unread" | "absent";
 
 /** #3422's edge list: the atomaut pin move OPEN, the milestones source CLOSED. */
 const EDGES_3422: Blocker[] = [[3509, "OPEN"], [3414, "CLOSED"]];
@@ -37,9 +35,9 @@ const BODY = "Closes #3422\n\nAcceptance:\n```bash\npnpm test\n```";
 
 afterEach(() => forgetActivation());
 
-const why = (verdict: { kind: string }) => ("why" in verdict ? String(verdict.why) : "");
-const blockedBy = (verdict: { kind: string }) => ("blockers" in verdict ? verdict.blockers : null);
-const reads = (world: { calls: string[] }) => world.calls.filter((call) => call.startsWith("openBlockersOfRow ")).map((call) => call.split(" ")[1]);
+const why = (verdict: VerdictLike) => ("why" in verdict ? String(verdict.why) : "");
+const blockedBy = (verdict: VerdictLike) => ("blockers" in verdict ? verdict.blockers : null);
+const reads = (world: CallRecordingWorld) => world.calls.filter((call) => call.startsWith("openBlockersOfRow ")).map((call) => call.split(" ", 2)[1]);
 
 test("#3544 (1) the decider: #3422's real edge list is BLOCKED, naming the OPEN blocker and the row it blocks -- not the closed one", () => {
   worldOf({ 3422: EDGES_3422 });
@@ -60,7 +58,7 @@ test("#3544 (2) CONTROLS: the same row with its blocker CLOSED, with no edges at
   assert.equal(armPr.blockerVerdict({ repo: REPO, prBody: BODY }).kind, "open-blocker", "a blocker with no state reads as OPEN, as `waitingOn` reads it");
 });
 
-const assertEdgeReadRefused = (name: string, arrange: () => void) => {
+const assertEdgeReadRefused = (name: string, arrange: WorldArrangement) => {
   arrange();
   const verdict = armPr.blockerVerdict({ repo: REPO, prBody: BODY });
   assert.equal(verdict.kind, "cannot-ask", name);
@@ -68,7 +66,7 @@ const assertEdgeReadRefused = (name: string, arrange: () => void) => {
 };
 
 test("#3544 (3) an unreadable edge list is `cannot-ask`, naming the read that failed -- never clear", () => {
-  const unreadable: Record<string, () => void> = {
+  const unreadable: Record<string, WorldArrangement> = {
     "the read throws": () => { worldOf({ 3422: EDGES_3422 }).world.failures.set("openBlockersOfRow", new Error("HTTP 502")); },
     "the edge list cannot be read whole (no list, or a page was not read)": () => { worldOf({ 3422: "unread" }); },
     "the row cannot be found": () => { worldOf({}); },
@@ -196,15 +194,13 @@ const assertUnreadEdgesArmNothing = (rows: Record<number, RowSpec>) => {
   assert.equal(out.commented.length, 0, "nothing is known, so nothing is announced");
 };
 
-type Fixture = { rows: Record<number, RowSpec>; comments?: string[]; refuse?: "commentOnPull" | "readPullComments"; body?: string };
-
-function driveArm({ rows, comments = [], refuse, body = BODY }: Fixture) {
+function driveArm({ rows, comments = [], refuse, body = BODY }: ArmFixture) {
   const { world } = worldOf(rows);
   const pull = fakePull(world, 3507, { body, author: "worker-1", comments: [...comments] });
   if (refuse !== undefined) world.failures.set(refuse, new Error(refuse === "commentOnPull" ? "HTTP 403" : "HTTP 502"));
   const said: string[] = [];
   const code = runArmPr({ argv: ["--pr=3507", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const,
-    log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
+    log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
   return { code, said: said.join("\n"), merged: pull.armed, commented: pull.comments.slice(comments.length) };
 }
 
@@ -216,11 +212,11 @@ function driveArm({ rows, comments = [], refuse, body = BODY }: Fixture) {
  * @param given.repo the repository the numbered rows are in
  * @param given.foreign the rows of other repositories, keyed `owner/name#number`
  */
-function worldOf(rows: Record<number, RowSpec>, { repo = REPO, foreign = {} as Record<string, RowSpec> } = {}) {
+function worldOf(rows: Record<number, RowSpec>, { repo: repository = REPO, foreign = {} as Record<string, RowSpec> } = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
-  world.repo = repo;
-  const seat = (spec: RowSpec, number: number, put: (row: ReturnType<typeof fakeRow>) => void) => {
+  world.repo = repository;
+  const seat = (spec: RowSpec, number: number, put: RowPut) => {
     if (spec === "absent") return;
     const blockers = spec === "unread" ? [] : spec;
     for (const [blocker, state] of blockers) if (state === "CLOSED" && !world.rows.has(blocker)) world.rows.set(blocker, fakeRow(world, blocker, { state: "CLOSED" }));
@@ -228,7 +224,7 @@ function worldOf(rows: Record<number, RowSpec>, { repo = REPO, foreign = {} as R
     put(fakeRow(world, number, { blockedBy: blockers.map(([blocker]) => blocker), blockedByUnread: spec === "unread" }));
   };
   for (const [number, spec] of Object.entries(rows)) seat(spec, Number(number), (row) => world.rows.set(row.number, row));
-  for (const [key, spec] of Object.entries(foreign)) seat(spec, Number(key.split("#")[1]), (row) => world.foreignRows.set(key, row));
+  for (const [key, spec] of Object.entries(foreign)) seat(spec, Number(key.split("#", 2)[1]), (row) => world.foreignRows.set(key, row));
   substituteCodeHost(host);
   return { host, world };
 }
@@ -257,7 +253,7 @@ test("#3544 (3) arm-pr: a refused read of the edges arms nothing and exits CANNO
   world.failures.set("openBlockersOfRow", new Error("HTTP 502"));
   const pull = fakePull(world, 3507, { body: BODY, author: "worker-1" });
   const said: string[] = [];
-  const code = runArmPr({ argv: ["--pr=3507", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const, log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes: { lanes: [] } });
+  const code = runArmPr({ argv: ["--pr=3507", `--repo=${REPO}`], env: {}, sleep: () => "ok" as const, log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes: { lanes: [] } });
   assert.equal(pull.armed, false);
   assert.equal(code, EXIT.CANNOT_ASK);
   assert.match(said.join("\n"), /could not read closing row #3422's blocked-by edges: HTTP 502/);
@@ -280,7 +276,7 @@ test("#3544 (6) arm-pr: the refusal is COMMENTED on the PR once -- the marker is
   assert.match(text, /closing row #3422 is blocked by open #3509/);
   assert.match(text, /arms on the tick after that blocker closes/);
 
-  const marker = text.split("\n")[0];
+  const marker = text.split("\n", 1)[0];
   const again = driveArm({ rows: { 3422: EDGES_3422 }, comments: ["unrelated", `${marker}\nNot armed`] });
   assert.equal(again.commented.length, 0, "ONE comment, not one per tick");
   assert.equal(again.merged, false);
@@ -302,16 +298,17 @@ test("#3544 (6) arm-pr: a comment that cannot be read or posted is SAID and chan
   }
 });
 
+const sweepRefusal = (spec: RowSpec, prBody: string | null = BODY) => {
+  const { world } = worldOf({ 3422: spec });
+  fakePull(world, 3507, { author: "worker-1" });
+  return refusalBeforeArming({ number: "3507", repo: REPO, author: "worker-1", prBody });
+};
+
 test("#3544 sweep: `refusalBeforeArming` -- blocked is refused, a closed blocker is clear, an unreadable list is `cannot-ask`", () => {
-  const ask = (spec: RowSpec, prBody: string | null = BODY) => {
-    const { world } = worldOf({ 3422: spec });
-    fakePull(world, 3507, { author: "worker-1" });
-    return refusalBeforeArming({ number: "3507", repo: REPO, author: "worker-1", prBody });
-  };
-  const blocked = ask(EDGES_3422);
+  const blocked = sweepRefusal(EDGES_3422);
   assert.equal(blocked.kind, "open-blocker");
   assert.match(why(blocked), /closing row #3422 is blocked by open #3509/);
-  assert.equal(ask(CLEARED_3422).kind, "clear");
-  assert.equal(ask("unread").kind, "cannot-ask");
-  assert.equal(ask(CLEARED_3422, null).kind, "cannot-ask", "a body the sweep could not read");
+  assert.equal(sweepRefusal(CLEARED_3422).kind, "clear");
+  assert.equal(sweepRefusal("unread").kind, "cannot-ask");
+  assert.equal(sweepRefusal(CLEARED_3422, null).kind, "cannot-ask", "a body the sweep could not read");
 });

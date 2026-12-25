@@ -9,13 +9,14 @@ import { answerOrders } from "../work-gate/causes/rows-answers.ts";
 import { JUDGMENT_CAUSES } from "../failures/cause-declaration.ts";
 import { readLedger, ledgerLine, WAKE_TTL_MS } from "../wake/session-endings.ts";
 import { undelivered, JUDGMENT_TTL_MS } from "../wake/seat-reset.ts";
+import type { AnswerOwedOrder } from "./answer-owed-reapplied-label.types.ts";
 
 const MINUTE = 60_000;
 const DELIVERED = 1_000_000_000_000;
 const row3566 = { number: 3566, state: "OPEN", labels: [{ name: "answer:product-manager" }] };
 
 /** The orders the gate emits, as a tick reads GitHub: the label is on the row now, whenever it was applied. */
-const orders = () => answerOrders([row3566]) as { session: string, cause: string, causeKey: string }[];
+const orders = () => answerOrders([row3566]) as AnswerOwedOrder[];
 
 /**
  * What `wake` would hand out at `now`, given the ledger text -- `main`'s own composition.

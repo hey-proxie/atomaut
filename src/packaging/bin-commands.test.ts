@@ -11,6 +11,8 @@ import { printCheck } from "../messaging/selftest/check.ts";
 import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
 import { COMMANDS, FIXED_ARGS, INTERNAL } from "../commands.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ScratchRun } from "./bin-commands.types.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
 const CHECK = new URL("../messaging/selftest/check.ts", import.meta.url);
@@ -22,11 +24,11 @@ const MIN_PROGRAMS_WITH_HEADER = 50;
 
 /**
  * Every non-test `.mjs` or `.ts` file under `src/`, as a path relative to it.
- * @param dir the directory to walk, `src/` when none is given
+ * @param directory the directory to walk, `src/` when none is given
  */
-function programs(dir = SRC): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    const path = join(dir, entry.name);
+function programs(directory = SRC): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) return entry.name === "node_modules" ? [] : programs(path);
     return /\.(mjs|ts)$/.test(entry.name) && !entry.name.includes(".test.") ? [relative(SRC, path).split(sep).join("/")] : [];
   });
@@ -56,7 +58,7 @@ test("(d) every program whose header says `// command:` is in COMMANDS or INTERN
 
 test("(d) INTERNAL is exactly the programs whose header says `(not a command)`, each with a reason, and none is also a command", () => {
   const saysNot = withHeader.filter((file) => headerOf(file)?.includes(NOT_A_COMMAND));
-  assert.deepEqual(Object.keys(INTERNAL).sort(), saysNot.sort());
+  assert.deepEqual(Object.keys(INTERNAL).toSorted(compareCodeUnits), saysNot.toSorted(compareCodeUnits));
   for (const [file, reason] of Object.entries(INTERNAL)) {
     assert.ok(reason.trim().length > 0, `${file} is INTERNAL with no reason`);
     assert.ok(!Object.values(COMMANDS).includes(file), `${file} is INTERNAL and also a command`);
@@ -67,10 +69,10 @@ test("(d) INTERNAL is exactly the programs whose header says `(not a command)`, 
  * A command's program is under `src/`, or is a bundled plugin's own (`../plugins/<name>/<file>`): the one place the table may leave `src/`, and only into `plugins/`.
  * @param file the program a command names, as `COMMANDS` gives it
  */
-const staysInTree = (file: string): boolean => {
-  const inPlugin = file.startsWith("../plugins/") && !file.slice("../plugins/".length).split("/").includes("..");
-  return !file.startsWith("/") && (inPlugin || !file.split("/").includes(".."));
-};
+function staysInTree(file: string): boolean {
+  const isInPlugin = file.startsWith("../plugins/") && !file.slice("../plugins/".length).split("/").includes("..");
+  return !file.startsWith("/") && (isInPlugin || !file.split("/").includes(".."));
+}
 
 test("every COMMANDS entry names a program that exists under src/ or in a bundled plugin, none climbs out of those, and every FIXED_ARGS key is a command", () => {
   assert.equal(staysInTree("../plugins/github/stack-live-check-command.ts"), true, "CONTROL: a bundled plugin's program is allowed");
@@ -85,7 +87,7 @@ test("every COMMANDS entry names a program that exists under src/ or in a bundle
 test("the table's keys are written once each: an object literal silently keeps the LAST of a duplicated key", () => {
   const source = readFileSync(join(SRC, "commands.ts"), "utf8");
   const block = source.slice(source.indexOf("export const COMMANDS"), source.indexOf("export const FIXED_ARGS"));
-  const written = [...block.matchAll(/^ {2}"([^"]+)":/gm)].map((match) => match[1]);
+  const written = block.matchAll(/^ {2}"([^"]+)":/gm).map((match) => match[1]).toArray();
   assert.equal(written.length, Object.keys(COMMANDS).length, "a key is written twice");
 });
 
@@ -125,12 +127,12 @@ for (const [what, argv, pattern] of [
 }
 
 /** What `run` answers in a new directory, which is removed after it. */
-async function inScratch<T>(run: (dir: string) => T | Promise<T>): Promise<T> {
-  const dir = mkdtempSync(join(tmpdir(), "bin-commands-"));
+async function inScratch<T>(run: ScratchRun<T>): Promise<T> {
+  const directory = mkdtempSync(join(tmpdir(), "bin-commands-"));
   try {
-    return await run(dir);
+    return await run(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
