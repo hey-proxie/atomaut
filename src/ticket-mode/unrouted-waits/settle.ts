@@ -13,7 +13,7 @@ import type { KindRecord } from "./state.types.ts";
 import type { KindSettler, WaitSweepDependencies } from "./sweep.types.ts";
 import type { CaseCommentInput, KindTicket, PullsRead, RequestForInput, Settling, TicketRead } from "./settle.types.ts";
 import { mergesIn } from "../after-merge/installed.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 /**
  * The key a kind's ticket is recorded under in the dependency sweep's file, for its generation.

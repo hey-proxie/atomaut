@@ -34,7 +34,7 @@ import {
   BODY, CLAIM_DEPS, FIRST_REPO, ROW, SECOND_BOARD, SECOND_REPO, SESSION, TRACKER, TWO_TRACKERS, fakeGithub, heldKeyedRow, noGh,
 } from "./row-claim/two-tracker-fake.ts";
 import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { Act, ClaimAttempt, ClaimTreeDependencies, LogWriter, MoveRecord, NotOnBoardRecord, ReasonRecord, RefusalRecord, SeenRecord, StatusMovedRecord, StatusReasonRecord } from "./row-claim.types.ts";
 const here = dirname(fileURLToPath(import.meta.url));
 

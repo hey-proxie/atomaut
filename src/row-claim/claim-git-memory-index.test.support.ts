@@ -4,7 +4,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { realLocation } from "../lib/real-location.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { filesAt, filesUnder, flagless, headSha, lines } from "./claim-git-memory-state.test.support.ts";
 import type { State } from "./claim-git-memory-state.test.support.types.ts";
 import type { Files, StagedPath } from "./claim-git-memory-index.test.support.types.ts";

@@ -11,7 +11,7 @@ import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { FIXTURE } from "./claim-git-memory-state.test.support.ts";
 import { memoryClaimGit } from "./claim-git-memory.test.support.ts";
-import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import type { Answer, Git, GitFailure, Side, Step } from "./claim-git-contract.test.support.types.ts";
 
 

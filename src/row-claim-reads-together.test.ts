@@ -26,7 +26,7 @@ import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtur
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { fakePluginDeps } from "./plugins/fakes/deps.ts";
 import { createCodeHost } from "../plugins/github/code-host/code-host.ts";
-import { compareCodeUnits } from "./org-health/code-unit-order.ts";
+import { compareCodeUnits } from "./lib/code-unit-order.ts";
 import type { GhAnswer, GhCall, Act, SaidAloud } from "./row-claim.types.ts";
 import type { FailedChild, RowFakeOptions, StderrRestore } from "./row-claim-reads-together.types.ts";
 
