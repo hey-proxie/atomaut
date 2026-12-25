@@ -32,7 +32,7 @@ function assertRefusedAsLastStep(body: string): void {
  * @param report the report the last step is checked by
  * @param body the last step's body
  */
-function assertRefusedReport(report: ReturnType<typeof ticketClosesReport>, body: string): void {
+function assertRefusedReport(report: ReturnType<typeof ticketClosesReport> | ReturnType<typeof namedTicketClosesReport>, body: string): void {
   assert.equal(report?.ok, false, JSON.stringify(body));
   assert.ok(report?.lines.join(" ").includes("The last step closes the ticket: write `Closes A11-239` and no `Partial:` line"), `${JSON.stringify(body)}: ${report?.lines.join(" ")}`);
   assert.match(report?.lines.join(" ") ?? "", /^CLOSES: REFUSED -- the `Partial:` line says nothing remains \(".+"\)\./, JSON.stringify(body));
