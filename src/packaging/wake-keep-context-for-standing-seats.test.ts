@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, existsSync, readdirSync } from "node:fs";
+import { writeFileSync, existsSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { OutputCall, RestoreOutput, Scenario } from "./wake-keep-context-for-standing-seats.types.ts";
 import { deliver, prepareContext } from "../wake/fyi-queue.ts";
@@ -53,7 +53,7 @@ const rootFor = (s: Scenario) => (s.tokens === null ? NO_TRANSCRIPTS : transcrip
  * @param cacheRead the cache-read tokens of that turn
  */
 function transcriptRootFor(label: string, cacheRead: number): string {
-  const directory = mkdtempSync(join(scratch, "t-"));
+  const directory = temporaryDirectory("t-", scratch);
   writeFileSync(join(directory, "t.jsonl"), `${[
     JSON.stringify({ type: "user", message: { role: "user", content: `You are \`${label}\`, an org session in this repository.` } }),
     JSON.stringify({ type: "assistant", message: { id: "m1", model: "claude-opus-5",

@@ -6,12 +6,13 @@
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, openSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
+import { freshIn } from "./slot-ceiling.test.support.ts";
 import { RUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { SLOT_DIR_ENV, SLOT_ENV } from "../suite-slots/suite-slots.ts";
 import type { Condition } from "./suite-slot-hold.types.ts";
@@ -39,7 +40,7 @@ function killIfThere(pid: number): void {
 }
 /** A process that holds the lock of `file` itself (`exec` keeps the descriptor), so that killing it frees the slot. */
 const holdLock = (file: string): ChildProcess => spawn("sh", ["-c", 'exec 9>>"$0"; flock 9 && exec sleep 60', file], { stdio: "ignore" });
-const fresh = (name: string): string => mkdtempSync(join(scratch, `${name}-`));
+const fresh = freshIn(scratch);
 const environment = (directory: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined, [SLOT_ENV]: undefined, ATOMAUT_TICKET: "HEY-TEST", [SLOT_DIR_ENV]: directory });
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 const until = async (what: string, isMet: Condition): Promise<void> => {

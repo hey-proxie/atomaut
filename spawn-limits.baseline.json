@@ -1,4 +1,3 @@
-
 {
   "about": "The test files that started programs when their limit came in, each at the larger number counted in full runs on GitHub. A unit test file starts no program and a `*.e2e.test.ts` at most 50 (`src/test-host/test-spawn-limit.ts`). `files` holds those over 50, with `SPAWN_MARGIN_PERCENT` of room; `light` the unit test files under it, with the same or `LIGHT_SPAWN_ROOM` programs, whichever is more. `waits` names the files of `files` that wait by asking a lock or a server again, which start more on a busier machine: they have `SPAWN_WAIT_MARGIN_PERCENT`. `files` and `light` ONLY SHRINK: a number may go down and an entry may leave or move from `files` to `light`, and nothing may be added or raised (src/packaging/spawn-limits-ratchet.test.ts).",
   "waits": [
@@ -89,7 +88,7 @@
     "src/packaging/acceptance-commands/declaration-headers.test.ts": 3,
     "src/packaging/acceptance-commands/declared-history-and-remedies.test.ts": 3,
     "src/packaging/acceptance-commands/executed-nothing.test.ts": 3,
-    "src/packaging/acceptance-commands/snapshot-directory-run.test.ts": 3,
+    "src/packaging/acceptance-commands/hand-run.test.ts": 3,
     "src/packaging/acceptance-commands/named-test-files.test.ts": 3,
     "src/packaging/acceptance-commands/requirements.test.ts": 3,
     "src/packaging/acceptance-commands/section-parsing.test.ts": 3,
@@ -100,7 +99,7 @@
     "src/packaging/board-report-smoke.test.ts": 17,
     "src/packaging/board-reported-data-integrity.test.ts": 1,
     "src/packaging/board-snapshot/primary-launch-refusal.test.ts": 22,
-    "src/packaging/board-snapshot/snapshot-dir-resolution.test.ts": 1,
+    "src/packaging/board-snapshot/snapshot-directory-resolution.test.ts": 1,
     "src/packaging/closes-mismatch-check.test.ts": 26,
     "src/packaging/conflict-metrics.test.ts": 5,
     "src/packaging/decision-declaration.test.ts": 5,
