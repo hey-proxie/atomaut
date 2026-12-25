@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 import { REPO } from "../project/project-identity.ts";
 import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";

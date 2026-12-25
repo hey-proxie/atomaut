@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Nothing here spawns `git`, on purpose: every lookup goes through `gh`, which needs no `sandboxGitEnvironment()` scrub, and `git-spawn-classification.test.ts` discovers only files that spawn `git`, so a `git` call added here would go unchecked.
  */

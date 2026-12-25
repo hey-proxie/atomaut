@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * A leaf on purpose: importing it from `row-reachability.ts` would pull that file's package specifier (`@a11ign/screenreader-fleet/cli-flags`) into `row-claim.ts`'s pre-install import graph, which `pre-install-import-graph.test.ts` checks.

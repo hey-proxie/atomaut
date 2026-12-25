@@ -7,7 +7,7 @@ import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
-import { installedToolLink, toolDirectory, toolDirectory as toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 import { HOST_ENV, WORK_TICK_TEMPLATE, toolForm, withoutWorkTickUpdate, isToolCommand } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";

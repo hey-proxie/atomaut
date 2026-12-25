@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import type { PullHead } from "./index.types.ts";
 /**

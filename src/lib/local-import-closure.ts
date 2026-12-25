@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * COPIED FROM `@hey-proxie/toolchain/lib/local-import-closure` at 0.18.1 (first copied from `packages/guards/src/local-import-closure.ts` at bb8dfa7fb, #2658, child 3g of #69; ADR 0040, decision 4): the tick's own copy.
  * The tick runs `work-gate.ts`, `work-tick.ts` and `wake.ts` before any install, so this file may import only what it imports now.

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import { LIVE_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";

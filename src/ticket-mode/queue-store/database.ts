@@ -108,13 +108,13 @@ export class QueueDatabase {
     });
   }
 
-  close(): void {
-    this.#db.close();
-  }
-
   /** Closes the database when a `using` declaration that holds it ends. */
   [Symbol.dispose](): void {
     this.close();
+  }
+
+  close(): void {
+    this.#db.close();
   }
 
   #queue(): SavedQueue {

@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * A leaf module: it imports `node:` builtins and the local leaves named below, nothing from a package. A package specifier here would die with ERR_MODULE_NOT_FOUND before `pnpm install`, because `row-claim.ts` is reachable from a pre-install entry; `pre-install-import-graph.test.ts` proves it.
  */

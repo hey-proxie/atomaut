@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import type { CheckRun, PullHead } from "./index.types.ts";
 import type { OutstandingContexts } from "./checks-rule.types.ts";

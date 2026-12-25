@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import type { CompletedRun } from "./staleness-rule.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

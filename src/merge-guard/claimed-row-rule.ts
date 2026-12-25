@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Arming a pull request closes the rows it names, and this module decides from the rows' claims whether any of them is someone else's. It reads the
  * claim predicate `decideClaim` from `row-claim.ts` and never a second copy, and it reads only plain values: argv parsing stays in `merge-guard.ts`,

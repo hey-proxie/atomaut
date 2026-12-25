@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import { notBeforeDate } from "../holds/waiting-condition.ts";
 

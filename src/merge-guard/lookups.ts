@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import { execFileSync } from "node:child_process";
 import { REPO } from "../project/project-identity.ts";

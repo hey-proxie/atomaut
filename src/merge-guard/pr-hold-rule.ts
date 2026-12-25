@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 /**
  * This file has no `--allow-held` flag: a PR hold can be handed over with `pnpm run pr:release` and then `pr:hold`, so a flag would be a silent bypass standing in for an action that leaves a record. The escape hatch is taking the hold.

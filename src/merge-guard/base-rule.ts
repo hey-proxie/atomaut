@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import type { PullBase } from "./base-rule.types.ts";
 /**

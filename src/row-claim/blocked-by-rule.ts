@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import { REPO } from "../project/project-identity.ts";
 import { lookup } from "../merge-guard/lookups.ts";

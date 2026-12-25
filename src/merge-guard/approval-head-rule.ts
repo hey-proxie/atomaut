@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import type { ApprovalFacts } from "../ticket-port/approval-reads.ts";
 

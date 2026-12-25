@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // @ts-check
 import { waitingOn, todayIso } from "../holds/waiting-condition.ts";
 import { lookup, gh } from "../merge-guard/lookups.ts";
