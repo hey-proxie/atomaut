@@ -206,6 +206,7 @@
     "src/ticket-mode/settings-view/settings-read.test.ts": 2,
     "src/ticket-mode/wait-on/wait-read.test.ts": 6,
     "src/ticket-mode/worktree-ready/install.test.ts": 46,
+    "src/tmp-fixtures-are-removed.test.ts": 37,
     "src/trace/aggregate/merge-paths.test.ts": 13,
     "src/trace/clock-feed.test.ts": 1,
     "src/wake-herdr-stderr.test.ts": 14,
