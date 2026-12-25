@@ -40,10 +40,16 @@ async function dueHolds({ ctx, entry, reads }: WaitingRead): Promise<Due[]> {
   if (told === null) return [];
   const due: Due[] = [];
   for (const { url } of openPulls(entry)) {
-    due.push(...(await dueAt({ ctx, told, url, head: reads.get(url)?.head ?? undefined })));
+    due.push(...(await dueAt({ ctx, told, url, head: openHead(reads.get(url)) })));
   }
   return due;
 }
+
+/**
+ * The head of a pull request this pass read as open. A merged or closed one has no review left to hold back.
+ * @param read what the host said of it, if it was asked and answered
+ */
+const openHead = (read: PullFeedback | undefined): string | undefined => (read?.state === "open" ? (read.head ?? undefined) : undefined);
 
 /**
  * The record of the sets told, or null, said on the log, when it cannot be read: then nothing is told, so a broken file never causes a note on every read.

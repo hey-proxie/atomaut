@@ -118,6 +118,21 @@ test("a refused prompt is sent again on the next read, and is then sent once", a
   assert.equal(run.prompts().length, 1);
 });
 
+test("a pull request that has merged or closed is not told, though its hold still stands", async () => {
+  for (const state of ["merged", "closed"] as const) {
+    const run = await waitingRun();
+    run.status.set(NAME, "working");
+    await run.passes(2);
+    run.pull.state = state;
+    run.status.set(NAME, "idle");
+    await run.pass({ swept: false });
+    assert.deepEqual(run.prompts(), [], state);
+    run.pull.state = "open";
+    await run.pass({ swept: false });
+    assert.equal(run.prompts().length, 1, "POSITIVE CONTROL: the same hold is told while open");
+  }
+});
+
 test("a set given in a finished run's round is not sent again when that round's run waits", async () => {
   const run = await waitingRun({ parked: false });
   await run.round();
