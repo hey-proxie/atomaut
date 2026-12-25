@@ -1,32 +1,34 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
+/**
+ * A ticket's worktree: made, reused and reattached over the in-memory git (`claim-git.e2e.test.ts` and `claim-git-history.e2e.test.ts` hold it to real git).
+ * `worktree.e2e.test.ts` makes one with real git.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { addWorktree, excludeFromGit, parseDefaultBranch, reuseWorktree, worktreePath, type Git } from "./worktree.ts";
 
+const memory = memoryClaimGit();
 /**
- * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
+ * The in-memory git, synchronous for the test's own setup.
  * @param cwd the repository or folder git runs in
  * @param args the git arguments
  */
-const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+const gitSync = (cwd: string, ...args: string[]) => memory.git(cwd, ...args);
 /**
  * The same, as the module's asynchronous seam.
  * @param cwd the repository or folder git runs in
  * @param args the git arguments
  */
-const git: Git = async (cwd, args) => gitSync(cwd, args);
+const git: Git = async (cwd, args) => memory.git(cwd, ...args);
 /**
- * A commit with its identity given on the command, so no config is written anywhere.
- * @param cwd the repository or folder the commit is made in
+ * A commit of nothing.
+ * @param cwd the folder the commit is made in
  * @param message the commit message
  */
-const commit = (cwd: string, message: string) => gitSync(cwd, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", message]);
+const commit = (cwd: string, message: string) => gitSync(cwd, "commit", "-q", "--allow-empty", "-m", message);
 
 test("the default branch is the one the remote's HEAD names", () => {
   assert.equal(parseDefaultBranch("ref: refs/heads/develop\tHEAD\n4e9bed32\tHEAD\n"), "develop");
@@ -35,18 +37,18 @@ test("the default branch is the one the remote's HEAD names", () => {
 
 test("a worktree is made on the ticket's branch from the remote's live default, not the clone's stale `origin/HEAD`", async () => {
   const { clone, root } = remoteAndClone();
-  assert.equal(gitSync(clone, ["symbolic-ref", "refs/remotes/origin/HEAD"]).trim(), "refs/remotes/origin/main", "POSITIVE CONTROL: the clone's own HEAD is stale");
+  assert.equal(gitSync(clone, "symbolic-ref", "refs/remotes/origin/HEAD").trim(), "refs/remotes/origin/main", "POSITIVE CONTROL: the clone's own HEAD is stale");
   const path = worktreePath(root, "NBF-1", "repo-a");
   const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-1-fix" }, git);
   assert.equal(made.base, "develop");
-  assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-1-fix");
-  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "on develop");
+  assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-1-fix");
+  assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "on develop");
 });
 
 test("a branch that is checked out somewhere else is refused, naming where, and nothing is created for it", async () => {
   const { clone, root } = remoteAndClone();
   const elsewhere = join(root, "elsewhere");
-  gitSync(clone, ["worktree", "add", "-q", "-b", "nbf-2-fix", elsewhere]);
+  gitSync(clone, "worktree", "add", "-q", "-b", "nbf-2-fix", elsewhere);
   const wanted = worktreePath(root, "NBF-2", "repo-a");
   await assert.rejects(addWorktree({ repo: "repo-a", clone, path: wanted, branch: "nbf-2-fix" }, git), new RegExp(`nbf-2-fix is checked out at ${elsewhere}`));
   assert.equal(existsSync(wanted), false, "no worktree was added");
@@ -60,7 +62,7 @@ test("an existing path is refused", async () => {
 });
 
 for (const [how, takeAway] of [
-  ["removed by git, as the prune does", (clone: string, path: string) => { gitSync(clone, ["worktree", "remove", path]); }],
+  ["removed by git, as the prune does", (clone: string, path: string) => { gitSync(clone, "worktree", "remove", path); }],
   ["deleted, and still registered", (_clone: string, path: string) => { rmSync(path, { recursive: true }); }],
 ] as const) {
   test(`a ticket's branch whose folder was ${how} is attached again, with its commits`, async () => {
@@ -68,32 +70,30 @@ for (const [how, takeAway] of [
     takeAway(clone, path);
     const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
     assert.deepEqual(made, { repo: "repo-a", path, base: "develop", reattached: 1 });
-    assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-6-fix");
-    assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "unpushed work");
+    assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-6-fix");
+    assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "unpushed work");
   });
 }
 
 test("a deleted folder that was on a detached HEAD leaves that commit on a ref, and the branch is attached", async () => {
   const { clone, path } = await treeWithWork();
-  gitSync(path, ["checkout", "-q", "--detach"]);
+  gitSync(path, "checkout", "-q", "--detach");
   commit(path, "on no branch");
-  const head = gitSync(path, ["rev-parse", "HEAD"]).trim();
+  const head = gitSync(path, "rev-parse", "HEAD").trim();
   rmSync(path, { recursive: true });
   const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
   assert.equal(made.pinned, `refs/salvage/detached-${head}`);
-  assert.equal(gitSync(clone, ["rev-parse", `refs/salvage/detached-${head}`]).trim(), head);
-  assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-6-fix");
+  assert.equal(gitSync(clone, "rev-parse", `refs/salvage/detached-${head}`).trim(), head);
+  assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-6-fix");
 });
 
 test("a reattached branch that lacks commits of the branch asked for says how many, and is left as it is", async () => {
-  const { clone, path } = await treeWithWork();
-  gitSync(clone, ["worktree", "remove", path]);
-  const remote = join(clone, "..", "remote");
-  gitSync(remote, ["checkout", "-q", "-b", "blocker"]);
-  commit(remote, "on blocker");
+  const { clone, path, remote } = await treeWithWork();
+  gitSync(clone, "worktree", "remove", path);
+  remote.commit("blocker", {}, { message: "on blocker" });
   const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix", from: "blocker" }, git);
   assert.deepEqual(made, { repo: "repo-a", path, base: "blocker", reattached: 1, behind: 1 });
-  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "unpushed work");
+  assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "unpushed work");
 });
 
 test("a deleted folder is attached again when the worktree root is named through a link, which git records resolved", async () => {
@@ -128,37 +128,64 @@ test("a generated file is excluded once through the clone's shared exclude, and 
 });
 
 test("a worktree stacked on another ticket's work is made from that branch, freshly fetched, and a retry keeps it", async () => {
-  const { clone, root } = remoteAndClone();
-  const remote = join(clone, "..", "remote");
-  gitSync(remote, ["checkout", "-q", "-b", "nbf-1-fit"]);
-  commit(remote, "on nbf-1-fit");
-  gitSync(remote, ["checkout", "-q", "develop"]);
+  const { clone, root, remote } = remoteAndClone();
+  remote.commit("nbf-1-fit", {}, { message: "on nbf-1-fit" });
   const path = worktreePath(root, "NBF-2", "repo-a");
   const made = await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-2-zoom", from: "nbf-1-fit" }, git);
   assert.equal(made.base, "nbf-1-fit");
-  assert.equal(gitSync(path, ["rev-parse", "--abbrev-ref", "HEAD"]).trim(), "nbf-2-zoom");
-  assert.equal(gitSync(path, ["log", "-1", "--format=%s"]).trim(), "on nbf-1-fit", "the clone had never fetched that branch");
+  assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-2-zoom");
+  assert.equal(gitSync(path, "log", "-1", "--format=%s").trim(), "on nbf-1-fit", "the clone had never fetched that branch");
   assert.equal((await reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-2-zoom" }, git)).path, path);
 });
 
 /** A ticket's tree on `nbf-6-fix` with one commit of its own, ready to be taken away. */
 async function treeWithWork() {
-  const { clone, root } = remoteAndClone();
+  const { clone, root, remote } = remoteAndClone();
   const path = worktreePath(root, "NBF-6", "repo-a");
   await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-6-fix" }, git);
   commit(path, "unpushed work");
-  return { clone, path, root };
+  return { clone, path, root, remote };
 }
 
 /** A remote whose default is `develop` (with a stale `main` beside it), and a clone of it made while its HEAD was still `main`. */
 function remoteAndClone() {
   const scratch = realpathSync(tmpDir("ticket-worktree-"));
-  const remote = join(scratch, "remote");
-  gitSync(scratch, ["init", "-q", "-b", "main", remote]);
-  commit(remote, "on main");
   const clone = join(scratch, "clone");
-  gitSync(scratch, ["clone", "-q", remote, clone]);
-  gitSync(remote, ["checkout", "-q", "-b", "develop"]);
-  commit(remote, "on develop");
-  return { clone, root: join(scratch, "worktrees") };
+  memory.clone(clone, {});
+  const remote = memory.remote(clone);
+  remote.commit("develop", {}, { message: "on develop", from: "main" });
+  remote.setDefault("develop");
+  return { clone, remote, root: join(scratch, "worktrees") };
 }
+
+test("a path a cut-short run left is refused before git is asked anything", async () => {
+  const { clone, root } = remoteAndClone();
+  const path = worktreePath(root, "NBF-7", "repo-a");
+  mkdirSync(path, { recursive: true });
+  const asked: string[][] = [];
+  const counting: Git = async (cwd, args) => (asked.push(args), git(cwd, args));
+  await assert.rejects(addWorktree({ repo: "repo-a", clone, path, branch: "nbf-7-fix" }, counting), /already exists; a run that was cut short left it/);
+  assert.deepEqual(asked, []);
+});
+
+test("a step is not made from a worktree with uncommitted work, or on a branch that exists", async () => {
+  const { clone, remote, root } = remoteAndClone();
+  remote.commit("nbf-8", {}, { message: "step 1" });
+  const path = worktreePath(root, "NBF-8", "repo-a");
+  await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-8", from: "nbf-8" }, git);
+  gitSync(path, "branch", "nbf-8-step-3");
+  await assert.rejects(reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-8-step-3", from: "nbf-8" }, git), /branch nbf-8-step-3 already exists/);
+  writeFileSync(join(path, "work.txt"), "not committed\n");
+  await assert.rejects(reuseWorktree({ repo: "repo-a", clone, path, branch: "nbf-8-step-2", from: "nbf-8" }, git), /holds uncommitted work on nbf-8/);
+  assert.equal(gitSync(path, "rev-parse", "--abbrev-ref", "HEAD").trim(), "nbf-8");
+});
+
+test("a line the exclude file already holds is not added again", async () => {
+  const { clone, root } = remoteAndClone();
+  const path = worktreePath(root, "NBF-9", "repo-a");
+  await addWorktree({ repo: "repo-a", clone, path, branch: "nbf-9-fix" }, git);
+  const blind: Git = async (cwd, args) => (args[0] === "check-ignore" ? Promise.reject(new Error("not ignored")) : git(cwd, args));
+  await excludeFromGit(path, ".generated", { git: blind });
+  await excludeFromGit(path, ".generated", { git: blind });
+  assert.equal(readFileSync(join(clone, ".git", "info", "exclude"), "utf8"), ".generated\n");
+});

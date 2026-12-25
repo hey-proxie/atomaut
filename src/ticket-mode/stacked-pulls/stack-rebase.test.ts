@@ -1,82 +1,64 @@
-// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- real git, in repositories this file builds in its own temporary directories; nothing reaches a network remote
 /**
- * The no-identity merge test runs git with no global identity or system config, as a CI runner or the instance's service may have.
+ * A stacked branch's record and merge, over the in-memory git. `stack-rebase.e2e.test.ts` makes the merge, the conflict and the refused push with real git.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { defaultGit, type Git } from "../worktree-ready/worktree.ts";
+import type { Git } from "../worktree-ready/worktree.ts";
 import { afterConflictCleared, afterMerge, conflictFeedback, mergedIn, mergeBaseIn, mergeDue, parseRemoteHead, protectStack, readStackBase, releaseStack, remoteHead, stackBaseIn, stackRef, writeStackBase } from "./stack-rebase.ts";
+import { memoryClaimGit } from "../../row-claim/claim-git-memory.test.support.ts";
 import { conflictsIn } from "../worker-files/worker-files.ts";
 
-/**
- * Real git with every `GIT_*` scrubbed, synchronous for the test's own setup.
- * @param cwd the directory git runs in
- * @param args the git arguments
- */
-const gitSync = (cwd: string, args: string[]) => execFileSync("git", args, { cwd, env: sandboxGitEnv(), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
-const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"];
-const commit = (cwd: string, file: string, { text, message }: Readonly<{ text: string; message: string }>) => {
-  writeFileSync(join(cwd, file), text);
-  gitSync(cwd, ["add", file]);
-  gitSync(cwd, [...IDENTITY, "commit", "-q", "-m", message]);
-  return gitSync(cwd, ["rev-parse", "HEAD"]);
-};
+const IDENTITY = ["-c", "user.name=t", "-c", "user.email=t@example.invalid"];
 
 /**
- * The blocker's branch moves: `text` is committed to its `blocker.txt` on `seed`, and pushed. Returns the new head.
- * @param seed the clone that holds the blocker's branch
- * @param text the content of `blocker.txt` in the new commit
- */
-const moveBlocker = (seed: string, text: string) => {
-  const head = commit(seed, "blocker.txt", { text, message: "blocker: review fix" });
-  gitSync(seed, ["push", "-q", "origin", "blocker"]);
-  return head;
-};
-
-/**
- * The run's own edit to `blocker.txt`, pushed, and the blocker's edit to the same line after it: a merge of the blocker's branch into the run conflicts.
- * Returns the blocker's head.
- * @param worktree the run's worktree
- * @param seed the clone that moves the blocker's branch
- */
-const conflictingEdits = (worktree: string, seed: string) => {
-  commit(worktree, "blocker.txt", { text: "ours\n", message: "ticket: edits the blocker's file" });
-  gitSync(worktree, ["push", "-q", "origin", "HEAD:ticket"]);
-  return moveBlocker(seed, "theirs\n");
-};
-
-/**
- * A bare origin with `main` and a blocker's branch, and a clone of it with a worker's worktree on the ticket's own branch, made from the blocker's branch the
- * way `ticket:worktree --from` makes it. Returns each path, and the commit the worktree was branched at.
+ * The in-memory git (`claim-git.e2e.test.ts` and `claim-git-history.e2e.test.ts` hold it to real git), with a clone, a worker's worktree on the ticket's own
+ * branch, made from a blocker's branch the way `ticket:worktree --from` makes it, and `origin`'s side of both. Returns each, and the commit branched at.
  */
 function stackedWorktree() {
   const root = tmpDir("stack-merge-");
-  const origin = join(root, "origin.git");
-  const seed = join(root, "seed");
-  gitSync(root, ["init", "-q", "--bare", "-b", "main", origin]);
-  gitSync(root, ["init", "-q", "-b", "main", seed]);
-  commit(seed, "base.txt", { text: "base\n", message: "base" });
-  gitSync(seed, ["remote", "add", "origin", origin]);
-  gitSync(seed, ["push", "-q", "origin", "main"]);
-  gitSync(seed, ["checkout", "-q", "-b", "blocker"]);
-  commit(seed, "blocker.txt", { text: "one\n", message: "blocker: first" });
-  gitSync(seed, ["push", "-q", "origin", "blocker"]);
+  const memory = memoryClaimGit();
   const clone = join(root, "clone");
-  gitSync(root, ["clone", "-q", origin, clone]);
+  memory.clone(clone, { "base.txt": "base\n" });
+  const origin = memory.remote(clone);
+  const sha = origin.commit("blocker", { "blocker.txt": "one\n" }, { message: "blocker: first" });
   const worktree = join(root, "worktree");
-  gitSync(clone, ["worktree", "add", "-q", "-b", "ticket", worktree, "origin/blocker"]);
-  const sha = gitSync(clone, ["rev-parse", "origin/blocker"]);
-  commit(worktree, "ticket.txt", { text: "ticket\n", message: "ticket: its work" });
-  gitSync(worktree, ["push", "-q", "origin", "HEAD:ticket"]);
-  return { root, origin, seed, clone, worktree, base: { branch: "blocker", sha } };
+  const run = (cwd: string, ...args: string[]) => memory.git(cwd, ...args).trim();
+  run(clone, "fetch", "--quiet", "origin");
+  run(clone, "worktree", "add", "-q", "-b", "ticket", worktree, "origin/blocker");
+  commit({ run, cwd: worktree }, "ticket.txt", { text: "ticket\n", message: "ticket: its work" });
+  run(worktree, "push", "-q", "origin", "HEAD:ticket");
+  const git: Git = async (cwd, args) => memory.git(cwd, ...args);
+  return { memory, origin, run, git, clone, worktree, base: { branch: "blocker", sha } };
 }
+
+type Run = (cwd: string, ...args: string[]) => string;
+
+function commit({ run, cwd }: { run: Run; cwd: string }, file: string, { text, message }: Readonly<{ text: string; message: string }>): string {
+  writeFileSync(join(cwd, file), text);
+  run(cwd, "add", file);
+  run(cwd, ...IDENTITY, "commit", "-q", "-m", message);
+  return run(cwd, "rev-parse", "HEAD");
+}
+
+type Stacked = ReturnType<typeof stackedWorktree>;
+
+/**
+ * The blocker's branch moves: `text` is pushed to its `blocker.txt`. Returns the new head.
+ * @param origin the remote
+ * @param text the content of `blocker.txt` in the new commit
+ */
+const moveBlocker = (origin: Stacked["origin"], text: string) => origin.commit("blocker", { "blocker.txt": text }, { message: "blocker: review fix" });
+
+/** The run's own edit to `blocker.txt`, pushed, and the blocker's edit to the same line after it: a merge of the blocker's branch into the run conflicts. Returns the blocker's head. */
+const conflictingEdits = ({ run, worktree, origin }: Stacked) => {
+  commit({ run, cwd: worktree }, "blocker.txt", { text: "ours\n", message: "ticket: edits the blocker's file" });
+  run(worktree, "push", "-q", "origin", "HEAD:ticket");
+  return moveBlocker(origin, "theirs\n");
+};
 
 test("A11-116: a remote head is the sha of its exact branch, and no pushed branch names none", () => {
   const sha = "a".repeat(40);
@@ -120,85 +102,74 @@ test("A11-116: the base a stacked run keeps reachable is named by its run and it
 });
 
 test("A11-150: a blocker's branch that moved is merged into the run's branch and pushed plainly: the run's own commit stays, and the blocker's new head is its second parent", async () => {
-  const { origin, seed, worktree, base } = stackedWorktree();
-  const ticketBefore = gitSync(worktree, ["rev-parse", "HEAD"]);
-  const head = moveBlocker(seed, "one\ntwo\n");
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
-  assert.deepEqual(result, { ok: true, from: base.sha, to: head, moved: true, pushed: { from: ticketBefore, to: gitSync(origin, ["rev-parse", "refs/heads/ticket"]) } },
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  const ticketBefore = run(worktree, "rev-parse", "HEAD");
+  const head = moveBlocker(origin, "one\ntwo\n");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
+  assert.deepEqual(result, { ok: true, from: base.sha, to: head, moved: true, pushed: { from: ticketBefore, to: origin.head("ticket") } },
     "A11-153: the merge says which commit the run's branch moved from and to, as the remote now holds it");
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD^1"]), ticketBefore, "the run's own commit is the first parent");
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD^2"]), head, "the blocker's new head is merged in");
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/ticket"]), gitSync(worktree, ["rev-parse", "HEAD"]), "the run's own branch is pushed");
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/blocker"]), head, "the blocker's branch is untouched by the run");
+  assert.equal(run(worktree, "rev-parse", "HEAD^1"), ticketBefore, "the run's own commit is the first parent");
+  assert.equal(run(worktree, "rev-parse", "HEAD^2"), head, "the blocker's new head is merged in");
+  assert.equal(origin.head("ticket"), run(worktree, "rev-parse", "HEAD"), "the run's own branch is pushed");
+  assert.equal(origin.head("blocker"), head, "the blocker's branch is untouched by the run");
 });
 
 test("A11-150: a blocker's branch the run already has merges to nothing, and nothing is pushed", async () => {
-  const { origin, worktree, base } = stackedWorktree();
-  const before = gitSync(worktree, ["rev-parse", "HEAD"]);
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  const before = run(worktree, "rev-parse", "HEAD");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.deepEqual(result, { ok: true, from: base.sha, to: base.sha, moved: false });
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD"]), before, "no merge commit is made");
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/ticket"]), before, "and nothing is pushed");
+  assert.equal(run(worktree, "rev-parse", "HEAD"), before, "no merge commit is made");
+  assert.equal(origin.head("ticket"), before, "and nothing is pushed");
 });
 
 test("A11-150: a merge that conflicts is aborted, names its files, and leaves the run's branch as it was", async () => {
-  const { seed, worktree, base } = stackedWorktree();
-  conflictingEdits(worktree, seed);
-  const before = gitSync(worktree, ["rev-parse", "HEAD"]);
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
+  const stacked = stackedWorktree();
+  const { run, git, worktree, base } = stacked;
+  conflictingEdits(stacked);
+  const before = run(worktree, "rev-parse", "HEAD");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.deepEqual(result, { ok: false, reason: "conflicted in blocker.txt", conflict: ["blocker.txt"] });
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD"]), before, "the branch is untouched");
-  assert.equal(gitSync(worktree, ["status", "--porcelain"]), "", "no merge is left in progress");
+  assert.equal(run(worktree, "rev-parse", "HEAD"), before, "the branch is untouched");
+  assert.equal(run(worktree, "status", "--porcelain"), "", "no merge is left in progress");
 });
 
 test("A11-150: a push the remote refuses puts the run's branch back where it was before the merge", async () => {
-  const { origin, seed, worktree, base } = stackedWorktree();
-  moveBlocker(seed, "one\ntwo\n");
-  mkdirSync(join(origin, "hooks"), { recursive: true });
-  writeFileSync(join(origin, "hooks", "pre-receive"), "#!/bin/sh\necho refused by the test >&2\nexit 1\n", { mode: 0o755 });
-  const before = gitSync(worktree, ["rev-parse", "HEAD"]);
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  moveBlocker(origin, "one\ntwo\n");
+  origin.refuse("refused by the test");
+  const before = run(worktree, "rev-parse", "HEAD");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.equal(result.ok, false);
   assert.match(result.ok ? "" : result.reason, /^was refused by the remote: /);
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD"]), before, "the branch is put back where it was");
+  assert.equal(run(worktree, "rev-parse", "HEAD"), before, "the branch is put back where it was");
 });
 
-/**
- * Push a commit to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha.
- * @param root the temporary directory the test works in
- * @param origin the bare origin both clones share
- */
-function pushFromElsewhere(root: string, origin: string): string {
-  const other = join(root, "other");
-  gitSync(root, ["clone", "-q", origin, other]);
-  gitSync(other, ["checkout", "-q", "-b", "ticket", "origin/ticket"]);
-  const otherHead = commit(other, "other.txt", { text: "elsewhere\n", message: "ticket: pushed from elsewhere" });
-  gitSync(other, ["push", "-q", "origin", "HEAD:ticket"]);
-  return otherHead;
-}
+/** A commit pushed to the run's branch from another clone, after the worktree was made: someone else moving the branch. Its sha. */
+const pushFromElsewhere = (origin: Stacked["origin"]): string => origin.commit("ticket", { "other.txt": "elsewhere\n" }, { message: "ticket: pushed from elsewhere" });
 
 test("#2059: a run's branch that the remote moved on is caught up first: the merge is made on the remote's head, so the other commit stays and the push is accepted", async () => {
-  const { root, origin, seed, worktree, base } = stackedWorktree();
-  const otherHead = pushFromElsewhere(root, origin);
-  const head = moveBlocker(seed, "one\ntwo\n");
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  const otherHead = pushFromElsewhere(origin);
+  const head = moveBlocker(origin, "one\ntwo\n");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual(result.ok ? result.pushed?.from : undefined, otherHead, "the merge was made on the remote's head, not the stale one");
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD^1"]), otherHead, "the other commit is the merge's first parent: nothing is overwritten");
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD^2"]), head, "the blocker's new head is merged in");
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/ticket"]), gitSync(worktree, ["rev-parse", "HEAD"]), "and pushed plainly");
+  assert.equal(run(worktree, "rev-parse", "HEAD^1"), otherHead, "the other commit is the merge's first parent: nothing is overwritten");
+  assert.equal(run(worktree, "rev-parse", "HEAD^2"), head, "the blocker's new head is merged in");
+  assert.equal(origin.head("ticket"), run(worktree, "rev-parse", "HEAD"), "and pushed plainly");
 });
 
 test("A11-150: a run's branch that the remote moved on while the worktree holds a commit of its own is never overwritten: the push is refused and both commits stay", async () => {
-  const { root, origin, seed, worktree, base } = stackedWorktree();
-  const otherHead = pushFromElsewhere(root, origin);
-  const local = commit(worktree, "local.txt", { text: "here\n", message: "ticket: not pushed" });
-  moveBlocker(seed, "one\ntwo\n");
-  const result = await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base });
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  const otherHead = pushFromElsewhere(origin);
+  const local = commit({ run, cwd: worktree }, "local.txt", { text: "here\n", message: "ticket: not pushed" });
+  moveBlocker(origin, "one\ntwo\n");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.equal(result.ok, false);
   assert.match(result.ok ? "" : result.reason, /^was refused by the remote: /, "a plain push is not a forced one");
-  assert.equal(gitSync(origin, ["rev-parse", "refs/heads/ticket"]), otherHead, "the other commit is still the branch's head");
-  assert.equal(gitSync(worktree, ["rev-parse", "HEAD"]), local, "and the worktree's own commit is put back, not dropped");
+  assert.equal(origin.head("ticket"), otherHead, "the other commit is still the branch's head");
+  assert.equal(run(worktree, "rev-parse", "HEAD"), local, "and the worktree's own commit is put back, not dropped");
 });
 
 test("A11-150: the record after a merge keeps the merge for the board; a conflict is recorded against its head, and a failure keeps the branch to be tried again", () => {
@@ -230,51 +201,59 @@ test("A11-150: a conflicting merge's round is started with a conflict line for e
 });
 
 test("A11-150: a conflict a worker's round resolved by hand is cleared once its head is in the run's branch, and not before", async () => {
-  const { seed, worktree, base } = stackedWorktree();
-  const head = conflictingEdits(worktree, seed);
+  const stacked = stackedWorktree();
+  const { run, git, worktree, base } = stacked;
+  const head = conflictingEdits(stacked);
   const record = { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: base.sha, conflict: { head, files: ["blocker.txt"] } };
-  assert.equal((await mergeBaseIn({ git: defaultGit, worktree, own: "ticket", base })).ok, false);
-  assert.equal(await mergedIn({ git: defaultGit, worktree, head }), false, "the head is not in the branch yet");
-  assert.throws(() => gitSync(worktree, [...IDENTITY, "merge", "--no-edit", "origin/blocker"]), "its own merge conflicts too");
+  assert.equal((await mergeBaseIn({ git, worktree, own: "ticket", base })).ok, false);
+  assert.equal(await mergedIn({ git, worktree, head }), false, "the head is not in the branch yet");
+  assert.throws(() => run(worktree, ...IDENTITY, "merge", "--no-edit", "origin/blocker"]), "its own merge conflicts too");
   writeFileSync(join(worktree, "blocker.txt"), "both\n");
-  gitSync(worktree, ["add", "blocker.txt"]);
-  gitSync(worktree, [...IDENTITY, "commit", "-q", "--no-edit"]);
-  gitSync(worktree, ["push", "-q", "origin", "HEAD:ticket"]);
-  assert.equal(await mergedIn({ git: defaultGit, worktree, head }), true, "the head is in the branch now");
+  run(worktree, "add", "blocker.txt");
+  run(worktree, ...IDENTITY, "commit", "-q", "--no-edit");
+  run(worktree, "push", "-q", "origin", "HEAD:ticket");
+  assert.equal(await mergedIn({ git, worktree, head }), true, "the head is in the branch now");
   assert.deepEqual(afterConflictCleared(record), { key: "NBF-1", repo: "agent-org", branch: "blocker", sha: head }, "branched from that head, and no conflict is named");
 });
 
 test("A11-150: a merge with no git identity of its own is committed as the run's own last commit was", async () => {
-  const { seed, worktree, base } = stackedWorktree();
-  moveBlocker(seed, "one\ntwo\n");
-  const home = tmpDir("stack-merge-no-identity-");
-  const bare: Git = async (cwd, args) => execFileSync("git", args, {
-    cwd, env: sandboxGitEnv({ HOME: home, XDG_CONFIG_HOME: home, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" }), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
-  });
-  const result = await mergeBaseIn({ git: bare, worktree, own: "ticket", base });
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  moveBlocker(origin, "one\ntwo\n");
+  origin.forgetIdentity();
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base });
   assert.equal(result.ok, true, JSON.stringify(result));
-  assert.equal(gitSync(worktree, ["log", "-1", "--format=%cn", "HEAD"]), "t", "the merge commit keeps the committer of the run's own commit");
-  assert.equal(gitSync(worktree, ["log", "-1", "--format=%ce", "HEAD"]), "t@example.invalid", "and its email");
+  assert.equal(run(worktree, "log", "-1", "--format=%cn", "HEAD"), "t", "the merge commit keeps the committer of the run's own commit");
+  assert.equal(run(worktree, "log", "-1", "--format=%ce", "HEAD"), "t@example.invalid", "and its email");
 });
 
 test("A11-116: a stacked branch is read from its remote, and its base is kept reachable and released with its run", async () => {
-  const { origin, clone, base } = stackedWorktree();
-  assert.equal(await remoteHead(defaultGit, clone, base.branch), gitSync(origin, ["rev-parse", "refs/heads/blocker"]));
-  assert.equal(await remoteHead(defaultGit, clone, "not-pushed"), null);
+  const { origin, run, git, clone, base } = stackedWorktree();
+  assert.equal(await remoteHead(git, clone, base.branch), origin.head("blocker"));
+  assert.equal(await remoteHead(git, clone, "not-pushed"), null);
   const ref = stackRef("NBF-9", "NBF-1");
-  await protectStack(defaultGit, clone, { ref, sha: base.sha });
-  assert.equal(gitSync(clone, ["rev-parse", ref]), base.sha, "the base commit is kept reachable in the clone");
-  await releaseStack(defaultGit, clone, ref);
-  assert.equal(gitSync(clone, ["for-each-ref", ref]), "", "and released once its run is settled");
+  await protectStack(git, clone, { ref, sha: base.sha });
+  assert.equal(run(clone, "rev-parse", ref), base.sha, "the base commit is kept reachable in the clone");
+  await releaseStack(git, clone, ref);
+  assert.equal(run(clone, "for-each-ref", ref), "", "and released once its run is settled");
 });
 
 test("A11-150: no source says a person resolves a stacked branch's conflict", () => {
   const phrase = ["a person", "resolves it"].join(" ");
   const src = fileURLToPath(new URL("../../", import.meta.url));
-  assert.equal(spawnSync("grep", ["-rl", phrase, src], { encoding: "utf8" }).stdout, "", "no file under src/ says it");
+  const saying = readdirSync(src, { recursive: true, withFileTypes: true }).filter((entry) => entry.isFile())
+    .filter((entry) => readFileSync(join(entry.parentPath, entry.name), "utf8").includes(phrase));
+  assert.deepEqual(saying.map((entry) => entry.name), [], "no file under src/ says it");
 });
 
 test("A11-116: a git that cannot run is an error the sweep reports, not a head", async () => {
   const failing: Git = async () => { throw new Error("fatal: not a repository"); };
   await assert.rejects(remoteHead(failing, "/nowhere", "blocker"), /not a repository/);
+});
+
+test("a blocker's branch that cannot be fetched is said, and nothing is merged or pushed", async () => {
+  const { origin, run, git, worktree, base } = stackedWorktree();
+  const before = run(worktree, "rev-parse", "HEAD");
+  const result = await mergeBaseIn({ git, worktree, own: "ticket", base: { ...base, branch: "gone" } });
+  assert.match(result.ok ? "" : result.reason, /^could not fetch gone: /);
+  assert.deepEqual([run(worktree, "rev-parse", "HEAD"), origin.head("ticket")], [before, before]);
 });
