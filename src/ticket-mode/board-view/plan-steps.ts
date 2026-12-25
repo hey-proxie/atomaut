@@ -320,14 +320,14 @@ export function afterPartialMerge(partial: string, merged: readonly PlanStep[], 
 
 const afterStepFinished = ({ partial, said, last, size, planSteps }: Readonly<{ partial: string; said: string; last: number; size: number; planSteps: number | undefined }>): AfterMerge => {
   const step = finishedStepOf(partial) ?? last + 1;
-  const counted = stepNamed(partial) === null && rangeCounting(partial) === null;
-  if (counted && size === 0) {
+  const isCounted = stepNamed(partial) === null && rangeCounting(partial) === null;
+  if (isCounted && size === 0) {
     if (planSteps === 0) return { stalled: `${said} It names no step, and the plan has no numbered steps, so nothing was queued: close the ticket, and file what remains as its own ticket, starting from: "${partial}"` };
     return { stalled: `${said} It names no step, so nothing was queued: queue it to start what remains` };
   }
-  if (step >= size) return { stalled: `${said} ${beyondPlan({ step, size, counted })}` };
+  if (step >= size) return { stalled: `${said} ${beyondPlan({ step, size, counted: isCounted })}` };
   if (step <= last) return { stalled: `${said} Step ${step} is not after step ${last}: nothing was queued` };
-  return { next: { step: step + 1, of: size, ...(counted ? { counted: true as const } : {}) } };
+  return { next: { step: step + 1, of: size, ...(isCounted ? { counted: true as const } : {}) } };
 };
 
 /**

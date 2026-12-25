@@ -5,7 +5,7 @@
 import { isLive, overlapHits, type OverlapHit } from "./overlap-hold.ts";
 import { stackBaseOf, type StackBase } from "./pull-status-and-notes.ts";
 import { pullsOf, type ViewBlocker, type ViewEntry } from "./view-types-and-filters.ts";
-import { repoOf } from "./waits-on.ts";
+import { repoOf as repositoryOf } from "./waits-on.ts";
 
 /**
  * The run a queued run was started stacked on because their files overlap (A11-374), recorded as the start is decided: the base's key, its repository, its branch, the commit the branch was at (`head`, null before it was read) and its first open pull request there (`url`),
@@ -58,10 +58,10 @@ function holderAsBlocker(holder: ViewEntry, repo: string): ViewBlocker {
  * @param hits the runs the claim overlaps, when the caller has them already
  */
 export function overlapStackOf(entry: ViewEntry, entries: readonly ViewEntry[], hits: readonly OverlapHit[] = overlapHits(entry, entries)): OverlapStack | null {
-  const repo = repoOf(entry);
-  if (repo === null || blockingHits(entry, hits).length > 0) return null;
+  const repository = repositoryOf(entry);
+  if (repository === null || blockingHits(entry, hits).length > 0) return null;
   const candidates = hits.flatMap(({ holder, wait }) => {
-    const base = stackBaseOf(entry, holderAsBlocker(holder, repo));
+    const base = stackBaseOf(entry, holderAsBlocker(holder, repository));
     return base === null ? [] : [{ base, at: updatedAt(holder), place: entries.indexOf(holder), shared: wait.path }];
   });
   if (candidates.length === 0) return null;
@@ -76,8 +76,8 @@ export function overlapStackOf(entry: ViewEntry, entries: readonly ViewEntry[], 
  * @param hits the runs the claim overlaps
  */
 export function blockingHits(entry: ViewEntry, hits: readonly OverlapHit[]): OverlapHit[] {
-  const repo = repoOf(entry);
-  const lacking = hits.filter(({ holder }) => !stackableOn(entry, holder, repo));
+  const repository = repositoryOf(entry);
+  const lacking = hits.filter(({ holder }) => !stackableOn(entry, holder, repository));
   return lacking.length < hits.length ? lacking.filter(({ holder }) => isLive(holder)) : lacking;
 }
 

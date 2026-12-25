@@ -14,9 +14,9 @@ import { pullsOf, type RunStatus, type ViewEntry } from "./view-types-and-filter
 export function completedEarly(entry: ViewEntry): boolean {
   if (entry.phase !== "finished" || entry.trackerState !== "completed" || entry.completedBy === "person") return false;
   const settled = settledByPulls(entry);
-  const partialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";
-  const laterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
-  return partialMerged || laterStepOpen;
+  const isPartialMerged = entry.partial !== undefined && entry.declared !== undefined && settled === "completed";
+  const isLaterStepOpen = ((entry.steps ?? []).length > 0 || entry.continues !== undefined) && pullsOf(entry).length > 0 && settled === null;
+  return isPartialMerged || isLaterStepOpen;
 }
 
 /**
@@ -28,7 +28,7 @@ export function completedEarly(entry: ViewEntry): boolean {
  */
 export function settledByPulls(entry: ViewEntry): RunStatus | null {
   const states = pullsOf(entry).map(({ url }) => stateOf(entry, url));
-  if (states.length === 0 || !states.every((state) => state === "merged" || state === "closed")) return null;
+  if (states.length === 0 || states.some((state) => !(state === "merged" || state === "closed"))) return null;
   return states.includes("merged") ? "completed" : "cancelled";
 }
 

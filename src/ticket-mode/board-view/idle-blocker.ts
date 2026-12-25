@@ -55,8 +55,8 @@ function actionFor(blocker: ViewBlocker, waiters: readonly ViewEntry[], entries:
   const states = Object.values(blocker.pulls ?? {});
   const declared = declaredBy(blocker, waiters);
   if (declared.includes(undefined)) return "read";
-  const allMerged = states.length > 0 && states.every((state) => state === "merged");
-  if (allMerged && declared.some((each) => each?.kind === "closes")) return "complete";
+  const isAllMerged = states.length > 0 && states.every((state) => state === "merged");
+  if (isAllMerged && declared.some((each) => each?.kind === "closes")) return "complete";
   return waiters.some((waiter) => waitsOn(waiter, entries).some((held) => held.key === blocker.key)) ? "queue" : null;
 }
 

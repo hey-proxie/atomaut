@@ -1,5 +1,5 @@
 // @ts-check
-import { claimOf, overlapHits, pathsOverlap, repoPath, sequenced, sharedPaths, type Claim } from "./overlap-hold.ts";
+import { claimOf, overlapHits, pathsOverlap, repoPath as repositoryPath, sequenced, sharedPaths, type Claim } from "./overlap-hold.ts";
 import { blockingHits } from "./overlap-stack.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
@@ -21,7 +21,7 @@ export function reservedBy(entry: ViewEntry, entries: readonly ViewEntry[]): Res
   const oldest = oldestHolding(entry, entries);
   if (oldest === null) return null;
   const { key, since, shared, repoWide } = oldest;
-  return repoWide === undefined ? { key, since, overlaps: [...new Set(shared.map(inRepoPath))] } : { key, since, overlaps: [], repoWide };
+  return repoWide === undefined ? { key, since, overlaps: [...new Set(shared.map(inRepositoryPath))] } : { key, since, overlaps: [], repoWide };
 }
 
 /** A file a queued run waits on, repository-prefixed, and the run that holds it or has it reserved. */
@@ -98,8 +98,8 @@ const isReserving = (run: ViewEntry): run is Reserving => run.phase === "queued"
  * `entries`, so no two runs hold each other. PURE.
  */
 function isNewerThan(entry: ViewEntry, reserving: Reserving, entries: readonly ViewEntry[]): boolean {
-  const queuedLater = queuedAfter(entry, reserving, entries);
-  if (entry.reservedSince === undefined || entry.reservedSince === reserving.reservedSince) return queuedLater;
+  const isQueuedLater = queuedAfter(entry, reserving, entries);
+  if (entry.reservedSince === undefined || entry.reservedSince === reserving.reservedSince) return isQueuedLater;
   return entry.reservedSince > reserving.reservedSince;
 }
 
@@ -118,17 +118,17 @@ type Shared = Readonly<{ shared: readonly string[]; repoWide?: string }>;
  * for two claims that are both of queued runs. PURE.
  */
 function sharedBetween(mine: Claim, theirs: Claim): Shared | null {
-  const repoWide = mine.repoWide ?? theirs.repoWide;
-  if (repoWide !== null) return touches(mine, repoWide) && touches(theirs, repoWide) ? { shared: [], repoWide } : null;
+  const repositoryWide = mine.repoWide ?? theirs.repoWide;
+  if (repositoryWide !== null) return touches(mine, repositoryWide) && touches(theirs, repositoryWide) ? { shared: [], repoWide: repositoryWide } : null;
   const shared = sharedPaths(mine.paths, theirs.paths);
   return shared.length === 0 ? null : { shared };
 }
 
 /** Whether `claim` names a file in `repo`, or all of it. PURE. */
-const touches = (claim: Claim, repo: string): boolean => claim.repoWide === repo || claim.paths.some((path) => repoPath(path)[0] === repo);
+const touches = (claim: Claim, repository: string): boolean => claim.repoWide === repository || claim.paths.some((path) => repositoryPath(path)[0] === repository);
 
 /** A repository-prefixed `path` within its repository. PURE. */
-const inRepoPath = (path: string): string => repoPath(path)[1];
+const inRepositoryPath = (path: string): string => repositoryPath(path)[1];
 
 /**
  * What the card of a run held back by a reservation says: "Reserved by A11-523 since 23:36 UTC: both touch src/pool-cap.ts". It names at most five files, then how many more, and says the repository when no file is known. `reservation` is
@@ -152,10 +152,10 @@ export function holdsNote(entry: ViewEntry): string | null {
   const lead = `Holds a reservation since ${utcClock(entry.reservedSince)} UTC`;
   const claim = claimOf(entry);
   const { paths, repoWide } = reservedClaim(entry);
-  const files = [...new Set(paths.map(inRepoPath))];
+  const files = [...new Set(paths.map(inRepositoryPath))];
   if (repoWide === null && files.length === 0) return null;
-  const coversClaim = repoWide !== null || (reservesWholeClaim(entry, claim) && paths.length === claim.paths.length);
-  if (coversClaim) return `${lead}: newer runs that touch its files wait for it`;
+  const isCoversClaim = repoWide !== null || (reservesWholeClaim(entry, claim) && paths.length === claim.paths.length);
+  if (isCoversClaim) return `${lead}: newer runs that touch its files wait for it`;
   return `${lead} on ${namedPaths(files)}: newer runs that touch ${files.length === 1 ? "it" : "them"} wait`;
 }
 

@@ -10,11 +10,11 @@ const BELOW = "/**";
  */
 export function neverHolds(entries: readonly string[], path: string): boolean {
   const cut = path.indexOf(":");
-  const [repo, inRepo] = [path.slice(0, cut), path.slice(cut + 1)];
+  const [repository, inRepository] = [path.slice(0, cut), path.slice(cut + 1)];
   return entries.some((entry) => {
     const at = entry.indexOf(":");
-    if (at !== -1 && entry.slice(0, at) !== repo) return false;
+    if (at !== -1 && entry.slice(0, at) !== repository) return false;
     const named = entry.slice(at + 1);
-    return named.endsWith(BELOW) ? inRepo.startsWith(named.slice(0, -BELOW.length + 1)) : inRepo === named;
+    return named.endsWith(BELOW) ? inRepository.startsWith(named.slice(0, -BELOW.length + 1)) : inRepository === named;
   });
 }

@@ -84,8 +84,8 @@ const mergedLabels = (entry: ViewEntry): string[] => pullsOf(entry).filter(({ ur
  * @param now the time the card is drawn at, in milliseconds, when given
  */
 export function reasonOf(entry: ViewEntry, now?: number): Readonly<{ line: string | null; question: string | null }> {
-  const shown = [rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)];
-  const once = (text: string | null): string | null => (text === null || shown.includes(text) ? null : text);
+  const shown = new Set([rebaseNote(entry), retargetNote(entry), verdictNote(entry), checkNote(entry), queueNote(entry)]);
+  const once = (text: string | null): string | null => (text === null || shown.has(text) ? null : text);
   const waiting = waitingLine(entry);
   if (waiting !== null) return { line: waiting, question: null };
   const asked = namedWhenStop(entry, once(askedReason(entry, now)));
@@ -141,8 +141,8 @@ function lastReasonLine(entry: ViewEntry, asked: string | null): string | null {
  */
 function namedWhenStop(entry: ViewEntry, text: string | null): string | null {
   if (text === null || runStatus(entry) !== "needs-you") return text;
-  const stop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
-  return stop ? namingItsStop(entry, text) : text;
+  const isStop = text === entry.handedBack || (entry.outcome?.kind === "needs-human" && text === entry.outcome.reason);
+  return isStop ? namingItsStop(entry, text) : text;
 }
 
 /**
@@ -170,8 +170,8 @@ export function waitingLine(entry: ViewEntry): string | null {
  * @param entry the run's card entry
  */
 function mergeWait(entry: ViewEntry): string | null {
-  const waitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
-  return waitsOnReview ? mergeWaitLine(entry) : null;
+  const isWaitsOnReview = entry.phase === "finished" && entry.outcome?.kind !== "draft-pr" && runStatus(entry) === "awaiting-review";
+  return isWaitsOnReview ? mergeWaitLine(entry) : null;
 }
 
 /**
@@ -215,8 +215,8 @@ function stepNote(entry: ViewEntry): string | null {
   if (entry.phase === "queued") return stepPausedLine(entry) ?? continuedLine(entry, "queued") ?? stepQueuedLine(merged);
   if (entry.phase !== "finished") return continuedLine(entry, "running") ?? stepRunningLine(merged);
   if (completedEarly(entry)) return completedEarlyLine(entry);
-  const settled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
-  if (entry.partial === undefined || settled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
+  const isSettled = entry.trackerState === "completed" || entry.trackerState === "canceled" || entry.trackerState === "duplicate";
+  if (entry.partial === undefined || isSettled || settledByPulls(entry) !== "completed") return stepPausedLine(entry) ?? stackDepthLine(entry);
   if (entry.declared === undefined) return `reading what ${mergedLabels(entry).join(", ")} declared (Closes or Partial:) before acting on its merge`;
   return mergedNote(entry);
 }
@@ -238,8 +238,8 @@ function mergedNote(entry: ViewEntry): string | null {
 function completedEarlyLine(entry: ViewEntry): string {
   const open = openPulls(entry).map(({ url }) => pullLabel(url));
   const last = (entry.steps ?? []).at(-1);
-  const cause = entry.partial !== undefined ? `its last merged pull request declared Partial: ${entry.partial}`
-    : `${last === undefined ? "its" : `step ${last.step + 1}'s`} pull request${open.length === 1 ? " is" : "s are"} not merged (${open.join(", ")})`;
+  const cause = entry.partial === undefined ? `${last === undefined ? "its" : `step ${last.step + 1}'s`} pull request${open.length === 1 ? " is" : "s are"} not merged (${open.join(", ")})`
+    : `its last merged pull request declared Partial: ${entry.partial}`;
   return `Done in the tracker, but ${cause}; the board could not put it back (${entry.reopenFailure ?? "it has not been asked yet"})`;
 }
 
@@ -339,8 +339,8 @@ export function checkNote(entry: ViewEntry): string | null {
  * @param instanceVersion the version the instance runs on, or null
  */
 const isOffInstanceVersion = (entry: ViewEntry, instanceVersion: string | null): boolean => {
-  const holdsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
-  return holdsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;
+  const isHoldsVersion = entry.phase === "starting" || entry.phase === "running" || entry.workspace !== undefined;
+  return isHoldsVersion && instanceVersion !== null && entry.toolVersion !== instanceVersion;
 };
 
 /**

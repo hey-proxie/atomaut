@@ -119,7 +119,7 @@ function unseenWaits(waits: ReadonlyMap<string, readonly string[]>, seen: Set<st
  * @param open the keys of the runs still to finish
  */
 function blockersIn(entry: ViewEntry, entries: readonly ViewEntry[], open: ReadonlySet<string>): string[] {
-  const built = entry.stackBase !== undefined && stackWaitNote(entry, entries) !== null ? [entry.stackBase.key] : [];
+  const built = entry.stackBase === undefined || stackWaitNote(entry, entries) === null ? [] : [entry.stackBase.key];
   const keys = [...waitsOn(entry, entries), ...stackedOn(entry, entries)].map(({ key }) => key);
   return [...new Set([...keys, ...built])].filter((key) => key !== entry.ticket.key && open.has(key)).sort();
 }
