@@ -24,6 +24,14 @@ export type UnitSeams = Readonly<{
   stop: (unit: string) => Promise<void>;
 }>;
 
+/** What clears one unit of this user's manager, and reads how it stands after. */
+export type UnitCleaner = Pick<UnitSeams, "stop"> & Readonly<{
+  /** Forget that a unit failed; rejects with what systemd said, as for a unit it no longer holds. */
+  resetFailed: (unit: string) => Promise<void>;
+  /** The unit's `ActiveState`, which is `inactive` for a unit systemd does not hold; rejects with what systemd said. */
+  activeState: (unit: string) => Promise<string>;
+}>;
+
 /** A lock file that was taken. */
 export type Lock = Readonly<{ release: () => void }>;
 
@@ -80,6 +88,15 @@ export function liveUnitSeams(): UnitSeams {
   return {
     liveUnits: async () => liveUnitsIn(await run("systemctl", ["--user", "show", "--property=Id,ActiveState", "atomaut-ticket-*.service"])),
     stop: async (unit) => void (await run("systemctl", ["--user", "stop", unit])),
+  };
+}
+
+/** This machine's systemd, for a command that clears a unit of its own. */
+export function liveUnitCleaner(): UnitCleaner {
+  return {
+    stop: liveUnitSeams().stop,
+    resetFailed: async (unit) => void (await run("systemctl", ["--user", "reset-failed", unit])),
+    activeState: async (unit) => (await run("systemctl", ["--user", "show", "--property=ActiveState", "--value", unit])).trim(),
   };
 }
 

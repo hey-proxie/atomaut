@@ -5,17 +5,18 @@
  *
  * A run may not manage the host's services, so a check that asks for a planted failure had no way to make one. This command owns the unit it makes: a oneshot under a fresh name that exits 1 the first time,
  * which systemd starts again (`Restart=on-failure`) to finish successfully, so it is not "failing now", and then keeps nothing of (`--collect`). Both runs are systemd's from the one launch, so a command that is
- * killed, even by SIGKILL, leaves nothing to clear. It takes no argument, so it cannot start anything else.
- * Exit 0 listed within a minute and cleared; exit 1 planted but not listed within a minute, or listed and not cleared; exit 2 for any argument; exit 3 when it could not plant or could not read.
+ * killed, even by SIGKILL, leaves nothing to clear. Where that second run has not finished 10 s after the listing is decided, the command stops that one unit and clears its failed state itself, and says
+ * `NOT cleared`, with the command that clears it, only when that fails too. It takes no argument, so it cannot start anything else.
+ * Exit 0 listed within a minute and finished; exit 1 planted but not listed within a minute, or its successful run did not come; exit 2 for any argument; exit 3 when it could not plant or could not read.
  */
 import { randomBytes } from "node:crypto";
-import { existsSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync, rmdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-import { attemptAsync, messageOf } from "../lib/attempt.ts";
+import { attempt, attemptAsync, messageOf } from "../lib/attempt.ts";
 import { type BoardClient, readBoardClients } from "../mcp/board-client.ts";
 import { askErrors } from "../mcp/errors-tool.ts";
 import type { ErrorsRead } from "./failure-alerts/errors.ts";
-import { liveMachine, type ProcessMachine } from "./ticket-process/machine.ts";
+import { liveMachine, liveUnitCleaner, type ProcessMachine, type UnitCleaner } from "./ticket-process/machine.ts";
 
 export const UNIT_PREFIX = "atomaut-planted-failure-";
 /** How long the errors read has to list the failure, from the plant. */
@@ -35,13 +36,14 @@ const USAGE = "usage: atomaut ticket:plant-failure (it takes no argument)";
 
 const EXIT = { listed: 0, failed: 1, usage: 2, cannot: 3 } as const;
 
-/** What the command reads and does: the machine's systemd and clock, the board's errors read, the new unit's suffix, and the folder and lookup of the mark its first run leaves for its second. */
+/** What the command reads and does: the machine's systemd and clock, the board's errors read, the new unit's suffix, and the folder, lookup and removal of the mark its first run leaves for its second. */
 export type PlantDeps = Readonly<{
-  machine: Pick<ProcessMachine, "launch" | "now" | "wait">;
+  machine: Pick<ProcessMachine, "launch" | "now" | "wait"> & UnitCleaner;
   board: () => BoardClient;
   suffix: () => string;
   markerDir: string;
   isMarked: (marker: string) => boolean;
+  removeMark: (marker: string) => void;
 }>;
 
 /** The command's exit code, and what it prints: on stderr when it could not do its job (`refused`), else on stdout. */
@@ -50,9 +52,19 @@ export type PlantResult = Readonly<{ code: number; out: string; refused?: true }
 /** What the wait for the listing came to: listed after so long, not listed, or not known because the read stopped answering. */
 type Listing = Readonly<{ kind: "listed"; afterMs: number } | { kind: "not-listed" } | { kind: "unknown"; why: string }>;
 
+/** How the planted unit ended: finished by systemd's second run, cleared by the command, or neither, and why. */
+type Clearance = Readonly<{ kind: "finished" } | { kind: "cleared" } | { kind: "stuck"; why: string }>;
+
 /** The command on this machine, on its arguments `argv`. */
 async function runCommand(argv: readonly string[]): Promise<void> {
-  const result = await main(argv, { machine: liveMachine(), board: () => readBoardClients().board, suffix: () => randomBytes(6).toString("hex"), markerDir: process.env.XDG_RUNTIME_DIR ?? "/tmp", isMarked: existsSync });
+  const result = await main(argv, {
+    machine: { ...liveMachine(), ...liveUnitCleaner() },
+    board: () => readBoardClients().board,
+    suffix: () => randomBytes(6).toString("hex"),
+    markerDir: process.env.XDG_RUNTIME_DIR ?? "/tmp",
+    isMarked: existsSync,
+    removeMark: (marker) => void attempt(() => rmdirSync(marker)),
+  });
   (result.refused ? process.stderr : process.stdout).write(`${result.out}\n`);
   process.exitCode = result.code;
 }
@@ -81,14 +93,14 @@ const cannot = (why: string): PlantResult => ({ code: EXIT.cannot, out: `ticket:
 /** What the errors read of `board` holds for `unit` since just before `plantedAt`. */
 const errorsOf = (board: BoardClient, unit: string, plantedAt: number): Promise<ErrorsRead> => askErrors(board, { sinceMs: plantedAt - SINCE_SLACK_MS, unit });
 
-/** Plant `unit` on the machine of `deps`, wait for `board` to list it, and see that it was cleared whether it was listed or not. */
+/** Plant `unit` on the machine of `deps`, wait for `board` to list it, and leave it finished or cleared whether it was listed or not. */
 async function plant(board: BoardClient, unit: string, deps: PlantDeps): Promise<PlantResult> {
   const plantedAt = deps.machine.now();
   const marker = `${deps.markerDir}/${unit}`;
   const planted = await attemptAsync(() => deps.machine.launch(unitArgs(unit, marker)));
   if (!planted.ok) return cannot(`this host has no systemd user units to plant in: ${messageOf(planted.error)}`);
   const listing = await awaitListing(board, { unit, plantedAt }, deps);
-  return resultOf(unit, listing, await awaitCleared(marker, deps));
+  return resultOf(unit, listing, await clearanceOf(unit, marker, deps));
 }
 
 /** The `systemd-run` arguments of `unit`, whose two runs `marker` tells apart. */
@@ -111,22 +123,46 @@ async function awaitListing(board: BoardClient, planted: Readonly<{ unit: string
 
 const listsFailed = ({ failedUnits }: ErrorsRead, unit: string): boolean => failedUnits.some((row) => row.unit === unit && row.failed > 0);
 
-/** Null once the successful run has removed `marker`, else why the unit is not cleared, after asking `deps` up to `polls` more times. */
-async function awaitCleared(marker: string, deps: PlantDeps, polls: number = CLEAR_POLLS): Promise<string | null> {
-  if (!deps.isMarked(marker)) return null;
-  if (polls === 0) return "systemd has not finished its successful run";
-  await deps.machine.wait(CLEAR_POLL_MS);
-  return awaitCleared(marker, deps, polls - 1);
+/** How `unit`, whose runs `marker` tells apart, ends on the machine of `deps`: it is cleared only where its second run does not come. */
+async function clearanceOf(unit: string, marker: string, deps: PlantDeps): Promise<Clearance> {
+  if (await hasSecondRun(marker, deps)) return { kind: "finished" };
+  return cleanUp(unit, marker, deps);
 }
 
-/** What is printed and exited with for `unit`, its `listing`, and why it was `notCleared`, or null when it was. PURE. */
-function resultOf(unit: string, listing: Listing, notCleared: string | null): PlantResult {
+/** Whether the successful run has removed `marker`, after asking `deps` up to `polls` more times. */
+async function hasSecondRun(marker: string, deps: PlantDeps, polls: number = CLEAR_POLLS): Promise<boolean> {
+  if (!deps.isMarked(marker)) return true;
+  if (polls === 0) return false;
+  await deps.machine.wait(CLEAR_POLL_MS);
+  return hasSecondRun(marker, deps, polls - 1);
+}
+
+/** Stop `unit` and clear its failed state on the machine of `deps`. Its state after decides, since systemd refuses to reset a unit it no longer holds. `marker` goes with a cleared unit. */
+async function cleanUp(unit: string, marker: string, deps: PlantDeps): Promise<Clearance> {
+  const stopped = await attemptAsync(() => deps.machine.stop(unit));
+  const reset = await attemptAsync(() => deps.machine.resetFailed(unit));
+  const state = await attemptAsync(() => deps.machine.activeState(unit));
+  if (state.ok && state.value === "inactive") {
+    deps.removeMark(marker);
+    return { kind: "cleared" };
+  }
+  const refused = [stopped, reset, state].flatMap((step) => (step.ok ? [] : [messageOf(step.error)]));
+  return { kind: "stuck", why: [...(state.ok ? [`the unit is ${state.value}`] : []), ...refused].join("; ") };
+}
+
+/** What is printed and exited with for `unit`, its `listing` and its `clearance`. PURE. */
+function resultOf(unit: string, listing: Listing, clearance: Clearance): PlantResult {
   const { code, said } = verdictOf(listing);
-  const cleanup = notCleared === null
-    ? "cleared: the unit has since finished successfully"
-    : `NOT cleared, so it may still show as failing: ${notCleared}`;
-  const exit = code === EXIT.listed && notCleared !== null ? EXIT.failed : code;
-  return { code: exit, out: [`planted ${unit}`, said, cleanup].join("\n"), ...(exit === EXIT.listed ? {} : { refused: true }) };
+  const exit = clearance.kind === "finished" ? code : EXIT.failed;
+  return { code: exit, out: [`planted ${unit}`, said, clearanceLine(unit, clearance)].join("\n"), ...(exit === EXIT.listed ? {} : { refused: true }) };
+}
+
+/** The line that says how `unit` ended, from its `clearance`. PURE. */
+function clearanceLine(unit: string, clearance: Clearance): string {
+  if (clearance.kind === "finished") return "cleared: the unit has since finished successfully";
+  const late = `its successful run did not come within ${(CLEAR_POLLS * CLEAR_POLL_MS) / MS_PER_SECOND} s`;
+  if (clearance.kind === "cleared") return `${late}, so the command cleared the unit: it is stopped, and no failed unit of that name is left`;
+  return `NOT cleared: ${late}, and clearing ${unit} failed (${clearance.why}). Clear it with: systemctl --user stop ${unit}; systemctl --user reset-failed ${unit}`;
 }
 
 /** The exit code and the line that `listing` earns. PURE. */

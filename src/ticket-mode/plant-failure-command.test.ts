@@ -17,6 +17,9 @@ type World = Readonly<{
   deps: PlantDeps;
   launches: string[][];
   paths: string[];
+  /** Each clean-up call, as its verb and the unit it names. */
+  cleanUps: string[];
+  isMarkLeft: () => boolean;
 }>;
 
 /** Asserts that `argv` is refused, with no unit started and nothing asked of the board. */
@@ -28,14 +31,16 @@ async function assertRefused(argv: readonly string[]): Promise<void> {
 
 /**
  * A machine whose clock only `wait` moves, and a board whose errors read is `read`. Its systemd refuses every launch when `refuses` is true, and finishes a planted unit's second run, which removes the
- * mark, at the first `wait` unless `isStuck`.
+ * mark, at the first `wait` unless `isStuck`. It refuses each clean-up verb `refused` names.
  */
-function world({ read = () => "listed", refuses = false, isStuck = false }: { read?: Read; refuses?: boolean; isStuck?: boolean } = {}): World {
+function world({ read = () => "listed", refuses = false, isStuck = false, refused = [] }: { read?: Read; refuses?: boolean; isStuck?: boolean; refused?: readonly string[] } = {}): World {
   let now = START;
   let plantedAt: number | null = null;
   let mark: string | null = null;
+  let state = "inactive";
   const launches: string[][] = [];
   const paths: string[] = [];
+  const cleanUps: string[] = [];
   const board: BoardClient = {
     read: async (path) => {
       paths.push(path);
@@ -45,17 +50,26 @@ function world({ read = () => "listed", refuses = false, isStuck = false }: { re
     },
     send: async () => assert.fail("the command writes nothing to the board"),
   };
+  const ask = (verb: string, unit: string): void => {
+    cleanUps.push(`${verb} ${unit}`);
+    if (refused.includes(verb)) throw new Error(`${verb} was refused`);
+  };
   const machine: PlantDeps["machine"] = {
     launch: async (args) => {
       launches.push([...args]);
       if (refuses) throw new Error("Failed to connect to bus: No such file or directory");
       plantedAt = now;
       mark = `/run/user/1/${UNIT}`;
+      state = "activating";
     },
     now: () => now,
-    wait: async (ms) => { now += ms; if (!isStuck) mark = null; },
+    wait: async (ms) => { now += ms; if (!isStuck) [mark, state] = [null, "inactive"]; },
+    stop: async (unit) => { ask("stop", unit); state = "inactive"; },
+    resetFailed: async (unit) => ask("reset-failed", unit),
+    activeState: async (unit) => { ask("show", unit); return state; },
   };
-  return { deps: { machine, board: () => board, suffix: () => "abc", markerDir: "/run/user/1", isMarked: (marker) => marker === mark }, launches, paths };
+  const deps = { machine, board: () => board, suffix: () => "abc", markerDir: "/run/user/1", isMarked: (marker: string) => marker === mark, removeMark: (marker: string) => { if (marker === mark) mark = null; } };
+  return { deps, launches, paths, cleanUps, isMarkLeft: () => mark !== null };
 }
 
 test("HEY-412: a planted failure that shows: one oneshot that fails once, its name and seconds printed, exit 0, and the unit finished", async () => {
@@ -129,12 +143,46 @@ test("HEY-412: one read that fails is asked again", async () => {
   assert.equal((await main([], here.deps)).code, 0);
 });
 
-test("HEY-412: a unit whose successful run does not come is said not to be cleared, and a listed failure then exits 1", async () => {
+const EVERY_CLEAN_UP = [`stop ${UNIT}`, `reset-failed ${UNIT}`, `show ${UNIT}`];
+
+test("HEY-412: a unit systemd finishes is left to it: no clean-up call", async () => {
+  const here = world();
+  await main([], here.deps);
+  assert.deepEqual(here.cleanUps, []);
+});
+
+test("HEY-412: a late successful run is cleaned up after 10 s, said so, and exits 1, naming no unit but the planted one", async () => {
   const here = world({ isStuck: true });
   const result = await main([], here.deps);
-  assert.equal(result.code, 1);
-  assert.match(result.out, /listed as failed after 0 s\nNOT cleared/);
+  assert.deepEqual([result.code, result.refused], [1, true]);
+  assert.match(result.out, /listed as failed after 0 s\nits successful run did not come within 10 s, so the command cleared the unit/);
   assert.equal(here.deps.machine.now() - START, 10_000);
+  assert.deepEqual(here.cleanUps, EVERY_CLEAN_UP);
+  assert.equal(here.isMarkLeft(), false);
+});
+
+test("HEY-412: a late run exits 1 even where the errors read had stopped answering", async () => {
+  const here = world({ isStuck: true, read: (elapsed) => { if (elapsed > 0) throw new Error("gone"); return "absent"; } });
+  assert.equal((await main([], here.deps)).code, 1);
+});
+
+test("HEY-412: systemd refusing to reset a unit it no longer holds is no failed clean-up", async () => {
+  const here = world({ isStuck: true, refused: ["reset-failed"] });
+  assert.match((await main([], here.deps)).out, /so the command cleared the unit/);
+});
+
+test("HEY-412: a refused clean-up says NOT cleared, names the unit and the command that clears it, and exits 1", async () => {
+  const here = world({ isStuck: true, refused: ["stop", "reset-failed"] });
+  const result = await main([], here.deps);
+  assert.equal(result.code, 1);
+  assert.ok(result.out.includes(`NOT cleared: its successful run did not come within 10 s, and clearing ${UNIT} failed (the unit is activating; stop was refused; reset-failed was refused).`), result.out);
+  assert.ok(result.out.endsWith(`Clear it with: systemctl --user stop ${UNIT}; systemctl --user reset-failed ${UNIT}`), result.out);
+  assert.deepEqual(here.cleanUps, EVERY_CLEAN_UP);
+});
+
+test("HEY-412: a clean-up whose state cannot be read is not called cleared", async () => {
+  const here = world({ isStuck: true, refused: ["show"] });
+  assert.match((await main([], here.deps)).out, /NOT cleared.*show was refused/);
 });
 
 test("HEY-412: any argument starts no unit and asks the board nothing: exit 2", async () => {
