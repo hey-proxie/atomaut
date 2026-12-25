@@ -26,6 +26,9 @@ export type MenuAnswer = "pressed" | "lane";
 /** The panes each pool reads for the menu, by run name, with the time it reads them to even when they show none. */
 const watched = new WeakMap<PoolContext, Map<string, number>>();
 
+/** The runs each pool is pressing the menu of now: a quick look and a pass may both find it, and the second must not read the first's claim on the pane as a refusal. */
+const pressing = new WeakMap<PoolContext, Set<string>>();
+
 const watchedBy = (ctx: PoolContext): Map<string, number> => {
   const held = watched.get(ctx) ?? new Map<string, number>();
   watched.set(ctx, held);
@@ -83,9 +86,7 @@ export async function answerResumeMenu(ctx: PoolContext, entry: Entry): Promise<
 async function pressSummary(ctx: PoolContext, entry: Entry): Promise<MenuAnswer> {
   const busy = pressing.get(ctx) ?? new Set<string>();
   pressing.set(ctx, busy.add(entry.ticket.key));
-  const answer = await chooseOrRefused(ctx, entry);
-  busy.delete(entry.ticket.key);
-  return answer;
+  return chooseOrRefused(ctx, entry).finally(() => busy.delete(entry.ticket.key));
 }
 
 async function chooseOrRefused(ctx: PoolContext, entry: Entry): Promise<MenuAnswer> {
@@ -106,9 +107,6 @@ function refusedPress(ctx: PoolContext, entry: Entry, err: unknown): MenuAnswer 
   log(`${entry.batch ?? entry.ticket.key}: its resume menu could not be answered (${err.message})`);
   return "lane";
 }
-
-/** The runs each pool is pressing the menu of now: a quick look and a pass may both find it, and the second must not read the first's claim on the pane as a refusal. */
-const pressing = new WeakMap<PoolContext, Set<string>>();
 
 /** When the board last pressed the summary for the run of `entry`, or undefined when its log, read through `ctx`, holds no press. */
 const lastPress = (ctx: PoolContext, entry: Entry): number | undefined =>

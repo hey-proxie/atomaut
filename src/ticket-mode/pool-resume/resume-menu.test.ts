@@ -143,6 +143,20 @@ test("HEY-398: a second look that finds the menu while the board is pressing it 
   assert.deepEqual([both, keysSent(run)], [["pressed", "pressed"], [["enter"]]]);
 });
 
+test("HEY-398: a press that fails with something other than a refusal does not stop the board pressing a later menu", async () => {
+  const run = await liveRuns([KEY]);
+  run.herdr.screens.set(PANES[KEY], MENU);
+  let later = 0;
+  const wait = async (): Promise<void> => {
+    if (later === 0) throw new Error("the wait broke");
+  };
+  const ctx = newPoolContext(run.store, run.deps({ wait, now: () => run.now() + later }));
+  await assert.rejects(answerResumeMenu(ctx, run.entry(KEY)), /the wait broke/);
+  later = 11 * MIN;
+  await answerResumeMenu(ctx, run.entry(KEY));
+  assert.equal(keysSent(run).length, 2);
+});
+
 test("HEY-398: the lane empties once the menu is answered in the terminal", async () => {
   const run = await bootedOntoMenu("idle");
   await run.advance(30_000);
