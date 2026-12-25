@@ -25,8 +25,8 @@ import { noReviewerMemory, reviewerMemoryPath, readReviewerMemory, type Reviewer
 import { moveReviewerFile, moveReviewerMemory } from "../repo-moves/rewrite.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { type PullRead } from "../board-view/pull-review-state.ts";
-import { type StackMergeAsk } from "../stacked-pulls/stack-merge.ts";
-import { type RestackDone } from "../stacked-pulls/stack-restack.ts";
+import type { StackMergeAsk } from "../stacked-pulls/stack-merge.types.ts";
+import type { RestackDone } from "../stacked-pulls/stack-restack.types.ts";
 import type { WaitPolls } from "../wait-on/wait-watch.ts";
 import type { WorkspaceCloses } from "./pool-close.ts";
 import { livePaneClaudeStart, type PaneClaudeStart } from "../run-environment/claude-process-start.ts";

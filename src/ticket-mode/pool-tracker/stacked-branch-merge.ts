@@ -11,7 +11,8 @@ import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesMovedBlocker, protectStack, remoteHead, type MergeResult, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import { afterMerge, conflictFeedback, mergeBaseIn, isMergeDue, isMergeable, shouldMergeMovedBlocker, protectStack, remoteHead, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import type { MergeResult } from "../stacked-pulls/stack-rebase.types.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
@@ -84,7 +85,7 @@ async function keepStackBase(ctx: PoolContext, entry: Entry, { found, clone, wor
  */
 async function mergeIntoStack(ctx: PoolContext, key: string, { found, record, head, worktree }: { found: StackBaseRecord; record: StackBaseRecord; head: string | null; worktree: string }): Promise<void> {
   const fresh = ctx.store.get().entries.find((e) => e.ticket.key === key);
-  if (fresh === undefined || !mergeable(fresh) || ctx.rebasing.has(key)) return;
+  if (fresh === undefined || !isMergeable(fresh) || ctx.rebasing.has(key)) return;
   ctx.rebasing.add(key);
   await mergeUnderLock({ ctx, entry: fresh, found, record, head, worktree });
 }
@@ -101,7 +102,7 @@ async function mergeUnderLock(args: MoveArgs): Promise<void> {
  * Merge a moved blocker branch into a finished run's branch, under the sweep's lock (A11-150). A worker's round that merged the conflicting head in by hand
  * has resolved that conflict, so it clears first. A clean merge is recorded. A conflict is recorded, and starts the run's conflict round, only where a round
  * can start on it; elsewhere the merge is tried again on the next sweep, and a round that starts merges the base in first.
- * That clearing is done for any run. The merge is made only into one {@link mergesMovedBlocker} passes as it is now: it may have changed while git was waited on.
+ * That clearing is done for any run. The merge is made only into one {@link shouldMergeMovedBlocker} passes as it is now: it may have changed while git was waited on.
  * @param where the run and the merge's inputs
  * @param where.ctx the pool's context
  * @param where.entry the finished run
@@ -114,7 +115,7 @@ async function mergeMoved({ ctx, entry, found, record, head, worktree }: { ctx: 
   const { git, store } = ctx;
   const key = entry.ticket.key;
   const current = await clearHandMerged(ctx, { key, record, worktree });
-  if (!mergeDue(current, head) || !mergesMovedBlocker(find(store.get(), key))) return;
+  if (!isMergeDue(current, head) || !shouldMergeMovedBlocker(find(store.get(), key))) return;
   const result = await mergeBaseIn({ git, worktree, own: entry.ticket.branch, base: current });
   const round = recordMergeOutcome({ ctx, entry, found, head, current, result });
   if (result.ok) return;

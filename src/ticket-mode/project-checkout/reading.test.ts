@@ -5,8 +5,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
-import { memoryCheckoutGit, type MemoryCheckout } from "./checkout-git-memory.test.support.ts";
+import { memoryCheckoutGit } from "./checkout-git-memory.test.support.ts";
+import type { MemoryCheckout } from "./checkout-git-memory.types.ts";
 import { projectCheckoutAlerts } from "./reading.ts";
+import type { BehindCheckout, LackingCheckout } from "./reading.types.ts";
 import { writeRecord } from "./record.ts";
 
 const MIN = 60_000;
@@ -19,21 +21,28 @@ const COMMAND = "agent-org primary:update";
  * @param beforeTick the command the project declares
  */
 async function alertsAt(checkout: string, now: number, beforeTick: string | null = COMMAND): Promise<readonly string[]> {
-  return (await projectCheckoutAlerts({ hostPath: "/unused", git, now: () => now, projects: () => [{ id: "a11ign", checkout, beforeTick }] })).map(({ sentence }) => sentence);
+  const alerts = await projectCheckoutAlerts({ hostPath: "/unused", git, now: () => now, projects: () => [{ id: "a11ign", checkout, beforeTick }] });
+  return alerts.map(({ sentence }) => sentence);
 }
 
 /** The checkouts a test made, which the stand-in git answers for. */
 const checkouts: Record<string, MemoryCheckout> = {};
 const git: Git = memoryCheckoutGit(checkouts);
 const AT = 1_700_000_000;
+/**
+ * A git whose `log` fails part way, and which answers the other calls as {@link git} does.
+ * @param folder the folder git runs in
+ * @param commandArguments the arguments to git
+ */
+const failingGit: Git = async (folder, commandArguments) => (commandArguments[0] === "log" ? Promise.reject(new Error("fatal: bad object HEAD")) : git(folder, commandArguments));
 
 /** A checkout one commit behind origin, fetched, and when that commit was made. */
-function behindByOne(): { checkout: string; state: MemoryCheckout; at: number } {
+function behindByOne(): BehindCheckout {
   return { ...checkoutLacking(AT), at: AT * 1000 };
 }
 
 /** A detached checkout that lacks commits made at `times` (s), oldest first, and its state, which a test may change. */
-function checkoutLacking(...times: number[]): { checkout: string; state: MemoryCheckout } {
+function checkoutLacking(...times: number[]): LackingCheckout {
   const checkout = tmpDir("project-checkout-reading-");
   const state: MemoryCheckout = { lacks: times, branch: null, fetched: true };
   checkouts[checkout] = state;
@@ -52,7 +61,8 @@ test("61 minutes behind raises the alert, 59 does not, and it clears once the ch
 test("26 hours behind says 26 h and how many commits", async () => {
   const { checkout } = checkoutLacking(AT, AT + 1);
   const at = AT * 1000;
-  assert.match((await alertsAt(checkout, at + 26 * 60 * MIN))[0], /is 2 commits behind origin\/main, the oldest from 26 h ago/);
+  const [alert] = await alertsAt(checkout, at + 26 * 60 * MIN);
+  assert.match(alert, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
 });
 
 test("a failed run raises it at once, with the command and its reason", async () => {
@@ -87,12 +97,12 @@ test("a folder that is not a git checkout says nothing", async () => {
 
 test("the age is the oldest commit's, not the newest's", async () => {
   const { checkout } = checkoutLacking(AT, AT + 20 * 3_600);
-  assert.match((await alertsAt(checkout, (AT + 26 * 3_600) * 1000))[0]!, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
+  const [alert] = await alertsAt(checkout, (AT + 26 * 3_600) * 1000);
+  assert.match(alert!, /is 2 commits behind origin\/main, the oldest from 26 h ago/);
 });
 
 test("a checkout whose git fails part way says nothing", async () => {
   const { checkout } = behindByOne();
-  const failing: Git = async (folder, args) => (args[0] === "log" ? Promise.reject(new Error("fatal: bad object HEAD")) : git(folder, args));
-  const alerts = await projectCheckoutAlerts({ hostPath: "/unused", git: failing, now: () => (AT + 26 * 3_600) * 1000, projects: () => [{ id: "a11ign", checkout, beforeTick: COMMAND }] });
+  const alerts = await projectCheckoutAlerts({ hostPath: "/unused", git: failingGit, now: () => (AT + 26 * 3_600) * 1000, projects: () => [{ id: "a11ign", checkout, beforeTick: COMMAND }] });
   assert.deepEqual(alerts, []);
 });

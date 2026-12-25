@@ -7,7 +7,7 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { update } from "../pool/pool-state.ts";
-import { afterConflictCleared, mergeable, mergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
+import { afterConflictCleared, isMergeable, isMergedIn, readStackBase, releaseStack, stackBaseFile, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 
 /**
  * The branch the run `entry` was branched from, as the pool `ctx` keeps it: the one it recorded, or the one `ticket:worktree --from` wrote, matched to its blocker or, for a plan step stacked on the open pull request of the step before it (A11-557),
@@ -48,7 +48,7 @@ export function basePullsOf(entry: Entry, stack: StackBaseRecord, blocker: Entry
  */
 export async function releaseSettledStack(ctx: PoolContext, entry: Entry, { record, clone, worktree }: Readonly<{ record: StackBaseRecord; clone: string; worktree: string }>): Promise<void> {
   const key = entry.ticket.key;
-  if (mergeable(entry)) await clearHandMerged(ctx, { key, record, worktree });
+  if (isMergeable(entry)) await clearHandMerged(ctx, { key, record, worktree });
   await releaseStack(ctx.git, clone, stackRef(key, record.key)).catch(() => undefined);
 }
 
@@ -57,7 +57,7 @@ export async function releaseSettledStack(ctx: PoolContext, entry: Entry, { reco
  * where a merge by hand put it. Nothing is merged or pushed. Returns `record` as it was when it names no conflict, or one still to resolve.
  */
 export async function clearHandMerged(ctx: PoolContext, { key, record, worktree }: Readonly<{ key: string; record: StackBaseRecord; worktree: string }>): Promise<StackBaseRecord> {
-  if (record.conflict === undefined || !await mergedIn({ git: ctx.git, worktree, head: record.conflict.head })) return record;
+  if (record.conflict === undefined || !await isMergedIn({ git: ctx.git, worktree, head: record.conflict.head })) return record;
   update(ctx, (queue) => recordStackBase(queue, key, afterConflictCleared(stackBaseIn(queue, key, record))));
   return afterConflictCleared(record);
 }

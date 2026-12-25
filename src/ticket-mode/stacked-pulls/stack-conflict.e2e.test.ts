@@ -16,7 +16,7 @@ import { mergeBaseIn } from "./stack-rebase.ts";
 const root = tmpDirForFile("stack-conflict-e2e-");
 after(() => rmSync(root, { recursive: true, force: true }));
 const clone = join(root, "clone");
-const run = (cwd: string, ...args: string[]) => fixtureGit(cwd, ...args).trim();
+const run = (cwd: string, ...commandArguments: string[]) => fixtureGit(cwd, ...commandArguments).trim();
 
 /** Commits `text` to `blocker.txt` on `branch` of the clone, and pushes it. Takes `branch`, `text`. */
 function pushed(branch: string, text: string): void {

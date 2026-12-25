@@ -7,29 +7,26 @@ import { find, type Entry, type Queue } from "../queue/queue-entries-and-outcome
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
-import type { Generated } from "../generated-files/declared.ts";
 import { regenerationWords } from "../generated-files/conflict-words.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { AfterMergeOptions, Conflict, MergedInInput, MergeBaseInput, MergeResult, PushedResultRequest, PushOrRefusalRequest, RefUpdate, StackBaseFile } from "./stack-rebase.types.ts";
 
 /** The file `ticket:worktree --from` writes beside a ticket's files: the repository, branch and commit its worktree was made from. */
 export const STACK_BASE_FILE = "stack-base.json";
-
-/** What `stack-base.json` holds. */
-export type StackBaseFile = Readonly<{ repo: string; branch: string; sha: string }>;
 
 /**
  * Whether the branch of the run `entry` may be merged into: the run is finished, and no workspace is open in it. PURE.
  * @param entry the run
  */
-export const mergeable = (entry: Entry): boolean => entry.phase === "finished" && entry.workspace === undefined;
+export const isMergeable = (entry: Entry): boolean => entry.phase === "finished" && entry.workspace === undefined;
 
 /**
  * Whether a moved blocker branch is merged into the branch of the run `entry` and pushed: it is {@link mergeable}, and the board does not leave it alone ({@link leftAlone}). It asks for no
  * open pull request, unlike the base merge: a run that pushed its branch and opened none is merged into as well. No run (`undefined`) is merged into. PURE.
  * @param entry the run, or undefined when there is none
  */
-export const mergesMovedBlocker = (entry: Entry | undefined): boolean => entry !== undefined && mergeable(entry) && !leftAlone(entry);
+export const shouldMergeMovedBlocker = (entry: Entry | undefined): boolean => entry !== undefined && isMergeable(entry) && !leftAlone(entry);
 
 /**
  * The stacked branch a run carries now, as the queue holds it: a merge writes it back on top of what is there, not on a copy read before it. PURE.
@@ -41,9 +38,9 @@ export const stackBaseIn = (queue: Queue, key: string, fallback: StackBaseRecord
 
 /**
  * The first line of an error, which is the one a board row can show. PURE.
- * @param err the thrown value
+ * @param error the thrown value
  */
-export const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+export const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
  * The commit `branch` is at on the remote of `clone`, or null when it is not pushed there.
@@ -64,7 +61,7 @@ export async function remoteHead(git: Git, clone: string, branch: string): Promi
 export function parseRemoteHead(lsRemote: string, branch: string): string | null {
   const line = lsRemote.split("\n").find((text) => text.trim() !== "");
   if (line === undefined) return null;
-  const [sha, ref] = line.split("\t");
+  const [sha, ref] = line.split("\t", 2);
   return ref === `refs/heads/${branch}` && /^[0-9a-f]{40,64}$/.test(sha) ? sha : null;
 }
 
@@ -74,7 +71,7 @@ export function parseRemoteHead(lsRemote: string, branch: string): string | null
  * @param record the run's stack record
  * @param head the commit the blocker's branch is pushed at, or null when it is not pushed
  */
-export function mergeDue(record: Pick<StackBaseRecord, "sha" | "conflict">, head: string | null): head is string {
+export function isMergeDue(record: Pick<StackBaseRecord, "sha" | "conflict">, head: string | null): head is string {
   return head !== null && head !== record.sha && record.conflict?.head !== head;
 }
 
@@ -128,7 +125,7 @@ export const stackRef = (ticket: string, blocker: string): string => `refs/agent
  * @param options.ref the ref to point
  * @param options.sha the commit to point it at
  */
-export async function protectStack(git: Git, clone: string, options: Readonly<{ ref: string; sha: string }>): Promise<void> {
+export async function protectStack(git: Git, clone: string, options: RefUpdate): Promise<void> {
   const { ref, sha } = options;
   await git(clone, ["update-ref", ref, sha]);
 }
@@ -144,13 +141,6 @@ export async function releaseStack(git: Git, clone: string, ref: string): Promis
 }
 
 /**
- * The result of merging a blocker's branch into a run's branch: the commit the stack was at and the commit it is at now, or why it was not made. `conflict`
- * lists the files a merge left unmerged, which the run's worker resolves; any other failure (a fetch, a refused push) is tried again on the next sweep. A merge
- * that pushed says which commit the run's branch moved from and to (`pushed`), so a pull request's head moving with it is not read as a person's push.
- */
-export type MergeResult = Readonly<{ ok: true; from: string; to: string; moved: boolean; pushed?: Readonly<{ from: string; to: string }> }> | Readonly<{ ok: false; reason: string; conflict?: readonly string[] }>;
-
-/**
  * Merge the blocker's branch, `base.branch` on the remote, into the run's branch, `own`, in `worktree`, and push the run's own branch to `own` plainly: no
  * lease and no force, so a branch the remote moved on is refused. A merge that conflicts is aborted and the branch is left as it was, its files named. A
  * refused push puts the branch back where it was before the merge. A merge with nothing to bring in pushes nothing.
@@ -162,14 +152,14 @@ export type MergeResult = Readonly<{ ok: true; from: string; to: string; moved: 
  * @param given.own the run's own branch
  * @param given.base the blocker's branch and the stack's base commit
  */
-export async function mergeBaseIn({ git, worktree, own, base }: {
-  git: Git; worktree: string; own: string; base: Pick<StackBaseRecord, "branch" | "sha">;
-}): Promise<MergeResult> {
+export async function mergeBaseIn({ git, worktree, own, base }: MergeBaseInput): Promise<MergeResult> {
   const fetchError = await fetchFailure(git, worktree, base.branch);
   if (fetchError !== null) return { ok: false, reason: fetchError };
-  const to = (await git(worktree, ["rev-parse", `origin/${base.branch}`])).trim();
+  const toText = await git(worktree, ["rev-parse", `origin/${base.branch}`]);
+  const to = toText.trim();
   await catchUp(git, worktree, own);
-  const before = (await git(worktree, ["rev-parse", "HEAD"])).trim();
+  const beforeText = await git(worktree, ["rev-parse", "HEAD"]);
+  const before = beforeText.trim();
   const unmerged = await mergeOrFailure(git, worktree, base.branch);
   if (unmerged !== null) return unmerged;
   return pushedResult({ git, worktree, own, base, to, before });
@@ -179,45 +169,88 @@ async function fetchFailure(git: Git, worktree: string, branch: string): Promise
   try {
     await git(worktree, ["fetch", "--quiet", "origin", branch]);
     return null;
-  } catch (err) {
-    return `could not fetch ${branch}: ${firstLine(err)}`;
+  } catch (error) {
+    return `could not fetch ${branch}: ${firstLine(error)}`;
   }
 }
 
 async function mergeOrFailure(git: Git, worktree: string, branch: string): Promise<MergeResult | null> {
-  const committer = (await git(worktree, ["log", "-1", "--format=%cn%n%ce", "HEAD"])).split("\n");
+  const log = await git(worktree, ["log", "-1", "--format=%cn%n%ce", "HEAD"]);
+  const committer = log.split("\n");
   const identity = ["-c", `user.name=${committer[0]}`, "-c", `user.email=${committer[1]}`];
   try {
     await git(worktree, [...identity, "merge", "--no-edit", `origin/${branch}`]);
     return null;
-  } catch (err) {
-    return unmergedResult(git, worktree, err);
+  } catch (error) {
+    return unmergedResult(git, worktree, error);
   }
 }
 
-async function unmergedResult(git: Git, worktree: string, err: unknown): Promise<MergeResult> {
-  const files = (await git(worktree, ["diff", "--name-only", "--diff-filter=U"]).catch(() => "")).trim().split("\n").filter((file) => file !== "");
-  await git(worktree, ["merge", "--abort"]).catch(() => undefined);
-  return files.length > 0 ? { ok: false, reason: `conflicted in ${files.join(", ")}`, conflict: files } : { ok: false, reason: `could not be merged: ${firstLine(err)}` };
+async function unmergedResult(git: Git, worktree: string, error: unknown): Promise<MergeResult> {
+  const listed = await conflictedFilesOrEmpty(git, worktree);
+  const files = listed.trim().split("\n").filter((file) => file !== "");
+  await abortMerge(git, worktree);
+  return files.length > 0 ? { ok: false, reason: `conflicted in ${files.join(", ")}`, conflict: files } : { ok: false, reason: `could not be merged: ${firstLine(error)}` };
 }
 
-async function pushedResult(request: Readonly<{ git: Git; worktree: string; own: string; base: Pick<StackBaseRecord, "branch" | "sha">; to: string; before: string }>): Promise<MergeResult> {
+/**
+ * The files a merge left unmerged in `worktree`, as git lists them, or nothing when git cannot say.
+ * @param git the git runner
+ * @param worktree the run's worktree
+ */
+async function conflictedFilesOrEmpty(git: Git, worktree: string): Promise<string> {
+  try {
+    return await git(worktree, ["diff", "--name-only", "--diff-filter=U"]);
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Abort the merge in `worktree`, if there is one to abort.
+ * @param git the git runner
+ * @param worktree the run's worktree
+ */
+async function abortMerge(git: Git, worktree: string): Promise<void> {
+  try {
+    await git(worktree, ["merge", "--abort"]);
+  } catch {
+    return;
+  }
+}
+
+async function pushedResult(request: PushedResultRequest): Promise<MergeResult> {
   const { git, worktree, own, base, to, before } = request;
-  const merged = (await git(worktree, ["rev-parse", "HEAD"])).trim();
+  const mergedText = await git(worktree, ["rev-parse", "HEAD"]);
+  const merged = mergedText.trim();
   if (merged === before) return { ok: true, from: base.sha, to, moved: false };
   const refused = await pushOrRefusal({ git, worktree, own, before });
   if (refused !== null) return refused;
   return { ok: true, from: base.sha, to, moved: true, pushed: { from: before, to: merged } };
 }
 
-async function pushOrRefusal(request: Readonly<{ git: Git; worktree: string; own: string; before: string }>): Promise<MergeResult | null> {
+async function pushOrRefusal(request: PushOrRefusalRequest): Promise<MergeResult | null> {
   const { git, worktree, own, before } = request;
   try {
     await git(worktree, ["push", "origin", `HEAD:${own}`]);
     return null;
-  } catch (err) {
-    await git(worktree, ["reset", "--hard", before]).catch(() => undefined);
-    return { ok: false, reason: `was refused by the remote: ${firstLine(err)}` };
+  } catch (error) {
+    await resetQuietly(git, worktree, before);
+    return { ok: false, reason: `was refused by the remote: ${firstLine(error)}` };
+  }
+}
+
+/**
+ * Put `worktree` back on `before`, if git can.
+ * @param git the git runner
+ * @param worktree the run's worktree
+ * @param before the commit to reset to
+ */
+async function resetQuietly(git: Git, worktree: string, before: string): Promise<void> {
+  try {
+    await git(worktree, ["reset", "--hard", before]);
+  } catch {
+    return;
   }
 }
 
@@ -250,7 +283,7 @@ async function fastForwardOwn(git: Git, worktree: string, own: string): Promise<
  * @param given.worktree the run's worktree
  * @param given.head the commit to look for in the run's branch
  */
-export async function mergedIn({ git, worktree, head }: { git: Git; worktree: string; head: string }): Promise<boolean> {
+export async function isMergedIn({ git, worktree, head }: MergedInInput): Promise<boolean> {
   try {
     await git(worktree, ["merge-base", "--is-ancestor", head, "HEAD"]);
     return true;
@@ -270,7 +303,7 @@ export async function mergedIn({ git, worktree, head }: { git: Git; worktree: st
  * @param options.now the time, for the merge's record
  * @param options.capped the board's round cap, when its rounds were used up before this merge
  */
-export function afterMerge(record: StackBaseRecord, head: string, options: Readonly<{ result: MergeResult; now: number; capped?: number }>): StackBaseRecord {
+export function afterMerge(record: StackBaseRecord, head: string, options: AfterMergeOptions): StackBaseRecord {
   const { result, now, capped } = options;
   const rest = withoutKeys(record, "failed", "rebased");
   if (!result.ok) {
@@ -289,9 +322,6 @@ export function afterConflictCleared(record: StackBaseRecord): StackBaseRecord {
   const { conflict, ...kept } = record;
   return conflict === undefined ? record : { ...kept, sha: conflict.head };
 }
-
-/** The files a merge of a stacked branch conflicted in, and the files its repository declares generated, so a round can say which of them to regenerate. */
-export type Conflict = Readonly<{ files: readonly string[]; generated?: readonly Generated[] }>;
 
 /**
  * The feedback a round starts with when a merge of a stacked branch conflicted: a conflict line for each of the `urls`, then the blocker `record` and the files it conflicted in, named once. Files the repository declares generated

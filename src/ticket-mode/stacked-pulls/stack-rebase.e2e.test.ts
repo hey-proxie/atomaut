@@ -18,7 +18,7 @@ after(() => rmSync(root, { recursive: true, force: true }));
 const origin = join(root, "origin.git");
 const clone = join(root, "clone");
 const worktree = join(root, "worktree");
-const run = (cwd: string, ...args: string[]) => fixtureGit(cwd, ...args).trim();
+const run = (cwd: string, ...commandArguments: string[]) => fixtureGit(cwd, ...commandArguments).trim();
 
 const commit = (cwd: string, file: string, text: string) => {
   writeFileSync(join(cwd, file), text);

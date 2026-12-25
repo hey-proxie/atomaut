@@ -11,7 +11,8 @@ import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";
 import { TmpHistory } from "./tmp-entry-readings.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
-import { projectCheckoutAlerts, type CheckoutAlert } from "../project-checkout/reading.ts";
+import { projectCheckoutAlerts } from "../project-checkout/reading.ts";
+import type { CheckoutAlert } from "../project-checkout/reading.types.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 
 /** The least time between two reads of the host: the instance ticks every 30 s, and a request to the board wakes a tick sooner. */

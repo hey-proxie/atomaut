@@ -8,7 +8,7 @@ import { type PoolContext } from "../pool/pool-context.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { clonesOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
+import { canCloneOrganisation, NOT_PICKED_WORDS } from "../worktree-ready/clone-organisation.ts";
 import { cloneKeyOf, ensureCloned, namedIn, readOrganisationAsync, unclonedOf, type OrgReading } from "../worktree-ready/org-repos.ts";
 
 /** How much of a worker's `where` the log quotes. */
@@ -106,7 +106,7 @@ export async function cloneOrNull(ctx: PoolContext, repository: HostRepository):
 export function cloneOnDemand(ctx: PoolContext, repository: HostRepository): Promise<string> {
   const under = cloneKeyOf(repository, ctx.settings.clones, ctx.codeHost);
   if (under !== null) return Promise.resolve(under);
-  if (!clonesOrganisation(ctx)) return Promise.reject(new Error(NOT_PICKED_WORDS));
+  if (!canCloneOrganisation(ctx)) return Promise.reject(new Error(NOT_PICKED_WORDS));
   return ctx.cloning.get(repository.fullName) ?? startClone(ctx, repository);
 }
 
@@ -134,7 +134,7 @@ const swept = new WeakMap<PoolContext, Readonly<{ at: number; repositories: read
  * @param ctx the pool's context, with its settings, code host and clone sweep
  */
 export async function cloneMissing(ctx: PoolContext): Promise<number> {
-  return clonesOrganisation(ctx) ? ctx.cloneSweep.runAlone(0, () => cloneUncloned(ctx)) : 0;
+  return canCloneOrganisation(ctx) ? ctx.cloneSweep.runAlone(0, () => cloneUncloned(ctx)) : 0;
 }
 
 /** One clone sweep of `ctx`, for {@link cloneMissing}: clones each repository of the organisation this machine has none of. Resolves with how many were cloned. */
@@ -174,7 +174,7 @@ async function sweptOrganisation(ctx: PoolContext): Promise<OrgReading> {
  * @param ctx the pool's context, with its settings and code host
  */
 export async function unclonedNames(ctx: PoolContext): Promise<readonly string[]> {
-  if (!clonesOrganisation(ctx)) return [];
+  if (!canCloneOrganisation(ctx)) return [];
   const organisation = await sweptOrganisation(ctx);
   return "unreadable" in organisation ? [] : unclonedOf(organisation.repositories, ctx.settings.clones, ctx.codeHost).map(({ name }) => name);
 }

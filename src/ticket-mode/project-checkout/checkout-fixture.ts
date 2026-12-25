@@ -8,9 +8,7 @@ import { join } from "node:path";
 import { fixtureGit } from "../../lib/git-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
-
-/** An origin, a clone of it that is the project's `checkout`, and a function that commits a file to origin's `main` and answers that commit's time in ms. */
-export type CheckoutFixture = Readonly<{ origin: string; checkout: string; pushCommit: (name: string) => number }>;
+import type { CheckoutFixture, CommitPusher } from "./checkout-fixture.types.ts";
 
 /**
  * Make the fixture: origin's `main` holds one commit and `checkout` is detached at it.
@@ -32,7 +30,7 @@ export function checkoutFixture(): CheckoutFixture {
  * @param origin the bare origin
  * @returns the function: it answers the commit's time in ms
  */
-function committerTo(origin: string): (name: string) => number {
+function committerTo(origin: string): CommitPusher {
   const work = tmpDir("project-checkout-work-");
   fixtureGit(work, "init", "--quiet", "-b", "main");
   fixtureGit(work, "remote", "add", "origin", origin);
