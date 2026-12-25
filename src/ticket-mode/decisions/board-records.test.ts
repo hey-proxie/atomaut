@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned and no network is reached
 /** module: HEY-406 -- the record of the Decisions entries the board wrote for the record alone, and a ticket's description without them */
+import { shownEntry } from "../queue-view/queue-view.ts";
 import { decisionsChangeSince } from "../pool-reviewers/reviewer-start-attempts.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
@@ -67,4 +68,9 @@ test("HEY-406: a review brief names no change, and a reviewer is told of none, f
   assert.doesNotMatch(brief, /Decisions changed|changed since your last round/);
   const held = { ticket, boardRecords: [ARM] } as unknown as Entry;
   assert.deepEqual(decisionsChangeSince({ at: 0, body: "", decisions: "" }, held), []);
+});
+
+test("HEY-406: a run's own page is not sent the record", () => {
+  const entry = { ticket: { key: "HEY-1" }, boardRecords: [ARM] } as unknown as Entry;
+  assert.equal("boardRecords" in shownEntry(entry), false);
 });
