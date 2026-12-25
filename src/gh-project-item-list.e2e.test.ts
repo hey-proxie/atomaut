@@ -1,6 +1,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the wrapper is RUN here against a stub `gh-real` the test writes (`A11Y_GH_REAL`); no real `gh` starts and nothing reaches the network or any account's config.
 
+/**
+ * One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
+ * The wrapper reads every `--limit` the call carries and refuses on any bad one, so one call shows that each of these is good.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -165,7 +169,6 @@ test("(b) the caller's stderr is kept when the debug head is not in it: a plain 
 });
 
 test("(c) --limit over 50 (every spelling), 0 and a missing value are refused before any call", () => {
-  // One input for each arm and condition of `item_list_limit_ok`: `-5` takes `abc`'s arm, `1000` the upper bound `51` takes, and `-L` alone `--limit`'s.
   const refused: string[][] = [
     ["--limit", "51"], ["--limit", "50", "--limit=51"], ["-L", "51"], ["--limit", "50", "-L51"], ["--limit", "0"], ["--limit", "abc"],
     ["--limit", "51", "--limit", "50"], ["--limit", "50", "--limit"],
@@ -183,7 +186,6 @@ function assertRefusedBeforeCall(flags: string[]) {
 }
 
 test("(c) a limit of 50 or less in every spelling is allowed", () => {
-  // The wrapper reads every `--limit` the call carries and refuses on any bad one, so one call shows that each of these is good.
   const rig = host();
   const flags = ["--limit", "50", "--limit=50", "-L", "50", "-L50", "--limit", "1", "--limit=050"];
   const result = rig.run("project", "item-list", "1", "--owner", "a11ign", ...flags);

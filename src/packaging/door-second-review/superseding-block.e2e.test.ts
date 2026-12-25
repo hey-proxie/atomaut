@@ -1,5 +1,6 @@
 /**
  * agent-org#514: an approval may supersede the same account's standing CHANGES_REQUESTED at an equal patch, when it names the block.
+ * A repeat of the same state is refused before the body is read for a name, so one body that names the block stands for all.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -34,7 +35,6 @@ function assertSameStateRefused(body: string | undefined): void {
 }
 
 test("514 (1) CONTROL, same state: a CHANGES_REQUESTED over the account's own CHANGES_REQUESTED at an equal patch still refuses, naming it or not", { skip: NEEDS_JQ }, () => {
-  // A repeat of the same state is refused before the body is read for a name, so one body that names the block stands for all.
   assertSameStateRefused(NAMES_BY_ID);
 });
 

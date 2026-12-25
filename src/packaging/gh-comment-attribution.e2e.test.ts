@@ -152,7 +152,7 @@ test("#486: every spelling of the body flag is rewritten: `--body=X`, `-bX`, `-b
   assert.deepEqual(args.slice(5, 8), [`--body=X\n\n${MARK}`, `-bX\n\n${MARK}`, `-b=X\n\n${MARK}`]);
   assert.equal(args[10], "-F");
   for (const flag of args.slice(9)) assert.ok(!flag.includes(path), `${flag}: the argument names the scratch copy, not the caller's file`);
-  assert.deepEqual(files, Array(5).fill(FROM_FILE), "each of the five file spellings hands gh the body plus the line");
+  assert.deepEqual(files, Array.from({ length: 5 }, () => FROM_FILE), "each of the five file spellings hands gh the body plus the line");
 });
 
 test("#486: a call with no known session reaches gh-real with the body UNCHANGED, whichever way it is unknown", withHost((sandbox) => {

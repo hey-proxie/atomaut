@@ -11,6 +11,7 @@
  * The job runs no checkout and must stay that way (`arm-pr.ts`'s header), so it cannot import the predicate and mirrors its prefix in jq. A mirror that
  * nothing compares drifts, so this file RUNS the step's own `run:` text as the runner would (`bash -e`, the step's `env:` resolved by hand) and ties the
  * prefix to `HOLD_PREFIX`.
+ * The step reads all the labels at once and holds on any one, so one run shows that none of these does.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -97,7 +98,6 @@ test("a PR with no labels at all is armed (the positive control: the skip is not
 });
 
 test("a label that merely CONTAINS hold does not hold", { skip: NEEDS_JQ }, () => {
-  // The step reads all the labels at once and holds on any one, so one run shows that none of these does.
   const labels = ["on-hold", "holdout", "hold", "lane:hold:x", "Hold:worker-1"];
   const out = runArmStep(labels);
   assert.equal(out.writes.length, 1, `${labels.join(" ")}: none is a ${HOLD_PREFIX} label, so arming must not stop:\n${out.stdout}`);

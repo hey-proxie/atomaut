@@ -2,6 +2,7 @@
 // no-token: gh -- the wrapper is RUN here against a stub `gh-real` (`A11Y_GH_REAL`) and a stub minter (`A11Y_APP_NODE`/`A11Y_APP_TOKEN_SCRIPT`); the stub records every call it receives, so "GitHub was not asked" is read off a file the stub did not write, and no `gh` starts and nothing reaches the network.
 /**
  * An installation token is refused `GET /user` with a 403, so the wrapper answers `api user` from the role's declared slug instead. `host-config.ts` resolves the project's checkout from `ATOMAUT_HOST` at import, so the host file is named before that module is imported.
+ * `--jq .login` on `user` is the run `workerAsked` makes; the script matches the path and the flags apart, so each form is given once.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -82,7 +83,6 @@ test("#791: every spelling the callers use is answered: bare is `{login}`, and `
   rig.seed("workers", "ghs_workers");
   const bare = rig.run(WORKER, "api", "user");
   assert.deepEqual([bare.status, JSON.parse(bare.stdout)], [0, { login: "a11ign-workers[bot]" }], "bare `api user` is JSON, as gh prints it");
-  // `--jq .login` on `user` is the run `workerAsked` makes; the script matches the path and the flags apart, so each form is given once.
   for (const args of [["/user", "-q", ".login"], ["user", "--jq=.login"], ["/user", "-q.login"], ["user", "-q=.login"]]) {
     assert.equal(rig.run(WORKER, "api", ...args).stdout, "a11ign-workers[bot]\n", `api ${args.join(" ")}`);
   }

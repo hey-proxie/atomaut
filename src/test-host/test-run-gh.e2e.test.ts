@@ -3,6 +3,7 @@
 /**
  * HEY-178: the test run's `gh` guard (`test-run-gh.ts`). A `gh` call the shim does not pass on is refused and recorded; four local calls reach the NEXT `gh` on `PATH`
  * with an empty `GH_CONFIG_DIR`; a test's own stub still comes first; no token reaches a child; the teardown names each test file that called `gh`.
+ * One call for each arm of the shim that refuses: no arm at all, `extension` without `list`, and `version` with a second word.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -30,7 +31,6 @@ test("a `gh api` call that inherits the run's environment is refused: exit 1, on
 test("every other subcommand is refused too, and a call that only starts like an allowed one is not allowed", () => {
   const next = recordingGh();
   withGuard(next.dir, {}, (env) => {
-    // One call for each arm of the shim that refuses: no arm at all, `extension` without `list`, and `version` with a second word.
     for (const args of ["pr create --title x", "extension install owner/gh-x", "version --json"]) {
       assert.equal(sh(`gh ${args}`, env).status, 1, `gh ${args}`);
     }

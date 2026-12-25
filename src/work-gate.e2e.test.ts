@@ -3,6 +3,7 @@
 /**
  * The gate asks GitHub for no row twice: a label's list is made from the open list when that list is COMPLETE and names every field the label's read asks for, and a read GitHub says is unchanged costs no point.
  * A full open list may have been cut, so nothing is made from it. The rehearsal answers `[]`, which is no connection, and a reader turns that into `null` and not into a crash.
+ * `--template` is left out: it is refused by the same `-*)` arm as `--paginate`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -131,7 +132,6 @@ test("(2c) `--jq`, `-q` and a named GET are plain reads and revalidate; the form
 
 test("(2d) a call whose printed bytes the wrapper could not cut a header block off is left exactly as it was: no `-i`, no condition, and a write is never conditional", () => {
   const fakeGh = host();
-  // `--template` is left out: it is refused by the same `-*)` arm as `--paginate`.
   const cases: string[][] = [
     ["api", PATH, "--paginate"],
     ["api", PATH, "-H", "Accept: application/vnd.github.diff"],

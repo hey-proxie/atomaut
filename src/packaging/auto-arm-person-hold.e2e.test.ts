@@ -3,6 +3,7 @@
 /**
  * HEY-305: THE ARM JOB MUST NOT ARM A PULL REQUEST A PERSON HOLDS. A dispatch can wait minutes for a runner (23:29:50 to 23:32:51 on #2603) and act on a pull request a person has drafted meanwhile, before the board's `hold:board`
  * label is on it. The job checks out no code, so the rule of `src/holds/person-hold.ts` is written in its `jq`: this file runs the step's own `run:` text, with `gh` replaced by a stub, against the same table of cases.
+ * `jq` takes all the timelines at once, so the step's own program answers the whole table in one start; a holder it names nothing for reads `nobody`.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -64,17 +65,17 @@ function layStubs(dir: string): void {
   for (const program of ["gh", "sleep"]) chmodSync(join(dir, program), EXECUTABLE);
 }
 
-/** The timeline read's answer for `pull`. */
-function timelineOf(pull: Held): unknown {
-  return { data: { repository: { pullRequest: { headRefOid: pull.head ?? HEAD, timelineItems: { nodes: pull.events } } } } };
-}
-
 /** What the stub `gh` answers for `pull`. */
 function answers(pull: Held | null): Record<string, string> {
   const head = pull?.head ?? HEAD;
   const pr = { state: "OPEN", baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", isDraft: pull?.isDraft === true, labels: [], headRefOid: head };
   const timeline = pull === null ? "" : JSON.stringify(timelineOf(pull));
   return { PR_JSON: JSON.stringify(pr), TIMELINE: timeline };
+}
+
+/** The timeline read's answer for `pull`. */
+function timelineOf(pull: Held): unknown {
+  return { data: { repository: { pullRequest: { headRefOid: pull.head ?? HEAD, timelineItems: { nodes: pull.events } } } } };
 }
 
 test("HEY-305: an approved draft a person made is not marked ready or armed, and the line names them", { skip: NEEDS_JQ }, () => {
@@ -91,7 +92,6 @@ function holderProgram(): string {
 }
 
 test("HEY-305: the job's rule answers every case as person-hold.ts does", { skip: NEEDS_JQ }, () => {
-  // `jq` takes all the timelines at once, so the step's own program answers the whole table in one start; a holder it names nothing for reads `nobody`.
   const program = `.[] | ((${holderProgram()}) // "nobody")`;
   const asked = spawnSync("jq", ["-r", "--arg", "accounts", armStep().env?.BOARD_ACCOUNTS ?? "", program], { encoding: "utf8", input: JSON.stringify(HOLD_CASES.map((each) => timelineOf(each))) });
   assert.equal(asked.status, 0, asked.stderr);
