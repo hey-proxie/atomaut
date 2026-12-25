@@ -466,7 +466,6 @@
     "src/row-claim-check-chairman-yield.test.ts": 2,
     "src/row-claim-reads-together.test.ts": 4,
     "src/row-claim-refusal-cause.test.ts": 3,
-    "src/row-claim-refusal-record.test.ts": 22,
     "src/row-claim-writes.test.ts": 3,
     "src/row-claim.test.ts": 3,
     "src/row-claim/claim-scope-hash.test.ts": 3,
