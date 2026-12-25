@@ -2,7 +2,7 @@ import { HALF, isAnnouncementAsking, excerptOf, refusalEventOf } from "./ledger/
 import { askFields, createAsks, firstLineOf, refusalFor } from "./asks/asks.ts";
 import type { FailureEvent } from "../failures/failure-ledger.ts";
 import { normalizeEvent, stateFingerprint } from "./watch/event.ts";
-import type { MessagingEvent } from "./watch/event.ts";
+import type {MessagingEvent} from "./watch/event.types.ts";
 import { RELEASE_GIVE_UP, giveUp, planAbandonment, type GiveUp, type GiveUpPlan } from "./give-up.ts";
 import { STATUS, deliveredTimestamps, deliveryLine, describeError, foldLedger, applyLine } from "./ledger/ledger.ts";
 import type { createLedger } from "./ledger/ledger.ts";

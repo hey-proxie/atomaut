@@ -7,7 +7,8 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { linesOf, secretPatterns, UNIT_FIELDS, unitOf, type SecretPattern } from "./journal.ts";
+import { linesOf, secretPatterns, UNIT_FIELDS, unitOf } from "./journal.ts";
+import type { SecretPattern } from "./journal.types.ts";
 
 /** The count of one scan. */
 export class SecretScan {

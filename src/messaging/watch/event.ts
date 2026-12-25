@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { EventAction, EventWithState, MessagingEvent } from "./event.types.ts";
 
 export const EVENT_KINDS = Object.freeze(["request", "incident", "summary", "release", "milestone", "watch"]);
 export const SEVERITIES = Object.freeze(["info", "warning", "critical"]);
@@ -6,14 +7,6 @@ export const SEVERITIES = Object.freeze(["info", "warning", "critical"]);
 const MAX_KEY_LENGTH = 200;
 const FINGERPRINT_LENGTH = 16;
 
-/**
- * `firstSeenAt` is milliseconds since the epoch once normalised. `actions` are the buttons the watcher offers under this fact (none for most
- * kinds); the core hands them to a provider that declares `buttons`, and whether the data means anything is the answers path's, not this module's.
- */
-export type MessagingEvent = {
-  key: string; kind: string; severity: string; firstSeenAt: number; text: string;
-  links: string[]; resolved: boolean; state: string; actions: readonly { label: string; data: string }[];
-};
 
 /**
  * The one door an event comes in through. It throws a TypeError naming the field rather than coercing, because a watcher that
@@ -57,7 +50,7 @@ function toKey(key: unknown): string {
   return text;
 }
 
-function toActions(value: unknown): { label: string; data: string; }[] {
+function toActions(value: unknown): EventAction[] {
   if (value === undefined) return [];
   const valid = Array.isArray(value) && value.every((action) => action !== null && typeof action === "object" && typeof action.label === "string" && typeof action.data === "string");
   if (!valid) throw new TypeError("event.actions: an array of {label, data} strings is required");
@@ -71,7 +64,7 @@ function toLinks(value: unknown): string[] {
 }
 
 function toEpochMs(value: unknown): number {
-  const ms = typeof value === "number" ? value : typeof value === "string" ? Date.parse(value) : NaN;
+  const ms = typeof value === "number" ? value : (typeof value === "string" ? Date.parse(value) : NaN);
   if (!Number.isFinite(ms)) throw new TypeError(`event.firstSeenAt: ${JSON.stringify(value)} is not a time (epoch ms or an ISO string)`);
   return ms;
 }
@@ -89,6 +82,6 @@ function requireOneOf(value: unknown, field: string, allowed: readonly string[])
  * @param event the event whose `state` is fingerprinted
  * @param event.state the declared state of the fact, as the watcher wrote it
  */
-export function stateFingerprint(event: { state: string; }): string {
+export function stateFingerprint(event: EventWithState): string {
   return createHash("sha256").update(event.state).digest("hex").slice(0, FINGERPRINT_LENGTH);
 }

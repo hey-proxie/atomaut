@@ -2,7 +2,8 @@
  * A failed unit as an item of `needs_attention` (HEY-330): what a board knows of it, and the words. One unit is one item for as long as it is failed.
  * @module
  */
-import { secretPatterns, type SecretPattern } from "../../monitoring/journal.ts";
+import { secretPatterns } from "../../monitoring/journal.ts";
+import type { SecretPattern } from "../../monitoring/journal.types.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 
 /** The terminal's unit, the one whose port's holder is looked for. */

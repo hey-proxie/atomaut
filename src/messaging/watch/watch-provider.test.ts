@@ -11,6 +11,7 @@ import { after, describe, test } from "node:test";
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 import { main } from "../watch.ts";
+import type { FetchInit, HostOptions, LabelQuery, WorldPaths } from "./watch-provider.types.ts";
 
 const REPO = "a11ign/a11ign";
 const TOKEN = "123456789:AAFk3x9Q-test_token_value_ZZ";
@@ -29,7 +30,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
  * and a release would need the host's own `gh`, because `main` hands `releaseRepos` none to a caller that injects `github`.
  */
 const github = ({
-  issuesLabelled: async (query: { label: string; }) => (query.label === "needs:chairman"
+  issuesLabelled: async (query: LabelQuery) => (query.label === "needs:chairman"
     ? [{ number: 2885, title: "Row 2885 needs a decision", url: `https://github.com/${REPO}/issues/2885`, comments: [] }] : []),
   issueComments: async () => [],
   mergedPullsSince: async () => [],
@@ -54,9 +55,9 @@ async function runHost(options: Parameters<typeof host>[0]) {
  * @param world.home the home directory holding the secrets
  * @param fetchImpl the network, which records what Telegram would have received
  */
-async function run({ root, home }: { root: string; home: string; }, fetchImpl: typeof fetch) {
+async function run({ root, home }: WorldPaths, fetchImpl: typeof fetch) {
   const sink = { out: ([]), err: ([]) };
-  const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, fetch: fetchImpl, now: () => NOW, out: (line) => sink.out.push(line), err: (line) => sink.err.push(line) });
+  const code = await main({ root, home, env: { GH_CONFIG_DIR: "/x/gh" }, github, fetch: fetchImpl, now: () => NOW, out: (line) => { sink.out.push(line); }, err: (line) => { sink.err.push(line); } });
   return { code, ...sink, lines: [...sink.out, ...sink.err].join("\n") };
 }
 
@@ -64,7 +65,7 @@ async function run({ root, home }: { root: string; home: string; }, fetchImpl: t
 function fakeTelegram() {
   const requests: string[] = ([]);
   const bodies: any[] = ([]);
-  const fetchImpl = ((async (url: string, init: { body?: string; }) => {
+  const fetchImpl = ((async (url: string, init: FetchInit) => {
     requests.push(url);
     bodies.push(JSON.parse(init?.body ?? "{}"));
     return { ok: true, status: 200, headers: new Headers(), json: async () => ({ ok: true, result: { message_id: requests.length } }), text: async () => "" };
@@ -79,17 +80,10 @@ function fakeTelegram() {
  * @param options.tokenMode the mode of the token file
  * @param options.paired whether the chairman file is written
  * @param options.summary the `messaging.summary` key, absent unless given
- * @param options.summary.at the local time the summary is due
- * @param options.summary.timezone the timezone that time is in
  * @param options.announcements the announcements channel file, absent unless given
- * @param options.announcements.content what the channel file holds
- * @param options.announcements.mode the mode of the channel file
- * @param options.announcements.written whether the channel file is written
  * @returns the checkout's `root` and the `home` holding the secrets
  */
-function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, announcements = undefined }: {
-    tokenMode?: number; paired?: boolean; summary?: { at?: string; timezone?: string; }; announcements?: { content?: string; mode?: number; written?: boolean; };
-} = {}): { root: string; home: string; } {
+function host({ tokenMode = OWNER_ONLY, paired = true, summary = undefined, announcements = undefined }: HostOptions = {}): WorldPaths {
   const root = mkdtempSync(join(scratch, "root-"));
   const home = mkdtempSync(join(scratch, "home-"));
   mkdirSync(join(root, ".agent-org"));
@@ -123,7 +117,7 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
     assert.ok(telegram.requests.length > 0, "something was sent: the declared summary is due");
     for (const url of telegram.requests) assert.match(url, /\/sendMessage$/);
     assert.ok(telegram.requests[0].includes(`/bot${TOKEN}/`), "the token is in the URL by Telegram's design, and so it is the only place");
-    assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":")[1]), "no line carries the token");
+    assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":", 2)[1]), "no line carries the token");
     assert.ok(readLedgerLines(defaultLedgerPath(world.home)).length > 0, "the delivery was recorded");
   });
 
@@ -131,7 +125,7 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
     const { telegram, result } = await runHost({ tokenMode: GROUP_READABLE });
     assert.equal(result.code, EXIT.failed);
     assert.match(result.err.join("\n"), /telegram-token/);
-    assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":")[1]));
+    assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":", 2)[1]));
     assert.equal(telegram.requests.length, 0);
   });
 
@@ -144,19 +138,6 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
 });
 
 describe("main with the registry it SHIPS sends an announcement to the channel when `messaging.announcementsFile` is declared (#603)", () => {
-  async function assertRefusedNamingTheFile(announcements: NonNullable<Parameters<typeof host>[0]>["announcements"], label: string): Promise<string[]> {
-    const { code, chats, err } = await chatsOf(host({ summary: {}, announcements }));
-    assert.equal(code, EXIT.failed, label);
-    assert.match(err.join("\n"), /telegram-announcements/, label);
-    assert.deepEqual(chats, [], `nothing went to the chairman's chat instead: ${label}`);
-    return err;
-  }
-
-  async function chatsOf(world: { root: string; home: string; }) {
-    const telegram = fakeTelegram();
-    const result = await run(world, telegram.fetchImpl);
-    return { code: result.code, chats: telegram.bodies.map((body) => body.chat_id), lines: result.lines, err: result.err };
-  }
 
   test("the summary goes to the channel's chat id, and the chairman's chat gets none of it", async () => {
     const { code, chats, lines } = await chatsOf(host({ summary: {}, announcements: {} }));
@@ -172,8 +153,8 @@ describe("main with the registry it SHIPS sends an announcement to the channel w
 
   test("a file that holds no integer is refused naming the file, exit 1, nothing fetched, and is never read as \"no channel\"", async () => {
     for (const content of ["not-a-chat-id\n", "-100123 456\n", "1.5\n", "0\n", "1e3\n", "{\"chatId\":-1001}\n"]) {
-      const err = await assertRefusedNamingTheFile({ content }, JSON.stringify(content));
-      assertNotQuoted(err, content);
+      const error = await assertRefusedNamingTheFile({ content }, JSON.stringify(content));
+      assertNotQuoted(error, content);
     }
   });
 
@@ -200,7 +181,8 @@ describe("the daily summary is opt-in: absent means off (#3410, chairman 2026-10
     assert.deepEqual(summaryKeys(world.home), []);
     const declared = host({ summary: {} });
     const control = fakeTelegram();
-    assert.equal((await run(declared, control.fetchImpl)).code, EXIT.ok);
+    const declaredRun = await run(declared, control.fetchImpl);
+    assert.equal(declaredRun.code, EXIT.ok);
     assert.equal(control.requests.length, 1, "POSITIVE CONTROL: the same run with a summary declared sends it, so the empty list above is not an unrun watcher");
   });
 
@@ -233,7 +215,21 @@ describe("the daily summary is opt-in: absent means off (#3410, chairman 2026-10
   });
 });
 
-function assertNotQuoted(err: string[], content: string) {
-  const words = err.join("\n").split(/\s+/).filter((word) => !word.includes("telegram-announcements"));
-  assert.ok(!words.some((word) => word.replace(/[^\w.-]/g, "") === content.trim().replace(/[^\w.-]/g, "")), `the refusal quotes none of what the file held: ${err.join(" | ")}`);
+function assertNotQuoted(error: string[], content: string) {
+  const words = error.join("\n").split(/\s+/).filter((word) => !word.includes("telegram-announcements"));
+  assert.ok(words.every((word) => word.replaceAll(/[^\w.-]/g, "") !== content.trim().replaceAll(/[^\w.-]/g, "")), `the refusal quotes none of what the file held: ${error.join(" | ")}`);
+}
+
+async function assertRefusedNamingTheFile(announcements: NonNullable<Parameters<typeof host>[0]>["announcements"], label: string): Promise<string[]> {
+  const { code, chats, err } = await chatsOf(host({ summary: {}, announcements }));
+  assert.equal(code, EXIT.failed, label);
+  assert.match(err.join("\n"), /telegram-announcements/, label);
+  assert.deepEqual(chats, [], `nothing went to the chairman's chat instead: ${label}`);
+  return err;
+}
+
+async function chatsOf(world: WorldPaths) {
+  const telegram = fakeTelegram();
+  const result = await run(world, telegram.fetchImpl);
+  return { code: result.code, chats: telegram.bodies.map((body) => body.chat_id), lines: result.lines, err: result.err };
 }

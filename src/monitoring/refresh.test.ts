@@ -4,15 +4,17 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { defaultPlace, type Place } from "./install.ts";
+import { defaultPlace } from "./install.ts";
+import type { Place } from "./install.types.ts";
+import type { CommandRecord, InstalledOptions, RefusalRule } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { refreshRules } from "./refresh.ts";
 import { receiveConfig, serviceText, vectorConfig } from "./render.ts";
 
 const STATED_INFO = "r' level=info$'";
 
-/** A temporary place with the collector installed as given: its unit when `unit` says so (with the door for a shipper when `receive`), and `vector.yaml` holding `rules`, or else this release's without its ` level=info` rule. */
-function installed({ unit = true, receive = false, rules }: { unit?: boolean; receive?: boolean; rules?: string } = {}) {
+/** A temporary place with the collector installed as given: its unit when `unit` says so (with the door for a shipper when `receive`), and `vector.yaml` holding this release's rules without its ` level=info` rule. */
+function installed({ unit = true, receive = false }: InstalledOptions = {}) {
   const place = defaultPlace(tmpDir("monitoring-refresh-"));
   mkdirSync(place.dir, { recursive: true });
   mkdirSync(place.unitDir, { recursive: true });
@@ -20,7 +22,7 @@ function installed({ unit = true, receive = false, rules }: { unit?: boolean; re
   const old = current.replaceAll(STATED_INFO, "r'never'");
   const door = receive ? ` --config "${place.dir}/receive.yaml"` : "";
   if (unit) writeFileSync(join(place.unitDir, "monitoring-vector.service"), serviceText("monitoring-vector.service", { DIR: place.dir, RECEIVE: door, TARGET: "" }));
-  writeFileSync(join(place.dir, "vector.yaml"), rules ?? old);
+  writeFileSync(join(place.dir, "vector.yaml"), old);
   const read = (name = "vector.yaml") => readFileSync(join(place.dir, name), "utf8");
   return { place, current, old, read };
 }
@@ -31,14 +33,14 @@ function assertQuiet(place: Place): void {
   assert.deepEqual([ran, said], [[], []]);
 }
 
-/** A runner for the collector in `dir` that records each command and what `vector.yaml` held when it ran, and fails one whose words `fails` picks, given how often they were run. */
-function standIn(dir: string, fails: (words: string, times: number) => boolean = () => false) {
-  const ran: { words: string; running: string }[] = [];
+/** A runner for the collector in `directory` that records each command and what `vector.yaml` held when it ran, and refuses one whose words `isRefused` picks, given how often they were run. */
+function standIn(directory: string, isRefused: RefusalRule = () => false) {
+  const ran: CommandRecord[] = [];
   const said: string[] = [];
-  const run = (command: string, args: readonly string[]) => {
-    const words = [command, ...args].join(" ").replaceAll(dir, "DIR");
-    ran.push({ words, running: readFileSync(join(dir, "vector.yaml"), "utf8") });
-    if (fails(words, ran.filter((earlier) => earlier.words === words).length)) throw new Error(`${words}: refused`);
+  const run = (command: string, arguments_: readonly string[]) => {
+    const words = [command, ...arguments_].join(" ").replaceAll(directory, "DIR");
+    ran.push({ words, running: readFileSync(join(directory, "vector.yaml"), "utf8") });
+    if (isRefused(words, ran.filter((earlier) => earlier.words === words).length)) throw new Error(`${words}: refused`);
   };
   return { ran, said, seams: { run, say: (line: string) => void said.push(line), settle: () => void ran.push({ words: "settle", running: "" }) } };
 }
@@ -57,7 +59,7 @@ test("old rules are replaced, validated first and kept as a copy, then the runni
   assert.deepEqual([ran[0]?.running, ran[2]?.running], [old, current]);
   assert.deepEqual([read(), read("vector.yaml.bak")], [current, old]);
   assert.equal(said.length, 1);
-  assert.deepEqual(readdirSync(place.dir).sort(), ["vector.yaml", "vector.yaml.bak"]);
+  assert.deepEqual(readdirSync(place.dir).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["vector.yaml", "vector.yaml.bak"]);
 });
 
 test("a stopped collector gets the new files and is not asked whether it runs", () => {

@@ -15,16 +15,17 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
-import { INGEST_PORTS, receiveConfig, removedRules, serviceText, shouldHaveRun, shouldHaveRunRules, vectorConfig } from "./render.ts";
+import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
 import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel, type ReadyTunnel } from "./tunnel.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
+import type { Downloader, GivenKeys, Options, Place, PutFilesInput, Prepared, Seams, Spawner, VectorArchive } from "./install.types.ts";
 
 export const PROJECT = "atomaut-monitoring";
 export const VECTOR_VERSION = "0.64.0";
 
 /** The release archives of Vector, with the SHA-256 its release lists for each. */
-const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, { target: string; sha256: string }>> = {
+const VECTOR_ARCHIVES: Partial<Record<NodeJS.Architecture, VectorArchive>> = {
   x64: { target: "x86_64-unknown-linux-musl", sha256: "1f686cb0a3765cf1603e6520805b8101760307a21d0fe5acc503777e8fda57a3" },
   arm64: { target: "aarch64-unknown-linux-musl", sha256: "3be6f8185d735d74013403620b11c8abc1af2fa7c7ebf0da4081dc2438922982" },
 };
@@ -38,45 +39,6 @@ const SSH_TARGET = /^[A-Za-z0-9_][A-Za-z0-9_.@-]*$/;
 const EVERY_UNIT = ["monitoring-vector.service", "monitoring-tunnel.service"] as const;
 type Unit = (typeof EVERY_UNIT)[number];
 
-export interface Options {
-  role: "store" | "shipper";
-  tunnelTo: string | null;
-  /** The shipper's host key, to pin on the store. */
-  hostKey: string | null;
-  /** The store's tunnel key, to print the shipper's `authorized_keys` line for. */
-  tunnelKey: string | null;
-  dryRun: boolean;
-  uninstall: boolean;
-}
-
-export interface Place {
-  /** Where the installed files and Vector's checkpoints live. */
-  dir: string;
-  unitDir: string;
-  /** This user's `.ssh` folder. */
-  sshDir: string;
-  /** This host's own ed25519 host key. */
-  hostKeyFile: string;
-}
-
-export interface Seams {
-  run(command: string, args: readonly string[]): void;
-  /** What `command` printed when run with `args`. It throws when the command fails. */
-  output(command: string, args: readonly string[]): string;
-  /** Puts the pinned Vector binary at `path`. */
-  fetchVector(path: string): Promise<void>;
-  /** Whether this user reads every unit's lines, not only its own. */
-  readsWholeJournal(): boolean;
-  /** Waits long enough for a service that cannot run to have stopped. */
-  settle(): Promise<void>;
-  /** Leaves in `dir` the Viewer token the board reads the alerts with. */
-  viewerToken(dir: string): Promise<void>;
-  /** What a scan of this host's journal found, as `scan.ts` words it. */
-  scan(): Promise<string>;
-  say(line: string): void;
-  uid: number;
-}
-
 export function optionsOf(argv: readonly string[]): Options {
   const { values } = parseArgs({
     args: [...argv],
@@ -88,13 +50,6 @@ export function optionsOf(argv: readonly string[]): Options {
   if (tunnelTo !== null && !isUsableTarget) throw new Error(`--tunnel-to is an ssh target, on the store only\n${USAGE}`);
   const keys = keysOf({ role, tunnelTo, hostKey: values["host-key"], tunnelKey: values["tunnel-key"] });
   return { role, tunnelTo, ...keys, dryRun: values["dry-run"], uninstall: values.uninstall };
-}
-
-interface GivenKeys {
-  role: Options["role"];
-  tunnelTo: string | null;
-  hostKey: string | undefined;
-  tunnelKey: string | undefined;
 }
 
 /** `hostKey` and `tunnelKey`, each refused unless it is exactly one public key: the first also without a `tunnelTo`, the second also unless `role` is the shipper. */
@@ -125,7 +80,7 @@ export async function install(options: Options, place: Place, seams: Seams): Pro
 }
 
 /** Vector, then the store's stack and, when there is a `tunnel`, its files; on a shipper the script the tunnel's key runs. `options` says which role, `place` where, and `seams` what runs. */
-async function putFiles(tunnel: ReadyTunnel | null, { options, place, seams }: { options: Options; place: Place; seams: Seams }): Promise<void> {
+async function putFiles(tunnel: ReadyTunnel | null, { options, place, seams }: PutFilesInput): Promise<void> {
   await installVector(options, place, seams);
   if (options.role === "store") startStore(place, seams);
   else installReleaseScript(place.dir);
@@ -135,7 +90,8 @@ async function putFiles(tunnel: ReadyTunnel | null, { options, place, seams }: {
 /** The token of the store in `place` is made last and its failure ends nothing: the stack runs without it, and only the board's items need it. `seams` makes it and says what came of it. */
 async function offerAlertsToBoard(place: Place, seams: Seams): Promise<void> {
   try {
-    await seams.viewerToken(place.dir).then(() => sayBoardSetting(place, seams));
+    await seams.viewerToken(place.dir);
+    sayBoardSetting(place, seams);
   } catch (error) {
     seams.say(`No Viewer token for the board was made (${(error as Error).message}): docs/guide/monitoring.md says how to make one.`);
   }
@@ -145,12 +101,6 @@ async function offerAlertsToBoard(place: Place, seams: Seams): Promise<void> {
 function sayBoardSetting(place: Place, seams: Seams): void {
   const setting = JSON.stringify({ grafana: GRAFANA_URL, tokenFile: viewerTokenFile(place.dir), logs: `http://127.0.0.1:${INGEST_PORTS.logs}`, metrics: `http://127.0.0.1:${INGEST_PORTS.metrics}` });
   seams.say(`For alerts as items of the board and for \`atomaut errors\`, set this host's tickets.monitoring to ${setting} and restart the board.`);
-}
-
-interface Prepared {
-  tunnel: ReadyTunnel | null;
-  /** What the shipper's install says at its end. */
-  lines: string[];
 }
 
 /** Refuses, before anything of the install is written in `place`, what would install and then ship nothing or half: a journal `seams` cannot read whole, a tunnel that `options` asks for and has no way in, or lines for the shipper that cannot be made. */
@@ -173,7 +123,7 @@ function uninstall(options: Options, place: Place, seams: Seams): void {
   const hasStore = existsSync(join(place.dir, "compose.yaml"));
   if (options.dryRun) return describeRemoval(hasStore ? [...units, "the containers"] : units, seams);
   removeServices(units, place, seams);
-  if (hasStore) seams.run("docker", [...composeArgs(place), "down"]);
+  if (hasStore) seams.run("docker", [...composeArguments(place), "down"]);
   const key = join(place.sshDir, KEY_NAME);
   seams.say(`Removed. The data is left: ${place.dir}${hasStore ? ` and the Docker volumes of ${PROJECT}` : ""}.`);
   if (existsSync(key)) seams.say(`The tunnel's key is left: ${key}.`);
@@ -226,19 +176,23 @@ function writeConfigs(options: Options, place: Place): string[] {
 /** Copies the store's files into `place` and starts it through `seams`. COPIED, because the running containers mount them and a tool version's folder is removed after later updates. */
 function startStore(place: Place, seams: Seams): void {
   writeStoreFiles(place.dir, seams.uid);
-  seams.run("docker", [...composeArgs(place), "up", "--detach", "--force-recreate"]);
+  seams.run("docker", [...composeArguments(place), "up", "--detach", "--force-recreate"]);
 }
 
-/** Puts everything the Compose stack mounts in `dir`, for a Grafana that runs as `uid`. The replay test starts its throwaway store from the same files. */
-export function writeStoreFiles(dir: string, uid: number): void {
-  cpSync(join(MONITORING_DIR, "compose.yaml"), join(dir, "compose.yaml"));
-  const missedRules = join(dir, "grafana/provisioning/alerting/should-have-run.yaml");
+/**
+ * Puts everything the Compose stack mounts in `directory`, for a Grafana that runs as `uid`. The replay test starts its throwaway store from the same files.
+ * @param directory the folder the files are put in
+ * @param uid the user the Grafana runs as
+ */
+export function writeStoreFiles(directory: string, uid: number): void {
+  cpSync(join(MONITORING_DIR, "compose.yaml"), join(directory, "compose.yaml"));
+  const missedRules = join(directory, "grafana/provisioning/alerting/should-have-run.yaml");
   const removed = existsSync(missedRules) ? removedRules(readFileSync(missedRules, "utf8")) : [];
-  rmSync(join(dir, "grafana"), { recursive: true, force: true });
-  cpSync(join(MONITORING_DIR, "grafana"), join(dir, "grafana"), { recursive: true });
-  writeFileSync(missedRules, shouldHaveRunRules(shouldHaveRun(), removed));
-  writeFileSync(join(dir, ".env"), `MONITORING_UID=${uid}\n`);
-  writeAdminPassword(join(dir, "admin_password"));
+  rmSync(join(directory, "grafana"), { recursive: true, force: true });
+  cpSync(join(MONITORING_DIR, "grafana"), join(directory, "grafana"), { recursive: true });
+  writeFileSync(missedRules, missedRunRules(expectedRuns(), removed));
+  writeFileSync(join(directory, ".env"), `MONITORING_UID=${uid}\n`);
+  writeAdminPassword(join(directory, "admin_password"));
 }
 
 /** Makes the password file at `path` once, and never prints it. Grafana reads it only when it first creates its database. */
@@ -247,7 +201,7 @@ function writeAdminPassword(path: string): void {
   chmodSync(path, 0o600);
 }
 
-function composeArgs(place: Place): string[] {
+function composeArguments(place: Place): string[] {
   return ["compose", "--project-name", PROJECT, "--project-directory", place.dir, "--file", join(place.dir, "compose.yaml")];
 }
 
@@ -291,34 +245,43 @@ function liveSeams(): Seams {
   return {
     ...COMMANDS,
     fetchVector: (path) => fetchVector(path),
-    readsWholeJournal,
+    readsWholeJournal: isReadingWholeJournal,
     settle: () => sleep(SETTLE_MS),
-    viewerToken: (dir) => makeViewerToken(dir, GRAFANA_URL),
-    scan: async () => (await scanJournal("-24h")).report(),
+    viewerToken: (directory) => makeViewerToken(directory, GRAFANA_URL),
+    scan: scanSummary,
     say: (line) => console.log(line),
     uid: process.getuid?.() ?? 0,
   };
 }
 
-function readsWholeJournal(): boolean {
+function isReadingWholeJournal(): boolean {
   return process.getuid?.() === 0 || /(^|\s)(adm|systemd-journal)(\s|$)/.test(execFileSync("id", ["-nG"], { encoding: "utf8" }).trim());
 }
 
-/** Runs `command` with `args`, showing what it prints. In a test run, a call on a real service is refused before `spawn` starts anything (HEY-373). */
-export function runShown(command: string, args: readonly string[], spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
-  assertServiceManagerAllowed(command, args);
-  spawn(command, [...args], { stdio: "inherit" });
+/**
+ * Runs `command` with `arguments_`, showing what it prints. In a test run, a call on a real service is refused before `spawn` starts anything (HEY-373).
+ * @param command the program that is run
+ * @param arguments_ the arguments the command is run with
+ * @param spawn the function that runs it, as `execFileSync` is
+ */
+export function runShown(command: string, arguments_: readonly string[], spawn: Spawner = execFileSync): void {
+  assertServiceManagerAllowed(command, arguments_);
+  spawn(command, [...arguments_], { stdio: "inherit" });
 }
 
-/** What `command` printed when run with `args`; what it says on its error stream is shown. */
-function printedBy(command: string, args: readonly string[]): string {
-  return execFileSync(command, [...args], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+/**
+ * What `command` printed when run with `arguments_`; what it says on its error stream is shown.
+ * @param command the program that is run
+ * @param arguments_ the arguments the command is run with
+ */
+function printedBy(command: string, arguments_: readonly string[]): string {
+  return execFileSync(command, [...arguments_], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
 }
 
 /**
  * Downloads the release archive with `download`, refuses it unless its SHA-256 is the one pinned for `architecture`, and puts its binary at `path`.
  */
-export async function fetchVector(path: string, download: (url: string) => Promise<Buffer> = downloadOf, architecture: NodeJS.Architecture = process.arch): Promise<void> {
+export async function fetchVector(path: string, download: Downloader = downloadOf, architecture: NodeJS.Architecture = process.arch): Promise<void> {
   const archive = VECTOR_ARCHIVES[architecture];
   if (archive === undefined) throw new Error(`no Vector archive is pinned for ${architecture}`);
   const name = `vector-${VECTOR_VERSION}-${archive.target}.tar.gz`;
@@ -357,3 +320,8 @@ function extracted(archive: Buffer, member: string, folder: string): string {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) await install(optionsOf(process.argv.slice(2)), defaultPlace(), liveSeams());
+
+async function scanSummary(): Promise<string> {
+  const journal = await scanJournal("-24h");
+  return journal.report();
+}

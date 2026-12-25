@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { writeStoreFiles } from "./install.ts";
-import { shouldHaveRun, shouldHaveRunRules } from "./render.ts";
+import { expectedRuns, missedRunRules } from "./render.ts";
 import type { Line } from "./replay-fixture.ts";
 
 export const skip = process.env.ATOMAUT_HOST_TESTS === "1" ? false : "set ATOMAUT_HOST_TESTS=1 on a host with Docker";
@@ -60,7 +60,7 @@ export async function startStore(): Promise<Store> {
 function writeStoreFilesAfterARemoval(dir: string): void {
   const uid = process.getuid?.() ?? 0;
   writeStoreFiles(dir, uid);
-  writeFileSync(join(dir, "grafana/provisioning/alerting/should-have-run.yaml"), shouldHaveRunRules([...shouldHaveRun(), { unit: "gone", within: "2h" }]));
+  writeFileSync(join(dir, "grafana/provisioning/alerting/should-have-run.yaml"), missedRunRules([...expectedRuns(), { unit: "gone", within: "2h" }]));
   writeStoreFiles(dir, uid);
 }
 

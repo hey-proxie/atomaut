@@ -7,7 +7,8 @@ import { chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, re
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
 import { MONITORING_DIR } from "./journal.ts";
-import { INGEST_PORTS, tunnelScript, tunnelSshConfig, type TunnelLogin } from "./render.ts";
+import { INGEST_PORTS, tunnelScript, tunnelSshConfig } from "./render.ts";
+import type { TunnelLogin } from "./render.types.ts";
 
 export const KEY_NAME = "monitoring-tunnel_ed25519";
 export const RELEASE_SCRIPT = "release-tunnel.sh";

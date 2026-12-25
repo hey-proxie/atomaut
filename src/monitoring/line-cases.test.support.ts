@@ -154,8 +154,10 @@ export const STILL_ERRORS: readonly [string, string][] = [
 
 const FAILED_ID = "d9b373ed55a64feb8242e02dbe79a49c";
 
+import type { EventCase } from "./line-cases.test.support.types.ts";
+
 /** A journal line's fields, and the event, level and unit it is counted as. */
-export const EVENT_CASES: readonly Readonly<{ name: string; fields: Record<string, string>; event: string; level: string; unit: string }>[] = [
+export const EVENT_CASES: readonly EventCase[] = [
   { name: "a test unit's failure", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: PAGE_TEST }, event: "log", level: "info", unit: PAGE_TEST },
   { name: "a unit's failure", fields: { message: "x", MESSAGE_ID: FAILED_ID, USER_UNIT: "b.service", _SYSTEMD_UNIT: "user@1000.service", _CMDLINE: "secret" }, event: "failed", level: "error", unit: "b.service" },
   { name: "a restart", fields: { message: "x", MESSAGE_ID: "5eb03494b6584870a536b337290809b3", UNIT: "c.service" }, event: "restart", level: "info", unit: "c.service" },

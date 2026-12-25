@@ -2,8 +2,8 @@
  * The shapes the unit installs are given and reported with: the seams an install takes, what one pass wrote, the readings of the installed units, and one step of the unattended install.
  */
 import { readdirSync, readFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { type Place } from "../monitoring/install.ts";
-import { type RefreshSeams } from "../monitoring/refresh.ts";
+import type { Place } from "../monitoring/install.types.ts";
+import type { RefreshSeams } from "../monitoring/refresh.types.ts";
 import { type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
 
 /** The units one pass wrote: `fresh` held no copy before, `changed` replaced a different one. */

@@ -16,6 +16,7 @@ import { defaultLedgerPath } from "../ledger/state.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */
@@ -23,14 +24,14 @@ const MESSAGE = "45";
 
 const scratch = mkdtempSync(join(tmpdir(), "messaging-watch-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextFile = 0;
+const ledgerNumbers = { next: 0 };
 
 /**
  * GitHub's own two words for a run: a status while it runs, and a conclusion beside `completed` once it has one.
  * @param state the run's state, as the test moves it
  * @returns the status and the conclusion, as GitHub words them
  */
-const runAsGithubSays = (state: string): { status: string; conclusion: string | null; } => (["queued", "in_progress", "waiting"].includes(state) ? { status: state, conclusion: null } : { status: "completed", conclusion: state });
+const runAsGithubSays = (state: string): RunStatus => (["queued", "in_progress", "waiting"].includes(state) ? { status: state, conclusion: null } : { status: "completed", conclusion: state });
 
 const clock = () => Date.parse("2026-10-04T12:00:00Z");
 
@@ -42,7 +43,7 @@ const clock = () => Date.parse("2026-10-04T12:00:00Z");
  * @param entry.id the thing's number or name
  * @param entry.ref the ref of the chairman's message that asks for it
  */
-async function addOver(states: Record<string, string>, entry: { kind: string; id: string; ref: string; }) {
+async function addOver(states: Record<string, string>, entry: WatchThingRef) {
   const { ledger, watches } = listOver(states);
   const added = await watches.add(entry);
   return { ledger, watches, added };
@@ -53,23 +54,25 @@ async function addOver(states: Record<string, string>, entry: { kind: string; id
  * @param options the settings of the list
  * @param options.holdsMessage whether the ledger holds the chairman's message
  */
-function listOver(states: Record<string, string>, options?: { holdsMessage?: boolean; }) {
-  const ledger = freshLedger(clock, options);
+function listOver(states: Record<string, string>, options?: LedgerOptions) {
+  const ledger = freshLedger(options);
   const fixture = world(states);
   return { ledger, fixture, watches: createWatchList({ ledger, readers: fixture.readers, now: clock }) };
 }
 
 /**
  * A ledger file of its own, holding the chairman's accepted message `MESSAGE` as the listener writes it. The clock is the test's, so a tick is a number.
- * @param now the clock
  * @param options the settings of the ledger
  * @param options.holdsMessage whether the ledger holds the chairman's message
  */
-function freshLedger(now: () => number, { holdsMessage = true }: { holdsMessage?: boolean; } = {}) {
-  const ledger = createLedger({ path: join(scratch, `ledger-${nextFile += 1}.jsonl`), now });
+function freshLedger({ holdsMessage = true }: LedgerOptions = {}) {
+  ledgerNumbers.next += 1;
+  const ledger = createLedger({ path: join(scratch, `ledger-${ledgerNumbers.next}.jsonl`), now: clock });
   if (holdsMessage) ledger.append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
   return ledger;
 }
+
+const unused = async () => { throw new Error("not a read this test makes"); };
 
 /**
  * The vocabulary's readers over a table of states, keyed `row:<n>`, `pr:<n>`, `run:<n>`, `unit:<name>`. A thing not in the table THROWS, as a reader that cannot answer does.
@@ -82,7 +85,6 @@ function world(states: Record<string, string>) {
     if (states[thing] === undefined) throw new Error(`HTTP 404: no ${thing}`);
     return states[thing];
   };
-  const unused = async () => { throw new Error("not a read this test makes"); };
   const readers = {
     issue: async (number: number) => ({ number, state: read(`row:${number}`), labels: [] }),
     pr: async (number: number) => ({ number, state: read(`pr:${number}`), review: "none" }),
@@ -125,14 +127,18 @@ describe("(4) a message ref the ledger does not hold as an accepted inbound line
     assert.equal(refused.outcome, "refused");
     assert.match(refused.say, /no message from the chairman with ref 999 is in the ledger/);
     assert.equal(watchLines(ledger), 0);
-    assert.equal((await watches.add({ kind: "pr", id: "3333", ref: MESSAGE })).outcome, "done", "the control: the same add with a held ref goes through");
+    const retried = await watches.add({ kind: "pr", id: "3333", ref: MESSAGE });
+    assert.equal(retried.outcome, "done", "the control: the same add with a held ref goes through");
   });
 
   test("a ledger line that is NOT an accepted converse message does not stand in for one", async () => {
     const { ledger, watches } = listOver({ "pr:3333": "open" }, { holdsMessage: false });
     ledger.append({ key: "request:a11ign/a11ign#1", status: "sent", messageRef: "77" });
     ledger.append({ direction: "in", messageRef: "78", updateId: 2 });
-    for (const ref of ["77", "78"]) assert.equal((await watches.add({ kind: "pr", id: "3333", ref })).outcome, "refused", `ref ${ref}`);
+    for (const ref of ["77", "78"]) {
+      const result = await watches.add({ kind: "pr", id: "3333", ref });
+      assert.equal(result.outcome, "refused", `ref ${ref}`);
+    }
     assert.equal(watchLines(ledger), 0);
   });
 });
@@ -148,9 +154,12 @@ describe("(5) a thing the readers cannot read is refused at add, not at the firs
 
   test("a kind that is not watchable and an id of the wrong shape are refused before any read", async () => {
     const { fixture, watches } = listOver({ "pr:3333": "open" });
-    assert.match((await watches.add({ kind: "person", id: "dan", ref: MESSAGE })).say, /"person" is not something that can be watched/);
-    assert.match((await watches.add({ kind: "pr", id: "abc", ref: MESSAGE })).say, /"abc" is not the id of a pr/);
-    assert.match((await watches.add({ kind: "unit", id: "--now", ref: MESSAGE })).say, /not the id of a unit/);
+    const person = await watches.add({ kind: "person", id: "dan", ref: MESSAGE });
+    assert.match(person.say, /"person" is not something that can be watched/);
+    const badPr = await watches.add({ kind: "pr", id: "abc", ref: MESSAGE });
+    assert.match(badPr.say, /"abc" is not the id of a pr/);
+    const badUnit = await watches.add({ kind: "unit", id: "--now", ref: MESSAGE });
+    assert.match(badUnit.say, /not the id of a unit/);
     assert.deepEqual(fixture.asked, [], "nothing was read for a thing that could not be a thing");
   });
 
@@ -160,7 +169,8 @@ describe("(5) a thing the readers cannot read is refused at add, not at the firs
       await assertRefusedAsEnded(watches, { kind, id }, new RegExp(`already ${state}`));
     }
     assert.equal(watchLines(ledger), 0);
-    assert.equal((await watches.add({ kind: "row", id: "4", ref: MESSAGE })).outcome, "done", "the control: an open row is watched");
+    const openRow = await watches.add({ kind: "row", id: "4", ref: MESSAGE });
+    assert.equal(openRow.outcome, "done", "the control: an open row is watched");
   });
 
   test("a run that has already concluded is still refused, whatever its conclusion: nothing will change", async () => {
@@ -169,33 +179,12 @@ describe("(5) a thing the readers cannot read is refused at add, not at the firs
       await assertRefusedAsEnded(watches, { kind: "run", id }, new RegExp(`Run ${id} is already ${conclusion}`));
     }
     assert.equal(watchLines(ledger), 0);
-    assert.equal((await watches.add({ kind: "run", id: "12", ref: MESSAGE })).outcome, "done", "the control: the same add for a run still going is accepted");
+    const openRun = await watches.add({ kind: "run", id: "12", ref: MESSAGE });
+    assert.equal(openRun.outcome, "done", "the control: the same add for a run still going is accepted");
   });
 });
 
 describe("(7) a run in progress can be watched, and ends with its conclusion", () => {
-  async function assertDoesNotEnd(status: string) {
-    const { provider, watches } = await movedFromInProgress(status);
-    assert.equal(provider.sent.length, 1, `the control: ${status} is a change and is told`);
-    assert.equal(watches.list().length, 1, `${status} is not an end`);
-  }
-
-  async function movedFromInProgress(state: string) {
-    const ticking = tickingOver({ "run:5": "in_progress" });
-    await ticking.watches.add({ kind: "run", id: "5", ref: MESSAGE });
-    ticking.fixture.states["run:5"] = state;
-    await ticking.tick();
-    return ticking;
-  }
-
-  function tickingOver(states: Record<string, string>) {
-    const fixture = world(states);
-    const ledger = freshLedger(clock);
-    const provider = createFakeProvider();
-    const watches = createWatchList({ ledger, readers: fixture.readers, now: clock });
-    const tick = () => runWatch({ github: {}, provider, ledger, now: clock, repo: "a11ign/a11ign", summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
-    return { fixture, provider, watches, tick };
-  }
 
   test("a run in progress is added and listed, its move to in_progress is told, and its conclusion is told ONCE, after which it leaves the list", async () => {
     const { fixture, provider, watches, tick } = tickingOver({ "run:36891064128": "queued" });
@@ -206,12 +195,12 @@ describe("(7) a run in progress can be watched, and ends with its conclusion", (
 
     fixture.states["run:36891064128"] = "in_progress";
     await tick();
-    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n")[0]), ["Run 36891064128: now in_progress"]);
+    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n", 1)[0]), ["Run 36891064128: now in_progress"]);
     assert.equal(watches.list().length, 1, "a status is not an end: it is still listed");
 
     fixture.states["run:36891064128"] = "failure";
     await tick();
-    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n")[0]), ["Run 36891064128: now in_progress", "Run 36891064128: now failure"]);
+    assert.deepEqual(provider.sent.map(({ text }) => text.split("\n", 1)[0]), ["Run 36891064128: now in_progress", "Run 36891064128: now failure"]);
     assert.deepEqual(watches.list(), [], "gone from list once its conclusion was told");
 
     fixture.asked.length = 0;
@@ -241,7 +230,7 @@ describe("(6) remove ends a watch without a message", () => {
     assert.equal(removed.outcome, "done");
     assert.match(removed.say, /Nothing was sent/);
     assert.deepEqual(watches.list().map(({ thing }) => thing), ["unit:fleet-watch.service"]);
-    const line = ledger.read().filter((entry) => entry.direction === "watch").at(-1);
+    const line = ledger.read().findLast((entry) => entry.direction === "watch");
     assert.deepEqual([line?.op, line?.thing, line?.key, line?.status], ["remove", "pr:3333", undefined, undefined], "a ledger line the core never counts as a send");
     assert.equal(ledger.read().filter((entry) => entry.status === "sent").length, 0);
   });
@@ -264,28 +253,6 @@ describe("(6) remove ends a watch without a message", () => {
 });
 
 describe("chairman:watch as a command", () => {
-  async function assertCannotStart(name: string, argv: string[], options: object) {
-    const result = await run(place(), argv, options);
-    assert.equal(result.code, 2, name);
-    assert.deepEqual(result.asked, [], `${name}: nothing was read`);
-  }
-
-  async function run({ home, root }: { home: string; root: string; }, argv: string[], { messaging = true, env = { GH_CONFIG_DIR: "/home/agent/workers/gh" }, states = { "pr:3333": "open" } }: { messaging?: boolean; env?: Record<string, string | undefined>; states?: Record<string, string>; } = {}) {
-    const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
-    writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: TRACKER }], ...(messaging ? { messaging: messagingKey } : {}) }));
-    const [out, err] = [([]), ([])];
-    const fixture = world(states);
-    const code = await main(argv, { root, home, env, now: clock, readers: fixture.readers, out: (line) => out.push(line), err: (line) => err.push(line) });
-    return { code, out, err, asked: fixture.asked };
-  }
-
-  function place(): { home: string; root: string; } {
-    const base = tmpDir("watch-cli-");
-    const [root, home] = [join(base, "root"), join(base, "home")];
-    mkdirSync(join(root, ".agent-org"), { recursive: true });
-    createLedger({ path: defaultLedgerPath(home), now: clock }).append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
-    return { root, home };
-  }
 
   test("add, list and remove, each exit 0, with the ledger as the only memory between the three calls", async () => {
     const here = place();
@@ -295,8 +262,10 @@ describe("chairman:watch as a command", () => {
     const listed = await run(here, ["list"]);
     assert.match(listed.out[0], /^pr:3333\tPR #3333\tsince 2026-10-04T12:00:00.000Z\tmessage 45$/);
     assert.deepEqual(listed.asked, [], "listing reads the ledger and asks nobody");
-    assert.equal((await run(here, ["remove", "pr", "3333"])).code, 0);
-    assert.deepEqual((await run(here, ["list"])).out, ["nothing is being watched"]);
+    const removedAgain = await run(here, ["remove", "pr", "3333"]);
+    assert.equal(removedAgain.code, 0);
+    const listedAgain = await run(here, ["list"]);
+    assert.deepEqual(listedAgain.out, ["nothing is being watched"]);
   });
 
   test("a refusal exits 2 and says so on stderr: an unknown ref, an unreadable thing, no ref, a missing id", async () => {
@@ -304,10 +273,14 @@ describe("chairman:watch as a command", () => {
     const unknownRef = await run(here, ["add", "pr", "3333", "--message=999"]);
     assert.equal(unknownRef.code, 2);
     assert.match(unknownRef.err[0], /^chairman:watch: no message from the chairman with ref 999/);
-    assert.equal((await run(here, ["add", "pr", "4040", `--message=${MESSAGE}`])).code, 2);
-    assert.equal((await run(here, ["add", "pr", "3333"])).code, 2);
-    assert.equal((await run(here, ["add", "pr", `--message=${MESSAGE}`])).code, 2);
-    assert.deepEqual((await run(here, ["list"])).out, ["nothing is being watched"], "none of the four wrote a watch");
+    const unknownAddress = await run(here, ["add", "pr", "4040", `--message=${MESSAGE}`]);
+    assert.equal(unknownAddress.code, 2);
+    const noRef = await run(here, ["add", "pr", "3333"]);
+    assert.equal(noRef.code, 2);
+    const noId = await run(here, ["add", "pr", `--message=${MESSAGE}`]);
+    assert.equal(noId.code, 2);
+    const listedAfter = await run(here, ["list"]);
+    assert.deepEqual(listedAfter.out, ["nothing is being watched"], "none of the four wrote a watch");
   });
 
   test("every command that cannot start exits 2: messaging off, no declared account, an unknown verb or flag", async () => {
@@ -337,7 +310,7 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
     return { statePath, capturesPath };
   }
 
-  async function read(files: Parameters<typeof createWatchReaders>[2]): Promise<{ values: Map<string, string>; failures: { placeholder: string; reason: string; }[]; }> {
+  async function read(files: Parameters<typeof createWatchReaders>[2]): Promise<PlaceholderReading> {
     return readPlaceholders(parsePlaceholders(FACTS).placeholders, { readers: createWatchReaders(TRACKER, () => NOW, files), now: () => NOW });
   }
 
@@ -380,8 +353,54 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
   });
 });
 
-async function assertRefusedAsEnded(watches: ReturnType<typeof createWatchList>, thing: { kind: string; id: string; }, said: RegExp) {
+async function assertRefusedAsEnded(watches: ReturnType<typeof createWatchList>, thing: WatchThing, said: RegExp) {
   const refused = await watches.add({ ...thing, ref: MESSAGE });
   assert.equal(refused.outcome, "refused");
   assert.match(refused.say, said);
+}
+
+async function assertDoesNotEnd(status: string) {
+  const { provider, watches } = await movedFromInProgress(status);
+  assert.equal(provider.sent.length, 1, `the control: ${status} is a change and is told`);
+  assert.equal(watches.list().length, 1, `${status} is not an end`);
+}
+
+async function movedFromInProgress(state: string) {
+  const ticking = tickingOver({ "run:5": "in_progress" });
+  await ticking.watches.add({ kind: "run", id: "5", ref: MESSAGE });
+  ticking.fixture.states["run:5"] = state;
+  await ticking.tick();
+  return ticking;
+}
+
+async function assertCannotStart(name: string, argv: string[], options: object) {
+  const result = await run(place(), argv, options);
+  assert.equal(result.code, 2, name);
+  assert.deepEqual(result.asked, [], `${name}: nothing was read`);
+}
+
+function tickingOver(states: Record<string, string>) {
+  const fixture = world(states);
+  const ledger = freshLedger();
+  const provider = createFakeProvider();
+  const watches = createWatchList({ ledger, readers: fixture.readers, now: clock });
+  const tick = () => runWatch({ github: {}, provider, ledger, now: clock, repo: "a11ign/a11ign", summary: null, watchReaders: fixture.readers, sources: [WATCHED] });
+  return { fixture, provider, watches, tick };
+}
+
+async function run({ home, root }: CliPlace, argv: string[], { messaging = true, env: environment = { GH_CONFIG_DIR: "/home/agent/workers/gh" }, states = { "pr:3333": "open" } }: RunOptions = {}) {
+  const messagingKey = { provider: "telegram", tokenFile: "~/.config/agent-org/token", chairmanFile: "~/.config/agent-org/chairman.json" };
+  writeFileSync(join(root, ".agent-org", "project.json"), JSON.stringify({ tracker: [{ key: "", repo: TRACKER }], ...(messaging ? { messaging: messagingKey } : {}) }));
+  const [out, error] = [([]), ([])];
+  const fixture = world(states);
+  const code = await main(argv, { root, home, env: environment, now: clock, readers: fixture.readers, out: (line) => { out.push(line); }, err: (line) => { error.push(line); } });
+  return { code, out, err: error, asked: fixture.asked };
+}
+
+function place(): CliPlace {
+  const base = tmpDir("watch-cli-");
+  const [root, home] = [join(base, "root"), join(base, "home")];
+  mkdirSync(join(root, ".agent-org"), { recursive: true });
+  createLedger({ path: defaultLedgerPath(home), now: clock }).append({ direction: "in", origin: "converse", messageRef: MESSAGE, updateId: 1 });
+  return { root, home };
 }

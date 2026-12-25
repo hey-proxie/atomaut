@@ -3,7 +3,7 @@
  * No other kind has such a policy: an ask or an incident is never dropped.
  * @module
  */
-import type { MessagingEvent } from "./watch/event.ts";
+import type {MessagingEvent} from "./watch/event.types.ts";
 import { STATUS } from "./ledger/ledger.ts";
 import type { KeyRecord } from "./ledger/ledger.types.ts";
 
