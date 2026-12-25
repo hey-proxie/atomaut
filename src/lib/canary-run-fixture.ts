@@ -1,6 +1,6 @@
 /**
  * library: run a CANARY test, written at run time, the way a test run of this repository starts one -- under rstest or under `node --test` with the
- * preload -- for the guards of what the runner gives a test (`src/packaging/tests-never-reach-the-real-host.test.ts`, `named-project-tree.test.ts`)
+ * preload -- for the guards of what the runner gives a test (`src/packaging/tests-never-reach-the-real-host.test.ts`, `named-project-tree*.e2e.test.ts`)
  */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
