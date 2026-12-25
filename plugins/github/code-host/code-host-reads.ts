@@ -79,7 +79,7 @@ export function workReadsOf({ deps, ghAsync, restAsync, snapshots }: HostSeams) 
  * @param seams what the operations are made over
  * @param seams.deps the plugin's dependencies, counting their calls
  * @param seams.ghAsync the runner that does not hold the process still
- * @param listingDir the workers' `gh` folder, which the doctor's reads run as
+ * @param listingDir the workers' `gh` folder, which the name read runs as
  */
 export function repositoryReadsOf({ deps, ghAsync }: HostSeams, listingDir?: string) {
   return {
@@ -94,7 +94,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams, listingDir?: str
   } satisfies Partial<CodeHost>;
 }
 
-/** The `gh` of one name read over `deps`, which the doctor makes (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
+/** The `gh` of one name read over `deps`, the doctor's or the board's (HEY-75): guarded, so it is never sent with no token, and as the account in `dir` where one is named. */
 const nameGh = (deps: HostSeams["deps"], dir: string | undefined): AsyncGh =>
   asyncGhRunner({ execAsync: guardedExecAsync(deps), outside: deps.outside }, dir === undefined ? {} : { GH_CONFIG_DIR: dir });
 

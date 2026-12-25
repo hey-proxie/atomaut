@@ -29,7 +29,7 @@ const notYet = (operation: string, ref: ChangeRef): never => {
 };
 
 /**
- * The GitHub code host, reading and moving pull requests through the plugin's `gh`. `settle` is how `armMerge` waits for a pull request that may have settled (a test gives none to wait for), and `settle.listenSpawn` what starts a listener's `gh` (a test starts none). `settle.listingDir` is the workers' `gh` folder, which the doctor's repository listing and name reads run as.
+ * The GitHub code host, reading and moving pull requests through the plugin's `gh`. `settle` is how `armMerge` waits for a pull request that may have settled (a test gives none to wait for), and `settle.listenSpawn` what starts a listener's `gh` (a test starts none). `settle.listingDir` is the workers' `gh` folder, which the doctor's repository listing and every name read run as.
  * EVERY OPERATION THE INSTANCE'S LOOP MAKES RUNS THROUGH `deps.execAsync` (the reads of its sweeps and the operations it makes on an event), so the loop goes on while GitHub answers, but `armMerge`, which nothing on the loop calls; `now` is the clock the shared answers are kept by.
  * The operations ticket mode does not make yet say so rather than guess: `readChange` answers `null`, since a caller that acts on it would act on a guess; `requestReview` throws, which the port defines as "the request could not be made"; and `subscribe` delivers nothing, since every reader here polls.
  * `armMerge` reads the pull request back after the arm, since an arm that exited well is not "armed", and a pull request that merged or was queued meanwhile reads as armed.

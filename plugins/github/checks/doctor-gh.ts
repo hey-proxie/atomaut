@@ -1,6 +1,6 @@
 // @ts-check
 /**
- * The `gh` the GitHub plugin's doctor rows run (HEY-75), so that no row asks GitHub with no token and a rate limit is never said as a finding.
+ * The `gh` the GitHub plugin's doctor rows run, and its code host's listing and name reads (HEY-75), so that no row asks GitHub with no token and a rate limit is never said as a finding.
  *
  * NO CALL GOES OUT ANONYMOUSLY. An account whose `hosts.yml` holds no token makes `gh` send the call with none, and GitHub then counts it against the IP address's 60 an hour. So before the first call of an
  * environment, `gh auth token` is asked in that environment (under the routing wrapper it answers for the App the call would use), and with no token the call is not made. The token it prints is read for being
