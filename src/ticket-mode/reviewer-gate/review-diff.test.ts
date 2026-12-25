@@ -125,3 +125,16 @@ test("A11-375: a base the code host rewrote is fetched again over the private ba
   assert.equal((await diffOf(world, head)).baseTip, origin.resolve("main"));
   assert.equal(clone.resolve(reviewBaseRef(PR)), origin.resolve("main"));
 });
+
+test("A11-375: a branch behind main is diffed from where it left main, so what main gained since is not listed", async () => {
+  const world = memoryReview();
+  const { origin } = world;
+  const base = origin.resolve("main");
+  origin.branch("feature", "main");
+  commitIn(origin, "change", ["a.ts"]);
+  origin.checkout("main");
+  commitIn(origin, "another ticket", ["other.ts"]);
+  origin.checkout("feature");
+  const diff = await diffOf(world, await fetchHead(world));
+  assert.deepEqual([diff.mergeBase, diff.files], [base, ["a.ts"]]);
+});

@@ -5,7 +5,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain } from "../../row-reachability.ts";
+import { subjectAndRegionFacts, symbolOnMain, proveOriginMainReadable, onMain, refsCarryingSymbol } from "../../row-reachability.ts";
 import { declaredRegionFiles, regionPathsFromBody, standInTrackedListing } from "../../specs/region-paths.ts";
 import { standInRootListing } from "../../region-paths/root-file-reading.ts";
 import { branchWith, commitTo, memoryRows } from "./row-git-memory.test.support.ts";
@@ -173,4 +173,17 @@ test("a symbol only the checked-out commit holds is not on main", () => {
 test("a main that cannot be searched throws, and never reads as the symbol absent", () => {
   const unreadable = () => { throw Object.assign(new Error("fatal: bad revision"), { status: 128 }); };
   assert.throws(() => symbolOnMain("anySymbol", { run: unreadable }), /bad revision/);
+});
+
+test("a symbol missing from main names each branch that carries it, with the injected PR state", () => {
+  const rows = memoryRows();
+  branchWith(rows, "first", { path: "first.mjs", text: "export const notYetLanded = 1;\n" });
+  branchWith(rows, "second", { path: "second.mjs", text: "export const notYetLanded = 2;\n" });
+  const facts = subjectAndRegionFacts("About `notYetLanded`.\n", { run: rows.run, refs: () => ["first", "second"], state: (ref) => `state of ${ref}` });
+  assert.deepEqual(facts.subjectsMissing, [{ name: "notYetLanded", refs: ["first (state of first)", "second (state of second)"] }]);
+});
+
+test("a branch that cannot be searched throws, and never reads as not carrying the symbol", () => {
+  const rows = memoryRows();
+  assert.throws(() => refsCarryingSymbol("anySymbol", ["nothing"], { run: rows.run }), /exit 128/);
 });
