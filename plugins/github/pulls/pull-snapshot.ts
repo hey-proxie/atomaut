@@ -65,7 +65,7 @@ const CHECKS_QUERY = laterPageQuery(CHECK_FIELDS);
 
 /** What is asked of each pull request. THE SHAPE `pulls/pull-feedback.ts` has always read, with the pull request's own fields (`number`, `url`, `title`, `headRefName`, `isDraft`, `isCrossRepository`, `author`) and the replies' text beside it. */
 const PULL_SELECTION = `
-  number url state title body isDraft isCrossRepository headRefName headRefOid baseRefName updatedAt
+  number url state title body isDraft isCrossRepository headRefName headRefOid baseRefName updatedAt lastEditedAt
   ${AUTHOR}
   reviewDecision mergeable mergeStateStatus
   mergeQueueEntry { state position }

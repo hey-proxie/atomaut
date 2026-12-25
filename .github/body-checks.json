@@ -1,0 +1,8 @@
+{
+  "checks": [
+    { "job": "changeset / changeset-required", "add": "a `no-release: <reason>` line, or push a changeset" },
+    { "job": "test-titles", "add": "a `Tests-removed: <how many> -- <why>` line" },
+    { "job": "suite (1)", "step": "The declared Closes", "add": "a `Closes` line that matches what GitHub will close" }
+  ],
+  "follows": ["gate"]
+}

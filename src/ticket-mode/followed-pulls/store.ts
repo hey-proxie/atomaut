@@ -13,8 +13,8 @@ import type { QueueWatch } from "./queue-removal.ts";
 /** The file's name in the board's state directory. */
 export const FOLLOWED_FILE = "followed-pulls.json";
 
-/** What waits on a person about a followed pull request: its words, since when (ms) they have stood at this head, and what to do when that is not what every other cause asks. */
-export type FollowedProblem = Readonly<{ words: string; since: number; act?: string }>;
+/** What an item says of a followed pull request: its words, since when (ms) they have stood at this head, what to do when that is not what every other cause asks, and `isWaiting` when nothing waits on a person, so it is only watched (HEY-369). */
+export type FollowedProblem = Readonly<{ words: string; since: number; act?: string; isWaiting?: true }>;
 
 /**
  * What the last look found: the pull request's `head` and `state` in one line, the `problem` that waits on a person (null when none), the head a review was `asked` at (null before the first), and, for a start the reviewer refused, the
