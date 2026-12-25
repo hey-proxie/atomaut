@@ -5,86 +5,51 @@
  * claimed #4274 two minutes after that, and `oneRowReason` did not refuse the second claim: `instanceNow` reads the registry and the
  * open `session:<name>` labels, the registry was written only by a tick, and a row released before the tick left neither.
  *
- * Driven as a PROCESS, in a copy of the tool's own closure as `row-claim-one-row.test.ts` does and for its reason: an injected `instance`
- * is exactly what a deleted `recordHeldRow` goes around. The `gh` is a small stateful stub, so a claim LANDS here (the label it writes is the
- * label the next read sees) and a release is the label going away, which is all `instanceNow` can see of one.
+ * Driven as THE COMMAND (`runCommand`, past `main`'s guards), in this process: an injected `instance` is exactly what a deleted `recordHeldRow` goes around.
+ * The code host is the fake one, stateful, so a claim LANDS here (the label it writes is the label the next read sees) and a release is the label going away,
+ * which is all `instanceNow` can see of one. The same command as a child process is in `row-claim-command.e2e.test.ts`.
  */
-import { test } from "node:test";
+import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync, readdirSync, copyFileSync, existsSync } from "node:fs";
-import { spawnSync, execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
-import { tmpdir } from "node:os";
-import { join, dirname } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { sparePathsFrom } from "../wake/session-endings.ts";
-import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { copyToolAndProject, importClosure, toolFile } from "./copied-tool-fixture.ts";
+import { mkdirSync, rmSync, writeFileSync, chmodSync, readFileSync, existsSync } from "node:fs";
+import { dirname } from "node:path";
+import { openClaimHome, runRowClaim } from "../row-claim/command-in-process.test.support.ts";
+import { REPO } from "../project/project-identity.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
+import type { FakeRowsWorld } from "../plugins/fakes/code-host-rows.ts";
 
 const FIRST = 4069;
 const SECOND = 4274;
 const REFUSAL = /NOT CLAIMED: one instance, one row: worker-9 holds or has held #4069/;
-const ENTRY = fileURLToPath(new URL("../row-claim.ts", import.meta.url));
-const SESSIONS_JSON = ".agent-org/roles/sessions.json";
 
-const GH_STUB = `#!/usr/bin/env node
-const fs = require("node:fs");
-const [, , ...args] = process.argv;
-fs.appendFileSync(process.env.GH_STATE + ".log", args.join(" ") + "\\n");
-const state = process.env.GH_STATE;
-const read = () => (fs.existsSync(state) ? JSON.parse(fs.readFileSync(state, "utf8")) : {});
-const labelsOf = (number) => read()[number] ?? ["ready"];
-if (args[0] === "api" && /\\/issues\\/[0-9]+$/.test(args[1] ?? "")) {
-  process.stdout.write(JSON.stringify({ number: Number(args[1].split("/").pop()), title: "A row", state: "open", labels: labelsOf(args[1].split("/").pop()).map((name) => ({ name })) }));
-} else if (args[0] === "issue" && args[1] === "list") {
-  const session = args[args.indexOf("--label") + 1];
-  const held = Object.entries(read()).filter(([, labels]) => labels.includes(session)).map(([number]) => ({ number: Number(number) }));
-  process.stdout.write(JSON.stringify(held));
-} else if (args[0] === "issue" && args[1] === "edit") {
-  const next = new Set(labelsOf(args[2]));
-  const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1].split(",") : []);
-  for (const label of flag("--add-label")) next.add(label);
-  for (const label of flag("--remove-label")) next.delete(label);
-  fs.writeFileSync(state, JSON.stringify({ ...read(), [args[2]]: [...next] }));
-} else if (args[0] === "api" && args.includes("PUT")) {
-  // the claiming write replaces the row's labels, which is what makes it atomic
-  const number = args.find((a) => /issues\\/\\d+\\/labels$/.test(a)).split("/").at(-2);
-  const labels = args.filter((a) => a.startsWith("labels[]=")).map((a) => a.slice("labels[]=".length));
-  fs.writeFileSync(state, JSON.stringify({ ...read(), [number]: labels }));
-} else if (args[0] === "pr" && args[1] === "list") {
-  process.stdout.write("[]");
-} else if (args[0] === "label" || (args[0] === "issue" && args[1] === "comment")) {
-  // label creates and the claim record comment: written, never read back by this fixture
-} else {
-  process.exit(1);
-}
-`;
+afterEach(() => forgetActivation());
 
-type Fixture = { dir: string; checkout: string; env: Record<string, string>; entry: string; registry: string };
+type Fixture = { world: FakeRowsWorld; registry: string; close: () => void };
 
-/** One HOME for the whole life of an instance: the registry and the labels outlive each CLI process, as they do on the host. */
+/** One home for the whole life of an instance: the registry and the labels outlive each command, as they do on the host. */
 function makeFixture(): Fixture {
-  const dir = mkdtempSync(join(tmpdir(), "spare-claim-recorded-"));
-  const checkout = join(dir, "checkout");
-  const rules = readdirSync(toolFile("src/row-claim")).map((name) => toolFile(`src/row-claim/${name}`));
-  const copy = copyToolAndProject(ENTRY, importClosure(ENTRY, rules), checkout);
-  mkdirSync(join(checkout, dirname(SESSIONS_JSON)), { recursive: true });
-  copyFileSync(join(HOME_CHECKOUT, SESSIONS_JSON), join(checkout, SESSIONS_JSON));
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd: checkout, env: sandboxGitEnv(), stdio: "pipe" });
-  git("init", "--quiet");
-  git("config", "maintenance.auto", "false");
-  git("config", "gc.auto", "0");
-  git("add", "-A");
-  git("commit", "--quiet", "-m", "copy");
-  git("update-ref", "refs/remotes/origin/main", "HEAD");
-  writeFileSync(join(dir, "gh"), GH_STUB);
-  chmodSync(join(dir, "gh"), 0o755);
-  mkdirSync(join(dir, ".cache/atomaut"), { recursive: true });
-  const registry = sparePathsFrom(join(dir, ".cache/atomaut/wake-ledger")).registry;
-  return { dir, checkout, entry: copy.entry, env: copy.env, registry };
+  const host = createFakeCodeHost();
+  const world = host.rowsWorld;
+  world.repo = REPO;
+  for (const row of [FIRST, FIRST + 1, SECOND]) world.rows.set(row, fakeRow(world, row, { title: "A row", labels: ["ready"] }));
+  failTheTemplateReads(world);
+  substituteCodeHost(host);
+  const home = openClaimHome();
+  mkdirSync(dirname(home.registry), { recursive: true });
+  return { world, registry: home.registry, close: home.close };
 }
 
-const teardown = (fixture: Fixture) => rmSync(fixture.dir, { recursive: true, force: true, maxRetries: 5 });
+/**
+ * No body and no `blockedBy`, as this fixture's `gh` always answered: those checks fail OPEN, so the one rule under test is reached.
+ * @param world the fake rows
+ */
+function failTheTemplateReads(world: FakeRowsWorld): void {
+  for (const read of ["bodyAndLabelsOf", "blockedByOf"]) world.failures.set(read, new Error("simulated: this fixture answers no body and no blockedBy"));
+}
+
+const teardown = (fixture: Fixture) => fixture.close();
 
 function assertIncidentRefused(fixture: Fixture) {
   writeFileSync(fixture.registry, `${JSON.stringify({ "worker-9": { spawnedAt: 1, rows: [] } })}\n`);
@@ -148,26 +113,21 @@ function assertDispatchIsNotAClaim(fixture: Fixture) {
   assert.deepEqual(registered(fixture)["worker-9"].rows, [SECOND]);
 }
 
-function claim({ fixture, session, row, command = "claim" }: { fixture: Fixture; session: string; row: number; command?: string }) {
-  return spawnSync(process.execPath, [fixture.entry, command, String(row), `--session=${session}`], {
-    encoding: "utf8",
-    env: { ...sandboxGitEnv(), ...fixture.env, HOME: fixture.dir, GH_STATE: join(fixture.dir, "gh-state.json"),
-      PATH: `${fixture.dir}:${process.env.PATH ?? ""}`, A11Y_POLICY_LAUNCH_REASON: "#4387 drives the CLI" },
-  });
+function claim({ session, row, command = "claim" }: { fixture: Fixture; session: string; row: number; command?: string }) {
+  return runRowClaim([command, String(row), `--session=${session}`]);
 }
 
 /**
  * The label going away is the whole of a release as far as `instanceNow` can see; the registry is not touched by one.
  * Without the label going away, the labels alone refuse the second row, and the registry is what this case is about.
- * @param fixture the copied tool and project a claim runs in
+ * @param fixture the fake world a claim runs in
  * @param session the session that held the row
  * @param row the row the session releases
  */
 function release(fixture: Fixture, session: string, row: number) {
-  const state = join(fixture.dir, "gh-state.json");
-  const all = JSON.parse(readFileSync(state, "utf8")) as Record<string, string[]>;
-  writeFileSync(state, JSON.stringify({ ...all, [row]: ["ready"] }));
-  assert.ok(all[row].includes(`session:${session}`), `${session} held #${row} before the release, so the release is of a real claim`);
+  const held = fixture.world.rows.get(row)!;
+  assert.ok(held.labels.includes(`session:${session}`), `${session} held #${row} before the release, so the release is of a real claim`);
+  held.labels = ["ready"];
 }
 
 const registered = (fixture: Fixture) => JSON.parse(readFileSync(fixture.registry, "utf8")) as Record<string, { rows: number[] }>;
