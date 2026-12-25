@@ -109,6 +109,12 @@ test("one lease that holds all the memory does not stop the line: with nothing u
   assert.match(waitOf(admit(WORKER, { ...host, state: BUSY_STATE }, IDLE)), /^waits for memory/, "a busy host lends nothing");
 });
 
+test("a round and a talk are the one start beside a full lease as a worker is, and wait like it beside a live run", () => {
+  const host = view({ peaks: LIGHT, sample: hostSample({ load: 3 }), ledger: [reading(7, 40 * GB)] });
+  const startsOf = (role: string): boolean[] => [IDLE, BUSY].map((underWay) => "start" in admit({ ...WORKER, role }, host, underWay));
+  assert.deepEqual({ round: startsOf("round"), talk: startsOf("talk") }, { round: [true, false], talk: [true, false] });
+});
+
 test("the one worker beside a full lease leaves the floor and the reserve alone", () => {
   const host = (over: number) => view({ peaks: LIGHT, sample: hostSample({ load: 3, availableBytes: FLOOR + over }), ledger: [reading(7, 40 * GB)] });
   assert.match(waitOf(admit(WORKER, host(3 * GB), IDLE)), /^waits for memory/, "1 GB is unused beyond the 2 GB kept for short work, and the worker's 1 GB comes with a margin");
