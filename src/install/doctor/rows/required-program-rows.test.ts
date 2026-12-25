@@ -4,15 +4,15 @@
 
 import { test } from "node:test";
 import type { ChromiumReport } from "../../programs/chromium.ts";
-import { BROWSERS_READY, byName, deps, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
+import { BROWSERS_READY, byName, dependencies, HOST, OLD_ALIAS } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
 import type { ShellReading } from "../../shell-command/shell-command.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 
 test("doctor checks each Chromium build, and fails the one that lacks libraries with the install command", async () => {
   const lacking: ChromiumReport = { builds: [BROWSERS_READY.builds[0], { build: "chromium-headless-shell", binary: "/cache/shell", missing: ["libatk-1.0.so.0", "libcups.so.2"] }], unchecked: null };
-  const checks = byName(await diagnose(deps({ chromium: () => lacking })));
+  const checks = byName(await diagnose(dependencies({ chromium: () => lacking })));
   assert.equal(checks.chromium.ok, true);
   assert.equal(checks["chromium headless shell"].ok, false);
   assert.match(checks["chromium headless shell"].detail, /libatk-1\.0\.so\.0, libcups\.so\.2/);
@@ -21,7 +21,7 @@ test("doctor checks each Chromium build, and fails the one that lacks libraries 
 
 test("doctor fails a Chromium build with no binary by the browser install, which the person runs without root", async () => {
   const missing: ChromiumReport = { builds: [{ build: "chromium", binary: null, missing: [] }, BROWSERS_READY.builds[1]], unchecked: null };
-  const check = byName(await diagnose(deps({ chromium: () => missing })))["chromium"];
+  const check = byName(await diagnose(dependencies({ chromium: () => missing })))["chromium"];
   assert.equal(check.ok, false);
   assert.equal(check.detail, "no browser is installed");
   assert.match(check.fix ?? "", /node .*playwright-core\/cli\.js install chromium/);
@@ -31,30 +31,30 @@ test("doctor fails a Chromium build with no binary by the browser install, which
 test("HEY-238: diagnose adds the `test programs` warning on a host whose clone is atomaut's and which has no jq, and no row when the clone is another repository", async () => {
   const readWith = (name: string) => (path: string): string => (path === "/src/netbox/package.json" ? JSON.stringify({ name }) : HOST);
   const noJq = (name: string): string | null => (name === "jq" ? null : `/home/me/.local/bin/${name}`);
-  const warns = byName(await diagnose(deps({ readFile: readWith("atomaut"), which: noJq })))["test programs"];
+  const warns = byName(await diagnose(dependencies({ readFile: readWith("atomaut"), which: noJq })))["test programs"];
   assert.deepEqual([warns.ok, warns.warning], [true, true]);
   assert.match(warns.detail, /jq is not on PATH/);
-  assert.equal(byName(await diagnose(deps({ readFile: readWith("atomaut") })))["test programs"].detail, "jq is at /home/me/.local/bin/jq");
-  assert.equal(byName(await diagnose(deps({ readFile: readWith("netbox"), which: noJq })))["test programs"], undefined);
+  assert.equal(byName(await diagnose(dependencies({ readFile: readWith("atomaut") })))["test programs"].detail, "jq is at /home/me/.local/bin/jq");
+  assert.equal(byName(await diagnose(dependencies({ readFile: readWith("netbox"), which: noJq })))["test programs"], undefined);
 });
 
 test("doctor passes both Chromium builds when they start", async () => {
-  const checks = byName(await diagnose(deps()));
+  const checks = byName(await diagnose(dependencies()));
   assert.equal(checks.chromium.ok, true);
   assert.equal(checks["chromium headless shell"].ok, true);
 });
 
 test("doctor reports a missing Node, and one older than 24, as failures with the fix", async () => {
-  const missing = byName(await diagnose(deps({ nodeVersion: () => null })));
+  const missing = byName(await diagnose(dependencies({ nodeVersion: () => null })));
   assert.equal(missing.node.ok, false);
   assert.match(missing.node.fix ?? "", /install Node 24 or newer/);
-  const old = byName(await diagnose(deps({ nodeVersion: () => "v22.11.0" })));
+  const old = byName(await diagnose(dependencies({ nodeVersion: () => "v22.11.0" })));
   assert.equal(old.node.ok, false);
   assert.equal(old.node.detail, "v22.11.0 is older than 24");
 });
 
 test("doctor checks the pinned pnpm install and update run, names the runner, and never says to reinstall Node", async () => {
-  const pnpmRow = async (reading: { version: string | null; via: "corepack beside node" | "corepack on PATH" | "npm exec" | null }) => byName(await diagnose(deps({ pnpmVersion: () => reading })))["pnpm"];
+  const pnpmRow = async (reading: { version: string | null; via: "corepack beside node" | "corepack on PATH" | "npm exec" | null }) => byName(await diagnose(dependencies({ pnpmVersion: () => reading })))["pnpm"];
   const ran = await pnpmRow({ version: "10.34.5", via: "npm exec" });
   assert.deepEqual([ran.ok, ran.detail], [true, "10.34.5 through npm exec, which install and update use"]);
   const broken = await pnpmRow({ version: null, via: "npm exec" });
@@ -67,7 +67,7 @@ test("doctor checks the pinned pnpm install and update run, names the runner, an
 });
 
 test("A11-285: doctor's `atomaut command` row comes straight after the launcher row, and passes for the shim", async () => {
-  const checks = await diagnose(deps());
+  const checks = await diagnose(dependencies());
   const at = checks.findIndex((check) => check.name === "launcher");
   assert.equal(checks[at + 1].name, "atomaut command");
   assert.equal(checks[at + 1].ok, true);
@@ -79,7 +79,7 @@ test("A11-285: doctor's `atomaut command` row comes straight after the launcher 
  * @param reading what the shell answers when asked what `atomaut` is
  * @param over the doctor dependencies that replace the stand-in's own
  */
-const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(deps({ shellCommand: () => reading, ...over })))["atomaut command"];
+const commandRow = async (reading: ShellReading, over: Partial<DoctorDeps> = {}) => byName(await diagnose(dependencies({ shellCommand: () => reading, ...over })))["atomaut command"];
 
 test("A11-285: an alias to an old checkout fails doctor, naming the line, both versions and the fix", async () => {
   const row = await commandRow(OLD_ALIAS);

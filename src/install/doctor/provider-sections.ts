@@ -2,11 +2,12 @@
 import { type ProviderBlock, providersOfText, PROVIDER_BLOCKS } from "../../ticket-mode/providers/providers.ts";
 import type { TicketSettings } from "../../ticket-mode/settings/settings.ts";
 import { type Check, failed, ok } from "./rows/check-row.ts";
-import { type RepairSeams, agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
+import { agentOrgRepair, guardedRepair } from "./doctor-repair.ts";
+import { type RepairSeams } from "./doctor-repair.types.ts";
 import type { PluginRepairs, HostPlaceReading, Catalog, PluginDeps } from "../../plugins/manifest.ts";
 import { type ConcernEntry, type PluginEntry, type PluginHealth, sectionPlugins, sectionHeader } from "../../plugins/health.ts";
 import type { Concern } from "../../plugins/concerns.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { enableReviewerCommand } from "../../ticket-mode/reviewer-port/concern-states.ts";
 import { sourceWords, messagingPlaceWords, PROJECT_MESSAGING, type MessagingState } from "../../plugins/view.ts";

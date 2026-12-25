@@ -12,7 +12,7 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { COMMANDS } from "../../commands.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import type { DoctorDeps } from "../doctor/doctor-deps.ts";
+import type { DoctorDeps } from "../doctor/doctor-dependencies.types.ts";
 import { planHostFix } from "../migration/migrate-host.ts";
 import { onboard, type OnboardDeps, type OnboardOptions } from "../onboard.ts";
 import { realShellDeps, shellContext } from "../shell-command/shell-command.ts";

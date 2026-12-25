@@ -1,6 +1,6 @@
 // @ts-check
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, ok, failed } from "./check-row.ts";
 import { shellPreflight, runPreflights } from "../../../ticket-mode/pool/preflight.ts";
 

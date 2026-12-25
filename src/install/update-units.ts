@@ -21,16 +21,9 @@ import { runProgram, type Run } from "./programs/plugin-install.ts";
 import { defaultServiceDependencies } from "./service.ts";
 import { migrateInstall } from "./tool-copy/tool-migrate.ts";
 import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
+import type { MainOptions, Overrides, Through, Warn } from "./update-units.types.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
-
-type RunProgram = (file: string, arguments_: string[], environment?: Record<string, string | undefined>) => ReturnType<Run>;
-
-/** What `migrateThroughCurrent` is given: the install, the code the update runs from, the in-process fallback, and the seams a test replaces. */
-type Through = Readonly<{
-  tool: string; oldRoot: string; inProcess: () => string[];
-  run?: RunProgram; exists?: (path: string) => boolean; node?: string; env?: NodeJS.ProcessEnv; warn?: (line: string) => void;
-}>;
 
 /** The words of `text`, one line each, without the empty ones. */
 const linesOf = (text: string): string[] => text.split("\n").map((line) => line.trimEnd()).filter((line) => line !== "");
@@ -53,27 +46,25 @@ export function migrateThroughCurrent(through: Through): string[] {
  * @param current the release the program belongs to
  * @param warn where warnings go
  */
-function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) => void): string[] {
+function saidBy(result: ReturnType<Run>, current: string, warn: Warn): string[] {
   const isFailed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
   if (isFailed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
-  linesOf(result.stderr).forEach((line) => warn(line));
+  for (const line of linesOf(result.stderr)) warn(line);
   return isFailed ? [] : linesOf(result.stdout);
 }
-
-/** What `migrateInstall` is given when it is not the host's own: a test's stand-in machine. */
-type Overrides = Partial<Parameters<typeof migrateInstall>[0]>;
 
 /**
  * The program: migrate the install from `--from`, printing one line per thing rewritten.
  * @param argv the arguments after the file
- * @param out where the lines go
- * @param overrides replace the host's own arguments (a test's)
+ * @param options where the lines go, and the arguments that replace the host's own (a test's)
+ * @param options.out where the lines go
+ * @param options.overrides replace the host's own arguments (a test's)
  * @returns the exit code: 0, or 1 with the message on `out.error`
  */
-export function main(argv: string[], out: Pick<Console, "log" | "error"> = console, overrides: Overrides = {}): number {
+export function main(argv: string[], { out = console, overrides = {} }: MainOptions = {}): number {
   try {
-    migrateFrom(argv, out, overrides).forEach((line) => out.log(line));
+    for (const line of migrateFrom(argv, out, overrides)) out.log(line);
     return 0;
   } catch (error) {
     out.error((error as Error).message);

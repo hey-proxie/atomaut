@@ -27,7 +27,7 @@ import { judgeShellCommand, readShellCommand, realShellDeps, shellContext } from
 import { currentLink } from "../install/tool-copy/tool-versions.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { updateFixture } from "../install/update/update-fixture.ts";
-import { update } from "../install/update.ts";
+import { didUpdate } from "../install/update.ts";
 
 function assertKept(rig: ReturnType<typeof orgHost>, launcherText: string) {
   rig.writeLauncherText(launcherText);
@@ -57,7 +57,7 @@ function orgHost({ namesTool = true }: { namesTool?: boolean } = {}) {
   const current = currentLink(rig.tool);
   const runUpdate = () => {
     rig.said.length = 0;
-    update({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
+    didUpdate({ version: undefined, channel: "release" }, rig.deps({ hostInstall }));
   };
   const aboutLauncher = () => rig.said.filter((line) => line.includes(launcher));
   const pointed = `atomaut update: pointed ${launcher} at ${current}`;

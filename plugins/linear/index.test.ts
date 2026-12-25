@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../src/plugins/fakes/repairs.ts";
-import type { Runnable } from "../../src/install/doctor/doctor-repair.ts";
+import type { Runnable } from "../../src/install/doctor/doctor-repair.types.ts";
 import { loadEnabled } from "../../src/plugins/loader.ts";
 import { defaultCatalog, pluginNamed } from "../../src/plugins/registry.ts";
 import { resolveProviders } from "../../src/ticket-mode/providers/providers.ts";

@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { installConventions, marketplacesOf, pluginVersion, runProgram, type ConventionsDeps, type Run, updateConventions } from "./plugin-install.ts";
 import type { ProgramRunner } from "../gh-account.types.ts";
-import { conventionsWiring, update } from "../update.ts";
+import { conventionsWiring, didUpdate } from "../update.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { pluginCopiesOf } from "../../ticket-mode/pool-prepare/pool-pin.ts";
 import { join } from "node:path";
@@ -212,7 +212,7 @@ test("A11-169: the conventions refresh runs at an update with runs live, writes 
   const liveCopy = pluginCopiesOf(["conv@m"], rig.home, claude.record);
   assert.deepEqual(liveCopy.map(({ path, commit }) => [path, commit]), [[claude.folder("0.1.0"), "aaa"]], "the run's session got the 0.1.0 folder");
   const wiring = conventionsWiring({ plugins: ["conv@m"] }, rig.home, claude.run);
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ ...wiring })), true, "a non-breaking update applies with two runs live");
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ ...wiring })), true, "a non-breaking update applies with two runs live");
   assert.ok(claude.calls.includes("claude plugin update conv@m"), "the refresh ran with runs live");
   assert.ok(rig.said.includes("atomaut update: updated conv@m from 0.1.0 to 0.2.0"));
   assert.equal(existsSync(join(rig.home, ".agent-org", "plugins-deferred.json")), false, "no deferral record is written");

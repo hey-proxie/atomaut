@@ -3,8 +3,8 @@
  */
 
 import type { UpdateStatus, StatusFile } from "../../update/update-safety.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { byName, deps, NOW, HOUR } from "../fake-machine-fixture.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import { byName, dependencies, NOW, HOUR } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const present = (over: Partial<UpdateStatus> = {}): StatusFile => ({ kind: "stat
  * The update-lag row of the diagnosis. A release behind is not a failure while the install is inside the window the update has to move it in.
  * @param over the dependencies to change from the defaults
  */
-const lagOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps({ releaseTags: () => RELEASES, ...over })))["update lag"];
+const lagOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(dependencies({ releaseTags: () => RELEASES, ...over })))["update lag"];
 
 test("A11-90: doctor fails an update status file it cannot read or parse, rather than passing it as no status", async () => {
   const unreadable = await lagOf({ updateStatus: () => ({ kind: "unreadable", why: "EACCES: permission denied" }) });
@@ -81,39 +81,39 @@ test("A11-90: doctor passes an install at the newest release, one no update has 
 const run = (key: string, toolVersion: string | null, pluginCopy: RunVersion["pluginCopy"] = []): RunVersion => ({ key, toolVersion, toolRoot: toolVersion === null ? null : `/t/versions/${toolVersion}`, pluginCopy });
 
 test("A11-169: doctor lists each live run's version beside the instance's, and one line when every run is on the instance's", async () => {
-  const mixed = byName(await diagnose(deps({ runs: () => [run("A11-170", "v0.273.0"), run("A11-171", "v0.280.0"), run("A11-172", null)] })));
+  const mixed = byName(await diagnose(dependencies({ runs: () => [run("A11-170", "v0.273.0"), run("A11-171", "v0.280.0"), run("A11-172", null)] })));
   assert.equal(mixed["run A11-170"].detail, "v0.273.0 (instance v0.280.0)");
   assert.equal(mixed["run A11-171"].detail, "v0.280.0 (instance v0.280.0)");
   assert.equal(mixed["run A11-172"].detail, "a version not recorded (instance v0.280.0)");
   assert.equal(mixed["run versions"], undefined);
-  const same = byName(await diagnose(deps({ runs: () => [run("A11-170", "v0.280.0"), run("A11-171", "v0.280.0")] })));
+  const same = byName(await diagnose(dependencies({ runs: () => [run("A11-170", "v0.280.0"), run("A11-171", "v0.280.0")] })));
   assert.equal(same["run versions"].detail, "all 2 runs are on v0.280.0");
   assert.equal(same["run A11-170"], undefined);
-  const none = byName(await diagnose(deps()));
+  const none = byName(await diagnose(dependencies()));
   assert.equal(none["run versions"], undefined, "no live or parked run: nothing to list");
 });
 
 test("A11-169: a refresh that rewrote a plugin folder in place under a live run fails the plugin copy row, and a refresh into a new folder does not", async () => {
   const copy = (commit: string, path = "/p/cache/m/conv/0.1.0") => [{ plugin: "conv@m", path, commit }];
   const started = [run("A11-170", "v0.280.0", copy("aaa"))];
-  const rewritten = byName(await diagnose(deps({ runs: () => started, pluginCopies: () => copy("bbb") })));
+  const rewritten = byName(await diagnose(dependencies({ runs: () => started, pluginCopies: () => copy("bbb") })));
   assert.equal(rewritten["plugin copy"].ok, false);
   assert.match(rewritten["plugin copy"].detail, /\/p\/cache\/m\/conv\/0\.1\.0 under A11-170 in place/);
   assert.equal(rewritten["plugin copy"].fix, "bump the plugin's version so a refresh lands in a new folder");
-  const newFolder = byName(await diagnose(deps({ runs: () => started, pluginCopies: () => copy("bbb", "/p/cache/m/conv/0.2.0") })));
+  const newFolder = byName(await diagnose(dependencies({ runs: () => started, pluginCopies: () => copy("bbb", "/p/cache/m/conv/0.2.0") })));
   assert.equal(newFolder["plugin copy"].ok, true, "the run keeps reading the folder it started with");
-  const same = byName(await diagnose(deps({ runs: () => started, pluginCopies: () => copy("aaa") })));
+  const same = byName(await diagnose(dependencies({ runs: () => started, pluginCopies: () => copy("aaa") })));
   assert.equal(same["plugin copy"].ok, true);
 });
 
 test("A11-169: doctor says a breaking update that is draining, and fails a drain record it cannot read, since the instance starts no run while it stands", async () => {
   const record = { target: "v0.280.0", since: "2026-10-18T08:00:00.000Z", deadline: "2026-10-18T10:00:00.000Z", stopped: [] as string[] };
-  const draining = byName(await diagnose(deps({ drain: () => ({ kind: "draining", record }) })))["update drain"];
+  const draining = byName(await diagnose(dependencies({ drain: () => ({ kind: "draining", record }) })))["update drain"];
   assert.equal(draining.ok, true);
   assert.equal(draining.detail, "draining to v0.280.0 since 2026-10-18T08:00:00.000Z: no new run starts, the live runs finish, and any still live at 2026-10-18T10:00:00.000Z are stopped and re-queued");
-  const forced = byName(await diagnose(deps({ drain: () => ({ kind: "draining", record: { ...record, forcedAt: "2026-10-18T10:00:00.000Z", stopped: ["A11-170"] } }) })))["update drain"];
+  const forced = byName(await diagnose(dependencies({ drain: () => ({ kind: "draining", record: { ...record, forcedAt: "2026-10-18T10:00:00.000Z", stopped: ["A11-170"] } }) })))["update drain"];
   assert.match(forced.detail, /the live runs were stopped and re-queued at 2026-10-18T10:00:00\.000Z, and the update applies next$/);
-  const unreadable = byName(await diagnose(deps({ drain: () => ({ kind: "unreadable", why: "/h/update-drain.json cannot be read: Unexpected token" }) })))["update drain"];
+  const unreadable = byName(await diagnose(dependencies({ drain: () => ({ kind: "unreadable", why: "/h/update-drain.json cannot be read: Unexpected token" }) })))["update drain"];
   assert.equal(unreadable.ok, false);
-  assert.equal(byName(await diagnose(deps()))["update drain"], undefined);
+  assert.equal(byName(await diagnose(dependencies()))["update drain"], undefined);
 });

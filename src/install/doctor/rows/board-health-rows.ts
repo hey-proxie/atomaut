@@ -2,11 +2,12 @@
 
 import type { ServiceState } from "../../service.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import type { HealthFigures } from "../../../ticket-mode/instance-health/health-figures.ts";
 import { type Check, ok, warned, withRepair, failed } from "./check-row.ts";
 import { flakesPath } from "../../../ticket-mode/pull-reading/flakes.ts";
-import { type RepairSeams, guardedRepair } from "../doctor-repair.ts";
+import { guardedRepair } from "../doctor-repair.ts";
+import { type RepairSeams } from "../doctor-repair.types.ts";
 import { healthFlags, CALL_FAILURES_WARN_PER_100, type HealthFlag } from "../../../ticket-mode/instance-health/health-flags.ts";
 import { loopMinutesPath } from "../../../ticket-mode/instance-health/loop-minutes.ts";
 import { loopRows } from "../doctor-loop.ts";

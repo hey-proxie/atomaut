@@ -5,16 +5,17 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { claudeLoginCheck, claudeRows, claudeTokenCheck, LOGIN_EXPIRING_WITHIN_MS } from "./doctor-claude-login.ts";
 import type { Check } from "./rows/check-row.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { TokenFile } from "./doctor-claude-login.types.ts";
 
 const NOW = Date.UTC(2026, 11, 15, 19, 0, 0);
 const DAY = 86_400_000;
 const SECRET = "sk-ant-oat01-THE-SECRET-TOKEN";
-const status = (over: object): DoctorDependencies["exec"] => (file, arguments_) => {
+const status = (over: object): DoctorDeps["exec"] => (file, arguments_) => {
   assert.deepEqual([file, ...arguments_], ["claude", "auth", "status", "--json"], "the row asks the CLI's own status and nothing else");
   return { status: 0, stdout: JSON.stringify({ email: "someone@example.com", orgName: "Secret Org", ...over }), stderr: "" };
 };
-const login = (exec: DoctorDependencies["exec"]) => claudeLoginCheck({ exec, now: () => NOW });
+const login = (exec: DoctorDeps["exec"]) => claudeLoginCheck({ exec, now: () => NOW });
 
 test("HEY-120: a login that works is a pass that says how it is held and when it expires", () => {
   const row = login(status({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: new Date(NOW + 30 * DAY).toISOString() }));
@@ -33,12 +34,13 @@ test("HEY-120: a login that ends within 72 hours is a warning with the same fix,
   const soon = login(status({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: new Date(NOW + LOGIN_EXPIRING_WITHIN_MS).toISOString() }));
   assert.deepEqual([soon.ok, soon.warning, soon.fix], [true, true, "run `claude auth login` on this host"]);
   assert.match(soon.detail, /within 72 hours/);
-  assert.equal(login(status({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: new Date(NOW + LOGIN_EXPIRING_WITHIN_MS + 1000).toISOString() })).warning, undefined);
+  const notSoon = new Date(NOW + LOGIN_EXPIRING_WITHIN_MS + 1000).toISOString();
+  assert.equal(login(status({ loggedIn: true, authMethod: "claude.ai", loginExpiresAt: notSoon })).warning, undefined);
 });
 
 test("HEY-120: a status that cannot be read, or a claude that cannot start, is a warning that says so, and never a failure", () => {
   const unreadable = [() => ({ status: 0, stdout: "not json", stderr: "" }), () => ({ status: null, stdout: "", stderr: "claude: command not found", spawnError: "ENOENT" }), () => ({ status: 0, stdout: "", stderr: "" })];
-  for (const exec of unreadable) assertUnreadableWarning(login(exec as DoctorDependencies["exec"]));
+  for (const exec of unreadable) assertUnreadableWarning(login(exec as DoctorDeps["exec"]));
 });
 
 function assertExpiredFailure(row: Check): void {
@@ -59,7 +61,7 @@ function assertTokenWarning(row: Check, why: string): void {
   assert.ok(!JSON.stringify(row).includes(SECRET), "the value is never in the row");
 }
 
-const token = (file: { text?: string; mode?: number; owned?: boolean } | null, platform: NodeJS.Platform = "linux") => claudeTokenCheck({
+const token = (file: TokenFile | null, platform: NodeJS.Platform = "linux") => claudeTokenCheck({
   platform, home: "/home/me",
   mode: (path) => { assert.equal(path, "/home/me/.config/agent-org/claude.env"); return file === null ? null : file.mode ?? 0o600; },
   readFile: (path) => { assert.equal(path, "/home/me/.config/agent-org/claude.env"); return file?.text ?? ""; },

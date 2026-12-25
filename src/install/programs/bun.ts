@@ -36,7 +36,7 @@ export type BunDeps = Readonly<{
 }>;
 
 /** The real seams for the `machine` (its home, env, platform and CPU): bun's release zip fetched over HTTPS, and the binary written with mode 755. Onboard and `doctor --fix`'s reinstall of a herdr plugin (A11-500) install bun with them. */
-export function realBunDeps(machine: Pick<BunDeps, "home" | "env" | "platform" | "arch">): BunDeps {
+export function realBunDependencies(machine: Pick<BunDeps, "home" | "env" | "platform" | "arch">): BunDeps {
   return {
     ...machine,
     exists: existsSync,

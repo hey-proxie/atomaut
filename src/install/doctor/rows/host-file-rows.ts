@@ -4,7 +4,7 @@
  */
 
 import { type TicketSettings, parseTicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, withRepair, failed, ok } from "./check-row.ts";
 import { hostFilePath, readOrNull } from "../../paths.ts";
 import type { Repair } from "../../../plugins/manifest.ts";

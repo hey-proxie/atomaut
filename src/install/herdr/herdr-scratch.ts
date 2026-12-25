@@ -21,7 +21,7 @@ import { refuseUnknownFlags } from "../../lib/cli-flags.ts";
 import { herdrRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
-import { herdrInstallDir, installHerdr, realHerdrInstallDeps, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
+import { herdrInstallDir, installHerdr, realHerdrInstallDependencies, TOOL_HERDR_VERSION, type HerdrInstallDeps } from "./herdr-install.ts";
 import { herdrVersionOf } from "./herdr-program.ts";
 import { herdrStep, whichOn } from "../onboard.ts";
 import { runProgram } from "../programs/plugin-install.ts";
@@ -119,7 +119,7 @@ function stepDeps(machine: Machine, install: StepDeps["installHerdr"], lines: st
  * @param installs the paths the install placed, each added as it is placed
  */
 function installOn(machine: Machine, seams: ScratchSeams, installs: string[]): () => Promise<{ path: string; version: string }> {
-  const real = realHerdrInstallDeps({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
+  const real = realHerdrInstallDependencies({ home: machine.home, env: machine.env, platform: process.platform, arch: process.arch });
   const deps: HerdrInstallDeps = { ...real, download: seams.download ?? real.download, versionOf: (path) => versionOn(machine, path) };
   return async () => {
     const placed = await installHerdr(deps);

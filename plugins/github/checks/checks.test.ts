@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 import { fakePluginRepairs } from "../../../src/plugins/fakes/repairs.ts";
-import type { Runnable } from "../../../src/install/doctor/doctor-repair.ts";
+import type { Runnable } from "../../../src/install/doctor/doctor-repair.types.ts";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
 import { stackChecks } from "./checks.ts";
 

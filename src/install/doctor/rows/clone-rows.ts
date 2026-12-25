@@ -4,9 +4,10 @@
  */
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, withRepair, warned, ok, failed } from "./check-row.ts";
-import { messageOf, type RepairSeams } from "../doctor-repair.ts";
+import { messageOf } from "../doctor-repair.ts";
+import { type RepairSeams } from "../doctor-repair.types.ts";
 import { repositoryOfClone, type DeclaredRepository, cloneOfDeclared } from "../../../project/declared-clone.ts";
 import { reviewerSeat, reviewerInstance } from "../../../review/review-attribution.ts";
 import { isAbsolute } from "node:path";

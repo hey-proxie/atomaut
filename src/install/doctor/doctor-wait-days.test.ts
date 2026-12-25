@@ -11,16 +11,19 @@ import { saveWaitDays, waitDaysPath } from "../../ticket-mode/wait-days/file.ts"
 import { emptyWaitDays, heldWaits, recordDay, type WaitDays } from "../../ticket-mode/wait-days/record.ts";
 import { at, holderAndWaiter } from "../../ticket-mode/wait-days/wait-days-fixture.ts";
 import { readWaitDays, waitDayRows } from "./doctor-wait-days.ts";
+import type { ReadOf } from "./doctor-wait-days.types.ts";
 import type { Check } from "./rows/check-row.ts";
 
 const WEEK = [10, 11, 12, 13, 14, 15, 16];
 
 /** A record of the days of `dates`, with A11-229 waiting 2 h 5 min on merged #18 on the day `breachOn`, and a short wait on an open one on the others. */
 function recordOf(dates: readonly number[], breachOn: number | null): WaitDays {
-  return dates.reduce((record, day) => {
+  let record = emptyWaitDays(at("15:30", dates[0]));
+  for (const day of dates) {
     const queue = holderAndWaiter({ merged: day === breachOn, since: at(day === breachOn ? "13:25" : "15:00", day) });
-    return recordDay(record, heldWaits(queue, at("15:30", day)), at("15:30", day));
-  }, emptyWaitDays(at("15:30", dates[0])));
+    record = recordDay(record, heldWaits(queue, at("15:30", day)), at("15:30", day));
+  }
+  return record;
 }
 
 const rowsOf = (record: WaitDays): Check[] => waitDayRows({ kind: "read", record }, at("18:00"));
@@ -66,26 +69,29 @@ test("HEY-33: the run doctor cannot find a record for says so, and one that cann
 });
 
 test("HEY-33: the real reader prints the record with no board key file, opening nothing but the record and calling nothing over HTTP", () => {
-  const stateDir = tmpDir("wait-days-doctor-");
+  const stateDirectory = tmpDir("wait-days-doctor-");
   const host = join(tmpDir("wait-days-host-"), "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { "nbl-ui-netbox": "/repos/x" }, stateDir, tickets: {} }));
-  saveWaitDays(waitDaysPath(stateDir), recordOf(WEEK, 13));
-  assert.equal(existsSync(boardKeyPath(stateDir)), false);
+  writeFileSync(host, JSON.stringify({ clones: { "nbl-ui-netbox": "/repos/x" }, stateDir: stateDirectory, tickets: {} }));
+  saveWaitDays(waitDaysPath(stateDirectory), recordOf(WEEK, 13));
+  assert.equal(existsSync(boardKeyPath(stateDirectory)), false);
   const opened: string[] = [];
   const fetched: unknown[] = [];
   const realFetch = globalThis.fetch;
+  // eslint-disable-next-line unicorn/no-global-object-property-assignment -- the test swaps the global fetch to prove that nothing is fetched, and puts the real one back after
   globalThis.fetch = async (...request) => { fetched.push(request); throw new Error("no HTTP"); };
   const read = readRestoringFetch(realFetch, () => readWaitDays({ ATOMAUT_HOST: host }, (path) => { opened.push(path); return readFileSync(path, "utf8"); }));
-  assert.deepEqual(opened, [waitDaysPath(stateDir)]);
+  assert.deepEqual(opened, [waitDaysPath(stateDirectory)]);
   assert.deepEqual(fetched, []);
-  assert.equal(named(waitDayRows(read, at("18:00")), "queued waits week").warning, true);
+  const rows = waitDayRows(read, at("18:00"));
+  assert.equal(named(rows, "queued waits week").warning, true);
 });
 
 /** What `read` answers, with `real` put back as `fetch` whatever it does. */
-function readRestoringFetch<T>(real: typeof fetch, read: () => T): T {
+function readRestoringFetch<T>(real: typeof fetch, read: ReadOf<T>): T {
   try {
     return read();
   } finally {
+    // eslint-disable-next-line unicorn/no-global-object-property-assignment -- puts back the real fetch that the read swapped out
     globalThis.fetch = real;
   }
 }

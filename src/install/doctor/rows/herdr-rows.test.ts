@@ -2,8 +2,8 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { byName, deps, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import { byName, dependencies, integrationsSaying, web, newestSeen } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -12,7 +12,7 @@ import { report } from "../report.ts";
 import { releaseLink } from "../../terminal-holder/terminal-release-fixture.ts";
 
 const MOVE = "run `atomaut start herdr --move` at a quiet moment: it stops the server that runs outside the unit and starts the unit (every pane restarts once)";
-const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)))["herdr scope"];
+const scopeOf = async (over: Partial<DoctorDeps>) => byName(await diagnose(dependencies(over)))["herdr scope"];
 
 test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fails inside the instance's cgroup and in the old transient scope, each with the --move command", async () => {
   const unit = await scopeOf({});
@@ -34,7 +34,7 @@ test("A11-169: herdr scope passes for a server in atomaut-herdr.service, and fai
 test("A11-169: with no herdr server running, herdr scope passes while the herdr service is registered and fails, with its start command, when it is not", async () => {
   const none = await scopeOf({ herdrPlace: () => ({ kind: "none" }) });
   assert.equal(none.ok, true);
-  const unregistered = byName(await diagnose(deps({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") })));
+  const unregistered = byName(await diagnose(dependencies({ herdrPlace: () => ({ kind: "none" }), serviceState: (name) => (name === "herdr" ? "not-registered" : "running") })));
   assert.equal(unregistered["herdr scope"].ok, false);
   assert.equal(unregistered["herdr scope"].fix, "run `atomaut start herdr`");
   assert.equal(unregistered["herdr service"].ok, false);
@@ -42,12 +42,12 @@ test("A11-169: with no herdr server running, herdr scope passes while the herdr 
 });
 
 test("A11-90: the herdr scope check is asked only when the instance is registered", async () => {
-  const unregistered = byName(await diagnose(deps({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), herdrPlace: () => { throw new Error("not asked"); } })));
+  const unregistered = byName(await diagnose(dependencies({ serviceState: (name) => (name === "instance" ? "not-registered" : "running"), herdrPlace: () => { throw new Error("not asked"); } })));
   assert.equal(unregistered["herdr scope"], undefined);
 });
 
 const SEEN: HerdrStatusFile = { kind: "status", status: { checkedAt: "2026-10-24T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest: "v0.4.13" }] } };
-const herdrRows = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps(over)));
+const herdrRows = async (over: Partial<DoctorDeps>) => byName(await diagnose(dependencies(over)));
 
 test("A11-184: doctor fails the claude integration when outdated and the codex integration when missing, each naming its install command; an opencode integration herdr does not list WARNS with the herdr upgrade as its fix, for a herdr build that predates OpenCode cannot be taught by the install; all three current pass", async () => {
   const broken = await herdrRows({ herdrIntegrations: integrationsSaying("claude: outdated (v8 < v10)\ncodex: not installed (/h/.codex/herdr-agent-state.sh)\n") });
@@ -82,11 +82,11 @@ const PINNED_STEP = (hand: string) => `at a quiet moment, with no live run on th
 const LINUX_HAND = "mkdir -p ~/.local/bin && curl -fsSL https://github.com/herdrdev/herdr/releases/download/v0.9.3/herdr-linux-x86_64 -o ~/.local/bin/herdr.download && chmod +x ~/.local/bin/herdr.download && mv ~/.local/bin/herdr.download ~/.local/bin/herdr";
 
 test("A11-223: doctor reports herdr's version against the one this release pins: at the pin it is ok, and the newest release is told for information only", async () => {
-  const checks = await diagnose(deps({ herdrStatus: () => SEEN }));
+  const checks = await diagnose(dependencies({ herdrStatus: () => SEEN }));
   const row = byName(checks)["herdr version"];
   assert.deepEqual([row.ok, row.warning, row.fix, row.detail], [true, undefined, null, "herdr 0.9.3, the version this release pins (herdr 0.9.5 is out; the pin moves with an atomaut release)"]);
   assert.ok(checks.every((check) => check.ok));
-  const quiet = byName(await diagnose(deps({ herdrStatus: () => ({ kind: "absent" }) })))["herdr version"];
+  const quiet = byName(await diagnose(dependencies({ herdrStatus: () => ({ kind: "absent" }) })))["herdr version"];
   assert.deepEqual([quiet.ok, quiet.warning, quiet.detail], [true, undefined, "herdr 0.9.3, the version this release pins"]);
 });
 
@@ -95,7 +95,7 @@ test("A11-223: a herdr newer or older than the pin is a warning with the pinned 
 });
 
 async function assertPinWarning(printed: string, detail: string): Promise<void> {
-  const checks = await diagnose(deps({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
+  const checks = await diagnose(dependencies({ herdrStatus: () => SEEN, herdrVersion: () => printed }));
   const row = byName(checks)["herdr version"];
   assert.deepEqual([row.ok, row.warning, row.detail], [true, true, detail]);
   assert.equal(row.fix, PINNED_STEP(LINUX_HAND));
@@ -105,7 +105,7 @@ async function assertPinWarning(printed: string, detail: string): Promise<void> 
 }
 
 test("A11-223: the pinned step names the build of the machine doctor runs on", async () => {
-  const mac = byName(await diagnose(deps({ herdrVersion: () => "herdr 0.9.5", platform: "darwin", arch: "arm64" })))["herdr version"];
+  const mac = byName(await diagnose(dependencies({ herdrVersion: () => "herdr 0.9.5", platform: "darwin", arch: "arm64" })))["herdr version"];
   assert.match(mac.fix ?? "", /v0\.9\.3\/herdr-macos-aarch64 /);
 });
 

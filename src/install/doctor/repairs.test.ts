@@ -3,10 +3,11 @@
  */
 
 import type { Check } from "./rows/check-row.ts";
-import { byName, deps, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
+import { byName, dependencies, HOST, recordingSeams, integrationsSaying, INTEGRATIONS, web, newestSeen, hostWith, TERMINAL, hostWithProviders, HOST_WITH_PROJECT, BROWSERS_READY, OLD_ALIAS } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
-import { type RepairContext, repairAll } from "./doctor-repair.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import { repairAll } from "./doctor-repair.ts";
+import { type RepairContext } from "./doctor-repair.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
@@ -19,7 +20,7 @@ async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<
   const asked: string[] = [];
   const over = { ...DECLARES_WIDGETS, currentRepositoryName: async (repo: string) => { asked.push(repo); return answer; } };
   const { calls, lines } = await repairedOn(over);
-  return { calls, lines, asked, row: byName(await diagnose(deps(over)))["clone of a11ign/widgets"] };
+  return { calls, lines, asked, row: byName(await diagnose(dependencies(over)))["clone of a11ign/widgets"] };
 }
 
 /**
@@ -32,7 +33,7 @@ async function cloneWhenHostAnswers(answer: string | null | undefined): Promise<
  */
 async function repairedOn(over: Partial<DoctorDeps>, { host = HOST, runsLive = false, context = "doctor" }: { host?: string; runsLive?: boolean; context?: RepairContext } = {}): Promise<{ calls: string[]; lines: string[] }> {
   const { calls, seams } = recordingSeams(host);
-  const lines = await repairAll(await diagnose(deps({ ...over, repairs: seams })), { context, dryRun: false, runsLive: () => runsLive });
+  const lines = await repairAll(await diagnose(dependencies({ ...over, repairs: seams })), { context, dryRun: false, runsLive: () => runsLive });
   return { calls, lines };
 }
 
@@ -128,7 +129,7 @@ const DECLARES_WIDGETS: Partial<DoctorDeps> = { readFile: (path) => (path.endsWi
 async function cloneFailing(why: string): Promise<string[]> {
   const { seams } = recordingSeams();
   const refusing = { ...seams, cloneRepository: () => Promise.reject(new Error(why)) };
-  return repairAll(await diagnose(deps({ ...DECLARES_WIDGETS, repairs: refusing })), { context: "doctor", dryRun: false, runsLive: () => false });
+  return repairAll(await diagnose(dependencies({ ...DECLARES_WIDGETS, repairs: refusing })), { context: "doctor", dryRun: false, runsLive: () => false });
 }
 
 test("A11-500: a declared repository with no clone is cloned, and a clone the code host refuses is left for a person (access)", async () => {
@@ -159,7 +160,7 @@ test("HEY-247: the same name in other letters, and a code host without the opera
 
 test("HEY-247: a repository that already has a clone is never asked about", async () => {
   const asked: string[] = [];
-  await diagnose(deps({ currentRepositoryName: async (repo) => { asked.push(repo); return null; } }));
+  await diagnose(dependencies({ currentRepositoryName: async (repo) => { asked.push(repo); return null; } }));
   assert.deepEqual(asked, []);
 });
 
@@ -194,7 +195,7 @@ test("A11-500: a shell that runs another copy of atomaut is repaired by command:
 });
 
 test("A11-500: a passing row carries no repair, and a reader given no seams gets none but the escalation items", async () => {
-  const checks = await diagnose(deps({ serviceState: () => "not-registered", answers: async () => false, herdrVersion: () => "herdr 0.9.1" }));
+  const checks = await diagnose(dependencies({ serviceState: () => "not-registered", answers: async () => false, herdrVersion: () => "herdr 0.9.1" }));
   assert.ok(checks.filter((check) => check.ok && check.warning !== true).every((check) => check.repair === undefined));
   assert.deepEqual(checks.filter((check) => check.repair !== undefined).map((check) => [check.name, check.repair?.item]), [["herdr version", "frozen"]]);
 });

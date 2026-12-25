@@ -3,12 +3,13 @@
  */
 
 import { test } from "node:test";
-import { byName, deps as dependencies, HOST_WITH_PROJECT, TERMINAL, execOf, ghFake, GH_LISTING, HOST } from "./fake-machine-fixture.ts";
+import { byName, dependencies, HOST_WITH_PROJECT, TERMINAL, execOf, ghFake, GH_LISTING, HOST } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { AskedGhCall } from "./code-host-section.types.ts";
 import { loadEnabled } from "../../plugins/loader.ts";
 
 test("A11-144: a code host that names stack false is not asked for the gh stack extension", async () => {
@@ -98,7 +99,8 @@ test("A11-160: a host file the reader refuses still shows the code host's rows, 
 });
 
 test("A11-160: a failing plugin row fails the code host's row, which says what the plugin found and its fix", async () => {
-  const missing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: execOf({ gh: ghFake("gh dash  dlvhdr/gh-dash  v4.0.0\n") }) })));
+  const missingExec = execOf({ gh: ghFake("gh dash  dlvhdr/gh-dash  v4.0.0\n") });
+  const missing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: missingExec })));
   const host = missing["code host (github)"];
   assert.deepEqual([missing["gh stack"].ok, missing["gh stack"].fix], [false, "GH_CONFIG_DIR=/home/agent/workers/gh gh extension install github/gh-stack, or run `atomaut onboard`"]);
   assert.equal(host.ok, false);
@@ -107,8 +109,8 @@ test("A11-160: a failing plugin row fails the code host's row, which says what t
 });
 
 test("A11-160: the plugin's rows come from the host's clones and the workers' account: a clone's GitHub remote is asked about stacks, as the workers' gh account", async () => {
-  const asked: { args: readonly string[]; env: unknown }[] = [];
-  const exec: DoctorDependencies["exec"] = (file, arguments_, options) => {
+  const asked: AskedGhCall[] = [];
+  const exec: DoctorDeps["exec"] = (file, arguments_, options) => {
     if (file === "gh") asked.push({ args: arguments_, env: options?.env });
     return execOf({ origin: GITHUB_ORIGIN })(file, arguments_, options);
   };
@@ -121,9 +123,11 @@ test("A11-160: the plugin's rows come from the host's clones and the workers' ac
 });
 
 test("A11-291: doctor finds a repository with no merge flow: the merge flow row names it, says what to add, and fails the code host's row; with the flow it passes", async () => {
-  const passing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN }) })));
+  const passingExec = execOf({ origin: GITHUB_ORIGIN });
+  const passing = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: passingExec })));
   assert.deepEqual([passing["merge flow"].ok, passing["merge flow"].detail], [true, "a11ign/nbl-ui-netbox have a merge flow (auto-merge, the merge queue ruleset requiring `gate` and .github/workflows/auto-arm.yml, or, for a private repository, .github/workflows/merge-bot.yml)"]);
-  const noFlow = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: execOf({ origin: GITHUB_ORIGIN, gh: ghFake(GH_LISTING, undefined, () => ({ autoMerge: false, workflow: false })) }) })));
+  const noFlowExec = execOf({ origin: GITHUB_ORIGIN, gh: ghFake(GH_LISTING, undefined, () => ({ autoMerge: false, workflow: false })) });
+  const noFlow = byName(await diagnose(dependencies({ readFile: () => WORKERS_HOST, exec: noFlowExec })));
   const row = noFlow["merge flow"];
   assert.deepEqual([row.ok, row.detail], [false, "1 of 1 repositories have no merge flow, so an approved pull request in one waits for a person: a11ign/nbl-ui-netbox: auto-merge is not allowed, no .github/workflows/auto-arm.yml on its default branch, no active ruleset with a merge queue, `gate` is not a required check"]);
   assert.match(row.fix ?? "", /^a11ign\/nbl-ui-netbox: add \.github\/workflows\/auto-arm\.yml with its `gate` check/);
@@ -134,13 +138,18 @@ test("A11-291: doctor finds a repository with no merge flow: the merge flow row 
   assert.equal("merge flow" in noClone, false, "a host whose clones name no GitHub repository adds no row");
 });
 
+/**
+ * The identities the code host is handed for a host file: the reviewer's claim, as the plugins' load reads it.
+ * @param host the host file's text
+ */
+const claimed = async (host: string) => {
+  let seen: unknown = "never asked";
+  const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, options) => { seen = options.deps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, options); } });
+  await diagnose(dependencies({ readFile: () => host, agentOrgPlugins: plugins }));
+  return seen;
+};
+
 test("A11-172: doctor hands the code host the review claim's identities (reviewer writes, scheduler reads) only on a machine that starts a reviewer", async () => {
-  const claimed = async (host: string) => {
-    let seen: unknown = "never asked";
-    const plugins = fakeAgentOrgPlugins({ load: (providers, catalog, options) => { seen = options.deps.policy.claimIdentities.map(({ role, access }) => `${role}:${access}`); return loadEnabled(providers, catalog, options); } });
-    await diagnose(dependencies({ readFile: () => host, agentOrgPlugins: plugins }));
-    return seen;
-  };
   const withReviewer = (tickets: Record<string, unknown>) => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { ...tickets, providers: { ...JSON.parse(HOST).tickets.providers, reviewer: { provider: "atomic" } } } });
   assert.deepEqual(await claimed(withReviewer({ drafts: false })), ["reviewer:write", "scheduler:read"]);
   assert.deepEqual(await claimed(withReviewer({ drafts: true })), [], "drafts are not reviewed, so nothing is claimed");

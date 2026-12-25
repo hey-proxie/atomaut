@@ -5,7 +5,7 @@
 
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { PluginProblems, PluginContract } from "../../../ticket-mode/plugin-settings/plugins.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, ok, failed, withRepair } from "./check-row.ts";
 import { providesSkill, notProvidedWhy, type SkillRef, skillRefs, hostFactsOf } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import { fixOf } from "./claude-plugin-rows.ts";

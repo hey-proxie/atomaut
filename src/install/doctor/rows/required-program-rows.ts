@@ -5,7 +5,7 @@
 
 import { type PnpmRunner, TOOL_PNPM_VERSION, COREPACK_FIXES } from "../../programs/pnpm.ts";
 import { type Check, failed, ok, withRepair } from "./check-row.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { updateRepair } from "../atomaut-repairs.ts";
 import { BUILD_LABELS, buildStarts, PLAYWRIGHT_CLI } from "../../programs/chromium.ts";
 import { programRepair } from "../doctor-repair.ts";

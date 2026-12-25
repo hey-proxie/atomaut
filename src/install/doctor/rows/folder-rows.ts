@@ -2,7 +2,7 @@
  * A folder that stands at both its old and its new path (HEY-364): the update says it once, and `doctor` keeps saying it until a person has merged the two.
  * @module
  */
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, warned } from "./check-row.ts";
 
 /** One warning for each pair of folders that `deps` says both stand, with no repair: which files are still needed is a person's to say. */

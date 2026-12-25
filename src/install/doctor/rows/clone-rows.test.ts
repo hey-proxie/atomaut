@@ -3,14 +3,14 @@
  */
 
 import { test } from "node:test";
-import { byName, deps, HOST_WITH_PROJECT, HOST, assertRow } from "../fake-machine-fixture.ts";
+import { byName, dependencies, HOST_WITH_PROJECT, HOST, assertRow } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 
 /** The doctor's machine readings, with `tickets.cloneOrganisation` on in the host file. */
 const cloning = (): DoctorDeps["readFile"] => {
-  const read = deps().readFile;
+  const read = dependencies().readFile;
   return (path) => {
     const text = read(path);
     if (text !== HOST) return text;
@@ -20,14 +20,14 @@ const cloning = (): DoctorDeps["readFile"] => {
 };
 
 test("with tickets.cloneOrganisation off, doctor's row is green and says how many repositories have no clone, that this is by choice, and the setting", async () => {
-  const row = byName(await diagnose(deps({ unclonedRepositories: () => ({ uncloned: ["acme/corpus", "acme/.github"] }) })))["organisation clones"];
+  const row = byName(await diagnose(dependencies({ unclonedRepositories: () => ({ uncloned: ["acme/corpus", "acme/.github"] }) })))["organisation clones"];
   assert.deepEqual([row.ok, row.warning, row.fix], [true, undefined, null]);
   assert.equal(row.detail, "2 live repositories of the organisation have no clone, by choice: the board clones only the repositories a person picked (`tickets.cloneOrganisation` is off)");
 });
 
 test("A11-355: doctor lists every live organisation repository with no clone, as a warning that says the board clones them", async () => {
   const asked: string[][] = [];
-  const checks = byName(await diagnose(deps({ readFile: cloning(), unclonedRepositories: (clones) => { asked.push(Object.keys(clones)); return { uncloned: ["acme/corpus", "acme/.github"] }; } })));
+  const checks = byName(await diagnose(dependencies({ readFile: cloning(), unclonedRepositories: (clones) => { asked.push(Object.keys(clones)); return { uncloned: ["acme/corpus", "acme/.github"] }; } })));
   const row = checks["organisation clones"];
   assert.deepEqual([row.ok, row.warning], [true, true], "a warning: the board clones each one, so an install is not stopped");
   assert.equal(row.detail, "2 live repositories of the organisation have no clone: acme/corpus, acme/.github");
@@ -36,7 +36,7 @@ test("A11-355: doctor lists every live organisation repository with no clone, as
 });
 
 test("A11-355: doctor says one repository in the singular, passes when none lacks a clone, and says when the organisation cannot be listed", async () => {
-  const row = async (reading: ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>> | Error) => byName(await diagnose(deps({ readFile: cloning(), unclonedRepositories: () => { if (reading instanceof Error) throw reading; return reading; } })))["organisation clones"];
+  const row = async (reading: ReturnType<NonNullable<DoctorDeps["unclonedRepositories"]>> | Error) => byName(await diagnose(dependencies({ readFile: cloning(), unclonedRepositories: () => { if (reading instanceof Error) throw reading; return reading; } })))["organisation clones"];
   assert.equal((await row({ uncloned: ["acme/corpus"] })).detail, "1 live repository of the organisation has no clone: acme/corpus");
   const none = await row({ uncloned: [] });
   assert.deepEqual([none.ok, none.warning, none.detail], [true, undefined, "every live repository of the organisation has a clone"]);
@@ -44,7 +44,7 @@ test("A11-355: doctor says one repository in the singular, passes when none lack
   assert.deepEqual([unreadable.ok, unreadable.warning], [true, true]);
   assert.match(unreadable.detail, /could not be listed \(the repositories of acme could not be listed\), so doctor cannot say which have no clone/);
   assert.match((await row(new Error("gh is not signed in\nsecond line"))).detail, /could not be listed \(gh is not signed in\)/, "a throw is said by its first line");
-  assert.equal(byName(await diagnose(deps()))["organisation clones"], undefined, "a doctor given no reading asks nothing of the organisation");
+  assert.equal(byName(await diagnose(dependencies()))["organisation clones"], undefined, "a doctor given no reading asks nothing of the organisation");
 });
 
 const withClones = (clones: Record<string, string>) => JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), clones });
@@ -55,22 +55,22 @@ const DECLARED: DoctorDeps["declaredRepositories"] = async () => [{ key: "", rep
 const cloneRows = (checks: Awaited<ReturnType<typeof diagnose>>) => checks.filter((check) => check.name.startsWith("clone of "));
 
 test("A11-292: doctor passes a declared repository whose clone the host lists under its NAME, and says which label found it; the primary needs none", async () => {
-  const rows = cloneRows(await diagnose(deps({ readFile: () => withClones({ "agent-org": "/c/agent-org", ".github": "/c/github" }), declaredRepositories: DECLARED })));
+  const rows = cloneRows(await diagnose(dependencies({ readFile: () => withClones({ "agent-org": "/c/agent-org", ".github": "/c/github" }), declaredRepositories: DECLARED })));
   assert.deepEqual(rows.map((row) => [row.name, row.ok]), [["clone of a11ign/agent-org", true], ["clone of a11ign/.github", true]], "one row per keyed repository, and none for the primary");
   assert.equal(rows[1].detail, "/c/github, found from the reviewer label `reviewer-github-1`");
 });
 
 test("A11-360: doctor fails a `clones` entry that is no repository (not a declared key or name, and its origin names none), and passes one a remote or the declaration names", async () => {
   const remotes: Record<string, string> = { "/c/stopgap": "https://github.com/a11ign/.github.git" };
-  const rows = (await diagnose(deps({ readFile: () => withClones({ "agent-org": "/c/agent-org", ".github": "/c/github", stopgap: "/c/stopgap", bogus: "/c/bogus" }), declaredRepositories: DECLARED, cloneRemotes: async () => (path) => remotes[path] }))).filter((check) => check.name.startsWith("clone ") && !check.name.startsWith("clone of "));
+  const rows = (await diagnose(dependencies({ readFile: () => withClones({ "agent-org": "/c/agent-org", ".github": "/c/github", stopgap: "/c/stopgap", bogus: "/c/bogus" }), declaredRepositories: DECLARED, cloneRemotes: async () => (path) => remotes[path] }))).filter((check) => check.name.startsWith("clone ") && !check.name.startsWith("clone of "));
   assert.deepEqual(rows.map((row) => row.name), ["clone bogus"], "only the entry that names no repository");
   assert.match(rows[0].detail, /`bogus` in `clones` is no repository/);
-  const unasked = (await diagnose(deps({ readFile: () => withClones({ bogus: "/c/bogus" }), declaredRepositories: DECLARED }))).filter((check) => check.name === "clone bogus");
+  const unasked = (await diagnose(dependencies({ readFile: () => withClones({ bogus: "/c/bogus" }), declaredRepositories: DECLARED }))).filter((check) => check.name === "clone bogus");
   assert.deepEqual(unasked, [], "a doctor given no remote reader asks nothing");
 });
 
 test("A11-292: doctor fails a declared repository with no clone under its key or its name, and names both and the entry that fixes it", async () => {
-  const rows = cloneRows(await diagnose(deps({ readFile: () => withClones({ "agent-org": "/c/agent-org" }), declaredRepositories: DECLARED })));
+  const rows = cloneRows(await diagnose(dependencies({ readFile: () => withClones({ "agent-org": "/c/agent-org" }), declaredRepositories: DECLARED })));
   const github = rows.find((row) => row.name === "clone of a11ign/.github")!;
   assert.equal(github.ok, false);
   assert.equal(github.detail, "host.json `clones` has no clone for a11ign/.github under `github` or `.github`, so a reviewer of it has no checkout");
@@ -80,7 +80,7 @@ test("A11-292: doctor fails a declared repository with no clone under its key or
 
 test("A11-292: doctor fails a declared key that does not round-trip through a reviewer's label, even when its clone is listed", async () => {
   const keys: DoctorDeps["declaredRepositories"] = async () => [{ key: ".github", repo: "a11ign/.github" }, { key: "lab-2", repo: "a11ign/lab" }, { key: "Lab", repo: "a11ign/Lab" }];
-  const rows = cloneRows(await diagnose(deps({ readFile: () => withClones({ ".github": "/c/github", "lab-2": "/c/lab", Lab: "/c/Lab" }), declaredRepositories: keys })));
+  const rows = cloneRows(await diagnose(dependencies({ readFile: () => withClones({ ".github": "/c/github", "lab-2": "/c/lab", Lab: "/c/Lab" }), declaredRepositories: keys })));
   assert.equal(rows.length, 3);
   for (const row of rows) assertKeyRefused(row);
 });
@@ -92,7 +92,7 @@ function assertKeyRefused(row: Awaited<ReturnType<typeof diagnose>>[number]): vo
 }
 
 test("A11-292: doctor asks the project's repositories only of a host that has a project, and says when the declaration cannot be read", async () => {
-  assert.deepEqual(cloneRows(await diagnose(deps({ readFile: () => HOST, declaredRepositories: DECLARED }))), [], "a ticket-only host declares no repository");
-  const unread = await diagnose(deps({ readFile: () => withClones({ netbox: "/src/netbox" }), declaredRepositories: async () => { throw new Error("ENOENT: project.json\nsecond line"); } }));
+  assert.deepEqual(cloneRows(await diagnose(dependencies({ readFile: () => HOST, declaredRepositories: DECLARED }))), [], "a ticket-only host declares no repository");
+  const unread = await diagnose(dependencies({ readFile: () => withClones({ netbox: "/src/netbox" }), declaredRepositories: async () => { throw new Error("ENOENT: project.json\nsecond line"); } }));
   assertRow(byName(unread), "repository clones", { ok: false, detail: "the project's repositories cannot be read (ENOENT: project.json)" });
 });

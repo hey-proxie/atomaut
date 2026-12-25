@@ -2,8 +2,8 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import type { DoctorDeps } from "../doctor-deps.ts";
-import { NOW, assertRow, byName, deps, HOST } from "../fake-machine-fixture.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
+import { NOW, assertRow, byName, dependencies, HOST } from "../fake-machine-fixture.ts";
 import { test } from "node:test";
 import { diagnose } from "../diagnose.ts";
 import assert from "node:assert/strict";
@@ -18,8 +18,8 @@ import type { HealthFigures } from "../../../ticket-mode/instance-health/health-
 const FLAKY: DoctorDeps["flakes"] = () => ({ limit: 3, days: 7, tests: [{ test: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind", check: "suite (2)", count: 3, last: NOW, runs: ["https://github.com/a11ign/agent-org/actions/runs/40382975143/job/2"] }] });
 
 test("A11-300: `flaky tests` passes while no test has flaked three times in seven days, and warns, naming each test and how often it flaked, when one has", async () => {
-  assertRow(byName(await diagnose(deps())), "flaky tests", { ok: true, detail: "no test has flaked 3 times in 7 days" });
-  const flaky = byName(await diagnose(deps({ flakes: FLAKY })));
+  assertRow(byName(await diagnose(dependencies())), "flaky tests", { ok: true, detail: "no test has flaked 3 times in 7 days" });
+  const flaky = byName(await diagnose(dependencies({ flakes: FLAKY })));
   assertRow(flaky, "flaky tests", { ok: true, detail: "src/packaging/region-paths-checkout.test.ts > a checkout leaves nothing behind (suite (2)) flaked 3 times", fix: /needs a fix: the chairman's session files a ticket for each one listed/ });
   assert.equal(flaky["flaky tests"].warning, true, "a warning, not a failure: the install works, so the exit code is unchanged");
   assert.match(report(Object.values(flaky)), /WARN/);
@@ -27,7 +27,7 @@ test("A11-300: `flaky tests` passes while no test has flaked three times in seve
 
 test("A11-300: an unreadable flake log FAILS the `flaky tests` row, saying why and what to do, rather than reading as no flaky test", async () => {
   const unreadable: DoctorDeps["flakes"] = (stateDir) => ({ limit: 3, days: 7, tests: [], unreadable: `${flakesPath(stateDir)} is not JSON (Unexpected token)` });
-  const checks = byName(await diagnose(deps({ flakes: unreadable })));
+  const checks = byName(await diagnose(dependencies({ flakes: unreadable })));
   assertRow(checks, "flaky tests", { ok: false, detail: /flakes\.json is not JSON/, fix: /mend or move .*flakes\.json: the board records no flake while it cannot be read/ });
   const stateDir = tmpDirForFile("doctor-flakes-bad-");
   mkdirSync(join(stateDir, "tickets"), { recursive: true });
@@ -52,13 +52,13 @@ const FIGURES: HealthFigures = {
   outsideCalls: { calls: 2_000, failures: 2, failuresPer100: 0.1 },
   runs: { sinceLastStartMs: 60_000, startable: 0, freeSlots: 1, starting: 0, oldestStartingMs: null, holding: null }, fill: { sinceLastCompletedMs: 3_000, lastEarlyReturn: null, held: [] },
 };
-const boardRows = async (over: Partial<DoctorDeps>) => Object.entries(byName(await diagnose(deps(over)))).filter(([name]) => name.startsWith("board "));
+const boardRows = async (over: Partial<DoctorDeps>) => Object.entries(byName(await diagnose(dependencies(over)))).filter(([name]) => name.startsWith("board "));
 
 test("HEY-28: doctor reads its event loop and page reads rows from the minutes in the state directory, of a slow minute too", async () => {
   const minute = `${JSON.stringify({ at: NOW, p99Ms: 130, live: 1, reads: { "/api/config": [3] } })}\n`;
   const host = JSON.stringify({ ...JSON.parse(HOST), stateDir: "/state" });
   const readFile = (path: string) => (path === "/state/loop-minutes.jsonl" ? minute : host);
-  const rows = byName(await diagnose(deps({ readFile })));
+  const rows = byName(await diagnose(dependencies({ readFile })));
   assert.deepEqual([rows["event loop"]?.ok, rows["page reads"]?.ok, rows["live-run hour"]], [false, true, undefined]);
   assert.match(rows["event loop"].detail, /p99 130 ms/);
 });
@@ -67,10 +67,10 @@ test("HEY-37: doctor reads its host-check history row from the history in agent-
   const entry = (at: number, from: string, to: string) => JSON.stringify({ at, from, to, reading: { ok: true, findings: [{ unit: "gh", problem: "DIVERGED" }] } });
   const history = `${entry(NOW - 2, "v0.1.0", "v0.2.0")}\n${entry(NOW - 1, "v0.2.0", "v0.3.0")}\n`;
   const readFile = (path: string) => (path === "/home/me/.atomaut/host-check-history.jsonl" ? history : HOST);
-  const rows = byName(await diagnose(deps({ readFile })));
+  const rows = byName(await diagnose(dependencies({ readFile })));
   assert.deepEqual([rows["host-check history"]?.ok, rows["update readings"]], [false, undefined]);
   assert.match(rows["host-check history"].detail, /gh was DIVERGED at /);
-  const none = byName(await diagnose(deps()));
+  const none = byName(await diagnose(dependencies()));
   assert.deepEqual([none["host-check history"], none["update readings"]?.warning], [undefined, true]);
 });
 
@@ -78,7 +78,7 @@ test("HEY-30: doctor reads its page draws row from the reports in the state dire
   const draw = `${JSON.stringify({ page: "Plugins", kind: "first-load", ms: 1400, skeleton: true, at: NOW })}\n`;
   const host = JSON.stringify({ ...JSON.parse(HOST), stateDir: "/state" });
   const readFile = (path: string) => (path === "/state/tickets/page-draws.jsonl" ? draw : host);
-  const rows = byName(await diagnose(deps({ readFile })));
+  const rows = byName(await diagnose(dependencies({ readFile })));
   assert.deepEqual([rows["page draws"]?.ok, rows["draw-report hour"]], [false, undefined]);
   assert.match(rows["page draws"].detail, /Plugins first-load p95 1400 ms/);
 });
@@ -110,20 +110,20 @@ test("A11-363: a watchdog restart is flagged even when the instance is not runni
 test("A11-366: doctor lists each open reliability ticket with its current figure, and warns for one at its threshold", async () => {
   const spec = { figure: "sync-holds", threshold: 10, windowMs: 86_400_000 } as const;
   const watch = (key: string, state: "open" | "held") => ({ key, title: `Title ${key}`, url: null, spec, origin: "ticket" as const, state, reads: 0, reopens: 0 });
-  const rows = Object.entries(byName(await diagnose(deps({ boardFigures: async () => ({ ...FIGURES, syncHolds: { lastHour: 14, holdMs: 100 } }), reliabilityWatches: () => [watch("A11-282", "open"), watch("A11-300", "held")] })))).filter(([name]) => name.startsWith("reliability "));
+  const rows = Object.entries(byName(await diagnose(dependencies({ boardFigures: async () => ({ ...FIGURES, syncHolds: { lastHour: 14, holdMs: 100 } }), reliabilityWatches: () => [watch("A11-282", "open"), watch("A11-300", "held")] })))).filter(([name]) => name.startsWith("reliability "));
   assert.deepEqual(rows.map(([name, check]) => [name, check.ok, check.warning]), [["reliability A11-282", true, true]], "the held ticket is not listed");
   assert.match(rows[0]![1].detail, /synchronous holds under 10 an hour, for 1d; synchronous holds 14 an hour now; not closed yet/);
-  assert.deepEqual(Object.keys(byName(await diagnose(deps({ reliabilityWatches: () => null })))).filter((name) => name.startsWith("reliability ")), [], "no record, no rows");
+  assert.deepEqual(Object.keys(byName(await diagnose(dependencies({ reliabilityWatches: () => null })))).filter((name) => name.startsWith("reliability ")), [], "no record, no rows");
   let asks = 0;
-  await diagnose(deps({ boardFigures: async () => { asks += 1; return FIGURES; }, reliabilityWatches: () => [watch("A11-282", "open")] }));
+  await diagnose(dependencies({ boardFigures: async () => { asks += 1; return FIGURES; }, reliabilityWatches: () => [watch("A11-282", "open")] }));
   assert.equal(asks, 1, "the board's health rows and the reliability rows share one read of /api/health");
 });
 
 test("A11-363: a watchdog service that is not registered is a warning with the command that registers it, not a failure that exits 1 on every machine the update has not reached", async () => {
-  const off = byName(await diagnose(deps({ serviceState: (name) => (name === "watchdog" ? "not-registered" : "running") })))["watchdog service"];
+  const off = byName(await diagnose(dependencies({ serviceState: (name) => (name === "watchdog" ? "not-registered" : "running") })))["watchdog service"];
   assert.deepEqual([off.ok, off.warning, off.fix], [true, true, "run `atomaut start watchdog`"]);
   assert.match(off.detail, /not registered, so a stalled board waits for a person to restart it/);
-  assert.match(byName(await diagnose(deps()))["watchdog service"].detail, /restarts the instance when it stalls/);
+  assert.match(byName(await diagnose(dependencies()))["watchdog service"].detail, /restarts the instance when it stalls/);
 });
 
 test("A11-363: doctor warns that the watchdog's record cannot be read, rather than showing no restarts", async () => {

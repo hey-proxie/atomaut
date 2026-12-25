@@ -4,7 +4,7 @@
  */
 import { repositoryOfRemoteUrl } from "../../../project/declared-clone.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { type Check, warned } from "./check-row.ts";
 
 /**

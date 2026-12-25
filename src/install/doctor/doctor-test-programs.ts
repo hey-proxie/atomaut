@@ -9,7 +9,8 @@
  */
 import { join } from "node:path";
 import type { Check } from "./rows/check-row.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
+import type { PackageManifest } from "./doctor-test-programs.types.ts";
 
 const PROGRAM = "jq";
 const ROW = "test programs";
@@ -20,14 +21,14 @@ const LINUX_FIX = `install \`${PROGRAM}\` with the system's package manager (\`s
 const MACOS_FIX = `run \`brew install ${PROGRAM}\``;
 
 /**
- * The `test programs` row for a host with a clone of atomaut: `ok` with the path of `jq`, or a warning that says what is lost and how to mend it. No row on a host with no such clone. PURE: it reads through `deps`.
+ * The `test programs` row for a host with a clone of atomaut: `ok` with the path of `jq`, or a warning that says what is lost and how to mend it. No row on a host with no such clone. PURE: it reads through `dependencies`.
  * @param clones the host file's `clones`
  */
-export function testProgramChecks(clones: Readonly<Record<string, string>>, deps: Pick<DoctorDependencies, "readFile" | "which" | "platform">): Check[] {
-  if (Object.values(clones).every((path) => !isAtomautClone(path, deps.readFile))) return [];
-  const found = deps.which(PROGRAM);
+export function testProgramChecks(clones: Readonly<Record<string, string>>, dependencies: Pick<DoctorDeps, "readFile" | "which" | "platform">): Check[] {
+  if (Object.values(clones).every((path) => !isAtomautClone(path, dependencies.readFile))) return [];
+  const found = dependencies.which(PROGRAM);
   if (found !== null) return [{ name: ROW, ok: true, detail: `${PROGRAM} is at ${found}`, fix: null }];
-  const fix = fixOn(deps.platform);
+  const fix = fixOn(dependencies.platform);
   return [{
     name: ROW, ok: true, warning: true, fix,
     detail: `${PROGRAM} is not on PATH, so atomaut's tests that run it skip here and only CI runs them`,
@@ -46,10 +47,10 @@ const fixOn = (platform: NodeJS.Platform): string => (platform === "darwin" ? MA
  * @param path the clone's folder
  * @param readFile the `readFile` that reads `package.json`, which throws on a file it cannot read
  */
-function isAtomautClone(path: string, readFile: DoctorDependencies["readFile"]): boolean {
+function isAtomautClone(path: string, readFile: DoctorDeps["readFile"]): boolean {
   try {
     const parsed: unknown = JSON.parse(readFile(join(path, "package.json")));
-    return typeof parsed === "object" && parsed !== null && (parsed as { name?: unknown }).name === PACKAGE_NAME;
+    return typeof parsed === "object" && parsed !== null && (parsed as PackageManifest).name === PACKAGE_NAME;
   } catch {
     return false;
   }

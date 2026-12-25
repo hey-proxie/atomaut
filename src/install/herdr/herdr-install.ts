@@ -91,7 +91,7 @@ const DOWNLOAD_TIMEOUT_MS = 120_000;
  * @param machine.platform the platform Node reports
  * @param machine.arch the CPU architecture, as Node names it
  */
-export function realHerdrInstallDeps({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
+export function realHerdrInstallDependencies({ home, env, platform, arch }: Pick<HerdrInstallDeps, "home" | "env" | "platform" | "arch">): HerdrInstallDeps {
   return {
     home, env, platform, arch,
     download: downloadBody,

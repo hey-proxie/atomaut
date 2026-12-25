@@ -6,6 +6,7 @@ import { REFUSED_EXIT_ENV } from "./refused-exit.ts";
 import { unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "./service.ts";
 import { currentLink } from "./tool-copy/tool-versions.ts";
 import { main, migrateThroughCurrent } from "./update-units.ts";
+import type { RanProgram, ThroughCase } from "./update-units.types.ts";
 
 const TOOL = "/home/alice/.agent-org/tool";
 const OLD_ROOT = join(TOOL, "versions", "v1.0.0");
@@ -18,9 +19,9 @@ const ok = (stdout = "", stderr = ""): RunResult => ({ status: 0, stdout, stderr
  * @param options the seams
  * @param options.hasProgram whether `current` has the program
  */
-function through(result: RunResult, options: { hasProgram?: boolean } = {}) {
+function through(result: RunResult, options: ThroughCase = {}) {
   const { hasProgram = true } = options;
-  const ran: { file: string; args: string[]; env: Record<string, string | undefined> | undefined }[] = [];
+  const ran: RanProgram[] = [];
   const warned: string[] = [];
   let inProcessCalls = 0;
   const lines = migrateThroughCurrent({
@@ -87,8 +88,9 @@ function stale(platform: "darwin" | "linux") {
   files.set(unit.path, unit.text.replace(REFUSED_EXIT_ENV, "ATOMAUT_OLD_RELEASE").replace("EnvironmentFile=-%h/.config/agent-org/claude.env\n", ""));
   const out: string[] = [];
   const error: string[] = [];
-  const code = () => main(["--from", OLD_ROOT], { log: (line: string) => out.push(line), error: (line: string) => error.push(line) }, {
-    tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin"),
+  const code = () => main(["--from", OLD_ROOT], {
+    out: { log: (line: string) => { out.push(line); }, error: (line: string) => { error.push(line); } },
+    overrides: { tool: TOOL, home, env: {}, services, hostPath: join(home, ".agent-org", "host.json"), binDir: join(home, ".local", "bin") },
   });
   return { unit, files, calls, out, err: error, code };
 }
@@ -112,7 +114,7 @@ test("HEY-179: the program rewrites a systemd unit that lacks the release's line
 
 test("HEY-179: the program exits 1 with the reason on stderr when it is not told where the update came from", () => {
   const error: string[] = [];
-  assert.equal(main([], { log: () => undefined, error: (line: string) => error.push(line) }), 1);
+  assert.equal(main([], { out: { log: () => undefined, error: (line: string) => { error.push(line); } } }), 1);
   assert.match(error[0] ?? "", /--from/);
 });
 

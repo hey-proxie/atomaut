@@ -4,7 +4,7 @@
  */
 
 import type { Repair } from "../../../plugins/manifest.ts";
-import { needsFix } from "../doctor-repair.ts";
+import { isFixNeeded } from "../doctor-repair.ts";
 
 /**
  * One row of the report. `section` heads the rows of one atomaut plugin (A11-163): consecutive rows with the same section are printed under it, indented, so each plugin has a
@@ -18,7 +18,7 @@ export const ok = (name: string, detail: string): Check => ({ name, ok: true, de
 export const failed = (name: string, detail: string, fix: string): Check => ({ name, ok: false, detail, fix });
 
 /** `check` with `repair` attached, when it failed or warns and there is a repair (A11-500). A passing row carries none. */
-export const withRepair = (check: Check, repair: Repair | undefined): Check => (repair === undefined || !needsFix(check) ? check : { ...check, repair });
+export const withRepair = (check: Check, repair: Repair | undefined): Check => (repair === undefined || !isFixNeeded(check) ? check : { ...check, repair });
 
 /**
  * A row that passes and is printed as `WARN` with its fix.

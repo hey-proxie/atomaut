@@ -9,7 +9,7 @@ import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 import type { RunResult, ServiceDeps, ServiceName, ServiceState } from "../service.ts";
 import { toolVersionAt, versionNameOf } from "../tool-copy/tool-versions.ts";
 import { buildVersion, completeUiBuild, currentVersionName, fetchMirror, mainVersionName, mirrorGit, pruneVersions, seedMirror, swapCurrent, uiBuildReleased } from "../tool-copy/tool-install.ts";
-import type { UpdateDeps } from "../update.ts";
+import type { UpdateDependencies } from "../update.ts";
 import type { UpdateStatus } from "./update-safety.ts";
 import type { UiSource } from "./ui-asset.ts";
 import type { ReleaseWorld } from "./release-world.ts";
@@ -101,17 +101,17 @@ function fixtureViews(scene: FixtureScene) {
 function fixtureMethods(scene: FixtureScene) {
   const { state } = scene;
   return {
-    deps: (over: Partial<UpdateDeps> = {}): UpdateDeps => fixtureDeps(scene, over),
+    deps: (over: Partial<UpdateDependencies> = {}): UpdateDependencies => fixtureDeps(scene, over),
     runFromVersion: (name: string) => { state.root = join(scene.tool, "versions", name); },
     fetchUiFrom: (releases: string, exec: UiSource["exec"] = scene.world.exec) => { state.ui = { releases: () => releases, exec }; },
   };
 }
 
-function fixtureDeps(scene: FixtureScene, over: Partial<UpdateDeps>): UpdateDeps {
+function fixtureDeps(scene: FixtureScene, over: Partial<UpdateDependencies>): UpdateDependencies {
   return { ...repoDeps(scene), ...ownDeps(scene), ...storeDeps(scene), ...reportDeps(scene), ...over };
 }
 
-function repoDeps(scene: FixtureScene): Pick<UpdateDeps, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
+function repoDeps(scene: FixtureScene): Pick<UpdateDependencies, "root" | "git" | "fetch" | "build" | "completeUi" | "released" | "swap" | "current" | "pinned"> {
   return {
     root: scene.state.root, git: scene.git,
     fetch: (channel) => fetchChannel(scene, channel),
@@ -134,12 +134,12 @@ const standInInstall = (scene: FixtureScene, name: string): Exec => (_file, _arg
   mkdirSync(join((run as { cwd: string }).cwd, "node_modules"), { recursive: true });
 };
 
-function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDeps["fetch"]>[0]): void {
+function fetchChannel(scene: FixtureScene, channel: Parameters<UpdateDependencies["fetch"]>[0]): void {
   if (!existsSync(join(scene.tool, "repo.git", "HEAD"))) seedMirror(scene.tool, scene.remote.work, scene.world.exec);
   fetchMirror(scene.git, channel);
 }
 
-function ownDeps(scene: FixtureScene): Pick<UpdateDeps, "state" | "restart" | "liveRuns" | "startingRuns" | "restartsItself" | "pause" | "inUse" | "prune" | "migrate"> {
+function ownDeps(scene: FixtureScene): Pick<UpdateDependencies, "state" | "restart" | "liveRuns" | "startingRuns" | "restartsItself" | "pause" | "inUse" | "prune" | "migrate"> {
   return {
     state: (name) => scene.stub.states[name] ?? "not-registered",
     restart: (name) => { scene.restarted.push(name); },
@@ -157,7 +157,7 @@ function notePause(state: FixtureState, ms: number): void {
   if (state.startingAfter !== undefined) Object.assign(state, { starting: state.startingAfter(state.pauses.length) });
 }
 
-function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHours" | "now" | "status" | "repair"> {
+function storeDeps(scene: FixtureScene): Pick<UpdateDependencies, "drain" | "maxDeferHours" | "now" | "status" | "repair"> {
   return {
     drain: { read: (): Drain => readDrain(scene.drainFile), write: (record) => writeDrain(scene.drainFile, record), clear: () => clearDrain(scene.drainFile) },
     maxDeferHours: 2,
@@ -167,7 +167,7 @@ function storeDeps(scene: FixtureScene): Pick<UpdateDeps, "drain" | "maxDeferHou
   };
 }
 
-function reportDeps(scene: FixtureScene): Pick<UpdateDeps, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "listener" | "restarts" | "out"> {
+function reportDeps(scene: FixtureScene): Pick<UpdateDependencies, "upkeep" | "conventions" | "herdr" | "hostInstall" | "hostCheckHistory" | "runsSlice" | "watchdog" | "listener" | "restarts" | "out"> {
   return {
     upkeep: () => [],
     conventions: () => ({ said: [], failed: [] }),

@@ -6,8 +6,8 @@
 
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { ReviewerHelpers } from "../../plugins/manifest.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
 import { tmpDirForFile } from "../../lib/tmp-fixture.ts";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -15,13 +15,13 @@ import { diagnose } from "./diagnose.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { PluginState } from "../../ticket-mode/plugin-settings/plugins.ts";
-import type { ContractRow } from "../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { Check } from "./rows/check-row.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { ShellReading } from "../shell-command/shell-command.ts";
-import type { RepairSeams } from "./doctor-repair.ts";
+import type { RepairSeams } from "./doctor-repair.types.ts";
+import type { Answer, ExecOptions, FailedPluginInstall, GraphqlBody, MergeFlow, PluginsAsOptions, RecordedSeams, RepositoryStacks, RowExpectation } from "./fake-machine-fixture.types.ts";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");
 /** Where a herdr server runs on a host that has moved it (A11-169): its own service. */
@@ -42,23 +42,20 @@ const SHIM = "/home/me/.local/bin/agent-org";
 export const GH_LISTING = "gh stack  github/gh-stack  v0.2.1\n";
 /** The repositories the organisation lists to the merge flow row (A11-274): the one the doctor tests' clone names. */
 const ORGANISATION = ["a11ign/nbl-ui-netbox"];
-type Answer = { status: number | null; stdout: string; stderr: string };
 /**
  * The GitHub CLI as the doctor tests see it: the extension is `listing`, and a repository's stacks answer `stacks` (a function of the repository).
  * @param listing what `gh extension list` prints
  * @param stacks the answer for a repository's stacks, given its owner/name
  * @param mergeFlow the merge flow of a repository, or null when the organisation does not list it
  */
-export const ghFake = (listing = GH_LISTING, stacks: (repository: string) => Answer = () => ({ status: 0, stdout: "[]", stderr: "" }), mergeFlow: MergeFlow = () => ({ autoMerge: true, workflow: true })) =>
+export const ghFake = (listing = GH_LISTING, stacks: RepositoryStacks = () => ({ status: 0, stdout: "[]", stderr: "" }), mergeFlow: MergeFlow = () => ({ autoMerge: true, workflow: true })) =>
   (arguments_: readonly string[]): Answer => {
     if (arguments_[0] === "extension") return { status: 0, stdout: listing, stderr: "" };
     if (arguments_[1] === "graphql") return mergeFlowAnswer(arguments_, mergeFlow);
     return stacks(arguments_[1].split("/").slice(1, 3).join("/"));
   };
 
-type MergeFlow = (repository: string) => { autoMerge: boolean; workflow: boolean } | null;
-
-/** A11-291, A11-274: the merge flow's one read, of the organisation `args` names: the setting, the default branch, the arm workflow's file and, with it, the merge queue ruleset requiring `gate`, each as `mergeFlow` says. */
+/** A11-291, A11-274: the merge flow's one read, of the organisation `arguments_` names: the setting, the default branch, the arm workflow's file and, with it, the merge queue ruleset requiring `gate`, each as `mergeFlow` says. */
 function mergeFlowAnswer(arguments_: readonly string[], mergeFlow: MergeFlow): Answer {
   const owner = /organization\(login: "([^"]+)"\)/.exec(arguments_.find((argument) => argument.startsWith("query=")) ?? "")?.[1];
   const nodes = ORGANISATION.filter((repository) => repository.startsWith(`${owner}/`)).map((repository) => {
@@ -74,7 +71,7 @@ export const gateLoads = (refusal: string | null = null): ReviewerHelpers => ({ 
 
 /** `herdr integration status` as herdr 0.9.3 prints it (A11-184): claude, codex and opencode current, the others not installed. The opencode line is the one measured on the box 2026-12-06. */
 export const INTEGRATIONS = "pi: not installed (/h/.pi/agent/extensions/herdr-agent-state.ts)\nclaude: current (v10) (/h/.claude/hooks/herdr-agent-state.sh)\ncodex: current (v8) (/h/.codex/herdr-agent-state.sh)\nopencode: current (v13) (/h/.config/opencode/plugins/herdr-agent-state.js)\ncopilot: not installed (/h/.copilot/hooks/herdr-agent-state.sh)\n";
-export const integrationsSaying = (stdout: string): DoctorDependencies["herdrIntegrations"] => () => ({ status: 0, stdout, stderr: "" });
+export const integrationsSaying = (stdout: string): DoctorDeps["herdrIntegrations"] => () => ({ status: 0, stdout, stderr: "" });
 
 /** A Codex home that trusts the clone `HOST` names (A11-221: the atomic reviewer's doctor reads Codex's config), so no test reads the machine's own ~/.codex. */
 export const CODEX_HOME = tmpDirForFile("doctor-codex-");
@@ -82,7 +79,7 @@ writeFileSync(join(CODEX_HOME, "config.toml"), '[projects."/src/netbox"]\ntrust_
 
 /** Linear as the tracker's rows ask it (A11-500, HEY-8): the workspace's one team, FAKE, whose labels are `labels`, and the ticket FAKE-1, which {@link HOST} names as the dependency epic. Nothing reaches the network. */
 const linearLabels = (labels: readonly string[] = ["Ticket mode"]): typeof fetch => async (_url, init) => {
-  const { query } = JSON.parse(String(init?.body)) as { query: string };
+  const { query } = JSON.parse(String(init?.body)) as GraphqlBody;
   const data = query.includes("issueLabels") ? { issueLabels: { nodes: labels.map((name) => ({ name, isGroup: false })) } }
     : (query.includes("issues(") ? { issues: { nodes: [{ id: "uuid-FAKE-1" }] } } : { teams: { nodes: [{ id: "t1", key: "FAKE" }] } });
   return Response.json({ data }, { status: 200 });
@@ -106,7 +103,7 @@ const machineReadings = () => ({
   probe: async ({ port }) => (port === 4800 || port === 4801 ? 200 : null), fetch: linearLabels(),
   hostPlace: async () => ({ kind: "unreadable", reason: "this test reads no host place" }),
   platform: "linux", arch: "x64", herdrPlace: () => UNIT_PLACE, updateStatus: () => ({ kind: "absent" }), updatesOff: () => false, drain: () => ({ kind: "none" }),
-}) satisfies Partial<DoctorDependencies>;
+}) satisfies Partial<DoctorDeps>;
 
 /** herdr, the board, the plugins and the releases, as a working install reads them. */
 const installReadings = () => ({
@@ -116,9 +113,9 @@ const installReadings = () => ({
   plugins: () => ({ states: { readable: true, plugins: [] }, unreachable: [], rows: [], contracts: [] }), reviewing: gateLoads(),
   declaredRepositories: async () => [], reviewerRefusals: () => [], flakes: () => ({ limit: 3, days: 7, tests: [] }), chromium: () => BROWSERS_READY, agentOrgPlugins: fakeAgentOrgPlugins(), now: () => NOW,
   shellCommand: () => ({ kind: "file", said: SHIM, launcher: SHIM, copyRoot: "/home/me/.atomaut/tool/current", defined: { file: SHIM, line: null }, comparison: { kind: "installed" }, noInstall: false }),
-}) satisfies Partial<DoctorDependencies>;
+}) satisfies Partial<DoctorDeps>;
 
-export function deps(over: Partial<DoctorDependencies> = {}): DoctorDependencies {
+export function dependencies(over: Partial<DoctorDeps> = {}): DoctorDeps {
   return withoutCallsCount({ ...machineReadings(), ...installReadings(), ...over });
 }
 
@@ -127,7 +124,7 @@ export function deps(over: Partial<DoctorDependencies> = {}): DoctorDependencies
  * with one text would hand the doctor a host file as the count, which it rightly fails as unknown.
  * @param made the fake machine's readings, whose `readFile` is wrapped
  */
-function withoutCallsCount(made: DoctorDependencies): DoctorDependencies {
+function withoutCallsCount(made: DoctorDeps): DoctorDeps {
   const read = made.readFile;
   return { ...made, readFile: (path) => { if (path.endsWith("/linear-calls.json")) throw Object.assign(new Error(`ENOENT: ${path}`), { code: "ENOENT" }); return read(path); } };
 }
@@ -143,8 +140,7 @@ function withoutCallsCount(made: DoctorDependencies): DoctorDependencies {
  * @param options.codex where `which codex` finds Codex, or null for none
  * @param options.codexStatus the exit status of `codex login status`, or null for a Codex that cannot run it
  */
-export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: { key?: string | null; mcp?: string | null; gh?: (arguments_: readonly string[]) => Answer; origin?: string | null;
-  codex?: string | null; codexStatus?: number | null } = {}): DoctorDependencies["exec"] {
+export function execOf({ key = KEY, mcp = MCP_LIST, gh = ghFake(), origin = null, codex = "/home/me/.local/bin/codex", codexStatus = 0 }: ExecOptions = {}): DoctorDeps["exec"] {
   return (file, arguments_) => {
     if (file === "gh") return gh(arguments_);
     if (file === "which" && arguments_[0] === "codex") return codexPathAnswer(codex);
@@ -196,11 +192,11 @@ export const loaded = (plugin: string): PluginState => ({ plugin, installs: [], 
 /**
  * The plugins check, injected with what the install record says of each plugin, and the contract rows `pluginProblems` returns for them.
  * @param plugins the install state of each plugin
- * @param rows the contract rows for the plugins
- * @param options the install record's readability
+ * @param options the install record's readability and the contract rows
+ * @param options.rows the contract rows for the plugins
  * @param options.readable whether the install record can be read, true by default
  */
-export const pluginsAs = (plugins: PluginState[], rows: ContractRow[] = [], { readable = true }: { readable?: boolean } = {}): DoctorDependencies["plugins"] => () => ({ states: { readable, plugins }, unreachable: [], rows, contracts: [] });
+export const pluginsAs = (plugins: PluginState[], { rows = [], readable = true }: PluginsAsOptions = {}): DoctorDeps["plugins"] => () => ({ states: { readable, plugins }, unreachable: [], rows, contracts: [] });
 
 export const hostWithProviders = (providers: Record<string, unknown>): string => JSON.stringify({ clones: { netbox: "/src/netbox" }, tickets: { dependencyEpic: "FAKE-1", providers: { ...JSON.parse(HOST).tickets.providers, ...providers } } });
 
@@ -210,7 +206,7 @@ export const hostWithProviders = (providers: Record<string, unknown>): string =>
  * @param name the row to check
  * @param expected the verdict, and the detail and fix the test names, when it names them
  */
-export function assertRow(checks: Record<string, Check>, name: string, expected: Readonly<{ ok: boolean; detail?: string | RegExp; fix?: string | RegExp }>): void {
+export function assertRow(checks: Record<string, Check>, name: string, expected: RowExpectation): void {
   const row = checks[name];
   assert.ok(row !== undefined, `there is a row named ${name}`);
   assert.equal(row.ok, expected.ok, `${name} ok`);
@@ -229,7 +225,7 @@ export const linesOf = (checks: Check[]): string[] => report(checks).split("\n")
 
 export const web = (ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: "/h/p/devswha.herdr-web-ui-1", source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234567890" } }]);
 
-export const newestSeen = (newest: string, failed?: { command: string; tag: string; output: string; at: string }): HerdrStatusFile => ({
+export const newestSeen = (newest: string, failed?: FailedPluginInstall): HerdrStatusFile => ({
   kind: "status", status: { checkedAt: "2026-10-25T09:50:00.000Z", herdr: { newest: "0.9.5" }, plugins: [{ repo: "devswha/herdr-web-ui", newest, ...(failed === undefined ? {} : { failed }) }] },
 });
 
@@ -258,7 +254,7 @@ const fileSeams = (calls: string[], host: string) => ({
  * Seams that record what each repair would run, as one line each, and answer that it worked.
  * @param host the host file the edits apply to, as JSON text
  */
-export function recordingSeams(host = HOST): { calls: string[]; seams: RepairSeams } {
+export function recordingSeams(host = HOST): RecordedSeams {
   const calls: string[] = [];
   return { calls, seams: { ...commandSeams(calls), ...fileSeams(calls, host) } };
 }

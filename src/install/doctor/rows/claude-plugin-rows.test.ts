@@ -2,10 +2,10 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import { HOST, byName, deps, pluginsAs, loaded } from "../fake-machine-fixture.ts";
+import { HOST, byName, dependencies, pluginsAs, loaded } from "../fake-machine-fixture.ts";
 import type { ContractRow } from "../../../ticket-mode/plugin-settings/plugin-contract.ts";
 import type { PluginState } from "../../../ticket-mode/plugin-settings/plugins.ts";
-import type { DoctorDeps } from "../doctor-deps.ts";
+import type { DoctorDeps } from "../doctor-dependencies.types.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -18,7 +18,7 @@ const CONNECTOR_ROW: ContractRow = { plugin: "a@m", kind: "connector-need", why:
 const notLoaded = (plugin: string, why: string): PluginState => ({ plugin, installs: [], loads: false, why, installPath: null });
 const notRead = (plugin: string): PluginState => ({ plugin, installs: [], loads: null, why: null, installPath: null });
 
-const checksWithPlugins = async (over: Partial<DoctorDeps>) => byName(await diagnose(deps({ readFile: () => PLUGINS_HOST, ...over })));
+const checksWithPlugins = async (over: Partial<DoctorDeps>) => byName(await diagnose(dependencies({ readFile: () => PLUGINS_HOST, ...over })));
 
 test("A11-140: doctor lists each enabled plugin as ok when it loads with no contract mismatch, and asks for the plugins a worker's folder gets", async () => {
   const asked: { wanted: readonly string[]; folder: string }[] = [];
@@ -39,7 +39,7 @@ test("A11-140: doctor fails an enabled plugin that does not load, naming it with
 });
 
 test("A11-140: doctor fails a loading plugin whose contract does not match the host's keys, naming the plugin and the key", async () => {
-  const checks = await checksWithPlugins({ plugins: pluginsAs([loaded("a@m"), loaded("b@m")], [CONNECTOR_ROW]) });
+  const checks = await checksWithPlugins({ plugins: pluginsAs([loaded("a@m"), loaded("b@m")], { rows: [CONNECTOR_ROW] }) });
   assert.equal(checks["plugin a@m"].ok, false);
   assert.equal(checks["plugin a@m"].detail, CONNECTOR_ROW.why);
   assert.match(checks["plugin a@m"].detail, /^a@m .*tickets\.connectors/);
@@ -49,7 +49,7 @@ test("A11-140: doctor fails a loading plugin whose contract does not match the h
 
 test("A11-140: a contract row about a plugin the host does not enable is listed in plugin contract, failed", async () => {
   const row: ContractRow = { plugin: "nbl-ui", kind: "plugin-not-enabled", why: "skills.prReview names nbl-ui:review, but tickets.plugins does not enable nbl-ui: add that plugin to tickets.plugins." };
-  const checks = await checksWithPlugins({ plugins: pluginsAs([loaded("a@m")], [row]) });
+  const checks = await checksWithPlugins({ plugins: pluginsAs([loaded("a@m")], { rows: [row] }) });
   assert.equal(checks["plugin contract"].ok, false);
   assert.equal(checks["plugin contract"].detail, row.why);
   assert.equal("plugin nbl-ui" in checks, false, "no entry owns the row, so no entry check says it");
@@ -58,21 +58,21 @@ test("A11-140: a contract row about a plugin the host does not enable is listed 
 
 test("A11-140: doctor adds no plugin check on a host that names no plugin, or whose host file did not parse, and asks the record nothing", async () => {
   const neverAsked = (): never => { throw new Error("the install record must not be asked"); };
-  const none = await diagnose(deps({ plugins: neverAsked }));
+  const none = await diagnose(dependencies({ plugins: neverAsked }));
   assert.equal(none.some((check) => check.name.startsWith("plugin")), false);
-  const unparsed = await diagnose(deps({ readFile: () => "{", plugins: neverAsked }));
+  const unparsed = await diagnose(dependencies({ readFile: () => "{", plugins: neverAsked }));
   assert.equal(unparsed.some((check) => check.name.startsWith("plugin")), false);
 });
 
 test("A11-140: an unreadable install record is not checked, and fails nothing", async () => {
-  const checks = await checksWithPlugins({ plugins: pluginsAs([notRead("a@m"), notRead("b@m")], [], { readable: false }) });
+  const checks = await checksWithPlugins({ plugins: pluginsAs([notRead("a@m"), notRead("b@m")], { readable: false }) });
   assert.deepEqual([checks["plugin a@m"].ok, checks["plugin a@m"].detail, checks["plugin a@m"].fix], [true, "not checked: Claude Code's install record cannot be read for it", null]);
   assert.equal(checks["plugin b@m"].ok, true);
 });
 
 test("A11-140: a plugin that does not load, or does not match, makes the run fail, and a plugin that is fine does not", async () => {
   const notLoading = Object.values(await checksWithPlugins({ plugins: pluginsAs([notLoaded("a@m", WHY_NOT_INSTALLED)]) }));
-  const mismatched = Object.values(await checksWithPlugins({ plugins: pluginsAs([loaded("a@m")], [CONNECTOR_ROW]) }));
+  const mismatched = Object.values(await checksWithPlugins({ plugins: pluginsAs([loaded("a@m")], { rows: [CONNECTOR_ROW] }) }));
   const fine = Object.values(await checksWithPlugins({ plugins: pluginsAs([loaded("a@m"), loaded("b@m")]) }));
   assert.deepEqual([notLoading.every((check) => check.ok), mismatched.every((check) => check.ok), fine.every((check) => check.ok)], [false, false, true]);
 });

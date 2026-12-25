@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { STARTING_POLL_MS, STARTING_WAIT_MS, update } from "./update.ts";
+import { STARTING_POLL_MS, STARTING_WAIT_MS, didUpdate } from "./update.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
@@ -13,10 +13,11 @@ import { fakePluginDeps as fakePluginDependencies } from "../plugins/fakes/deps.
 import type { PluginDeps as PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { installed } from "./update/installed-rig-fixture.ts";
+import type { GhRun, PluginsKeptCase, ProgramRun, StartingAfter } from "./update.types.ts";
 
 test("update moves to the newest release by numeric order, and restarts only the service that was running", () => {
   const rig = installed({ states: { instance: "running", ui: "stopped" } });
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.equal(currentVersionName(rig.tool), "v0.10.0", "v0.10.0 is newer than v0.2.0, which a lexical sort gets backwards");
   assert.deepEqual(rig.restarted, ["instance"]);
 });
@@ -24,54 +25,54 @@ test("update moves to the newest release by numeric order, and restarts only the
 test("update leaves a running listener that restarts itself at a quiet moment, and says so; the instance still restarts", () => {
   const rig = installed({ states: { instance: "running", listener: "running" } });
   rig.state.restartsItself.push("listener");
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual(rig.restarted, ["instance"]);
   assert.ok(rig.said.some((line) => line.startsWith("left the listener service running: it restarts itself")), rig.said.join("\n"));
 });
 
 test("update restarts a running listener that does not say it restarts itself", () => {
   const rig = installed({ states: { instance: "running", listener: "running" } });
-  update({ version: undefined, channel: "release" }, rig.deps());
-  assert.deepEqual([...rig.restarted].sort(), ["instance", "listener"]);
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
+  assert.deepEqual([...rig.restarted].toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["instance", "listener"]);
 });
 
 test("update --version moves to that release, and restarts nothing when no service runs", () => {
   const rig = installed({ states: { instance: "stopped" } });
-  update({ version: "v0.2.0", channel: "release" }, rig.deps());
+  didUpdate({ version: "v0.2.0", channel: "release" }, rig.deps());
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
   assert.deepEqual(rig.restarted, []);
 });
 
 test("update at the release it is at restarts nothing, builds nothing, and says nothing is newer", () => {
   const rig = installed();
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   rig.restarted.length = 0;
   rig.installs.length = 0;
   rig.said.length = 0;
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), false);
   assert.deepEqual([rig.restarted, rig.installs], [[], []]);
   assert.deepEqual(rig.said, ["atomaut is at v0.10.0: nothing newer"]);
 });
 
 test("a host.json toolVersion pins the release when no --version is given, and --version wins", () => {
   const rig = installed();
-  update({ version: undefined, channel: "release" }, rig.deps({ pinned: () => "v0.2.0" }));
+  didUpdate({ version: undefined, channel: "release" }, rig.deps({ pinned: () => "v0.2.0" }));
   assert.equal(currentVersionName(rig.tool), "v0.2.0");
-  update({ version: "v0.10.0", channel: "release" }, rig.deps({ pinned: () => "v0.2.0" }));
+  didUpdate({ version: "v0.10.0", channel: "release" }, rig.deps({ pinned: () => "v0.2.0" }));
   assert.equal(currentVersionName(rig.tool), "v0.10.0");
 });
 
 test("update refuses a tag that is not a release, --version with --channel main, a release the remote does not hold, and says it does not fall back to main", () => {
   const rig = installed();
-  assert.throws(() => update({ version: "v0.2", channel: "release" }, rig.deps()), /not a release tag/);
-  assert.throws(() => update({ version: "v0.2.0", channel: "main" }, rig.deps()), /give one of them/);
-  assert.throws(() => update({ version: "v9.9.9", channel: "release" }, rig.deps()), /v9\.9\.9 is not a release it holds.*does not fall back to main/);
+  assert.throws(() => didUpdate({ version: "v0.2", channel: "release" }, rig.deps()), /not a release tag/);
+  assert.throws(() => didUpdate({ version: "v0.2.0", channel: "main" }, rig.deps()), /give one of them/);
+  assert.throws(() => didUpdate({ version: "v9.9.9", channel: "release" }, rig.deps()), /v9\.9\.9 is not a release it holds.*does not fall back to main/);
   assert.equal(currentVersionName(rig.tool), "v0.1.0");
 });
 
 test("the status the update leaves says what is installed and what is newest, with the date it was cut", () => {
   const rig = installed();
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   const status = rig.statuses.at(-1);
   assert.deepEqual([status?.channel, status?.installed, status?.latest], ["release", "v0.10.0", "v0.10.0"]);
   assert.match(status?.latestSince ?? "", /^\d{4}-\d{2}-\d{2}T/);
@@ -79,39 +80,46 @@ test("the status the update leaves says what is installed and what is newest, wi
 
 test("A11-90: a status that cannot be written after the move still restarts the services that ran the old version", () => {
   const rig = installed({ states: { instance: "running", ui: "running" } });
-  assert.throws(() => update({ version: undefined, channel: "release" }, rig.deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
+  assert.throws(() => didUpdate({ version: undefined, channel: "release" }, rig.deps({ status: { write: () => { throw new Error("EACCES: status"); } } })), /EACCES: status/);
   assert.equal(currentVersionName(rig.tool), "v0.10.0");
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
 });
 
 test("update restarts the services that run the tool, not herdr, the web terminal or the auto-update timer that ran it", () => {
   const rig = installed({ states: { herdr: "running", instance: "running", ui: "running", terminal: "running", "auto-update": "running" } });
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   assert.deepEqual(rig.restarted, ["instance", "ui"]);
 });
 
-/** A host file naming a state directory with a `tickets` folder for the queue file, and a maker of queue entries: what the readers of the queue file are tested against.
+/**
+ * A queue entry for a ticket in a phase, in a batch when it has one.
+ * @param key the ticket's key
+ * @param phase the phase the entry is in
+ * @param batch the batch the entry belongs to, if any
+ */
+const entry = (key: string, phase: string, batch?: string) => ({ ticket: { key }, repos: [], model: "opus", effort: "high", phase, queuedAt: 0, ...(batch ? { batch } : {}) });
+
+/** A host file naming a state directory with a `tickets` folder for the queue file: what the readers of the queue file are tested against.
  * @param prefix the prefix of the temporary folder's name
  */
 function queueDirectory(prefix: string) {
   const root = tmpDir(prefix);
   const host = join(root, "host.json");
-  const stateDir = join(root, "state");
-  writeFileSync(host, JSON.stringify({ clones: { a: "/r/a" }, stateDir }));
-  mkdirSync(join(stateDir, "tickets"), { recursive: true });
-  const entry = (key: string, phase: string, batch?: string) => ({ ticket: { key }, repos: [], model: "opus", effort: "high", phase, queuedAt: 0, ...(batch ? { batch } : {}) });
-  return { root, host, stateDir, entry };
+  const stateDirectory = join(root, "state");
+  writeFileSync(host, JSON.stringify({ clones: { a: "/r/a" }, stateDir: stateDirectory }));
+  mkdirSync(join(stateDirectory, "tickets"), { recursive: true });
+  return { root, host, stateDir: stateDirectory, entry };
 }
 
 /** An install with `starting` runs that the poll `startingAfter` says have cleared, and the pauses seen when each service was restarted. A restart that finds a run `starting` has nothing of it in herdr, so the update holds the restart back for a moment. */
-function restartedWhileStarting(starting: number | null, startingAfter?: (pauses: number) => number | null) {
+function restartedWhileStarting(starting: number | null, startingAfter?: StartingAfter) {
   const rig = installed({ states: { instance: "running", ui: "running" } });
   rig.restarted.length = 0;
   rig.state.starting = starting;
   rig.state.startingAfter = startingAfter;
   const pausesAtRestart: number[] = [];
   const dependencies = rig.deps({ restart: (name) => { rig.restarted.push(name); pausesAtRestart.push(rig.state.pauses.length); } });
-  assert.equal(update({ version: undefined, channel: "release" }, dependencies), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, dependencies), true);
   return { rig, pausesAtRestart };
 }
 
@@ -145,7 +153,7 @@ test("A11-294: `--force` applies at once: it waits for no start before it restar
   rig.state.starting = 1;
   rig.release("0.11.0", "Breaking: the queue file moves");
   rig.restarted.length = 0;
-  assert.equal(update({ version: undefined, channel: "release", force: true }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release", force: true }, rig.deps()), true);
   assert.deepEqual([rig.state.pauses, rig.restarted], [[], ["instance", "ui"]]);
 });
 
@@ -153,7 +161,7 @@ test("A11-294: a service list without the instance (the ui alone ran) waits for 
   const rig = installed({ states: { ui: "running" } });
   rig.state.starting = 1;
   rig.restarted.length = 0;
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   assert.deepEqual([rig.state.pauses, rig.restarted], [[], ["ui"]]);
 });
 
@@ -181,36 +189,36 @@ test("A11-106: update keeps what the plugins keep true, the stacking extension a
   for (const [live, moved] of [[0, true], [3, true]] as const) assertPluginsKept({ live, moved });
 });
 
-function assertPluginsKept({ live, moved }: { live: number; moved: boolean }): void {
+function assertPluginsKept({ live, moved }: PluginsKeptCase): void {
   const rig = installed();
   rig.state.live = live;
   const ensured: string[] = [];
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { ensured.push("ensured"); return []; } })), moved);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { ensured.push("ensured"); return []; } })), moved);
   assert.deepEqual(ensured, ["ensured"], `live ${live}, moved ${moved}`);
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { ensured.push("again"); return []; } })), false);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps({ upkeep: () => { ensured.push("again"); return []; } })), false);
   assert.equal(ensured.length, 2, "and when nothing moved");
 }
 
 test("A11-106: an extension that was installed is said, and one that could not be installed is said as missing, without failing the update", () => {
   const installedNow = installed();
-  assert.equal(update({ version: undefined, channel: "release" }, installedNow.deps({ upkeep: () => [{ ok: true, detail: "installed the github/gh-stack extension (v0.2.1)" }] })), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, installedNow.deps({ upkeep: () => [{ ok: true, detail: "installed the github/gh-stack extension (v0.2.1)" }] })), true);
   assert.ok(installedNow.said.includes("atomaut update: installed the github/gh-stack extension (v0.2.1)"));
 
   const missing = installed({});
-  assert.equal(update({ version: undefined, channel: "release" }, missing.deps({ upkeep: () => [{ ok: false, detail: "the github/gh-stack extension is missing and could not be installed: could not reach github.com" }] })), true, "the move still happens: a failed extension does not stop it");
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, missing.deps({ upkeep: () => [{ ok: false, detail: "the github/gh-stack extension is missing and could not be installed: could not reach github.com" }] })), true, "the move still happens: a failed extension does not stop it");
   assert.deepEqual(missing.errors, ["atomaut update: the github/gh-stack extension is missing and could not be installed: could not reach github.com"]);
 });
 
 test("A11-106: what the plugins keep is kept even when the update refuses, and its failure never replaces the refusal", () => {
   const refused = installed({});
-  assert.throws(() => update({ version: "v0.2", channel: "release" }, refused.deps({ upkeep: () => [{ ok: false, detail: "the github/gh-stack extension is missing and could not be installed: no network" }] })), /not a release tag/);
+  assert.throws(() => didUpdate({ version: "v0.2", channel: "release" }, refused.deps({ upkeep: () => [{ ok: false, detail: "the github/gh-stack extension is missing and could not be installed: no network" }] })), /not a release tag/);
   assert.equal(refused.errors.length, 1);
 });
 
 const settingsFor = (tickets: Record<string, unknown> = {}) => parseTicketSettings({ clones: { netbox: "/src/netbox" }, stateDir: "/state", tickets });
 
 test("A11-160: the upkeep asks the code host plugin to keep the stacking extension, as the workers' account, and reads no tracker key for it", async () => {
-  const programs: { file: string; args: readonly string[]; env: unknown }[] = [];
+  const programs: ProgramRun[] = [];
   const exec: PluginDependencies["exec"] = (file, arguments_, options) => {
     programs.push({ file, args: arguments_, env: options?.env });
     return { status: 0, stdout: "", stderr: "" };
@@ -225,7 +233,7 @@ test("A11-160: the upkeep asks the code host plugin to keep the stacking extensi
 });
 
 test("A11-160: a host whose extension is listed keeps nothing to say, and one that names the workers' account runs gh as it", async () => {
-  const programs: { args: readonly string[]; env: unknown }[] = [];
+  const programs: GhRun[] = [];
   const exec: PluginDependencies["exec"] = (_file, arguments_, options) => {
     programs.push({ args: arguments_, env: options?.env });
     return { status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" };
@@ -236,7 +244,7 @@ test("A11-160: a host whose extension is listed keeps nothing to say, and one th
 });
 
 test("A11-160: a host file that does not read as ticket settings still has the extension kept, for the account it names or the person's own, as update always kept it", async () => {
-  const runs: { args: readonly string[]; env: unknown }[] = [];
+  const runs: GhRun[] = [];
   const exec: PluginDependencies["exec"] = (_file, arguments_, options) => {
     runs.push({ args: arguments_, env: options?.env });
     return { status: 0, stdout: 'x  github/gh-stack  v0.2.1\n', stderr: "" };
@@ -255,12 +263,17 @@ test("A11-160: a host file that does not read as ticket settings still has the e
   }
 });
 
+/**
+ * The modules a test imports: the linear plugin cannot be imported, and every other one keeps nothing and throws from its keep.
+ * @param url the module's address
+ */
+const importingPlugins = async (url: string): Promise<unknown> => {
+  if (url.endsWith("/plugins/linear/index.ts")) throw new Error("cannot import");
+  return { create: () => ({}), doctorChecks: () => [], onboardSteps: [], keep: () => { throw new Error("gh exploded"); } };
+};
+
 test("A11-160: a plugin that cannot be imported, and a keep that throws, are said as errors and never raised", async () => {
-  const importing = async (url: string): Promise<unknown> => {
-    if (url.endsWith("/plugins/linear/index.ts")) throw new Error("cannot import");
-    return { create: () => ({}), doctorChecks: () => [], onboardSteps: [], keep: () => { throw new Error("gh exploded"); } };
-  };
-  const said = (await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDependencies(), importModule: importing }))();
+  const said = (await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDependencies(), importModule: importingPlugins }))();
   assert.deepEqual(said.map(({ ok, detail }) => [ok, detail]), [
     [false, "the tracker plugin linear was refused: cannot import"],
     [false, "the github plugin could not be kept up: gh exploded"],

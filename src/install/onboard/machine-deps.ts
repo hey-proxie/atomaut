@@ -11,11 +11,11 @@ import { loadEnabled } from "../../plugins/loader.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { defaultGh } from "../../lib/tool-version-agreement.ts";
 import { asAccount } from "../gh-account.ts";
-import { ensureBun, realBunDeps } from "../programs/bun.ts";
+import { ensureBun, realBunDependencies } from "../programs/bun.ts";
 import { chromiumReport } from "../programs/chromium.ts";
 import { defaultDoctorDeps } from "../doctor/machine-deps.ts";
 import { diagnose } from "../doctor/diagnose.ts";
-import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
+import { installHerdr, realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { newestPluginTag } from "../herdr-upkeep.ts";
 import { defaultMoveDeps, startHerdr } from "../herdr/herdr-move.ts";
 import { clackPrompts } from "../prompts.ts";
@@ -71,8 +71,8 @@ function promptingDeps() {
 
 function installDeps(home: string) {
   return {
-    ensureBun: () => ensureBun(realBunDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
-    installHerdr: () => installHerdr(realHerdrInstallDeps({ home, env: process.env, platform: process.platform, arch: process.arch })),
+    ensureBun: () => ensureBun(realBunDependencies({ home, env: process.env, platform: process.platform, arch: process.arch })),
+    installHerdr: () => installHerdr(realHerdrInstallDependencies({ home, env: process.env, platform: process.platform, arch: process.arch })),
     putOnPath: (dir) => { process.env.PATH = [process.env.PATH, dir].filter(Boolean).join(delimiter); },
     herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, home), "plugins.json")),
     newestPluginTag: (repo) => newestPluginTag(repo),

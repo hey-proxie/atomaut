@@ -3,7 +3,7 @@
  * EVERY ROW, IN THE ORDER A PERSON FIXES THEM.
  */
 
-import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { type Check, withRepair, ok } from "./rows/check-row.ts";
 import { hostCheck, hostText, aliasChecks } from "./rows/host-file-rows.ts";
 import { serviceChecks, autoUpdateCheck, watchdogCheck } from "./rows/service-rows.ts";
@@ -32,25 +32,25 @@ import { eventTunnelRows } from "./doctor-event-tunnel.ts";
 
 /**
  * Every check, in the order a person fixes them.
- * @param deps what the doctor reads from the machine
+ * @param dependencies what the doctor reads from the machine
  */
-export async function diagnose(deps: DoctorDependencies): Promise<Check[]> {
-  const services = await readServices(deps);
-  const providers = await readProviders(services, deps);
+export async function diagnose(dependencies: DoctorDeps): Promise<Check[]> {
+  const services = await readServices(dependencies);
+  const providers = await readProviders(services, dependencies);
   return [
-    ...(await hostRows(services, deps)),
-    ...(await cloneRows(services, deps)),
-    ...(await sessionRows(services, providers, deps)),
-    ...boardRows(services, deps),
-    ...uiRows(services, providers, deps),
-    ...upkeepRows(services, deps),
+    ...(await hostRows(services, dependencies)),
+    ...(await cloneRows(services, dependencies)),
+    ...(await sessionRows(services, providers, dependencies)),
+    ...boardRows(services, dependencies),
+    ...uiRows(services, providers, dependencies),
+    ...upkeepRows(services, dependencies),
   ];
 }
 
 type Services = Awaited<ReturnType<typeof readServices>>;
 type Providers = Awaited<ReturnType<typeof readProviders>>;
 
-async function readServices(dependencies: DoctorDependencies) {
+async function readServices(dependencies: DoctorDeps) {
   const { check: host, settings, noProject } = hostCheck(dependencies);
   const [launcher, herdr] = [dependencies.which("atomaut"), dependencies.which("herdr")];
   const instanceState = dependencies.serviceState("instance");
@@ -61,7 +61,7 @@ async function readServices(dependencies: DoctorDependencies) {
   return { host, settings, noProject, launcher, herdr, instance, boardFigures, herdrPlace, ui };
 }
 
-async function readProviders({ settings, noProject }: Services, dependencies: DoctorDependencies) {
+async function readProviders({ settings, noProject }: Services, dependencies: DoctorDeps) {
   const plugins = pluginsOf(settings, dependencies);
   const place = await placeReading({ noProject, deps: dependencies });
   const terminal = await terminalChecks(settings, dependencies);
@@ -70,12 +70,12 @@ async function readProviders({ settings, noProject }: Services, dependencies: Do
   return { plugins, terminal, sections };
 }
 
-async function hostRows({ host, settings, launcher }: Services, dependencies: DoctorDependencies): Promise<Check[]> {
+async function hostRows({ host, settings, launcher }: Services, dependencies: DoctorDeps): Promise<Check[]> {
   return [
     nodeCheck(dependencies),
     pnpmCheck(dependencies),
     launcherCheck(launcher),
-    withRepair(judgeShellCommand(dependencies.shellCommand(), shellContext(dependencies.env, dependencies.home, hostText(dependencies))), toolRepair(dependencies, ["command:check", "--fix"])),
+    shellRow(dependencies),
     host,
     ...(await uncommittedSettingsChecks(hostText(dependencies), dependencies.git ?? realGit)),
     ...aliasChecks(settings, dependencies),
@@ -83,7 +83,12 @@ async function hostRows({ host, settings, launcher }: Services, dependencies: Do
   ];
 }
 
-async function cloneRows({ settings, noProject }: Services, dependencies: DoctorDependencies): Promise<Check[]> {
+function shellRow(dependencies: DoctorDeps): Check {
+  const readings = shellContext(dependencies.env, dependencies.home, hostText(dependencies));
+  return withRepair(judgeShellCommand(dependencies.shellCommand(), readings), toolRepair(dependencies, ["command:check", "--fix"]));
+}
+
+async function cloneRows({ settings, noProject }: Services, dependencies: DoctorDeps): Promise<Check[]> {
   return [
     ...(noProject ? [] : await repositoryCloneChecks(settings, dependencies)),
     ...organisationCloneCheck(settings, dependencies),
@@ -92,7 +97,7 @@ async function cloneRows({ settings, noProject }: Services, dependencies: Doctor
   ];
 }
 
-async function sessionRows({ settings, noProject, herdr }: Services, { plugins }: Providers, dependencies: DoctorDependencies): Promise<Check[]> {
+async function sessionRows({ settings, noProject, herdr }: Services, { plugins }: Providers, dependencies: DoctorDeps): Promise<Check[]> {
   return [
     herdrRow(herdr, dependencies),
     ...(herdr === null ? [] : herdrUpkeepChecks(dependencies)),
@@ -104,7 +109,7 @@ async function sessionRows({ settings, noProject, herdr }: Services, { plugins }
   ];
 }
 
-function boardRows({ settings, instance, boardFigures, herdrPlace }: Services, dependencies: DoctorDependencies): Check[] {
+function boardRows({ settings, instance, boardFigures, herdrPlace }: Services, dependencies: DoctorDeps): Check[] {
   return [
     ...instance,
     ...boardHealthChecks(settings, boardFigures, dependencies),
@@ -116,11 +121,11 @@ function boardRows({ settings, instance, boardFigures, herdrPlace }: Services, d
   ];
 }
 
-function uiRows({ ui }: Services, { terminal, sections }: Providers, dependencies: DoctorDependencies): Check[] {
+function uiRows({ ui }: Services, { terminal, sections }: Providers, dependencies: DoctorDeps): Check[] {
   return [...ui, uiBuildCheck(dependencies), ...terminal, ...sections];
 }
 
-function upkeepRows(services: Services, dependencies: DoctorDependencies): Check[] {
+function upkeepRows(services: Services, dependencies: DoctorDeps): Check[] {
   return [
     ok("pairing", PAIRING_STEPS),
     autoUpdateCheck(dependencies),
@@ -132,7 +137,7 @@ function upkeepRows(services: Services, dependencies: DoctorDependencies): Check
   ];
 }
 
-function queueRows({ settings }: Services, dependencies: DoctorDependencies): Check[] {
+function queueRows({ settings }: Services, dependencies: DoctorDeps): Check[] {
   return [
     ...longWaitChecks(dependencies),
     ...waitDayRowsOf(dependencies),

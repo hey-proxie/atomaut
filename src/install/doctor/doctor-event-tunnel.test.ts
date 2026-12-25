@@ -8,12 +8,11 @@ import { join } from "node:path";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
 import { eventTunnelRows, readEventTunnel } from "./doctor-event-tunnel.ts";
+import type { TunnelCase } from "./doctor-event-tunnel.types.ts";
 
 const base = parseHostConfig(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"), "doctor-event-tunnel test host.json");
 
-type Asked = Readonly<{ tunnel?: "tailscale-funnel" | "none"; exposure?: string; noProject?: boolean }>;
-
-const rowsFor = ({ tunnel = "tailscale-funnel", exposure = "local", noProject = false }: Asked = {}) =>
+const rowsFor = ({ tunnel = "tailscale-funnel", exposure = "local", noProject = false }: TunnelCase = {}) =>
   eventTunnelRows({ read: () => readEventTunnel({ host: { ...base, events: { source: "poll", tunnel } as never }, exposureProvider: () => exposure }), noProject });
 
 test("a funnel on a local exposure is one ok row with the cause and the setting", async () => {

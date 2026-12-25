@@ -7,7 +7,7 @@ import { parseArgs } from "node:util";
 import { defaultDoctorDeps as defaultDoctorDependencies } from "./doctor/machine-deps.ts";
 import { diagnose } from "./doctor/diagnose.ts";
 import { report } from "./doctor/report.ts";
-import type { DoctorDeps as DoctorDependencies } from "./doctor/doctor-deps.ts";
+import type { DoctorDeps } from "./doctor/doctor-dependencies.types.ts";
 import type { RepairFailingRowsOptions } from "./doctor.types.ts";
 import { repairAll } from "./doctor/doctor-repair.ts";
 import { readLiveRuns } from "./instance-queue.ts";
@@ -34,7 +34,7 @@ async function doctorCommand(): Promise<void> {
  * @param options whether the repair only says what it would repair
  * @param options.dryRun whether the repair only says what it would repair
  */
-async function repairFailingRows(dependencies: DoctorDependencies, { dryRun }: RepairFailingRowsOptions): Promise<void> {
+async function repairFailingRows(dependencies: DoctorDeps, { dryRun }: RepairFailingRowsOptions): Promise<void> {
   const lines = await repairAll(await diagnose(dependencies), { context: "doctor", dryRun, runsLive: () => (readLiveRuns() ?? 1) > 0 });
   console.log(lines.length === 0 ? "nothing to repair" : lines.join("\n"));
   if (dryRun) process.exit(0);

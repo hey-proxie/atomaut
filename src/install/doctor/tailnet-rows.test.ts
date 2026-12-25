@@ -2,9 +2,9 @@
  * no-token: none -- every check's reading is injected: no `node`, PATH, Keychain, service manager or port is asked
  */
 
-import { TERMINAL, execOf, deps, byName, HOST } from "./fake-machine-fixture.ts";
+import { TERMINAL, execOf, dependencies, byName, HOST } from "./fake-machine-fixture.ts";
 import { type TailscaleState, freshState, createTailscale } from "../../../plugins/tailscale/stub.ts";
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { test } from "node:test";
 import { diagnose } from "./diagnose.ts";
 import assert from "node:assert/strict";
@@ -34,12 +34,12 @@ const servingHere = (over: Partial<TailscaleState> = {}): TailscaleState => {
 /**
  * This machine served on the tailnet: the Tailscale plugin runs `tailscale` through the doctor's `exec`, so this answers it from `state`. Every port answers unless `probe` says otherwise.
  * @param state the tailnet's serve and Funnel entries
- * @param over the doctor deps to replace, such as `probe`
+ * @param over the doctor dependencies to replace, such as `probe`
  */
 function tailnetDeps(state: TailscaleState, over: Partial<DoctorDeps> = {}): DoctorDeps {
   const programs = execOf();
   const tailscale = createTailscale(state);
-  return deps({ readFile: () => SERVED_HOST, exec: (file, args) => (file === "tailscale" ? tailscale(file, args) : programs(file, args)), probe: async () => 200, ...over });
+  return dependencies({ readFile: () => SERVED_HOST, exec: (file, args) => (file === "tailscale" ? tailscale(file, args) : programs(file, args)), probe: async () => 200, ...over });
 }
 
 test("with the exposure on the tailnet, doctor checks each served port's entry, that it is not on Funnel, and that it answers under the machine's name", async () => {
@@ -84,7 +84,7 @@ test("a served port that does not answer under the machine's name fails, and a h
   const silent = byName(await diagnose(tailnetDeps(servingHere(), { probe: async () => null })));
   assert.equal(silent["terminal tailnet answering"].ok, false);
   assert.equal(silent["ui tailnet answering"].detail, `nothing answers https://${NAME}:9443/`);
-  const plain = byName(await diagnose(deps({ exec: (file, args) => { if (file === "tailscale") throw new Error("tailscale is asked only by the tailscale exposure"); return execOf()(file, args); } })));
+  const plain = byName(await diagnose(dependencies({ exec: (file, args) => { if (file === "tailscale") throw new Error("tailscale is asked only by the tailscale exposure"); return execOf()(file, args); } })));
   assert.equal(plain.tailscale, undefined);
   assert.equal(plain["local ports"].ok, true, "the local plugin's rows stand in its place");
   assert.equal(plain["local terminal"].ok, true);
@@ -101,7 +101,7 @@ test("doctor fails the tailnet serve check on a serve config it cannot read, and
 });
 
 test("A11-162: a loopback exposure that does not answer fails its ports row, and the exposure's row says which service to start", async () => {
-  const { "local ports": ports, "exposure (local)": exposure } = byName(await diagnose(deps({ probe: async ({ port }) => (port === 4800 ? 200 : null) })));
+  const { "local ports": ports, "exposure (local)": exposure } = byName(await diagnose(dependencies({ probe: async ({ port }) => (port === 4800 ? 200 : null) })));
   assert.deepEqual([ports.ok, ports.detail], [false, "nothing answers on 127.0.0.1 for the ui (port 4801)"]);
   assert.deepEqual([exposure.ok, exposure.fix], [false, "run `atomaut start ui`"]);
 });
@@ -137,7 +137,7 @@ async function assertSwitchToLocalIsGreen(dir: string): Promise<void> {
   const doctorOver = async (hostText: string, state: ReturnType<typeof freshState>, over: Partial<DoctorDeps> = {}) => {
     const programs = execOf();
     const stub = createTailscale(state);
-    return diagnose(deps({ readFile: () => hostText, exec: (file, args) => (file === "tailscale" ? stub(file, args) : programs(file, args)), ...over }));
+    return diagnose(dependencies({ readFile: () => hostText, exec: (file, args) => (file === "tailscale" ? stub(file, args) : programs(file, args)), ...over }));
   };
   const before = await doctorOver(readFileSync(hostPath, "utf8"), JSON.parse(readFileSync(stateFile, "utf8")), { probe: async () => 200 });
   assert.deepEqual(before.filter((check) => !check.ok), [], "POSITIVE CONTROL: doctor is green while the board is served on the tailnet, so the green after is not an inert harness");

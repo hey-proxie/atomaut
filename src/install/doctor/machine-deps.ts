@@ -3,7 +3,7 @@
  * THE DOCTOR'S QUESTIONS ANSWERED ON THE REAL MACHINE.
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps } from "./doctor-dependencies.types.ts";
 import { restartingServices } from "../restart-watch/finding.ts";
 import { liveRestartSeams } from "../restart-watch/report.ts";
 import { defaultServiceDependencies, serviceState, unitProblem, areUpdatesOff, type ServiceDeps } from "../service.ts";

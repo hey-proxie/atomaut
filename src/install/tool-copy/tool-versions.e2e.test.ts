@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readlinkSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { update } from "../update.ts";
+import { didUpdate } from "../update.ts";
 import { toolEntryOf, toolVersionAt, versionNameOf } from "./tool-versions.ts";
 import { updateFixture } from "../update/update-fixture.ts";
 import { runNodeScript } from "../update/release-world-real.ts";
@@ -15,7 +15,7 @@ import { runNodeScript } from "../update/release-world-real.ts";
 function installedAtFirst() {
   const rig = updateFixture();
   rig.release("0.1.0");
-  assert.equal(update({ version: undefined, channel: "release" }, rig.deps()), true);
+  assert.equal(didUpdate({ version: undefined, channel: "release" }, rig.deps()), true);
   rig.runFromVersion("v0.1.0");
   rig.release("0.2.0");
   return rig;
@@ -23,7 +23,7 @@ function installedAtFirst() {
 
 test("node started through current has TOOL_ROOT = the version folder, and a unit and the hook path name the folder, not the link", () => {
   const rig = installedAtFirst();
-  update({ version: undefined, channel: "release" }, rig.deps());
+  didUpdate({ version: undefined, channel: "release" }, rig.deps());
   const real = readFileSync(fileURLToPath(new URL("../paths.ts", import.meta.url)), "utf8");
   const expression = "export const TOOL_ROOT = dirname(dirname(dirname(fileURLToPath(import.meta.url))));";
   assert.ok(real.includes(expression), "paths.ts still derives TOOL_ROOT from its own real path");

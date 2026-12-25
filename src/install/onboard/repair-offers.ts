@@ -3,7 +3,7 @@
  */
 import type { RunnableRepair } from "../../plugins/manifest.ts";
 import type { Check } from "../doctor/rows/check-row.ts";
-import { messageOf, needsFix } from "../doctor/doctor-repair.ts";
+import { messageOf, isFixNeeded } from "../doctor/doctor-repair.ts";
 import { PromptCancelled } from "../prompts.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { OnboardOptions, Session } from "./run-inputs.ts";
@@ -17,7 +17,7 @@ type Offer = Readonly<{ name: string; repair: RunnableRepair }>;
  */
 const isOffered = (repair: RunnableRepair): boolean => repair.creates !== undefined || repair.atOnboarding === true;
 
-const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(needsFix).flatMap(({ name, repair }) =>
+const offersOf = (checks: readonly Check[]): Offer[] => checks.filter(isFixNeeded).flatMap(({ name, repair }) =>
   (repair === undefined || repair.item !== undefined || !isOffered(repair) ? [] : [{ name, repair }]));
 
 /** Whether to create what a repair names. */

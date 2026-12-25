@@ -3,14 +3,9 @@
  * The doctor's `event tunnel` row (HEY-340): why a tunnel the host file asks for is not installed, and what setting turns it on. It asks the rule the install asks (`templateRefusals`), so the two cannot disagree.
  */
 import { ok, type Check } from "./rows/check-row.ts";
+import type { EventTunnelAsk, EventTunnelReading, EventTunnelSeams } from "./doctor-event-tunnel.types.ts";
 
 const TUNNEL_TEMPLATE = "event-tunnel.service.in";
-
-/** `refusal` is why the install leaves the tunnel out, or null; `hostFile` is the file whose exposure it reads. Null when the host asks for no tunnel. */
-export type EventTunnelReading = Readonly<{ refusal: string | null; hostFile: string }> | null;
-
-/** What {@link readEventTunnel} reads, when not this machine's own. */
-type Reading = Readonly<{ host?: import("../../host/host-config.ts").HostConfig; env?: NodeJS.ProcessEnv; exposureProvider?: () => string | undefined }>;
 
 /**
  * Why this host's tunnel is left out. The host-units module is imported only when asked: it resolves a project as it loads, which a ticket-only host does not have.
@@ -19,13 +14,13 @@ type Reading = Readonly<{ host?: import("../../host/host-config.ts").HostConfig;
  * @param reading.env where the instance's host file is read from
  * @param reading.exposureProvider what answers for the host's exposure
  */
-export async function readEventTunnel({ host: given, env = process.env, exposureProvider }: Reading = {}): Promise<EventTunnelReading> {
+export async function readEventTunnel({ host: given, env: environment = process.env, exposureProvider }: EventTunnelSeams = {}): Promise<EventTunnelReading> {
   const units = await import("../../host-units/shipped-unit-texts-and-declarations.ts");
   const { homeHostConfig, hostConfigPath } = await import("../../host/host-config.ts");
   const host = given ?? homeHostConfig();
   if (host.events?.tunnel !== "tailscale-funnel") return null;
-  const refusal = units.templateRefusals(units.SHIPPED_DIR, { host, env, exposureProvider, declaredKeys: new Set() })(TUNNEL_TEMPLATE);
-  return { refusal, hostFile: units.hostFileTold(host, hostConfigPath({ env })) };
+  const refusal = units.templateRefusals(units.SHIPPED_DIR, { host, env: environment, exposureProvider, declaredKeys: new Set() })(TUNNEL_TEMPLATE);
+  return { refusal, hostFile: units.hostFileTold(host, hostConfigPath({ env: environment })) };
 }
 
 /**
@@ -35,9 +30,21 @@ export async function readEventTunnel({ host: given, env = process.env, exposure
  * @param ask.read the seam that reads it, absent in a test that gives none
  * @param ask.noProject whether this is a ticket-only host
  */
-export async function eventTunnelRows({ read, noProject }: Readonly<{ read: (() => Promise<EventTunnelReading>) | undefined; noProject: boolean }>): Promise<Check[]> {
+export async function eventTunnelRows({ read, noProject }: EventTunnelAsk): Promise<Check[]> {
   if (noProject || read === undefined) return [];
-  const reading = await read().catch(() => null);
+  const reading = await readingOrNull(read);
   if (reading === null || reading.refusal === null) return [];
   return [ok("event tunnel", `off: ${reading.refusal}, so nothing on the internet could reach it. To turn it on, set tickets.providers.exposure.provider to "tailscale" in ${reading.hostFile} (with no \`enabled: false\` on that block) and run \`atomaut update\``)];
+}
+
+/**
+ * The tunnel reading, or null when the read throws.
+ * @param read the seam that reads the tunnel
+ */
+async function readingOrNull(read: NonNullable<EventTunnelAsk["read"]>): Promise<EventTunnelReading> {
+  try {
+    return await read();
+  } catch {
+    return null;
+  }
 }

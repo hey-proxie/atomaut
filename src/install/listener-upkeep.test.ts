@@ -12,7 +12,7 @@ import { deps as onboardWorld, KEY, options } from "./onboard/onboard-world-fixt
 import { listenerPlist, switchListenerWith } from "./listener-switch.ts";
 import { keepListener } from "./listener-upkeep.ts";
 import { unitFor } from "./service.ts";
-import type { UpdateDeps as UpdateDependencies } from "./update/deps.ts";
+import type { UpdateDependencies as UpdateDependencies } from "./update/deps.ts";
 import { runUpkeep } from "./update/upkeep.ts";
 import { stubServices } from "./update/update-fixture.ts";
 import { listenerWiring } from "./update/wiring.ts";

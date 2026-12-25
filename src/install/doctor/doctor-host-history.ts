@@ -13,15 +13,10 @@
 import { parseHistory, type HistoryEntry, type HistoryFinding } from "../host/host-check-history.ts";
 import { counted } from "../../lib/reading-words.ts";
 import type { Check } from "./rows/check-row.ts";
+import type { Breach, SuccessfulRead } from "./doctor-host-history.types.ts";
 
 const DAY_MS = 24 * 60 * 60_000;
 const WINDOW_DAYS = 7;
-
-/** Something that fails the row: when it was read, and what the row says of it. */
-type Breach = Readonly<{ at: number; words: string }>;
-
-/** An entry whose reading succeeded, with its findings. */
-type SuccessfulRead = Readonly<{ at: number; findings: readonly HistoryFinding[] }>;
 
 /** Whether `problem` is one of the classes that must not outlast an update. PURE. */
 const isNamedClass = (problem: string): boolean => problem.startsWith("DIVERGED") || problem.startsWith("DRIFTED") || problem === "host-install-pending";
@@ -66,16 +61,18 @@ const cleanWords = (week: readonly HistoryEntry[], failed: number): string =>
 function lastingFindings(week: readonly HistoryEntry[]): Breach[] {
   const reads = week.flatMap(({ at, reading }): SuccessfulRead[] => (reading.ok ? [{ at, findings: reading.findings }] : []));
   const latestByUnit = new Map<string, Breach>();
-  reads.slice(1).forEach((later, index) => {
-    for (const [unit, breach] of lastedInto(reads[index], later)) latestByUnit.set(unit, breach);
-  });
-  return [...latestByUnit.values()];
+  const laterIndexed = reads.slice(1).entries();
+  for (const [index, later] of laterIndexed) {
+    const lasting = lastedInto(reads[index], later);
+    for (const [unit, breach] of lasting) latestByUnit.set(unit, breach);
+  }
+  return latestByUnit.values().toArray();
 }
 
 /** The units whose named-class finding was in `earlier` and is still in `later`, each with its breach. PURE. */
 function lastedInto(earlier: SuccessfulRead, later: SuccessfulRead): [string, Breach][] {
   const before = namedByUnit(earlier.findings);
-  return [...namedByUnit(later.findings)].flatMap(([unit, problem]): [string, Breach][] => {
+  return namedByUnit(later.findings).entries().toArray().flatMap(([unit, problem]): [string, Breach][] => {
     const was = before.get(unit);
     return was === undefined ? [] : [[unit, { at: later.at, words: `${unit} was ${was} at ${stamp(earlier.at)} and ${problem} at ${stamp(later.at)}` }]];
   });
@@ -84,16 +81,18 @@ function lastedInto(earlier: SuccessfulRead, later: SuccessfulRead): [string, Br
 /** Each unit's named-class problems among `findings`, joined. PURE. */
 function namedByUnit(findings: readonly HistoryFinding[]): Map<string, string> {
   const units = new Map<string, string>();
-  for (const { unit, problem } of findings.filter((finding) => isNamedClass(finding.problem))) units.set(unit, units.has(unit) ? `${units.get(unit)} and ${problem}` : problem);
+  const named = findings.filter((finding) => isNamedClass(finding.problem));
+  for (const { unit, problem } of named) units.set(unit, units.has(unit) ? `${units.get(unit)} and ${problem}` : problem);
   return units;
 }
 
 /** A breach for each entry of `chain` after its first that does not start at the release the one before it ended at: a move in between left no entry. PURE. */
 function gaps(chain: readonly HistoryEntry[]): Breach[] {
-  return chain.slice(1).flatMap((entry, index) => {
-    const { to } = chain[index];
-    return entry.from === to ? [] : [{ at: entry.at, words: `a move from ${to} to ${entry.from ?? "no release"} left no entry before the one at ${stamp(entry.at)}` }];
-  });
+  return chain
+    .slice(1)
+    .map((entry, index) => ({ entry, previousTo: chain[index].to }))
+    .filter(({ entry, previousTo }) => entry.from !== previousTo)
+    .map(({ entry, previousTo }) => ({ at: entry.at, words: `a move from ${previousTo} to ${entry.from ?? "no release"} left no entry before the one at ${stamp(entry.at)}` }));
 }
 
 /** `at` to the minute, in UTC, with its date: a week holds the same time of day seven times. PURE. */
