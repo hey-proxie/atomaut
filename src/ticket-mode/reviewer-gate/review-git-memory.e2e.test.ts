@@ -5,16 +5,18 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { copiedRepository } from "../../lib/copied-repository-fixture.ts";
 import { fixtureGit } from "../../lib/git-fixture.ts";
+import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { defaultGitAsync, type GitAsync } from "./reviewer-start-async.ts";
 import { gitReason, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import { commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
 
 /** What a case asks of a world: the clone's git, the commits of the origin by name, and the origin's `main` moved back to its first commit. */
-type World = { git: GitAsync; clone: string; root: string; commits: { base: string; main: string; merged: string; renamed: string }; rewindMain: () => void };
+type World = { git: GitAsync; inClone: (args: string[]) => Promise<string>; root: string; commits: { base: string; main: string; merged: string; renamed: string }; rewindMain: () => void };
 
 const sources = copiedRepository("review-git-contract-", (root) => {
   const origin = join(root, "origin");
@@ -45,11 +47,13 @@ const sources = copiedRepository("review-git-contract-", (root) => {
 
 function realWorld(): World {
   const { origin, clone, commits } = sources();
-  return { git: defaultGitAsync, clone, root: join(clone, ".."), commits, rewindMain: () => void fixtureGit(origin, "update-ref", "refs/heads/main", commits.base) };
+  const rewindMain = () => void execFileSync("git", ["-C", origin, "update-ref", "refs/heads/main", commits.base], { env: sandboxGitEnv() });
+  const inClone = async (args: string[]) => (await defaultGitAsync("git", ["-C", clone, ...args])).trim();
+  return { git: defaultGitAsync, inClone, root: join(clone, ".."), commits, rewindMain };
 }
 
 function standInWorld(): World {
-  const { origin, clone, git, dir } = memoryReview();
+  const { origin, git, dir, inClone } = memoryReview();
   const base = origin.resolve("main");
   origin.branch("feature", "main");
   commitIn(origin, "a", ["a.ts"]);
@@ -61,11 +65,8 @@ function standInWorld(): World {
   origin.branch("renames", "main");
   const renamed = moveIn(origin, "base.ts", "moved.ts");
   origin.refs.set("refs/pull/8/head", renamed);
-  return { git, clone: clone.dir, root: dir, commits: { base, main, merged, renamed }, rewindMain: () => void origin.refs.set("main", base) };
+  return { git, inClone: async (args) => (await inClone(args)).trim(), root: dir, commits: { base, main, merged, renamed }, rewindMain: () => void origin.refs.set("main", base) };
 }
-
-/** Runs `args` with the world's `git` in its `clone`, answering what it printed, trimmed. */
-const inClone = async ({ git, clone }: World, args: string[]): Promise<string> => (await git("git", ["-C", clone, ...args])).trim();
 
 const failed = (call: Promise<unknown>): Promise<boolean> => call.then(() => false, () => true);
 
@@ -73,9 +74,9 @@ const failed = (call: Promise<unknown>): Promise<boolean> => call.then(() => fal
 type Seen = { seen: unknown; expected: unknown };
 
 async function pullReference(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetch(7, "refs/review/pr-7"));
-  const at = await inClone(world, REVIEW_GIT.head("refs/review/pr-7"));
-  const missing = await refused(inClone(world, REVIEW_GIT.fetch(9, "refs/review/pr-9")));
+  await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
+  const at = await world.inClone(REVIEW_GIT.head("refs/review/pr-7"));
+  const missing = await refused(world.inClone(REVIEW_GIT.fetch(9, "refs/review/pr-9")));
   return { seen: [at, missing], expected: [world.commits.merged, "fatal: couldn't find remote ref refs/pull/9/head"] };
 }
 
@@ -90,43 +91,43 @@ async function refused(call: Promise<unknown>): Promise<string> {
 }
 
 async function branchByName(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
-  const at = await inClone(world, REVIEW_GIT.head("refs/review/pr-7-base"));
-  const tracked = await inClone(world, REVIEW_GIT.head("refs/remotes/origin/main"));
-  const missing = await refused(inClone(world, REVIEW_GIT.fetchBranch("gone", "refs/review/pr-7-base")));
+  await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
+  const at = await world.inClone(REVIEW_GIT.head("refs/review/pr-7-base"));
+  const tracked = await world.inClone(REVIEW_GIT.head("refs/remotes/origin/main"));
+  const missing = await refused(world.inClone(REVIEW_GIT.fetchBranch("gone", "refs/review/pr-7-base")));
   return { seen: [at, tracked, missing], expected: [world.commits.main, world.commits.base, "fatal: couldn't find remote ref refs/heads/gone"] };
 }
 
 async function withoutRefmap(world: World): Promise<Seen> {
-  await inClone(world, ["fetch", "--quiet", "origin", "+refs/heads/main:refs/review/pr-7-base"]);
-  return { seen: await inClone(world, REVIEW_GIT.head("refs/remotes/origin/main")), expected: world.commits.main };
+  await world.inClone(["fetch", "--quiet", "origin", "+refs/heads/main:refs/review/pr-7-base"]);
+  return { seen: await world.inClone(REVIEW_GIT.head("refs/remotes/origin/main")), expected: world.commits.main };
 }
 
 async function rewoundBranch(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
+  await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
   world.rewindMain();
-  const unforced = await failed(inClone(world, ["fetch", "--quiet", "--refmap=", "origin", "refs/heads/main:refs/review/pr-7-base"]));
-  await inClone(world, REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
-  return { seen: [unforced, await inClone(world, REVIEW_GIT.head("refs/review/pr-7-base"))], expected: [true, world.commits.base] };
+  const unforced = await failed(world.inClone(["fetch", "--quiet", "--refmap=", "origin", "refs/heads/main:refs/review/pr-7-base"]));
+  await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
+  return { seen: [unforced, await world.inClone(REVIEW_GIT.head("refs/review/pr-7-base"))], expected: [true, world.commits.base] };
 }
 
 async function mergedMain(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetch(7, "refs/review/pr-7"));
-  await inClone(world, REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
-  const mergeBase = await inClone(world, REVIEW_GIT.mergeBase("refs/review/pr-7-base", world.commits.merged));
-  const files = await inClone(world, REVIEW_GIT.changedPaths(world.commits.main, world.commits.merged));
+  await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
+  await world.inClone(REVIEW_GIT.fetchBranch("main", "refs/review/pr-7-base"));
+  const mergeBase = await world.inClone(REVIEW_GIT.mergeBase("refs/review/pr-7-base", world.commits.merged));
+  const files = await world.inClone(REVIEW_GIT.changedPaths(world.commits.main, world.commits.merged));
   return { seen: [mergeBase, files], expected: [world.commits.main, "a.ts\0"] };
 }
 
 async function renamed(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetch(8, "refs/review/pr-8"));
-  return { seen: await inClone(world, REVIEW_GIT.changedPaths(world.commits.main, world.commits.renamed)), expected: "base.ts\0moved.ts\0" };
+  await world.inClone(REVIEW_GIT.fetch(8, "refs/review/pr-8"));
+  return { seen: await world.inClone(REVIEW_GIT.changedPaths(world.commits.main, world.commits.renamed)), expected: "base.ts\0moved.ts\0" };
 }
 
 async function tree(world: World): Promise<Seen> {
-  await inClone(world, REVIEW_GIT.fetch(7, "refs/review/pr-7"));
+  await world.inClone(REVIEW_GIT.fetch(7, "refs/review/pr-7"));
   const path = join(world.root, "tree");
-  await inClone(world, REVIEW_GIT.add(path, world.commits.merged));
+  await world.inClone(REVIEW_GIT.add(path, world.commits.merged));
   const headOfTree = async () => (await world.git("git", ["-C", path, ...REVIEW_GIT.at()])).trim();
   const added = [existsSync(path), await headOfTree()];
   await world.git("git", ["-C", path, ...REVIEW_GIT.detach(world.commits.main)]);

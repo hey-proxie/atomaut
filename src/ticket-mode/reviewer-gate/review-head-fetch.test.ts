@@ -18,10 +18,10 @@ const BRANCH = "feat/review-me";
 /** An origin holding `main` and {@link BRANCH} and no pull reference, and a clone that has the branch at `earlier`. The branch is at `head` since, so the clone does not hold that commit. `push` adds a commit to the branch. */
 async function remoteWithoutPullRef() {
   const world = memoryReview();
-  const { origin, clone, git } = world;
+  const { origin, inClone } = world;
   origin.branch(BRANCH, "main");
   const earlier = commitIn(origin, "one", ["one"]);
-  await git("git", ["-C", clone.dir, "fetch", "--quiet", "origin", `+refs/heads/${BRANCH}:refs/heads/seen`]);
+  await inClone(["fetch", "--quiet", "origin", `+refs/heads/${BRANCH}:refs/heads/seen`]);
   const push = (file: string): string => commitIn(origin, file, [file]);
   return { ...world, earlier, head: push("two"), push };
 }

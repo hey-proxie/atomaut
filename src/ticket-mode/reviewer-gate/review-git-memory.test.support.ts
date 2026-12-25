@@ -19,8 +19,12 @@ export function memoryReview() {
   copyCommit(origin, clone, first);
   clone.refs.set("refs/remotes/origin/main", first);
   const trees = new Map<string, string>();
-  return { dir, origin, clone, trees, git: memoryReviewGit({ origin, clone, trees }) };
+  const world = { origin, clone, trees };
+  return { dir, ...world, ...seamsOf(world) };
 }
+
+/** The calls of `world` by folder (`git`), and in its clone alone (`inClone`). */
+const seamsOf = (world: World) => ({ git: memoryReviewGit(world), inClone: async (args: string[]) => answer(world, { at: world.clone.dir, args }) });
 
 /** Writes `files` in `repository` and commits them with `message`, answering the commit. */
 export function commitIn(repository: MemoryRepository, message: string, files: readonly string[]): string {
@@ -60,11 +64,11 @@ type Call = { at: string; args: readonly string[] };
 
 const memoryReviewGit = (world: World): GitAsync => async (cmd, argv) => {
   const [flag, at, ...args] = argv;
-  if (cmd !== "git" || flag !== "-C" || at === undefined) throw unknown(cmd, argv);
+  if (cmd !== "git" || flag !== "-C" || at === undefined) throw unknown([cmd, ...argv]);
   return answer(world, { at, args });
 };
 
-const unknown = (cmd: string, args: readonly string[]): Error => new Error(`the stand-in git does not answer \`${cmd} ${args.join(" ")}\``);
+const unknown = (args: readonly string[]): Error => new Error(`the stand-in git does not answer \`${args.join(" ")}\``);
 
 /** The answer of each call, by the words it begins with. Each takes what follows them. */
 const COMMANDS: [readonly string[], (world: World, rest: readonly string[], at: string) => string][] = [
@@ -80,7 +84,7 @@ const COMMANDS: [readonly string[], (world: World, rest: readonly string[], at: 
 
 function answer(world: World, { at, args }: Call): string {
   const found = COMMANDS.find(([words]) => words.every((word, index) => args[index] === word));
-  if (found === undefined) throw unknown("git", args);
+  if (found === undefined) throw unknown(args);
   const [words, command] = found;
   return command(world, args.slice(words.length), at);
 }

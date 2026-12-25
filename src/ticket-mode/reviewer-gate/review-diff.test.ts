@@ -13,7 +13,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { reviewDiffAsync } from "./reviewer-start-async.ts";
-import { baseNameRefusal } from "./reviewer-start-steps.ts";
+import { baseNameRefusal, REVIEW_GIT } from "./reviewer-start-steps.ts";
 import { reviewBaseRef, reviewRef } from "./review-checkout.ts";
 import { changedIn, commitIn, memoryReview, moveIn } from "./review-git-memory.test.support.ts";
 
@@ -23,10 +23,10 @@ const PULL_REF = `refs/pull/${PR}/head`;
 
 type World = ReturnType<typeof memoryReview>;
 
-/** Puts the origin's pull reference at its `HEAD`, and fetches it into the clone, as the review checkout does (`REVIEW_GIT.fetch`). Uses the world's `origin`, `clone` and `git`. Answers the head. */
-async function fetchHead({ origin, clone, git }: World): Promise<string> {
+/** Puts the pull reference of the world's `origin` at its `HEAD`, and fetches it into the `clone` with `inClone`, as the review checkout does (`REVIEW_GIT.fetch`). Answers the head. */
+async function fetchHead({ origin, clone, inClone }: World): Promise<string> {
   origin.refs.set(PULL_REF, origin.resolve("HEAD"));
-  await git("git", ["-C", clone.dir, "fetch", "--quiet", "origin", `+${PULL_REF}:${reviewRef(PR)}`]);
+  await inClone(REVIEW_GIT.fetch(PR, reviewRef(PR)));
   return clone.resolve(reviewRef(PR));
 }
 
