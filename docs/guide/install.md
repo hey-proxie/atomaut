@@ -48,7 +48,7 @@ name a project's `package.json` script used (`row-file`, `pr:open`, `board:settl
 build also holds `ui-build/` (A11-191): the static files CI built and attached to the release, which `ticket:ui` serves at `/`. It lives inside the version folder, so a run
 that started on a version keeps that version's UI, and a prune removes it with the folder.
 
-`typescript` is a peer dependency, resolved from the project's directory first and the tool's own tree second, so the tool parses the project's code
+`typescript` is resolved from the project's directory first and the tool's own tree second, which has its own copy, so the tool parses the project's code
 with the project's compiler. Tested on Node 24.21.0.
 
 ## The Claude login on an unattended host

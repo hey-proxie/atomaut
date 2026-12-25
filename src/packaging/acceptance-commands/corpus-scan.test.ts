@@ -182,7 +182,7 @@ test("#1327: a `${ runsRoot() }` substitution inside a template literal is code 
 });
 
 /** A run with no parser, where the scan falls back to the whole text and so charges the sentences #1327 exempts. */
-const NO_PARSER = { typescript: null, rejected: "`typescript` with the JS compiler API is a peer dependency of atomaut and none was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
+const NO_PARSER = { typescript: null, rejected: "no `typescript` with the JS compiler API was usable: add it with `pnpm add -D typescript` (5 or 6). Rejected: the project (`/scratch`): Cannot find module 'typescript'" };
 
 function assertNoParserFallbackIsNoted(dir: string): void {
   const entry = join(dir, "reason-string.test.mjs");

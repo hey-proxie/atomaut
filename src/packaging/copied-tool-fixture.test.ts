@@ -23,5 +23,5 @@ test("HEY-96: a copy's host declares no `stateDir`, and the copy is the `HOME` i
 test("HEY-112: an offline install of the tool is given every runtime dependency the tool declares", () => {
   const declared = Object.keys((JSON.parse(readFileSync(toolFile("package.json"), "utf8")) as { dependencies: Record<string, string> }).dependencies).sort();
   assert.ok(declared.includes("yaml"), "POSITIVE CONTROL: `yaml`, the dependency the workflow-startups sweep added, is one of them");
-  assert.deepEqual(Object.keys(installedRuntimeOverrides()).sort(), declared);
+  assert.deepEqual(Object.keys(installedRuntimeOverrides()).map((name) => name.replace("atomaut>", "")).sort(), declared);
 });

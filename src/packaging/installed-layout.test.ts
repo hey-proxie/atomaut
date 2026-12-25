@@ -355,12 +355,12 @@ test("typescript: a project without one gets the tool's own (what pnpm's linked 
   assert.equal(resolve({ from: scratch() }).version, "1.0.0-tool");
 });
 
-test("typescript: with neither, it REFUSES naming the peer dependency, the project's directory and the remedy -- never a bare MODULE_NOT_FOUND", async () => {
+test("typescript: with neither, it REFUSES naming the package, the project's directory and the remedy -- never a bare MODULE_NOT_FOUND", async () => {
   const resolve = await resolverIn(scratch());
   const project = scratch();
   assert.throws(() => resolve({ from: project }), (error: unknown) => {
     assert.ok(error instanceof Error);
-    assert.match(error.message, /peer dependency/);
+    assert.match(error.message, /no `typescript` with the JS compiler API/);
     assert.ok(error.message.includes(project), error.message);
     assert.match(error.message, /pnpm add -D typescript/);
     assert.ok(error.cause instanceof AggregateError, "the two underlying failures are not carried as the cause");
