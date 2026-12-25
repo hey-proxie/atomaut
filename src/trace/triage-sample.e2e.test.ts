@@ -9,7 +9,7 @@ import { inProcess } from "../lib/in-process-command.test.support.ts";
 import { loadLabels, main, renderPrompt } from "./triage-sample.ts";
 
 const SCRIPT = fileURLToPath(new URL("./triage-sample.ts", import.meta.url));
-const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+const run = (...arguments_: string[]) => spawnSync(process.execPath, [SCRIPT, ...arguments_], { encoding: "utf8" });
 
 test("run as a program it prints the prompt and exits 0, and refuses with its usage and exit 1", async () => {
   const prompt = await inProcess(() => main(["--prompt"]));

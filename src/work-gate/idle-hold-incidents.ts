@@ -15,9 +15,9 @@ const REPORTED_TO = "ceo";
  * The `owner/repo` a pull request is in: only a keyed one carries its own, the rest are the first repository's (`readRefFacts` keys the open lists the same way).
  *
  * @param pr the open pull request, as the open lists hold it
- * @param repo the first repository's `owner/repo`
+ * @param repository the first repository's `owner/repo`
  */
-const repositoryOf = (pr: RawPullRequest, repo: string): string => (pr.repoKey && pr.repo ? pr.repo : repo);
+const repositoryOf = (pr: RawPullRequest, repository: string): string => (pr.repoKey && pr.repo ? pr.repo : repository);
 
 const labelNames = (pr: RawPullRequest): string[] => (pr.labels ?? []).map((label) => String((label as NamedLabel | null)?.name ?? label));
 

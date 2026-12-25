@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { allocate, COST, drawTriageSample, MANAGERS, NO_CAUSE, parseArguments, renderProvenance, renderSheet, SHOWN, BAR, loadLabels, renderPrompt, renderScore, scoreTriage, WEEK2_BAR, main } from "./triage-sample.ts";
-import { parseArguments as parseArgs } from "./triage-sample.ts";
 import type { LabelRow, SampleLike, ScoreLike } from "./triage-sample.types.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
 
@@ -25,7 +24,8 @@ const MINUTE = 60_000;
 const inOrder = (a: unknown, b: unknown) => (String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0));
 
 /** The command on `commandArguments`, as the program runs it; a word left `undefined` is not one. */
-const command = (...commandArguments: (string | undefined)[]) => inProcess(() => main(commandArguments.filter((arg) => arg !== undefined)));
+const command = (...commandArguments: (string | undefined)[]) => inProcess(() => main(commandArguments.filter((argument) => argument !== undefined)));
+const run = (...commandArguments: string[]) => command(...commandArguments);
 
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
@@ -191,9 +191,12 @@ test("the command prints a sheet from a store file, the same twice, and refuses 
   const run = (...commandArguments: (string|undefined)[]) => command("--store", store, "--from", new Date(FROM).toISOString(), "--to", new Date(TO).toISOString(), "--size", "20", ...commandArguments);
   const first = await run("--seed", "4074");
   assert.equal(first.status, 0, first.stderr);
-  assert.equal((await run("--seed", "4074")).stdout, first.stdout, "reproducible through the command");
-  assert.notEqual((await run("--seed", "4075")).stdout, first.stdout);
-  assert.equal(JSON.parse((await run("--seed", "4074", "--json")).stdout).rows.length, 20);
+  const again = await run("--seed", "4074");
+  assert.equal(again.stdout, first.stdout, "reproducible through the command");
+  const other = await run("--seed", "4075");
+  assert.notEqual(other.stdout, first.stdout);
+  const sampleJson = await run("--seed", "4074", "--json");
+  assert.equal(JSON.parse(sampleJson.stdout).rows.length, 20);
   const unseeded = await run();
   assert.equal(unseeded.status, 1);
   assert.match(unseeded.stderr, /seed is required/);
@@ -316,20 +319,22 @@ test("--score reads the frozen labels and the predictions file, and never the st
   writeFileSync(store, "this is not json\n");
   writeFileSync(good, JSON.stringify(answering(A_WAKE.position, "digest")));
   writeFileSync(bad, JSON.stringify(asPredictions().slice(1)));
-  const run = (...commandArguments: string[]) => command(...commandArguments);
   const sampler = await run("--seed", "4074", "--store", store);
   assert.equal(sampler.status, 1, "positive control: the sampler DOES read this store, and it cannot");
   assert.match(sampler.stderr, /JSON/);
   const scored = await run("--score", good, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /WITHOUT them .*missed wakes 1 \(positions /);
-  assert.equal(JSON.parse((await run("--score", good, "--json")).stdout).withoutExcluded.missedWakes.length, 1);
+  const scoredJson = await run("--score", good, "--json");
+  assert.equal(JSON.parse(scoredJson.stdout).withoutExcluded.missedWakes.length, 1);
   const refused = await run("--score", bad);
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /99 predictions for 100 rows/);
   assert.equal(refused.stdout, "", "a refused file prints no score");
-  assert.equal((await run("--score")).status, 1, "--score without a file is refused");
-  assert.equal((await run("--prompt")).stdout, renderPrompt(loadLabels()));
+  const noFile = await run("--score");
+  assert.equal(noFile.status, 1, "--score without a file is refused");
+  const prompt = await run("--prompt");
+  assert.equal(prompt.stdout, renderPrompt(loadLabels()));
   assert.equal(readFileSync(new URL("./triage-labels-4074.json", import.meta.url), "utf8").includes('"label":"wake"'), true);
 });
 
@@ -399,7 +404,6 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
   writeFileSync(labels, JSON.stringify({ definitions: DEFINITIONS, rows }));
   writeFileSync(predictions, JSON.stringify(asAnswered(rows)));
   writeFileSync(store, "this is not json\n");
-  const run = (...commandArguments: string[]) => command(...commandArguments);
   const scored = await run("--score", predictions, "--labels", labels, "--store", store);
   assert.equal(scored.status, 0, scored.stderr);
   assert.match(scored.stdout, /per cause class \(>= 20 wake rows and no missed wake/);
@@ -417,14 +421,14 @@ test("the CLI: --labels scores a week-2 sheet against WEEK2_BAR and never reads 
 
 test("the CLI draws only the named classes and says so in its provenance; an unknown name exits 1 with the usage", async () => {
   const store = storeWith("triage-cause-");
-  const run = (...commandArguments: string[]) => command(...commandArguments);
   const draw = ["--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--size", "20", "--cause", "answer-owed", "--cause", "org-health"];
   const json = await run(...draw, "--json");
   assert.equal(json.status, 0, json.stderr);
   const sample = JSON.parse(json.stdout);
   assert.equal(sample.rows.length, 20);
   assert.ok(sample.rows.every((row) => ["answer-owed", "org-health"].includes(row.cause)));
-  assert.match((await run(...draw)).stdout, /manager wakes of cause answer-owed, org-health/);
+  const drawn = await run(...draw);
+  assert.match(drawn.stdout, /manager wakes of cause answer-owed, org-health/);
   const typo = await run("--seed", "4074", "--store", store, "--from", "2026-10-07T00:00:00Z", "--to", "2026-10-08T00:00:00Z", "--cause", "answer-owd");
   assert.equal(typo.status, 1);
   assert.match(typo.stderr, /no manager wake in the window has cause answer-owd/);

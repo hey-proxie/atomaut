@@ -13,7 +13,7 @@ import { sendToGitHub, unstampableRefusal, main as prOpen, EXIT_NOTHING_SENT } f
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
-import type { Fixture, RecordedCall, RecordedHandler, RecordedKind, RecorderOptions } from "./work-gate-cross-repo-pr-owner.types.ts";
+import type { Fixture, RecordedCall, RecordedHandler, RecordedKind, RecorderOptions } from "./work-gate-cross-repository-pr-owner.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 

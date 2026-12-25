@@ -9,8 +9,8 @@ export const record = (invocation: string, extra: Partial<LabJobRecord> = {}): L
   schema: 1, job: "corpus-snapshot", row: 7, invocation, outcome: "success", exit: 0, finishedAt: FINISHED_AT, ...extra,
 });
 
-/** Write `records` as one file each into `dir`. */
-export function writeRecords(dir: string, records: LabJobRecord[]): void {
-  mkdirSync(dir, { recursive: true });
-  for (const r of records) writeFileSync(join(dir, `${r.invocation}.json`), JSON.stringify(r));
+/** Write `records` as one file each into `directory`. */
+export function writeRecords(directory: string, records: LabJobRecord[]): void {
+  mkdirSync(directory, { recursive: true });
+  for (const r of records) writeFileSync(join(directory, `${r.invocation}.json`), JSON.stringify(r));
 }

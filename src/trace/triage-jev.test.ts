@@ -193,6 +193,7 @@ const judge = (...arguments_: string[]) => inProcess(asProgram(new URL("./triage
 const made: string[] = [];
 after(() => { for (const directory of made) rmSync(directory, { recursive: true, force: true }); });
 const scratch = () => { const directory = mkdtempSync(join(tmpdir(), "triage-jev-")); made.push(directory); return directory; };
+const score = (file: string) => inProcess(() => scoreMain(["--score", file]));
 
 test("the predictions file is accepted by the unchanged --score, and one with a label outside wake | digest | drop is refused", async () => {
   const { deps } = rig(() => say("digest", 0.95));
@@ -201,7 +202,6 @@ test("the predictions file is accepted by the unchanged --score, and one with a 
   const directory = scratch();
   const good = join(directory, "predictions.json");
   writeFileSync(good, JSON.stringify(readings));
-  const score = (file: string) => inProcess(() => scoreMain(["--score", file]));
   const accepted = await score(good);
   assert.equal(accepted.status, 0, accepted.stderr);
   assert.match(accepted.stdout, /WITHOUT them .*agreement \d+\/94/);
