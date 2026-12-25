@@ -12,20 +12,25 @@ import { megabytes } from "./report.ts";
 import { doomedPathOf, isInPile, renameToDoomed } from "./whole-folder.ts";
 
 /** A folder whose index, its own size, is greater than this many bytes is set aside. */
-export const INDEX_LIMIT_BYTES = 64 * 1e6;
+const INDEX_LIMIT_BYTES = 64 * 1e6;
 
 /** Sets aside in the `pass` the used folder at `path`, with its `info`, when its index is over the limit: its doomed path, or null when it keeps its name, which the `pass` says why. */
 export function setAside(pass: Pass, path: string, info: Stats): string | null {
   const indexBytes = pass.options.indexBytes?.(path) ?? info.size;
   if (indexBytes <= INDEX_LIMIT_BYTES) return null;
-  const [folder, size, renamed] = [basename(path), megabytes(indexBytes), renameIfAllowed(pass, path, info.birthtimeMs)];
+  const [aside, renamed] = [{ folder: basename(path), indexBytes }, renameIfAllowed(pass, path, info.birthtimeMs)];
   if ("failure" in renamed) {
-    pass.tally.note(`${folder} has an index of ${size}, over the limit, and was not set aside: ${renamed.failure}`);
+    noteKeptName(pass, aside, renamed.failure);
     return null;
   }
-  record(pass, { folder, indexBytes });
-  pass.tally.folder(`${folder}: set aside, its index was ${size}`);
+  record(pass, aside);
+  pass.tally.folder(`${aside.folder}: set aside, its index was ${megabytes(indexBytes)}`);
   return renamed.target;
+}
+
+/** Says in the `pass` that the `folder`, whose index of `indexBytes` is over the limit, keeps its name, and `why`. */
+function noteKeptName(pass: Pass, { folder, indexBytes }: SetAsideFolder, why: string): void {
+  pass.tally.note(`${folder} has an index of ${megabytes(indexBytes)}, over the limit, and was not set aside: ${why}`);
 }
 
 /** Keeps in the status what the `pass` has just set `aside`. A write that fails, as on a full disk, must not stop the removals that would free it. */

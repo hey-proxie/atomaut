@@ -15,7 +15,7 @@ type Whole = {
   /** Where the folder is while it is read. */
   path: string;
   /** What the run's line says of it: a folder that already had its doomed name may have been set aside while in use, so it is not called unused. */
-  why: "unused" | "being emptied";
+  label: "unused" | "being emptied";
   /** Whether it was made before the first run, so it waits for the permission. A creation time of 0 is unknown and counts as before. */
   inPile: boolean;
   /** Whether this run removes it: decided once, so a permission given while it is counted waits for the next run, which renames it first. */
@@ -26,12 +26,12 @@ type Whole = {
 
 /** Takes, or counts, in the `pass` the folder at `path`, made at `created`. */
 export function takeWhole(pass: Pass, path: string, created: number): void {
-  const why = basename(path).startsWith(DOOMED_PREFIX) ? "being emptied" : "unused";
+  const label = basename(path).startsWith(DOOMED_PREFIX) ? "being emptied" : "unused";
   const inPile = isInPile(pass, created);
   const renamed = mayGo(pass, { inPile }) ? doomed(pass, path) : null;
   const taken = renamed !== null;
   const target = renamed ?? path;
-  const whole: Whole = { pass, path: target, why, inPile, taken, sample: new SizeSample(), fates: new Map() };
+  const whole: Whole = { pass, path: target, label, inPile, taken, sample: new SizeSample(), fates: new Map() };
   eachEntry(pass, target, (entry) => takeEntry(whole, entry));
   count(whole);
   if (taken && mayGo(pass, { inPile }) && pass.tally.complete()) removeEmptied(pass, target);
@@ -84,11 +84,11 @@ function fateOf(whole: Whole, child: string): Fate {
 
 /** Adds what became of the folder `whole` to its pass's figures. */
 function count(whole: Whole): void {
-  const { pass, path, why, sample, fates } = whole;
+  const { pass, path, label, sample, fates } = whole;
   const of = (fate: Fate): number => fates.get(fate) ?? 0;
   for (const fate of ["removed", "left", "waiting"] as const) pass.tally.add(fate, sample.figure(of(fate)));
   if (sample.seen() > 0) pass.tally.estimate();
-  pass.tally.folder(`${basename(path)}: ${why}, ${sample.seen()} entries: ${of("removed")} removed, ${of("waiting")} waiting`);
+  pass.tally.folder(`${basename(path)}: ${label}, ${sample.seen()} entries: ${of("removed")} removed, ${of("waiting")} waiting`);
 }
 
 /** Removes the emptied folder at `path`; one that is not empty is left and said in the `pass`. */
