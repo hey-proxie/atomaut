@@ -14,7 +14,7 @@ import { ACKNOWLEDGEMENT, FALLBACK_RECIPIENT, PASSED_SEAT_ABSENT, RECIPIENT } fr
 import { readLedgerLines } from "../ledger/ledger.ts";
 import { measure } from "./measure.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
-import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, touchesMessaging, worthAChild } from "./selftest.ts";
+import { RETRY_AFTER_MS, TAKEN_WITHIN_MS, createRecorder, judge, judgeWaiting, main, readState, selftestDue, selftestPaths, sendSelftest, tickSelftest, isMessagingChange, worthAChild } from "./selftest.ts";
 import { hostFileWithoutStateDir } from "../../lib/undeclared-host-fixture.ts";
 
 const START = Date.parse("2026-10-05T10:00:00Z");

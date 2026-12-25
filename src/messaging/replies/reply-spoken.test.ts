@@ -3,22 +3,24 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 
 import { createFakeProvider } from "../providers/fake-provider.ts";
+import type { SpokenCapabilities } from "./reply-spoken.types.ts";
 import { createReply } from "./reply.ts";
 import { fixtureReaders, freshLedger, NOW, STAMP } from "./reply-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 
 afterEach(() => forgetActivation());
 
+function said({ spoken, maxText }: SpokenCapabilities) {
+  const provider = createFakeProvider();
+  const ledger = freshLedger();
+  const { readers } = fixtureReaders();
+  const reply = createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW, spoken, maxText });
+  return { provider, ledger, reply };
+}
+
 describe("HEY-68: a spoken reply", () => {
   const TEXT = "{{ready.count}} are ready, see https://example.test/board.";
 
-  function said({ spoken, maxText }: { spoken?: boolean; maxText?: number }) {
-    const provider = createFakeProvider();
-    const ledger = freshLedger();
-    const { readers } = fixtureReaders();
-    const reply = createReply({ send: (message) => provider.send(message), ledger, readers, now: () => NOW, spoken, maxText });
-    return { provider, ledger, reply };
-  }
 
   test("goes out with no stamp and no URL, and the ledger line keeps the time of the reads and the values", async () => {
     const run = said({ spoken: true });

@@ -157,14 +157,6 @@ export function redactingFetch<F extends AnyAsyncFunction>(fetchImpl: F, secret:
   }) as F;
 }
 
-/** The error a failed fetch throws instead of the original: its message is scrubbed, and its name says what it is. */
-class RedactedFetchError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "RedactedFetchError";
-  }
-}
-
 function redactedError(error: unknown, secret: Secret): Error {
-  return new RedactedFetchError(secret.scrub(describeError(error)));
+  return Object.assign(new Error(secret.scrub(describeError(error))), { name: "RedactedFetchError" });
 }

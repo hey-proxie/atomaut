@@ -99,7 +99,8 @@ const withCorrection = (corrected: string | undefined): CorrectionField => (corr
  * @param input.maxText the longest reply the provider carries
  * @param input.spoken whether the provider speaks the reply
  */
-export function createReply({ send, ledger, readers, now = Date.now, maxText = DEFAULT_MAX_TEXT, spoken = false }: ReplyInput) {
+export function createReply(input: ReplyInput) {
+  const { send, ledger, readers, now = Date.now, maxText = DEFAULT_MAX_TEXT, spoken = false } = input;
   const plan = { send, ledger, readers, now, maxText, spoken };
   return {
     send: (text: string, { replyTo }: ReplyOptions = {}): Promise<SendOutcome> => sendReply(plan, text, { replyTo }),

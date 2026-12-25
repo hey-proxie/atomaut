@@ -127,3 +127,6 @@ export type CheckAttempt = () => unknown;
 
 /** The members a broken test provider overrides on the working fake, each left unknown so a test can break it any way. */
 export type BrokenMembers = { id?: string; send?: (message: { text: string; silent?: boolean; }) => Promise<unknown>; poll?: unknown; capabilities?: unknown; edit?: unknown; pin?: unknown; };
+
+/** Replaces some of the working fake's members, given that fake, for a test's broken provider. */
+export type BrokenOverride = (real: any) => BrokenMembers;

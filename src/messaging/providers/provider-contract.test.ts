@@ -7,7 +7,7 @@ import { ConformanceError, runProviderConformance } from "./provider-contract.ts
 import { FULL_CAPABILITIES, createFakeProvider } from "./fake-provider.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
-import type { BrokenMembers, ConformanceSkip } from "./provider-contract.types.ts";
+import type { BrokenOverride, ConformanceSkip } from "./provider-contract.types.ts";
 
 /**
  * The checks of messaging contract 1.2 (HEY-68), sorted.
@@ -34,7 +34,7 @@ async function failedChecks(provider: unknown): Promise<string[]> {
  * A provider with one behaviour broken, wrapping a working fake.
  * @param override the members that replace the working fake's, given that fake
  */
-function broken(override: (real: any) => BrokenMembers) {
+function broken(override: BrokenOverride) {
   const real = createFakeProvider();
   return { ...real, ...override(real) };
 }
