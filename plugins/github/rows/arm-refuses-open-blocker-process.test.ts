@@ -61,3 +61,11 @@ test("an arm that cannot be read back is reported as claimed and not confirmed, 
   assert.doesNotMatch(out.said, /SWEEP: #3507 ARMED --/);
   assert.equal(out.status, 1, out.said);
 });
+
+test("a row blocked by an open one gets exactly one comment from the sweep, which exits 0", () => {
+  const out = driveSweep({ rows: { 3422: EDGES_3422 } });
+  assert.equal(out.merged, false, out.said);
+  assert.match(out.said, /SWEEP: #3507 SKIPPED -- closing row #3422 is blocked by open #3509/);
+  assert.equal(out.commented.length, 1, out.said);
+  assert.equal(out.status, 0, out.said);
+});
