@@ -47,3 +47,6 @@ export type { TicketMissing, TicketLabel, Ticket, Assignee, TicketText, TicketCo
 export type { Priority, LinkKind } from "./tracker-records.ts";
 export { DEFAULT_KEYWORDS, PRIORITIES, LINK_KINDS } from "./tracker-records.ts";
 
+/** The type of a state {@link TrackerSetup.createState} makes: one for work not started, such as a planned state, or one for work under way. */
+export type NewStateType = "unstarted" | "started";
+
