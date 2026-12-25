@@ -44,7 +44,7 @@ testEach("the plan a child process makes is the one made in this process (HEY-38
   const { root } = built();
   write(root, "src/asset.json", '{"a":1}\n');
   if (record) writeRecord(root, { format: RECORD_FORMAT, node: process.version, hashes: hashFiles(root, readTree(root).present), passed: SUITE });
-  const here = planWithReuse(root, mergeBaseOf(root, "main"), { fresh });
+  const here = planWithReuse(root, mergeBaseOf(root, { base: "main" }), { fresh });
   assert.deepStrictEqual(planInChild(root, { base: "main", ...(fresh ? { fresh: true as const } : {}) }), here);
 });
 

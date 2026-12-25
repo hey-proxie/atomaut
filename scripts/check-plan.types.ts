@@ -26,5 +26,5 @@ export interface Tree {
 /** What a plan with reuse is made with: whether the run is `fresh`, and what answers for git and the environment. */
 export type PlanWithReuseOptions = { fresh: boolean; git?: PlanGit; env?: NodeJS.ProcessEnv };
 
-/** Where the merge base is looked for: the head it is taken from, and what answers for git. */
-export type MergeBaseOptions = { head?: string; git?: PlanGit };
+/** Where the merge base is looked for: the branch it is taken with when one is named, the head it is taken from, and what answers for git. */
+export type MergeBaseOptions = { base?: string; head?: string; git?: PlanGit };

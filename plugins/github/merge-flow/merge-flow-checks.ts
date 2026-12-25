@@ -49,7 +49,7 @@ export async function mergeFlowChecks(settings: PluginSettings, dependencies: Pl
   const clones = await githubRepositoriesOfAsync(dependencies);
   if (clones.length === 0) return [];
   const account = workerAccount(settings.gh, dependencies.env);
-  const run = asyncGhRunner(dependencies, account.GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR: account.GH_CONFIG_DIR });
+  const run = asyncGhRunner(dependencies, { environment: account.GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR: account.GH_CONFIG_DIR } });
   const noted = notingRateLimits(run);
   const readings = await readingsOf(ownersOf(clones), clones, noted.run);
   return [rowUnderLimit(readings, noted.until())];

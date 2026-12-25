@@ -30,6 +30,6 @@ export function writeTree(files: Tree): string {
 
 /** The plan for the change since `main` in the checkout at `root`, asking `git`. */
 export function planSinceMain({ root, git }: Checkout): CheckPlan {
-  const base = mergeBaseOf(root, "main", { git });
+  const base = mergeBaseOf(root, { base: "main", git });
   return planChecksIn(readTree(root, git), base, changedSince(root, base, git));
 }

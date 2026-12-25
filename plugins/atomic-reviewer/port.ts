@@ -36,9 +36,9 @@ export { verdictFileIn } from "./port/verdict-files.ts";
  * here, and nothing else about them changes. It refuses a pull request whose author is not the org's own (`review-trust.ts`): the gate's verdict door and pane reader run only in the org's
  * session, so an outside reviewer has no place to post from. The head each reviewer was started for is in the board's `heads` (by seat label), which the pool keeps across a restart, so a restart
  * starts a reviewer again only for a head it has not reviewed. It refuses a head whose checks have not settled green: the gate's verdict is asked only of settled checks.
- * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through, each defaulting to the gate's own.
+ * `settings` is what the host file sets for it. `helpers` is what the port reads of the board and the gate, and `seams` what it runs through (`{}` for the gate's own).
  */
-export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams = {}, settings: ReviewerSettings = {}): ReviewerPort {
+export function atomicReviewerPort(helpers: ReviewerHelpers, seams: Seams, settings: ReviewerSettings = {}): ReviewerPort {
   const context: Context = { helpers, seams, settings, trustAnswers: new Map(), holding: new Map(), checkouts: new Map(), idleSince: new Map() };
   return { ...reviewerReadsOf(context), ...reviewerCallsOf(context) };
 }

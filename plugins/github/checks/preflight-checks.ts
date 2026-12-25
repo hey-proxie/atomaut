@@ -121,7 +121,7 @@ async function refusalIsAPersons<T>(access: Access, work: Attempt<T>): Promise<T
 }
 
 /** The `gh` of the workers' account that `settings` name, run through `deps` and kept from a routing wrapper's App. */
-const accountRunnerOf = ({ settings, deps }: Asking): AsyncGh => asyncGhRunner(deps, { ...workerAccount(settings.gh, deps.env), A11Y_APP_ROLES: "" });
+const accountRunnerOf = ({ settings, deps }: Asking): AsyncGh => asyncGhRunner(deps, { environment: { ...workerAccount(settings.gh, deps.env), A11Y_APP_ROLES: "" } });
 
 /** The field a query reaches an owner of this `kind` by. */
 const rootOf = ({ kind }: Owner): "organization" | "user" => (kind === "User" ? "user" : "organization");
@@ -220,7 +220,7 @@ async function appReach(login: string, { app, installation }: AppInstallation, {
   const level = installation.permissions.organization_projects;
   if (level === undefined) throw new NeedsPerson(`the scheduler App has no permission on the projects of ${login}, so its boards cannot be read`, grant);
   const token = await installationToken(deps, app, installation.id);
-  const gh = asyncGhRunner(deps, { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token });
+  const gh = asyncGhRunner(deps, { environment: { ...workerAccount(settings.gh, deps.env), GH_TOKEN: token } });
   return { owner: await ownerNamed(gh, login), access: { gh, mayCreate: level !== "read", grant } };
 }
 

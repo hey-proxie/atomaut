@@ -350,7 +350,7 @@ testEach("a change to a lint input lints the whole tree", [{ name: "the config",
 
 test("a base that is not a commit is refused with the flag that fixes it", () => {
   const { root, git } = repository(CHAIN);
-  assert.throws(() => mergeBaseOf(root, "no-such-branch", { git }), /Pass --base <ref>/);
+  assert.throws(() => mergeBaseOf(root, { base: "no-such-branch", git }), /Pass --base <ref>/);
 });
 
 /** The lines `describePlan` prints for the change in `checkout` since `main`. */
@@ -477,7 +477,7 @@ test("a named base is the one the merge base is taken with, though the default b
   held.checkout("main");
   writeFileSync(join(root, "src/leaf.ts"), "export const leaf = 2;\n");
   held.commit("second");
-  assert.equal(mergeBaseOf(root, "older", { git: memoryPlanGit(held) }), first);
+  assert.equal(mergeBaseOf(root, { base: "older", git: memoryPlanGit(held) }), first);
 });
 
 test("the changed files are what git names as changed and what it does not track, sorted and once each", () => {

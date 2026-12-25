@@ -29,7 +29,7 @@ test("the runner starts `gh` with the arguments, a thirty-second cut and no envi
 
 test("a runner made with a longer cut (the wake's reports read for two minutes) starts `gh` with that cut and no other change", () => {
   const { calls, exec } = recording({ status: 0, stdout: "[]" });
-  assert.equal(ghRunner({ exec }, {}, { timeoutMs: 120_000 })(["api", "repos/a/b/pulls"]), "[]");
+  assert.equal(ghRunner({ exec }, { timeoutMs: 120_000 })(["api", "repos/a/b/pulls"]), "[]");
   assert.deepEqual(calls, [{ file: "gh", args: ["api", "repos/a/b/pulls"], options: { timeoutMs: 120_000, env: {} } }]);
 });
 
@@ -48,7 +48,7 @@ test("a refused call keeps what gh printed on stdout, because a rate-limit refus
 
 test("a runner made with variables to take off hands them to every call, and one made with none hands no such option", () => {
   const { calls, exec } = recording({ status: 0 });
-  ghRunner({ exec }, {}, { withoutEnv: () => ["GIT_DIR", "GIT_WORK_TREE"] })(["pr", "list"]);
+  ghRunner({ exec }, { withoutEnv: () => ["GIT_DIR", "GIT_WORK_TREE"] })(["pr", "list"]);
   ghRunner({ exec })(["pr", "list"]);
   assert.deepEqual((calls[0].options as WithoutEnvironmentOption).withoutEnv, ["GIT_DIR", "GIT_WORK_TREE"]);
   assert.equal("withoutEnv" in (calls[1].options as object), false);
@@ -57,10 +57,10 @@ test("a runner made with variables to take off hands them to every call, and one
 test("a runner given an echo tells it what gh printed on stderr, on success and on failure, without the last newline", () => {
   const said: string[] = [];
   const ok = recording({ status: 0, stdout: "x", stderr: "! Pull request #7 is already queued to merge\n" });
-  ghRunner(ok, {}, { echo: (text) => { said.push(text); } })(["pr", "merge"]);
+  ghRunner(ok, { echo: (text) => { said.push(text); } })(["pr", "merge"]);
   const failed = recording({ status: 1, stderr: "HTTP 403\n" });
-  assert.throws(() => ghRunner(failed, {}, { echo: (text) => { said.push(text); } })(["pr", "view"]), GhFailure);
-  ghRunner(recording({ status: 0 }), {}, { echo: (text) => { said.push(text); } })(["pr", "list"]);
+  assert.throws(() => ghRunner(failed, { echo: (text) => { said.push(text); } })(["pr", "view"]), GhFailure);
+  ghRunner(recording({ status: 0 }), { echo: (text) => { said.push(text); } })(["pr", "list"]);
   assert.deepEqual(said, ["! Pull request #7 is already queued to merge", "HTTP 403"], "an empty stderr says nothing");
 });
 
@@ -71,7 +71,7 @@ test("a gh that cannot start is a failure with the reason, not a pass with no te
 
 test("a runner made with an environment runs every call with it", () => {
   const { calls, exec } = recording({ status: 0 });
-  ghRunner({ exec }, { GH_CONFIG_DIR: "/roles/reviewer/gh" })(["pr", "view"]);
+  ghRunner({ exec }, { environment: { GH_CONFIG_DIR: "/roles/reviewer/gh" } })(["pr", "view"]);
   assert.deepEqual((calls[0].options as EnvironmentOption).env, { GH_CONFIG_DIR: "/roles/reviewer/gh" });
 });
 
@@ -146,7 +146,7 @@ test("A11-436: a runner with no outside client (a process that is not the board)
 test("A11-436: the client cuts a gh attempt only after gh's own cut, so a gh that runs past its time answers as it always did, a GhFailure with no status", async () => {
   let asked: AttemptOptions = {};
   const outside = async <T>(attempt: AttemptRun<T>, options: AttemptOptions = {}): Promise<T> => { asked = options; return attempt(new AbortController().signal); };
-  await assert.rejects(asyncGhRunner({ execAsync, outside }, {}, { timeoutMs: 120_000 })(["api", "x"]), (error: unknown) => error instanceof GhFailure && error.status === null);
+  await assert.rejects(asyncGhRunner({ execAsync, outside }, { timeoutMs: 120_000 })(["api", "x"]), (error: unknown) => error instanceof GhFailure && error.status === null);
   assert.equal(asked.attemptMs !== undefined && asked.attemptMs > 120_000, true);
 });
 

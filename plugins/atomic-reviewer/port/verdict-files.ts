@@ -38,7 +38,9 @@ function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): 
 }
 
 /** Whether `line` is the opening of a verdict for pull request `number`, whatever its head and its word. */
-const opensVerdictFor = (line: string, number: number): boolean => line.startsWith(`**Review of #${number} at `);
+function opensVerdictFor(line: string, number: number): boolean {
+  return line.startsWith(`**Review of #${number} at `);
+}
 
 /**
  * Whether the file at `path` is a verdict a reviewer wrote for pull request `number`, by its first line: the one it posted, a draft of it, or the copy the door keeps of one it refused.

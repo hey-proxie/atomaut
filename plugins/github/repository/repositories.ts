@@ -59,7 +59,7 @@ const listArguments = (owner: RepositoryOwner): string[] =>
  */
 export function createRepositories(dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "execAsync" | "env">>, listingDirectory?: string): CodeHostRepositories {
   const gh = ghRunner(dependencies);
-  const cloning = ghRunner(dependencies, {}, { timeoutMs: CLONE_TIMEOUT_MS });
+  const cloning = ghRunner(dependencies, { timeoutMs: CLONE_TIMEOUT_MS });
   return {
     ...listingsOf(gh, () => listingGh(dependencies, listingDirectory)),
     ...asyncReadingOf(dependencies.execAsync),
@@ -78,7 +78,7 @@ const listingsOf = (gh: Gh, listing: GhFactory): Pick<CodeHostRepositories, "rea
 
 /** The `gh` of one listing over `dependencies`: guarded, so a sign-in made since the last one is seen, and as the account in `directory` where one is named. */
 const listingGh = (dependencies: Pick<PluginDependencies, "exec"> & Partial<Pick<PluginDependencies, "env">>, directory: string | undefined): Gh =>
-  ghRunner({ exec: guardedExec({ exec: dependencies.exec, env: dependencies.env ?? {} }) }, directory === undefined ? {} : { GH_CONFIG_DIR: directory });
+  ghRunner({ exec: guardedExec({ exec: dependencies.exec, env: dependencies.env ?? {} }) }, { environment: directory === undefined ? {} : { GH_CONFIG_DIR: directory } });
 
 function asyncReadingOf(execAsync: PluginDependencies["execAsync"] | undefined): Pick<CodeHostRepositories, "readRepositoriesAsync"> {
   if (execAsync === undefined) return {};
