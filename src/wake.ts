@@ -33,7 +33,7 @@ import { WAKE_TTL_MS, deliverHandoffs, dropUnknownHandoffs, endedRuns, holderOf,
 import { refreshLiveReviewerTokens, registerReviewer, reviewerPathsFrom, reviewerTokenMinter } from "./wake/reviewer-tokens-and-checkouts.ts";
 import { claimOrdersText, escalatedRoutes, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
 import { orderStallOrdersNow, panePromptOrdersNow } from "./wake/org-health-tick-readings.ts";
-import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
+import type { DeliverOptions, DeliverNowInput, DeliverySpawningWiring, ClaimerInput, EscalationInput, FinishTickInput, LogLine, OrderSendOptions, QueuedWorkScope, ReadyOrdersInput, ReadStdin, RelaneFacts, RoutedTodoInput, RouteTickInput, TickFiles, TickWiring } from "./wake.types.ts";
 import { isHaikuDefaultOn } from "./routes/engineer-route.ts";
 import type { ReviewerEntry } from "./ticket-mode/reviewer-gate/reviewer-invocation.types.ts";
 export { escalatedRoutes, escalationsNow, performEscalations, isInstanceRefused } from "./wake/haiku-escalation.ts";
@@ -63,7 +63,7 @@ export type { EscalationDependencies, HaikuDefaultEvidence } from "./wake/haiku-
  * What the provider is told about an order beside its cause is asked of every gate order, not of the candidates, so a red main whose order went out minutes ago still reads red.
  * `stdin` reads the orders the gate printed.
  */
-export async function main(stdin: () => string = () => readFileSync(0, "utf8")) {
+export async function main(stdin: ReadStdin = () => readFileSync(0, "utf8")) {
   const paths = startTick(process.argv);
   const input = readTickInput(paths, stdin);
   const gate = performGateActions(paths, input);
@@ -100,7 +100,7 @@ function refuseUnknownTickFlags(): void {
   });
 }
 
-function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths, stdin: () => string) {
+function readTickInput({ ledgerPath, queuePath, hostLayout }: TickPaths, stdin: ReadStdin) {
   const pruned = pruneGoneKeptClaims(keptClaimsPath(ledgerPath), { primary: hostLayout.primary });
   for (const line of pruned) process.stdout.write(`${line}\n`);
   const gateOrders = parseOrders(stdin());

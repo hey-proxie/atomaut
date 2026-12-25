@@ -19,5 +19,6 @@ test("HEY-412: the planted script exits 1 once, then 0 on the restart, and leave
 });
 
 test("HEY-412: a planted script that cannot make its mark succeeds, so it is never restarted for ever", { skip: process.platform !== "linux" }, () => {
-  assert.equal(run(failsOnce(join(temporaryDirectory("planted-"), "no-such-folder", "mark"))), 0);
+  const marker = join(temporaryDirectory("planted-"), "no-such-folder", "mark");
+  assert.equal(run(failsOnce(marker)), 0);
 });

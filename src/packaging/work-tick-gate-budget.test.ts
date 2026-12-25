@@ -19,7 +19,7 @@ const SRC = fileURLToPath(new URL("..", import.meta.url));
 const UNIT = join(SRC, "..", "host", "work-tick.service.in");
 
 test("#1080 (a): the gate's budget leaves the unit's TimeoutStartSec room for the wake step", () => {
-  const [line] = readFileSync(UNIT, "utf8").split("\n").filter((text) => /^TimeoutStartSec=/.test(text));
+  const line = readFileSync(UNIT, "utf8").split("\n").find((text) => text.startsWith("TimeoutStartSec=")) ?? "";
   const unitMs = Number(line.slice("TimeoutStartSec=".length)) * 1000;
   assert.ok(unitMs > 0, `the unit declares a start timeout: ${line}`);
   assert.ok(GATE_BUDGET_MS > 0);
@@ -43,8 +43,8 @@ test("#1080: wholeOrderLines keeps the JSON lines and drops the segment after th
   assert.deepEqual(wholeOrderLines('{"a":1}\nnot json\n{"b":2}\n{"c'), ['{"a":1}', '{"b":2}']);
 });
 
-function assertBudgetLinesFromCensus(dir: string) {
-  const census = join(dir, "tick-census.1.jsonl");
+function assertBudgetLinesFromCensus(directory: string) {
+  const census = join(directory, "tick-census.1.jsonl");
   assert.equal(gateBudgetLine(census, 0), `GATE OUT OF BUDGET after ${GATE_BUDGET_MS / 1000} s: no census file. no whole order printed, so CANNOT ASK and nothing was woken.`);
   writeFileSync(census, [
     { cmd: "git", line: "git rev-list --count HEAD", ms: 4, pid: 2 },
