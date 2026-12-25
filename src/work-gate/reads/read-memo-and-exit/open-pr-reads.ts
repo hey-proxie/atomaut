@@ -5,7 +5,8 @@ import { narrowedPrList, readPrList, writePrList } from "../../../pulls/pr-list-
 import { readTickScopes } from "../../../ticks/tick-scopes.ts";
 import { pullViewArgs } from "../../../ticket-port/conditional-reads.ts";
 import { conditionalPrs } from "./conditional-pr-reads.ts";
-import { type ConditionalReads, conditionalFor } from "./conditional-reads.ts";
+import { conditionalFor } from "./conditional-reads.ts";
+import type { ConditionalReads } from "./conditional-reads.types.ts";
 import { defaultRun, isAmbientRun, isGhRun } from "./gh-runs.ts";
 import { repoNow } from "./gh-spawn.ts";
 import { prFields, readPrsAsListed } from "./open-pr-listing.ts";

@@ -40,6 +40,7 @@ import { forgetActivation } from "../../plugins/active.ts";
 
 import { BRANCH, KEPT, NOOP_RECORD_GONE, NOW, NO_STATUS, RECORD, SPAWN_ORDER, STALL, WT, releaseBoard, releaseHost, spawnHost } from "./claim-stalled-fixture.ts";
 import type { World } from "./claim-stalled-fixture.types.ts";
+import type { ClaimedWorktree } from "./release-host.test.types.ts";
 
 
 
@@ -74,7 +75,7 @@ test("#2470 (4) a stalled release ENDS the spare's workspace, declines the claim
   assert.deepEqual(decline.args.slice(1), ["decline", "2407", "--session=worker-7", "--keep-worktree", "--predecessor-gone"],
     "as the holder, and the tree is KEPT; #2748: the workspace was actually CLOSED above, so the release may attest the predecessor gone");
   assert.match(decline.cwd, /\/role-worker-7$/, "from the holder's own launch worktree, which launchGate accepts");
-  assert.ok(scene.execs.some((e) => e === decline) && closeAt !== -1, "and the close came first, so nothing the instance does can race the read");
+  assert.ok(scene.execs.includes(decline) && closeAt !== -1, "and the close came first, so nothing the instance does can race the read");
   assert.match(scene.comment(), /Claim released by the gate \(#2470\).*`worker-7`.*nothing on this row moved for 250 minutes.*KEPT/s);
   assert.match(scene.comment(), /2 commit\(s\) not on any remote/);
   assert.deepEqual(scene.kept[2407], { worktree: WT, branch: BRANCH, from: "worker-7", at: NOW, why: "stalled", dirty: 1, unpushed: 2 });
@@ -220,9 +221,9 @@ test("#2470 (7b) the respawn's claim ADOPTS the kept tree: it names the holder, 
   const got = scene.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.ok(!("refusal" in got), JSON.stringify(got));
   assert.deepEqual(scene.claimArgs(), ["claim", "2407", "--session=worker-2407", `--branch=${BRANCH}`, `--worktree=${WT}`, "--adopt=worker-7"]);
-  assert.equal((got as { worktree: string }).worktree, WT, "the pane opens in the kept tree, not in a fresh `wt-2407`");
+  assert.equal((got as ClaimedWorktree).worktree, WT, "the pane opens in the kept tree, not in a fresh `wt-2407`");
   assert.deepEqual(scene.forgotten, [2407], "and the record is dropped once it has been used");
-  assert.equal(scene.execs.some((e) => e.args.join(" ").includes("worktree add") && e.args[3]?.endsWith("wt-2407")), false, "it created NOTHING");
+  assert.equal(scene.execs.some((execution) => execution.args.join(" ").includes("worktree add") && execution.args[3]?.endsWith("wt-2407")), false, "it created NOTHING");
   const fresh = spawnHost({ kept: null });
   fresh.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.deepEqual(fresh.claimArgs(), ["claim", "2407", "--session=worker-2407", "--branch=agent/one-instance-one-row-2407", "--worktree=../wt-2407"]);
@@ -238,14 +239,14 @@ test("#2470 (7b) a kept record whose tree is GONE falls back to a fresh claim, a
   const refused = spawnHost({ kept: KEPT, claimStatus: 1 });
   const got = refused.claimer.claim(SPAWN_ORDER, "worker-2407", {});
   assert.ok("refusal" in got);
-  assert.equal(refused.execs.some((e) => e.args[1] === "decline"), false, "a claim that did not land has nothing to undo, and so removes nothing");
+  assert.equal(refused.execs.some((execution) => execution.args[1] === "decline"), false, "a claim that did not land has nothing to undo, and so removes nothing");
   const vanishes = spawnHost({ kept: KEPT, vanish: true });
   assert.ok("refusal" in vanishes.claimer.claim(SPAWN_ORDER, "worker-2407", {}));
-  const undo = vanishes.execs.find((e) => e.args[1] === "decline");
+  const undo = vanishes.execs.find((execution) => execution.args[1] === "decline");
   assert.ok(undo !== undefined && undo.args.includes("--keep-worktree"), "the undo of an ADOPTED claim keeps the tree");
   const own = spawnHost({ kept: null, vanish: true });
   own.claimer.claim(SPAWN_ORDER, "worker-2407", {});
-  assert.deepEqual(own.execs.find((e) => e.args[1] === "decline")?.args.slice(1), ["decline", "2407", "--session=worker-2407"]);
+  assert.deepEqual(own.execs.find((execution) => execution.args[1] === "decline")?.args.slice(1), ["decline", "2407", "--session=worker-2407"]);
 });
 
 test("#2470 (7b) the prompt a respawn into a kept tree gets says the tree is NOT empty, and by whose work; a fresh spawn's prompt is unchanged", () => {

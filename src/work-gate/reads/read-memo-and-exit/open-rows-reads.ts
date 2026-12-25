@@ -1,7 +1,8 @@
 /** The gate's reads of the open rows: the unconditional `issue list`, and the conditional read that is kept while the REST listing is unchanged. */
 import { rows } from "../../../plugins/rows.ts";
-import { type ConditionalReads, REST_PAGE, restPages } from "./conditional-reads.ts";
-import { KEPT_READ_MAX_AGE_MS, type KeptRepo, readKept, said, saveKept } from "./kept-reads-store.ts";
+import { REST_PAGE, restPages } from "./conditional-reads.ts";
+import type { ConditionalReads } from "./conditional-reads.types.ts";
+import { KEPT_READ_MAX_AGE_MS, type KeptRepository, readKept, said, saveKept } from "./kept-reads-store.ts";
 
 /** How many open rows `readOpenRows` asks the code host for (`openRowsOf`, once: `packaging/work-gate.test.ts` pins that the gate asks at this limit and asks once); a list that comes back this long may have been cut, and answers nothing a narrower list could be taken from. A drift between the two turns the fold off, which `work-gate.test.ts` (1a) reads. */
 export const OPEN_ROWS_LIMIT = 500;
@@ -35,7 +36,7 @@ function listingOf(conditional: ConditionalReads): ReturnType<typeof listOpenIss
   }
 }
 
-function keepListedRows({ dir, now, repo, all, listing, rows }: { dir: string; now: number; repo: string; all: Record<string, KeptRepo>; listing: ReturnType<typeof listOpenIssues>; rows: ReturnType<typeof readOpenRowsAsListed>; }): void {
+function keepListedRows({ dir, now, repo, all, listing, rows }: { dir: string; now: number; repo: string; all: Record<string, KeptRepository>; listing: ReturnType<typeof listOpenIssues>; rows: ReturnType<typeof readOpenRowsAsListed>; }): void {
   if (listing === null || rows === null) return;
   const named = new Set(rows.map((row) => row?.number));
   if (listing.numbers.every((number) => named.has(number))) saveKept(dir, { ...all, [repo]: { ...all[repo], rows: { signature: listing.signature, readAt: now, rows } } });

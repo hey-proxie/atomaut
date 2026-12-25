@@ -2,7 +2,7 @@
  * The primary milestone's rows as the clock counts them: an open row's state and whom it is owed to, and the adopter-facing rule that decides which rows count.
  */
 import { labelsOf } from "../vocabulary.ts";
-import { repoNow } from "../reads/read-memo-and-exit.ts";
+import { repoNow as repositoryNow } from "../reads/read-memo-and-exit.ts";
 import { rowKind, productRegionsOf } from "../causes/rows-offer.ts";
 import { declaredRegionFiles, regionCovers, splitRegionEntry } from "../../specs/region-paths.ts";
 import { CLAIM_LABEL } from "../../claims/claim-labels.ts";
@@ -11,8 +11,15 @@ import { notBeforeDate } from "../../holds/waiting-condition.ts";
 import { SESSION_PREFIX, LANE_PREFIX } from "../../project/project-vocabulary.ts";
 import { PRIMARY_MILESTONE_LINE } from "../../org-health/thresholds.ts";
 import { declaredClosedRows } from "../../row-claim/file-overlap-rule.ts";
-import { toolRepoIn } from "../../project/project-config.ts";
+import { toolRepoIn as toolRepositoryIn } from "../../project/project-config.ts";
 import { epochOrNull } from "./tick-read-scope.ts";
+import type { AdopterFacingDeclaration, AdopterRowDeclaration, AdopterRowKind, ClockOwesText, DateHeldInput, IdleFindingStateInput, MilestoneClockInput, OrgEntryDeclaration } from "./milestone-clock-rows.types.ts";
+
+/**
+ * Whether a pull request's declared closes name rows, in its own repository.
+ * @param pr the pull request whose body is read
+ */
+const closing = (pr: any) => declaredClosedRows(pr.body, { prRepo: pr.repo ?? repositoryNow() });
 
 /**
  * #4231: THE PRIMARY MILESTONE'S CLOCK FACT, from the open rows and pull requests the tick already read. THE MILESTONE IS DATA: the one whose description carries the `Primary: yes` line, found through
@@ -29,12 +36,11 @@ import { epochOrNull } from "./tick-read-scope.ts";
  * @param input.now the tick's clock, in epoch milliseconds
  * @param input.declaration the project's declaration, `undefined` when the clock does not ask
  */
-export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], now, declaration }: { openRowsRead: any[] | null; prsRead: any[] | null; keyedPrsRead?: any[]; now: number; declaration?: Parameters<typeof adopterRowKind>[1]; }): Omit<import("../../org-health/fleet-build-readings.types.ts").MilestoneClockFact, "endedAt"> | null {
+export function milestoneClockFact({ openRowsRead, prsRead, keyedPrsRead = [], now, declaration }: MilestoneClockInput): Omit<import("../../org-health/fleet-build-readings.types.ts").MilestoneClockFact, "endedAt"> | null {
   if (openRowsRead === null) return null;
   const marked = new Map(openRowsRead.map((row) => row.milestone).filter((m) => m && PRIMARY_MILESTONE_LINE.test(String(m.description ?? ""))).map((m) => [Number(m.number), String(m.title ?? "")]));
   const primaries = [...marked].map(([number, title]) => ({ number, title }));
   const rows = primaries.length === 1 ? openRowsRead.filter((row) => Number(row.milestone?.number) === primaries[0].number).flatMap((row) => countedClockRows(row, now, declaration)) : [];
-  const closing = (pr: any) => declaredClosedRows(pr.body, { prRepo: pr.repo ?? repoNow() });
   return { primaries, rows, prsClose: prsRead === null ? null : [...prsRead, ...keyedPrsRead].flatMap(closing) };
 }
 
@@ -60,7 +66,7 @@ function countedClockRows(row: any, now: number, declaration: Parameters<typeof 
  * @param declaration the project's declaration, with its `dora` entries
  * @param declaration.dora the repositories the project releases, with their paths
  */
-export const adopterFacingDeclared = (declaration: { dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): boolean => declaration.dora.some((entry) => entry.adopterFacing !== undefined);
+export const adopterFacingDeclared = (declaration: AdopterFacingDeclaration): boolean => declaration.dora.some((entry) => entry.adopterFacing !== undefined);
 
 /**
  * #4378: IS THIS ROW ADOPTER-FACING -- #3820's `rowKind`, said back as `adopter` or `org` with the entry that made it org. `unreadable` is
@@ -74,12 +80,12 @@ export const adopterFacingDeclared = (declaration: { dora: { repo: string; relea
  * @param declaration.code the code repositories the project declares, each with its key
  * @param declaration.dora the repositories the project releases, with their paths
  */
-export function adopterRowKind(entries: string[] | null, declaration: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; adopterDocs?: string[]; }[]; }): { kind: "adopter" | "org"; unreadable: boolean; because: string | null; } {
+export function adopterRowKind(entries: string[] | null, declaration: AdopterRowDeclaration): AdopterRowKind {
   const { kind, unreadable } = rowKind(entries, productRegionsOf(declaration));
   if (kind === "product") return { kind: "adopter", unreadable, because: null };
   if (unreadable) return { kind: "org", unreadable, because: "its Region names no path, so it cannot be read as adopter-facing" };
-  const docs = productRegionsOf({ code: declaration.code, dora: declaration.dora.map((entry) => ({ ...entry, releasablePaths: entry.adopterDocs ?? [] })) });
-  if (rowKind(entries, docs).kind === "product") return { kind: "adopter", unreadable, because: null };
+  const adopterDocumentRegions = productRegionsOf({ code: declaration.code, dora: declaration.dora.map((entry) => ({ ...entry, releasablePaths: entry.adopterDocs ?? [] })) });
+  if (rowKind(entries, adopterDocumentRegions).kind === "product") return { kind: "adopter", unreadable, because: null };
   const reasons = (entries ?? []).map((entry) => orgEntryReason(entry, declaration));
   return { kind: "org", unreadable, because: reasons.find((reason) => reason.includes("adopterFacing: false")) ?? reasons[0] };
 }
@@ -92,14 +98,14 @@ export function adopterRowKind(entries: string[] | null, declaration: { code: { 
  * @param declaration.code the code repositories the project declares, each with its key
  * @param declaration.dora the repositories the project releases, with their paths
  */
-function orgEntryReason(entry: string, declaration: { code: { key: string; repo: string; }[]; dora: { repo: string; releasablePaths: string[]; adopterFacing?: boolean; }[]; }): string {
+function orgEntryReason(entry: string, declaration: OrgEntryDeclaration): string {
   const { key, path } = splitRegionEntry(entry);
-  const repo = declaration.code.find((code) => code.key === key)?.repo;
-  const dora = declaration.dora.find((candidate) => candidate.repo === repo);
+  const repository = declaration.code.find((code) => code.key === key)?.repo;
+  const dora = declaration.dora.find((candidate) => candidate.repo === repository);
   if (dora?.adopterFacing === false && dora.releasablePaths.some((releasable) => regionCovers(releasable, path))) {
-    return `\`${entry}\` lies under a releasable path of ${repo}, which is declared \`adopterFacing: false\` in the project declaration`;
+    return `\`${entry}\` lies under a releasable path of ${repository}, which is declared \`adopterFacing: false\` in the project declaration`;
   }
-  if (repo === toolRepoIn(declaration.code)) return `\`${entry}\` is in ${repo}, the tool itself, which is released but is not what the project ships`;
+  if (repository === toolRepositoryIn(declaration.code)) return `\`${entry}\` is in ${repository}, the tool itself, which is released but is not what the project ships`;
   return `\`${entry}\` lies under no releasable path of an adopter-facing repository`;
 }
 
@@ -125,14 +131,14 @@ function clockRowState(row: any, now: number): Omit<import("../../org-health/fle
   return finding === undefined ? dateHeldState({ number: row.number, createdAt, body: row.body, lane }) : findingState({ number: row.number, createdAt, finding, lane });
 }
 
-function dateHeldState({ number, createdAt, body, lane }: { number: number; createdAt: number | null; body: Parameters<typeof notBeforeDate>[0]; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
+function dateHeldState({ number, createdAt, body, lane = "product-manager, who decides whether another row can start meanwhile" }: DateHeldInput): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
   const date = notBeforeDate(body);
-  return { number, createdAt, claimed: false, state: date === null ? "date-held" : `date-held until ${date}`, owes: lane ?? "product-manager, who decides whether another row can start meanwhile" };
+  return { number, createdAt, claimed: false, state: date === null ? "date-held" : `date-held until ${date}`, owes: lane };
 }
 
-function findingState({ number, createdAt, finding, lane }: { number: number; createdAt: number | null; finding: { kind: string; reason: string; }; lane: string | undefined; }): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
+function findingState({ number, createdAt, finding, lane }: IdleFindingStateInput): Omit<import("../../org-health/fleet-build-readings.types.ts").ClockRow, "epic"> {
   const suffix = finding.reason.slice(finding.kind.length);
-  const state = `${CLOCK_STATE[finding.kind] ?? finding.kind.toLowerCase().replace(/_/g, " ")}${CLOCK_STATE[finding.kind] === undefined ? suffix : ""}`;
+  const state = `${CLOCK_STATE[finding.kind] ?? finding.kind.toLowerCase().replaceAll("_", " ")}${CLOCK_STATE[finding.kind] === undefined ? suffix : ""}`;
   return { number, createdAt, claimed: false, state, owes: lane ?? CLOCK_OWES[finding.kind]?.(suffix.trim()) ?? "product-manager" };
 }
 
@@ -142,7 +148,7 @@ function findingState({ number, createdAt, finding, lane }: { number: number; cr
  */
 const CLOCK_STATE: Readonly<Record<string, string>> = Object.freeze({ [IDLE_REASONS.READY_UNOFFERED]: "ready, unclaimed", [IDLE_REASONS.SHELVED]: "ready, shelved by the gate" });
 
-const CLOCK_OWES: Readonly<Record<string, (suffix: string) => string>> = Object.freeze({
+const CLOCK_OWES: Readonly<Record<string, ClockOwesText>> = Object.freeze({
   [IDLE_REASONS.BLOCKED_BY]: (suffix) => `the owner of ${suffix}, the blocking row`,
   [IDLE_REASONS.ANSWER_OWED]: (suffix) => suffix,
   [IDLE_REASONS.WAITING_FOR]: () => "the session that set the wait",
