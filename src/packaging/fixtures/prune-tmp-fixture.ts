@@ -53,5 +53,5 @@ function childrenOf(dir: string): string[] {
  * @param root the disposable tmp root to sweep
  * @param deps the seams a test overrides, merged over the defaults
  */
-export const pruneTmp = (root: string, deps: NonNullable<Parameters<typeof pruneTmpWithClaims>[1]> = {}) =>
+export const pruneTemporary = (root: string, deps: NonNullable<Parameters<typeof pruneTmpWithClaims>[1]> = {}) =>
   pruneTmpWithClaims(root, { claim: () => ({ refused: false }), ...deps });

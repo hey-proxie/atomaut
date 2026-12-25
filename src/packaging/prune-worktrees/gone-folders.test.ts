@@ -9,17 +9,19 @@ import type { MemoryRepository } from "../../prune-worktrees/worktree-git-memory
 import { forgetActivation } from "../../plugins/active.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
 import { withRemoved, pruneWorktrees, newRepository, repositoryAt, committedIn, LONG_AFTER } from "./prune-worktrees-fixture.ts";
+import type { RunBody } from "../index.types.ts";
+import type { RegisteredTree } from "./gone-folders.types.ts";
 
 afterEach(() => forgetActivation());
 
 /** The ticket's two trees: a detached one whose folder is gone (`.../scratchpad/base`), and one that stands and cannot be read. */
 function goneAndUnreadable() {
-  const repo = newRepository();
-  mkdirSync(join(repo.root, "scratchpad"));
-  const gone = repo.addTree("scratchpad/base", { branch: null });
-  const unreadable = repo.addTree("unreadable", { branch: null });
+  const repository = newRepository();
+  mkdirSync(join(repository.root, "scratchpad"));
+  const gone = repository.addTree("scratchpad/base", { branch: null });
+  const unreadable = repository.addTree("unreadable", { branch: null });
   rmSync(gone, { recursive: true });
-  return { repo, root: repo.root, gone, unreadable };
+  return { repo: repository, root: repository.root, gone, unreadable };
 }
 
 /** The `git` of `repo`, which cannot read the status of the tree at `path`. */
@@ -29,7 +31,7 @@ const cannotRead = ({ git }: MemoryRepository, path: string): WorktreeGit => ({
   changedFileCount: (tree) => (tree === path ? "unknown" : git.changedFileCount(tree)),
 });
 
-const paths = (trees: { path: string }[]) => trees.map(({ path }) => path);
+const paths = (trees: RegisteredTree[]) => trees.map(({ path }) => path);
 const registeredAt = (root: string) => paths(repositoryAt(root).git.registrations());
 
 test("the registration of a gone folder is taken away and said once; a folder that cannot be read stays inconclusive", () => {
@@ -44,7 +46,8 @@ test("the registration of a gone folder is taken away and said once; a folder th
     const stranded = strandedWork(root, { git });
     assert.deepEqual([stranded.examined, stranded.unreadable], [1, [unreadable]]);
     assert.doesNotMatch(formatStranded(stranded), /scratchpad/);
-    assert.doesNotMatch(formatAppliedReport(pruneWorktrees(root, { git, now: LONG_AFTER() })), /whose folder is gone/);
+    const applied = pruneWorktrees(root, { git, now: LONG_AFTER() });
+    assert.doesNotMatch(formatAppliedReport(applied), /whose folder is gone/);
   });
 });
 
@@ -63,11 +66,11 @@ test("a dry run says what it would take away and changes nothing, and the strand
 
 /** A detached tree with a commit `origin/main` lacks, its folder then removed. */
 function goneWithItsOwnCommit() {
-  const repo = newRepository();
-  const gone = repo.addTree("base", { branch: null });
-  const commit = committedIn(repo, gone, { file: "only-here.txt", content: "work\n" });
+  const repository = newRepository();
+  const gone = repository.addTree("base", { branch: null });
+  const commit = committedIn(repository, gone, { file: "only-here.txt", content: "work\n" });
   rmSync(gone, { recursive: true });
-  return { repo, root: repo.root, gone, commit };
+  return { repo: repository, root: repository.root, gone, commit };
 }
 
 test("a detached commit main lacks is pinned before its registration goes, and the report names the pin", () => {
@@ -94,15 +97,15 @@ test("a pin that cannot be read back keeps every registration and says why", () 
 });
 
 test("what a gone tree had staged is pinned before its registration goes", () => {
-  const repo = newRepository();
-  const gone = repo.addTree("base");
-  repo.write(gone, "app.txt", "one\nstaged\n");
-  repo.stage(gone, "app.txt");
+  const repository = newRepository();
+  const gone = repository.addTree("base");
+  repository.write(gone, "app.txt", "one\nstaged\n");
+  repository.stage(gone, "app.txt");
   rmSync(gone, { recursive: true });
-  withRemoved([repo.root], () => {
-    const report = pruneWorktrees(repo.root);
-    const [[ref, pinned]] = repo.salvageRefs();
-    assert.equal(repo.fileAt(pinned, "app.txt"), "one\nstaged\n");
+  withRemoved([repository.root], () => {
+    const report = pruneWorktrees(repository.root);
+    const [[ref, pinned]] = repository.salvageRefs();
+    assert.equal(repository.fileAt(pinned, "app.txt"), "one\nstaged\n");
     assert.deepEqual(report.gone.map(({ salvaged }) => salvaged), [[ref]]);
   });
 });
@@ -173,18 +176,18 @@ test("a lock git refuses keeps every registration and takes nothing", () => {
 });
 
 test("a folder behind one that may not be searched is not read as gone", { skip: process.getuid?.() === 0 }, () => {
-  const repo = newRepository();
-  mkdirSync(join(repo.root, "closed"));
-  const behind = repo.addTree("closed/tree", { branch: null });
-  withRemoved([repo.root], () => {
-    const report = withClosed(join(repo.root, "closed"), () => pruneWorktrees(repo.root, { git: cannotRead(repo, behind), now: LONG_AFTER() }));
+  const repository = newRepository();
+  mkdirSync(join(repository.root, "closed"));
+  const behind = repository.addTree("closed/tree", { branch: null });
+  withRemoved([repository.root], () => {
+    const report = withClosed(join(repository.root, "closed"), () => pruneWorktrees(repository.root, { git: cannotRead(repository, behind), now: LONG_AFTER() }));
     assert.deepEqual([paths(report.gone), paths(report.goneKept)], [[], []]);
     assert.deepEqual(paths(report.inconclusive), [behind]);
   });
 });
 
 /** What `body` returns while `folder` may not be searched. */
-function withClosed<T>(folder: string, body: () => T): T {
+function withClosed<T>(folder: string, body: RunBody<T>): T {
   try {
     chmodSync(folder, 0o000);
     return body();

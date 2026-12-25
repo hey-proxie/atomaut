@@ -5,12 +5,12 @@ import { join } from "node:path";
 import { detachedMergeStatus, recentGitActivity } from "../../prune-worktrees.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepo } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, unknownStatusFixture, newRepository, repositoryAt, committedIn, buildFixtureRepository } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
 test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, names the rest, skips the primary", () => {
-  const { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked } = buildFixtureRepo();
+  const { root, merged, dirtyUncommitted, dirtyUnmerged, standing, cherryPicked } = buildFixtureRepository();
   withRemoved([root], () => {
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.deepEqual(report.removed.map((r) => r.path).sort(), [merged, standing].sort());
@@ -29,7 +29,7 @@ test("pruneWorktrees removes every merged+clean tree INCLUDING the role one, nam
 });
 
 test("#696 LIVE: a DETACHED, merged, clean worktree is removed -- and a detached UNMERGED one is not", () => {
-  const { root, mergedSha, baseSha } = buildFixtureRepo();
+  const { root, mergedSha, baseSha } = buildFixtureRepository();
   const repo = repositoryAt(root);
   const detachedMerged = repo.addTree("wt-detached-merged", { branch: null, at: baseSha });
   const detachedAhead = repo.addTree("wt-detached-ahead", { branch: null, at: mergedSha });
@@ -64,7 +64,7 @@ test("pruneWorktrees reports an UNKNOWN merge status as inconclusive, never as d
 });
 
 test("MUTATION: committing the uncommitted file turns a refused fixture into a removed one", () => {
-  const { root, merged, dirtyUncommitted } = buildFixtureRepo();
+  const { root, merged, dirtyUncommitted } = buildFixtureRepository();
   withRemoved([root], () => {
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUncommitted), "must start out refused");
@@ -81,7 +81,7 @@ test("MUTATION: committing the uncommitted file turns a refused fixture into a r
 });
 
 test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture into a removed one", () => {
-  const { root, dirtyUnmerged } = buildFixtureRepo();
+  const { root, dirtyUnmerged } = buildFixtureRepository();
   withRemoved([root], () => {
     const before = pruneWorktrees(root, { remove: () => {} });
     assert.ok(before.dirty.some((d) => d.path === dirtyUnmerged), "must start out refused, unmerged");
@@ -96,7 +96,7 @@ test("MUTATION: fast-forwarding origin/main turns an unmerged-but-clean fixture 
 });
 
 test("recentGitActivity: true right after a git operation, false once `now` is past the window, unknown for a bad path", () => {
-  const { root, merged } = buildFixtureRepo();
+  const { root, merged } = buildFixtureRepository();
   const { git } = repositoryAt(root);
   withRemoved([root], () => {
     assert.equal(recentGitActivity(merged, { git }), true, "the fixture's own setup commit just touched the gitdir");
@@ -108,7 +108,7 @@ test("recentGitActivity: true right after a git operation, false once `now` is p
 });
 
 test("after the fix, the SAME sequence removes it once the activity window has genuinely passed (acceptance step 2/3)", () => {
-  const { root, merged, standing } = buildFixtureRepo();
+  const { root, merged, standing } = buildFixtureRepository();
   withRemoved([root], () => {
     repositoryAt(root).write(merged, "mid-switch.txt", "not yet committed\n");
     repositoryAt(root).stash(merged);
@@ -136,7 +136,7 @@ test("CONTROL: a totally empty repo (no linked worktrees) reports nothing to rem
 });
 
 test("the primary is NEVER passed to remove(), even if (hypothetically) it looked mergeable", () => {
-  const { root, merged, standing } = buildFixtureRepo();
+  const { root, merged, standing } = buildFixtureRepository();
   const removedPaths: string[] = [];
   withRemoved([root], () => {
     pruneWorktrees(root, { now: LONG_AFTER(), remove: (path) => {

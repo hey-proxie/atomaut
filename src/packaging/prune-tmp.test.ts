@@ -19,7 +19,7 @@ import {
 } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTmp, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
+import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-tmp-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -271,19 +271,19 @@ test("pruneTmp's dry run removes NOTHING and its --apply removes only what it cl
     env: { CLAUDE_CODE_SESSION_ID: LIVE_SESSION }, procRoot: join(root, "no-proc-here"),
     run: listingOf([2049]).run,
   };
-  const blind = pruneTmp(root, { ...deps, dryRun: true });
+  const blind = pruneTemporary(root, { ...deps, dryRun: true });
   assert.equal(blind.removable.length, 0, "an unreadable /proc must not authorise a single removal");
   assert.deepEqual(
     Object.fromEntries(blind.refused.map((entry) => [entry.path, /\/proc could not be listed/.test(entry.reason)])),
     { [dead]: true, [closed]: true, [open]: true, [live]: false });
 
-  const dry = pruneTmp(root, { ...deps, procRoot: "/proc", dryRun: true });
+  const dry = pruneTemporary(root, { ...deps, procRoot: "/proc", dryRun: true });
   assert.deepEqual(dry.removable.map((entry) => entry.path).sort(), [closed, dead].sort());
   assert.deepEqual(dry.removed, [], "a dry run removes nothing");
   assert.ok([dead, live, closed, open].every(existsSync), "nothing on disk moved");
   assert.equal(dry.examined, 4);
 
-  const applied = pruneTmp(root, { ...deps, procRoot: "/proc", dryRun: false });
+  const applied = pruneTemporary(root, { ...deps, procRoot: "/proc", dryRun: false });
   assert.deepEqual(applied.removed.sort(), [closed, dead].sort());
   assert.deepEqual(applied.failed, []);
   assert.equal(existsSync(dead), false);
@@ -297,7 +297,7 @@ test("pruneTmp's dry run removes NOTHING and its --apply removes only what it cl
 
 test("a removal that fails is reported as still-there, never counted as removed", () => {
   const { root, dead } = rootWithDeadScratchpad();
-  const report = pruneTmp(root, {
+  const report = pruneTemporary(root, {
     dryRun: false, procRoot: "/proc", env: {}, run: () => "[]",
     remove: () => { throw new Error("EBUSY: resource busy or locked"); },
   });
@@ -337,7 +337,7 @@ test("formatReport prints the examined count and every refusal's reason, rather 
   const root = makeRoot();
   age(scratchpad(root, LIVE_SESSION), 100);
   age(scratchpad(root, DEAD_SESSION), 100);
-  const report = pruneTmp(root, {
+  const report = pruneTemporary(root, {
     dryRun: true, procRoot: "/proc", env: { CLAUDE_CODE_SESSION_ID: LIVE_SESSION }, run: () => "[]",
   });
   const printed = formatDryRunReport(report);

@@ -5,6 +5,7 @@ import { formatAppliedReport, heldByOwner, deliveredOwnCommit, cliWorktreeGit } 
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, newRepository, repositoryAt, buildStandingFixture, buildHeldFixture } from "./prune-worktrees-fixture.ts";
+import type { StatedRefusal } from "./owner-holds.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -58,7 +59,7 @@ test("#2020: a stamped tree whose delivery could not be determined is REFUSED, n
     assert.equal(deliveredOwnCommit(held, null, { git }), "unknown", "no readable main line is not 'it delivered'");
     const refusal = heldByOwner(held, null, { git });
     assert.equal(refusal.refused, true);
-    assert.match((refusal as { reason: string }).reason, /could not be determined/);
+    assert.match((refusal as StatedRefusal).reason, /could not be determined/);
     assert.equal(deliveredOwnCommit(held, new Set(["deadbeef"]), { git: failing }), "unknown");
     const noMain = newRepository();
     noMain.forgetMain();
@@ -76,7 +77,7 @@ test("#2020: the report prints the refusal and its owner under its own heading, 
     assert.match(text, /refused 1 HELD worktree\(s\) -- each line says what holds it/);
     assert.ok(text.includes(`  ${held}  (agent/held-1908): ${held} is stamped worker-capture`));
     assert.ok(text.includes(`  ${delivered}  (agent/delivered-1948)`), "and the delivered tree is named under `removed`");
-    assert.doesNotMatch(text.split("refused 1 HELD")[0], new RegExp(held.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")),
+    assert.doesNotMatch(text.split("refused 1 HELD", 1)[0], new RegExp(RegExp.escape(held)),
       "the held tree must not appear in the removed list above the heading");
   });
 });
@@ -120,6 +121,6 @@ test("#2149: a stamped tree whose branch state cannot be read is REFUSED, never 
     assert.equal(cliWorktreeGit(root, () => "\n").hasBranch(delivered), "unknown");
     const refusal = heldByOwner(delivered, repositoryAt(root).git.mainLine(), { git: failing });
     assert.equal(refusal.refused, true);
-    assert.match((refusal as { reason: string }).reason, /whether it has a branch of its own could not be determined/);
+    assert.match((refusal as StatedRefusal).reason, /whether it has a branch of its own could not be determined/);
   });
 });

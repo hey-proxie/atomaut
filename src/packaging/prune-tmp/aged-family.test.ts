@@ -10,6 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, lstatSync, lutimesSync, mkdirSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { ModeStep } from "./aged-family.types.ts";
 import { HOUR_MS, NOW, fresh, run, emptyProc, UNIX_TABLE_HEADER, procHolding, procWithProcess, leftover, DOOMED_PREFIX, agedFamilyOf, agedPaths, classifyEntry, cliFamilies, newestMtimeMs, processStrings, formatAppliedReport } from "./janitor-fixture.ts";
 
 const ME = process.getuid?.() ?? 0;
@@ -23,7 +25,7 @@ test("A11-348: an entry of the agent user that nothing has written for over 24 h
   assert.equal(existsSync(log), false, "a day-old file goes");
   assert.equal(existsSync(scratch), false, "a two-day-old directory goes with what is in it");
   assert.ok(existsSync(young), "23 hours is inside the window");
-  assert.deepEqual(report.removed.sort(), [scratch, log].sort());
+  assert.deepEqual(report.removed.toSorted(compareCodeUnits), [scratch, log].toSorted(compareCodeUnits));
   assert.match(report.refused.find((entry) => entry.path === young)?.reason ?? "", /^written less than 24\.0h ago/);
 });
 
@@ -40,13 +42,13 @@ test("A11-348: the window is the entry's NEWEST write two levels down, not its o
 test("A11-348: an entry a running process holds is not removed, however old, and goes once nothing does", () => {
   const root = fresh("aged-held");
   const heldFile = leftover(root, "open.log", { hoursOld: 99 });
-  const heldDir = leftover(root, "work-dir", { hoursOld: 99, files: 1 });
-  const report = run(root, { families: ["aged"], procRoot: procHolding(`${heldFile} ${join(heldDir, "f0")}`) });
-  assert.ok(existsSync(heldFile) && existsSync(heldDir));
+  const heldDirectory = leftover(root, "work-dir", { hoursOld: 99, files: 1 });
+  const report = run(root, { families: ["aged"], procRoot: procHolding(`${heldFile} ${join(heldDirectory, "f0")}`) });
+  assert.ok(existsSync(heldFile) && existsSync(heldDirectory));
   assert.match(report.refused.find((entry) => entry.path === heldFile)?.reason ?? "", /a running process holds this open/);
-  assert.match(report.refused.find((entry) => entry.path === heldDir)?.reason ?? "", /a running process holds this open/, "a process inside a directory holds the directory");
+  assert.match(report.refused.find((entry) => entry.path === heldDirectory)?.reason ?? "", /a running process holds this open/, "a process inside a directory holds the directory");
   run(root, { families: ["aged"] });
-  assert.equal(existsSync(heldFile) || existsSync(heldDir), false, "the same entries, held by nobody, go");
+  assert.equal(existsSync(heldFile) || existsSync(heldDirectory), false, "the same entries, held by nobody, go");
 });
 
 test("A11-348: a directory holding a bound unix socket is held, though no process has it open as a path", () => {
@@ -160,7 +162,7 @@ test("A11-348: a socket table that cannot be read refuses every aged entry, howe
   assert.deepEqual(processStrings(emptyProc()), [], "the control: a readable, empty table is an empty answer");
 });
 
-function runThenRestoreMode(tasks: string, step: () => void): void {
+function runThenRestoreMode(tasks: string, step: ModeStep): void {
   try {
     step();
   } finally {

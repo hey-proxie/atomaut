@@ -32,8 +32,10 @@ import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { blankComments } from "../lib/blank-comments.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { judgePin, type Declaration } from "../lib/pin-ratchet.ts";
 import { TOOL_ROOT } from "./copied-tool-fixture.ts";
+import type { ParseOutcome } from "./project-vocabulary.types.ts";
 import {
   ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, FLEET_FIELD,
   FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
@@ -104,22 +106,22 @@ const VOCAB_HIT_PATTERN =
   /["'`](ready|backlog|in-progress|started|was-ready|needs:chairman|out-of-release|blocked)["'`]|["'`](lane|session|answer):|Road to version one|Out of release/g;
 
 test("POSITIVE CONTROL: the walk finds a planted literal in a fixture file", () => {
-  const dir = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-"));
+  const directory = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-"));
   try {
-    writeFileSync(join(dir, "planted.mjs"), "export const LABEL = \"needs:chairman\";\n");
-    assert.deepEqual(walkForVocabularyHits(dir, new Set()), { [join(dir, "planted.mjs")]: ["\"needs:chairman\""] });
+    writeFileSync(join(directory, "planted.mjs"), "export const LABEL = \"needs:chairman\";\n");
+    assert.deepEqual(walkForVocabularyHits(directory, new Set()), { [join(directory, "planted.mjs")]: ["\"needs:chairman\""] });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
 test("POSITIVE CONTROL: a comment MENTIONING a vocabulary word is not a CODE hit", () => {
-  const dir = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-comment-"));
+  const directory = mkdtempSync(join(tmpdir(), "project-vocabulary-walk-comment-"));
   try {
-    writeFileSync(join(dir, "commented.mjs"), "// the \"ready\" label, mentioned, never read\nexport const X = 1;\n");
-    assert.deepEqual(walkForVocabularyHits(dir, new Set()), {});
+    writeFileSync(join(directory, "commented.mjs"), "// the \"ready\" label, mentioned, never read\nexport const X = 1;\n");
+    assert.deepEqual(walkForVocabularyHits(directory, new Set()), {});
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -234,7 +236,7 @@ const DECLARED_PLUGIN_HITS: Declaration[] = [
 
 test("A11-160: the plugin's rows carry no vocabulary literal in code that no declaration covers, and the declared ones are really there", () => {
   const current = vocabularyEntries(join(TOOL_ROOT, "plugins", "github", "rows"));
-  assert.deepEqual(current, DECLARED_PLUGIN_HITS.map(({ name }) => name).sort(), "the plugin's rows hold a vocabulary literal no declaration names, or a declared one is gone");
+  assert.deepEqual(current, DECLARED_PLUGIN_HITS.map(({ name }) => name).toSorted(compareCodeUnits), "the plugin's rows hold a vocabulary literal no declaration names, or a declared one is gone");
 });
 
 test("the messaging sources' label literals equal the vocabulary's", () => {
@@ -251,29 +253,30 @@ test("the messaging sources' label literals equal the vocabulary's", () => {
  */
 const WALK_SKIPS = new Set(["project-vocabulary.ts", "prefix-pins.ts"]);
 
-/** Every distinct (file, literal) the walk of `srcDir` finds, named relative to it. */
+/** Every distinct (file, literal) the walk of `sourceDirectory` finds, named relative to it. */
 /** The folders the layout refactor made from loose files of src: a file in one was a top-level file, so its entries keep the name it had. */
-const MOVED_FOLDERS = ["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"];
-const asItWas = (rel: string): string => {
-  const [first, ...rest] = rel.split("/");
-  return MOVED_FOLDERS.includes(first) && rest.length > 0 ? rest.join("/") : rel;
+const MOVED_FOLDERS = new Set(["board", "pulls", "suite-slots", "test-host", "worktree", "ci", "gh", "project", "accounts", "agents", "outside", "trunk", "routes", "decisions", "failures", "holds", "sessions", "specs", "events", "host", "ticks", "readings", "checkout", "queue", "ownership", "prune-worktrees", "flags"]);
+const asItWas = (relativePath: string): string => {
+  const [first, ...rest] = relativePath.split("/");
+  return MOVED_FOLDERS.has(first) && rest.length > 0 ? rest.join("/") : relativePath;
 };
-function vocabularyEntries(srcDir: string): string[] {
-  const found = walkForVocabularyHits(srcDir, WALK_SKIPS);
-  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(srcDir, path)), hit))).sort();
+function vocabularyEntries(sourceDirectory: string): string[] {
+  const found = walkForVocabularyHits(sourceDirectory, WALK_SKIPS);
+  return Object.entries(found).flatMap(([path, hits]) => [...new Set(hits)].map((hit) => hitName(asItWas(relative(sourceDirectory, path)), hit))).toSorted(compareCodeUnits);
 }
 
-/** Walk `dir` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */
-function walkForVocabularyHits(dir: string, exclude: Set<string>): Record<string, string[]> {
+/** Walk `directory` for `.mjs` files (never `.test.`), absolute path -> its hits; `exclude`d filenames are skipped whole. */
+function walkForVocabularyHits(directory: string, exclude: Set<string>): Record<string, string[]> {
   const found: Record<string, string[]> = {};
   const walk = (at: string): void => {
-    for (const entry of readdirSync(at, { withFileTypes: true })) {
+    const entries = readdirSync(at, { withFileTypes: true });
+    for (const entry of entries) {
       const path = join(at, entry.name);
       if (!entry.isDirectory() && isVocabularyFile(entry.name) && !exclude.has(entry.name)) Object.assign(found, vocabularyHitsOf(path));
       else if (entry.isDirectory() && entry.name !== "node_modules") walk(path);
     }
   };
-  walk(dir);
+  walk(directory);
   return found;
 }
 
@@ -292,7 +295,7 @@ function vocabularyHitsOf(path: string): Record<string, string[]> {
  * @param text the source of one file, as read
  */
 function vocabularyHitsIn(text: string): string[] {
-  return [...blankComments(text).matchAll(VOCAB_HIT_PATTERN)].map((m) => m[0]);
+  return blankComments(text).matchAll(VOCAB_HIT_PATTERN).map((m) => m[0]).toArray();
 }
 
 test("#2619 ACCEPTANCE, MUTATION TARGET: a walk of the tool's src finds no vocabulary literal in "
@@ -376,7 +379,7 @@ const VALID_VOCABULARY = {
     lanesFile: "docs/lane-ownership.json",
     templateFields: { acceptance: "Acceptance", closes: "Closes", fleet: "Fleet" },
     fleetQuestion: "Does the acceptance need the fleet or the lab",
-    resources: [{ pattern: "\\bfleet:", reason: "reaches the fleet", named: false }],
+    resources: [{ pattern: String.raw`\bfleet:`, reason: "reaches the fleet", named: false }],
   },
 };
 
@@ -404,7 +407,7 @@ function refusalOf(parsed: unknown): ProjectDeclarationRefusal {
   return outcome.error as ProjectDeclarationRefusal;
 }
 
-function parseOutcomeOf(parsed: unknown): { threw: boolean, error?: unknown } {
+function parseOutcomeOf(parsed: unknown): ParseOutcome {
   try {
     parseVocabulary(parsed);
     return { threw: false };
@@ -463,7 +466,7 @@ test("a refusal for one field is not a refusal for another (each mutation fires 
     withoutField("vocabulary.labels.blocked"),
     withoutField("vocabulary.prefixes.answer"),
     withoutField("vocabulary.fleetQuestion"),
-  ].map((doc) => (refusalOf(doc) as any).field);
+  ].map((document) => (refusalOf(document) as any).field);
   assert.deepEqual(fields, ["vocabulary.labels.blocked", "vocabulary.prefixes.answer", "vocabulary.fleetQuestion"]);
   assert.equal(new Set(fields).size, fields.length);
 });

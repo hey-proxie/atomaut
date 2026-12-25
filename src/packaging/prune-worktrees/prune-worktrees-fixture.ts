@@ -68,7 +68,7 @@ export function newRepository(): MemoryRepository {
 /**
  * A merged clean tree, two dirty ones, a role tree and a cherry-picked one. `origin/main` is a ref the fixture controls, so "merged" is a fact it sets.
  */
-export function buildFixtureRepo() {
+export function buildFixtureRepository() {
   const repo = newRepository();
   const baseSha = repo.sha("refs/remotes/origin/main");
   const merged = repo.addTree("wt-merged-clean", { branch: "agent/merged-clean" });

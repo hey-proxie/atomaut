@@ -9,3 +9,12 @@ export type ReadyRowOrder = { cause: string; subject: string };
 
 /** One row as `offeredByShare` returns it: only its number. */
 export type OfferedRow = { number: number };
+
+/** A body that runs once and gives back what it returns. */
+export type RunBody<T> = () => T;
+
+/** What a body gave back, with the text it wrote to standard error while it ran. */
+export type QuietRun<T> = { value: T; err: string };
+
+/** A capture of standard error: the text gathered so far, and the call that puts the stream back. */
+export type StderrCapture = { text: () => string; restore: () => void };

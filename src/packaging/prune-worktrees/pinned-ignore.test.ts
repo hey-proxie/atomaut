@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { classify, cleanliness, cleanlinessIn, ignoredByAuthority, formatAppliedReport } from "../../prune-worktrees.ts";
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
-import { withRemoved, pruneWorktrees, LONG_AFTER, repositoryAt, buildFixtureRepo, buildPinnedIgnoreFixture } from "./prune-worktrees-fixture.ts";
+import { withRemoved, pruneWorktrees, LONG_AFTER, repositoryAt, buildFixtureRepository, buildPinnedIgnoreFixture } from "./prune-worktrees-fixture.ts";
 
 afterEach(() => forgetActivation());
 
@@ -60,7 +60,7 @@ test("#2012: an ignore question that could NOT be asked is `unknown`, never `cle
 });
 
 test("#2012: a tree git already reads as clean clears NOTHING -- the ordinary path is untouched", () => {
-  const { root, merged, standing } = buildFixtureRepo();
+  const { root, merged, standing } = buildFixtureRepository();
   withRemoved([root], () => {
     assert.deepEqual(cleanlinessIn(repositoryAt(root).git, merged, root), { clean: true, ignorable: [] },
       "nothing untracked at all, so the authority is never consulted");
