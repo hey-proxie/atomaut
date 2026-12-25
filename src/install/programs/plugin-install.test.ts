@@ -62,12 +62,12 @@ function world({ marketplaces = [] as unknown[], record = {} as Record<string, u
     };
   };
   const gh = (arguments_: string[]) => run("gh", arguments_);
-  return { calls, state, deps: { run, gh, stateOf, read: (path: string) => state.files.get(path) ?? "" } };
+  return { calls, state, dependencies: { run, gh, stateOf, read: (path: string) => state.files.get(path) ?? "" } };
 }
 
 test("a fresh machine adds the marketplace from its repository and installs the plugin for every session, then reads it back", () => {
-  const { calls, deps } = world();
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const { calls, dependencies } = world();
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.deepEqual(calls, [
     `gh repo view ${REPO}`,
     "claude plugin marketplace list --json",
@@ -83,8 +83,8 @@ test("a fresh machine adds the marketplace from its repository and installs the 
 });
 
 test("A11-160: the install asks the code host for the arguments that read the repository, and a code host with no row mode serves it", () => {
-  const { calls, deps } = world();
-  installWithRowlessCodeHost(deps, deps.gh);
+  const { calls, dependencies } = world();
+  installWithRowlessCodeHost(dependencies, dependencies.gh);
   assert.equal(calls[0], `gh fake-repo-view ${REPO}`, "the arguments are the code host's own, and a host that serves ticket mode only has them");
 });
 
@@ -98,41 +98,41 @@ function installWithRowlessCodeHost(dependencies: ConventionsDependencies, gh: P
 }
 
 test("a second run changes nothing: the marketplace and the install are there, so no add and no install runs", () => {
-  const { calls, deps } = world({
+  const { calls, dependencies } = world({
     marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }],
     record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] },
   });
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.deepEqual(calls, [`gh repo view ${REPO}`, "claude plugin marketplace list --json"]);
   assert.ok(step.lines.includes(`the marketplace example-marketplace is from ${REPO} already: unchanged`));
   assert.ok(step.lines.includes(`${PLUGIN} is installed for every folder already: unchanged`));
 });
 
 test("a marketplace listed from another source is left as it is and said, never replaced", () => {
-  const { calls, deps } = world({ marketplaces: [{ name: "example-marketplace", source: "directory", repo: null }] });
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const { calls, dependencies } = world({ marketplaces: [{ name: "example-marketplace", source: "directory", repo: null }] });
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.ok(calls.every((line) => !line.startsWith("claude plugin marketplace add")), "no marketplace is added over it");
   assert.ok(step.lines.includes("the marketplace example-marketplace is listed from directory, not from example-org/example-plugin: it is left as it is, and not replaced"));
 });
 
 test("a repository the person cannot read stops the step before any claude call, and says how to sign in", () => {
-  const { calls, deps } = world({ answers: { "gh repo view": FAILED("HTTP 404: Not Found\nmore") } });
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const { calls, dependencies } = world({ answers: { "gh repo view": FAILED("HTTP 404: Not Found\nmore") } });
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.deepEqual(calls, [`gh repo view ${REPO}`]);
   assert.equal(step.installPath, null);
   assert.equal(step.lines[0], `could not read ${REPO} as your GitHub login: HTTP 404: Not Found. The plugin is private: run \`gh auth login\`, then \`atomaut onboard\` again.`);
 });
 
 test("an install that fails is said with its reason, and the plugin is not reported as loading", () => {
-  const { deps } = world({ answers: { "claude plugin install": FAILED("plugin not found") } });
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const { dependencies } = world({ answers: { "claude plugin install": FAILED("plugin not found") } });
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.equal(step.installPath, null);
   assert.equal(step.lines.at(-1), `could not install ${PLUGIN}: plugin not found`);
 });
 
 test("a marketplace list that cannot be read is said, and nothing is added", () => {
-  const { calls, deps } = world({ answers: { "claude plugin marketplace list": FAILED("claude: not found") } });
-  const step = installConventions({ plugin: PLUGIN, repo: REPO }, deps, deps.gh);
+  const { calls, dependencies } = world({ answers: { "claude plugin marketplace list": FAILED("claude: not found") } });
+  const step = installConventions({ plugin: PLUGIN, repo: REPO }, dependencies, dependencies.gh);
   assert.ok(calls.every((line) => !line.includes("marketplace add")));
   assert.deepEqual(step.lines, ["could not list Claude Code's marketplaces: is `claude` on PATH?"]);
 });
@@ -148,12 +148,12 @@ test("the marketplace list is read from its JSON, and anything else is not a lis
 
 test("update refreshes each repository-sourced marketplace of the plugins and then the plugin, and says the version it moved to", () => {
   const files = new Map<string, string>([[`${INSTALL_PATH}/.claude-plugin/plugin.json`, JSON.stringify({ name: "example", version: "1.0.0" })]]);
-  const { calls, deps } = world({ marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }], record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] } });
-  deps.read = (path) => files.get(path) ?? "";
+  const { calls, dependencies } = world({ marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }], record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] } });
+  dependencies.read = (path) => files.get(path) ?? "";
   const update = updateConventions([PLUGIN], {
-    ...deps,
+    ...dependencies,
     run: (file, arguments_) => {
-      const result = deps.run(file, arguments_);
+      const result = dependencies.run(file, arguments_);
       if (arguments_.join(" ") === `plugin update ${PLUGIN}`) files.set(`${INSTALL_PATH}/.claude-plugin/plugin.json`, JSON.stringify({ name: "example", version: "1.1.0" }));
       return result;
     },
@@ -165,18 +165,18 @@ test("update refreshes each repository-sourced marketplace of the plugins and th
 
 test("an update that moves nothing says nothing; a marketplace from another source is not refreshed here; a failed refresh is said and does not stop the next plugin", () => {
   const files = new Map<string, string>([[`${INSTALL_PATH}/.claude-plugin/plugin.json`, JSON.stringify({ version: "1.0.0" })]]);
-  const { calls, deps } = world({
+  const { calls, dependencies } = world({
     marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }, { name: "local", source: "directory", repo: null }],
     record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] },
     answers: { "claude plugin marketplace update example-marketplace": FAILED("network down") },
   });
-  deps.read = (path) => files.get(path) ?? "";
-  const failed = updateConventions([PLUGIN, "other@local"], deps);
+  dependencies.read = (path) => files.get(path) ?? "";
+  const failed = updateConventions([PLUGIN, "other@local"], dependencies);
   assert.deepEqual(failed.failed, ["could not update the marketplace example-marketplace: network down"]);
   assert.ok(calls.every((line) => !(line.includes("other@local") || line.includes("marketplace update local"))));
   const unchanged = world({ marketplaces: [{ name: "example-marketplace", source: "github", repo: REPO }], record: { [PLUGIN]: [{ scope: "user", installPath: INSTALL_PATH }] } });
-  unchanged.deps.read = (path) => files.get(path) ?? "";
-  assert.deepEqual(updateConventions([PLUGIN], unchanged.deps).said, []);
+  unchanged.dependencies.read = (path) => files.get(path) ?? "";
+  assert.deepEqual(updateConventions([PLUGIN], unchanged.dependencies).said, []);
 });
 
 test("a plugin's version is read from its manifest, and is null when it cannot be", () => {
