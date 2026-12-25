@@ -105,3 +105,10 @@ test("HEY-410: a `which` that gave no answer does not say Codex or Claude Code i
   const answer = await onboardSteps[0].run({}, stepDeps({ exec: stopped }));
   assert.deepEqual(answer, { ok: false, detail: "`which codex` did not answer, so it is not known whether Codex is installed: run `atomaut onboard` again" });
 });
+
+test("HEY-410: `which codex` is asked once, so an answer that was cut is not turned into not on PATH by a later one", async () => {
+  let asked = 0;
+  const cutOnce = (file: string): ExecResult => (file === "which" && ++asked === 1 ? { status: null, stdout: "", stderr: "", signal: "SIGTERM" } : { status: 1, stdout: "", stderr: "" });
+  const row = (await doctorChecks({}, depsOf({ exec: cutOnce }))).find((each) => each.name === "codex")!;
+  assert.deepEqual([asked, row.detail], [1, "`which codex` did not answer, so it is not known whether Codex is installed"]);
+});

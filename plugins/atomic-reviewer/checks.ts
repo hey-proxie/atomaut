@@ -1,5 +1,5 @@
 // @ts-check
-import type { PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
+import type { ExecResult, PluginCheck, PluginDeps, PluginSettings } from "../../src/plugins/manifest.ts";
 import { hostRepositories, untrustedHostRepositories } from "./codex-trust.ts";
 import { namesClaude } from "./engine/engine-choice.ts";
 
@@ -100,8 +100,9 @@ function trustFixOf(untrusted: readonly { root: string; level: string }[], file:
  * @param deps the process runner, as `exec`
  */
 export function codexChecks(deps: Pick<PluginDeps, "exec">): PluginCheck[] {
-  const path = codexPath(deps);
-  if (path === null && isCodexUnlocated(deps)) return [unlocated("codex", "codex", "Codex")];
+  const found = whichCodex(deps);
+  if (found.status === null) return [unlocated("codex", "codex", "Codex")];
+  const path = codexPath(deps, found);
   if (path === null) {
     return [{ ...failed("codex", "`codex` is not on PATH, so the atomic reviewer cannot run", "install Codex (`npm install -g @openai/codex`), then run `codex login`"), repair: { item: "frozen", says: "install the Codex the pin names" } }];
   }
@@ -120,16 +121,16 @@ export const notLocated = (program: string, name: string): string => `\`which ${
 const unlocated = (row: string, program: string, name: string): PluginCheck => failed(row, notLocated(program, name), "run `atomaut doctor` again");
 
 /**
- * Where `codex` is on the path, or null when it is not, or `which` did not answer ({@link isCodexUnlocated}).
+ * What `which codex` answers. A null status is no answer: it was stopped or ran out of time.
  * @param deps the process runner, as `exec`
  */
-export function codexPath(deps: Pick<PluginDeps, "exec">): string | null {
-  const found = deps.exec("which", ["codex"]);
-  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
-}
+export const whichCodex = (deps: Pick<PluginDeps, "exec">): ExecResult => deps.exec("which", ["codex"]);
 
 /**
- * Whether `which codex` gave no answer, asked once {@link codexPath} has found none.
+ * Where `codex` is on the path, or null when it is not or `which` did not answer.
  * @param deps the process runner, as `exec`
+ * @param found what {@link whichCodex} answered, asked here when a caller has not
  */
-export const isCodexUnlocated = (deps: Pick<PluginDeps, "exec">): boolean => deps.exec("which", ["codex"]).status === null;
+export function codexPath(deps: Pick<PluginDeps, "exec">, found: ExecResult = whichCodex(deps)): string | null {
+  return found.status === 0 && found.stdout.trim() !== "" ? found.stdout.trim().split("\n")[0] : null;
+}
