@@ -22,10 +22,10 @@ export function gateTickSource(source: string = workGateSource()): string {
  * code from the entry into `src/work-gate/` does not move it out of what the tests read. Test files under `src/work-gate/` and neighbours such as
  * `work-gate-lane-reads.ts` stay out, so a count or an absence pinned on the gate does not see the pin's own text.
  *
- * @param srcDir the src folder to read from, for a test that builds a fixture tree; the real gate's callers pass nothing
+ * @param sourceDirectory the src folder to read from, for a test that builds a fixture tree; the real gate's callers pass nothing
  */
-export function workGateSource(srcDir?: string): string {
-  return moduleSource("work-gate.ts", srcDir);
+export function workGateSource(sourceDirectory?: string): string {
+  return moduleSource("work-gate.ts", sourceDirectory);
 }
 
 /**

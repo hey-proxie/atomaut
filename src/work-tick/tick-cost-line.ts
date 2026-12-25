@@ -78,7 +78,7 @@ function tickCostLine(exit: number, run: Run) {
  * beyond the spans that did end is added as one span named for the last step that finished, with no CPU or `gh` count (unread, not zero).
  * @param spans @param {number | undefined} killedWallMs set only for a gate the tick killed
  */
-export function gateSpansOf(spans: import("../lib/spawn-census.ts").GateSpan[] | null, killedWallMs?: number) {
+export function gateSpansOf(spans: import("../lib/spawn-census.types.ts").GateSpan[] | null, killedWallMs?: number) {
   if (spans === null) return null;
   const unfinished = killedWallMs === undefined ? [] : [{ name: `unfinished after ${spans[spans.length - 1].name}`, wallMs: Math.max(0, Math.round(killedWallMs - spans.reduce((sum, span) => sum + span.wallMs, 0))), cpuMs: null, ghCalls: null }];
   return largestSpans([...spans, ...unfinished]);

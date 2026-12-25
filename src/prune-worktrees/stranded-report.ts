@@ -2,7 +2,7 @@
  * The stranded-work report: the worktrees that hold uncommitted tracked changes, what their branches hold, and the text that prints them. It reports and never removes.
  */
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
-import type { WorktreeEntry } from "../lib/worktree-git.ts";
+import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
 import type { StrandedWorktree } from "./prune-types.ts";
 import { folderIsGone } from "./gone-registrations.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";

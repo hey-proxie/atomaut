@@ -7,7 +7,7 @@ import { readJsonObject } from "../../../claim-stall/stall-causes-and-claim-read
 import { writeJsonObject } from "../../../claims/claim-stall.ts";
 import { acceptanceGateOf, firstRefusalOf, treeWideGuardVerdict } from "../../pr-orders/pr-gate-readings.ts";
 import { allSlotsHeld } from "../../../suite-slots/suite-slot-hold.ts";
-import { treeWideGuardFilesIn, runTreeWideGuards, outsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
+import { treeWideGuardFilesIn, runTreeWideGuards, isOutsideGuardsOn, shadowGuardsVerdict, guardSweepJobOf, namedJobOf } from "../../../lib/tree-wide-guard-org-side.ts";
 import { outsideOwnedPathsOn, ownedPathsVerdict, ownedPathsJobOf, shadowOwnedPathsVerdict } from "../../../ownership/owned-path-signoff.ts";
 import { readFileSync } from "node:fs";
 import { newestPerName } from "../../../ci/newest-check-run.ts";
@@ -97,7 +97,7 @@ function familiesOf(env: Record<string, string | undefined>, outsideSwitches: ()
   const switches = outsideSwitches();
   return {
     acceptanceOn, guardsOn, switches,
-    shadowGuards: !guardsOn && outsideGuardsOn(switches),
+    shadowGuards: !guardsOn && isOutsideGuardsOn(switches),
     shadowAcceptance: !acceptanceOn && outsideAcceptanceOn(switches),
     shadowOwned: outsideOwnedPathsOn(switches),
   };

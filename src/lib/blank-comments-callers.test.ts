@@ -10,12 +10,12 @@ import { loadSources, readImportsOf } from "../../scripts/rstest/import-graph.ts
 import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import { toolImports } from "./installed-tool-imports.ts";
 import { importedNamesFor, localImports } from "./local-import-closure.ts";
-import { declaresTreeWideGuard } from "./tree-wide-guard-org-side.ts";
+import { doesDeclareTreeWideGuard } from "./tree-wide-guard-org-side.ts";
 
 test("the tree-wide guard discovery reads the marker's call after a /* in a string", () => {
   const marker = 'import { x } from "@hey-proxie/toolchain/lib/tree-wide-guard";';
   // eslint-disable-next-line unicorn/no-useless-template-literals -- the split spelling keeps this fixture from holding the text the repository scanner reads as a real call or import, so the template is not useless
-  assert.equal(declaresTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
+  assert.equal(doesDeclareTreeWideGuard(`${marker}\n${afterGlobString(`declareTreeWide${"Guard"}();`)}`), true);
 });
 
 test("the installed tool's imports are read after a /* in a string", () => {

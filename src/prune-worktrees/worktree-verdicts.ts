@@ -1,7 +1,8 @@
 /**
  * What a worktree is measured as, and the verdict on it: its merge state, its working tree and its activity, read into the bucket it lands in, and whether its commits reached main under other hashes.
  */
-import { cleanlinessFrom, type WorktreeEntry } from "../lib/worktree-git.ts";
+import { cleanlinessFrom } from "../lib/worktree-git.ts";
+import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
 import { recentGitActivity } from "./git-activity.ts";
 import type { WorktreeGit } from "./worktree-git.ts";
 import type { WorktreeAssessment } from "./prune-types.ts";

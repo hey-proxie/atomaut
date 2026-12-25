@@ -17,12 +17,14 @@ import { fileURLToPath } from "node:url";
 import { basename, delimiter, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
+import { compareCodeUnits } from "../org-health/code-unit-order.ts";
+import type { AnswerRecorder, CallRecorder, CommandOptions, CwdOption, EnvironmentOption, GitRunParts, ModuleParent, Observation, ObservationHandlers, SpawnOptions, ThrowReport, TrackedWork, WalkScopeState } from "./walk-scope.types.ts";
 import { projectRootOrRefuse } from "./settings-root.ts";
 import { gitInvocation, gitPathspecs } from "./walk-scope/git-command-line.ts";
-import { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";
+import { DECLARER_BUILTINS, WHOLE_REPOSITORY, isUnboundedRead, namedSample, remedyFor } from "./walk-scope/allowlists-and-refusal.ts";
 
-export { inScope, parseWalkScope };
-export { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY };
+export { inScope, parseWalkScope } from "@hey-proxie/toolchain/lib/walk-scope-declaration";
+export { DECLARER_BUILTINS, ESM_UNSYNCED, NOT_WRAPPED, WHOLE_REPOSITORY } from "./walk-scope/allowlists-and-refusal.ts";
 
 const require = createRequire(import.meta.url);
 /** Indexed by name, so each is typed as a record rather than as the module: the observer wraps each function in turn. */
@@ -36,7 +38,8 @@ const moduleApi: Record<string, any> = require("node:module");
 export const REPO_ROOT = fs.realpathSync.native(projectRootOrRefuse(HOME_CHECKOUT, "walk-scope's REPO_ROOT (the project tree a declared scope is relative to)"));
 
 /** One observer per process, not per copy of this module: under rstest a test file and its imports are bundled into two instances, and only the copy preloaded before the bundle installs before a test binds a built-in. So both copies share this state, and the second reuses the first's unwrapped `fs` functions, whose lookups would otherwise be recorded as the guard's reads. */
-const STATE: { observedReads: Set<string>; installed: boolean; originals?: Record<string, any>; } = (globalThis as any)[Symbol.for("agent-org.walk-scope")] ??= {
+// eslint-disable-next-line unicorn/no-global-object-property-assignment -- the one observer must be shared by every copy of this module, which is what the state on globalThis is for
+const STATE: WalkScopeState = (globalThis as any)[Symbol.for("agent-org.walk-scope")] ??= {
   observedReads: new Set(), installed: false };
 
 const unbounded = (how: string) => `${WHOLE_REPOSITORY} -- ${how}`;
@@ -48,9 +51,9 @@ const existsOriginal = STATE.originals.exists;
 const statOriginal = STATE.originals.stat;
 const readFileOriginal = STATE.originals.readFile;
 
-const isInside = (path: string, dir: string) => {
-  const rel = relative(dir, path);
-  return rel === "" || (rel !== ".." && !rel.startsWith("../") && !isAbsolute(rel));
+const isInside = (path: string, directory: string) => {
+  const relativePath = relative(directory, path);
+  return relativePath === "" || (relativePath !== ".." && !relativePath.startsWith("../") && !isAbsolute(relativePath));
 };
 
 /**
@@ -62,10 +65,10 @@ function gitDirectoriesOf(root: string) {
   if (!existsOriginal(dotGit)) return [dotGit];
   const pointer = statOriginal(dotGit).isDirectory() ? null
     : /^gitdir:\s*(.+)$/m.exec(readFileOriginal(dotGit, "utf8"))?.[1]?.trim();
-  const gitDir = pointer ? resolve(root, pointer) : dotGit;
-  const commonFile = join(gitDir, "commondir");
-  const common = existsOriginal(commonFile) ? resolve(gitDir, readFileOriginal(commonFile, "utf8").trim()) : gitDir;
-  return [...new Set([dotGit, gitDir, common].map(realOf))];
+  const gitDirectory = pointer ? resolve(root, pointer) : dotGit;
+  const commonFile = join(gitDirectory, "commondir");
+  const common = existsOriginal(commonFile) ? resolve(gitDirectory, readFileOriginal(commonFile, "utf8").trim()) : gitDirectory;
+  return [...new Set([dotGit, gitDirectory, common].map(realOf))];
 }
 
 /**
@@ -79,12 +82,12 @@ function realOf(absolute: string) {
     if (dirname(head) === head) return absolute;
     rest.push(basename(head));
   }
-  return join(realpathOriginal(head), ...rest.reverse());
+  return join(realpathOriginal(head), ...rest.toReversed());
 }
 const GIT_DIRECTORIES = gitDirectoriesOf(REPO_ROOT);
 
 const baseOf = (cwd: unknown): string => resolve(process.cwd(),
-  cwd instanceof URL ? fileURLToPath(cwd) : typeof cwd === "string" ? cwd : ".");
+  cwd instanceof URL ? fileURLToPath(cwd) : (typeof cwd === "string" ? cwd : "."));
 
 const GLOB_SYNTAX = /[*?[\]{}()!]/;
 
@@ -100,9 +103,9 @@ const SHELL_SYNTAX = /[|&;<>()$`\\"'*?[\]{}~!#\n]/;
  */
 const OBSERVED = Symbol.for("agent-org.walk-scope: this function records before it calls through");
 
-/** Is `fn` one of this module's wrappers? The exhaustiveness test asks this of every function it finds. */
-export function isObserved(fn: unknown) {
-  return typeof fn === "function" && (fn as any)[OBSERVED] === true;
+/** Is `function_` one of this module's wrappers? The exhaustiveness test asks this of every function it finds. */
+export function isObserved(function_: unknown) {
+  return typeof function_ === "function" && (function_ as any)[OBSERVED] === true;
 }
 
 /** Each takes the path it reads first; `cp` walks its source, so it lists. */
@@ -126,43 +129,44 @@ function install() {
 function observeWorkers() {
   const { Worker } = workerThreads;
   workerThreads.Worker = class ObservedWorker extends Worker {
-    constructor(...args: any[]) {
+    constructor(...arguments_: any[]) {
       STATE.observedReads.add(unbounded("a worker thread, whose reads are not visible here"));
-      super(...args);
+      super(...arguments_);
     }
   };
   Object.defineProperty(workerThreads.Worker, OBSERVED, { value: true });
 }
 
+/** What a call of each `fs` function reads: a read, a listing, or a glob. */
+const fsRecorders: ObservationHandlers = {
+  read: ([target]: unknown[]) => recordRead(target),
+  list: ([target]: unknown[]) => recordListing(target),
+  glob: ([pattern, options]: unknown[]) => recordGlob(pattern, (options as any)),
+};
+
 /** The `fs` functions to observe, each with what a call of it reads. */
 function* fsObservations(): Generator<Observation> {
-  const read = ([target]: unknown[]) => recordRead(target);
-  const list = ([target]: unknown[]) => recordListing(target);
-  const glob = ([pattern, options]: unknown[]) => recordGlob(pattern, (options as any));
-  for (const owner of [fs, fs.promises]) yield* ownerObservations(owner, { read, list, glob });
-  for (const name of ["createReadStream", "openAsBlob", "watchFile"]) yield [fs, name, read];
+  for (const owner of [fs, fs.promises]) yield* ownerObservations(owner, fsRecorders);
+  for (const name of ["createReadStream", "openAsBlob", "watchFile"]) yield [fs, name, fsRecorders.read];
   yield* childProcessObservations();
 }
 
 /** The `child_process` functions to observe, each with what a call of it reads. */
 function* childProcessObservations(): Generator<Observation> {
   for (const name of ["execFileSync", "spawnSync", "execFile", "spawn", "fork"]) {
-    yield [childProcess, name, ([file, ...rest]) => (name === "fork" ? recordSpawn(process.execPath, rest) : recordSpawn(file, rest))];
+    yield [childProcess, name, ([file, ...rest]) => (recordSpawn(name === "fork" ? process.execPath : file, rest))];
   }
   for (const name of ["exec", "execSync"]) {
     yield [childProcess, name, ([command, options]) => recordCommandLine(command, (options as any))];
   }
 }
 
-function* ownerObservations(owner: Observation[0], { read, list, glob }: { read: Observation[2]; list: Observation[2]; glob: Observation[2] }): Generator<Observation> {
+function* ownerObservations(owner: Observation[0], { read, list, glob }: ObservationHandlers): Generator<Observation> {
   for (const name of LISTS) { yield [owner, name, list]; yield [owner, `${name}Sync`, list]; }
   for (const name of READS) { yield [owner, name, read]; yield [owner, `${name}Sync`, read]; }
   yield [owner, "glob", glob];
   yield [owner, "globSync", glob];
 }
-
-/** A function to observe: the object that holds it, its name there, and what to record of each call (and, given `after`, of its answer). */
-type Observation = readonly [owner: Record<string, any>, name: string, record: (args: unknown[]) => void, after?: (args: unknown[], result: unknown) => void];
 
 /**
  * A wrapper of `original` that records before it calls through -- or, given `after`, once it has returned or thrown, for the calls whose answer is what was read (`_resolveFilename`, `findPackageJSON`). Own properties are carried across: `realpathSync.native` is called directly, and `exists` keeps a `util.promisify.custom`.
@@ -170,30 +174,28 @@ type Observation = readonly [owner: Record<string, any>, name: string, record: (
  * @param record what to record of each call, before it is made
  * @param after receives the call's answer once it has returned or thrown: undefined when the call threw
  */
-function observedVersionOf(original: Function, record: (args: unknown[]) => void, after?: (args: unknown[], result: unknown) => void): Function {
+function observedVersionOf(original: Function, record: CallRecorder, after?: AnswerRecorder): Function {
   const observed = observingWrapper(original, record, after);
   carryOwnProperties(observed, original);
   Object.defineProperty(observed, OBSERVED, { value: true });
   return observed;
 }
 
-function observingWrapper(original: Function, record: (args: unknown[]) => void, after?: (args: unknown[], result: unknown) => void) {
-  return function observed(...args: unknown[]) {
-    record(args);
-    if (!after) {
-      // @ts-expect-error -- `this` is whatever the caller bound, passed through untouched
-      return original.apply(this, args);
-    }
-    // @ts-expect-error -- as above
-    const result = applyReportingThrow(original, this, { args, after });
-    after(args, result);
+function observingWrapper(original: Function, record: CallRecorder, after?: AnswerRecorder) {
+    return function observed(this: unknown, ...arguments_: unknown[]) {
+    record(arguments_);
+    if (!after) return original.apply(this, arguments_);
+    const result = applyReportingThrow(original, this, { args: arguments_, after });
+    after(arguments_, result);
     return result;
   };
 }
 
+const CARRIED_OVER_SKIPPED = new Set<PropertyKey>(["length", "name", "prototype"]);
+
 function carryOwnProperties(observed: Function, original: Function) {
   for (const key of Reflect.ownKeys(original)) {
-    if (key === "length" || key === "name" || key === "prototype") continue;
+    if (CARRIED_OVER_SKIPPED.has(key)) continue;
     Object.defineProperty(observed, key, (Object.getOwnPropertyDescriptor(original, key) as PropertyDescriptor));
   }
 }
@@ -206,7 +208,7 @@ function carryOwnProperties(observed: Function, original: Function) {
  * @param call.args the arguments of the call
  * @param call.after receives an undefined answer when the call threw
  */
-function applyReportingThrow(original: Function, bound: unknown, { args, after }: { args: unknown[]; after: NonNullable<Observation[3]> }): unknown {
+function applyReportingThrow(original: Function, bound: unknown, { args, after }: ThrowReport): unknown {
   try {
     return original.apply(bound, args);
   } catch (error) {
@@ -216,12 +218,27 @@ function applyReportingThrow(original: Function, bound: unknown, { args, after }
 }
 
 /**
+ * The allowlisted builtins' surface beyond `fs` and `child_process`: each call that starts something the observer cannot see, or reads a path through an internal binding. `process.loadEnvFile`, `dlopen` and `findPackageJSON` read through internal bindings, so they are wrapped as reads; `process.binding`, `execve`, loader hooks and builtins outside `DECLARER_BUILTINS` are the whole repository.
+ */
+function* beyondFsObservations(): Generator<Observation> {
+  yield [nodeTest, "run", whole("node:test's run(), whose child processes are started by Node's internal spawn")];
+  yield [process, "loadEnvFile", ([path = ".env"]) => recordRead(path)];
+  yield [process, "dlopen", ([, filename]) => recordRead(filename)];
+  yield [process, "execve", whole("process.execve, which replaces this process")];
+  for (const name of ["binding", "_linkedBinding"]) yield [process, name, whole(`process.${name}, Node's raw internals`)];
+  yield [process, "getBuiltinModule", recordBuiltinRequest];
+  yield [moduleApi, "_resolveFilename", () => {}, recordResolution];
+  yield [moduleApi, "findPackageJSON", () => {}, (_arguments, found) => recordPackageLookup(found)];
+  for (const name of ["register", "registerHooks"]) yield [moduleApi, name, whole(`module.${name}, a loader hook`)];
+}
+
+/**
  * A path the process opened, statted, copied or tested. The root itself is no population.
  * @param target the path, URL or descriptor the call was given
  * @param base the directory a relative path resolves from
  */
 function recordRead(target: unknown, base = process.cwd()) {
-  const path = repoPath(target, base);
+  const path = repositoryPath(target, base);
   if (path) STATE.observedReads.add(path);
 }
 
@@ -231,16 +248,15 @@ function recordRead(target: unknown, base = process.cwd()) {
  * @param target the path, URL or descriptor the call was given
  * @param base the directory a relative path resolves from
  */
-function repoPath(target: unknown, base: string) {
+function repositoryPath(target: unknown, base: string) {
   let absolute = absoluteOf(target, base);
   if (absolute === null) return null;
   if (!isInside(absolute, REPO_ROOT) || absolute.split(sep).includes("node_modules")) absolute = realOf(absolute);
-  if (GIT_DIRECTORIES.some((dir) => isInside(absolute, dir))) return unbounded("read inside the git directory");
+  if (GIT_DIRECTORIES.some((directory) => isInside(absolute, directory))) return unbounded("read inside the git directory");
   if (!isInside(absolute, REPO_ROOT)) return null;
-  const rel = relative(REPO_ROOT, absolute);
-  if (rel.split(sep).includes("node_modules")) return null;
-  if (rel === "runs" || rel.startsWith(`runs${sep}`)) return null;
-  return rel;
+  const relativePath = relative(REPO_ROOT, absolute);
+  if (relativePath === "runs" || relativePath.startsWith(`runs${sep}`) || relativePath.split(sep).includes("node_modules")) return null;
+  return relativePath;
 }
 
 /**
@@ -267,21 +283,6 @@ function isFileUrl(path: unknown): path is string | URL {
   return path instanceof URL || (typeof path === "string" && path.startsWith("file:"));
 }
 
-/**
- * The allowlisted builtins' surface beyond `fs` and `child_process`: each call that starts something the observer cannot see, or reads a path through an internal binding. `process.loadEnvFile`, `dlopen` and `findPackageJSON` read through internal bindings, so they are wrapped as reads; `process.binding`, `execve`, loader hooks and builtins outside `DECLARER_BUILTINS` are the whole repository.
- */
-function* beyondFsObservations(): Generator<Observation> {
-  yield [nodeTest, "run", whole("node:test's run(), whose child processes are started by Node's internal spawn")];
-  yield [process, "loadEnvFile", ([path]) => recordRead(path ?? ".env")];
-  yield [process, "dlopen", ([, filename]) => recordRead(filename)];
-  yield [process, "execve", whole("process.execve, which replaces this process")];
-  for (const name of ["binding", "_linkedBinding"]) yield [process, name, whole(`process.${name}, Node's raw internals`)];
-  yield [process, "getBuiltinModule", recordBuiltinRequest];
-  yield [moduleApi, "_resolveFilename", () => {}, recordResolution];
-  yield [moduleApi, "findPackageJSON", () => {}, (_args, found) => recordPackageLookup(found)];
-  for (const name of ["register", "registerHooks"]) yield [moduleApi, name, whole(`module.${name}, a loader hook`)];
-}
-
 function recordBuiltinRequest([id]: unknown[]) {
   const name = String(id).replace(/^node:/, "");
   if (!Object.hasOwn(DECLARER_BUILTINS, name)) STATE.observedReads.add(unbounded(`getBuiltinModule("${name}"), not allowlisted`));
@@ -305,38 +306,13 @@ function recordPackageLookup(found: unknown) {
  */
 function recordResolution([request, parent]: unknown[], resolved: unknown) {
   if (typeof resolved === "string" && isAbsolute(resolved)) { recordRead(resolved); return; }
-  const from = (parent as { filename?: unknown } | undefined)?.filename;
+  const from = (parent as ModuleParent | undefined)?.filename;
   if (resolved === undefined && /^\.{0,2}\//.test(String(request))) {
     recordRead(String(request), typeof from === "string" ? dirname(from) : process.cwd());
   }
 }
 
-/**
- * A directory the process LISTED. Listing the root is walking the whole repository.
- * @param target the directory the call was given
- * @param base the directory a relative path resolves from
- */
-function recordListing(target: unknown, base = process.cwd()) {
-  const path = repoPath(target, base);
-  if (path !== null) STATE.observedReads.add(path === "" ? unbounded("listed the repository root") : path);
-}
-
-/**
- * A glob lists from its static prefix: `packages/{a,b}/src/**` walks `packages`.
- * @param pattern the glob, or a list of them
- * @param options the glob's options, whose `cwd` it resolves from
- */
-function recordGlob(pattern: unknown, options: { cwd?: unknown; } | undefined) {
-  for (const each of [pattern].flat()) recordListing(staticPrefixOf(String(each)), baseOf(options?.cwd));
-}
-
-function staticPrefixOf(pattern: string): string {
-  const segments = pattern.split("/");
-  const firstGlob = segments.findIndex((segment) => GLOB_SYNTAX.test(segment));
-  return firstGlob === -1 ? pattern : segments.slice(0, firstGlob).join("/");
-}
-
-function recordCommandLine(command: unknown, options: { cwd?: unknown; env?: unknown; } | undefined) {
+function recordCommandLine(command: unknown, options: CommandOptions | undefined) {
   const line = String(command).trim();
   if (/^git\s/.test(line) && !SHELL_SYNTAX.test(line)) recordGit(line.split(/\s+/).slice(1), options);
   else STATE.observedReads.add(unbounded(`a shell ran \`${line.slice(0, 60)}\``));
@@ -344,12 +320,12 @@ function recordCommandLine(command: unknown, options: { cwd?: unknown; env?: unk
 
 /**
  * Run from somewhere else, such as a fixture repository in a temp directory, git reads nothing here unless something points it back.
- * @param args the git command line's words, after `git`
+ * @param arguments_ the git command line's words, after `git`
  * @param options the spawn or exec options, which may name the working directory and environment
  */
-function recordGit(args: unknown[], options: { cwd?: unknown; env?: unknown; } | undefined) {
-  const git = gitInvocation(args.map(String), baseOf(options?.cwd));
-  if (repoPath(git.where, git.where) === null) {
+function recordGit(arguments_: unknown[], options: CommandOptions | undefined) {
+  const git = gitInvocation(arguments_.map(String), baseOf(options?.cwd));
+  if (repositoryPath(git.where, git.where) === null) {
     if (pointedBackHere(git, options)) STATE.observedReads.add(unbounded(`git ${git.subcommand}, pointed back at this checkout`));
     return;
   }
@@ -361,6 +337,31 @@ function recordGit(args: unknown[], options: { cwd?: unknown; env?: unknown; } |
 }
 
 /**
+ * A directory the process LISTED. Listing the root is walking the whole repository.
+ * @param target the directory the call was given
+ * @param base the directory a relative path resolves from
+ */
+function recordListing(target: unknown, base = process.cwd()) {
+  const path = repositoryPath(target, base);
+  if (path !== null) STATE.observedReads.add(path === "" ? unbounded("listed the repository root") : path);
+}
+
+/**
+ * A glob lists from its static prefix: `packages/{a,b}/src/**` walks `packages`.
+ * @param pattern the glob, or a list of them
+ * @param options the glob's options, whose `cwd` it resolves from
+ */
+function recordGlob(pattern: unknown, options: CwdOption | undefined) {
+  for (const each of [pattern].flat()) recordListing(staticPrefixOf(String(each)), baseOf(options?.cwd));
+}
+
+function staticPrefixOf(pattern: string): string {
+  const segments = pattern.split("/");
+  const firstGlob = segments.findIndex((segment) => GLOB_SYNTAX.test(segment));
+  return firstGlob === -1 ? pattern : segments.slice(0, firstGlob).join("/");
+}
+
+/**
  * A git run from OUTSIDE this checkout that is pointed back at it anyway: by `--git-dir` or `--work-tree`, by a `GIT_*` variable in the environment it runs with (git exports `GIT_DIR` into every hook), or by an operand, as a clone source is.
  * @param invocation the git run: where it runs, its redirects and its arguments
  * @param invocation.where the directory it runs from
@@ -368,13 +369,13 @@ function recordGit(args: unknown[], options: { cwd?: unknown; env?: unknown; } |
  * @param invocation.rest its arguments after `git`'s own options
  * @param options the spawn or exec options, whose environment may hold `GIT_*` variables
  */
-function pointedBackHere({ where, redirects, rest }: { where: string; redirects: string[]; rest: string[]; }, options: { env?: unknown; } | undefined) {
-  const env = ((options?.env ?? process.env) as Record<string, unknown>);
-  const fromEnv = Object.entries(env)
+function pointedBackHere({ where, redirects, rest }: GitRunParts, options: EnvironmentOption | undefined) {
+  const environment = ((options?.env ?? process.env) as Record<string, unknown>);
+  const fromEnvironment = Object.entries(environment)
     .filter(([key, value]) => key.startsWith("GIT_") && typeof value === "string")
     .flatMap(([, value]) => String(value).split(delimiter));
-  const operands = rest.filter((arg) => !arg.startsWith("-"));
-  return [...redirects, ...fromEnv, ...operands].some((value) => pointsHere(value, where));
+  const operands = rest.filter((argument) => !argument.startsWith("-"));
+  return [...redirects, ...fromEnvironment, ...operands].some((value) => pointsHere(value, where));
 }
 
 /**
@@ -386,7 +387,7 @@ function pointsHere(value: string, where: string) {
   if (value === "") return false;
   const path = /^file:\/\//.test(value) && URL.canParse(value) ? fileURLToPath(value) : value;
   const absolute = realOf(resolve(where, path));
-  return isInside(absolute, REPO_ROOT) || GIT_DIRECTORIES.some((dir) => isInside(absolute, dir));
+  return isInside(absolute, REPO_ROOT) || GIT_DIRECTORIES.some((directory) => isInside(absolute, directory));
 }
 
 /**
@@ -395,12 +396,13 @@ function pointsHere(value: string, where: string) {
  * @param rest the arguments after `file`, in whichever overload was used
  */
 function recordSpawn(file: unknown, rest: unknown[]) {
-  const args = Array.isArray(rest[0]) ? rest[0] : [];
+  const arguments_ = Array.isArray(rest[0]) ? rest[0] : [];
   const options = (
-    rest.find((r) => r !== null && typeof r === "object" && !Array.isArray(r)) as { cwd?: unknown, env?: unknown, shell?: unknown } | undefined);
-  if (options?.shell) recordCommandLine([file, ...args].join(" "), options);
-  else if (basename(String(file)) === "git") recordGit(args, options);
-  else STATE.observedReads.add(unbounded(`a child process, \`${basename(String(file))}\`, whose reads are not visible here`));
+    rest.find((r) => r !== null && typeof r === "object" && !Array.isArray(r)) as SpawnOptions | undefined);
+  const name = basename(String(file));
+  if (options?.shell) recordCommandLine([file, ...arguments_].join(" "), options);
+  else if (basename(String(file)) === "git") recordGit(arguments_, options);
+  else STATE.observedReads.add(unbounded(`a child process, \`${name}\`, whose reads are not visible here`));
 }
 if (!STATE.installed) {
   STATE.installed = true;
@@ -411,16 +413,16 @@ if (!STATE.installed) {
  * The paths read while `run` runs, and only those -- how `declared-walk-scope.test.ts` proves each route is seen. Tested against `readsSoFar()` instead, a path something else had already read would pass vacuously.
  * @param run the work whose reads are collected
  */
-export async function readsDuring(run: () => unknown): Promise<string[]> {
+export async function readsDuring(run: TrackedWork): Promise<string[]> {
   const outer = STATE.observedReads;
   STATE.observedReads = new Set();
   return collectThenRestore(run, outer);
 }
 
-async function collectThenRestore(run: () => unknown, outer: typeof STATE.observedReads): Promise<string[]> {
+async function collectThenRestore(run: TrackedWork, outer: typeof STATE.observedReads): Promise<string[]> {
   try {
     await run();
-    return [...STATE.observedReads].sort();
+    return [...STATE.observedReads].toSorted(compareCodeUnits);
   } finally {
     for (const path of STATE.observedReads) outer.add(path);
     STATE.observedReads = outer;
@@ -494,5 +496,5 @@ export function readsOutsideScope(reads: readonly string[], scope: readonly stri
 
 /** Every repo-relative path read since this module was imported. */
 export function readsSoFar() {
-  return [...STATE.observedReads].sort();
+  return [...STATE.observedReads].toSorted(compareCodeUnits);
 }

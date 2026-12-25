@@ -18,10 +18,10 @@ const PROGRAM = 'import { liveToolVersion, toolVersionLine } from "./tool-versio
 /** What `liveToolVersion()` and `toolVersionLine()` answer for the tool copied into a version folder named `folder`, `<root>/tool/versions/<folder>/src/lib`, run in a directory that is no git repository. */
 function readFrom(folder: string): [string | null, string] {
   const root = tmpDir("tool-version-folder-");
-  const lib = join(root, "tool", "versions", folder, "src", "lib");
-  mkdirSync(lib, { recursive: true });
-  for (const name of MODULES) copyFileSync(new URL(`./${name}`, import.meta.url), join(lib, name));
-  const run = execFileSync(process.execPath, ["--input-type=module", "-e", PROGRAM], { cwd: lib, env: { ...process.env, GIT_CEILING_DIRECTORIES: root }, encoding: "utf8" });
+  const library = join(root, "tool", "versions", folder, "src", "lib");
+  mkdirSync(library, { recursive: true });
+  for (const name of MODULES) copyFileSync(new URL(`./${name}`, import.meta.url), join(library, name));
+  const run = execFileSync(process.execPath, ["--input-type=module", "-e", PROGRAM], { cwd: library, env: { ...process.env, GIT_CEILING_DIRECTORIES: root }, encoding: "utf8" });
   return JSON.parse(run) as [string | null, string];
 }
 

@@ -16,7 +16,8 @@ import { tmpDirForFile } from "./tmp-fixture.ts";
  */
 export function hostFileWithoutStateDir(): string {
   const path = join(tmpDirForFile("host-without-state-dir-"), "host.json");
-  writeFileSync(path, JSON.stringify(withoutStateDir(readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8"))));
+  const hostJson = readFileSync(process.env.ATOMAUT_HOST ?? "", "utf8");
+  writeFileSync(path, JSON.stringify(withoutStateDir(hostJson)));
   return path;
 }
 
