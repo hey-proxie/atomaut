@@ -429,6 +429,12 @@ describe("the runs that hold no slot", () => {
     assert.deepEqual(outside([[10, 1, RSTEST], [11, 10, WORKER], [12, 10, HOLDER]]), []);
   });
 
+  test("a run whose environment cannot be read is not: another user's process is no evidence that it holds no slot", () => {
+    const proc = procOf([[10, 1, RSTEST], [11, 10, WORKER]]);
+    rmSync(join(proc, "10", "environ"));
+    assert.deepEqual(runsOutsideSlot(proc), []);
+  });
+
   test("a run started inside a slot is not", () => {
     assert.deepEqual(outside([[10, 1, RSTEST, `${SLOT_ENV}=1`], [11, 10, WORKER]]), []);
   });
