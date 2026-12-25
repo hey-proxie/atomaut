@@ -12,7 +12,7 @@
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -39,12 +39,13 @@ async function scratch<T>(fn: (dir: string) => Promise<T>): Promise<T> {
 test("#2997 THE CLI: `--on 2988 --check ...` records; no check is refused with exit 1 and nothing written", () => scratch(async (home) => {
   const env = { PATH: process.env.PATH ?? "", HOME: home, ATOMAUT_HOST: hostFileWithoutStateDir() };
   const state = join(home, ".cache", "atomaut");
-  const refused = await inProcess(() => recordMain(["--session=ceo", "--on", "2988"], { stateDir: state }));
+  const refused = spawnSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988"], { encoding: "utf8", env });
   assert.equal(refused.status, 1);
   assert.match(refused.stderr, /name the state/);
   assert.equal(existsSync(join(state, RULINGS_FILE)), false);
-  const out = execFileSync(process.execPath, [RECORD_CLI, "--session=ceo", "--on", "2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { encoding: "utf8", env });
-  assert.match(out, /^RECORDED r2988-/);
+  const recorded = await inProcess(() => recordMain(["--session=ceo", "--on", "2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { stateDir: state }));
+  assert.equal(recorded.status, 0, recorded.stderr);
+  assert.match(recorded.stdout, /^RECORDED r2988-/);
   const [only] = readRulings(state).rulings;
   assert.deepEqual([only.on, only.by, only.checks, only.grace], [2988, "ceo", [PR_CHECK, "closed #2867"], 20]);
   assert.equal(recordMain(["--session=ceo", "--on=2988", "--check", PR_CHECK, "--check=closed #2867", "--at=2026-10-02T06:50:00Z"], { stateDir: state }), 0);

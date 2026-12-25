@@ -14,7 +14,6 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { main } from "./state-path-command.ts";
 
 const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
-const COMMAND = fileURLToPath(new URL("./state-path-command.ts", import.meta.url));
 const RUN_LIMIT_MS = 60_000;
 
 test("HEY-267: state:path prints the entry under the host's stateDir", async () => {
@@ -38,8 +37,8 @@ test("HEY-267: state:path answers from a directory that holds no project", () =>
 });
 
 test("HEY-267: state:path never answers the default for a host file it cannot read", () => {
-  assert.throws(() => parseHostConfig(projectHost("relative/state")), /host\.json/);
-  const run = statePath(site("{"), COMMAND, ["lab-jobs"]);
+  assert.throws(() => parseHostConfig("{"), /host\.json/);
+  const run = statePath(site(projectHost("relative/state")), BIN, ["state:path", "lab-jobs"]);
   assert.notEqual(run.status, 0);
   assert.equal(run.stdout, "");
   assert.match(run.stderr, /host\.json/, "the refusal names the host file, so it is the command's own reading that failed");
