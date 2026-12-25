@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- `gh` is never reached: every claim is handed a fake `claim`, and git runs over scratch repositories.
+// no-token: gh -- `gh` is never reached: every claim is handed a fake `claim`, and git is the in-memory one (`claim-git.e2e.test.ts` holds it to real git).
 /**
  * agent-org#871 (a11ign#4957 cause 2; replaces #851): A WORKTREE THE CLAIM MAKES IS PROVISIONED FROM THE COMMITTED PNPM LOCKFILE.
  *
  * `row-claim claim --branch --worktree` ran `git worktree add` and nothing else, so a fresh worker's Acceptance (`node --test`, `rstest`) found no
- * `node_modules` and exited 1 before it tested anything (agent-org#816 stopped on exactly that). What is pinned, each over a REAL scratch repository
- * and a real `git worktree add`, with the install and the probe's `node` replaced by a recording `exec`:
+ * `node_modules` and exited 1 before it tested anything (agent-org#816 stopped on exactly that). What is pinned, each over the in-memory git
+ * and its `worktree add`, with the install and the probe's `node` replaced by a recording `exec`:
  *   - POSITIVE CONTROL: a repository that commits `pnpm-lock.yaml` is installed in -- ONE `pnpm install --frozen-lockfile --ignore-scripts`, run in
  *     the tree the claim made, after the claim was recorded -- then probed, and the claim's line says `installed`. A mutation that skips the install
  *     turns this red;
@@ -18,19 +18,19 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { claimLineFor, claimWithWorktree } from "./row-claim.ts";
+import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
 
 const ROW = 871;
 const SESSION = "worker-agent-org-871";
 const BRANCH = "agent/an-agent-org-worktree-is-provisioned-871";
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const memory = memoryClaimGit();
+const git = memory.git;
 
 type Exec = NonNullable<Parameters<typeof claimWithWorktree>[2]["exec"]>;
 
@@ -53,25 +53,16 @@ function claimIn(fx: ReturnType<typeof repository>, { exec, claimed = true, orde
     return claimed ? { claimed: true, statusMoved: true, seen: deps.worktree } : { claimed: false, reason: "lost the race" };
   }) as never;
   return claimWithWorktree(ROW, SESSION, { branch: BRANCH, worktree: "../wt-871", clone: fx.checkout, claim, stamp: stamp ?? (() => {}), exec, adopt,
-    owner: () => adopt ?? null });
+    owner: () => adopt ?? null, run: memory.run(fx.checkout) });
 }
 
-/** A checkout with a bare origin holding `main`, committing `pnpm-lock.yaml` only when `lockfile` is true. */
+const PACKAGE_JSON = "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n";
+
+/** A checkout with an origin holding `main`, committing `pnpm-lock.yaml` only when `lockfile` is true. */
 function repository({ lockfile = true }: { lockfile?: boolean } = {}) {
   const dir = mkdtempSync(resolve(tmpdir(), "row-claim-installs-"));
-  const origin = resolve(dir, "origin.git");
   const checkout = resolve(dir, "checkout");
-  git(dir, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-  git(dir, "clone", "--quiet", origin, checkout);
-  for (const [key, value] of [["user.name", "probe"], ["user.email", "probe@example.invalid"], ["commit.gpgsign", "false"], ["gc.auto", "0"]]) git(checkout, "config", key, value);
-  writeFileSync(resolve(checkout, "package.json"), "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n");
-  git(checkout, "add", "package.json");
-  if (lockfile) {
-    writeFileSync(resolve(checkout, "pnpm-lock.yaml"), "lockfileVersion: '9.0'\n");
-    git(checkout, "add", "pnpm-lock.yaml");
-  }
-  git(checkout, "commit", "--quiet", "-m", "probe");
-  git(checkout, "push", "--quiet", "origin", "main");
+  memory.clone(checkout, lockfile ? { "package.json": PACKAGE_JSON, "pnpm-lock.yaml": "lockfileVersion: '9.0'\n" } : { "package.json": PACKAGE_JSON });
   return { dir, checkout, tree: resolve(dir, "wt-871") };
 }
 
@@ -204,7 +195,7 @@ test("a claim that is REFUSED installs nothing, and an ADOPTED tree (somebody's 
     git(adopted.checkout, "worktree", "add", "--quiet", "-b", BRANCH, adopted.tree, "origin/main");
     writeFileSync(resolve(adopted.tree, ".claim-owner"), "worker-agent-org-850\n");
     claimWithWorktree(ROW, SESSION, { branch: BRANCH, worktree: adopted.tree, adopt: "worker-agent-org-850", clone: adopted.checkout,
-      claim: (() => ({ claimed: true, statusMoved: true })) as never, stamp: () => {}, owner: () => "worker-agent-org-850", exec: recorder(calls) });
+      claim: (() => ({ claimed: true, statusMoved: true })) as never, stamp: () => {}, owner: () => "worker-agent-org-850", exec: recorder(calls), run: memory.run(adopted.checkout) });
     assert.deepEqual(calls, []);
   });
 });

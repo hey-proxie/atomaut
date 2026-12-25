@@ -2,18 +2,17 @@
 // no-token: gh -- every `gh` call is an injected `run`; nothing here reaches the network (a11ign/agent-org#1036)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { WORKTREE_CAP, claimWithWorktree } from "./row-claim.ts";
+import { memoryClaimGit } from "./row-claim/claim-git-memory.test.support.ts";
 
 const ROW = 1036;
 const SESSION = "worker-agent-org-1036";
 const BRANCH = "agent/the-claim-time-cap-agent-org-1036";
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+const memory = memoryClaimGit();
 
 /**
  * Claims row 1036 in the scratch checkout, which holds the live worktrees the options give.
@@ -36,13 +35,13 @@ function claimIn(fx: ReturnType<typeof repository>, { count, order = [] as strin
 }
 
 /**
- * The real `git` of the scratch checkout, except that `git worktree list` answers `listing()` with a fixture count, not N real trees.
+ * The `git` of the scratch checkout, except that `git worktree list` answers `listing()` with a fixture count, not N real trees.
  * @param listing returns the text `git worktree list` answers with
  */
 function runWithListing(listing: () => string) {
   return (cmd: string, args: string[]): string => {
     if (cmd === "git" && args.includes("worktree") && args.includes("list")) return listing();
-    return execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+    return memory.run(process.cwd())(cmd, args);
   };
 }
 
@@ -54,15 +53,8 @@ function listingOf(count: number): string {
 /** A checkout with a bare origin holding `main`. */
 function repository() {
   const dir = mkdtempSync(resolve(tmpdir(), "row-claim-cap-"));
-  const origin = resolve(dir, "origin.git");
   const checkout = resolve(dir, "checkout");
-  git(dir, "init", "--quiet", "--bare", "--initial-branch=main", origin);
-  git(dir, "clone", "--quiet", origin, checkout);
-  for (const [key, value] of [["user.name", "probe"], ["user.email", "probe@example.invalid"], ["commit.gpgsign", "false"], ["gc.auto", "0"]]) git(checkout, "config", key, value);
-  writeFileSync(resolve(checkout, "package.json"), "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n");
-  git(checkout, "add", "package.json");
-  git(checkout, "commit", "--quiet", "-m", "probe");
-  git(checkout, "push", "--quiet", "origin", "main");
+  memory.clone(checkout, { "package.json": "{\"name\":\"probe\",\"version\":\"0.0.0\"}\n" });
   return { dir, checkout, tree: resolve(dir, "wt-1036") };
 }
 

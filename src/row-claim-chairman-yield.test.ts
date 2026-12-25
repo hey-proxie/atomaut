@@ -7,12 +7,10 @@
  */
 import { test, after, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "./lib/git-env.ts";
 import { forgetActivation } from "./plugins/active.ts";
 import { type WatchedCall } from "./plugins/fakes/watched-rows.test.support.ts";
 import { holdYieldWorld, type YieldWorld } from "./plugins/fakes/yield-world.test.support.ts";
@@ -26,12 +24,9 @@ writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join
   projects: [{ id: "fixture", checkout: PROJECT }],
   gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
-for (const dir of ["packages", "scripts", "docs", ".github", ".claude"]) {
-  mkdirSync(join(PROJECT, dir), { recursive: true });
-  writeFileSync(join(PROJECT, dir, "tracked"), "");
-}
-execFileSync("git", ["init", "--quiet"], { cwd: PROJECT, env: sandboxGitEnv() });
-execFileSync("git", ["add", "-A"], { cwd: PROJECT, env: sandboxGitEnv() });
+/** The two git listings a Region is read against, answered in memory: imported here, after `ATOMAUT_HOST` is set. */
+const { REGION_FIXTURE_TREE, standInProjectTree } = await import("./region-paths/project-tree.test.support.ts");
+standInProjectTree(REGION_FIXTURE_TREE);
 process.chdir(PROJECT);
 
 const { sessionEligibility, sessionEligibilityReason, claimRow } = await import("./row-claim.ts");

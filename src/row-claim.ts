@@ -86,7 +86,11 @@ function refusedByStaleRule(): boolean {
   return true;
 }
 
-function runCommand(argv: string[]) {
+/**
+ * The command past its guards: `main` refuses unknown flags, the launch directory and a stale rule first. A test calls this, so it starts no program.
+ * @param argv the command's arguments; the outcome is written to stdout and stderr, and its status to `process.exitCode`
+ */
+export function runCommand(argv: string[]) {
   const rowFlag = argv.find((a) => a.startsWith("--row="));
   if (rowFlag && argv[0] === rowFlag) {
     runRowStatus(Number(rowFlag.slice("--row=".length)), argv);
