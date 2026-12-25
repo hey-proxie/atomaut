@@ -22,7 +22,8 @@ import { untieredReadyRows, ghReadyReader, untieredOffer, untieredSweepKey, pars
 import { HAIKU_TIER_LABEL } from "./worker-profile.ts";
 import { READINGS_FILE, buildReport, ledgerEntries, readAll, readReadings, retroClasses, sharedFailureEvents } from "./org-retro/journal-stats-and-verdicts.ts";
 import { attempt } from "./lib/attempt.ts";
-import { MS_PER_SECOND, RETRO_CAUSE, RETRO_TALLY, attemptDora, freshRetroReads, readText, type ClassBudget, type ReadClass, type RetroReads, utcDate } from "./org-retro/retro-window-and-journal-patterns.ts";
+import { MS_PER_SECOND, RETRO_CAUSE, RETRO_TALLY, attemptDora, freshRetroReads, readText, utcDate } from "./org-retro/retro-window-and-journal-patterns.ts";
+import type { ClassBudget, ReadClass, RetroReads } from "./org-retro/retro-read-seams.types.ts";
 import { renderReport, retroReadsLine } from "./org-retro/retro-report-text.ts";
 export { compareReadings, renderReport, retroReadsLine } from "./org-retro/retro-report-text.ts";
 import { keepReadings, resumableDora } from "./org-retro/dora-reading-cache.ts";

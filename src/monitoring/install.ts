@@ -17,7 +17,8 @@ import { assertServiceManagerAllowed } from "../plugins/service-manager-under-te
 import { MONITORING_DIR, secretPatterns } from "./journal.ts";
 import { INGEST_PORTS, receiveConfig, removedRules, serviceText, expectedRuns, missedRunRules, vectorConfig } from "./render.ts";
 import { scanJournal } from "./scan.ts";
-import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel, type ReadyTunnel } from "./tunnel.ts";
+import { installReleaseScript, KEY_NAME, prepareStoreTunnel, publicKey, shipperLines, writeStoreTunnel } from "./tunnel.ts";
+import type { ReadyTunnel } from "./tunnel.types.ts";
 import { makeViewerToken, viewerTokenFile } from "./viewer-token.ts";
 import type { Downloader, GivenKeys, Options, Place, PutFilesInput, Prepared, Seams, Spawner, VectorArchive } from "./install.types.ts";
 

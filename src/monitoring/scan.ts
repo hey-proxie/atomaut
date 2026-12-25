@@ -34,7 +34,7 @@ export class SecretScan {
 
   /** The counts, never the text. A line that matches two patterns is counted under both, and once in the total. */
   report(): string {
-    const rows = [...this.found].sort((left, right) => right[1] - left[1]).map(([key, count]) => `  ${count}  ${key}`);
+    const rows = [...this.found].toSorted((left, right) => right[1] - left[1]).map(([key, count]) => `  ${count}  ${key}`);
     return [`${this.matched} of ${this.lines} journal lines match a secret pattern and would be dropped.`, ...rows].join("\n");
   }
 
@@ -51,7 +51,8 @@ export function messageOf(message: unknown): string {
 
 async function main(argv: string[]): Promise<void> {
   const { values } = parseArgs({ args: argv, options: { since: { type: "string", default: "-24h" } } });
-  console.log((await scanJournal(values.since)).report());
+  const scan = await scanJournal(values.since);
+  console.log(scan.report());
 }
 
 export async function scanJournal(since: string): Promise<SecretScan> {

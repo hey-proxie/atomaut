@@ -9,9 +9,7 @@ import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { agentOrgHome } from "../../install/paths.ts";
 import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
-
-/** The journal of the host called `host`. */
-export type OwnJournal = Readonly<{ host: string; read: (ask: ErrorsAsk) => Promise<ErrorsRead> }>;
+import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
 export class JournalRefusal extends Error {
@@ -27,14 +25,12 @@ const READ_MS = 15_000;
 const AT_ONCE = 2;
 const CHILD = fileURLToPath(new URL("./child.ts", import.meta.url));
 
-export type ReaderOptions = Readonly<{ host?: string; platform?: NodeJS.Platform; readMs?: number; env?: NodeJS.ProcessEnv }>;
-
-export function journalReader({ host = hostname(), platform = process.platform, readMs = READ_MS, env = process.env }: ReaderOptions = {}): OwnJournal {
+export function journalReader({ host = hostname(), platform = process.platform, readMs = READ_MS, env: environment = process.env }: ReaderOptions = {}): OwnJournal {
   const inTurn = atMostAtOnce(AT_ONCE);
   async function read(ask: ErrorsAsk): Promise<ErrorsRead> {
-    if (platform !== "linux") throw new JournalRefusal(404, noJournal(env));
-    const args = [host, JSON.stringify(ask)];
-    return inTurn(() => childRead(args, { readMs, env }));
+    if (platform !== "linux") throw new JournalRefusal(404, noJournal(environment));
+    const arguments_ = [host, JSON.stringify(ask)];
+    return inTurn(() => childRead(arguments_, { readMs, env: environment }));
   }
   return { host, read };
 }
@@ -42,32 +38,71 @@ export function journalReader({ host = hostname(), platform = process.platform, 
 /** The board's own reader. */
 export const ownJournal: OwnJournal = journalReader();
 
-const noJournal = (env: NodeJS.ProcessEnv): string =>
-  `this host has no systemd journal: ask on the store host's board (docs/guide/monitoring.md), or read the unit log files in ${join(agentOrgHome(env), "logs")}`;
+const noJournal = (environment: NodeJS.ProcessEnv): string =>
+  `this host has no systemd journal: ask on the store host's board (docs/guide/monitoring.md), or read the unit log files in ${join(agentOrgHome(environment), "logs")}`;
 
 /** Runs a read unless `limit` are running already, and then refuses it. */
-function atMostAtOnce(limit: number): <T>(read: () => Promise<T>) => Promise<T> {
-  let running = 0;
+function atMostAtOnce(limit: number): AtMostAtOnce {
+  const slots = slotsOf(limit);
   return async (read) => {
-    if (running >= limit) throw new JournalRefusal(503, "this host's journal is already being read for two other calls: try again in a moment");
-    running += 1;
-    return read().finally(() => { running -= 1; });
+    const slot = slots.take();
+    try {
+      return await read();
+    } finally {
+      slot.release();
+    }
   };
 }
 
-type Limits = Readonly<{ readMs: number; env: NodeJS.ProcessEnv }>;
+/**
+ * The places `atMostAtOnce` hands out: at most `limit` held at once, and a refusal when they are all held.
+ * @param limit the most places that may be held at once
+ */
+function slotsOf(limit: number): SlotSource {
+  let running = 0;
+  return {
+    take: () => {
+      if (running >= limit) throw new JournalRefusal(503, "this host's journal is already being read for two other calls: try again in a moment");
+      running += 1;
+      return { release: () => { running -= 1; } };
+    },
+  };
+}
 
-/** What `child.ts` prints for `args`, run with `env`. It and its `journalctl` are one process group, killed together at `readMs`. */
-async function childRead(args: readonly string[], { readMs, env }: Limits): Promise<ErrorsRead> {
-  const child = spawn(process.execPath, [CHILD, ...args], { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
-  let late = false;
+/** What `child.ts` prints for `arguments_`, run with `env`. It and its `journalctl` are one process group, killed together at `readMs`. */
+async function childRead(arguments_: readonly string[], { readMs, env }: ChildLimits): Promise<ErrorsRead> {
+  const child = spawn(process.execPath, [CHILD, ...arguments_], { env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const timer = killAfter(child, readMs);
+  try {
+    return answerOf(await endOf(child), { isLate: timer.isLate(), readMs });
+  } finally {
+    clearTimeout(timer.limit);
+  }
+}
+
+/**
+ * Kills the child's process group after `readMs`, and answers the timer and whether the kill ran.
+ * @param child the child whose process group is killed
+ * @param readMs the time the read is allowed, in ms
+ */
+function killAfter(child: ReturnType<typeof spawn>, readMs: number): LateTimer {
+  const state = { isLate: false };
   const limit = setTimeout(() => {
-    late = true;
+    state.isLate = true;
     killGroup(child.pid);
   }, readMs);
-  const { code, out, said } = await endOf(child).finally(() => clearTimeout(limit));
-  if (late) throw new JournalRefusal(502, `this host's journal was not read in ${readMs / 1000} s: ask for a shorter time (--since)`);
-  if (code !== 0) throw new Error(said.trim().split("\n")[0] || `the reader ended with ${code}`);
+  return { limit, isLate: () => state.isLate };
+}
+
+/**
+ * The parsed answer of a child that ended, or the refusal or error it ended with.
+ * @param ended how the child ended: its code, what it printed, and what it said on its error stream
+ * @param limits whether the read ran late, and the time it was allowed
+ */
+function answerOf(ended: ChildEnded, limits: ChildAnswerLimits): ErrorsRead {
+  const { code, out, said } = ended;
+  if (limits.isLate) throw new JournalRefusal(502, `this host's journal was not read in ${limits.readMs / 1000} s: ask for a shorter time (--since)`);
+  if (code !== 0) throw new Error(said.trim().split("\n", 1)[0] || `the reader ended with ${code}`);
   return JSON.parse(out) as ErrorsRead;
 }
 
@@ -80,13 +115,11 @@ function killGroup(leader: number | undefined): void {
   }
 }
 
-type Ended = Readonly<{ code: number | null; out: string; said: string }>;
-
 /** The exit code of `child`, once it has ended, with all it wrote. */
-export function endOf(child: ChildProcessByStdio<null, Readable, Readable>): Promise<Ended> {
+export function endOf(child: ChildProcessByStdio<null, Readable, Readable>): Promise<ChildEnded> {
   const out: string[] = [];
   const said: string[] = [];
-  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => out.push(chunk));
-  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => said.push(chunk));
+  child.stdout?.setEncoding("utf8").on("data", (chunk: string) => { out.push(chunk); });
+  child.stderr?.setEncoding("utf8").on("data", (chunk: string) => { said.push(chunk); });
   return new Promise((resolve, reject) => child.once("error", reject).once("close", (code) => resolve({ code, out: out.join(""), said: said.join("") })));
 }

@@ -16,6 +16,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { serviceText, tunnelScript, tunnelSshConfig } from "./render.ts";
 import { authorizedKeysLine, installReleaseScript, socketBlock } from "./tunnel.ts";
+import type { Cleanup, Holds, LineEdit, LineFor, LoginArguments, Ports, RecordedAs, Sender, Sshd, Supervision, World } from "./tunnel.host.types.ts";
 
 const skip = process.env.ATOMAUT_HOST_TESTS === "1" && existsSync("/usr/sbin/sshd") ? false : "set ATOMAUT_HOST_TESTS=1 on a host with /usr/sbin/sshd";
 
@@ -29,55 +30,29 @@ const SEND_EVERY_MS = 2 * SECOND_MS;
 const UNIT = serviceText("monitoring-tunnel.service", { DIR: "/d", TARGET: "t" });
 const RESTART_MS = Number(/^RestartMaxDelaySec=(\d+)min$/m.exec(UNIT)?.[1]) * 60 * SECOND_MS;
 
-const cleanups: (() => void)[] = [];
-after(() => { for (const cleanup of cleanups.reverse()) cleanup(); });
-
-interface Sshd {
-  address: string;
-  port: number;
-  hostKey: string;
-  authorizedKeys: string;
-}
-
-interface Shipper {
-  /** Where its release script and session records are. */
-  dir: string;
-  sshd: Sshd;
-  hostPublicKey: string;
-}
-
-interface Ports {
-  logs: number;
-  metrics: number;
-}
-
-interface World {
-  store: string;
-  shipper: Shipper;
-  ports: Ports;
-  receive: Ports;
-}
+const cleanups: Cleanup[] = [];
+after(() => { for (const cleanup of cleanups.toReversed()) cleanup(); });
 
 /** A store's tunnel folder and a shipper on 127.0.0.2 that accepts its key with the line `authorizedKeys` makes. */
-async function world(authorizedKeys: (dir: string, key: string, ports: Ports) => string = lineFor): Promise<World> {
+async function world(authorizedKeys: LineFor = lineFor): Promise<World> {
   const store = tmpDirForFile("tunnel-store-");
-  const dir = tmpDirForFile("tunnel-shipper-");
+  const directory = tmpDirForFile("tunnel-shipper-");
   const ports = { logs: await freePort(), metrics: await freePort() };
   const receive = { logs: await freePort(), metrics: await freePort() };
   const key = keyAt(join(store, "key"));
-  const hostPublicKey = keyAt(join(dir, "host_key"));
-  installReleaseScript(dir);
-  writeFileSync(join(dir, "authorized_keys"), `${authorizedKeys(dir, key, ports)}\n`);
-  const sshd = { address: "127.0.0.2", port: await freePort(), hostKey: join(dir, "host_key"), authorizedKeys: join(dir, "authorized_keys") };
+  const hostPublicKey = keyAt(join(directory, "host_key"));
+  installReleaseScript(directory);
+  writeFileSync(join(directory, "authorized_keys"), `${authorizedKeys(directory, key, ports)}\n`);
+  const sshd = { address: "127.0.0.2", port: await freePort(), hostKey: join(directory, "host_key"), authorizedKeys: join(directory, "authorized_keys") };
   writeFileSync(join(store, "tunnel.ssh_config"), tunnelSshConfig({ hostName: sshd.address, user: userInfo().username, port: String(sshd.port), alias: "agents", key: join(store, "key") }));
   writeFileSync(join(store, "tunnel.known_hosts"), `agents ${hostPublicKey}\n`);
   writeFileSync(join(store, "tunnel.sh"), tunnelScript({ network: "127.0.0", ports, receive }));
-  return { store, shipper: { dir, sshd, hostPublicKey }, ports, receive };
+  return { store, shipper: { dir: directory, sshd, hostPublicKey }, ports, receive };
 }
 
-/** The installer's line for `key`, the script in `dir` and `ports`, from the loopback network the tests log in from. */
-function lineFor(dir: string, key: string, ports: Ports): string {
-  return authorizedKeysLine({ dir, key, from: "127.0.0.0/24" }, ports);
+/** The installer's line for `key`, the script in `directory` and `ports`, from the loopback network the tests log in from. */
+function lineFor(directory: string, key: string, ports: Ports): string {
+  return authorizedKeysLine({ dir: directory, key, from: "127.0.0.0/24" }, ports);
 }
 
 function freePort(): Promise<number> {
@@ -95,7 +70,7 @@ function keyAt(path: string): string {
 }
 
 /** Runs the tunnel of the folder `store` again and again, `restartMs` apart, as its service does; `log` is what it said. */
-function supervise(store: string, restartMs: number): { log: () => string } {
+function supervise(store: string, restartMs: number): Supervision {
   let said = "";
   let running: ChildProcess | null = null;
   let isStopped = false;
@@ -123,12 +98,18 @@ function door(port: number): Set<string> {
 }
 
 /** Posts numbered lines to the shipper's own `port`, one after another, each until it is taken. `next` is the number of the next new one. */
-function sender(port: number): { next: () => number } {
+function sender(port: number): Sender {
   let number = 0;
   let isStopped = false;
   cleanups.push(() => { isStopped = true; });
-  const isTaken = (): Promise<boolean> =>
-    fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: `line ${number}`, headers: { connection: "close" }, signal: AbortSignal.timeout(REQUEST_MS) }).then((response) => response.ok, () => false);
+  const isTaken = async (): Promise<boolean> => {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/`, { method: "POST", body: `line ${number}`, headers: { connection: "close" }, signal: AbortSignal.timeout(REQUEST_MS) });
+      return response.ok;
+    } catch {
+      return false;
+    }
+  };
   const sendOne = async (): Promise<void> => {
     const wasTaken = await isTaken();
     if (wasTaken) number += 1;
@@ -141,10 +122,10 @@ function sender(port: number): { next: () => number } {
   return { next: () => number };
 }
 
-const recordsOf = (dir: string): number[] => (existsSync(join(dir, "tunnel-sessions")) ? readdirSync(join(dir, "tunnel-sessions")).map(Number) : []);
+const recordsOf = (directory: string): number[] => (existsSync(join(directory, "tunnel-sessions")) ? readdirSync(join(directory, "tunnel-sessions")).map(Number) : []);
 
-function endSessions(dir: string): void {
-  for (const pid of recordsOf(dir)) spawnSync("kill", ["-9", String(pid)]);
+function endSessions(directory: string): void {
+  for (const pid of recordsOf(directory)) spawnSync("kill", ["-9", String(pid)]);
 }
 
 /** Moves the `shipper` of a world to 127.0.0.3, stopping `oldSshd`, and leaves another host, with another key, at its old address. The old session goes silent without closing: it keeps the port and answers nothing. */
@@ -160,9 +141,9 @@ async function moveShipper({ shipper }: World, oldSshd: ChildProcess): Promise<v
   await startSshd(shipper.dir, { ...shipper.sshd, address: "127.0.0.3" });
 }
 
-/** An sshd of this user's own on `address` and `port`, with `hostKey` and `authorizedKeys` and its settings, `block` last, in `dir`, stopped at the end of the file. It returns once the port answers. */
-async function startSshd(dir: string, { address, port, hostKey, authorizedKeys }: Sshd, block = ""): Promise<ChildProcess> {
-  const config = join(dir, `sshd-${address}-${port}.conf`);
+/** An sshd of this user's own on `address` and `port`, with `hostKey` and `authorizedKeys` and its settings, `block` last, in `directory`, stopped at the end of the file. It returns once the port answers. */
+async function startSshd(directory: string, { address, port, hostKey, authorizedKeys }: Sshd, block = ""): Promise<ChildProcess> {
+  const config = join(directory, `sshd-${address}-${port}.conf`);
   const lines = [`ListenAddress ${address}:${port}`, `HostKey ${hostKey}`, `AuthorizedKeysFile ${authorizedKeys}`, "PidFile none", "UsePAM no", "StrictModes no", "PasswordAuthentication no"];
   writeFileSync(config, `${lines.join("\n")}\n${block}`);
   const sshd = spawn("/usr/sbin/sshd", ["-D", "-f", config], { stdio: "ignore" });
@@ -179,7 +160,7 @@ async function answers(address: string, port: number): Promise<void> {
   await eventually(`${address}:${port} answers`, () => { attempt(); return isOpen; });
 }
 
-async function eventually(what: string, holds: () => boolean, withinMs = 60 * SECOND_MS): Promise<void> {
+async function eventually(what: string, holds: Holds, withinMs = 60 * SECOND_MS): Promise<void> {
   const deadline = Date.now() + withinMs;
   while (!holds()) {
     if (Date.now() > deadline) throw new Error(`not in ${withinMs / SECOND_MS} s: ${what}`);
@@ -187,9 +168,9 @@ async function eventually(what: string, holds: () => boolean, withinMs = 60 * SE
   }
 }
 
-/** A forward through the tunnel's key, logged in with what `login` adds to `ssh`, to a Unix socket in `dir` gets no answer from it. */
-async function refusesSocket(dir: string, login: (...args: string[]) => string[]): Promise<void> {
-  const path = join(dir, "s.sock");
+/** A forward through the tunnel's key, logged in with what `login` adds to `ssh`, to a Unix socket in `directory` gets no answer from it. */
+async function refusesSocket(directory: string, login: LoginArguments): Promise<void> {
+  const path = join(directory, "s.sock");
   let reached = 0;
   const service = createListener((socket) => { reached += 1; socket.end("reached"); }).listen(path);
   cleanups.push(() => service.close());
@@ -204,10 +185,10 @@ async function refusesSocket(dir: string, login: (...args: string[]) => string[]
 }
 
 /** `ssh`'s arguments for a login with the tunnel's key of the folder `store`, followed by `args`. */
-const loginWith = (store: string) => (...args: string[]): string[] => ["-F", join(store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(store, "tunnel.known_hosts")}`, ...args];
+const loginWith = (store: string) => (...arguments_: string[]): string[] => ["-F", join(store, "tunnel.ssh_config"), "-o", `UserKnownHostsFile=${join(store, "tunnel.known_hosts")}`, ...arguments_];
 
 /** Asks, logged in with what `login` adds to `ssh`, for the Unix socket `path` on the shipper, and returns what `ssh` said once the request was answered. */
-async function askedForSocket(path: string, login: (...args: string[]) => string[]): Promise<string> {
+async function askedForSocket(path: string, login: LoginArguments): Promise<string> {
   const forward = spawn("ssh", login("-v", "-N", "-o", "ExitOnForwardFailure=yes", "-R", `${path}:127.0.0.1:1`, "tunnel"), { stdio: ["ignore", "ignore", "pipe"] });
   cleanups.push(() => forward.kill("SIGKILL"));
   let said = "";
@@ -224,6 +205,8 @@ function readFrom(port: number): Promise<string> {
     connect(port, "127.0.0.1").on("data", (chunk) => { said += String(chunk); }).on("close", () => resolve(said)).on("error", reject);
   });
 }
+
+const startedAt: RecordedAs = (pid) => readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /, "").split(" ", 20)[19] ?? "";
 
 describe("the monitoring tunnel", () => {
   test("the address changes: the lines arrive again within 5 minutes, at the host with the pinned key", { skip, timeout: LIMIT_MS + 60 * SECOND_MS }, async () => {
@@ -243,13 +226,13 @@ describe("the monitoring tunnel", () => {
     assert.equal(readFileSync(join(made.store, "tunnel.address"), "utf8"), "127.0.0.3\n");
   });
 
-  const OLDER_LINES: Record<string, (line: string) => string> = {
+  const OLDER_LINES: Record<string, LineEdit> = {
     "runs /bin/true": (line) => line.replace(/command="[^"]*"/, 'command="/bin/true"'),
     "forces no command": (line) => line.replace(/,command="[^"]*"/, ""),
   };
   for (const [which, older] of Object.entries(OLDER_LINES)) {
     test(`a shipper whose line still ${which} gets a tunnel with no session`, { skip, timeout: 120 * SECOND_MS }, async () => {
-      const made = await world((dir, key, ports) => older(lineFor(dir, key, ports)));
+      const made = await world((directory, key, ports) => older(lineFor(directory, key, ports)));
       await startSshd(made.shipper.dir, made.shipper.sshd);
       const lines = door(made.receive.logs);
       supervise(made.store, RETRY_MS);
@@ -309,9 +292,9 @@ describe("the monitoring tunnel", () => {
 
   test("the printed sshd block stops the user's other keys from creating Unix sockets too, and leaves them their -L to one", { skip, timeout: 120 * SECOND_MS }, async () => {
     const ownKey = join(tmpDirForFile("tunnel-own-"), "key");
-    const made = await world((dir, key, ports) => `${lineFor(dir, key, ports)}\n${keyAt(ownKey)}`);
+    const made = await world((directory, key, ports) => `${lineFor(directory, key, ports)}\n${keyAt(ownKey)}`);
     await startSshd(made.shipper.dir, made.shipper.sshd, socketBlock(userInfo().username));
-    const own = (...args: string[]) => ["-i", ownKey, ...loginWith(made.store)(...args)];
+    const own = (...arguments_: string[]) => ["-i", ownKey, ...loginWith(made.store)(...arguments_)];
     const refused = join(made.shipper.dir, "own.sock");
     assert.match(await askedForSocket(refused, own), /remote port forwarding failed/);
     assert.ok(!existsSync(refused));
@@ -327,7 +310,7 @@ describe("the monitoring tunnel", () => {
   });
 
   test("a login from outside the line's from= is refused", { skip, timeout: 120 * SECOND_MS }, async () => {
-    const made = await world((dir, key, ports) => authorizedKeysLine({ dir, key, from: "198.51.100.0/24" }, ports));
+    const made = await world((directory, key, ports) => authorizedKeysLine({ dir: directory, key, from: "198.51.100.0/24" }, ports));
     await startSshd(made.shipper.dir, made.shipper.sshd);
     const refused = spawnSync("ssh", loginWith(made.store)("tunnel", "release"), { encoding: "utf8" });
     assert.equal(refused.status, 255);
@@ -340,8 +323,7 @@ describe("the monitoring tunnel", () => {
     execFileSync("mkdir", ["-p", sessions]);
     const standIn = join(made.shipper.dir, "sshd-stand-in");
     writeFileSync(standIn, "#!/bin/sh\nread -r line\n", { mode: 0o755 });
-    const startedAt = (pid: number) => readFileSync(`/proc/${pid}/stat`, "utf8").replace(/^.*\) /, "").split(" ")[19] ?? "";
-    const running = (command: string, recordedAs: (pid: number) => string): ChildProcess => {
+    const running = (command: string, recordedAs: RecordedAs): ChildProcess => {
       const child = spawn(command, ["60"], { stdio: ["pipe", "ignore", "ignore"] });
       cleanups.push(() => child.kill("SIGKILL"));
       writeFileSync(join(sessions, String(child.pid)), `${recordedAs(child.pid ?? 0)}\n`);

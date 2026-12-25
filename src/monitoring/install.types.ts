@@ -1,4 +1,4 @@
-import type { ReadyTunnel } from "./tunnel.ts";
+import type { ReadyTunnel } from "./tunnel.types.ts";
 
 /** What one run of the installer is asked to do: its role, the tunnel it makes, the host keys it pins, and whether it only shows what it would do or uninstalls. */
 export interface Options {

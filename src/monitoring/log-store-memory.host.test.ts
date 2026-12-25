@@ -13,7 +13,7 @@ import { parse } from "yaml";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { readErrors } from "../ticket-mode/failure-alerts/errors.ts";
 import { writeStoreFiles } from "./install.ts";
-import type { Line } from "./replay-fixture.ts";
+import type { Line } from "./replay-fixture.types.ts";
 import type { AlertRuleFile, DashboardFile, LogStore, Query, StoreState } from "./log-store-memory.host.types.ts";
 import { freePort, load, skip, until, WAIT_MS } from "./store-fixture.ts";
 

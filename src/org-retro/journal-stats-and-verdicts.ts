@@ -3,24 +3,24 @@ import { brokenChecks, redChecks as redChecksOf, isBrokenRed, isHeldRed, holdsOn
 import { attempt } from "../lib/attempt.ts";
 import { gatherChanges, readLedger as readHandFixLedger } from "../failures/hand-fix-ledger.ts";
 import { FAILURE_LEDGER_FILE } from "../failures/failure-ledger.ts";
-import { incidentSummary, type IdleClaimIncident } from "../claims/idle-claim-incident.ts";
-import type { Agent } from "../claims/idle-claimant.ts";
-import { safetyCheckDenialSummary, type SafetyCheckDenialReading } from "../failures/safety-check-denial-incident.ts";
-import { CLOSED_ON_MERGE_NOT_OUTCOME, inertOptionSummary, type InertOptionReading } from "../failures/inert-option-incident.ts";
-import { mergedRowOpenSummary, type MergedRowOpenIncident } from "../failures/merged-row-open-incident.ts";
+import { incidentSummary } from "../claims/idle-claim-incident.ts";
+import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
+import { CLOSED_ON_MERGE_NOT_OUTCOME, inertOptionSummary } from "../failures/inert-option-incident.ts";
+import { mergedRowOpenSummary } from "../failures/merged-row-open-incident.ts";
 import { readAgents } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../decisions/found-by-chairman.ts";
 import { BLOCKING_FILE, deadlockSummary, type DeadlockSummary, parseRecord as parseBlockingRecord, topBlocker, type TopBlocker } from "../blocking-impact.ts";
-import { readDora, doraNumbers } from "../readings/dora.ts";
+import { doraNumbers } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
 import { untieredReadyRows, ghReadyReader } from "../untiered-ready-rows.ts";
-import type { UnderspecifiedReading } from "../specs/spec-lint.ts";
-import { MS_PER_MINUTE, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, type IdleClaimedHours, type RetroReads, utcDate } from "./retro-window-and-journal-patterns.ts";
-import { READINGS_FILE, previousReading, readReadings, type Readings } from "./readings-file.ts";
+import { MS_PER_MINUTE, WINDOW_MS, attemptDora, freshRetroReads, ghJson, median, mergedStats, pauseOf, readAccountLimitLog, readClosedSharedRows, readDeclaredDora, readIdleClaimedHours, readIdleClaims, readInertOptions, readJournal, readMerged, readMergedRowOpen, readSafetyCheckDenials, readText, readTurns, readUnderspecified, recordedRefs, utcDate } from "./retro-window-and-journal-patterns.ts";
+import type { RetroReads } from "./retro-read-seams.types.ts";
+import { READINGS_FILE, previousReading, readReadings } from "./readings-file.ts";
+import type { TimeWindow } from "./index.types.ts";
+import type { BrokenRed, FailedCheck, NumberRow, OpenPull, RedPrStats, ReportReads, RetroClassesWhere, TokenStats, TokenTurn } from "./journal-stats-and-verdicts.types.ts";
 export { PAUSED_SHARE, READINGS_FILE, parseReadings, previousReading, readReadings, verdictFor } from "./readings-file.ts";
-export type { Readings, Verdict } from "./readings-file.ts";
 import { notSameFailureClosures, sharedFailureWakes, type SharedFailures } from "./shared-failure-reading.ts";
 export { SHARED_FAILURE_HELD_KIND, SHARED_FAILURE_NOT_SAME_KIND, notSameFailureClosures, sharedFailureEvents, sharedFailureWakes } from "./shared-failure-reading.ts";
 export type { NotSameFailureClosure, SharedFailureWake, SharedFailures } from "./shared-failure-reading.ts";
@@ -37,7 +37,7 @@ const wholeOrNull = (n: number | null | undefined): number | null => (n === null
  * or has nothing to say (no merge, so no median), and `null` is never `0`. `of` takes the report as built before `numbers` is attached.
  * @type {readonly { id: string, label: string, better: "lower" | "higher", of: (report: any) => number | null }[]}
  */
-export const NUMBERS: readonly { id: string; label: string; better: "lower" | "higher"; of: (report: any) => number | null; }[] = Object.freeze([
+export const NUMBERS: readonly NumberRow[] = Object.freeze([
   { id: "prsMerged", label: "PRs merged", better: "higher", of: (r) => r.merged?.count ?? null },
   { id: "medianOpenToMergeMinutes", label: "Median open-to-merge (minutes)", better: "lower", of: (r) => wholeOrNull(r.merged?.medianMinutes) },
   { id: "idleMinutes", label: "Idle minutes while a claimable row existed", better: "lower", of: (r) => r.idle?.idleMinutes ?? null },
@@ -56,7 +56,7 @@ export const NUMBERS: readonly { id: string; label: string; better: "lower" | "h
 
 /** @param numbers @returns {string[]} the ids in `numbers` the table gives no direction: a defect, never a default */
 export function undeclaredDirections(numbers: Record<string, unknown>): string[] {
-  return Object.keys(numbers).filter((id) => !NUMBERS.some((n) => n.id === id));
+  return Object.keys(numbers).filter((id) => NUMBERS.every((n) => n.id !== id));
 }
 
 /** @param counts @returns {string} `a x2, b x1`, or `none` */
@@ -75,14 +75,6 @@ export function readAll(where: Parameters<typeof retroClasses>[0]): Parameters<t
 }
 
 /** The clock, the state folder and each read the retro report makes, each read defaulting to the real one. */
-type RetroClassesWhere = {
-  now: number; stateDir: string; unit?: string; memory?: RetroReads; readHandFixes?: (now: number) => ReturnType<typeof readHandFixLedger>;
-  readDoraReport?: (now: number) => ReturnType<typeof readDora> | null; readUnwaited?: (now: number) => ReturnType<typeof unwaitedStockRows>; readUntiered?: () => ReturnType<typeof untieredReadyRows>; readMergedRepositories?: (now: number) => ReturnType<typeof readMerged>;
-  readAgentListing?: () => Agent[] | null; readIdleHours?: (now: number) => IdleClaimedHours | null; readOpenRowIncidents?: (now: number) => MergedRowOpenIncident[] | null;
-  readInertOptionReading?: (now: number, recorded: string[]) => InertOptionReading | null; readDenials?: (now: number) => SafetyCheckDenialReading | null;
-  readUnderspecifiedStops?: (now: number) => UnderspecifiedReading | null; readSharedRows?: () => any[] | null; readOpenPrs?: () => any[] | null;
-};
-
 /**
  * Every read the report wants, once. `stateDir` holds the wake ledger. THE HAND-FIX COUNT IS NOT A FILE IN IT: `hand-fix-ledger.ts` derives
  * it from git and gh (#2939), and this line read a path nothing wrote for as long as the report existed (#2954). `readHandFixes` is the seam.
@@ -247,13 +239,6 @@ function doraClass({ now, readDoraReport }: RetroClassesWhere) {
   };
 }
 
-type ReportReads = {
-        merged: any[] | null; mergedRepositories?: ReturnType<typeof readMerged> | null; openPrs: any[] | null; journal: string | null; ledger: string | null;
-        turns: any[] | null; handFixes: ReturnType<typeof readHandFixLedger> | null; readings?: Readings; dora?: ReturnType<typeof readDora> | null;
-        unwaited?: ReturnType<typeof unwaitedStockRows> | null; untiered?: ReturnType<typeof untieredReadyRows> | null; failureLedger?: string | null; blockingRecord?: string | null; idleClaims?: IdleClaimIncident[] | null; idleClaimedHours?: IdleClaimedHours | null; mergedRowOpen?: MergedRowOpenIncident[] | null; inertOptions?: InertOptionReading | null; safetyDenials?: SafetyCheckDenialReading | null;
-        underspecified?: UnderspecifiedReading | null; closedSharedRows?: any[] | null; accountLimitLog?: string | null;
-    };
-
 /**
  * Every number, each `unknown` when its source was refused. `reads` holds the RAW reads (`null` for a refused one), so what is
  * computed here is pure and a test drives it with a fixture window whose answers are checked by hand.
@@ -302,7 +287,7 @@ export function buildReport(reads: ReportReads, now: number) {
   return { ...report, numbers: { ...readingNumbers(report), ...doraNumbers(report.dora) }, previous: previousReading(reads.readings, report.date) };
 }
 
-function readingsOf(reads: ReportReads, now: number, window: { since: number; until: number; }) {
+function readingsOf(reads: ReportReads, now: number, window: TimeWindow) {
   return {
     lines: reads.journal === null ? null : journalLines(reads.journal, window),
     pause: pauseOf(reads.accountLimitLog, now),
@@ -312,7 +297,7 @@ function readingsOf(reads: ReportReads, now: number, window: { since: number; un
   };
 }
 
-function journalFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: { since: number; until: number; }; readings: ReturnType<typeof readingsOf>; }) {
+function journalFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
   const { lines, pause, across } = readings;
   return {
     date: utcDate(now), window,
@@ -325,7 +310,7 @@ function journalFigures({ reads, now, window, readings }: { reads: ReportReads; 
   };
 }
 
-function stockFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: { since: number; until: number; }; readings: ReturnType<typeof readingsOf>; }) {
+function stockFigures({ reads, now, window, readings }: { reads: ReportReads; now: number; window: TimeWindow; readings: ReturnType<typeof readingsOf>; }) {
   const { lines, closed, stock } = readings;
   return {
     unwaited: stock.unwaited, untiered: stock.untiered,
@@ -386,7 +371,7 @@ export function readingNumbers(report: object): Record<string, number | null> {
  * @param window.since the window's start, in epoch ms
  * @param window.until the window's end, in epoch ms
  */
-export function mergedAcross(repositories: ReturnType<typeof readMerged>, window: { since: number; until: number; }) {
+export function mergedAcross(repositories: ReturnType<typeof readMerged>, window: TimeWindow) {
   const readAll = repositories.length > 0 && repositories.every((r) => r.prs !== null);
   return {
     total: readAll ? mergedStats(repositories.flatMap((r) => r.prs ?? []), window) : null,
@@ -402,20 +387,19 @@ export function mergedAcross(repositories: ReturnType<typeof readMerged>, window
  * @param openPrs the open pull requests, or null when the list was not read
  * @param now the time the red is measured to, in epoch ms
  */
-export function redPrStats(openPrs: { number: number; labels?: any[]; statusCheckRollup?: { name?: string; conclusion?: string; completedAt?: string; }[]; }[] | null, now: number): {
-    count: number; medianMinutes: number | null; oldest: { number: number; minutes: number; } | null;
-    held: { number: number; holders: string[]; minutes: number | null; }[];
-} | null {
+export function redPrStats(openPrs: OpenPull[] | null, now: number): RedPrStats | null {
   if (openPrs === null) return null;
   const reds = brokenRedsOf(openPrs, now);
-  const held = openPrs.filter(isHeldRed).map((pr) => ({ number: pr.number, holders: holdsOn(pr), minutes: minutesRed(redChecksOf(pr), now) }));
-  const oldest = reds.reduce((top, red) => (top === null || red.minutes > top.minutes ? red : top), (null as typeof reds[number] | null));
+  const held = openPrs.filter(isHeldRed).map((pr) => ({ number: pr.number, holders: holdsOn(pr), minutes: minutesRed(redChecksOf(pr as Parameters<typeof redChecksOf>[0]), now) }));
+  let oldest: BrokenRed | null = null;
+  for (const red of reds) if (oldest === null || red.minutes > oldest.minutes) oldest = red;
   return { count: reds.length, medianMinutes: median(reds.map((r) => r.minutes)), oldest, held };
 }
 
-function brokenRedsOf(openPrs: NonNullable<Parameters<typeof redPrStats>[0]>, now: number): { number: number; minutes: number; }[] {
-  const reds: { number: number; minutes: number; }[] = [];
-  for (const pr of openPrs.filter(isBrokenRed)) {
+function brokenRedsOf(openPrs: NonNullable<Parameters<typeof redPrStats>[0]>, now: number): BrokenRed[] {
+  const reds: BrokenRed[] = [];
+  const brokenPulls = openPrs.filter(isBrokenRed);
+  for (const pr of brokenPulls) {
     const minutes = minutesRed(brokenChecks(pr), now);
     if (minutes !== null) reds.push({ number: pr.number, minutes });
   }
@@ -427,7 +411,7 @@ function brokenRedsOf(openPrs: NonNullable<Parameters<typeof redPrStats>[0]>, no
  * @param now the time the red is measured to, in epoch ms
  * @returns the minutes, or null when no check says when it failed
  */
-function minutesRed(checks: { failedAt: number; }[], now: number): number | null {
+function minutesRed(checks: FailedCheck[], now: number): number | null {
   const failedAt = checks.map((c) => c.failedAt).filter(Number.isFinite);
   return failedAt.length === 0 ? null : (now - Math.min(...failedAt)) / MS_PER_MINUTE;
 }
@@ -441,7 +425,7 @@ function minutesRed(checks: { failedAt: number; }[], now: number): number | null
  * @param window.since the window's start, in epoch ms
  * @param window.until the window's end, in epoch ms
  */
-export function tokenStats(turns: { at: number; fresh: number; cacheRead: number; cacheWrite: number; output: number; thinking: number; }[] | null, { since, until }: { since: number; until: number; }): { turns: number; total: number; } | null {
+export function tokenStats(turns: TokenTurn[] | null, { since, until }: TimeWindow): TokenStats | null {
   if (turns === null) return null;
   const inWindow = turns.filter((t) => t.at >= since && t.at <= until);
   return { turns: inWindow.length, total: inWindow.reduce((sum, t) => sum + t.fresh + t.cacheRead + t.cacheWrite + t.output + t.thinking, 0) };

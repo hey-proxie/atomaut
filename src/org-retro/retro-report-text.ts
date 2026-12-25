@@ -15,7 +15,9 @@ import { MERGED_ROW_OPEN_MINUTES, mergedRowOpenSummary } from "../failures/merge
 import { INERT_OPTION_MINUTES, inertOptionSummary } from "../failures/inert-option-incident.ts";
 import { safetyCheckDenialSummary } from "../failures/safety-check-denial-incident.ts";
 import { NUMBERS, PAUSED_SHARE, READINGS_FILE, buildReport, counted, emergencyPriorityLines, previousReading, redPrStats, specLintRefusedLines, verdictFor, type SharedFailures } from "./journal-stats-and-verdicts.ts";
-import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration, type IdleClaimedHours, type PauseReading, type ReadClass, type RetroReads } from "./retro-window-and-journal-patterns.ts";
+import { MERGED_READ_LIMIT, MS_PER_SECOND, RETRO_TALLY, TICK_MINUTES, UNKNOWN, duration, type IdleClaimedHours, type PauseReading } from "./retro-window-and-journal-patterns.ts";
+import type { ReadClass, RetroReads } from "./retro-read-seams.types.ts";
+import type { CompareOptions } from "./retro-report-text.types.ts";
 
 /** @param n @returns {string} */
 const shown = (n: number | null): string => (n === null ? UNKNOWN : grouped(n));
@@ -43,7 +45,7 @@ export function renderReport(report: ReturnType<typeof buildReport>): string {
  * @param report.pause the pause
  */
 function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildReport>): string[] {
-  const against = previous.status === "read" ? `the previous reading, ${previous.date}` : previous.status === "none" ? "the previous reading (none yet)" : `the previous reading (${UNKNOWN}: ${READINGS_FILE} could not be read)`;
+  const against = previous.status === "read" ? `the previous reading, ${previous.date}` : (previous.status === "none" ? "the previous reading (none yet)" : `the previous reading (${UNKNOWN}: ${READINGS_FILE} could not be read)`);
   const lines = compareReadings(numbers, previous, { declarations: doraDeclarations(dora), pause }).map((comparison) => {
     if (comparison.verdict === "undefined") return `- ${comparison.label}: undefined (nothing to measure today; not 0)`;
     if (comparison.verdict === "undeclared") return `- ${comparison.label}: NO DIRECTION DECLARED -- a defect in org-retro.ts's NUMBERS table, not a reading (now ${shown(comparison.current)})`;
@@ -65,15 +67,15 @@ function trendLines({ numbers, previous, dora, pause }: ReturnType<typeof buildR
  * @param options.declarations
  * @param options.pause
  */
-export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause = null }: { declarations?: readonly { id: string; label: string; better: "lower" | "higher"; undefinedToday?: boolean; }[]; pause?: PauseReading | null; } = {}) {
+export function compareReadings(numbers: Record<string, number | null>, previous: ReturnType<typeof previousReading>, { declarations = [], pause = null }: CompareOptions = {}) {
   return Object.entries(numbers).map(([id, current]) => {
     const declared = NUMBERS.find((n) => n.id === id) ?? declarations.find((n) => n.id === id);
     const before = previous.status === "read" ? (previous.numbers[id] ?? null) : null;
     const direct = declared === undefined ? ("undeclared" as const)
-      : "undefinedToday" in declared && declared.undefinedToday ? ("undefined" as const) : verdictFor({ better: declared.better, previous, id, current });
-    const pausedDay = pause !== null && (pause.current > PAUSED_SHARE || pause.previous > PAUSED_SHARE);
-    const verdict = direct === "worse" && pausedDay ? ("paused" as const) : direct;
-    const delta = current !== null && before !== null ? current - before : null;
+      : ("undefinedToday" in declared && declared.undefinedToday ? ("undefined" as const) : verdictFor({ better: declared.better, previous, id, current }));
+    const isPausedDay = pause !== null && (pause.current > PAUSED_SHARE || pause.previous > PAUSED_SHARE);
+    const verdict = direct === "worse" && isPausedDay ? ("paused" as const) : direct;
+    const delta = current === null || before === null ? null : current - before;
     return { id, label: declared?.label ?? id, current, previous: before, delta, verdict };
   });
 }
@@ -84,14 +86,14 @@ export function compareReadings(numbers: Record<string, number | null>, previous
  * @param report.mergedRepositories the mergedRepositories
  */
 function mergedLines({ merged, mergedRepositories, ...rest }: ReturnType<typeof buildReport>): string[] {
-  const several = (mergedRepositories?.length ?? 0) > 1;
-  const perRepository = several ? [`  per repository: ${mergedRepositories?.map((r) => `${r.repo} ${r.count === null ? UNKNOWN : r.count}`).join(", ")}`] : [];
+  const isSeveral = (mergedRepositories?.length ?? 0) > 1;
+  const perRepository = isSeveral ? [`  per repository: ${mergedRepositories?.map((r) => `${r.repo} ${r.count === null ? UNKNOWN : r.count}`).join(", ")}`] : [];
   if (merged === null) {
-    const why = several ? unreadReasons(mergedRepositories) : "the merged-PR list could not be read";
+    const why = isSeveral ? unreadReasons(mergedRepositories) : "the merged-PR list could not be read";
     return [`- PRs merged: ${UNKNOWN} (${why})`, ...perRepository, ...definitionLines({ merged, mergedRepositories, ...rest })];
   }
   const median = merged.medianMinutes === null ? "no merge to take a median of" : `median open-to-merge ${duration(merged.medianMinutes)}`;
-  const across = several ? ` across ${mergedRepositories?.length} repositories` : "";
+  const across = isSeveral ? ` across ${mergedRepositories?.length} repositories` : "";
   return [`- PRs merged: ${merged.count}${across}; ${median}`, ...perRepository, ...definitionLines({ merged, mergedRepositories, ...rest })];
 }
 
@@ -114,6 +116,7 @@ function definitionLines({ mergedRepositories, merged, mergedPrimaryOnly, previo
 }
 
 /** @param repositories @returns {string} why each repository that was not read was not */
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a refused merged read is null, which a default parameter would not replace
 function unreadReasons(repositories: ReturnType<typeof buildReport>["mergedRepositories"]): string {
   return (repositories ?? []).filter((r) => r.count === null)
     .map((r) => (r.limitHit ? `${r.repo} hit the ${grouped(MERGED_READ_LIMIT)}-PR read limit` : `${r.repo} could not be read`)).join("; ");
@@ -180,7 +183,7 @@ function spendLines({ tokens, merged, handFixes, corrections }: ReturnType<typeo
   const handFix = handFixes === null ? `- HAND FIXES: ${UNKNOWN} (the hand-fix ledger could not be run)` : `- ${handFixLine(handFixes)}`;
   const chairman = `- ${correctionsLine(corrections)}`;
   if (tokens === null) return [`- Tokens per merged PR: ${UNKNOWN} (no transcript could be read)`, handFix, chairman];
-  const perPr = merged === null ? UNKNOWN : merged.count === 0 ? "n/a, no PR merged" : grouped(Math.round(tokens.total / merged.count));
+  const perPr = merged === null ? UNKNOWN : (merged.count === 0 ? "n/a, no PR merged" : grouped(Math.round(tokens.total / merged.count)));
   return [`- Tokens per merged PR: ${perPr} (${grouped(tokens.total)} tokens over ${grouped(tokens.turns)} turns; the transcripts' own usage fields via token-audit.ts, cache reads included)`,
     handFix, chairman];
 }
@@ -267,6 +270,19 @@ function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>)
 }
 
 /**
+ * The minute of a time in epoch ms, as a UTC stamp to the minute.
+ * @param ms the time, in epoch ms
+ */
+const minuteAt = (ms: number) => `${new Date(ms).toISOString().slice(0, 16)}Z`;
+
+/**
+ * One part of the retro reads line: a class of read, its label, and its count and seconds.
+ * @param kind the class of read
+ * @param label the part's label
+ */
+const partAt = (kind: ReadClass, label: string) => `${label} ${RETRO_TALLY[kind].n} in ${(RETRO_TALLY[kind].ms / MS_PER_SECOND).toFixed(1)} s`;
+
+/**
  * THE SHARED-FAILURE COUNTS (agent-org#997): red PRs the gate held for a shared-failure incident and then released, and incident rows closed as "not the same failure",
  * each with its first refs. `null` in either is a read nobody made or that was refused, and says `unknown`, never 0.
  * @param shared @returns {string[]}
@@ -274,14 +290,21 @@ function safetyDenialLines(summary: ReturnType<typeof safetyCheckDenialSummary>)
 function sharedFailureLines(shared: SharedFailures): string[] {
   const wakes = "- Red PRs a shared-failure incident held and then released (24h)";
   const closed = "- Shared-failure incidents closed as \"not the same failure\" (24h)";
-  const line = (label: string, items: string[] | null, unknownWhy: string) => {
-    if (items === null) return `${label}: ${UNKNOWN} (${unknownWhy})`;
-    return `${label}: ${items.length}${items.length === 0 ? "" : `; first: ${items.slice(0, SHARED_FIRST_REFS).join(", ")}`}`;
-  };
   return [
-    line(wakes, shared.wakes?.map(({ subject }) => subject) ?? null, "the journal could not be read"),
-    line(closed, shared.notSameFailure?.map(({ number }) => `#${number}`) ?? null, "the closed shared-failure rows could not be read"),
+    sharedLine(wakes, shared.wakes?.map(({ subject }) => subject) ?? null, "the journal could not be read"),
+    sharedLine(closed, shared.notSameFailure?.map(({ number }) => `#${number}`) ?? null, "the closed shared-failure rows could not be read"),
   ];
+}
+
+/**
+ * One line of the shared-failure section: its label, its items (`null` when the read was refused), and why an unread one is unknown.
+ * @param label the line's label
+ * @param items the items, or `null` when the read was refused
+ * @param unknownWhy why an unread line is unknown
+ */
+function sharedLine(label: string, items: string[] | null, unknownWhy: string): string {
+  if (items === null) return `${label}: ${UNKNOWN} (${unknownWhy})`;
+  return `${label}: ${items.length}${items.length === 0 ? "" : `; first: ${items.slice(0, SHARED_FIRST_REFS).join(", ")}`}`;
 }
 
 /**
@@ -293,8 +316,8 @@ function pauseLine(pause: PauseReading | null): string {
   if (pause === null) return `Claude work pause: ${UNKNOWN} (${ACCOUNT_LIMIT_LOG} could not be read, so a pause cannot be ruled out and the idle figures are not corrected for one)`;
   if (pause.intervals.length === 0) return "Claude work pause: not paused";
   const minutes = pause.intervals.reduce((sum, { from, to }) => sum + (to - from), 0) / 60000;
-  const minute = (ms: number) => `${new Date(ms).toISOString().slice(0, 16)}Z`;
-  return `Claude work paused ${duration(minutes)} of 24h (${minute(pause.intervals[0].from)} to ${minute(pause.intervals[pause.intervals.length - 1].to)})`;
+  const last = pause.intervals.at(-1);
+  return `Claude work paused ${duration(minutes)} of 24h (${minuteAt(pause.intervals[0].from)} to ${minuteAt(last?.to ?? 0)})`;
 }
 
 /**
@@ -303,10 +326,9 @@ function pauseLine(pause: PauseReading | null): string {
  * @param memory the reads the due tick made
  */
 export function retroReadsLine(memory: RetroReads): string {
-  const part = (kind: ReadClass, label: string) => `${label} ${RETRO_TALLY[kind].n} in ${(RETRO_TALLY[kind].ms / MS_PER_SECOND).toFixed(1)} s`;
   const notes = [
     memory.unreadable ? "the state entry is missing or unreadable, so the merged lists and acceptance contents are read in full" : null,
     memory.fullReads.length > 0 ? `read in full, the mark missing or unreadable: ${[...new Set(memory.fullReads)].join(", ")}` : null,
   ].filter((note): note is string => note !== null);
-  return `RETRO READS: ${part("pages", "pages")}, ${part("lists", "lists")}, ${part("contents", "acceptance contents")}${notes.map((note) => `; ${note}`).join("")}`;
+  return `RETRO READS: ${partAt("pages", "pages")}, ${partAt("lists", "lists")}, ${partAt("contents", "acceptance contents")}${notes.map((note) => `; ${note}`).join("")}`;
 }

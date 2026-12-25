@@ -5,12 +5,14 @@ import { attempt } from "../lib/attempt.ts";
 import { CLAIM_LABEL, CLAIM_RECORD_MARKER } from "../claims/claim-labels.ts";
 import { lookupConsumerFile } from "../closes-mismatch-check.ts";
 import { inertOptionIncidents, type InertOptionReading, type MergedOptionPr } from "../failures/inert-option-incident.ts";
-import { type MergedRowOpenIncident, mergedRowOpenIncidents, type NamingPr, type OpenRow } from "../failures/merged-row-open-incident.ts";
+import { type MergedRowOpenIncident, mergedRowOpenIncidents, type OpenRow } from "../failures/merged-row-open-incident.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { rows } from "../plugins/rows.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { asListJson, readMergedPullRequests, readRowsSince, sincePageSize, type SinceRead, WindowCutShort } from "../ticket-port/rows-since.ts";
-import { admitItem, freshRetroReads, ghJson, type RetroReads, runThrough, tallied, WINDOW_MS } from "./retro-read-seams.ts";
+import { isItemAdmitted, freshRetroReads, ghJson, runThrough, tallied, WINDOW_MS } from "./retro-read-seams.ts";
+import type { RetroReads } from "./retro-read-seams.types.ts";
+import type { AboveMark, ClaimedRowsInput, CommentBody, CommentStamp, FileAtInput, GhRead, ListAsk, MergedPopulationInput, MergedPrsInput, MergedRepositoryRead, MergedUpdatedSinceInput, MergedWalk, NamingPrsInput, NamingPrsRead, OpenRowsInput, ReadMergedRowOpenInput, TrackerRow, WalkHold } from "./merged-and-open-row-reads.types.ts";
 
 /**
  * The most merged PRs one repository's read may return. `gh` pages through them to reach it; the old read stopped at 200, which a multi-repository count
@@ -28,11 +30,11 @@ export const MERGED_LIMIT_HIT = "limit-hit";
  * @param args.since the window's start, in ms
  * @param args.readPrs reads one repository's merged pull requests since a time
  */
-export function readMerged({ declaration, since, readPrs = (repo, from) => readMergedSince(repo, from) }: { declaration: Parameters<typeof mergedPopulation>[0]; since: number; readPrs?: (repo: string, since: number) => any[] | null | typeof MERGED_LIMIT_HIT; }): { repo: string; prs: any[] | null; limitHit: boolean; }[] {
-  return mergedPopulation(declaration).map((repo) => {
-    const read = readPrs(repo, since);
-    const limitHit = read === MERGED_LIMIT_HIT || (read !== null && read.length >= MERGED_READ_LIMIT);
-    return { repo, prs: limitHit ? null : (read as any[] | null), limitHit };
+export function readMerged({ declaration, since, readPrs = (repository, from) => readMergedSince(repository, from) }: { declaration: Parameters<typeof mergedPopulation>[0]; since: number; readPrs?: (repository: string, since: number) => any[] | null | typeof MERGED_LIMIT_HIT; }): MergedRepositoryRead[] {
+  return mergedPopulation(declaration).map((repository) => {
+    const read = readPrs(repository, since);
+    const isLimitHit = read === MERGED_LIMIT_HIT || (read !== null && read.length >= MERGED_READ_LIMIT);
+    return { repo: repository, prs: isLimitHit ? null : (read as any[] | null), limitHit: isLimitHit };
   });
 }
 
@@ -43,7 +45,7 @@ export function readMerged({ declaration, since, readPrs = (repo, from) => readM
  * @param declaration.repo the string
  * @param declaration.dora THE REPOSITORIES WHOSE MERGES ARE COUNTED: the project's primary plus every `dora` entry, the primary first and once (#3593).
  */
-export function mergedPopulation({ repo, dora }: { repo: string; dora: { repo: string; }[]; }): string[] {
+export function mergedPopulation({ repo, dora }: MergedPopulationInput): string[] {
   return [...new Set([repo, ...dora.map((entry) => entry.repo)])];
 }
 
@@ -51,13 +53,13 @@ export function mergedPopulation({ repo, dora }: { repo: string; dora: { repo: s
  * One repository's merged pull requests since `since`, as the connection gives them (#5076: `pr list -R repo --search merged:>=` was a GitHub SEARCH). `-R` NAMED the repository
  * because a read with none answers for the working directory's alone; the connection names it in its variables. {@link MERGED_LIMIT_HIT} for a window of more than the limit.
  * Any failure other than a window cut short is `null`, which the report reads as unknown: a refused read, or a payload that is not a connection.
- * @param repo the repository whose merged pull requests are read
+ * @param repository the repository whose merged pull requests are read
  * @param since the window's start, in ms
  * @param read the seam: parsed JSON, `null` when refused
  */
-export function readMergedSince(repo: string, since: number, read: (args: string[]) => any = ghJson): any[] | null | typeof MERGED_LIMIT_HIT {
+export function readMergedSince(repository: string, since: number, read: GhRead = ghJson): any[] | null | typeof MERGED_LIMIT_HIT {
   try {
-    return readMergedPullRequests({ repo, select: "number createdAt", run: runThrough(read), window: { since: new Date(since).toISOString(), maxPages: MERGED_READ_LIMIT / sincePageSize() } }) as any[];
+    return readMergedPullRequests({ repo: repository, select: "number createdAt", run: runThrough(read), window: { since: new Date(since).toISOString(), maxPages: MERGED_READ_LIMIT / sincePageSize() } }) as any[];
   } catch (error) {
     return error instanceof WindowCutShort ? MERGED_LIMIT_HIT : null;
   }
@@ -70,7 +72,7 @@ const LIST_LIMIT = 1000;
 const CLAIMED_BRANCH = /^Claimed-branch:\s*(.+)$/m;
 
 /** @param ask a list read of the code host's rows @returns {any[] | null} `null` for a refused list, a list at its ceiling included */
-const listRead = (ask: () => any[]): any[] | null => {
+const listRead = (ask: ListAsk): any[] | null => {
   try {
     const list = ask();
     return list.length >= LIST_LIMIT ? null : list;
@@ -80,7 +82,6 @@ const listRead = (ask: () => any[]): any[] | null => {
 };
 
 /** An open row of one tracker. `claimedAt` is present only on a row carrying the claim label (#4957): the newest claim record's own time, `null` when it could not be dated. */
-export type TrackerRow = OpenRow & { claimedAt?: number | null; };
 
 /** The GraphQL selection each merged-pull-request reader asks for: the naming read's (`readMergedRowOpen`) and the inert-option read's (`readInertOptions`: the files whose acceptance it reads, the commit they are read at, and the body it reads the switch row of). */
 const NAMING_SELECT = "number body headRefName";
@@ -96,7 +97,7 @@ const INERT_SELECT = "number body mergeCommit{oid} files(first:100){nodes{path}}
  * @param args.read the seam: parsed JSON, `null` when refused
  * @param args.memory this tick's memory of the merged reads
  */
-export function readMergedRowOpen({ now, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: { now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; memory?: RetroReads; }): MergedRowOpenIncident[] | null {
+export function readMergedRowOpen({ now, declaration = homeProjectDeclaration(), read = ghJson, memory = freshRetroReads() }: ReadMergedRowOpenInput): MergedRowOpenIncident[] | null {
   const rowLists = declaration.tracker.map(({ repo }) => readOpenRows({ repo, read }));
   const prLists = declaration.code.map(({ repo }) => readNamingPrs({ repo, since: now - MERGED_ROW_OPEN_LOOKBACK_MS, read, memory }));
   if (rowLists.includes(null) || prLists.includes(null)) return null;
@@ -114,8 +115,8 @@ export function readMergedRowOpen({ now, declaration = homeProjectDeclaration(),
  * @param args.read the seam: parsed JSON, `null` when refused
  * @param args.memory this tick's memory of the merged reads
  */
-export function readNamingPrs({ repo, since, read, memory }: { repo: string; since: number; read: (args: string[]) => any[] | null; memory: RetroReads; }): { merged: NamingPr[]; open: (NamingPr & { labels?: any[]; })[]; } | null {
-  if (!admitItem(memory)) return null;
+export function readNamingPrs({ repo, since, read, memory }: NamingPrsInput): NamingPrsRead | null {
+  if (!isItemAdmitted(memory)) return null;
   const merged = readMergedPrs({ repo, since, read, select: NAMING_SELECT, memory });
   const open = listRead(() => rows().openPullsNamingRowsOf({ repo, limit: LIST_LIMIT, run: runThrough(read) }));
   if (merged === null || open === null) return null;
@@ -133,7 +134,7 @@ export function readNamingPrs({ repo, since, read, memory }: { repo: string; sin
  * @param args.select the GraphQL fields each merged pull request is read with
  * @param args.memory this tick's memory of the merged reads
  */
-function readMergedPrs({ repo, since, read, select, memory }: { repo: string; since: number; read: (args: string[]) => any[] | null; select: string; memory: RetroReads; }): any[] | null {
+function readMergedPrs({ repo, since, read, select, memory }: MergedPrsInput): any[] | null {
   const key = `${repo}|${select}`;
   memory.used.add(key);
   const walk = (from: string) => readMergedUpdatedSince({ repo, select, run: runThrough(read), since: from, maxPages: LIST_LIMIT / sincePageSize() });
@@ -142,23 +143,25 @@ function readMergedPrs({ repo, since, read, select, memory }: { repo: string; si
   return merged.ok ? merged.value : null;
 }
 
-/** One repository's walk of its merged pull requests: `key` names its mark in `memory`, and `walk` reads the rows updated at or after a time. */
-type MergedWalk = { repo: string; since: number; key: string; walk: (from: string) => Record<string, unknown>[]; memory: RetroReads; };
-
+/**
+ * One repository's walk of its merged pull requests: `key` names its mark in `memory`, and `walk` reads the rows updated at or after a time.
+ * @param walking the repository's walk
+ * @param mark the mark the walk starts above, or `null`
+ */
 function walkMergedPrs(walking: MergedWalk, mark: RetroReads["marks"][string] | null): any[] | null {
   const { since, key, memory } = walking;
   if (mark !== null && memory.walked.has(key)) return mergedAtOrAfter(mark.rows, since);
   const { base, fresh } = readAboveMark(walking, mark);
   const byNumber = new Map([...base, ...fresh].map((row) => [row.number, row]));
-  const kept = mergedAtOrAfter([...byNumber.values()], since);
+  const kept = mergedAtOrAfter(byNumber.values().toArray(), since);
   if (kept.length >= LIST_LIMIT) return null;
   holdWalkedMark(walking, { rows: kept, fresh, previous: mark?.updatedAt });
   return kept;
 }
 
 function usableMark(mark: RetroReads["marks"][string] | undefined): RetroReads["marks"][string] | null {
-  const usable = mark !== undefined && Number.isFinite(Date.parse(mark.updatedAt)) && Array.isArray(mark.rows);
-  return usable ? mark : null;
+  const isUsable = mark !== undefined && Number.isFinite(Date.parse(mark.updatedAt)) && Array.isArray(mark.rows);
+  return isUsable ? mark : null;
 }
 
 function mergedAtOrAfter(merged: Record<string, unknown>[], since: number): Record<string, unknown>[] {
@@ -169,7 +172,7 @@ function mergedAtOrAfter(merged: Record<string, unknown>[], since: number): Reco
  * The rows `walk` reads above `mark`, beside the mark's own. With no mark, or a walk above it longer than its pages, everything since `since` is read
  * and `repo` is named in `memory`'s full reads.
  */
-function readAboveMark({ repo, since, walk, memory }: MergedWalk, mark: RetroReads["marks"][string] | null): { base: Record<string, unknown>[]; fresh: Record<string, unknown>[]; } {
+function readAboveMark({ repo, since, walk, memory }: MergedWalk, mark: RetroReads["marks"][string] | null): AboveMark {
   if (mark !== null) {
     const above = attempt(() => walk(mark.updatedAt));
     if (above.ok) return { base: mark.rows, fresh: above.value };
@@ -189,8 +192,9 @@ function readAboveMark({ repo, since, walk, memory }: MergedWalk, mark: RetroRea
  * @param walked.fresh the rows the walk read above the mark
  * @param walked.previous the mark's previous newest update, when there was a mark
  */
-function holdWalkedMark({ since, key, memory }: MergedWalk, { rows: kept, fresh, previous }: { rows: Record<string, unknown>[]; fresh: Record<string, unknown>[]; previous?: string; }): void {
-  const newest = fresh.reduce((max, row) => (String(row.updatedAt) > max ? String(row.updatedAt) : max), "");
+function holdWalkedMark({ since, key, memory }: MergedWalk, { rows: kept, fresh, previous }: WalkHold): void {
+  let newest = "";
+  for (const row of fresh) if (String(row.updatedAt) > newest) newest = String(row.updatedAt);
   memory.holdMark(key, { updatedAt: newest || (previous ?? new Date(since).toISOString()), rows: kept });
   memory.walked.add(key);
   memory.keep?.();
@@ -209,7 +213,7 @@ function holdWalkedMark({ since, key, memory }: MergedWalk, { rows: kept, fresh,
  * @param args.since the time the rows are updated at or after, as ISO text
  * @param args.maxPages the most pages one read may take, when it has a limit
  */
-function readMergedUpdatedSince({ repo, select, run, since, maxPages }: { repo: string; select: string; run: Parameters<typeof readRowsSince>[0]["run"]; since: string; maxPages?: number; }): Record<string, unknown>[] {
+function readMergedUpdatedSince({ repo, select, run, since, maxPages }: MergedUpdatedSinceInput): Record<string, unknown>[] {
   const ask: SinceRead = { kind: "pullRequests", states: ["MERGED"], orderBy: "UPDATED_AT", repo, select: `${select} mergedAt`, since, ...(maxPages === undefined ? {} : { maxPages }) };
   return readRowsSince({ ask, run }).map(asListJson);
 }
@@ -220,7 +224,7 @@ function readMergedUpdatedSince({ repo, select, run, since, maxPages }: { repo: 
  * @param args.repo the tracker's repository
  * @param args.read the seam: parsed JSON, `null` when refused
  */
-export function readOpenRows({ repo, read }: { repo: string; read: (args: string[]) => any[] | null; }): TrackerRow[] | null {
+export function readOpenRows({ repo, read }: OpenRowsInput): TrackerRow[] | null {
   const open = listRead(() => rows().openRowLabelsOf({ repo, limit: LIST_LIMIT, run: runThrough(read) }));
   const claimed = readClaimedWithComments({ repo, read });
   if (open === null || claimed === null) return null;
@@ -234,9 +238,11 @@ export function readOpenRows({ repo, read }: { repo: string; read: (args: string
  * The branch the NEWEST claim-record comment names, or `null`: a row's record is re-written by a re-claim and the last one is who holds it.
  * @param comments the row's comments, each with its body
  */
-function claimedBranchOf(comments: { body?: string }[]): string | null {
+function claimedBranchOf(comments: CommentBody[]): string | null {
   const bodies = comments.map((comment) => comment.body ?? "").filter((body) => body.includes(CLAIM_RECORD_MARKER));
-  return bodies.reduce<string | null>((branch, body) => CLAIMED_BRANCH.exec(body)?.[1].trim() ?? branch, null);
+  let branch: string | null = null;
+  for (const body of bodies) branch = CLAIMED_BRANCH.exec(body)?.[1].trim() ?? branch;
+  return branch;
 }
 
 /**
@@ -246,7 +252,7 @@ function claimedBranchOf(comments: { body?: string }[]): string | null {
  * @param args.repo the tracker's repository
  * @param args.read the seam: parsed JSON, `null` when refused
  */
-function readClaimedWithComments({ repo, read }: { repo: string; read: (args: string[]) => any; }): any[] | null {
+function readClaimedWithComments({ repo, read }: ClaimedRowsInput): any[] | null {
   try {
     const rows = readRowsByLabel({ label: CLAIM_LABEL, state: "OPEN", repo, select: "number comments(first:100){nodes{body createdAt}}", run: runThrough(read) });
     return rows.length >= LIST_LIMIT ? null : rows.map(asListJson);
@@ -275,7 +281,7 @@ const COMMIT_OID = /^[0-9a-f]{40}$/;
  * @param args.memory this tick's memory of the reads
  */
 export function readInertOptions({ now, declaration = homeProjectDeclaration(), read = ghJson, readFile = lookupConsumerFile, readAcceptance = readFileAt, recorded = [], memory = freshRetroReads() }: {
-  now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (args: string[]) => any[] | null; readFile?: (repo: string, path: string, ref?: string) => string | null; readAcceptance?: typeof readFileAt; recorded?: Iterable<string>; memory?: RetroReads;
+  now: number; declaration?: ReturnType<typeof homeProjectDeclaration>; read?: (arguments_: string[]) => any[] | null; readFile?: (repository: string, path: string, ref?: string) => string | null; readAcceptance?: typeof readFileAt; recorded?: Iterable<string>; memory?: RetroReads;
 }): InertOptionReading | null {
   const lists = declaration.code.map(({ repo }) => ({ repo, merged: readMergedPrs({ repo, since: now - MERGED_ROW_OPEN_LOOKBACK_MS, read, select: INERT_SELECT, memory }) }));
   if (lists.some(({ merged }) => merged === null)) return null;
@@ -283,7 +289,7 @@ export function readInertOptions({ now, declaration = homeProjectDeclaration(), 
   return inertOptionIncidents({ mergedPrs, readConsumerFile: readFile, now, recorded });
 }
 
-function optionPrsOf({ repo, merged, readFile, readAcceptance, memory }: { repo: string; merged: any[]; readFile: (repo: string, path: string, ref?: string) => string | null; readAcceptance: typeof readFileAt; memory: RetroReads; }): MergedOptionPr[] {
+function optionPrsOf({ repo, merged, readFile, readAcceptance, memory }: { repo: string; merged: any[]; readFile: (repository: string, path: string, ref?: string) => string | null; readAcceptance: typeof readFileAt; memory: RetroReads; }): MergedOptionPr[] {
   return merged.flatMap((pr): MergedOptionPr[] => {
     const paths: string[] = (pr.files ?? []).map((file: any) => String(file?.path)).filter((path: string) => ACCEPTANCE_FILE.test(path));
     if (paths.length === 0) return [];
@@ -302,7 +308,7 @@ function optionPrsOf({ repo, merged, readFile, readAcceptance, memory }: { repo:
  * @param args.oid the merge commit's object id, checked before it is used
  * @param args.readFile the seam that reads a file at a ref
  */
-function readFileAt({ repo, path, oid, readFile }: { repo: string; path: string; oid: unknown; readFile: (repo: string, path: string, ref?: string) => string | null; }): string | null {
+function readFileAt({ repo, path, oid, readFile }: FileAtInput): string | null {
   return typeof oid === "string" && COMMIT_OID.test(oid) ? tallied("contents", () => readFile(repo, path, oid)) : null;
 }
 
@@ -318,11 +324,11 @@ function readFileAt({ repo, path, oid, readFile }: { repo: string; path: string;
  * @param args.readAcceptance the reader of the acceptance file at its merge commit
  * @param args.memory this tick's memory of the reads
  */
-function acceptanceOf({ repo, path, oid, readFile, readAcceptance, memory }: { repo: string; path: string; oid: unknown; readFile: (repo: string, path: string, ref?: string) => string | null; readAcceptance: typeof readFileAt; memory: RetroReads; }): string | null {
+function acceptanceOf({ repo, path, oid, readFile, readAcceptance, memory }: { repo: string; path: string; oid: unknown; readFile: (repository: string, path: string, ref?: string) => string | null; readAcceptance: typeof readFileAt; memory: RetroReads; }): string | null {
   const key = `${repo}|${path}|${String(oid)}`;
   memory.used.add(key);
   const cached = memory.contents[key];
-  if (!admitItem(memory, { cached: cached !== undefined })) return null;
+  if (!isItemAdmitted(memory, { isCached: cached !== undefined })) return null;
   if (cached !== undefined) return cached;
   const text = readAcceptance({ repo, path, oid, readFile });
   if (text !== null) holdAcceptance(memory, key, text);
@@ -338,7 +344,7 @@ function holdAcceptance(memory: RetroReads, key: string, text: string): void {
  * The newest claim record's own time, or `null`: the clock of the claim a row's holder began (`claimedBranchOf`'s reading of the same comments).
  * @param comments the row's comments, each with its body and creation time
  */
-function claimedAtOf(comments: { body?: string; createdAt?: string; }[]): number | null {
+function claimedAtOf(comments: CommentStamp[]): number | null {
   const at = comments.filter((c) => (c.body ?? "").includes(CLAIM_RECORD_MARKER)).map((c) => Date.parse(String(c.createdAt))).filter(Number.isFinite);
   return at.length === 0 ? null : Math.max(...at);
 }

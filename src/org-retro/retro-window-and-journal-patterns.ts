@@ -19,9 +19,11 @@ import { commentsSince } from "../ticket-port/comments-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
 import { SHARED_FAILURE_LABEL } from "../ci/ci-failure-class.ts";
 import { asListJson } from "../ticket-port/rows-since.ts";
-import { freshRetroReads, ghJson, type RetroReads, runThrough, WINDOW_MS } from "./retro-read-seams.ts";
-import { MERGED_ROW_OPEN_LOOKBACK_MS, readNamingPrs, readOpenRows, type TrackerRow } from "./merged-and-open-row-reads.ts";
-export { WINDOW_MS, type ReadClass, RETRO_TALLY, ghJson, attemptDora, type RetroReads, type ClassBudget, freshRetroReads } from "./retro-read-seams.ts";
+import { freshRetroReads, ghJson, runThrough, WINDOW_MS } from "./retro-read-seams.ts";
+import type { RetroReads } from "./retro-read-seams.types.ts";
+import { MERGED_ROW_OPEN_LOOKBACK_MS, readNamingPrs, readOpenRows } from "./merged-and-open-row-reads.ts";
+import type { TrackerRow } from "./merged-and-open-row-reads.types.ts";
+export { WINDOW_MS, RETRO_TALLY, ghJson, attemptDora, freshRetroReads } from "./retro-read-seams.ts";
 export { MERGED_READ_LIMIT, MERGED_LIMIT_HIT, readMerged, mergedPopulation, readMergedSince, MERGED_ROW_OPEN_LOOKBACK_MS, readMergedRowOpen, readInertOptions } from "./merged-and-open-row-reads.ts";
 
 /** The cause this file feeds (`cause-declaration.ts` declares it), addressed to `ceo`. */

@@ -1,0 +1,11 @@
+/** A panel of the dashboard, with its queries and its no-value text. */
+export type Panel = Readonly<{ title: string; targets?: readonly { expr: string }[]; fieldConfig?: { defaults: { noValue?: string } } }>;
+
+/** The part of the dashboard file the test reads: its uid, title and panels. */
+export type DashboardFile = { uid: string; title: string; panels: Panel[] };
+
+/** The settings Vector's host source is given: the collectors, the disk and the filesystem to leave out or keep. */
+export type HostSource = Readonly<{ collectors: string[]; disk?: { devices: { excludes: string[] } }; filesystem: { devices?: { includes: string[] }; mountpoints: { includes?: string[]; excludes?: string[] } } }>;
+
+/** The part of the rendered Vector configuration the test reads: its sources, transforms and sinks. */
+export type VectorConfigFile = { sources: { host: HostSource; root_drive: HostSource }; transforms: Record<string, { metrics?: { namespace: string; name: string }[] }>; sinks: { metrics: { inputs: string[] } } };
