@@ -19,6 +19,9 @@ const NO_MACHINE_SETTINGS = { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTE
 /** How the entry of a committed symlink begins in `git ls-files --stage`: its file mode. */
 const SYMLINK_ENTRY = "120000 ";
 
+/** Runs `git` with `args` in `cwd` and returns what it printed; it throws where git fails. */
+export type Git = (cwd: string, args: readonly string[]) => string;
+
 /** What the opt-in names cannot be served. It fails the run: falling back to the fixture would skip in silence. */
 export class ProjectTreeRefusal extends Error {
   constructor(path: string, why = "which is not a git checkout") {
@@ -33,29 +36,29 @@ export function namedTreeIn(env: NodeJS.ProcessEnv): string | null {
 }
 
 /**
- * Clone the committed `HEAD` of the checkout at `named` into `into`, detached, writing nothing in `named`. Returns `into`.
+ * Clone the committed `HEAD` of the checkout at `named` into `into` with `git`, detached, writing nothing in `named`. Returns `into`.
  *
  * `--shared` copies no objects and writes nothing to the source; from a shallow source git ignores it and copies them instead. WITH NO `origin`,
  * nothing can push to the source, and a reader of `origin/main` falls back to `HEAD` rather than reading the source's local branch.
  */
-export function cloneProjectTree(named: string, into: string): string {
-  const head = headOfCheckout(named);
+export function cloneProjectTree(named: string, into: string, git: Git = machineGit): string {
+  const head = headOfCheckout(named, git);
   git(named, ["clone", "--quiet", "--shared", "--no-checkout", named, into]);
   git(into, ["checkout", "--quiet", "--detach", head]);
   git(into, ["remote", "remove", "origin"]);
-  refuseLinksThatLeave(into, named);
+  refuseLinksThatLeave(into, named, git);
   return into;
 }
 
-/** Refuse the checkout `named` when a committed symlink of its `clone` leads out of it: a test's write through that link would pass the clone by. */
-function refuseLinksThatLeave(clone: string, named: string): void {
+/** Refuse the checkout `named` when a committed symlink of its `clone` leads out of it: a test's write through that link would pass the clone by. `git` reads the links. */
+function refuseLinksThatLeave(clone: string, named: string, git: Git): void {
   const root = realpathSync(clone);
-  const leaving = committedLinksIn(root).find((link) => leavesTree(root, join(root, link)));
+  const leaving = committedLinksIn(root, git).find((link) => leavesTree(root, join(root, link)));
   if (leaving !== undefined) throw new ProjectTreeRefusal(named, `whose committed symlink \`${leaving}\` leads out of the clone`);
 }
 
-/** The paths git records as symlinks in the checkout at `root`. */
-function committedLinksIn(root: string): string[] {
+/** The paths `git` records as symlinks in the checkout at `root`. */
+function committedLinksIn(root: string, git: Git): string[] {
   const entries = git(root, ["ls-files", "--stage", "-z"]).split("\0");
   return entries.filter((entry) => entry.startsWith(SYMLINK_ENTRY)).map((entry) => entry.slice(entry.indexOf("\t") + 1));
 }
@@ -68,15 +71,15 @@ function leavesTree(root: string, link: string): boolean {
   return relative(root, end).split(sep)[0] === "..";
 }
 
-/** The commit checked out at `path`, which must be the top of a checkout: git cannot clone a folder inside one. */
-function headOfCheckout(path: string): string {
-  const [top = "", head = ""] = topAndHeadOf(path);
+/** The commit checked out at `path`, which must be the top of a checkout: `git` cannot clone a folder inside one. */
+function headOfCheckout(path: string, git: Git): string {
+  const [top = "", head = ""] = topAndHeadOf(path, git);
   if (top === "" || realpathSync(top) !== realpathSync(path)) throw new ProjectTreeRefusal(path);
   return head;
 }
 
-/** The top folder and the commit git reads from `path`, or nothing when it reads none: git's words are about its argument, not about the variable. */
-function topAndHeadOf(path: string): string[] {
+/** The top folder and the commit `git` reads from `path`, or nothing when it reads none: git's words are about its argument, not about the variable. */
+function topAndHeadOf(path: string, git: Git): string[] {
   try {
     return git(path, ["rev-parse", "--show-toplevel", "HEAD"]).split("\n");
   } catch {
@@ -85,6 +88,6 @@ function topAndHeadOf(path: string): string[] {
 }
 
 /** Run `git` with `args` in `cwd`, with the machine's git settings out, and return what it printed. */
-function git(cwd: string, args: readonly string[]): string {
+function machineGit(cwd: string, args: readonly string[]): string {
   return execFileSync("git", args, { cwd, env: sandboxGitEnv(NO_MACHINE_SETTINGS), encoding: "utf8", stdio: "pipe", maxBuffer: 256 * 1024 * 1024 });
 }

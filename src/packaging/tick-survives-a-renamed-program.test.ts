@@ -1,19 +1,18 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- git runs in disposable repositories `withGitSandbox` builds and the installed units are files in a temp directory; nothing reaches the network, `gh` or a clock.
 /**
- * The cases run real git, because a fake answers any argv, and the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.
+ * The checkout's git is the in-memory one, which `tick-survives-a-renamed-program.e2e.test.ts` holds to real git; the `host-units-project.ts` import comes first: it makes a fixture project the tool's, so this runs from a bare clone with no `ATOMAUT_HOST`.
  * Do not import `host-units.ts` here: it reaches `git log --all`, and a test file importing it joins the `history` population that `work-gate.test.ts` ratchets.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { PROJECT_ROOT } from "./host-units-project.ts";
 import { installPendingFindings, programsLostByMove, programsNamedBy, updateTool } from "../update-tool.ts";
-import { sandboxGitEnv, withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
+import { memoryToolGit, shaOf, type ToolGit, type ToolRepository } from "./update-tool-git-memory.test.support.ts";
 
 /**
  * The gate's own `hostDriftOrders`, loaded AFTER the fixture project is given the one declaration key the gate reads at import and the fixture (made for `host-units.ts`) lacks:
@@ -33,9 +32,7 @@ const UNIT = `${PREFIX}work-tick.service`;
 const LAUNCHER = "the atomaut launcher";
 
 /** A host with the tool's checkout, the installed units and the launcher laid out under one temp directory. */
-type Host = { tool: string; installedDir: string; binDir: string; git: (args: string[]) => string; sandbox: GitSandbox };
-
-const gitAt = (dir: string) => (args: string[]) => execFileSync("git", args, { cwd: dir, env: sandboxGitEnv(), encoding: "utf8" });
+type Host = { tool: string; installedDir: string; binDir: string; git: ToolGit; repository: ToolRepository };
 
 const write = (path: string, text: string) => {
   mkdirSync(dirname(path), { recursive: true });
@@ -58,69 +55,43 @@ const unitNaming = (tool: string, tick: string) => [
 
 const launcherNaming = (tool: string, bin: string) => `#!/bin/sh\n# exec src/ghost.mjs is only a comment\nexec node "${tool}/${bin}" "$@"\n`;
 
+const OLD_PROGRAMS = ["work-tick.mjs", "update-tool.mjs", "update-primary.mjs", "bin.mjs", "lib/crash-exit.mjs"].map((file) => `src/${file}`);
+
+/** The files of the release under test, made from the old ones. */
+type Release = (files: string[]) => string[];
+
 /**
- * An upstream with release v1.0.0 (every program under its old name) and v1.0.1 made by `release`, the tool checkout cloned before the tags and fetched the way
- * `updateTool` does, then detached at v1.0.0. Installed units and the launcher name the old programs.
- * @param release makes the release under test in the upstream
+ * The tool's checkout detached at v1.0.0 (every program under its old name), holding v1.0.1 made by `release`. Installed units and the launcher name the old programs.
+ * @param release makes the release under test from the old programs
  * @param fn runs one case with the host it is given
  */
-function withHost(release: (sandbox: GitSandbox) => void, fn: (host: Host) => void) {
-  withGitSandbox((sandbox) => {
-    const scratch = realpathSync(mkdtempSync(join(tmpdir(), "tick-renamed-4392-")));
-    try {
-      const host = layOutHost(sandbox, scratch, release);
-      fn(host);
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
-  });
+function withHost(release: Release, fn: (host: Host) => void) {
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "tick-renamed-4392-")));
+  try {
+    fn(layOutHost(scratch, release));
+  } finally {
+    rmSync(scratch, { recursive: true, force: true });
+  }
 }
 
-function layOutHost(sandbox: GitSandbox, scratch: string, release: (sandbox: GitSandbox) => void): Host {
-  seedOldPrograms(sandbox);
+function layOutHost(scratch: string, release: Release): Host {
   const tool = join(scratch, "tool");
-  execFileSync("git", ["clone", "-q", sandbox.dir, tool], { env: sandboxGitEnv(), encoding: "utf8" });
-  makeReleaseUnderTest(sandbox, release);
-  const git = fetchAndDetachAtOldRelease(tool);
+  mkdirSync(join(tool, ".git"), { recursive: true });
+  const repository: ToolRepository = { releases: { "v1.0.0": OLD_PROGRAMS, "v1.0.1": release(OLD_PROGRAMS) }, fetched: ["v1.0.0", "v1.0.1"], head: "v1.0.0" };
   const installedDir = join(scratch, "units");
   const binDir = join(scratch, "bin");
   write(join(installedDir, UNIT), unitNaming(tool, "src/work-tick.mjs"));
   write(join(binDir, "atomaut"), launcherNaming(tool, "src/bin.mjs"));
-  return { tool, installedDir, binDir, git, sandbox };
-}
-
-function seedOldPrograms(sandbox: GitSandbox): void {
-  sandbox.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  for (const file of ["work-tick.mjs", "update-tool.mjs", "update-primary.mjs", "bin.mjs", "lib/crash-exit.mjs"]) write(join(sandbox.dir, "src", file), `// ${file}\n`);
-  sandbox.run(["add", "."]);
-  sandbox.commit("old programs");
-  sandbox.run(["tag", "v1.0.0"]);
-}
-
-function makeReleaseUnderTest(sandbox: GitSandbox, release: (sandbox: GitSandbox) => void): void {
-  release(sandbox);
-  sandbox.run(["add", "-A"]);
-  sandbox.commit("the release under test");
-  sandbox.run(["tag", "v1.0.1"]);
-}
-
-function fetchAndDetachAtOldRelease(tool: string): (args: string[]) => string {
-  const git = gitAt(tool);
-  git(["fetch", "--force", "--tags", "--quiet", "origin"]);
-  git(["checkout", "--detach", "refs/tags/v1.0.0", "--quiet"]);
-  return git;
+  return { tool, installedDir, binDir, git: memoryToolGit(repository), repository };
 }
 
 /**
  * The renames a release makes to the tick's programs: `.mjs` to `.ts`.
- * @param given the sandbox the release is made in
- * @param given.run the git runner of that sandbox
+ * @param files the old release's files
  */
-const renameTickPrograms = ({ run }: GitSandbox) => {
-  for (const file of ["work-tick", "update-tool", "update-primary"]) run(["mv", join("src", `${file}.mjs`), join("src", `${file}.ts`)]);
-};
+const renameTickPrograms: Release = (files) => files.map((file) => file.replace(/(work-tick|update-tool|update-primary)\.mjs$/, "$1.ts"));
 
-const renameBin = ({ run }: GitSandbox) => run(["mv", "src/bin.mjs", "src/bin.ts"]);
+const renameBin: Release = (files) => files.map((file) => (file === "src/bin.mjs" ? "src/bin.ts" : file));
 
 /**
  * What `host-units.ts` adds to `hostUnitDrift` (and the gate reads from `--json`), for the tool and the units this case laid out.
@@ -158,11 +129,18 @@ test("#4392 (1) the incident: a release that renames the tick's programs is HELD
 });
 
 test("#4392 (2) positive control: a release that renames nothing a unit runs advances as before and raises no host-install-pending", () => {
-  withHost(({ dir }) => write(join(dir, "src", "something-new.ts"), "// new\n"), (host) => {
+  withHost((files) => [...files, "src/something-new.ts"], (host) => {
     const tag = host.git(["rev-parse", "refs/tags/v1.0.1"]).trim();
     assert.deepEqual(findingsOf(host), []);
     assert.match(updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) }), /^atomaut v1\.0\.1 \(/);
     assert.equal(head(host), tag, "it moved to the release");
+  });
+});
+
+test("#4392: a release tagged since the last fetch is fetched and moved to", () => {
+  withHost((files) => files, (host) => {
+    Object.assign(host.repository, { fetched: ["v1.0.0"] });
+    assert.equal(updateTool(host.tool, { run: host.git, toolVersion: "latest", lostByMove: lostBy(host) }), `atomaut v1.0.1 (${shaOf("v1.0.1")})`);
   });
 });
 

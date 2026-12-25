@@ -53,6 +53,8 @@ function isExecutableFile(file: string): boolean {
   }
 }
 
+type ServeSeams = Pick<RequestHealthDeps, "every"> & Readonly<{ plugins?: ReadBoard["plugins"] }>;
+
 /**
  * Answers the instance's requests on `data.settings.port` until the thread ends, telling the board thread over `port`, and keeps each minute of this thread's loop and page reads for the doctor: this loop's
  * delay is how long a page read waits. Returns its server. `every` drives the minutes, a real interval unless a test drives them itself.
@@ -61,19 +63,24 @@ function isExecutableFile(file: string): boolean {
  *
  * @param data the thread's start data: the settings, the paths and the snapshot to answer from
  * @param port the board thread's port, which the requests this thread does not answer are sent over
- * @param options what a test may drive in place of a real interval
+ * @param options what a test may drive in place of a real interval and of the plugins' checks
  * @param options.every the interval that drives the minutes of the loop's record
+ * @param options.plugins what answers the Plugins section; the plugins' own checks, which run programs, when absent
  */
-export async function serveRequests(data: RequestThreadData, port: BoardPort, { every }: Pick<RequestHealthDeps, "every"> = {}): Promise<Server> {
+export async function serveRequests(data: RequestThreadData, port: BoardPort, { every, plugins = checkedPlugins(data) }: ServeSeams = {}): Promise<Server> {
   let latest = { snapshot: data.snapshot, receivedAt: Date.now() };
   const recorder = loopRecorderOf(data, () => latest);
   const health = startRequestHealth({ latest: () => latest, watchdog: cachedWatchdogView(watchdogPath(data.settings.stateDir)), every, onWindow: (reading) => void recorder.minute(reading) });
-  const plugins = pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
   const board = readBoardOf(data, { source: await trackerOf(data.settings), plugins, latest: () => latest.snapshot, health: health.view, terminalRead: () => port.postMessage({ kind: "terminal" }) });
   const routes = routesOf(board, port, (snapshot) => { latest = { snapshot: { ...snapshot, queue: snapshot.queue ?? latest.snapshot.queue }, receivedAt: Date.now() }; });
   const server = serverOf(data, routes, recorder);
   listenAndAnnounce({ server, boardPort: port, portNumber: data.settings.port, listening: health.listening });
   return server;
+}
+
+/** The Plugins section over the plugins `data`'s host file names, its first checks started now. */
+function checkedPlugins(data: RequestThreadData): ReadBoard["plugins"] {
+  return pluginsApi({ hostPath: data.paths.hostPath ?? hostFilePath(), settings: data.settings, seam: { version: data.toolVersion, claude: problemsOf(data) }, warm: true });
 }
 
 function loopRecorderOf(data: RequestThreadData, latest: () => { snapshot: BoardSnapshot }): LoopRecorder {
