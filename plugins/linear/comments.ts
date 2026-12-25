@@ -3,7 +3,8 @@
  */
 import { randomUUID } from "node:crypto";
 import type { TicketComment, TicketComments } from "../../src/plugins/contracts/tracker.ts";
-import type { Client } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
+import type { Archivable, Claims, CommentCreateAnswer, CommentCreation, CommentLookup, CommentPage, CommentsCursor, IssueCommentsAnswer, IssueUnarchiveAnswer, IssueWithComments, TicketRef } from "./comments.types.ts";
 import { createOnce, eachIssue, issue, markedIfMissing, noSuchTicket, PAGE, query } from "./graphql-requests.ts";
 
 /** The words a claim comment starts with: `atomaut: claimed by <claimant>`. The tracker is asked only for comments that start with them. */
@@ -12,12 +13,8 @@ const CLAIM_PREFIX = "atomaut: claimed by ";
 /** A ticket's claim comments with their times: Linear's first page of 50, which a ticket comes nowhere near, since a claim is written only when the claimant changes. */
 const CLAIMS = `comments(first: 50, filter: { body: { startsWith: ${JSON.stringify(CLAIM_PREFIX)} } }) { nodes { body createdAt } }`;
 
-type Claims = { comments: { nodes: { body: string; createdAt: string }[] } };
-
 /** What tells whether a ticket must be taken out of the archive before a comment is posted on it. */
 const ARCHIVE = "archivedAt trashed state { type }";
-
-type Archivable = { id: string; archivedAt?: string | null; trashed?: boolean | null; state?: { type: string } };
 
 /** The state types of a ticket that is at work or waits for it. */
 const OPEN_TYPES: ReadonlySet<string> = new Set(["triage", "backlog", "unstarted", "started"]);
@@ -26,8 +23,6 @@ const OPEN_TYPES: ReadonlySet<string> = new Set(["triage", "backlog", "unstarted
 const COMMENT_FIELDS = "nodes { body createdAt user { name } externalUser { name } botActor { name } } pageInfo { hasNextPage endCursor }";
 /** The most pages of comments read for one ticket: a thread past them is answered as incomplete, and the brief says so. */
 const COMMENT_PAGES = 10;
-
-type CommentPage = { nodes: { body: string; createdAt: string; user: { name: string } | null; externalUser: { name: string } | null; botActor: { name: string | null } | null }[]; pageInfo: { hasNextPage: boolean; endCursor: string | null } };
 
 /** Who wrote a comment, as the brief names them. PURE.
  * @param comment the comment, as Linear answers it
@@ -49,7 +44,7 @@ const commentsOfPage = (page: CommentPage): TicketComment[] =>
  * @param identifier the ticket's key
  */
 export async function commentsOn(client: Client, identifier: string): Promise<TicketComments> {
-  const found = await issue<{ id: string; comments: CommentPage }>(client, identifier, `id comments(first: ${PAGE}) { ${COMMENT_FIELDS} }`);
+  const found = await issue<IssueWithComments>(client, identifier, `id comments(first: ${PAGE}) { ${COMMENT_FIELDS} }`);
   if (found === null) throw noSuchTicket(identifier);
   const comments = commentsOfPage(found.comments);
   let { pageInfo } = found.comments;
@@ -64,8 +59,8 @@ export async function commentsOn(client: Client, identifier: string): Promise<Ti
  * @param ticket the ticket's id, key and the cursor of the page to read
  * @param comments the list the page's comments are added to
  */
-async function collectComments(client: Client, ticket: Readonly<{ id: string; identifier: string; after: string | null }>, comments: TicketComment[]): Promise<CommentPage["pageInfo"]> {
-  const { issue: next }: { issue: { comments: CommentPage } | null } = await query(client,
+async function collectComments(client: Client, ticket: CommentsCursor, comments: TicketComment[]): Promise<CommentPage["pageInfo"]> {
+  const { issue: next }: IssueCommentsAnswer = await query(client,
     `query($id: String!, $after: String) { issue(id: $id) { comments(first: ${PAGE}, after: $after) { ${COMMENT_FIELDS} } } }`, { id: ticket.id, after: ticket.after });
   if (next === null) throw new Error(`${ticket.identifier} was gone from Linear while its comments were read`);
   comments.push(...commentsOfPage(next.comments));
@@ -89,9 +84,9 @@ export async function claimsOf(client: Client, keys: readonly string[]): Promise
 export function latestClaimant({ comments }: Claims): string | undefined {
   const named = comments.nodes.flatMap(({ body, createdAt }) => {
     const claimant = body.startsWith(CLAIM_PREFIX) ? body.slice(CLAIM_PREFIX.length).trim() : "";
-    return claimant === "" || /\s/.test(claimant) ? [] : [{ claimant, at: Date.parse(createdAt) }];
+    return claimant === "" || /\s/.test(claimant) ? [] : { claimant, at: Date.parse(createdAt) };
   });
-  return named.sort((a, b) => b.at - a.at)[0]?.claimant;
+  return named.toSorted((a, b) => b.at - a.at)[0]?.claimant;
 }
 
 /** Record that `claimant` holds the ticket, unless its latest claim already names them, so nine steps of one ticket make one comment.
@@ -114,17 +109,39 @@ export async function claimTicket(client: Client, identifier: string, claimant: 
  * @param ticket.id the ticket's id
  * @param body the comment's text
  */
-export async function postComment(client: Client, { identifier, id }: Readonly<{ identifier: string; id: string }>, body: string): Promise<void> {
+export async function postComment(client: Client, { identifier, id }: TicketRef, body: string): Promise<void> {
   const comment = randomUUID();
-  const posted = await createOnce(client, {
-    text: "mutation($id: String!, $issueId: String!, $body: String!) { commentCreate(input: { id: $id, issueId: $issueId, body: $body }) { success } }",
-    variables: { id: comment, issueId: id, body },
-    made: (data) => ((data as { commentCreate: { success: boolean } }).commentCreate.success ? true : null),
-    find: async () => ((await query<{ comment: { id: string } | null }>(client, "query($id: String!) { comment(id: $id) { id } }", { id: comment })).comment === null ? null : true),
-  }).catch((err: unknown) => {
-    throw markedIfMissing(err);
-  });
+  const posted = await createCommentOnce(client, { comment, issueId: id, body });
   if (posted === null) throw new Error(`Linear did not post a comment on ${identifier}`);
+}
+
+/** Asks through `client` once for the comment `comment` on the ticket `issueId`, answering true when Linear posted it and null when it did not, and says a missing ticket as `identifier`.
+ * @param client the Linear client
+ * @param creation the comment to post
+ * @param creation.comment the comment's id
+ * @param creation.issueId the ticket's id
+ * @param creation.body the comment's text
+  */
+async function createCommentOnce(client: Client, { comment, issueId, body }: CommentCreation): Promise<true | null> {
+  try {
+    return await createOnce(client, {
+      text: "mutation($id: String!, $issueId: String!, $body: String!) { commentCreate(input: { id: $id, issueId: $issueId, body: $body }) { success } }",
+      variables: { id: comment, issueId, body },
+      made: (data) => ((data as CommentCreateAnswer).commentCreate.success ? true : null),
+      find: () => commentExists(client, comment),
+    });
+  } catch (error: unknown) {
+    throw markedIfMissing(error);
+  }
+}
+
+/** Whether Linear has the comment `comment`, answering true when it does and null when it does not.
+ * @param client the Linear client
+ * @param comment the comment's id
+ */
+async function commentExists(client: Client, comment: string): Promise<true | null> {
+  const { comment: found } = await query<CommentLookup>(client, "query($id: String!) { comment(id: $id) { id } }", { id: comment });
+  return found === null ? null : true;
 }
 
 /** Post `body` on the ticket `identifier`, in whatever state it is in.
@@ -150,6 +167,6 @@ export async function commentOn(client: Client, identifier: string, body: string
 async function unarchiveOpen(client: Client, identifier: string, found: Archivable): Promise<void> {
   const { id, archivedAt, trashed, state } = found;
   if (!archivedAt || trashed || !OPEN_TYPES.has(state?.type ?? "")) return;
-  const { issueUnarchive } = await query<{ issueUnarchive: { success: boolean } }>(client, "mutation($id: String!) { issueUnarchive(id: $id) { success } }", { id });
+  const { issueUnarchive }: IssueUnarchiveAnswer = await query<IssueUnarchiveAnswer>(client, "mutation($id: String!) { issueUnarchive(id: $id) { success } }", { id });
   if (!issueUnarchive.success) throw new Error(`Linear did not unarchive ${identifier}`);
 }

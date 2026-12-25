@@ -6,13 +6,16 @@ import { attempt } from "../../src/lib/attempt.ts";
 import { keyOf } from "./checks.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { isFinalRefusal } from "../../src/plugins/final-refusal.ts";
+import type { ValueReader } from "./key.test.types.ts";
 import { DEFAULT_KEYCHAIN_SERVICE, describeSource, keySource, placeOf, readLinearKey } from "./key.ts";
 
 const statused = (status: number | undefined, stderr = "security: SecKeychainSearchCopyNext\nsecond line") => Object.assign(new Error("Command failed"), { status, stderr });
 const coded = (code: string) => Object.assign(new Error(code), { code });
-const refusalOf = (read: () => unknown): Error => {
+const keychain = (error: unknown) => refusalOf(() => readLinearKey({ keychain: "svc" }, () => { throw error; }));
+const through = (status: number) => refusalOf(() => keyOf({ keychain: "svc" }, fakePluginDeps({ exec: () => ({ status, stdout: "", stderr: "denied" }) })));
+const refusalOf = (read: ValueReader): Error => {
   const outcome = attempt(read);
-  assert.ok(!outcome.ok && outcome.error instanceof Error, "it refuses");
+  assert.ok(!outcome.ok && Error.isError(outcome.error), "it refuses");
   return outcome.error;
 };
 
@@ -34,7 +37,7 @@ test("a key setting of any other shape is refused by name, at start: both a serv
 
 test("the key comes from the Keychain service or the file the host file names, and an empty one is refused", () => {
   const calls: string[][] = [];
-  assert.equal(readLinearKey({ keychain: "agent-org-linear" }, (args) => { calls.push(args); return "lin_api_x\n"; }), "lin_api_x");
+  assert.equal(readLinearKey({ keychain: "agent-org-linear" }, (arguments_) => { calls.push(arguments_); return "lin_api_x\n"; }), "lin_api_x");
   assert.deepEqual(calls, [["find-generic-password", "-s", "agent-org-linear", "-w"]]);
   assert.equal(readLinearKey({ path: "/k" }, () => { throw new Error("not used"); }, () => " lin_api_y \n"), "lin_api_y");
   assert.throws(() => readLinearKey({ keychain: "s" }, () => "\n"), /is empty/);
@@ -51,8 +54,8 @@ test("a source is described in the words of a row (doctor) and of a sentence (on
 });
 
 test("HEY-180: only a missing Keychain item (security status 44) is a final refusal; a locked Keychain, any other status and a throw with no status are read again at the next start", () => {
-  const keychain = (error: unknown) => refusalOf(() => readLinearKey({ keychain: "svc" }, () => { throw error; }));
-  assert.equal(isFinalRefusal(keychain(statused(44))), true);
+  const missing = keychain(statused(44));
+  assert.equal(isFinalRefusal(missing), true);
   const locked = (status: number) => keychain(statused(status, "User interaction is not allowed.\nmore"));
   for (const status of [36, 51, 1]) assert.equal(isFinalRefusal(locked(status)), false, `status ${status}`);
   assert.equal(locked(36).message, "ticket mode: the Keychain could not be read for svc (security exited 36: User interaction is not allowed.); a locked Keychain is read again at the next start");
@@ -77,7 +80,6 @@ test("HEY-180: an empty key and a key setting of the wrong shape are final: only
 });
 
 test("HEY-180: keyOf carries the status of a failed `security`, so the refusal can tell a missing item from a locked Keychain", () => {
-  const through = (status: number) => refusalOf(() => keyOf({ keychain: "svc" }, fakePluginDeps({ exec: () => ({ status, stdout: "", stderr: "denied" }) })));
   assert.equal(isFinalRefusal(through(44)), true);
   assert.equal(isFinalRefusal(through(36)), false);
   assert.match(through(36).message, /security exited 36: denied/);

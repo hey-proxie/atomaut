@@ -1,6 +1,7 @@
 // @ts-check
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import type { Attempt, CallCounts, CallLog, CallLogOptions, SnapshotKeeper } from "./call-log.types.ts";
 
 /** The window the rate is kept over. */
 export const WINDOW_MS = 60 * 60 * 1000;
@@ -13,12 +14,6 @@ const WRITE_AFTER_FAILURE_MS = 1_000;
 /** The rate doctor flags: more than one failure in a hundred calls. */
 export const FLAGGED_FAILURES = 1;
 export const PER_CALLS = 100;
-
-/** What the board wrote: when, over how long, and how many attempts were made and failed. */
-export type CallCounts = Readonly<{ at: number; windowMs: number; calls: number; failures: number }>;
-
-/** The log of attempts: `record` each, `counts` what the window holds. */
-export type CallLog = Readonly<{ record: (failed: boolean) => CallCounts }>;
 
 /**
  * Whether `counts` is a rate to flag: more than one failure in a hundred calls, so two or more failures, and more than a hundredth of the calls. PURE.
@@ -61,8 +56,8 @@ function countsIn(found: Partial<CallCounts> | null): CallCounts | null {
  * @param options.now the clock, in milliseconds, that dates each attempt
  * @param options.write the function that writes the snapshot file
  */
-export function callLog({ stateDir, now = Date.now, write = writeFileSync }: Readonly<{ stateDir: string; now?: () => number; write?: typeof writeFileSync }>): CallLog {
-  const attempts: { at: number; failed: boolean }[] = [];
+export function callLog({ stateDir, now = Date.now, write = writeFileSync }: CallLogOptions): CallLog {
+  const attempts: Attempt[] = [];
   const keep = snapshotKeeper(stateDir, write);
   return {
     record(failed) {
@@ -73,26 +68,28 @@ export function callLog({ stateDir, now = Date.now, write = writeFileSync }: Rea
   };
 }
 
-function countAttempt(attempts: { at: number; failed: boolean }[], attempt: { at: number; failed: boolean }): CallCounts {
+function countAttempt(attempts: Attempt[], attempt: Attempt): CallCounts {
   const { at } = attempt;
   attempts.push(attempt);
   while (attempts.length > 0 && attempts[0].at <= at - WINDOW_MS) attempts.shift();
   return { at, windowMs: WINDOW_MS, calls: attempts.length, failures: attempts.filter((each) => each.failed).length };
 }
 
-function snapshotKeeper(stateDir: string, write: typeof writeFileSync): (counts: CallCounts, failed: boolean) => void {
-  let wrote = Number.NEGATIVE_INFINITY;
-  return (counts, failed) => {
-    if (stateDir !== "" && counts.at - wrote >= (failed ? WRITE_AFTER_FAILURE_MS : WRITE_EVERY_MS)) {
-      wrote = counts.at;
-      writeWherePossible(stateDir, counts, write);
+function snapshotKeeper(stateDirectory: string, write: typeof writeFileSync): SnapshotKeeper {
+  let wrote = -Infinity;
+  return (counts, isFailed) => {
+    if (stateDirectory === "" || !(counts.at - wrote >= (isFailed ? WRITE_AFTER_FAILURE_MS : WRITE_EVERY_MS))) {
+      return;
     }
+
+    wrote = counts.at;
+    writeWherePossible(stateDirectory, counts, write);
   };
 }
 
-function writeWherePossible(stateDir: string, counts: CallCounts, write: typeof writeFileSync): void {
+function writeWherePossible(stateDirectory: string, counts: CallCounts, write: typeof writeFileSync): void {
   try {
-    writeCounts(join(stateDir, CALLS_FILE), counts, write);
+    writeCounts(join(stateDirectory, CALLS_FILE), counts, write);
   } catch {
     // eslint-disable-next-line clean-code/ai-no-inline-comments -- an empty catch gives its reason (no-empty)
     // the count is for a person to read: a state folder that cannot be written does not fail a call

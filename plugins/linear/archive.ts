@@ -8,6 +8,7 @@
  */
 import type { ActiveCount, ClosedTicket, TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import type { LinearCalls } from "./tracker-writes.ts";
+import type { ArchiveState, ClosedNode, IssueArchiveAnswer, IssuesPage, Page, PagesRead } from "./archive.types.ts";
 
 /**
  * The issues Linear's free plan holds that are not archived, of every state. Linear's API serves no plan limit to read, so it is a constant: the a11ign workspace is on the free plan, and on 2026-12-05 Linear refused every
@@ -37,21 +38,6 @@ const OPEN_CHILDREN = `children(first: ${CHILDREN_PAGE}, filter: { state: { type
 /** The issues related to an issue, both ways, with what tells whether each is open: Linear's relation filters cannot ask for the open ones only. */
 const RELATED_ISSUE = "{ identifier archivedAt state { type } }";
 const RELATIONS = `relations(first: ${RELATIONS_PAGE}) { nodes { relatedIssue ${RELATED_ISSUE} } pageInfo { hasNextPage } } inverseRelations(first: ${RELATIONS_PAGE}) { nodes { issue ${RELATED_ISSUE} } pageInfo { hasNextPage } }`;
-
-/** A page as Linear answers it. */
-type Page<T> = Readonly<{ nodes: readonly T[]; pageInfo: Readonly<{ hasNextPage: boolean; endCursor: string | null }> }>;
-
-/** An issue at the other end of a relation. */
-type Related = Readonly<{ identifier: string; archivedAt: string | null; state: Readonly<{ type: string }> }>;
-
-/** One direction's page of an issue's relations. */
-type Relations<T> = Readonly<{ nodes: readonly T[]; pageInfo: Readonly<{ hasNextPage: boolean }> }>;
-
-/** A closed issue as the closed list reads it. */
-type ClosedNode = Readonly<{
-  identifier: string; completedAt: string | null; canceledAt: string | null; state?: Readonly<{ type: string }>; children: Readonly<{ nodes: readonly unknown[] }>;
-  relations: Relations<Readonly<{ relatedIssue: Related }>>; inverseRelations: Relations<Readonly<{ issue: Related }>>;
-}>;
 
 /** Contract 1.11's upkeep of the Linear source, each made through `calls`. */
 export const upkeepOf = (calls: LinearCalls): Required<Pick<TicketSource, "activeTicketCount" | "closedTickets" | "archive">> => ({
@@ -96,11 +82,11 @@ function openRelatedOf(node: ClosedNode): number {
 }
 
 /** Every node of `text`'s `issues`, read through `calls` a page at a time, at most {@link MOST_PAGES} pages, and whether a page was left unread. THROWS when Linear refuses. */
-async function readPages<T>(calls: LinearCalls, text: string): Promise<Readonly<{ nodes: T[]; more: boolean }>> {
+async function readPages<T>(calls: LinearCalls, text: string): Promise<PagesRead<T>> {
   const nodes: T[] = [];
   let page: Page<T> = { nodes: [], pageInfo: { hasNextPage: true, endCursor: null } };
   for (let read = 0; read < MOST_PAGES && page.pageInfo.hasNextPage; read += 1) {
-    page = (await calls.query<{ issues: Page<T> }>(text, { after: page.pageInfo.endCursor })).issues;
+    page = await readPage<T>(calls, text, page.pageInfo.endCursor);
     nodes.push(...page.nodes);
   }
   return { nodes, more: page.pageInfo.hasNextPage };
@@ -114,9 +100,19 @@ const closedAtOf = (node: ClosedNode): number => Date.parse(node.completedAt ?? 
  * with success false and no error, so the answer is read, not assumed.
  */
 export async function archiveIssue(calls: LinearCalls, identifier: string): Promise<void> {
-  const found = await calls.issue<{ id: string; archivedAt: string | null }>(identifier, "id archivedAt");
+  const found = await calls.issue<ArchiveState>(identifier, "id archivedAt");
   if (found === null) throw calls.noSuchTicket(identifier);
   if (found.archivedAt !== null) return;
-  const { issueArchive }: { issueArchive: { success: boolean } } = await calls.query("mutation($id: String!) { issueArchive(id: $id) { success } }", { id: found.id });
+  const { issueArchive }: IssueArchiveAnswer = await calls.query("mutation($id: String!) { issueArchive(id: $id) { success } }", { id: found.id });
   if (!issueArchive.success) throw new Error(`Linear did not archive ${identifier}`);
+}
+
+/** The page of `text`'s `issues` that follows `after`, read through `calls`. THROWS when Linear refuses.
+ * @param calls the Linear calls
+ * @param text the query text
+ * @param after the cursor of the page to read, or null for the first
+ */
+async function readPage<T>(calls: LinearCalls, text: string, after: string | null): Promise<Page<T>> {
+  const answer = await calls.query<IssuesPage<T>>(text, { after });
+  return answer.issues;
 }

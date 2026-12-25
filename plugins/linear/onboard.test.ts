@@ -5,22 +5,21 @@
 // no-token: none -- the Keychain, the prompts, the programs and Linear are injected; the key files are written into nothing but a recorded list
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { OnboardStepDeps, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { OnboardStepDeps as OnboardStepDependencies, PluginSettings, StepResult } from "../../src/plugins/manifest.ts";
+import type { RunOutcome, TerminalOptions } from "./onboard.test.types.ts";
 import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
 import { CONNECTORS } from "./connectors.ts";
 import { ONBOARD_STEPS, withConnectors } from "./onboard.ts";
+import type { LinearAnswer, MachineOptions } from "./onboard.types.ts";
 
 const KEY = "lin_api_SECRETSECRETSECRET";
 const HOME = "/h";
 
-/** How Linear answers the key it is asked about: it is someone's, it is refused, or it cannot be reached. */
-type Linear = "accepts" | "refuses" | "down" | "unreachable";
-
 test("on a Mac the key lives in the Keychain, elsewhere in a mode-600 file under onboard's home, and with a profile nobody is asked", async () => {
   const mac = machine({ platform: "darwin" });
-  assert.deepEqual((await runAll({}, mac.deps)).settings.key, { keychain: "agent-org-linear" });
+  assert.deepEqual(await keyAfter({}, mac.deps), { keychain: "agent-org-linear" });
   const linux = machine({ platform: "linux" });
-  assert.deepEqual((await runAll({}, linux.deps)).settings.key, { path: "/h/.agent-org/linear.key" });
+  assert.deepEqual(await keyAfter({}, linux.deps), { path: "/h/.agent-org/linear.key" });
   const asked = machine({ platform: "linux", interactive: true, answered: true });
   await runAll({}, asked.deps);
   assert.deepEqual(asked.asked, [], "a profile answered where the key lives, so only the secret is asked");
@@ -38,15 +37,15 @@ async function assertNoLocationQuestion(platform: "darwin" | "linux"): Promise<v
   const world = machine({ platform, interactive: true });
   await runAll({}, world.deps);
   assert.deepEqual(world.asked, [], `${platform}: no location question`);
-  assert.ok(!world.lines.some((line) => /Keychain service|service name/.test(line)), `${platform}: no service-name jargon in what is said`);
+  assert.ok(world.lines.every((line) => !/Keychain service|service name/.test(line)), `${platform}: no service-name jargon in what is said`);
 }
 
 test("a flag names the key outright and replaces the one the block holds; both flags, a bad service and a relative file are refused", async () => {
   const held = { key: { keychain: "held-service" } };
-  assert.deepEqual((await runAll(held, machine({ flags: { keychain: "flagged" } }).deps)).settings.key, { keychain: "flagged" });
-  assert.deepEqual((await runAll(held, machine({ flags: { keyFile: "/flagged.key" } }).deps)).settings.key, { path: "/flagged.key" });
-  assert.deepEqual((await runAll(held, machine().deps)).settings.key, { keychain: "held-service" }, "without a flag the block's own key is kept");
-  assert.deepEqual((await runAll({}, machine({ flags: { keyFile: "~/linear.key" } }).deps)).settings.key, { path: "/h/linear.key" }, "~ is the person's home");
+  assert.deepEqual(await keyAfter(held, machine({ flags: { keychain: "flagged" } }).deps), { keychain: "flagged" });
+  assert.deepEqual(await keyAfter(held, machine({ flags: { keyFile: "/flagged.key" } }).deps), { path: "/flagged.key" });
+  assert.deepEqual(await keyAfter(held, machine().deps), { keychain: "held-service" }, "without a flag the block's own key is kept");
+  assert.deepEqual(await keyAfter({}, machine({ flags: { keyFile: "~/linear.key" } }).deps), { path: "/h/linear.key" }, "~ is the person's home");
   await assert.rejects(runAll({}, machine({ flags: { keychain: "a", keyFile: "/b" } }).deps), /give --linear-keychain or --linear-key-file, not both/);
   await assert.rejects(runAll({}, machine({ flags: { keychain: "a b" } }).deps), /`a b` is not a Keychain service name/);
   await assert.rejects(runAll({}, machine({ flags: { keyFile: "relative.key" } }).deps), /--linear-key-file must be an absolute path/);
@@ -81,9 +80,9 @@ test("the key is checked against Linear at once, and the step says whose account
   assert.equal(results[1].detail, "the Linear key is readable from the Keychain service agent-org-linear");
   assert.ok(mac.ran.includes("security -i"), mac.ran.join("\n"));
   assert.deepEqual(mac.inputs, [`add-generic-password -U -a "me" -s "agent-org-linear" -w "${KEY}"\n`], "the key is in the standard input");
-  assert.ok(!mac.ran.some((line) => line.includes(KEY)), "and in no argument a process list would show");
-  assert.ok(!mac.ran.some((line) => line.includes("add-generic-password") && line.startsWith("security add")), "`security`'s own prompt is not used");
-  for (const text of [...mac.lines, ...results.map(({ detail }) => detail), ...results.map(({ summary }) => summary ?? "")]) assert.equal(text.includes(KEY), false, text);
+  assert.ok(mac.ran.every((line) => !line.includes(KEY)), "and in no argument a process list would show");
+  assert.ok(mac.ran.every((line) => !(line.includes("add-generic-password") && line.startsWith("security add"))), "`security`'s own prompt is not used");
+  for (const text of [...mac.lines, ...results.map(({ detail }) => detail), ...results.map(({ summary = "" }) => summary)]) assert.equal(text.includes(KEY), false, text);
 });
 
 test("on Linux the checked key is written to the private file, mode 600 through the writer, and read back", async () => {
@@ -106,8 +105,8 @@ test("Linear is given a time to answer: the check carries an abort signal, so a 
 test("a key Linear refuses is said and asked for again; the second, which Linear accepts, is the one stored", async () => {
   const stored = new Map<string, string>();
   let answers = 0;
-  const world = machine({ platform: "linux", interactive: true, answered: true }, { stored, pastes: ["lin_api_WRONG", KEY] });
-  const refusingFirst: OnboardStepDeps = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }) : world.deps.fetch(input, init)) };
+  const world = machine({ platform: "linux", interactive: true, answered: true, stored, pastes: ["lin_api_WRONG", KEY] });
+  const refusingFirst: OnboardStepDependencies = { ...world.deps, fetch: async (input, init) => (answers++ === 0 ? Response.json({ errors: [{ message: "Authentication required" }] }, { status: 401 }) : world.deps.fetch(input, init)) };
   const { results } = await runAll({}, refusingFirst);
   assert.equal(world.hidden.length, 2, "asked again");
   assert.ok(world.lines.includes("  ✗ Linear did not accept that key: Linear answered 401: Authentication required"), world.lines.join("\n"));
@@ -116,7 +115,7 @@ test("a key Linear refuses is said and asked for again; the second, which Linear
 });
 
 test("an empty answer stops asking: the step fails with the command that stores a key, and nothing is stored or registered", async () => {
-  const world = machine({ platform: "darwin", interactive: true, answered: true }, { pastes: ["  "] });
+  const world = machine({ platform: "darwin", interactive: true, answered: true, pastes: ["  "] });
   const { results } = await runAll({}, world.deps);
   assert.deepEqual(results[1], { ok: false, detail: 'NO LINEAR KEY is readable from the Keychain service agent-org-linear. Store one with: security add-generic-password -a "$USER" -s agent-org-linear -w, then run `atomaut doctor`.' });
   assert.deepEqual(world.inputs, []);
@@ -124,7 +123,7 @@ test("an empty answer stops asking: the step fails with the command that stores 
 });
 
 test("a key Linear keeps refusing is given up on after three tries, with the fix, and is never stored", async () => {
-  const world = machine({ platform: "linux", interactive: true, answered: true }, { pastes: ["lin_api_A", "lin_api_B", "lin_api_C", KEY], linear: "refuses" });
+  const world = machine({ platform: "linux", interactive: true, answered: true, pastes: ["lin_api_A", "lin_api_B", "lin_api_C", KEY], linear: "refuses" });
   const { results } = await runAll({}, world.deps);
   assert.equal(world.hidden.length, 3);
   assert.equal(results[1].ok, false);
@@ -133,7 +132,7 @@ test("a key Linear keeps refusing is given up on after three tries, with the fix
 });
 
 test("something that is not a key is refused without asking Linear or running a command with it", async () => {
-  const world = machine({ platform: "darwin", interactive: true, answered: true }, { pastes: ['x" -s other -w "y', ""] });
+  const world = machine({ platform: "darwin", interactive: true, answered: true, pastes: ['x" -s other -w "y', ""] });
   const { results } = await runAll({}, world.deps);
   assert.deepEqual(world.asks, [], "Linear was not asked");
   assert.deepEqual(world.inputs, [], "and the Keychain command was never made from it");
@@ -143,7 +142,7 @@ test("something that is not a key is refused without asking Linear or running a 
 
 test("a Linear that cannot be reached still gets the key stored, and the step says it was not checked, with the command to run once online", async () => {
   for (const linear of ["unreachable", "down"] as const) await assertStoredUnchecked(linear);
-  const down = await runAll({}, machine({ platform: "linux", interactive: true, answered: true }, { linear: "down" }).deps);
+  const down = await runAll({}, machine({ platform: "linux", interactive: true, answered: true, linear: "down" }).deps);
   assert.match(down.results[1].summary ?? "", /Linear answered 502/);
 });
 
@@ -152,7 +151,7 @@ test("a Linear that cannot be reached still gets the key stored, and the step sa
  * @param linear how Linear answers the key
  */
 async function assertStoredUnchecked(linear: "unreachable" | "down"): Promise<void> {
-  const world = machine({ platform: "linux", interactive: true, answered: true }, { linear });
+  const world = machine({ platform: "linux", interactive: true, answered: true, linear });
   const { results } = await runAll({}, world.deps);
   assert.deepEqual(world.written, ["/h/.agent-org/linear.key"], `${linear}: stored`);
   assert.equal(results[1].ok, false);
@@ -170,9 +169,9 @@ test("a key that is already readable is checked against Linear and not asked for
  * @param options the terminal the machine has
  * @param options.interactive whether a terminal is there
  */
-async function assertCheckedNotAsked({ interactive }: { interactive: boolean }): Promise<void> {
+async function assertCheckedNotAsked({ interactive }: TerminalOptions): Promise<void> {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
-  const world = machine({ platform: "darwin", interactive }, { stored });
+  const world = machine({ platform: "darwin", interactive, stored });
   const { results } = await runAll({}, world.deps);
   assert.deepEqual(world.asks, [KEY, ...world.asks.slice(1)], "Linear was asked about the key it holds");
   assert.deepEqual(world.hidden, [], `interactive ${interactive}: the key is not asked for`);
@@ -183,7 +182,7 @@ async function assertCheckedNotAsked({ interactive }: { interactive: boolean }):
 
 test("a stored key Linear refuses is a failed step with the command that replaces it, and onboard is not stopped: the later steps still run", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
-  const world = machine({ platform: "darwin" }, { stored, linear: "refuses" });
+  const world = machine({ platform: "darwin", stored, linear: "refuses" });
   const { results } = await runAll({}, world.deps);
   assert.equal(results[1].ok, false);
   assert.equal(results[1].summary, undefined, "the plugin's line carries the fix");
@@ -193,7 +192,7 @@ test("a stored key Linear refuses is a failed step with the command that replace
 
 test("a stored key that cannot be checked because Linear is unreachable is found, not checked, and says so", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
-  const { results } = await runAll({}, machine({ platform: "darwin" }, { stored, linear: "unreachable" }).deps);
+  const { results } = await runAll({}, machine({ platform: "darwin", stored, linear: "unreachable" }).deps);
   assert.equal(results[1].summary, "Linear key found but not checked: fetch failed");
   assert.equal(results[1].detail, "Run `atomaut doctor` once you are online.");
 });
@@ -224,7 +223,7 @@ test("--linear-keychain and --linear-key-file still choose where the key goes: t
 
 test("a Keychain that will not take the key fails the step with why and the command to store it by hand, never with the key", async () => {
   const world = machine({ platform: "darwin", interactive: true, answered: true });
-  const refusing: OnboardStepDeps = { ...world.deps, exec: (file, args, options) => (file === "security" && args[0] === "-i" ? { status: 1, stdout: "", stderr: `User interaction is not allowed. ${options?.input ?? ""}` } : world.deps.exec(file, args, options)) };
+  const refusing: OnboardStepDependencies = { ...world.deps, exec: (file, arguments_, options) => (file === "security" && arguments_[0] === "-i" ? { status: 1, stdout: "", stderr: `User interaction is not allowed. ${options?.input ?? ""}` } : world.deps.exec(file, arguments_, options)) };
   const { results } = await runAll({}, refusing);
   assert.equal(results[1].ok, false);
   assert.match(results[1].detail, /^the macOS Keychain did not take it: User interaction is not allowed\. add-generic-password .* -w "<key>"\n?\. NO LINEAR KEY is readable/s);
@@ -233,7 +232,7 @@ test("a Keychain that will not take the key fails the step with why and the comm
 
 test("with a readable key and no `linear` MCP, Linear's MCP is registered at user scope with the key as a bearer header, and the key is not printed", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
-  const world = machine({ platform: "darwin" }, { stored });
+  const world = machine({ platform: "darwin", stored });
   const { results } = await runAll({}, world.deps);
   assert.deepEqual(results[2], { ok: true, detail: "registered Linear's MCP for Claude Code (user scope), authenticated by the key in the Keychain service agent-org-linear", summary: "Workers can read Linear" });
   assert.ok(world.ran.includes("claude mcp add --scope user --transport http linear https://mcp.linear.app/mcp --header Authorization: Bearer <key>"), world.ran.join("\n"));
@@ -245,8 +244,8 @@ test("with a readable key and no `linear` MCP, Linear's MCP is registered at use
 
 test("a registration that fails is said with the command to run by hand, and the key is scrubbed from what `claude` printed", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
-  const world = machine({ platform: "darwin" }, { stored });
-  const failing: OnboardStepDeps = { ...world.deps, exec: (file, args, options) => (file === "claude" && args[1] === "add" ? { status: 1, stdout: "", stderr: `bad header Authorization: Bearer ${KEY}` } : world.deps.exec(file, args, options)) };
+  const world = machine({ platform: "darwin", stored });
+  const failing: OnboardStepDependencies = { ...world.deps, exec: (file, arguments_, options) => (file === "claude" && arguments_[1] === "add" ? { status: 1, stdout: "", stderr: `bad header Authorization: Bearer ${KEY}` } : world.deps.exec(file, arguments_, options)) };
   const { results } = await runAll({}, failing);
   assert.equal(results[2].ok, false);
   assert.ok(!results[2].detail.includes(KEY) && results[2].detail.includes("bad header Authorization: Bearer <key>"), results[2].detail);
@@ -256,22 +255,40 @@ test("a registration that fails is said with the command to run by hand, and the
 test("the read connectors are added to the block's own, where absent, and a value that is not a list is left for the reader to refuse", async () => {
   const stored = new Map([["keychain:agent-org-linear", KEY]]);
   const own = "^mcp__slack__send";
-  assert.deepEqual((await runAll({ connectors: [own, CONNECTORS[0]] }, machine({ platform: "darwin" }, { stored }).deps)).settings.connectors, [own, ...CONNECTORS]);
-  assert.deepEqual((await runAll({}, machine({ platform: "darwin" }, { stored }).deps)).settings.connectors, [...CONNECTORS], "no connectors yet: Linear's reads and comment");
+  assert.deepEqual(await connectorsAfter({ connectors: [own, CONNECTORS[0]] }, machine({ platform: "darwin", stored }).deps), [own, ...CONNECTORS]);
+  assert.deepEqual(await connectorsAfter({}, machine({ platform: "darwin", stored }).deps), [...CONNECTORS], "no connectors yet: Linear's reads and comment");
   assert.deepEqual(withConnectors("not a list"), "not a list");
   assert.deepEqual(CONNECTORS, ["^mcp__linear__(get|list|search|extract)_", "^mcp__linear__save_comment$"], "never a save of an issue, a state or a relation");
 });
 
 /**
+ * The key the settings hold once the steps have run, as they are given `settings` and `dependencies`.
+ * @param settings the settings the first step starts from
+ * @param dependencies the dependencies every step is given
+ */
+async function keyAfter(settings: PluginSettings, dependencies: OnboardStepDependencies): Promise<unknown> {
+  const { settings: after } = await runAll(settings, dependencies);
+  return after.key;
+}
+
+/**
+ * The connectors the settings hold once the steps have run, as they are given `settings` and `dependencies`.
+ * @param settings the settings the first step starts from
+ * @param dependencies the dependencies every step is given
+ */
+async function connectorsAfter(settings: PluginSettings, dependencies: OnboardStepDependencies): Promise<unknown> {
+  const { settings: after } = await runAll(settings, dependencies);
+  return after.connectors;
+}
+
+/**
  * The machine as a step sees it: a Keychain and files that hold `stored`, programs recorded in `ran`, Linear as `linear` answers it, and the person's answers.
- * @param over the deps the step is given, which replace the machine's own
- * @param options what the machine holds and answers
+ * @param options the deps the step is given, which replace the machine's own, and what the machine holds and answers
  * @param options.stored the Keychain and files that hold values, by key
- * @param options.answers the answers to the prompts, in order
  * @param options.pastes the secrets pasted at the hidden prompt, in order
  * @param options.linear how Linear answers the key
  */
-function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string, string>(), answers = [] as string[], pastes = [KEY], linear = "accepts" as Linear } = {}) {
+function machine({ stored = new Map<string, string>(), pastes = [KEY], linear = "accepts" as LinearAnswer, ...over }: Partial<OnboardStepDependencies> & MachineOptions = {}) {
   const ran: string[] = [];
   const inputs: string[] = [];
   const written: string[] = [];
@@ -281,24 +298,24 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
   const asks: string[] = [];
   const signals: (AbortSignal | null | undefined)[] = [];
   const claude = new Set<string>();
-  const deps: OnboardStepDeps = {
+  const dependencies: OnboardStepDependencies = {
     ...fakePluginDeps({
       env: { USER: "me" },
-      log: (line) => lines.push(line),
-      exec: (file, args, options) => {
-        ran.push([file, ...args.map((arg) => (arg.startsWith("Authorization: Bearer ") ? "Authorization: Bearer <key>" : arg))].join(" "));
+      log: (line) => { lines.push(line); },
+      exec: (file, arguments_, options) => {
+        ran.push([file, ...arguments_.map((argument) => (argument.startsWith("Authorization: Bearer ") ? "Authorization: Bearer <key>" : argument))].join(" "));
         if (options?.input !== undefined) inputs.push(options.input);
-        if (file === "security" && args[0] === "find-generic-password") {
-          const key = stored.get(`keychain:${args[2]}`);
+        if (file === "security" && arguments_[0] === "find-generic-password") {
+          const key = stored.get(`keychain:${arguments_[2]}`);
           return key === undefined ? { status: 44, stdout: "", stderr: "not found" } : { status: 0, stdout: `${key}\n`, stderr: "" };
         }
-        if (file === "security" && args[0] === "-i") {
+        if (file === "security" && arguments_[0] === "-i") {
           keepFromCommand(stored, options?.input ?? "");
           return { status: 0, stdout: "", stderr: "" };
         }
-        if (file === "claude" && args[1] === "get") return { status: claude.has(args[2]) ? 0 : 1, stdout: "", stderr: "" };
-        if (file === "claude" && args[1] === "add") {
-          claude.add(args[args.indexOf("http") + 1]);
+        if (file === "claude" && arguments_[1] === "get") return { status: claude.has(arguments_[2]) ? 0 : 1, stdout: "", stderr: "" };
+        if (file === "claude" && arguments_[1] === "add") {
+          claude.add(arguments_[arguments_.indexOf("http") + 1]);
           return { status: 0, stdout: "", stderr: "" };
         }
         return { status: null, stdout: "", stderr: "cannot start" };
@@ -314,24 +331,24 @@ function machine(over: Partial<OnboardStepDeps> = {}, { stored = new Map<string,
       },
     }),
     interactive: false, answered: false, platform: "linux", home: HOME, agentOrgHome: `${HOME}/.agent-org`, flags: {},
-    ask: async (question) => { asked.push(question); return answers.shift() ?? ""; },
+    ask: async (question) => { asked.push(question); return ""; },
     askSecret: async (question) => { hidden.push(question); return pastes.shift() ?? ""; },
     writeFile: (path, text) => { written.push(path); stored.set(`file:${path}`, text.trim()); },
     ...over,
   };
-  return { deps, ran, inputs, written, lines, asked, hidden, asks, signals, stored, claude };
+  return { deps: dependencies, ran, inputs, written, lines, asked, hidden, asks, signals, stored, claude };
 }
 
 /**
  * Runs the steps as onboard does: in order, each given the settings the earlier steps chose.
  * @param settings the settings the first step starts from
- * @param deps the deps every step is given
+ * @param dependencies the dependencies every step is given
  */
-async function runAll(settings: PluginSettings, deps: OnboardStepDeps): Promise<{ results: StepResult[]; settings: PluginSettings }> {
+async function runAll(settings: PluginSettings, dependencies: OnboardStepDependencies): Promise<RunOutcome> {
   let current = settings;
   const results: StepResult[] = [];
   for (const step of ONBOARD_STEPS) {
-    results.push(await step.run(current, deps));
+    results.push(await step.run(current, dependencies));
     current = { ...current, ...results.at(-1)!.settings };
   }
   return { results, settings: current };
