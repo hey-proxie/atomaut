@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.ts";
-import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
@@ -15,7 +15,8 @@ import type { Hold } from "../merge-holds/decide.ts";
 import { readHolds, writeHolds } from "../merge-holds/store.ts";
 import { pullArmRoute } from "./pull-arm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PullRouteDeps } from "./pull-route.ts";
+import type { ErrorBody, PullRouteDependencies } from "./index.types.ts";
+import type { ApprovalField, ArmBoardOptions, ArmCall, DisarmedBoardOptions, StackedField } from "./pull-arm-route.types.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 
 const NOW = new Date(2026, 11, 5, 12).getTime();
@@ -40,7 +41,7 @@ const ready = (over: Partial<PullRecord> = {}): Partial<PullRecord> => ({
 const ARM = { pull: "lab#7", key: "A11-1", confirm: true };
 
 /** What `arm` answers while another write holds A11-1's Decisions, which are released after it. */
-async function releasedAfter(arm: () => Promise<[number, unknown]>): Promise<[number, unknown]> {
+async function releasedAfter(arm: ArmCall): Promise<[number, unknown]> {
   try {
     return await arm();
   } finally {
@@ -67,16 +68,16 @@ test("A11-506 dispatch: a stacked pull request is asked of the arm bot the same 
   const { host, held, arm } = board();
   host.stackMerges.facts.set(URL, { stacked: true });
   const [status, answer] = await arm();
-  assert.deepEqual([status, (answer as { stacked: boolean }).stacked], [200, true]);
+  assert.deepEqual([status, (answer as StackedField).stacked], [200, true]);
   assert.match(await held(), /The arm bot \(auto-arm\.yml\) is asked to merge it with the stack merge; atomaut never merges it\.\n$/);
   assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }]);
 });
 
 test("A11-506 dispatch: an approval carried from an earlier commit with an equal patch (A11-482) is enough, and the decision names the commit it was given at", async () => {
   const reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", at: 1, commit: EARLIER }];
-  const { held, arm } = board(ready({ reviews: [review({ commit: EARLIER })] }), { reviews, patchIds: { [EARLIER]: "p1", [HEAD]: "p1" } });
+  const { held, arm } = board({ record: ready({ reviews: [review({ commit: EARLIER })] }), pull: { reviews, patchIds: { [EARLIER]: "p1", [HEAD]: "p1" } } });
   const [status, answer] = await arm();
-  assert.deepEqual([status, (answer as { approval: string }).approval], [200, "equal-patch"]);
+  assert.deepEqual([status, (answer as ApprovalField).approval], [200, "equal-patch"]);
   assert.match(await held(), /approved \(at an equal patch, approved at 1111111\)/);
 });
 
@@ -95,14 +96,14 @@ testEach("A11-506 refusal: each unmet condition is a 409 that names it, and noth
   { name: "a hold: label", record: ready({ labels: ["hold:chairman", "enhancement"] }), said: "it is held by hold:chairman" },
   { name: "labels not reported in full (a plugin of 4.5, or a list cut short)", record: ready({ labels: undefined }), said: "this instance's code host does not report the pull request's labels in full (code host contract 4.6), so a hold cannot be ruled out" },
 ], async ({ record, pull = {}, facts, said }) => {
-  const { host, held, arm } = board(record, pull);
+  const { host, held, arm } = board({ record, pull });
   if (facts !== undefined) host.stackMerges.facts.set(URL, facts);
   assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because ${said}: ${NOTHING}` }]);
   assert.deepEqual([await held(), host.stackMerges.requests], [DESCRIPTION, []]);
 });
 
 test("A11-506 refusal: every unmet condition is named in the one refusal", async () => {
-  const { host, held, arm } = board(ready({ checks: [check({ conclusion: "FAILURE" }), check({ name: "e2e", status: "QUEUED", conclusion: null })], labels: ["hold:ceo"] }));
+  const { host, held, arm } = board({ record: ready({ checks: [check({ conclusion: "FAILURE" }), check({ name: "e2e", status: "QUEUED", conclusion: null })], labels: ["hold:ceo"] }) });
   assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because required checks red: gate; required checks pending: e2e; it is held by hold:ceo: ${NOTHING}` }]);
   assert.deepEqual([await held(), host.stackMerges.requests], [DESCRIPTION, []]);
 });
@@ -112,7 +113,7 @@ testEach("A11-506: a pull request already queued, merged or armed is answered as
   { name: "merged", record: ready(), pull: { state: "merged" as const }, already: "merged" },
   { name: "armed", record: ready({ merge: { ...ready().merge!, armed: true } }), pull: {}, already: "armed" },
 ], async ({ record, pull, already }) => {
-  const { host, held, arm } = board(record, pull);
+  const { host, held, arm } = board({ record, pull });
   assert.deepEqual(await arm(), [200, { url: URL, key: "A11-1", already }]);
   assert.deepEqual([await held(), host.calls], [DESCRIPTION, [`readPullRecord ${URL}`]]);
 });
@@ -120,8 +121,10 @@ testEach("A11-506: a pull request already queued, merged or armed is answered as
 test("A11-506: an arm without confirm: true, with a key that is none, or with a reference that names no pull request is a 400, and nothing is read", async () => {
   const { host, arm } = board();
   assert.deepEqual(await arm({ ...ARM, confirm: undefined }), [400, { error: "refused: arming a pull request needs confirm: true, so it is never done by a default or a guess" }]);
-  assert.equal((await arm({ ...ARM, key: "not a key" }))[0], 400);
-  assert.match(String(((await arm({ ...ARM, pull: "nope#7" }))[1] as { error: string }).error), /^no repository of the board is named nope/);
+  const [keyStatus] = await arm({ ...ARM, key: "not a key" });
+  assert.equal(keyStatus, 400);
+  const [, pullAnswer] = await arm({ ...ARM, pull: "nope#7" });
+  assert.match(String((pullAnswer as ErrorBody).error), /^no repository of the board is named nope/);
   assert.deepEqual(host.calls, []);
 });
 
@@ -137,7 +140,7 @@ test("A11-506: an unknown ticket is a 404, and an unreadable pull request or sta
   const unknown = board();
   assert.deepEqual(await unknown.arm({ ...ARM, key: "A11-404" }), [404, { error: `the tracker has no ticket A11-404: ${NOTHING}` }]);
   assert.deepEqual(unknown.host.calls, [], "the pull request is not read for a ticket that is none");
-  const unread = board(null);
+  const unread = board({ record: null });
   assert.deepEqual(await unread.arm(), [503, { error: `could not read a11ign/lab#7 from the code host: ${NOTHING}` }]);
   const noFacts = board();
   noFacts.host.stackMergeFactsOf = async () => null;
@@ -155,7 +158,8 @@ test("A11-506: an arm bot that cannot be asked is a 502 that says the decision w
 test("A11-506: a ticket whose Decisions another write holds is a 409, and the arm bot is not asked", async () => {
   const { host, arm } = board();
   assert.ok(holdDecisions("A11-1"));
-  assert.equal((await releasedAfter(arm))[0], 409);
+  const [status] = await releasedAfter(arm);
+  assert.equal(status, 409);
   assert.deepEqual(host.stackMerges.requests, []);
 });
 
@@ -172,24 +176,27 @@ const runOf = (phase: string, kind: string | null, over: Partial<Entry> = {}): E
   ({ ticket: { key: "A11-2" }, phase, review: [{ repo: "lab", url: URL }], ...(kind === null ? {} : { outcome: { kind, prs: [{ repo: "lab", url: URL }], reason: "r" } }), ...over }) as unknown as Entry;
 
 /** {@link board} over `record`, with a state directory holding `hold` for pull request 7, and a queue of `entries`; the arm over them. */
-function disarmedBoard(hold: Hold = DISARMED, { record = ready({ labels: HELD_LABELS }), entries = [] as Entry[] } = {}) {
-  const made = board(record);
-  const stateDir = tmpDir("arm-hand-hold-");
-  writeHolds(stateDir, { [URL]: hold });
-  const deps = { ...made.deps, stateDir, queue: () => ({ entries }) as unknown as Queue };
-  const arm = async () => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body: ARM }))!;
-  return { ...made, stateDir, arm, holds: () => readHolds(stateDir) };
+function disarmedBoard({ hold = DISARMED, record = ready({ labels: HELD_LABELS }), entries = [] }: DisarmedBoardOptions = {}) {
+  const made = board({ record });
+  const stateDirectory = tmpDir("arm-hand-hold-");
+  writeHolds(stateDirectory, { [URL]: hold });
+  const dependencies = { ...made.deps, stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
+  const arm = async () => (await pullArmRoute(dependencies, { method: "POST", path: ROUTE, body: ARM }))!;
+  return { ...made, stateDir: stateDirectory, arm, holds: () => readHolds(stateDirectory) };
 }
 
 /** A fake tracker holding A11-1, a fake code host holding pull request 7 of `a11ign/lab` with `record` over it and `pull` over its seed, and the route over them. */
-function board(record: Partial<PullRecord> | null = ready(), pull: Partial<FakePull> = {}) {
+function board({ record = ready(), pull = {} }: ArmBoardOptions = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 7, { head: HEAD, record, ...pull });
-  const deps: PullRouteDeps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
-  const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
-  const arm = async (body: Record<string, unknown> = ARM) => (await pullArmRoute(deps, { method: "POST", path: ROUTE, body }))!;
-  return { tracker, host, deps, held, arm };
+  const dependencies: PullRouteDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => [REPOSITORY, "a11ign/agent-org"] };
+  const held = async (): Promise<string> => {
+    const ticket = await tracker.read("A11-1");
+    return ticket?.description ?? "";
+  };
+  const arm = async (body: Record<string, unknown> = ARM) => (await pullArmRoute(dependencies, { method: "POST", path: ROUTE, body }))!;
+  return { tracker, host, deps: dependencies, held, arm };
 }
 
 test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot is asked", async () => {
@@ -197,7 +204,8 @@ test("HEY-368: arm lifts a hand hold, after the decision and before the arm bot 
   const original = host.requestStackMerge!;
   let atAsk: unknown[] = [];
   host.requestStackMerge = async (request) => { atAsk = [[...host.queues.holds], holds()]; return original(request); };
-  assert.equal((await arm())[0], 200);
+  const [status] = await arm();
+  assert.equal(status, 200);
   assert.deepEqual(atAsk, [[{ url: URL, on: false }], {}]);
   assert.match(await held(), /no hold: label but the hold:board disarm placed, which is lifted\./);
   assert.deepEqual(host.stackMerges.requests, [{ repo: REPOSITORY, number: 7 }]);
@@ -212,7 +220,7 @@ testEach("HEY-368: arm leaves a hand hold, and asks nothing, when a condition fa
   { name: "the queue's three removals", hold: DISARMED, record: ready({ labels: HELD_LABELS }), entries: [runOf("finished", "ready-pr", { queueHeads: { [URL]: { head: HEAD, step: "held", removals: 3 } } } as Partial<Entry>)],
     said: "it is held by hold:board (the merge queue removed it three times, which a new push lifts)" },
 ], async ({ hold, record, entries, said }) => {
-  const { host, held, arm, holds } = disarmedBoard(hold, { record, entries });
+  const { host, held, arm, holds } = disarmedBoard({ hold, record, entries });
   assert.deepEqual(await arm(), [409, { error: `refused: a11ign/lab#7 is not armed, because ${said}: ${NOTHING}` }]);
   assert.deepEqual([await held(), host.queues.holds, host.stackMerges.requests, holds()], [DESCRIPTION, [], [], { [URL]: hold }]);
 });
@@ -225,17 +233,20 @@ test("HEY-368: a lift the host refuses is a 502 that says the decision was recor
 });
 
 test("HEY-368: arm on a pull request still queued under a hand hold ends the hold, so arm recovers a disarm the host refused", async () => {
-  const { host, held, arm, holds } = disarmedBoard(DISARMED, { record: ready({ merge: { ...ready().merge!, armed: true, queued: true }, labels: HELD_LABELS }) });
+  const { host, held, arm, holds } = disarmedBoard({ record: ready({ merge: { ...ready().merge!, armed: true, queued: true }, labels: HELD_LABELS }) });
   assert.deepEqual(await arm(), [200, { url: URL, key: "A11-1", already: "queued", handHoldEnded: true }]);
   assert.deepEqual([host.queues.holds, holds(), await held()], [[{ url: URL, on: false }], {}, DESCRIPTION]);
 });
 
 test("HEY-368: a push since the queue's three removals has lifted that hold, though the card under the hand hold still says held", async () => {
   const entries = [runOf("finished", "ready-pr", { queueHeads: { [URL]: { head: EARLIER, step: "held", removals: 3 } } } as Partial<Entry>)];
-  const { host, arm, holds } = disarmedBoard({ ...DISARMED, key: "A11-2" }, { entries });
-  assert.equal((await arm())[0], 200);
+  const { host, arm, holds } = disarmedBoard({ hold: { ...DISARMED, key: "A11-2" }, entries });
+  const [status] = await arm();
+  assert.equal(status, 200);
   assert.deepEqual([host.queues.holds, holds()], [[{ url: URL, on: false }], {}]);
 });
+
+const EMPTY_QUEUE = (): Queue => ({ entries: [] }) as unknown as Queue;
 
 testEach("HEY-368: a hold that changes while arm writes the decision is not lifted", [
   { name: "a person drafts it", change: { person: { by: "Dan", how: "draft" as const, at: "2026-12-05T11:30:00Z" } }, said: "held by Dan (made a draft at 2026-12-05T11:30:00Z)" },
@@ -243,10 +254,9 @@ testEach("HEY-368: a hold that changes while arm writes the decision is not lift
 ], async ({ change, said }) => {
   const { host, deps, stateDir, holds } = disarmedBoard();
   const write = deps.source.updateTicketText!.bind(deps.source);
-  const source = { ...deps.source, read: deps.source.read.bind(deps.source), updateTicketText: async (...args: Parameters<typeof write>) => { writeHolds(stateDir, { [URL]: { ...DISARMED, ...change } }); return write(...args); } };
-  const queue = () => ({ entries: [] }) as unknown as Queue;
-  const [status, answer] = (await pullArmRoute({ ...deps, source, stateDir, queue }, { method: "POST", path: ROUTE, body: ARM }))!;
-  assert.deepEqual([status, (answer as { error: string }).error.endsWith(`is still held: ${said}`)], [502, true]);
+  const source = { ...deps.source, read: deps.source.read.bind(deps.source), updateTicketText: async (...arguments_: Parameters<typeof write>) => { writeHolds(stateDir, { [URL]: { ...DISARMED, ...change } }); return write(...arguments_); } };
+  const [status, answer] = (await pullArmRoute({ ...deps, source, stateDir, queue: EMPTY_QUEUE }, { method: "POST", path: ROUTE, body: ARM }))!;
+  assert.deepEqual([status, (answer as ErrorBody).error.endsWith(`is still held: ${said}`)], [502, true]);
   assert.deepEqual([host.queues.holds, host.stackMerges.requests, holds()], [[], [], { [URL]: { ...DISARMED, ...change } }]);
 });
 

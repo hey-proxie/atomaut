@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { OpenedPull } from "../../pull-reading/opened-record.ts";
+import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
 import type { PoolContext } from "../pool-context.ts";
 import { watchableOpened } from "./pool-opened-repos.ts";
 import type { LoggedBody } from "./index.types.ts";

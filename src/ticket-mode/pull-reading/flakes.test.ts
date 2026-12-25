@@ -5,12 +5,13 @@ import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { type Flake, FLAKE_LIMIT, flakesPath, flakesView, flakesViewOf, readFlakes, recordFlakes } from "./flakes.ts";
+import { FLAKE_LIMIT, flakesPath, flakesView, flakesViewOf, readFlakes, recordFlakes } from "./flakes.ts";
+import type { Flake, StateUse, UnreadableCase, UnreadableOnly } from "./flakes.types.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-26T12:00:00Z");
-const flake = (test: string, daysAgo: number, run = `https://github.com/a11ign/agent-org/actions/runs/${daysAgo}/job/1`): Flake =>
-  ({ test, check: "suite (2)", run, head: "fc707690".padEnd(40, "0"), pull: "https://github.com/a11ign/agent-org/pull/1946", at: NOW - daysAgo * DAY });
+const flake = (test: string, daysAgo: number): Flake =>
+  ({ test, check: "suite (2)", run: `https://github.com/a11ign/agent-org/actions/runs/${daysAgo}/job/1`, head: "fc707690".padEnd(40, "0"), pull: "https://github.com/a11ign/agent-org/pull/1946", at: NOW - daysAgo * DAY });
 
 /** The flakes the log at `path` holds; a log that cannot be read fails the test. */
 function held(path: string): readonly Flake[] {
@@ -19,12 +20,12 @@ function held(path: string): readonly Flake[] {
   return read.flakes;
 }
 
-function inState<T>(use: (path: string) => T): T {
-  const stateDir = mkdtempSync(join(tmpdir(), "flakes-"));
+function inState<T>(use: StateUse<T>): T {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "flakes-"));
   try {
-    return use(flakesPath(stateDir));
+    return use(flakesPath(stateDirectory));
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 }
 
@@ -49,7 +50,7 @@ test("A11-300: a flake older than 30 days is dropped as the log is written", () 
 });
 
 test("A11-300: a log that is there and cannot be read is not an empty one: it is reported, nothing is written over it, and the list says why", () => {
-  const unreadable: [string, () => string][] = [
+  const unreadable: UnreadableCase[] = [
     ["not JSON", () => "{ not a list"],
     ["not a list", () => JSON.stringify({ test: "a" })],
     ["a list with an entry that is no flake", () => JSON.stringify([flake("kept", 1), { test: "no run, head or time" }])],
@@ -60,7 +61,7 @@ test("A11-300: a log that is there and cannot be read is not an empty one: it is
       writeFileSync(path, text());
       const before = readFileSync(path, "utf8");
       assert.ok("unreadable" in readFlakes(path), why);
-      assert.throws(() => recordFlakes(path, [flake("new", 0)], NOW), new RegExp(path.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `${why}: a new flake is refused`);
+      assert.throws(() => recordFlakes(path, [flake("new", 0)], NOW), new RegExp(RegExp.escape(path)), `${why}: a new flake is refused`);
       assert.equal(readFileSync(path, "utf8"), before, `${why}: and the file is as it was, for a person to mend`);
       const view = flakesViewOf(path, NOW);
       assert.deepEqual([view.tests, typeof view.unreadable], [[], "string"], `${why}: the view says it is unreadable, not that nothing flaked`);
@@ -68,7 +69,7 @@ test("A11-300: a log that is there and cannot be read is not an empty one: it is
   }
   inState((path) => {
     mkdirSync(path, { recursive: true });
-    assert.match(String((readFlakes(path) as { unreadable: string }).unreadable), /cannot be read/, "a path that is no file is unreadable too, and only a missing file is empty");
+    assert.match(String((readFlakes(path) as UnreadableOnly).unreadable), /cannot be read/, "a path that is no file is unreadable too, and only a missing file is empty");
     assert.equal(flakesViewOf(join(path, "absent"), NOW).unreadable, undefined, "a missing log is a log with no flakes");
   });
 });

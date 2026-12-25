@@ -10,7 +10,7 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { AsyncStep } from "./index.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { WorldOverrides } from "./pool-closed-work.types.ts";

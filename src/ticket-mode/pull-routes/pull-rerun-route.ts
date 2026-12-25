@@ -18,20 +18,14 @@
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
-import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
+import { resolved } from "./pull-route.ts";
 import { rerunFailed } from "./rerun-failed.ts";
+import type { Answer, Body, PullRef, PullRouteDependencies } from "./index.types.ts";
+import type { Bot, Feedback, Plan, PullRerunRequest, Rebase, Rerun } from "./pull-rerun-route.types.ts";
 
-type Body = Readonly<Record<string, unknown>>;
-type Answer = [number, unknown];
 
-/** A request as the route reads it: its method, its path, and its JSON body. */
-export type PullRerunRequest = Readonly<{ method: string; path: string; body: Body }>;
 
-/** What a rerun answers: the pull request, the head it was rerun at, and the names of the failed required checks whose runs were rerun. */
-export type Rerun = Readonly<{ url: string; head: string; checks: readonly string[] }>;
 
-/** What a rebase answers: the pull request, the bot asked, and the comment posted. */
-export type Rebase = Readonly<{ url: string; bot: "dependabot" | "renovate"; comment: string }>;
 
 /** The pull request feedback is read with no account of the board's own left out. */
 const NO_ACCOUNT = "";
@@ -39,30 +33,26 @@ const NO_ACCOUNT = "";
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
 /**
- * The rerun and rebase routes over `deps`, for `request`: `POST /api/pulls/rerun` and `POST /api/pulls/rebase`, each with `{ pull }`; undefined for any other request. A malformed request or a code host without the operation is a 400, a pull
+ * The rerun and rebase routes over `dependencies`, for `request`: `POST /api/pulls/rerun` and `POST /api/pulls/rebase`, each with `{ pull }`; undefined for any other request. A malformed request or a code host without the operation is a 400, a pull
  * request that is not open, has no failed required check that names a run, has a run still going at its head, or is not a dependency bot's (for a rebase) a 409, a host that refused the rerun or the comment a 502, and a read that could not be made a 503.
- * @param deps the code host and the repositories a bare reference is resolved against
+ * @param dependencies the code host and the repositories a bare reference is resolved against
  * @param request the request's method, path and JSON body
  */
-export async function pullRerunRoute(deps: PullRouteDeps, request: PullRerunRequest): Promise<Answer | undefined> {
+export async function pullRerunRoute(dependencies: PullRouteDependencies, request: PullRerunRequest): Promise<Answer | undefined> {
   if (request.method !== "POST") return undefined;
-  if (request.path === "/api/pulls/rerun") return rerunChecks(deps, request.body);
-  if (request.path === "/api/pulls/rebase") return askRebase(deps, request.body);
+  if (request.path === "/api/pulls/rerun") return rerunChecks(dependencies, request.body);
+  if (request.path === "/api/pulls/rebase") return askRebase(dependencies, request.body);
   return undefined;
 }
 
-/** The feedback of a pull request, as the code host reads it. */
-type Feedback = NonNullable<Awaited<ReturnType<CodeHost["readPullFeedback"]>>>;
 
-/** What a rerun of one pull request's head does: the head, the names of its failed required checks, and the addresses of the runs behind them. */
-type Plan = Readonly<{ head: string; names: readonly string[]; addresses: readonly string[] }>;
 
-/** `POST /api/pulls/rerun` with `{ pull }` in `body`, over `deps`: the failed required checks of an open pull request's head, rerun once each. */
-async function rerunChecks(deps: PullRouteDeps, body: Body): Promise<Answer> {
-  const named = await resolved(deps, body.pull);
+/** `POST /api/pulls/rerun` with `{ pull }` in `body`, over `dependencies`: the failed required checks of an open pull request's head, rerun once each. */
+async function rerunChecks(dependencies: PullRouteDependencies, body: Body): Promise<Answer> {
+  const named = await resolved(dependencies, body.pull);
   if ("error" in named) return refuse(400, named.error);
-  const plan = await planOf(deps.codeHost, named.pull);
-  return isPlan(plan) ? rerunPlan(deps.codeHost, named.pull, plan) : plan;
+  const plan = await planOf(dependencies.codeHost, named.pull);
+  return isPlan(plan) ? rerunPlan(dependencies.codeHost, named.pull, plan) : plan;
 }
 
 /** Whether `planned` is a plan, and not the refusal that stands where one could not be made. PURE. */
@@ -79,8 +69,8 @@ async function planOf(codeHost: CodeHost, pull: PullRef): Promise<Plan | Answer>
 /** The plan of `pull`'s `feedback`: its failed required checks and the runs behind them at its head, or why nothing can be rerun. PURE. */
 function planFrom(pull: PullRef, feedback: Feedback): Plan | Answer {
   const failed = feedback.failures.filter(({ name }) => feedback.failing.includes(name));
-  const addresses = [...new Set(failed.flatMap(({ detailsUrl }) => (detailsUrl === null ? [] : [detailsUrl])))];
   if (feedback.failing.length === 0) return refuse(409, `${pull.short} has no failed required check at its head: nothing was rerun`);
+  const addresses = [...new Set(failed.flatMap(({ detailsUrl }) => (detailsUrl === null ? [] : [detailsUrl])))];
   if (addresses.length === 0) return refuse(409, `none of ${pull.short}'s failed checks (${feedback.failing.join(", ")}) names a run the host can rerun: nothing was rerun`);
   if (feedback.head === null) return refuse(503, `the code host did not say ${pull.short}'s head, so a run still going there cannot be ruled out: nothing was rerun`);
   return { head: feedback.head, names: failed.map(({ name }) => name), addresses };
@@ -103,17 +93,15 @@ async function readFeedback(codeHost: CodeHost, pull: PullRef): ReturnType<CodeH
   }
 }
 
-/** The dependency bots a rebase is asked of. */
-type Bot = "dependabot" | "renovate";
 
-/** `POST /api/pulls/rebase` with `{ pull }` in `body`, over `deps`: an open dependency bot pull request, asked to rebase with a comment. */
-async function askRebase(deps: PullRouteDeps, body: Body): Promise<Answer> {
-  const missing = (["readPullRecord", "commentOnPull"] as const).filter((name) => deps.codeHost[name] === undefined);
+/** `POST /api/pulls/rebase` with `{ pull }` in `body`, over `dependencies`: an open dependency bot pull request, asked to rebase with a comment. */
+async function askRebase(dependencies: PullRouteDependencies, body: Body): Promise<Answer> {
+  const missing = (["readPullRecord", "commentOnPull"] as const).filter((name) => dependencies.codeHost[name] === undefined);
   if (missing.length > 0) return refuse(400, `this instance's code host cannot ${missing.join(", ")} (code host contracts 4.4 and 1.26): nothing was asked`);
-  const named = await resolved(deps, body.pull);
+  const named = await resolved(dependencies, body.pull);
   if ("error" in named) return refuse(400, named.error);
-  const bot = await botOf(deps.codeHost, named.pull);
-  return typeof bot === "string" ? comment(deps.codeHost, named.pull, bot) : bot;
+  const bot = await botOf(dependencies.codeHost, named.pull);
+  return typeof bot === "string" ? comment(dependencies.codeHost, named.pull, bot) : bot;
 }
 
 /** The dependency bot that opened `pull`, as `codeHost` reads it, or the refusal when it cannot be read, is not open, or was opened by anyone else. */
@@ -146,7 +134,7 @@ async function postComment(codeHost: CodeHost, pull: PullRef, text: string): Pro
   try {
     await codeHost.commentOnPull!(pull.url, text);
     return null;
-  } catch (err) {
-    return firstLine(err);
+  } catch (error) {
+    return firstLine(error);
   }
 }

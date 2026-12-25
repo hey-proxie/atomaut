@@ -6,7 +6,7 @@ import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
 import { DEFAULT_PROVIDER, isObject } from "./provider-naming.ts";
 import type { Named } from "./provider-naming.types.ts";
 import type { AliasRead, BlockReport, Choice, Found, Setting, Source } from "./setting-reads.types.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 export const isSameValue = (left: unknown, right: unknown): boolean => canonical(left) === canonical(right);
 
 /**

@@ -2,7 +2,7 @@
 import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { missList } from "../ticket-mode/paperwork/list.ts";
-import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
+import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";

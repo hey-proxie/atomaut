@@ -12,7 +12,8 @@ import type { PaneTail } from "../pane-screen/pool-pane-read.ts";
 import { pullArmRoute } from "../pull-routes/pull-arm-route.ts";
 import { pullDisarmRoute } from "../pull-routes/pull-disarm-route.ts";
 import { pullRerunRoute } from "../pull-routes/pull-rerun-route.ts";
-import { type PullRouteDeps, pullRoute } from "../pull-routes/pull-route.ts";
+import { pullRoute } from "../pull-routes/pull-route.ts";
+import type { PullRouteDependencies } from "../pull-routes/index.types.ts";
 import { repoFileRoute } from "./repo-file-route.ts";
 import { type RunChangesDeps, runChangesRoute } from "./run-changes-route.ts";
 import { type SettingsKeyDeps, settingsKeyRoute } from "../settings-view/settings-key-route.ts";
@@ -36,7 +37,7 @@ export type McpRouteDeps = Readonly<{
   monitoringLogs?: string | null;
   /** The board's state directory, where `disarm` keeps its holds (HEY-368) and `arm` ends them; absent on a board that serves none. */
   stateDir?: string;
-} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDeps, "review"> & Pick<RunChangesDeps, "queue"> & Pick<FollowRouteDeps, "following">>;
+} & Pick<TrackerWriteDeps, "noteRefused" | "noteFiled" | "movedRepo" | "fileElsewhere" | "say" | "unlinked" | "commented" | "recentlyArchived"> & Pick<PullRouteDependencies, "review"> & Pick<RunChangesDeps, "queue"> & Pick<FollowRouteDeps, "following">>;
 
 type Body = Readonly<Record<string, unknown>>;
 type McpRequest = Readonly<{ method: string; path: string; body: Body; query: URLSearchParams }>;

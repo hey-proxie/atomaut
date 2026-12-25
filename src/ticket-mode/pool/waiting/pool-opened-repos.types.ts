@@ -1,4 +1,4 @@
-import type { OpenedPull } from "../../pull-reading/opened-record.ts";
+import type { OpenedPull } from "../../pull-reading/opened-record.types.ts";
 import type { PoolContext } from "../pool-context.ts";
 
 /** A pull request of a run's record that the board does not watch, with the reason it gives. */

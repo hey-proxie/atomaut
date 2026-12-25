@@ -1,6 +1,6 @@
 // @ts-check
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import type { AutoAnswer } from "./auto-answer-record.ts";
+import type { AutoAnswer } from "./auto-answer-record.types.ts";
 import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 

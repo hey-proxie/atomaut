@@ -1,7 +1,7 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
-import type { Flake } from "../pull-reading/flakes.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
 import { isCallingUnrelated, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";

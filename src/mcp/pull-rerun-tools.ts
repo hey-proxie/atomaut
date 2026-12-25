@@ -14,7 +14,7 @@ import type { BoardClient } from "./board-client.ts";
 import { oneLine } from "./cap.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
-import type { Rebase, Rerun } from "../ticket-mode/pull-routes/pull-rerun-route.ts";
+import type { Rebase, Rerun } from "../ticket-mode/pull-routes/pull-rerun-route.types.ts";
 
 /** What these tools need: the board. */
 export type PullRerunToolDeps = Readonly<{ board: BoardClient }>;

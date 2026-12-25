@@ -2,7 +2,7 @@
 // no-token: gh -- herdr, the tracker, the code host and the clock are the pool fixture's fakes; nothing is spawned
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { kindsOf } from "../board-log/board-log-kinds.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { AwaitedWork, StderrRestore } from "./index.types.ts";

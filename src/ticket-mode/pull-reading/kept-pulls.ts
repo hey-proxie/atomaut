@@ -25,20 +25,20 @@ export function unwatchedPullsOf(queue: Queue, entry: Entry, settled: ReadonlySe
  * @param settled the addresses of the pull requests a code host read as merged or closed
  */
 export function keptPullsOf(queue: Queue, key: string, settled: ReadonlySet<string>): readonly PullRequest[] {
-  const entry = queue.entries.find((e) => e.ticket.key === key);
+  const entry = queue.entries.find((candidate) => candidate.ticket.key === key);
   const events = logOf(queue, key);
   const merged = new Set(events.flatMap((event) => (event.kind === "merged" ? [event.url] : [])));
-  const opened = pullsWithRepo(events.flatMap((event) => (event.kind === "pr-opened" ? [event.url] : [])));
+  const opened = pullsWithRepository(events.flatMap((event) => (event.kind === "pr-opened" ? [event.url] : [])));
   const held = entry === undefined ? [] : pullsOf<PullRequest>(entry);
-  const open = (url: string): boolean => !merged.has(url) && !settled.has(url) && entry?.pullStates?.[url] !== "merged" && entry?.pullStates?.[url] !== "closed";
+  const isOpen = (url: string): boolean => !merged.has(url) && !settled.has(url) && entry?.pullStates?.[url] !== "merged" && entry?.pullStates?.[url] !== "closed";
   const seen = new Set<string>();
-  return [...held, ...opened].filter(({ url }) => open(url) && !seen.has(url) && seen.add(url));
+  return [...held, ...opened].filter(({ url }) => isOpen(url) && !seen.has(url) && seen.add(url));
 }
 
-function pullsWithRepo(urls: readonly string[]): PullRequest[] {
+function pullsWithRepository(urls: readonly string[]): PullRequest[] {
   return urls.flatMap((url): PullRequest[] => {
-    const repo = parsePull(url)?.repo;
-    return repo === undefined ? [] : [{ repo, url }];
+    const repository = parsePull(url)?.repo;
+    return repository === undefined ? [] : [{ repo: repository, url }];
   });
 }
 

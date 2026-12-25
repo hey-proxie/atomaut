@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CiRun, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueHead } from "../board-view/queue-head.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { HOLD_AFTER, MAX_REARMS, QUEUE_RERUNS_PER_HEAD, queueStep, type QueueEvent, type QueuePull, type ReadCheck } from "./pr-state-machine.ts";
 import type { Cause, QueueActionStep } from "./pr-state-machine-queue.types.ts";
 import type { Random, Restore } from "./index.types.ts";

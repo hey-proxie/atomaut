@@ -6,7 +6,7 @@ import { parseStamp, urlsNamedIn } from "../plan-claims/plan-stamp.ts";
 import { stepSectionText } from "../plan-claims/plan-step-sections.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { compareCodeUnits } from "../../org-health/code-unit-order.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { PlannedAgainst } from "../queue/queue-ticket-text.ts";
 import type { Ticket } from "../ticket-source/source.ts";

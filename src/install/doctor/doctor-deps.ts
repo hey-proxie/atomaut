@@ -24,7 +24,7 @@ import type { HealthFigures } from "../../ticket-mode/instance-health/health-fig
 import type { Watch } from "../../ticket-mode/reliability/watch.ts";
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.ts";
 import type { DeclaredRepository } from "../../project/declared-clone.ts";
-import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
+import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.types.ts";
 import type { FolderPaths } from "../migration/folder-move.ts";
 import type { ChromiumReport } from "../programs/chromium.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.ts";

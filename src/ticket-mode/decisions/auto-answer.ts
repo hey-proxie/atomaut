@@ -4,7 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { escalationItem } from "./escalation.ts";
-import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.ts";
+import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswerSettings } from "../settings/settings.ts";
 import { decisionsOf } from "./ticket-decisions.ts";

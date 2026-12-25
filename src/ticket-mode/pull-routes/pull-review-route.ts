@@ -5,26 +5,22 @@
  * The pool starts it (`pool-review-by-hand.ts`); this route holds the body to what may be asked. A bad body is a 400, a board whose pool reviews nothing a 501, and the pool's refusals keep their status.
  * The path is one of the board's pull request routes, so the ticket hook refuses it to every run (`BOARD_PULL_ROUTE_REFUSAL`).
  */
-import { type HandReview, HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
-import type { PullRef } from "./pull-route.ts";
+import { HandReviewRefusal } from "../pool-reviewers/pool-review-by-hand.ts";
+import type { Body } from "./index.types.ts";
+import type { ReviewByHand, ReviewDependencies, ReviewHow } from "./pull-review-route.types.ts";
 import { commonRefusal } from "../board-routes/tracker-write-route.ts";
 
-/** The pool's start, or restart, of a pull request's reviewer. */
-export type ReviewByHand = (url: string, how: Readonly<{ restart: boolean }>) => Promise<HandReview>;
 
-type Body = Readonly<Record<string, unknown>>;
 
-/** What the route is given: the pool's review, absent on a board whose pool reviews nothing, and how a pull request reference is read. */
-type ReviewDeps = Readonly<{ review?: ReviewByHand; resolve: (ref: unknown) => Promise<Readonly<{ pull: PullRef }> | Readonly<{ error: string }>> }>;
 
 /**
  * The answer to one ask for a review.
  *
- * @param deps the pool's review and the reference reader
+ * @param dependencies the pool's review and the reference reader
  * @param body the request's body
  */
-export async function pullReviewRoute(deps: ReviewDeps, body: Body): Promise<[number, unknown]> {
-  const { review, resolve } = deps;
+export async function pullReviewRoute(dependencies: ReviewDependencies, body: Body): Promise<[number, unknown]> {
+  const { review, resolve } = dependencies;
   const refusal = commonRefusal(body, "starting a review")
     ?? (body.restart === undefined || typeof body.restart === "boolean" ? null : "restart must be true or false");
   if (refusal !== null) return [400, { error: refusal }];
@@ -41,11 +37,11 @@ export async function pullReviewRoute(deps: ReviewDeps, body: Body): Promise<[nu
  * @param url the pull request's address
  * @param how whether its reviewer is retired first
  */
-async function reviewedBy(review: ReviewByHand, url: string, how: Readonly<{ restart: boolean }>): Promise<[number, unknown]> {
+async function reviewedBy(review: ReviewByHand, url: string, how: ReviewHow): Promise<[number, unknown]> {
   try {
     return [200, await review(url, how)];
-  } catch (err) {
-    if (err instanceof HandReviewRefusal) return [err.status, { error: err.message }];
-    throw err;
+  } catch (error) {
+    if (error instanceof HandReviewRefusal) return [error.status, { error: error.message }];
+    throw error;
   }
 }

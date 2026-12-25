@@ -10,7 +10,8 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
-import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull, type OpenedPull } from "./pull-reading/opened-record.ts";
+import { createdPullOf, doesCreatePull, readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
+import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
 import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
 import { mayRun, readCommand } from "./shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
@@ -363,7 +364,7 @@ export function recordOpened(call: Readonly<{ ticketDir: string; toolName: strin
 
 function recordBashOpening(ticketDir: string, command: string, response: unknown): HookResult {
   const pull = createdPullOf(command, response);
-  if (pull === null) return createsPull(command) ? { code: 0, say: [UNREAD_ADDRESS] } : ALLOW;
+  if (pull === null) return doesCreatePull(command) ? { code: 0, say: [UNREAD_ADDRESS] } : ALLOW;
   return recordPull(ticketDir, pull);
 }
 
