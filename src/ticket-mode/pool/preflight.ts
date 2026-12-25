@@ -3,18 +3,8 @@
  * This module knows no tool: the command is the host's, run by `sh -c`, and the first line it prints is the reason shown.
  */
 import { execFile } from "node:child_process";
-
-/** One command a host asks to pass before a run starts: the name the board shows, the shell command, and how long it may take. */
-export type Preflight = Readonly<{ name: string; run: string; timeoutSeconds: number }>;
-
-/** What a command did: its exit status (null when it was killed), whether it ran out of time, and what it printed. */
-export type PreflightRun = Readonly<{ status: number | null; timedOut: boolean; output: string }>;
-
-/** Run one shell command, with `timeoutMs` to answer. Injected, so a test runs no process. */
-export type PreflightExec = (command: string, timeoutMs: number) => Promise<PreflightRun>;
-
-/** Why runs are held: the command that failed, and the first line it printed or what became of it. */
-export type Held = Readonly<{ name: string; reason: string; since: number }>;
+import type { Clock } from "./index.types.ts";
+import type { ChildFailure, Held, Preflight, PreflightExec, PreflightFailure, PreflightOutcome, PreflightResult, PreflightRun, SettledPass } from "./preflight.types.ts";
 
 /** The longest a command may be given, and the default. */
 export const MAX_TIMEOUT_SECONDS = 600;
@@ -26,10 +16,7 @@ export const FAIL_RETRY_MS = 60_000;
 export const REASON_CHARS = 300;
 
 /** What a command's own words are cleaned of before the board shows them: terminal colour codes. */
-const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
-
-/** What one pass over the commands came to: all passed, or the first that did not. */
-export type PreflightResult = Readonly<{ ok: true }> | Readonly<{ ok: false; name: string; reason: string }>;
+const ANSI = /\u{1B}\[[0-9;]*[A-Za-z]/gu;
 
 /**
  * The gate the pool asks before it starts a run. A pass stands for {@link PASS_FRESH_MS}, and a failure is tried again only after {@link FAIL_RETRY_MS}, so
@@ -39,7 +26,7 @@ export type PreflightResult = Readonly<{ ok: true }> | Readonly<{ ok: false; nam
  * @param exec the executor that runs one command
  * @param now the clock
  */
-export function createGate(list: readonly Preflight[], exec: PreflightExec, now: () => number = Date.now) {
+export function createGate(list: readonly Preflight[], exec: PreflightExec, now: Clock = Date.now) {
   return new Gate(list, exec, now);
 }
 
@@ -47,12 +34,12 @@ export function createGate(list: readonly Preflight[], exec: PreflightExec, now:
 class Gate {
   private readonly list: readonly Preflight[];
   private readonly exec: PreflightExec;
-  private readonly now: () => number;
-  private settled: { at: number; result: PreflightResult } | null = null;
+  private readonly now: Clock;
+  private settled: SettledPass | null = null;
   private asking: Promise<PreflightResult> | null = null;
   private since: number | null = null;
 
-  constructor(list: readonly Preflight[], exec: PreflightExec, now: () => number) {
+  constructor(list: readonly Preflight[], exec: PreflightExec, now: Clock) {
     this.list = list;
     this.exec = exec;
     this.now = now;
@@ -61,16 +48,31 @@ class Gate {
   async check(): Promise<PreflightResult> {
     if (this.list.length === 0) return { ok: true };
     if (this.settled !== null && this.now() - this.settled.at < (this.settled.result.ok ? PASS_FRESH_MS : FAIL_RETRY_MS)) return this.settled.result;
-    this.asking ??= runPreflights(this.list, this.exec).then((result) => {
-      this.settled = { at: this.now(), result };
-      this.since = result.ok ? null : (this.since ?? this.now());
-      return result;
-    }).finally(() => { this.asking = null; });
+    this.asking ??= this.settle();
     return this.asking;
   }
 
+  /** Runs the commands once, keeps what they came to, and forgets the ask under way when it is done. */
+  private async settle(): Promise<PreflightResult> {
+    try {
+      return this.remember(await runPreflights(this.list, this.exec));
+    } finally {
+      this.asking = null;
+    }
+  }
+
+  /**
+   * Keeps what a pass of the commands came to, and says so.
+   * @param result what the pass came to
+   */
+  private remember(result: PreflightResult): PreflightResult {
+    this.settled = { at: this.now(), result };
+    this.since = result.ok ? null : (this.since ?? this.now());
+    return result;
+  }
+
   held(): Held | null {
-    return this.settled !== null && !this.settled.result.ok && this.since !== null ? { name: this.settled.result.name, reason: this.settled.result.reason, since: this.since } : null;
+    return this.settled === null || this.settled.result.ok || this.since === null ? null : { name: this.settled.result.name, reason: this.settled.result.reason, since: this.since };
   }
 }
 
@@ -87,14 +89,14 @@ export async function runPreflights(list: readonly Preflight[], exec: PreflightE
   return { ok: true };
 }
 
-async function failedCommand({ name, run, timeoutSeconds }: Preflight, exec: PreflightExec): Promise<Extract<PreflightResult, { ok: false }> | null> {
+async function failedCommand({ name, run, timeoutSeconds }: Preflight, exec: PreflightExec): Promise<PreflightFailure | null> {
   const outcome = await executeOrCatch(run, timeoutSeconds * 1000, exec);
-  if ("error" in outcome) return { ok: false, name, reason: String((outcome.error as Error)?.message ?? outcome.error).split("\n")[0].slice(0, REASON_CHARS) };
+  if ("error" in outcome) return { ok: false, name, reason: String((outcome.error as Error)?.message ?? outcome.error).split("\n", 1)[0].slice(0, REASON_CHARS) };
   if (outcome.ran.status !== 0 || outcome.ran.timedOut) return { ok: false, name, reason: reasonOf(outcome.ran, timeoutSeconds) };
   return null;
 }
 
-async function executeOrCatch(command: string, timeoutMs: number, exec: PreflightExec): Promise<{ ran: PreflightRun } | { error: unknown }> {
+async function executeOrCatch(command: string, timeoutMs: number, exec: PreflightExec): Promise<PreflightOutcome> {
   try {
     return { ran: await exec(command, timeoutMs) };
   } catch (error) {
@@ -117,7 +119,7 @@ export function reasonOf(run: PreflightRun, timeoutSeconds: number): string {
  * @param output what the command printed
  */
 export function firstLine(output: string): string | null {
-  const line = output.replace(ANSI, "").split("\n").map((row) => row.trim()).find((trimmed) => trimmed !== "");
+  const line = output.replaceAll(ANSI, "").split("\n").map((row) => row.trim()).find((trimmed) => trimmed !== "");
   return line === undefined ? null : line.slice(0, REASON_CHARS);
 }
 
@@ -130,7 +132,7 @@ export const shellPreflight: PreflightExec = (command, timeoutMs) => new Promise
   const child = execFile("sh", ["-c", command], { timeout: timeoutMs, encoding: "utf8", maxBuffer: 1_000_000 }, (error, stdout, stderr) => {
     const output = `${stdout}${stderr}`;
     if (error === null) return done({ status: 0, timedOut: false, output });
-    const failure = error as NodeJS.ErrnoException & { killed?: boolean; code?: number | string; signal?: string | null };
+    const failure = error as ChildFailure;
     if (typeof failure.code === "string" && failure.code !== "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") return fail(failure);
     done({ status: typeof failure.code === "number" ? failure.code : null, timedOut: failure.killed === true && failure.signal === "SIGTERM", output });
   });

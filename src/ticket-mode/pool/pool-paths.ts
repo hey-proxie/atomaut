@@ -1,6 +1,7 @@
 // @ts-check
 
 import { type TicketSettings } from "../settings/settings.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { join } from "node:path";
 import { existsSync, readdirSync } from "node:fs";
 
@@ -36,12 +37,6 @@ export const publishDirectory = (settings: TicketSettings, id: string): string =
 export const publishFolder = (settings: TicketSettings): string => join(settings.worktreeRoot, "publish");
 
 /**
- * Where a run lives: the herdr name of its workspace (its label), the folder holding its brief and outcome, the folder its agent starts in, and the pane its agent is in once the run has one. herdr 0.9.3 lists
- * Claude agents with no name, so the agent is reached by its pane (`agentTargetAsync`, A11-279), never by the name.
- */
-export type RunPlace = Readonly<{ name: string; dir: string; folder: string; pane?: string }>;
-
-/**
  * The repositories a worker has made worktrees in: the folder's directories that hold a git worktree.
  *
  * @param folder the folder whose directories are looked at
@@ -51,5 +46,5 @@ export function worktreesIn(folder: string): string[] {
   return readdirSync(folder, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(folder, entry.name, ".git")))
     .map((entry) => entry.name)
-    .sort();
+    .toSorted(compareCodeUnits);
 }

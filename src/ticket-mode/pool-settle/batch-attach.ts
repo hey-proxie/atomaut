@@ -3,7 +3,7 @@
 /** The attach of a batch's plans: each member's plan, its hand-back or fresh planner, and the order and placement of its tickets. */
 import { type Entry, replace, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { forgetRun, log, messageOf, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
+import { forgetRun, log, messageOf, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
 import { ORDER_FILE, PLAN_DIR, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import { closedWorkOf } from "../brief-text/closed-work-account.ts";
@@ -67,7 +67,7 @@ async function attachMembers(ctx: PoolContext, entry: Entry, { name, members, ha
   }
   const order = await recordOrder(ctx, planDir, members.map(({ ticket }) => ticket.key));
   const { refused: misplaced, placed } = await placeUncloned(ctx, order);
-  const still = members.filter((member) => sameRun(ctx, member));
+  const still = members.filter((member) => isSameRun(ctx, member));
   if (still.length === 0) return;
   endMembers(ctx, entry, { name, members, still, planDir, handedBack, misplaced, placed, order });
 }
@@ -128,7 +128,7 @@ type BatchFailure = Readonly<{ err: unknown; members: readonly Entry[]; handedBa
  * meanwhile is left as it is.
  */
 function batchAttachFailed(ctx: PoolContext, entry: Entry, failure: BatchFailure): void {
-  const still = failure.members.filter((member) => sameRun(ctx, member));
+  const still = failure.members.filter((member) => isSameRun(ctx, member));
   if (still.length === 0) return;
   const planDir = join(runPlace(ctx, entry).dir, PLAN_DIR);
   const unread = (member: Entry): boolean => !failure.handedBack.has(member.ticket.key) && !failure.attached.has(member.ticket.key);

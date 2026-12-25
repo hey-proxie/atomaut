@@ -1,6 +1,6 @@
 /** The fakes a pool test starts from: the tracker, herdr, a run's setup and transcript, and the git and batch helpers the run tests share. */
 import { createSettledPool, readsSettled } from "../pool-settle/pool-settled-fixture.ts";
-import type { PreflightExec } from "./preflight.ts";
+import type { PreflightExec } from "./preflight.types.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { afterMergeChecksPath } from "../after-merge/store.ts";
@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { batchDirectory, herdrName, ticketDir } from "./pool.ts";
 import { finish, resumeQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolDeps } from "./pool-context.ts";
+import type { PoolDeps } from "./pool-seams.types.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import { type ReviewerPort } from "../reviewer-port/reviewer-port.ts";

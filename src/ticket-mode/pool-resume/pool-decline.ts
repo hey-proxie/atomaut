@@ -4,7 +4,7 @@ import { declinedPrompt, toldDeclined } from "../queue/queue-declined.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "./pool-resume.ts";
 import { declineMessage, readSafetyPrompt } from "../pane-screen/safety-prompt.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";

@@ -10,7 +10,8 @@ import { SweepGate } from "../operator/sweep-gate.ts";
 import { reviewerStateOf, startsReviewers } from "../reviewer-port/concern-states.ts";
 import { defaultHerdr, defaultHerdrAsync, defaultHerdrCall, defaultHerdrProbe, defaultWait } from "./pool-herdr.ts";
 import type { HerdrAsync } from "./pool-herdr.types.ts";
-import { log, type Miss } from "./pool-state.ts";
+import { log } from "./pool-state.ts";
+import type { Miss } from "./pool-state.types.ts";
 import { looksOf } from "../herdr-events/looks.ts";
 import { newFitState } from "../host-pressure/pool-fit.ts";
 import { newHostAlertState } from "../run-environment/host-alerts.ts";
@@ -36,12 +37,11 @@ import { callOutcomes } from "../outside-calls/call-outcomes.ts";
 import { DEPENDENCY_TICKETS_FILE } from "../dependency-updates/board.ts";
 import { fixReadsOf } from "../main-red/fix-owners.ts";
 import { defaultTrustDirs as defaultTrustDirectories, trustRoots } from "../run-environment/claude-trust.ts";
-import type { AttachRetry, PoolDeps as PoolDependencies } from "./pool-seams.ts";
+import type { AttachRetry, PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { Reseat, Clock } from "./pool-context.types.ts";
 import type { QueueStore } from "./pool-context.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 
-export type { AttachRetry, PoolDeps, QueuedWritten } from "./pool-seams.ts";
 export type { PoolContext } from "./pool-context.types.ts";
 export { startsReviewers } from "../reviewer-port/concern-states.ts";
 

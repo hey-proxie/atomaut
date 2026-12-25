@@ -15,7 +15,7 @@ import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { effectiveTerminal } from "../../install/terminal.ts";
 import { createPool } from "../pool/pool.ts";
 import { boardWrites } from "../outside-calls/person-writes.ts";
-import type { QueuedWritten } from "../pool/pool-context.ts";
+import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultDrainStore, updateNoteOf } from "../pool-start/pool-drain.ts";
 import { runningToolVersion, toolDir } from "../../install/tool-copy/tool-versions.ts";
@@ -51,7 +51,7 @@ const BIN = join(HERE, "..", "..", "bin.ts");
  * @param deps the dependencies the board is made from, each of which a test may replace
  */
 export function createBoard(deps: BoardDeps) {
-  const queueWritten: QueueWritten = (keys, after, stillWanted) => queueWrittenOf({ board, keys, after, stillWanted });
+  const queueWritten: QueueWritten = (keys, after, isStillWanted) => queueWrittenOf({ board, keys, after, isStillWanted });
   const { store, pool, queue } = queueSideOf(deps, queueWritten);
   const board: Board = boardOf(deps, { store, pool, queue });
   const writes = keeperOf({ queuePath: deps.queuePath, limits: deps.writeLimits, now: queue.now, run: (path, body) => routeRequest(board, store, { method: "POST", path, body, query: new URLSearchParams() }) });
@@ -59,7 +59,7 @@ export function createBoard(deps: BoardDeps) {
   return { handle: handleOf(deps.settings, deps.key, api), api, resumeWrites: writes.resume, pool, store, queueTickets: queue.queueTickets, queueWritten, wake: queue.wake, plugins: board.plugins, known: queue.known, terminalAddress: queue.terminalAddress, update: board.update, readiness: board.readiness };
 }
 
-type QueueWritten = (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean) => Promise<QueuedWritten>;
+type QueueWritten = (keys: readonly string[], after: QueueAfter, isStillWanted: () => boolean) => Promise<QueuedWritten>;
 
 /**
  * The store and the pool are made first, then the board's calls on the queue, in the order they were always made.
@@ -171,19 +171,19 @@ function keeperOf({ queuePath, limits, now, run }: Readonly<{ queuePath: string;
 
 /**
  * A new-ticket run's tickets queued as the run ends (A11-420): checked as `POST /api/queue` checks them, and added by `queueTickets` on the choice the request was stamped with. A
- * refusal, `refuseTaken`'s or the one `enqueue` throws (`refuseParents` and the rest), is answered as its sentence. A ticket that cannot be read throws. `stillWanted` is asked once the
+ * refusal, `refuseTaken`'s or the one `enqueue` throws (`refuseParents` and the rest), is answered as its sentence. A ticket that cannot be read throws. `isStillWanted` is asked once the
  * tracker has been read, just before the add, which nothing can come between: a request stopped while its tickets were being read queues none.
  *
  * @param request the request, with the fields named below
  * @param request.board the board the tickets are queued on
  * @param request.keys the keys of the tickets to queue
  * @param request.after the choice the tickets are queued on, and whether they are planned first
- * @param request.stillWanted answers whether the request still wants its tickets queued
+ * @param request.isStillWanted answers whether the request still wants its tickets queued
  */
-async function queueWrittenOf({ board, keys, after, stillWanted }: Readonly<{ board: Board; keys: readonly string[]; after: QueueAfter; stillWanted: () => boolean }>): Promise<QueuedWritten> {
+async function queueWrittenOf({ board, keys, after, isStillWanted }: Readonly<{ board: Board; keys: readonly string[]; after: QueueAfter; isStillWanted: () => boolean }>): Promise<QueuedWritten> {
   const taken = await checkedForQueue(board, keys);
   if (taken.refusal !== null) return { refused: taken.refusal.error };
-  if (!stillWanted()) return { refused: STOPPED_BEFORE_QUEUEING };
+  if (!isStillWanted()) return { refused: STOPPED_BEFORE_QUEUEING };
   const refused = queueOrRefuse(board, taken.tickets, after);
   if (refused !== undefined) return { refused };
   return { queued: taken.tickets.length };

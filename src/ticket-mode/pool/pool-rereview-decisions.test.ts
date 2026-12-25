@@ -15,6 +15,7 @@ import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPat
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import type { BlockedRunGiven } from "./pool-rereview-decisions.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -39,7 +40,7 @@ const clock = { ms: 0 };
  * @param options.tracker the tracker the run reads, when it is not the fixture's
  * @param options.held whether the run holds the outcome of pull request 1
  */
-async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true }: { described?: string; rounds?: number; tracker?: TicketSource; held?: boolean } = {}) {
+async function blockedRun({ described = PLAIN, rounds = 0, tracker, held = true }: BlockedRunGiven = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms, descriptions: { "NBF-1": described }, ...(tracker === undefined ? {} : { source: tracker }) });

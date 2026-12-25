@@ -17,7 +17,7 @@ import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { fleetJobStatusVia, fleetLeasesVia } from "../wait-on/wait-read.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-seams.ts";
+import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { UntilDone, UntilStep } from "./fleet-exec-seam.e2e.types.ts";
 
 const NAME = herdrName("NBF-1");

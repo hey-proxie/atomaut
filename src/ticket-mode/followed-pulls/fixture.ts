@@ -2,7 +2,7 @@
 /** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { board } from "../pull-routes/pull-review-route-fixture.ts";

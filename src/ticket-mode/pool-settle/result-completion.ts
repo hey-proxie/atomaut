@@ -2,7 +2,7 @@
 
 /** The board's completion of a worker's done: the tracker's complete or comment, the retries of a failed result write, and the review round's pull requests that decide it. */
 import { clearMove, type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
-import { isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
+import { isPlanning, log, messageOf, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
 import { MS_PER_SECOND } from "../outside-calls/attach-retry.ts";
 import { noteWorking, recordPullStates } from "../queue/queue-transitions.ts";
 import { doneComment, resultComment } from "./pool-outcome.ts";
@@ -71,7 +71,7 @@ async function completeWorkerDone(ctx: PoolContext, entry: Entry, outcome: Extra
 async function completeInTracker(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "done" }>): Promise<boolean> {
   const key = entry.ticket.key;
   const note = await completeOrComment(ctx, entry, outcome);
-  if (!sameRun(ctx, entry)) return false;
+  if (!isSameRun(ctx, entry)) return false;
   if (note !== null) {
     end(ctx, entry, handedBackForWrite(`${key} was not completed (${note.trim()}): ${outcome.reason}`, "access"));
     return false;
@@ -98,7 +98,7 @@ async function recordDoneWithoutCompletion(ctx: PoolContext, entry: Entry, outco
   const key = entry.ticket.key;
   if (source.comment === undefined) log(`${key}: this tracker can neither complete a ticket nor comment on one, so the worker's done is recorded in the board's record only, and no comment was posted`);
   else await commentOnce(ctx, entry, resultComment(outcome, NOT_COMPLETED_NOTE));
-  if (!sameRun(ctx, entry)) return false;
+  if (!isSameRun(ctx, entry)) return false;
   end(ctx, entry, outcome);
   return true;
 }
@@ -171,7 +171,7 @@ type ResultWriteFailure = Readonly<{ err: unknown; reasonFor: (error: string) =>
  * @param failure.handBack the outcome that hands the run to a person
  */
 export function resultWriteFailed(ctx: PoolContext, entry: Entry, { err, reasonFor, handBack }: ResultWriteFailure): void {
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   const { now, writeRetries } = ctx;
   const { name } = runPlace(ctx, entry);
   const at = now();
@@ -221,7 +221,7 @@ function logWrite({ ctx, entry, err, at, failures }: WriteAttempt, step: Tracker
  */
 async function settleReviewDone(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "done" }>): Promise<Readonly<Record<string, PullState>> | null> {
   const states = (await ctx.source.pullStates?.([entry.ticket.key]))?.get(entry.ticket.key) ?? {};
-  if (!sameRun(ctx, entry)) return null;
+  if (!isSameRun(ctx, entry)) return null;
   const step = settleStep(entry, states);
   if (step.do === "complete") return states;
   if (step.do === "ask") end(ctx, entry, { kind: "needs-human", reason: `the worker wrote done in a review round, but ${step.reason}: ${outcome.reason}` });

@@ -15,7 +15,7 @@ import { briefText } from "../worker-files/worker-files.ts";
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 
 const KEY = "NBF-1";
 const OLDER_THAN_THE_FIXTURE_CLOCK = 0;

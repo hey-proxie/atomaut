@@ -9,7 +9,7 @@ import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts"
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 
 /** herdr waits on Claude's start; a slow one has been measured past 30 s (`wake.ts`'s start budget), so a start gets 90. */

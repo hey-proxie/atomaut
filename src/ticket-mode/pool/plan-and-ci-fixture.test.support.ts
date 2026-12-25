@@ -59,7 +59,7 @@ export async function needsHumanRun(gh: World) {
  * @param tracker the tracker the run reads its tickets from, or the default one
  */
 export async function parkedOnQuestion(gh: World, tracker?: TicketSource) {
-  const context = await approvedRun({}, { gh, tracker });
+  const context = await approvedRun({ gh, tracker });
   context.status.set(herdrName("NBF-1"), "working");
   await context.pool.tick();
   writeFileSync(join(context.dir, "outcome.json"), JSON.stringify({ kind: "needs-human", reason: "which colour?", escalation: "reserved" }));

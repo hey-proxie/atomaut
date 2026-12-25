@@ -21,7 +21,7 @@ import { firstPrompt, OUTCOME_FILE, reviewPrompt, STALE_OUTCOME_FILE, STOP_COUNT
 import { runEnvOf } from "../run-environment/run-env.ts";
 import { withRunTmpMade } from "../run-environment/run-isolation.ts";
 import { toolPinOf } from "../pool-prepare/pool-pin.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
 import { replanStale } from "../pool-ticket-text/pool-ticket-text.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";

@@ -26,7 +26,7 @@ import { statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { IDLE_RESUME_MS } from "../background-work/idle-limit.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 import { end } from "../pool-settle/pool-settle.ts";
 import { freshAgentOnce } from "./pool-fresh-agent.ts";

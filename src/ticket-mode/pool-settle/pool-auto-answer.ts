@@ -5,9 +5,9 @@ import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSourc
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
-import { log, messageOf as errorOf, runPlace, sameRun, update } from "../pool/pool-state.ts";
+import { log, messageOf as errorOf, runPlace, isSameRun, update } from "../pool/pool-state.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { recordAutoAnswer } from "../queue/queue-answer.ts";
 import type { Ticket } from "../ticket-source/source.ts";
@@ -62,7 +62,7 @@ async function answerTheQuestion(held: HeldRun): Promise<void> {
   const { ctx, entry, outcome } = held;
   const question = outcome.reason.trim();
   const decided = await ask(ctx, entry, question);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   if ("parked" in decided) return waitOnPerson(held, `${entry.ticket.key}: not answered automatically, so it waits on a person: ${decided.parked}`);
   return sendAndRecord(held, question, decided);
 }

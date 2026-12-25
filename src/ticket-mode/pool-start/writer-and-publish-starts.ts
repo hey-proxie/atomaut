@@ -17,7 +17,7 @@ import { trackerWritingOf } from "../../plugins/registry.ts";
 import { pickTeamOf } from "../ticket-picking/pick-scope.ts";
 import { type TicketWriterMode } from "../queue/writer-modes.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { type Ticket, type TicketSource, type TrackerWriting } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { join } from "node:path";

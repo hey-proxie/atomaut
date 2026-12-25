@@ -2,7 +2,7 @@
 
 import { type Entry, type Outcome, type ProposedEdit, type WorkingOutcome, type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
 import { join } from "node:path";
-import { forgetRun, isPlanning, log, messageOf, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
+import { forgetRun, isPlanning, log, messageOf, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
 import { OUTCOME_FILE, PLAN_DIR } from "../worker-files/worker-files.ts";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { noteWorking } from "../queue/queue-transitions.ts";
@@ -159,10 +159,10 @@ function settleWrongRepo(ctx: PoolContext, entry: Entry, outcome: Extract<Outcom
 
 async function moveToRepo(ctx: PoolContext, entry: Entry, outcome: Extract<Outcome, { kind: "wrong-repo" }>): Promise<void> {
   const target = await wrongRepoTarget(ctx, entry, outcome.where);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   if (target === null) return end(ctx, entry, outcome);
   const repo = await cloneOrNull(ctx, target);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   if (repo === null) end(ctx, entry, unmovedOutcome(ctx, target, outcome));
   else finishRun(ctx, entry, { outcome, movedTo: repo });
 }
@@ -209,7 +209,7 @@ async function settlePlannerOf<Decided>(ctx: PoolContext, entry: Entry, { what, 
 }>): Promise<void> {
   return whileHolding(ctx, entry, async () => {
     const settled = await decide();
-    if (!sameRun(ctx, entry)) return;
+    if (!isSameRun(ctx, entry)) return;
     if ("refused" in settled) return endUndecided(ctx, entry, { what, refused: settled.refused });
     end(ctx, entry, { kind: "reviewed", prs: entry.review ?? [] });
     record(entry.ticket.key, settled.decided);
@@ -328,11 +328,11 @@ async function settleCheckedPush(ctx: PoolContext, entry: Entry, { outcome, chec
   const merged = mergedPullOf(ctx.store.get(), entry);
   if (merged !== undefined) return await settlePullSettled(ctx, entry, { outcome, state: "merged", url: merged });
   const checked = await checkPush(ctx, entry, checkouts);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   if ("unchecked" in checked) return end(ctx, entry, outcome);
   if (!checked.ok && isPullQueuedRefusal(checked.error)) return await settlePullSettled(ctx, entry, { outcome, state: "queued", url: openPullOf(entry) });
   const woken = checked.ok && await wakeWorker(ctx, entry, checked.repos);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   endCheckedPush(ctx, entry, { outcome, checked, woken });
 }
 
@@ -359,7 +359,7 @@ async function settlePullSettled(ctx: PoolContext, entry: Entry, settling: Reado
   const { outcome, state, url } = settling;
   const { key, branch } = entry.ticket;
   const woken = await wakeWith(ctx, entry, pullSettledPrompt(state, url, { key, branch }));
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   update(ctx, (queue) => logEvent(queue, key, { at: ctx.now(), body: { kind: "push-check", step: state === "queued" ? "pull-queued" : "pull-merged", detail: url ?? "" } }));
   const pull = url === undefined ? "its pull request" : url;
   if (woken) return log(`${key}: the push was refused because ${pull} ${state === "queued" ? "is in the merge queue" : "has merged"}; no repository is held, and the worker is told`);
@@ -386,7 +386,7 @@ async function proposeEdit(ctx: PoolContext, entry: Entry, { outcome, edit }: Re
   if (ctx.attaching.has(name) || waitingToRetryWrite(ctx, name)) return;
   ctx.attaching.add(name);
   const { base, failure } = await readTicketOnce(ctx, key, name);
-  if (!sameRun(ctx, entry)) return;
+  if (!isSameRun(ctx, entry)) return;
   settleEdited(ctx, entry, { outcome, edit, key, base, failure });
 }
 

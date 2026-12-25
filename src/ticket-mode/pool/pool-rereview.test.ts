@@ -12,6 +12,7 @@ import { doorRefusedCopy } from "./standoff/pool-standoff-fixture.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
+import type { BlockedRunOptions } from "./pool-rereview.types.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
 
 const REPO = "a11ign/nbl-ui-netbox";
@@ -31,7 +32,7 @@ const clock = { ms: 0 };
  * @param given.rounds the feedback rounds the run has had
  * @param given.roundEnded whether its round has ended
  */
-async function blockedRun({ held = true, rounds = 0, roundEnded = true }: { held?: boolean; rounds?: number; roundEnded?: boolean } = {}) {
+async function blockedRun({ held = true, rounds = 0, roundEnded = true }: BlockedRunOptions = {}) {
   await loadReviewerGate();
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -181,7 +182,7 @@ test("A11-235: a new head is a first review with no description lines in its bri
   assert.equal(reviewer.briefs[1]?.rereview, undefined, "a first review, not a re-review");
   pull.state = "merged";
   await pool.releaseReviewers();
-  assert.deepEqual([...readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.looks.keys()], [], "the looks of the pull request are dropped with it");
+  assert.deepEqual(readReviewerMemory(reviewerMemoryPath(fixture.settings.stateDir)).memory.looks.keys().toArray(), [], "the looks of the pull request are dropped with it");
 });
 
 test("A11-235: a description edited before the block was posted is not an answer to it, and the run's round that answers the block is what releases a body-only re-review", async () => {
@@ -238,10 +239,11 @@ test("A11-219: a re-review is logged as a round of the run's own, with how the b
   assert.deepEqual(logged.map((event) => (event.kind === "round" ? event.cause : event.kind)), ["rereview", "cap-planner"], "no round was left, so the deciding agent's round was queued, once");
 });
 
+const check = (name: string, conclusion: string, over: Record<string, unknown> = {}) => ({ name, status: "COMPLETED", conclusion, startedAt: "2026-12-06T10:00:00Z", ...over });
+
 test("A11-549: a block answered by a description edit is re-reviewed though the head's only red is the refusal that its approval did not cover it, which the block leaves red", async () => {
   const { host, reviewer, pool, pull } = await blockedRun();
   const job = `https://github.com/${REPO}/actions/runs/500/job/51`;
-  const check = (name: string, conclusion: string, over: Record<string, unknown> = {}) => ({ name, status: "COMPLETED", conclusion, startedAt: "2026-12-06T10:00:00Z", ...over });
   pull.settled = false;
   pull.view = { statusCheckRollup: [check("deliberateRefusals", "FAILURE", { detailsUrl: job }), check("gate", "FAILURE"), check("ts", "SUCCESS")] };
   pull.body = FIXED;

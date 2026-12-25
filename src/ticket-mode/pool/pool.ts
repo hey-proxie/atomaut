@@ -39,7 +39,8 @@ import type { StalledNotice } from "../stalled-commands/watch.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
 import { recoverStalledReviewers } from "../reviewer-stall/sweep.ts";
 import { hintedReadsOf } from "../change-hints/pool-reads.ts";
-import { newPoolContext, type PoolDeps as PoolDependencies } from "./pool-context.ts";
+import { newPoolContext } from "./pool-context.ts";
+import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { PoolContext } from "./pool-context.types.ts";
 import type { QueueStore } from "./pool-context.types.ts";
 import { log, messageOf } from "./pool-state.ts";
@@ -57,7 +58,7 @@ export { isStartDialog } from "../pool-start/pool-start.ts";
 export { findFolderSession, findTranscript } from "./pool-transcripts.ts";
 export { conflictLines, doneComment, feedbackSince, parseOutcome, publishResult } from "../pool-settle/pool-outcome.ts";
 export { readEdit } from "../ticket-source/outcome.ts";
-export { startsReviewers, type PoolDeps } from "./pool-context.ts";
+export { startsReviewers } from "./pool-context.ts";
 export type { QueueStore } from "./pool-context.types.ts";
 export { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
 

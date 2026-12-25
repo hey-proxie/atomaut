@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import { logged } from "../pool-tracker/pool-blocker-cleared.test.support.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
-import type { PoolDeps } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 
 /** A stand-in store that answers `status` and keeps each request's body. It holds the process open for nothing. */
 async function store(status = 204) {

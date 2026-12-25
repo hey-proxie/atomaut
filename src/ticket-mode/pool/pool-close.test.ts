@@ -10,7 +10,7 @@ import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { closesSettled, closesSettledWithin, closeWorkspaceLater } from "./pool-close.ts";
-import type { PoolDeps as PoolDependencies } from "./pool-context.ts";
+import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };

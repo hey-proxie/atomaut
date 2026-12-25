@@ -33,7 +33,8 @@ import type { Exposure, ServedPorts } from "../../plugins/contracts/exposure.ts"
 import { hostExposure } from "../../plugins/host-exposure.ts";
 import { resumeLine } from "../../ticket-mode/board-view/run-reason.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { newPoolContext, type PoolDeps } from "../../ticket-mode/pool/pool-context.ts";
+import { newPoolContext } from "../../ticket-mode/pool/pool-context.ts";
+import type { PoolDeps } from "../../ticket-mode/pool/pool-seams.types.ts";
 import type { PoolContext } from "../../ticket-mode/pool/pool-context.types.ts";
 import { HERDR_CALL_MS } from "../../ticket-mode/pool/pool-herdr.ts";
 import { LIVE_RESTART_READS, readRestart, readScreen, RESTARTS_FILE, RESUME_PROMPT, resumeAfterRestart } from "../../ticket-mode/pool-resume/pool-resume.ts";

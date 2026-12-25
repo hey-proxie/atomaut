@@ -3,6 +3,8 @@
 import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import type { NewestSession } from "./pool-transcripts.types.ts";
+
 /**
  * The transcript of one Claude session, wherever Claude Code filed it. A session is filed under the project Claude Code resolves for its folder,
  * which for a worktree under an already-known directory is that directory's project, not one named after the worktree. So it is found by the session id herdr reports.
@@ -22,7 +24,7 @@ export function findTranscript(root: string, sessionId: string): string | null {
  * Claude Code's name for a folder's project: every character but a letter or a digit becomes `-`.
  * @param folder the folder's path
  */
-const projectName = (folder: string): string => folder.replace(/[^A-Za-z0-9]/g, "-");
+const projectName = (folder: string): string => folder.replaceAll(/[^A-Za-z0-9]/g, "-");
 
 /** The bytes of a transcript read to find the folder its session ran in, which Claude Code records on its first messages. */
 const TRANSCRIPT_HEAD_BYTES = 65_536;
@@ -35,13 +37,14 @@ const TRANSCRIPT_HEAD_BYTES = 65_536;
  * @param folder the ticket folder a worker started in
  */
 export function findFolderSession(root: string, folder: string): string | null {
-  const dir = join(root, projectName(folder));
-  if (!existsSync(dir)) return null;
+  const directory = join(root, projectName(folder));
+  if (!existsSync(directory)) return null;
   const cwd = `"cwd":${JSON.stringify(folder)}`;
-  let newest: { id: string; at: number } | null = null;
-  for (const name of readdirSync(dir).filter((n) => n.endsWith(".jsonl"))) {
-    const at = statSync(join(dir, name)).mtimeMs;
-    if (newerThan(newest, at) && headOf(join(dir, name)).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
+  let newest: NewestSession | null = null;
+  const sessions = readdirSync(directory).filter((name) => name.endsWith(".jsonl"));
+  for (const name of sessions) {
+    const at = statSync(join(directory, name)).mtimeMs;
+    if (isNewerThan(newest, at) && headOf(join(directory, name)).includes(cwd)) newest = { id: name.slice(0, -".jsonl".length), at };
   }
   return newest?.id ?? null;
 }
@@ -52,7 +55,7 @@ export function findFolderSession(root: string, folder: string): string | null {
  * @param at the mtime just read
  * @returns whether `at` is the newest
  */
-function newerThan(newest: { id: string; at: number } | null, at: number): boolean {
+function isNewerThan(newest: NewestSession | null, at: number): boolean {
   return newest === null || at > newest.at;
 }
 

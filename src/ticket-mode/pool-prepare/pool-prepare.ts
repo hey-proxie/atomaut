@@ -29,7 +29,7 @@ import { repoOf, stackedOn } from "../board-view/pull-status-and-notes.ts";
 import { STACK_BASE_FILE } from "../stacked-pulls/stack-rebase.ts";
 import { pluginProblems } from "../plugin-settings/plugins.ts";
 import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { type DenyRule } from "../settings/settings.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";

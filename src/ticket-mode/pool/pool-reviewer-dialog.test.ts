@@ -212,7 +212,7 @@ test("A11-221: a re-reviewing reviewer, whose head already has the reviewer's bl
   const lines = await boardLogOf(() => pool.reviewNewHeads());
   assert.equal(reviewer.started.length, 2, "the edit started a re-review, and a head with its review posted gets no fresh reviewer (A11-496)");
   assert.equal(pool.pullReviews()[url], `the reviewer stopped on a dialog it cannot answer: "${STUCK}"`);
-  assert.ok(!lines.some((line) => line.includes("was posted meanwhile")), "nothing is said of a review posted meanwhile");
+  assert.ok(lines.every((line) => !line.includes("was posted meanwhile")), "nothing is said of a review posted meanwhile");
 });
 
 test("A11-221: with no reviewer on the machine the note goes, since no look is coming to clear it", async () => {

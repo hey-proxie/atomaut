@@ -2,7 +2,7 @@
 // @ts-check
 
 import { missedAgain, missedByLook, publishPlace, update } from "../pool/pool-state.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { observePublish } from "../queue/queue-transitions.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";

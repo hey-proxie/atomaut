@@ -13,7 +13,7 @@ import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { clearRunDir } from "../pool-prepare/pool-prepare.ts";
 import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./pool-outcome-send-back.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";

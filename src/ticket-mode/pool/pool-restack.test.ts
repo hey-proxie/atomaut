@@ -7,6 +7,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
+import type { CallLog, StackedRunGiven, WorldOver } from "./pool-restack.types.ts";
+import type { Release, StderrAct } from "./index.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "./pool-context.types.ts";
@@ -32,7 +34,7 @@ const MOVED_HEAD = "c".repeat(40);
  * @param run.blocker.branch the branch of the run below
  * @param run.over the fields laid over the run
  */
-const stackedRun = (run: Readonly<{ key: string; url: string; blocker: { key: string; branch: string }; over?: Record<string, unknown> }>): Entry => {
+const stackedRun = (run: StackedRunGiven): Entry => {
   const { key, url, blocker, over = {} } = run;
   return ({
     ticket: { key, branch: `${key.toLowerCase()}-work` }, phase: "finished", outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url }] }, pullStates: { [url]: "open" },
@@ -61,7 +63,7 @@ const conflicting = (host: ReturnType<typeof createFakeCodeHost>, ...urls: strin
  * @param over.next fields laid over the next member's run
  * @param over.headAfterUpdate the head a branch moves to when the code host updates it
  */
-function world(over: { entries?: (entries: Record<"bottom" | "next", Entry>) => Entry[]; codeHost?: (host: ReturnType<typeof createFakeCodeHost>) => CodeHost; next?: Record<string, unknown>; headAfterUpdate?: string } = {}) {
+function world(over: WorldOver = {}) {
   const host = createFakeCodeHost();
   host.seedPull(REPOSITORY, 1, { head: BOTTOM_BRANCH, state: "merged" });
   host.seedPull(REPOSITORY, 2, { head: NEXT_BRANCH, base: BOTTOM_BRANCH, files: ["src/the-next-member.ts"] });
@@ -71,12 +73,12 @@ function world(over: { entries?: (entries: Record<"bottom" | "next", Entry>) => 
   const moving: CodeHost = headAfterUpdate === undefined ? host : { ...host, updateBranch: (url, head) => { host.pullAt(url)!.head = headAfterUpdate; return host.updateBranch!(url, head); } };
   const entries = { bottom: bottomRun(), next: stackedRun({ key: "A11-2", url: NEXT, blocker: { key: "A11-1", branch: BOTTOM_BRANCH }, over: over.next }) };
   let queue: Queue = { entries: over.entries?.(entries) ?? [entries.bottom, entries.next] } as unknown as Queue;
-  const ctx = {
+  const context = {
     settings: { planner: null, stateDir: tmpDir("pool-state-") }, codeHost: over.codeHost?.(host) ?? moving, store: { get: () => queue, set: (next: Queue) => { queue = next; } }, now: () => 1_000_000, stackMergeAsked: new Map(), restacked: new Map(), restackSaid: new Set<string>(), rebasing: new Set<string>(), baseMerges: new Map(),
   } as unknown as PoolContext;
-  const run = (key = "A11-2"): Entry => queue.entries.find((e) => e.ticket.key === key)!;
+  const run = (key = "A11-2"): Entry => queue.entries.find((entry) => entry.ticket.key === key)!;
   const updates = () => host.branchUpdates.asked.map(({ url, expectedHead }) => `${url} ${expectedHead}`);
-  return { host, ctx, run, queue: () => queue, updates, sweep: () => retargetStacked(ctx) };
+  return { host, ctx: context, run, queue: () => queue, updates, sweep: () => retargetStacked(context) };
 }
 
 test("A11-248: a merged bottom member makes the next one up be restacked once, and the card says so", async () => {
@@ -113,7 +115,7 @@ test("A11-248: a branch that already has the default branch is noted restacked, 
   const { host, sweep, run, updates } = world();
   host.branchUpdates.answers.set(NEXT, { kind: "up-to-date" });
   host.stackMerges.facts.set(NEXT, { stacked: true });
-  (host as unknown as { calls: string[] }).calls.length = 0;
+  (host as unknown as CallLog).calls.length = 0;
   await sweep();
   assert.equal(updates().length, 1);
   assert.equal(run().retargets![NEXT], "#2 restacked on main after #1 merged");
@@ -143,7 +145,7 @@ test("A11-248: a conflict starts the run's conflict round, whose feedback names 
     `A11-2 is stacked on A11-1; its pull request #1 (${BOTTOM}) merged into \`main\`, and merging \`main\` into ${NEXT} conflicted.`,
   ].join("\n"));
   assert.equal(run().retargets, undefined, "a run in a round shows the round, and the round's own words carry the conflict");
-  assert.equal(queue().entries.filter((e) => e.ticket.key === "A11-2").length, 1);
+  assert.equal(queue().entries.filter((entry) => entry.ticket.key === "A11-2").length, 1);
 });
 
 test("A11-248: a conflict at the round cap, against the merged member the last conflict round was started against, starts no round, and the note says Respond to review starts another", async () => {
@@ -181,7 +183,7 @@ test("A11-248: two conflicting members of one run share one round that names bot
   assert.equal(host.branchUpdates.asked.length, 2);
   assert.equal(run().conflictRounds?.[NEXT], 1, "one round, not one for each");
   assert.equal(run().rounds ?? 0, 0, "and it is no round of the board's own");
-  assert.match(run().feedback!, new RegExp(`${NEXT} conflicts with its base branch main[\\s\\S]*${second} conflicts with its base branch main`));
+  assert.match(run().feedback!, new RegExp(String.raw`${NEXT} conflicts with its base branch main[\s\S]*${second} conflicts with its base branch main`));
 });
 
 test("A11-248: after a restart a conflict note does not stand in for the restack: the branch is updated again, and a conflict a person resolved reads as restacked", async () => {
@@ -236,7 +238,7 @@ test("A11-248: a run whose blocker is not on the queue, or whose blocker's pull 
 });
 
 /** What the board logs about its blocker while `act` runs, one entry per write to stderr. */
-async function logged(act: () => Promise<void>): Promise<string[]> {
+async function logged(act: StderrAct): Promise<string[]> {
   const lines: string[] = [];
   await captureStderr(lines, act);
   return lines.filter((line) => line.includes(" its blocker "));
@@ -247,7 +249,7 @@ async function logged(act: () => Promise<void>): Promise<string[]> {
  * @param lines the writes kept, one entry each
  * @param act what runs while stderr is kept
  */
-async function captureStderr(lines: string[], act: () => Promise<void>): Promise<void> {
+async function captureStderr(lines: string[], act: StderrAct): Promise<void> {
   const restore = keepStderr(lines);
   try {
     await act();
@@ -261,7 +263,7 @@ async function captureStderr(lines: string[], act: () => Promise<void>): Promise
  * @param lines the writes kept, one entry each
  * @returns the function that restores stderr
  */
-function keepStderr(lines: string[]): () => void {
+function keepStderr(lines: string[]): Release {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
@@ -362,20 +364,20 @@ test("A11-248: a note about a pull request's base comes first, and the pull requ
 
 test("A11-248: the member above the restacked one follows its branch: agent-org's merge of a moved blocker branch brings the default branch up the stack", async () => {
   const root = tmpDir("restack-climb-");
-  const repo = stackedRepoStandIn({ blocker: NEXT_BRANCH, own: "a11-3-work" });
+  const repository = stackedRepoStandIn({ blocker: NEXT_BRANCH, own: "a11-3-work" });
   const [clone, worktree] = [join(root, "clone"), join(root, "worktrees", "A11-3", "agent-org")];
-  [clone, worktree].forEach((path) => mkdirSync(path, { recursive: true }));
-  const sha = repo.branchedAt;
+  for (const path of [clone, worktree]) mkdirSync(path, { recursive: true });
+  const sha = repository.branchedAt;
   const top = stackedRun({ key: "A11-3", url: TOP, blocker: { key: "A11-2", branch: NEXT_BRANCH } });
   const { host, ctx, run, sweep } = world({ entries: ({ bottom, next }) => [bottom, next, { ...top, stackBase: { ...top.stackBase!, sha } }] });
-  Object.assign(ctx, { git: repo.git, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
+  Object.assign(ctx, { git: repository.git, settings: { clones: { "agent-org": clone }, worktreeRoot: join(root, "worktrees"), stateDir: join(root, "state") } });
 
   await sweep();
   assert.deepEqual(host.branchUpdates.asked.map(({ url }) => url), [NEXT], "atomaut restacked the member above the merged one");
-  const moved = repo.moveBlocker("main.txt", "main moved\n");
+  const moved = repository.moveBlocker("main.txt", "main moved\n");
 
   await rebaseStacked(ctx);
-  assert.equal(repo.parents(repo.onOrigin("a11-3-work"))[1], moved, "the restacked member's new head is merged into the member above it");
+  assert.equal(repository.parents(repository.onOrigin("a11-3-work"))[1], moved, "the restacked member's new head is merged into the member above it");
   assert.equal(host.branchUpdates.asked.length, 1, "and the code host was not asked to update it");
   assert.equal(run("A11-3").stackBase!.sha, moved, "and the run is branched from that head now");
 });

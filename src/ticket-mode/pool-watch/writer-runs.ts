@@ -2,7 +2,7 @@
 // @ts-check
 
 import { missedAgain, missedByLook, update, writerPlace } from "../pool/pool-state.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import { join } from "node:path";
 import { OUTCOME_FILE, WAITING_FILE } from "../worker-files/worker-files.ts";
 import { existsSync, readFileSync } from "node:fs";

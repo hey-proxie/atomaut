@@ -9,7 +9,7 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import { CHECK_RUNNERS, parkCheck } from "../after-merge/capability.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDir as writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory as writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import type { WorldOptions, AsyncBody } from "./pool-check-windows.types.ts";
 import type { Release } from "./index.types.ts";

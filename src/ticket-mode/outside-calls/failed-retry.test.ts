@@ -10,7 +10,7 @@ import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrName } from "../pool/pool.ts";
-import { writerDir as writerDirectory } from "../ticket-source/ticket-paths.ts";
+import { writerDirectory as writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { publishDirectory as publishDirectory } from "../pool/pool-paths.ts";
 import { emptyQueue, queueWriter, writerOf, writerToStart } from "../queue-store/queue.ts";
 import { find, replace, type PublishRun, type Queue, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";

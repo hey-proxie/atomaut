@@ -200,7 +200,7 @@ test("a run whose transcript cannot be read reports it on the run and writes no 
 test("an approved run starts a review run that resumes the worker's own session, told it was approved, with the machine's review notes", async () => {
   const notes = join(tmpDir("ticket-review-notes-"), "review.md");
   writeFileSync(notes, "Wait for the github-actions[bot] comment that starts \"Claude finished\".\n");
-  const { tail, dir: directory, entry } = await approvedRun({ review: notes });
+  const { tail, dir: directory, entry } = await approvedRun({ tickets: { review: notes } });
   assert.equal(entry("NBF-1").phase, "running");
   assert.equal(tail[0], `A person reviewed this ticket's pull requests and approved them. Read ${directory}/brief.md and follow it.`);
   assert.deepEqual(tail.slice(tail.indexOf("--resume"), tail.indexOf("--resume") + 2), ["--resume", "session-t-nbf-1"]);
@@ -219,9 +219,9 @@ test("A11-86: with tickets.prReview named, a worker's and a review run's folder 
   const directory = ticketDir(settings, "NBF-1");
   assert.equal(readFileSync(join(directory, "pr-review.json"), "utf8"), `"${skill}"\n`, "the gate's copy of the setting");
   assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /call the Skill tool with `a11ign:clean-code-review`/);
-  const plain = await approvedRun({});
+  const plain = await approvedRun();
   assert.equal(existsSync(join(plain.dir, "pr-review.json")), false, "POSITIVE CONTROL: with no setting, no copy");
-  const named = await approvedRun({ prReview: skill });
+  const named = await approvedRun({ tickets: { prReview: skill } });
   assert.equal(readFileSync(join(named.dir, "pr-review.json"), "utf8"), `"${skill}"\n`, "a review run is gated too, since it pushes its fixes");
 });
 
@@ -247,7 +247,7 @@ test("A11-86: a run starts with its earlier pre-PR review log cleared, since a n
 });
 
 test("a review run whose worker's session is gone starts a fresh worker, told to read the pull requests first", async () => {
-  const { tail, dir: directory } = await approvedRun({}, { transcript: false });
+  const { tail, dir: directory } = await approvedRun({ transcript: false });
   assert.equal(tail.includes("--resume"), false);
   assert.match(readFileSync(join(directory, "brief.md"), "utf8"), /Another worker wrote these pull requests/);
 });

@@ -58,12 +58,15 @@ test("HEY-301: a pass whose pull request a person closed has its work kept befor
   made.tracker.linkPull("NBF-1", OWN, "closed");
   await made.pool.refreshTracker();
   assert.equal(run(made).phase, "queued");
-  assert.equal(existsSync(join(ticketDir(made.settings, "NBF-1"), CLOSED_PULLS_DIR)), true);
+  const closedDirectory = join(ticketDir(made.settings, "NBF-1"), CLOSED_PULLS_DIR);
+  assert.equal(existsSync(closedDirectory), true);
 });
 
 test("HEY-301: canceling the ticket stops a queued pass, and Done alone does not", async () => {
-  assert.deepEqual((await startedAfter("Canceled")).store.get().entries, []);
-  assert.equal((await startedAfter("Done")).store.get().entries.length, 1);
+  const canceled = await startedAfter("Canceled");
+  assert.deepEqual(canceled.store.get().entries, []);
+  const done = await startedAfter("Done");
+  assert.equal(done.store.get().entries.length, 1);
 });
 
 test("HEY-301: the brief of a crashed pass that a person retries is the pass's brief", async () => {
@@ -77,8 +80,10 @@ test("HEY-301: the brief of a crashed pass that a person retries is the pass's b
 });
 
 test("HEY-301: a crashed run for what remains, retried, is dropped for a Canceled ticket and not for a Done one", async () => {
-  assert.deepEqual((await retriedRemainderStartedAfter("Canceled")).store.get().entries, []);
-  assert.equal((await retriedRemainderStartedAfter("Done")).store.get().entries.length, 1);
+  const canceled = await retriedRemainderStartedAfter("Canceled");
+  assert.deepEqual(canceled.store.get().entries, []);
+  const done = await retriedRemainderStartedAfter("Done");
+  assert.equal(done.store.get().entries.length, 1);
 });
 
 /** The world whose crashed run for what remains a person retried, with its ticket then moved to the state named `state`, after one tick. */

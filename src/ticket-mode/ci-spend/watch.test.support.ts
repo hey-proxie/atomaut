@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
 import type { BranchCiRun, CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";

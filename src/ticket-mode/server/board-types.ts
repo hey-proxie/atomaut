@@ -3,7 +3,8 @@
  */
 import { type KeeperDeps } from "../accepted-writes/keeper.ts";
 import { type TerminalMint } from "../remote-access/terminal-pair.ts";
-import { createPool, type PoolDeps } from "../pool/pool.ts";
+import { createPool } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import { type QueuedChoice } from "../queue/queue-rechoose.ts";
 import { type QueuedOrigin } from "../queue/run-log.ts";
 import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";

@@ -13,10 +13,10 @@ import type { HerdrAsync } from "./pool-herdr.types.ts";
 import type { Herdr } from "./pool-herdr.types.ts";
 import { type HookCommand } from "../worker-files/worker-files.ts";
 import { type HostAlertReads } from "../run-environment/host-alerts.ts";
-import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
+import { type LegacyTmp as LegacyTemporary } from "../run-environment/legacy-tmp.ts";
 import { type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
-import { type PaneEnv } from "../run-environment/run-env.ts";
-import { type PreflightExec } from "./preflight.ts";
+import { type PaneEnv as PaneEnvironment } from "../run-environment/run-env.ts";
+import type { PreflightExec } from "./preflight.types.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { type TicketSource } from "../ticket-source/source.ts";
 import type { Answerer } from "../decisions/auto-answer.ts";
@@ -45,6 +45,7 @@ export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;
 /** Where a planning run's plan attach stands after a failure worth trying again: the tries that failed, and the time (the pool's clock) the next may start. */
 export type AttachRetry = Readonly<{ failures: number; nextAt: number }>;
 
+/** The pool's injected dependencies: the seams a host passes to `newPoolContext`, with the value types they name. */
 export type PoolDeps = Readonly<{
   settings: TicketSettings;
   source: TicketSource;
@@ -120,7 +121,7 @@ export type PoolDeps = Readonly<{
   /** What the board reads a restart from (A11-279): this boot's id and when herdr's service last started. Absent: the kernel's and the service manager's, which are only read. */
   restartReads?: RestartReads;
   /** The environment of the Claude process in a pane (A11-279): `herdr pane process-info` and `/proc/<pid>/environ` by default, which only read. A test gives the panes' recorded environments. */
-  paneEnv?: PaneEnv;
+  paneEnv?: PaneEnvironment;
   /** When the Claude process in a pane started (HEY-182): `herdr pane process-info` and `/proc` by default, which only read. Background work launched before it is not live. A test gives the panes' start times, or none. */
   paneClaudeStart?: PaneClaudeStart;
   /** Checks, and puts back, the board's and the terminal's serves on the exposure (A11-279); the instance passes the machine's. Absent: the pool checks nothing, as in every test. */
@@ -134,7 +135,7 @@ export type PoolDeps = Readonly<{
   /** The directory each run's private `TMPDIR` is made under (A11-279, `run-isolation.ts`); the instance passes `privateBase()`. Absent: runs get no `TMPDIR` and nothing is swept, as in every test that does not give one. */
   privateTmpBase?: string;
   /** The shared temporary directory whose legacy entries the sweep clears (A11-303, `legacy-tmp.ts`); the instance passes `/tmp`. Absent: nothing in it is touched, as in every test that does not give one. */
-  legacyTmp?: LegacyTmp;
+  legacyTmp?: LegacyTemporary;
   /** The longest the files of a conflict are given to be listed before its round starts without them (A11-286); a minute when absent. A test gives a short one. */
   listingMs?: number;
   /** The rolling health figures `/api/health` serves, as the board thread works them out now (A11-366): the reliability watches read their tickets' figures here. Absent: no figure is read, and no watch breaches. */
@@ -145,17 +146,17 @@ export type PoolDeps = Readonly<{
   readMs?: number;
   /**
    * Queues the tickets a new-ticket run filed, on the choice its request was stamped with (A11-420): the server's own `refuseTaken` and `queueTickets`, as `POST /api/queue` runs them.
-   * Answers how many were queued, or the sentence a refusal gave; it may throw. `stillWanted` is asked just before the add, after the tracker's reads: when it answers false (the run was
+   * Answers how many were queued, or the sentence a refusal gave; it may throw. `isStillWanted` is asked just before the add, after the tracker's reads: when it answers false (the run was
    * stopped meanwhile), nothing is queued. Absent: a run that asked for its tickets to be queued queues none, and says so.
    */
-  queueWritten?: (keys: readonly string[], after: QueueAfter, stillWanted: () => boolean) => Promise<QueuedWritten>;
+  queueWritten?: (keys: readonly string[], after: QueueAfter, isStillWanted: () => boolean) => Promise<QueuedWritten>;
   /** The ledger of the board's calls to Linear and GitHub, which a crashed run's recovery reads to tell the network is back (A11-399): this thread's `callOutcomes` when absent. A test gives its own. */
   calls?: CallLedger;
   /**
    * Makes sure Claude Code's config trusts a run's folders before it starts (A11-468, A11-511, `claude-trust.ts`), so `--add-dir` raises no trust dialog nobody answers. It throws when they
    * are not trusted, and the run is then not started. Absent: the real config Claude Code reads, with the board's two trust roots, except in a test run, where nothing is written or checked.
    */
-  trustDirs?: (dirs: readonly string[]) => void;
+  trustDirs?: (directories: readonly string[]) => void;
   /** Puts each run in a scope of its own (HEY-141, `run-scope/`); the instance passes the machine's. Absent: no run is scoped, as in every test that does not give one. */
   runScopes?: ScopeSeams;
   /** The machine's own processes, read and signalled to end what a finished run left (HEY-246, `run-scope/end-left-processes.ts`). Absent, as in every test that names none: none is looked at. */

@@ -10,12 +10,14 @@ import assert from "node:assert/strict";
 import { atomicReviewerPort, REVIEWER_ENDED_CONFIRM_MS } from "../../../plugins/atomic-reviewer/port.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
-import type { ReviewerRef, ReviewerSettled } from "../../plugins/contracts/reviewer.ts";
+import type { ReviewerSettled } from "../../plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../plugins/reviewing-helpers.ts";
 import { REPO } from "../../project/project-identity.ts";
 import { VERDICT_RETRY_MS } from "../pool-reviewers/pool-reviewers.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { loadReviewerGate, noReviewerMemory, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
+import type { AnyAct, RetryRun, SeatStatus, SlowReviewScenario, SweepRun, TestClock } from "./pool-reviewer-slow-verdict.types.ts";
+import type { Release } from "./index.types.ts";
 import { RESTART_WINDOW_MS, type ReviewerStart } from "../reviewer-port/reviewer-restarts.ts";
 
 const MINUTE = 60_000;
@@ -28,7 +30,7 @@ const VERDICT_FILE = "/work/reviewer-7/verdict-7.md";
  * `remembered` is the starts the reviewer memory file holds when the pool starts. `post()` puts the reviewer's approval at `h1` on the pull request, as the verdict door would, `sweep()` runs one sweep and answers its log, and
  * `advance(ms)` moves the clock on.
  */
-async function slowReview(given: (clock: { ms: number }) => Readonly<{ settled: (ref: ReviewerRef) => Promise<ReviewerSettled>; verdictFileOf: (ref: ReviewerRef) => string | null }>, remembered: readonly ReviewerStart[] = []) {
+async function slowReview(given: SlowReviewScenario, remembered: readonly ReviewerStart[] = []) {
   await loadReviewerGate();
   const clock = { ms: 100 * MINUTE };
   const fixture = poolFixture({ keys: [], tickets: { reviewer: "atomic", drafts: false }, now: () => clock.ms });
@@ -48,7 +50,7 @@ async function slowReview(given: (clock: { ms: number }) => Readonly<{ settled: 
 }
 
 /** Runs `act` with the board's log captured, and answers the lines it wrote. */
-async function captured(act: () => Promise<unknown>): Promise<string> {
+async function captured(act: AnyAct): Promise<string> {
   const written: string[] = [];
   const restore = divertStderr(written);
   try {
@@ -60,14 +62,14 @@ async function captured(act: () => Promise<unknown>): Promise<string> {
 }
 
 /** Sends what is written to stderr into `written` instead, and answers the function that puts stderr back. */
-function divertStderr(written: string[]): () => void {
+function divertStderr(written: string[]): Release {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
 /** Runs `count` sweeps of `run`'s pool, a minute apart on its clock. */
-async function sweepMinutes(run: Readonly<{ sweep: () => Promise<string>; advance: (ms: number) => void }>, count: number): Promise<void> {
+async function sweepMinutes(run: SweepRun, count: number): Promise<void> {
   for (let sweep = 0; sweep < count; sweep += 1) {
     await run.sweep();
     run.advance(MINUTE);
@@ -75,9 +77,9 @@ async function sweepMinutes(run: Readonly<{ sweep: () => Promise<string>; advanc
 }
 
 /** The atomic port's own `settled`, over a herdr that lists the reviewer in its `seat` as `seat.status`, started for `h1`, on the board's `clock`. */
-function portSettled(seat: { status: string }, clock: { ms: number }) {
-  const runAsync = async (args: string[]): Promise<string> =>
-    (args.includes("workspace") && args.includes("list") ? JSON.stringify({ result: { workspaces: [{ label: LABEL, workspace_id: "w7", agent_status: seat.status }] } }) : JSON.stringify({ type: "ok" }));
+function portSettled(seat: SeatStatus, clock: TestClock) {
+  const runAsync = async (arguments_: string[]): Promise<string> =>
+    JSON.stringify(arguments_.includes("workspace") && arguments_.includes("list") ? { result: { workspaces: [{ label: LABEL, workspace_id: "w7", agent_status: seat.status }] } } : { type: "ok" });
   const helpers = reviewingHelpers({ session: "tickets", run: () => "{}", runAsync, codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map([[LABEL, HEAD]]) });
   return atomicReviewerPort(helpers, { now: () => clock.ms }).settled;
 }
@@ -119,7 +121,7 @@ test("A11-519: the port's confirm time is shorter than the pool's retry, so a re
  * A reviewer the pool reads as ended with no verdict file, until `armed`: once it has been prompted and the pool has looked for its file once more, which is right before a fresh start, `armed` is set and `onArmed` runs at the next `settled`.
  * `settledWhenArmed` is what that `settled` answers. The test sets `state.prompted` once its pool is made.
  */
-function endedReviewer(onArmed: () => void, settledWhenArmed: ReviewerSettled) {
+function endedReviewer(onArmed: Release, settledWhenArmed: ReviewerSettled) {
   const state = { armed: false, fired: false, prompted: () => false };
   const given = () => ({
     settled: async (): Promise<ReviewerSettled> => {
@@ -173,7 +175,7 @@ test("A11-519 (Wanted 2): a review posted at the head after the sweep read it, a
  * A reviewer `settled` that always reads ended, and, once `arm()` was called, posts the review at the head the first time it is asked after the pull request's state was read: the retry reads that state and then asks the reviewer
  * again right before the start, so the review lands between the two. `run` is the pool's (its fake GitHub's `host` and its `post`), and `fired()` says the review was posted.
  */
-function postingAtRetry(run: Readonly<{ host: ReturnType<typeof createFakeCodeHost>; post: () => void }>) {
+function postingAtRetry(run: RetryRun) {
   const retry = { due: false, fired: false };
   const settled = async (): Promise<ReviewerSettled> => {
     if (retry.due && !retry.fired && run.host.calls.some((call) => call.startsWith("readPullState"))) {

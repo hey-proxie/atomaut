@@ -2,7 +2,7 @@
 /** A folder-trust dialog for a folder the board made is a defect of the board's pre-trust (A11-511): named on the card, logged once per run, listed by `needs_attention`, never answered. */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { isUnder, trustRoots } from "./claude-trust.ts";
-import type { RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runPlace } from "../pool/pool-state.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";

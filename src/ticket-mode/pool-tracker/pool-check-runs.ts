@@ -10,7 +10,7 @@ import { readAgain } from "../after-merge/read-again.ts";
 import { awaitsWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { forgetRun, log, messageOf, update, writerAgentRunning, writerPlace } from "../pool/pool-state.ts";
+import { forgetRun, log, messageOf, update, isWriterAgentRunning, writerPlace } from "../pool/pool-state.ts";
 import { endWriter } from "./pool-board-runs.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { dismissWriter, queueWriter, writerEnded } from "../queue-store/queue.ts";
@@ -70,7 +70,7 @@ function recordCheckOutcome(ctx: PoolContext, run: WriterRun, text: string): voi
   const outcome = parseWriterOutcome(text, run.mode);
   if (typeof outcome === "string") return endWriter(ctx, run, outcome);
   if (outcome.kind === "needs-human") return endWriter(ctx, run, `it could not decide: ${outcome.reason}`);
-  if (!writerAgentRunning(ctx, run.id)) return;
+  if (!isWriterAgentRunning(ctx, run.id)) return;
   if (outcome.kind === "verified") closeVerifiedCheck(ctx, run, outcome.verdict);
   else if (outcome.kind === "migrated") changeChecks(afterMergeChecksPath(settings.stateDir), (file) => applyMigration(file, answered(run, outcome.entries), now()));
   else return endWriter(ctx, run, `it wrote ${outcome.kind}, which a check run cannot end on`);

@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { poolFixture } from "./pool/pool-fixture.ts";
-import type { PreflightExec } from "./pool/preflight.ts";
+import type { PreflightExec } from "./pool/preflight.types.ts";
 
 const AT = Date.parse("2026-12-04T20:58:00Z");
 const MINUTE = 60_000;

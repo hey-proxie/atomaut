@@ -43,7 +43,7 @@ async function askingRun(until = "2026-10-25T14:00:00Z") {
   const board = { stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get };
   const asks = () => (sessionAsksRoute(board, { method: "GET", path: "/api/session-asks", query: new URLSearchParams() })![1] as SessionAsksView).asks;
   const answer = (result: string) => sessionAnswerRoute(board, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask: ASK, result } })!;
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1)));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1)));
   const pass = async (ms = MIN) => { clock += ms; await pool.tick(); await flush(); };
   const passes = async (count: number, ms = MIN) => { for (let i = 0; i < count; i += 1) await pass(ms); };
   return { ...made, write, asks, answer, prompts, pass, passes, working: () => made.entry("NBF-1").working, note: () => workingNote(made.entry("NBF-1")) };
@@ -54,7 +54,8 @@ test("A11-275: a worker that declares an ask for the person's session is waiting
   await run.passes(3);
   assert.equal(run.working()?.waiting, true);
   assert.equal(run.working()?.stalled, undefined);
-  assert.equal(run.note()?.text, `Waiting on the person's session: ${ASK} (asked, no answer yet), until ${clockOf(deadlineOf(run.working()!))}`);
+  const until = clockOf(deadlineOf(run.working()!));
+  assert.equal(run.note()?.text, `Waiting on the person's session: ${ASK} (asked, no answer yet), until ${until}`);
   assert.equal(run.note()?.waiting, true);
   assert.equal(run.entry("NBF-1").outcome, undefined, "the run has no outcome: it is not finished, so it cannot be Needs you");
   assert.deepEqual(run.asks(), [{ kind: "waiting-run", key: "NBF-1", url: "https://linear.app/x/NBF-1", pullRequests: [], ask: ASK, sentAt: T0, answer: "/api/session-asks/NBF-1/answer" }]);

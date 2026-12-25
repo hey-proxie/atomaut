@@ -7,7 +7,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { RESUME_PROMPT, type RestartReads } from "./pool-resume.ts";
-import { PoolDeps } from "../pool/pool-context.ts";
+import type { PoolDeps } from "../pool/pool-seams.types.ts";
 
 export const MIN = 60_000;
 

@@ -34,9 +34,9 @@ async function waitingRun(waitingOn: unknown, first: CiRun) {
   codeHost.ciRuns.runs.set(KEY, first);
   const made = poolFixture({ now: () => clock });
   const refuse = { left: 0 };
-  const herdr = (args: string[]): string => {
-    if (args.includes("prompt") && args.includes(PANE) && refuse.left > 0) { refuse.left -= 1; throw new Error("herdr exited 1: the pane is busy"); }
-    return made.herdr.run(args);
+  const herdr = (arguments_: string[]): string => {
+    if (arguments_.includes("prompt") && arguments_.includes(PANE) && refuse.left > 0) { refuse.left -= 1; throw new Error("herdr exited 1: the pane is busy"); }
+    return made.herdr.run(arguments_);
   };
   let pool = made.restart({ codeHost, herdr });
   await pool.tick();
@@ -51,7 +51,7 @@ async function waitingRun(waitingOn: unknown, first: CiRun) {
     await flush();
   };
   await declare();
-  const prompts = () => made.herdr.calls.filter((args) => args.includes("prompt") && args.includes(PANE)).map((args) => String(args.at(-1))).filter((text) => text.startsWith("Your wait") || text.startsWith("What you waited"));
+  const prompts = () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && arguments_.includes(PANE)).map((arguments_) => String(arguments_.at(-1))).filter((text) => text.startsWith("Your wait") || text.startsWith("What you waited"));
   const pass = async () => {
     clock += MIN;
     await pool.tick();

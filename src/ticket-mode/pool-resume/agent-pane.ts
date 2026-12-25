@@ -3,7 +3,7 @@
  */
 import { herdrReason, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { type RunPlace } from "../pool/pool-paths.ts";
+import type { RunPlace } from "../pool/pool-paths.types.ts";
 
 /**
  * The arguments of the prompt that sends `text` to the agent at `target`, in the board's session. PURE.

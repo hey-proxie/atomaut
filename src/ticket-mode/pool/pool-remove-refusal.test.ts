@@ -14,14 +14,15 @@ import { answerFixture } from "./pool-answer-fixture.ts";
 import { poolFixture } from "./pool-fixture.ts";
 import { createBoard } from "../server.ts";
 import { queueView } from "../queue-view/queue-view.ts";
+import type { RefusalAnswer } from "./pool-remove-refusal.types.ts";
 
 const ASKED = { kind: "needs-human", reason: "Which colour?" };
 const FINISHED_REFUSAL = { message: "NBF-1 is finished, not queued: Remove takes only a queued run off the queue; Dismiss takes a finished run off the board" };
 
 /** The board's own routes over the pool of `made`, whose queue the tests read: the board's own store stays empty, so only what the pool does to the fixture's queue is read. */
 function boardOver(made: ReturnType<typeof answerFixture>) {
-  const dir = tmpDir("ticket-remove-refusal-");
-  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool: made.pool, now: () => 100 });
+  const directory = tmpDir("ticket-remove-refusal-");
+  return createBoard({ settings: made.settings, source: createFakeTracker(), codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool: made.pool, now: () => 100 });
 }
 
 /** The queue of `made` as `GET /api/queue` sends it, in the shape `needs_attention` reads. */
@@ -63,7 +64,7 @@ test("HEY-107: Remove still takes a queued run off, and a key with no run stays 
 test("HEY-107: POST /api/queue/<key>/remove answers 409 with the pool's sentence for a finished run, and the run stays", async () => {
   const made = answerFixture();
   await made.endsOn(ASKED);
-  const [status, answer] = await boardOver(made).api("POST", "/api/queue/NBF-1/remove", { body: {} }) as [number, { error: string }];
+  const [status, answer] = await boardOver(made).api("POST", "/api/queue/NBF-1/remove", { body: {} }) as [number, RefusalAnswer];
   assert.equal(status, 409);
   assert.equal(answer.error, FINISHED_REFUSAL.message);
   assert.equal(made.entry("NBF-1").phase, "finished", "the run is still on the board");
@@ -74,7 +75,7 @@ test("HEY-107: Dismiss through the board's route takes a parked finished Needs-y
   await made.endsOn(ASKED);
   assert.equal(made.entry("NBF-1").workspace, "w1", "the run is parked on its question");
   assert.deepEqual(needsYou(made).map(({ key }) => key), ["NBF-1"], "POSITIVE CONTROL: needs_attention lists it before");
-  const closed = () => made.herdr.calls.filter((args) => args.includes("close") && args.includes("w1")).length;
+  const closed = () => made.herdr.calls.filter((arguments_) => arguments_.includes("close") && arguments_.includes("w1")).length;
   assert.equal(closed(), 0);
   const [status] = await boardOver(made).api("POST", "/api/queue/NBF-1/dismiss", { body: {} }) as [number, unknown];
   assert.equal(status, 200);

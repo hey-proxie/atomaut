@@ -3,7 +3,7 @@
  * WHAT THE DOCTOR ASKS OF THE MACHINE: the readings and programs every row is made from. Types only.
  */
 
-import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
+import type { PreflightExec } from "../../ticket-mode/pool/preflight.types.ts";
 import type { GitRead } from "../settings-uncommitted.ts";
 import type { Env } from "../paths.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";

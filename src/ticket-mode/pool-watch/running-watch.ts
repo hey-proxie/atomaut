@@ -1,7 +1,7 @@
 /** Each running run's watch on one pass: its status from herdr's listing, its repositories and holds, its dialogs, and how it ends. */
 // @ts-check
 
-import { missedAgain, missedByLook, runMembers, runPlace, sameRun, update, updateEach } from "../pool/pool-state.ts";
+import { missedAgain, missedByLook, runMembers, runPlace, isSameRun, update, updateEach } from "../pool/pool-state.ts";
 import { end, recordWrittenStep, resettleRefusedPlans, settle, isRoundBeingChecked } from "../pool-settle/pool-settle.ts";
 import { worktreesIn } from "../pool/pool-paths.ts";
 import { observe, recordRepos } from "../queue/queue-transitions.ts";
@@ -189,7 +189,7 @@ async function settleRunOutcome(ctx: PoolContext, after: RunSettle): Promise<voi
   const { run, seen, current, outOfAllowance } = after;
   const latest = () => ctx.store.get().entries.find((e) => e.ticket.key === run.entry.ticket.key) ?? run.entry;
   settle(ctx, current, parseOutcome(readFileSync(join(run.dir, OUTCOME_FILE), "utf8"), { talk: current.talk === true }));
-  if (!sameRun(ctx, current) || isRoundBeingChecked(ctx, current)) return;
+  if (!isSameRun(ctx, current) || isRoundBeingChecked(ctx, current)) return;
   if (run.quick || run.resumed.has(run.name) || outOfAllowance) return;
   if (!ctx.attachRetries.has(run.name) && !ctx.writeRetries.has(run.name)) await watchStall(ctx, current, seen);
   watchWaitedPulls(ctx, latest(), seen);

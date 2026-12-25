@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueuedWritten } from "./pool-context.ts";
+import type { QueuedWritten } from "./pool-seams.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
@@ -222,10 +222,10 @@ test("A11-420: a run stopped while its tickets are being read for the queue queu
   let release = () => undefined as void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   const wanted: boolean[] = [];
-  const queueWritten = async (_keys: readonly string[], _after: QueueAfter, stillWanted: () => boolean): Promise<QueuedWritten> => {
+  const queueWritten = async (_keys: readonly string[], _after: QueueAfter, isStillWanted: () => boolean): Promise<QueuedWritten> => {
     await gate;
-    wanted.push(stillWanted());
-    return stillWanted() ? { queued: 1 } : { refused: "stopped" };
+    wanted.push(isStillWanted());
+    return isStillWanted() ? { queued: 1 } : { refused: "stopped" };
   };
   const fixture = writing({ id: "q9", queueAfter: QUEUE_AFTER }, { tickets: WRITER, tracker: trackerOf({ "NBF-1": {} }), now: undefined, queueWritten: queueWritten });
   await filesThenEnds(fixture, { record: recordOf(["NBF-1"]), outcome: { kind: "created", created: ["NBF-1"] }, end: "done" });
