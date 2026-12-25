@@ -6,6 +6,7 @@ import { classify, cleanliness, cleanlinessIn, ignoredByAuthority, formatApplied
 import { fakeRunner } from "../../prune-worktrees/git-run-fixture.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { withRemoved, pruneWorktrees, LONG_AFTER, repositoryAt, buildFixtureRepository, buildPinnedIgnoreFixture } from "./prune-worktrees-fixture.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 
 afterEach(() => forgetActivation());
 
@@ -67,7 +68,7 @@ test("#2012: a tree git already reads as clean clears NOTHING -- the ordinary pa
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.deepEqual(report.removed.map((r) => r.cleared), [[], []],
       "both removals clear nothing");
-    assert.deepEqual(report.removed.map((r) => r.path).sort(), [merged, standing].sort());
+    assert.deepEqual(report.removed.map((r) => r.path).toSorted(compareCodeUnits), [merged, standing].toSorted(compareCodeUnits));
     assert.doesNotMatch(formatAppliedReport(report), /cleared, ignored by the primary checkout/,
       "and the report says nothing about clearing, because nothing was cleared");
   });
@@ -79,7 +80,7 @@ test("#2012: a tree whose ignorable paths could NOT be cleared is DIRTY, never r
     repositoryAt(root).fail("cleanPaths", new Error("cannot clear"));
     const report = pruneWorktrees(root, { now: LONG_AFTER() });
     assert.deepEqual(report.removed, [], "nothing is removed when the tree could not be made removable");
-    assert.deepEqual(report.dirty.map((r) => r.path).sort(), [pinned, genuine, alsoModified].sort(),
+    assert.deepEqual(report.dirty.map((r) => r.path).toSorted(compareCodeUnits), [pinned, genuine, alsoModified].toSorted(compareCodeUnits),
       "and the pinned tree joins the two that carry real work -- exactly where it sat before this change");
     assert.equal(existsSync(pinned), true);
     assert.equal(existsSync(join(pinned, "node_modules")), true, "and its untracked path is still there");

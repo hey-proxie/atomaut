@@ -46,10 +46,10 @@ function assertDenominators(claim: string, file: string): void {
     { what: "the corpus", figure: /[\d,]+\s+conformant\s+records/ },
     { what: "real pages", figure: /[\d,]+\s+conformant\s+real\s+pages/ },
   ] as const;
-  const withdrawn = /under\s+re-measurement\s+since\s+\d{4}-\d{2}-\d{2}/i.test(claim);
+  const isWithdrawn = /under\s+re-measurement\s+since\s+\d{4}-\d{2}-\d{2}/i.test(claim);
 
   if (/under\s+re-measurement\b/i.test(claim)) {
-    assert.ok(withdrawn,
+    assert.ok(isWithdrawn,
       `${file} says a figure is "under re-measurement" with no "since <date>" beside it. A figure still `
       + "quoted nearby (a superseded number, a historical reference) does not make this a stated claim -- "
       + "it is a withdrawal, and an undated withdrawal is how a stale number becomes permanent furniture.");
@@ -57,7 +57,7 @@ function assertDenominators(claim: string, file: string): void {
 
   for (const { what, figure } of POPULATIONS) {
     if (figure.test(claim)) continue;
-    assert.ok(withdrawn,
+    assert.ok(isWithdrawn,
       `${file}'s claim states no figure for ${what} and does not say it is under re-measurement with a `
       + "date. A population is either measured and stated, or withdrawn and dated — silence about one "
       + "reads to a stranger as a claim not made, and this project has had both of those be wrong.");
@@ -104,14 +104,13 @@ function assertRealPageAsOfDate(claim: string, file: string): void {
       + "withdrawal are already required above.");
     return;
   }
-  if (ON_THE_N_REAL_PAGES.test(claim)) {
-    assert.match(claim, DATED_ON_THE_N_REAL_PAGES,
-      `${file} states a real-page figure phrased "on the N conformant real pages of ..." with no date `
-      + "immediately beside it, so a reader cannot tell how old the captures behind it are (#128, #1652). "
-      + 'State the date right before "on the N conformant real pages of", the way #1630\'s own sentence '
-      + "does -- a date elsewhere in the same block belongs to a different figure and does not count.");
-    return;
-  }
+  if (!ON_THE_N_REAL_PAGES.test(claim)) return;
+
+  assert.match(claim, DATED_ON_THE_N_REAL_PAGES,
+    `${file} states a real-page figure phrased "on the N conformant real pages of ..." with no date `
+    + "immediately beside it, so a reader cannot tell how old the captures behind it are (#128, #1652). "
+    + 'State the date right before "on the N conformant real pages of", the way #1630\'s own sentence '
+    + "does -- a date elsewhere in the same block belongs to a different figure and does not count.");
 }
 
 test("a public claim stating a real-page figure carries its as-of date beside it", { skip: SKIP_FIXTURE }, () => {

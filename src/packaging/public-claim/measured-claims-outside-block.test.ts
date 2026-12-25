@@ -9,6 +9,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { REPO, CLAIM_FILES, figuresIn, SKIP_FIXTURE, recordedGateEntries } from "./claim-fixture.ts";
+import type { ClaimParagraph } from "./index.types.ts";
 
 /**
  * A claim is a result over a denominator (an outcome word beside a figure) or a numeric transition (an arrow between two figures), and nothing else is matched, since a guard on every digit would be switched off.
@@ -136,10 +137,10 @@ function assertMeasuredClaimSourced(file: string): void {
   const entries = recordedGateEntries();
   const discovered = claimLikeLinesOutsideBlocks(file);
   const offenders = discovered
-    .filter(({ text }) => !Object.keys(NOT_A_MEASURED_CLAIM).some((key) => text.includes(key)))
+    .filter(({ text }) => Object.keys(NOT_A_MEASURED_CLAIM).every((key) => !text.includes(key)))
     .filter(({ text }) => {
       const hints = outcomeHintsIn(text);
-      return figuresIn(text).some((n) => !figureSourcedByPhrase(n.replace(/,/g, ""), hints, entries));
+      return figuresIn(text).some((n) => !figureSourcedByPhrase(n.replaceAll(',', ""), hints, entries));
     })
     .map(({ line, text }) => `  ${file}:${line}  ${text.slice(0, 90)}`);
 
@@ -157,21 +158,18 @@ function assertMeasuredClaimSourced(file: string): void {
  * Sentences outside every claim block that read as a measured result.
  * @param file the project file to read, relative to the repository root
  */
-function claimLikeLinesOutsideBlocks(file: string): { line: number; text: string }[] {
-  const src = readFileSync(path.join(REPO, file), "utf8");
-  const begin = src.indexOf("<!-- CLAIM:BEGIN");
-  const end = src.indexOf("CLAIM:END");
-  const found: { line: number; text: string }[] = [];
+function claimLikeLinesOutsideBlocks(file: string): ClaimParagraph[] {
+  const source = readFileSync(path.join(REPO, file), "utf8");
+  const begin = source.indexOf("<!-- CLAIM:BEGIN");
+  const end = source.indexOf("CLAIM:END");
   let offset = 0;
-  src.split("\n").forEach((text, index) => {
+  return source.split("\n").flatMap((text, index): ClaimParagraph[] => {
     const at = offset;
     offset += text.length + 1;
     const isInsideBlock = begin !== -1 && end > begin && at > begin && at < end;
-    if (isInsideBlock) return;
     const isMeasuredClaim = (OUTCOME.test(text) && FIGURE.test(text)) || NUMERIC_TRANSITION.test(text);
-    if (isMeasuredClaim) found.push({ line: index + 1, text: text.trim() });
+    return !isInsideBlock && isMeasuredClaim ? [{ line: index + 1, text: text.trim() }] : [];
   });
-  return found;
 }
 
 /**
@@ -191,7 +189,7 @@ function figureSourcedByPhrase(digits: string, hints: RegExp[], entries: string[
  * @param digits the figure's digits, with no thousands separators
  */
 function figureToken(digits: string): RegExp {
-  return new RegExp(`(?<![\\w.])${digits}(?![\\w.])`);
+  return new RegExp(String.raw`(?<![\w.])${digits}(?![\w.])`);
 }
 
 /**
@@ -228,17 +226,17 @@ test("PROOF (#1599 M3/M4): a figure is sourced by co-occurring with its outcome 
   const entryA = "run A: 18 commits on the PR, 4 recorded refusal(s), never captured";
   const entryB = "run B: floor 0.6557  scored 44  conformant 41  asserted-wrongly 0  referred 422";
   const entries = [entryA, entryB];
-  const sourced = (n: string, text: string) => figureSourcedByPhrase(n, outcomeHintsIn(text), entries);
+  const isSourced = (n: string, text: string) => figureSourcedByPhrase(n, outcomeHintsIn(text), entries);
 
   const real = "Measured ... 41 conformant real pages ...: 0 criteria asserted wrongly, 422 referred.";
   for (const n of ["41", "0", "422"]) {
-    assert.ok(sourced(n, real), `${n} sits beside its outcome word in entry B and must be sourced`);
+    assert.ok(isSourced(n, real), `${n} sits beside its outcome word in entry B and must be sourced`);
   }
 
   const restored = "Measured on 18 real pages … 0 criteria asserted wrongly, 4 referred.";
-  assert.equal(sourced("18", restored), false,
+  assert.equal(isSourced("18", restored), false,
     "18 sits only in entry A, never beside 'real pages' -- coincidence must not source it");
-  assert.equal(sourced("4", restored), false,
+  assert.equal(isSourced("4", restored), false,
     "4 sits only in entry A, never beside 'referred' -- coincidence must not source it");
 
   const oldRuleJoinedCorpus = entries.join("\n");

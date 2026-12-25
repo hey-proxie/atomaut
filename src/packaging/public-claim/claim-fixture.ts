@@ -6,6 +6,7 @@ import path from "node:path";
 import { HOME_CHECKOUT } from "../../project/project-config.ts";
 import { trackedTopLevelDirectories } from "../../specs/region-paths.ts";
 import assert from "node:assert/strict";
+import type { ProjectFileReader } from "./claim-fixture.types.ts";
 
 export const REPO = HOME_CHECKOUT;
 
@@ -37,10 +38,10 @@ export function recordedGateOutput(): string {
  * outcome word came from, so it cannot tell "422 came from the same table row 'referred' names" from "422
  * happened to sit in some other entry's timestamp". */
 export function recordedGateEntries(): string[] {
-  const dir = path.join(REPO, "docs/board/reported/gates");
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir).filter((f) => f.endsWith(".json"))
-    .map((f) => JSON.parse(readFileSync(path.join(dir, f), "utf8")).output ?? "");
+  const directory = path.join(REPO, "docs/board/reported/gates");
+  if (!existsSync(directory)) return [];
+  return readdirSync(directory).filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(path.join(directory, f), "utf8")).output ?? "");
 }
 
 /** A MEASUREMENT RECORD a claim may cite instead of a gate entry (a11ign#4531, seen at the a11ign#4960 pin).
@@ -53,21 +54,21 @@ export function recordedGateEntries(): string[] {
  * record's text, so a figure the record does not hold is still refused (the controls below). */
 const MEASURED_HEADING = /^Measured\s+\d{4}-\d{2}-\d{2}/m;
 
-export const readProjectFile = (rel: string): string | undefined =>
-  existsSync(path.join(REPO, rel)) ? readFileSync(path.join(REPO, rel), "utf8") : undefined;
+export const readProjectFile = (relative: string): string | undefined =>
+  existsSync(path.join(REPO, relative)) ? readFileSync(path.join(REPO, relative), "utf8") : undefined;
 
-export function citedMeasurementRecords(fromFile: string, text: string, read: (rel: string) => string | undefined): string[] {
-  const dir = path.posix.dirname(fromFile);
+export function citedMeasurementRecords(fromFile: string, text: string, read: ProjectFileReader): string[] {
+  const directory = path.posix.dirname(fromFile);
   const records: string[] = [];
   for (const link of text.matchAll(/\]\(([^)#\s]+\.md)(?:#[^)]*)?\)/g)) {
-    const body = read(linkedProjectPath(dir, link[1]));
+    const body = read(linkedProjectPath(directory, link[1]));
     if (body !== undefined && MEASURED_HEADING.test(body.split("\n").slice(0, 8).join("\n"))) records.push(body);
   }
   return records;
 }
 
-function linkedProjectPath(dir: string, target: string): string {
-  return path.posix.normalize(path.posix.join(dir, target));
+function linkedProjectPath(directory: string, target: string): string {
+  return path.posix.normalize(path.posix.join(directory, target));
 }
 
 /**
@@ -77,10 +78,10 @@ function linkedProjectPath(dir: string, target: string): string {
  */
 export function figuresIn(text: string): string[] {
   const body = text
-    .replace(/<!--[\s\S]*?-->/g, " ")
-    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
+    .replaceAll(/<!--[\s\S]*?-->/g, " ")
+    .replaceAll(/\b\d{4}-\d{2}-\d{2}\b/g, " ");
   return [...new Set((body.match(/\b\d[\d,]*\b/g) ?? [])
-    .filter((n) => !/^(19|20)\d\d$/.test(n.replace(/,/g, ""))))];
+    .filter((n) => !/^(19|20)\d\d$/.test(n.replaceAll(',', ""))))];
 }
 
 /** #1604: these subtests read a11ign's own public claim block, README, CLAUDE.md and docs/board/reported records (docs/project-tree-dependency.md, row 1604). The fixture project carries none of them, so they skip there and run wherever the tracked `packages/` tree is present. */
