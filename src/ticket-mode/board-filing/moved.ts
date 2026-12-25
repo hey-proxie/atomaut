@@ -11,7 +11,8 @@
  */
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { fileOnOwningBoard, movedRepoOfRepository as movedRepositoryOfRepository, ownerWanted, owningConnection } from "../repo-holds/owning-board.ts";
-import { type Elsewhere, hasMoved } from "../repo-holds/repository-owner.ts";
+import type { Elsewhere } from "../repo-holds/repository-owner.ts";
+import { hasMoved } from "../repo-holds/repository-owner.ts";
 import type { HeldMeta } from "./held.types.ts";
 import { unconfirmedAs, withFiled } from "./ledger.ts";
 import type { MovedFiling, MovedPass, CoveredFiling } from "./moved.types.ts";

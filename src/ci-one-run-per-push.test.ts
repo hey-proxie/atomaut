@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- reads .github/workflows/ci.yml and pr-body-edit.yml; the repair step runs against a stand-in `gh` first on PATH that answers from files, so nothing here reaches GitHub
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -9,8 +8,10 @@ import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
 import { tmpDir } from "./lib/tmp-fixture.ts";
 import { skipUnlessProgram } from "./lib/needs-program.ts";
-import { type BodyCheck, BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
+import { BODY_CHECKS_PATH, parseBodyChecks } from "./ticket-mode/body-checks/list.ts";
 import type { FakeGhOptions, JobState, RunState, StepState, Workflow, World } from "./ci-one-run-per-push.types.ts";
+import type { BodyCheck } from "./ticket-mode/body-checks/list.types.ts";
+import assert from "node:assert/strict";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the step's --jq filters with it");
 

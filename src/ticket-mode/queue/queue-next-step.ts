@@ -1,7 +1,8 @@
 // @ts-check
 import { isParked } from "../board-view/pull-status-and-notes.ts";
-import { completedEarly, settledByPulls } from "../board-view/pull-settled.ts";
-import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed, type MergedStep, type PlanStep, type StepBase } from "../board-view/plan-steps.ts";
+import { isCompletedEarly, settledByPulls } from "../board-view/pull-settled.ts";
+import { afterDeclaredMerge, afterMergeOf, loopPullsOf, mergedPartOf, mergedUrlsOf, recordedBefore, rangeCounting, repeatingStepOf, stepAfterDeclaration, stepBranchOf, stepNamed } from "../board-view/plan-steps.ts";
+import type { MergedStep, PlanStep, StepBase } from "../board-view/plan-steps.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { pullsOf, RESULT_KINDS, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 import { find, replace, SETTLED, type Continues, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
@@ -210,10 +211,10 @@ export const clearPartial = (queue: Queue, key: string): Queue => replace(queue,
 
 /**
  * The finished runs whose ticket the tracker completed while their work was partial, and which no person is known to have completed: the runs the board asks the tracker to put back, on every sweep
- * until it has, so a refused or unanswered ask is tried again. They are put back before their next step is queued. See {@link completedEarly}. PURE.
+ * until it has, so a refused or unanswered ask is tried again. They are put back before their next step is queued. See {@link isCompletedEarly}. PURE.
  * @param queue the queue whose finished runs are read
  */
-export const earlyCompletions = (queue: Queue): Entry[] => queue.entries.filter(completedEarly);
+export const earlyCompletions = (queue: Queue): Entry[] => queue.entries.filter(isCompletedEarly);
 
 /**
  * The pull requests of `entry` that merged, as the board names them. PURE.

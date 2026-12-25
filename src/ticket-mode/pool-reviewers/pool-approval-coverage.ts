@@ -28,18 +28,21 @@ import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../../holds/hold-label.ts"
 import { reasonKind } from "../../merge-guard/reason-kind.ts";
 import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { repositoryLead } from "../ticketless-pulls/detect.ts";
-import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import { isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import { isForSomeone } from "../merge-holds/decide.ts";
 import { recordedHolds } from "../merge-holds/store.ts";
-import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf, type RerunCandidate } from "./held-review-checks.ts";
+import { BOARD_HOLD_REASON, HOLDS_NOTHING, REFUSAL_JOB, heldRefusalOf, newestRefusalOf, otherChecksPass, rerunCandidatesOf } from "./held-review-checks.ts";
+import type { RerunCandidate } from "./held-review-checks.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** How many times the host may refuse the rerun of a head's refusal before the board stops asking, as `pool-cancelled-gate.ts` bounds its own. */
 export const MAX_RERUN_REFUSALS = 3;

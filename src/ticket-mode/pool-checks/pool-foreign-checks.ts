@@ -4,7 +4,7 @@
  * "Fails identically" means the same check name fails: it is decided again on every watch from fresh reads, so a check main has since fixed goes back to the run, and one main reports passing brings its pull request up to date with main.
  */
 import { stackBlockersOf } from "../board-view/waits-on.ts";
-import { pathsOverlap } from "../board-view/overlap-hold.ts";
+import { doesPathsOverlap } from "../board-view/overlap-hold.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -48,7 +48,7 @@ type MainRead = Readonly<{ failing: ReadonlySet<string>; passing: ReadonlySet<st
  * @param paths the plan's paths, each prefixed with its repository
  */
 const touchesNone = (read: PullFeedback, repo: string, paths: readonly string[]): boolean =>
-  read.filesComplete && !read.files.some((file) => paths.some((path) => pathsOverlap(path, `${repo}:${file}`)));
+  read.filesComplete && !read.files.some((file) => paths.some((path) => doesPathsOverlap(path, `${repo}:${file}`)));
 
 /**
  * Whether two runs are sequenced on purpose, one the other's blocker: the one stacked on the other runs its checks over the other's code, so a failure of one is the other's code speaking and says nothing

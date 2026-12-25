@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { looksLikeRestart } from "../../../src/ticket-mode/board-view/reconnect.ts";
+import { isRestartLike } from "../../../src/ticket-mode/board-view/reconnect.ts";
 import type { Answer } from "../api/answer.ts";
 import type { Client } from "../api/client.ts";
 import { readCached, writeCached } from "../api/session-cache.ts";
@@ -124,7 +124,7 @@ function viewAfter(before: PollView<PluginsAnswer>, answer: Answer<PluginsAnswer
  */
 function failureOf(connection: ViewConnection | null, answer: Extract<Answer<unknown>, { ok: false }>): PollState {
   if (answer.unreachable) return "unreachable";
-  return looksLikeRestart(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
+  return isRestartLike(connection, answer.status, answer.refusal) ? "reconnecting" : "error";
 }
 
 /** The read the page provides, or null on a page that does not (a Settings page, whose badge reads for itself). */

@@ -8,7 +8,8 @@ import { recordStaleBlock } from "../queue/queue-pull-heads.ts";
 import { recordReviewerDialog } from "../queue/queue-reviewer-dialog.ts";
 import { finish } from "../queue/queue-transitions.ts";
 import type { Ticket } from "../ticket-source/source.ts";
-import { type PullRead, pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
+import { pullReviewText, reviewerDialogLine } from "./pull-review-state.ts";
+import type { PullRead } from "./pull-review-state.types.ts";
 import { runStatus } from "./pull-status-and-notes.ts";
 import { isReviewerDialogNote, reviewerDialogNote } from "./reviewer-dialog-note.ts";
 import { reasonOf } from "./run-reason.ts";
@@ -24,13 +25,16 @@ const read = (over: Partial<PullRead> = {}): PullRead => ({ head: "abcd1234ef56"
 const run = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A11-203" }, phase: "finished", outcome: { kind: "reviewed", prs: PRS }, ...over });
 
 test("A11-221: the note names each pull request whose reviewer is stopped, with the dialog's first line, and is null when none is", () => {
-  assert.equal(reviewerDialogNote(run(), new Map([[PR, read({ dialog: DIALOG })]])), NOTE);
-  assert.equal(reviewerDialogNote(run(), new Map([[PR, read()]])), null, "a look that finds no dialog");
+  const dialogged = new Map([[PR, read({ dialog: DIALOG })]]);
+  assert.equal(reviewerDialogNote(run(), dialogged), NOTE);
+  const undialogged = new Map([[PR, read()]]);
+  assert.equal(reviewerDialogNote(run(), undialogged), null, "a look that finds no dialog");
   assert.equal(reviewerDialogNote(run(), new Map()), null, "a pull request not read");
   const two = run({ outcome: { kind: "reviewed", prs: [...PRS, { repo: "agent-org", url: OTHER }] } });
-  assert.equal(reviewerDialogNote(two, new Map([[PR, read({ dialog: DIALOG })], [OTHER, read({ dialog: "Update available!" })]])),
+  const both = new Map([[PR, read({ dialog: DIALOG })], [OTHER, read({ dialog: "Update available!" })]]);
+  assert.equal(reviewerDialogNote(two, both),
     `${NOTE}; the reviewer of a11ign/agent-org #9 stopped on a dialog it cannot answer: "Update available!": a person answers it in herdr`);
-  assert.equal(reviewerDialogNote(run({ pullStates: { [PR]: "merged" } }), new Map([[PR, read({ dialog: DIALOG })]])), null, "a merged pull request has no reviewer to wait on");
+  assert.equal(reviewerDialogNote(run({ pullStates: { [PR]: "merged" } }), dialogged), null, "a merged pull request has no reviewer to wait on");
 });
 
 test("A11-221: the board recognises its own note by its form, and no other hand-back", () => {
@@ -50,7 +54,8 @@ test("A11-221: the pull request's review line says the reviewer is stopped, ahea
  * A queue of one finished run.
  * @param outcome the outcome the run finishes with, by default a review of its pull requests
  */
-const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
+const REVIEWED_OUTCOME: Entry["outcome"] = { kind: "reviewed", prs: PRS };
+const finishedQueue = (outcome: Entry["outcome"] = REVIEWED_OUTCOME): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
@@ -69,8 +74,10 @@ test("A11-221: the note becomes the run's handedBack and reads Needs you; a null
 });
 
 test("A11-221: a run that reads Needs you for its own reason, or has failed or concluded, is not flagged", () => {
-  assert.equal(handedBackOf(recordReviewerDialog(finishedQueue({ kind: "needs-human", reason: "which of the two?" }), "A11-203", { note: NOTE })), undefined, "the worker's question is the card's line");
+  const asked = recordReviewerDialog(finishedQueue({ kind: "needs-human", reason: "which of the two?" }), "A11-203", { note: NOTE });
+  assert.equal(handedBackOf(asked), undefined, "the worker's question is the card's line");
   for (const outcome of [{ kind: "crashed", reason: "the pool restarted" }, { kind: "checked", reason: "nothing to change" }] as const) {
-    assert.equal(handedBackOf(recordReviewerDialog(finishedQueue(outcome), "A11-203", { note: NOTE })), undefined, outcome.kind);
+    const recorded = recordReviewerDialog(finishedQueue(outcome), "A11-203", { note: NOTE });
+    assert.equal(handedBackOf(recorded), undefined, outcome.kind);
   }
 });

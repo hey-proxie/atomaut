@@ -1,11 +1,11 @@
 // @ts-check
-import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.ts";
 import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { actionTool, CHANGES } from "./action-tools.ts";
 import { detailText } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { PairCode, PairDependencies } from "./pair-tool.types.ts";
+import type { PageAddress } from "../ticket-mode/board-routes/page-address-route.types.ts";
 
 const MINUTE_MS = 60_000;
 

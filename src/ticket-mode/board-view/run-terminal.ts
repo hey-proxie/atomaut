@@ -10,7 +10,7 @@ import { type ViewEntry } from "./view-types-and-filters.ts";
  */
 export function sharedRunNote(entry: ViewEntry, entries: readonly ViewEntry[]): string | null {
   const waits = isParked(entry) || entry.talk === true;
-  if (entry.batch === undefined || entry.workspace === undefined || !waits) return null;
+  if (!waits || entry.batch === undefined || entry.workspace === undefined) return null;
   const others = entries.filter((other) => other.batch === entry.batch && other.workspace === entry.workspace && other.ticket.key !== entry.ticket.key).map((other) => other.ticket.key);
   return others.length === 0 ? null : `Planned together with ${others.join(", ")}: answer in the batch's terminal`;
 }

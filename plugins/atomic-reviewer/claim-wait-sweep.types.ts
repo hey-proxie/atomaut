@@ -1,4 +1,4 @@
-import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts";
+import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
 
 /** The options of a slow-claim pool: the host view it shows, when one is given. */
 export type SlowPoolOptions = { hostView?: () => HostView };

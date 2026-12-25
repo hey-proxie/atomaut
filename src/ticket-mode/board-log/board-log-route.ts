@@ -3,42 +3,39 @@
  * This route is read only, and the ticket hook refuses it to every run (`BOARD_HOST_ROUTE_REFUSAL`), as it does every route in `mcp-routes.ts`.
  */
 import { isLogKind, LOG_KINDS } from "./board-log-kinds.ts";
-import { type BoardLogAsk, type BoardLogRead, LogReadFailure, readBoardLog } from "./board-log.ts";
-
-/** What the route reads through: the board's clock, and the log reader (the real one when absent). */
-export type BoardLogRouteDeps = Readonly<{ now: () => number; boardLog?: (ask: BoardLogAsk) => Promise<BoardLogRead> }>;
+import { LogReadFailure, readBoardLog } from "./board-log.ts";
+import type { BoardLogAsk } from "./board-log.types.ts";
+import type { BoardLogRouteDependencies, LogAsk, LogAskRefusal, RouteAnswer, RouteRequest } from "./board-log-route.types.ts";
 
 /** The furthest back one read may start: 7 days. */
 export const MAX_BACK_MS = 7 * 86_400_000;
 
-type Answer = [number, unknown];
-
-const refuse = (status: number, error: string): Answer => [status, { error }];
+const refuse = (status: number, error: string): RouteAnswer => [status, { error }];
 
 /**
  * `GET /api/board-log`: the board's own log lines after `since`, of `kind` when named, newest last. Undefined for any other request.
  * A log that cannot be read is a 502 that names the command, never an empty log.
- * @param deps the board's clock and the log reader
+ * @param dependencies the board's clock and the log reader
  * @param request the request's method, path, body and query
  * @param request.method the request's method, which must be `GET`
  * @param request.path the request's path, which must be `/api/board-log`
  * @param request.body the request's body, which this route does not read
  * @param request.query the request's query, with `since` and `kind`
  */
-export async function boardLogRoute(deps: BoardLogRouteDeps, request: { method: string; path: string; body: unknown; query: URLSearchParams }): Promise<Answer | undefined> {
+export async function boardLogRoute(dependencies: BoardLogRouteDependencies, request: RouteRequest): Promise<RouteAnswer | undefined> {
   const { method, path, query } = request;
   if (method !== "GET" || path !== "/api/board-log") return undefined;
-  const named = logAskOf(query, deps.now());
+  const named = logAskOf(query, dependencies.now());
   if ("error" in named) return refuse(400, named.error);
-  return readLogAnswer(deps, named.ask);
+  return readLogAnswer(dependencies, named.ask);
 }
 
-async function readLogAnswer(deps: BoardLogRouteDeps, ask: BoardLogAsk): Promise<Answer> {
+async function readLogAnswer(dependencies: BoardLogRouteDependencies, ask: BoardLogAsk): Promise<RouteAnswer> {
   try {
-    return [200, await (deps.boardLog ?? readBoardLog)(ask)];
-  } catch (err) {
-    if (err instanceof LogReadFailure) return refuse(502, `the board's log could not be read: ${err.message}`);
-    throw err;
+    return [200, await (dependencies.boardLog ?? readBoardLog)(ask)];
+  } catch (error) {
+    if (error instanceof LogReadFailure) return refuse(502, `the board's log could not be read: ${error.message}`);
+    throw error;
   }
 }
 
@@ -48,10 +45,10 @@ async function readLogAnswer(deps: BoardLogRouteDeps, ask: BoardLogAsk): Promise
  * @param query the request's query, with `since` and `kind`
  * @param now the board's clock, in milliseconds
  */
-export function logAskOf(query: URLSearchParams, now: number): Readonly<{ ask: BoardLogAsk }> | Readonly<{ error: string }> {
+export function logAskOf(query: URLSearchParams, now: number): LogAsk | LogAskRefusal {
   const since = query.get("since");
   const kind = query.get("kind");
-  const sinceMs = since === null || since.trim() === "" ? Number.NaN : Number(since);
+  const sinceMs = since === null || since.trim() === "" ? NaN : Number(since);
   if (!Number.isFinite(sinceMs)) return { error: "since must be a time in milliseconds since the epoch" };
   if (sinceMs < now - MAX_BACK_MS) return { error: "since may be at most 7 days back: read a later window" };
   if (kind !== null && !isLogKind(kind)) return { error: `kind must be one of ${LOG_KINDS.join(", ")}, not ${JSON.stringify(kind.slice(0, 40))}` };

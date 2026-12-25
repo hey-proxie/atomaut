@@ -1,4 +1,4 @@
-import type { StartedAnyway } from "../ticket-mode/decisions/start-anyway-route.ts";
+import type { StartedAnyway } from "../ticket-mode/decisions/start-anyway-route.types.ts";
 
 /** What the board answers to a start-anyway: the decision it recorded. */
 export type StartAnywayAnswer = { startedAnyway: StartedAnyway };

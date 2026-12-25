@@ -5,7 +5,8 @@
  * A browser's cookie opens nothing here, and nothing secret goes in a URL.
  * The Linear key never leaves this process.
  */
-import { createKeeper, type Keeper } from "../accepted-writes/keeper.ts";
+import { createKeeper } from "../accepted-writes/keeper.ts";
+import type { Keeper } from "../accepted-writes/keeper.types.ts";
 import { unwatched } from "../accepted-writes/scope.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { homedir } from "node:os";
@@ -26,7 +27,7 @@ import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcom
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { findingKeys } from "../board-filing/descent/chains.ts";
 import { instanceReadiness } from "../readiness/readiness.ts";

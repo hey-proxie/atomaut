@@ -4,18 +4,18 @@
  * The work brief: the brief of a run that builds a ticket in its worktrees, opens its pull requests and writes the outcome file the board reads.
  */
 
-import { DEFAULT_KEYWORDS, type Blocker, type Keywords, type Ticket } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import type { Blocker, Keywords, Ticket } from "../ticket-source/source.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
-import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";
-import { type Finding, lostText, type OpenedPull, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
-import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
-import { lessonsText, type RepositoryLessons } from "../retro/lessons-brief.ts";
+import { lostText, openedText, readLine } from "../brief-text/brief-ticket-text.ts";
+import { closedWorkText } from "../brief-text/closed-work-account.ts";
+import { lessonsText } from "../retro/lessons-brief.ts";
+import type { RepositoryLessons } from "../retro/lessons-brief.ts";
 import { connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { RELAY_DECISION, TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
 import { LIVE_CHECK_RULE, SCOPE_RULE } from "../brief-text/brief-scope.ts";
@@ -27,7 +27,12 @@ import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
 import { blockersText, continuesText, STACK_OPENED_AS_DRAFT, STACK_OPENED_READY, stackText, stepsText } from "./work-stack-sections.ts";
 import { captureStep, commitStep, draftPullRequestStep, readyPullRequestStep } from "./work-pull-request-steps.ts";
 import { DESIGN_CHECK_DECLINED, DESIGN_CHECK_DONE, DONE_CHECKED_OR_NEEDS_HUMAN, PLAN_DEVIATION, PROPOSE_EDIT, STEP_NOTES, WORKER_DECISIONS, WORKING_OR_NEEDS_HUMAN } from "./worker-brief-rules.ts";
-import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";
+import { filesText, parentText, releasedWaitText, replacedText, ticketCommentsText } from "./brief-sections.ts";
+import type { ParentTicket } from "./brief-sections.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
+import type { MergedStep, StepBase } from "../board-view/plan-steps.types.ts";
+import type { OpenedPull, Finding } from "../brief-text/brief-ticket-text.types.ts";
+import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
 
 export type WorkBriefInputs = {
   ticket: Ticket; folder: string; ticketDir: string; attachments: readonly string[]; parent?: ParentTicket | null; blockers?: readonly Blocker[];

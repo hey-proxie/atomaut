@@ -3,7 +3,7 @@
  * once the board's own rounds are spent. It holds the record of the checks the board answered too, so a head is not answered twice.
  */
 import { openPulls, type CheckHead } from "../../board-view/view-types-and-filters.ts";
-import { isWatched, resumesOnConflict } from "../../board-view/pull-status-and-notes.ts";
+import { isWatched, doesResumeOnConflict } from "../../board-view/pull-status-and-notes.ts";
 import { capPlannerRound, type RoundOptions } from "../queue-cap.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../queue-round-cap.ts";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft, type ConflictOn } from "../queue-conflict-rounds.ts";
@@ -108,7 +108,7 @@ function handBack(queue: Queue, entry: Entry, { handedBack, now }: Readonly<{ ha
 export function checkRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; heads: CheckHeads; options?: RoundOptions }>): Queue {
   const { feedback, now, heads, options } = given;
   const entry = find(queue, key);
-  if (entry === undefined || entry.phase !== "finished" || !resumesOnConflict(entry)) return queue;
+  if (entry === undefined || entry.phase !== "finished" || !doesResumeOnConflict(entry)) return queue;
   return roundOrHandBack({ queue, entry: withHeads(entry, heads), feedback, now, cause: "checks", options });
 }
 
@@ -203,7 +203,7 @@ function queuedFor(given: RoundAt & Readonly<{ fields: Pick<Entry, "feedback" | 
 export function conflictRound(queue: Queue, key: string, given: Readonly<{ feedback: string; now: number; on: ConflictOn }>): Queue {
   const { feedback, now, on } = given;
   const entry = find(queue, key);
-  const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !resumesOnConflict(entry) || !conflictRoundLeft(entry, on);
+  const cannotResume = entry === undefined || entry.phase !== "finished" || isWatched(entry) || !doesResumeOnConflict(entry) || !conflictRoundLeft(entry, on);
   if (cannotResume) return queue;
   return queueConflictRound({ queue, entry, feedback, now, cause: "conflict", on });
 }

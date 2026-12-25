@@ -7,6 +7,7 @@
  */
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { readJson, sendJson } from "./local-http.ts";
+import type { ReportCheck, ReportFiles, ReportRoute } from "./ui-server-reports.types.ts";
 import { pageDrawOf } from "../page-reports/page-draws.ts";
 import { pageDrawsFile } from "../page-reports/page-draws-file.ts";
 import { pageReportOf } from "../page-reports/page-reports.ts";
@@ -14,12 +15,6 @@ import { savePageReport } from "../page-reports/page-reports-file.ts";
 
 /** The most a page may send in one report: a few names, versions, times and a flag. */
 const REPORT_BODY_BYTES = 2048;
-
-/** One route a page reports to: the sentence a key holder is refused with (`keyRefusal`), and what checks and keeps a paired page's report. */
-export type ReportRoute = Readonly<{ keyRefusal: string; keep: (request: IncomingMessage, response: ServerResponse) => Promise<void> }>;
-
-/** The files the reports are kept in. A report with no file here has no route. */
-export type ReportFiles = Readonly<{ pageReports?: string; pageDraws?: string }>;
 
 /** The routes a page reports to, by path: the update reports kept in the file `pageReports` names, and the draw times in the one `pageDraws` names. */
 export function reportRoutes({ pageReports, pageDraws }: ReportFiles): ReadonlyMap<string, ReportRoute> {
@@ -52,10 +47,10 @@ async function keepPageDraw(request: IncomingMessage, response: ServerResponse, 
 }
 
 /** The report in the body of `request` as `check` reads it, or why it is not one: a body that is too long, not JSON, or not what `check` takes. */
-async function reportOf<T>(request: IncomingMessage, check: (json: unknown) => T | string): Promise<T | string> {
+async function reportOf<T>(request: IncomingMessage, check: ReportCheck<T>): Promise<T | string> {
   try {
     return check(await readJson(request, REPORT_BODY_BYTES));
-  } catch (err) {
-    return String((err as Error)?.message ?? err);
+  } catch (error) {
+    return String((error as Error)?.message ?? error);
   }
 }

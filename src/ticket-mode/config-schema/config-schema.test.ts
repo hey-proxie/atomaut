@@ -1,15 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- reads the schema and runs the readers on a fixture; the readers' own reads are recorded, so no file outside the test is read
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { GROUPS, type SchemaEntry } from "./config-schema.ts";
+import { GROUPS } from "./config-schema.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { keySource } from "../../../plugins/linear/key.ts";
 import { issuesSettings } from "../../../plugins/github-issues/settings.ts";
 import { fallbackEngineOf, fallbackOf } from "../../../plugins/atomic-reviewer/index.ts";
-
-/** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
-const SCHEMA = defaultSchema();
 import { parseTicketSettings } from "../settings/settings.ts";
 import { parseHostConfig, parseBeforeTick, parseUnitsDeclaration } from "../../host/host-config.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";
@@ -17,6 +13,12 @@ import { haikuBriefEnabled } from "../../sessions/haiku-brief.ts";
 import { ceoOneShotEnabled } from "../../sessions/ceo-one-shot.ts";
 import { orchestratorOneShotEnabled } from "../../sessions/orchestrator-one-shot.ts";
 import { parseEmergencyPriorityOption } from "../../work-gate/causes/rows-offer.ts";
+import type { ReaderRun, ReviewerFallbackBlock, SchemaEntry } from "./config-schema.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import assert from "node:assert/strict";
+
+/** The schema the page and the readers use: core's entries and the bundled plugins' settings (A11-159). */
+const SCHEMA = defaultSchema();
 
 /**
  * A host file with every key the readers accept, each with a value the readers accept. `_note` is prose, which no reader reads. The named provider blocks each hold a setting in the place its old key holds, with the same value, so the drift test reads both: each new key has an entry and each alias one, and the aliases still parse beside their blocks.
@@ -56,7 +58,7 @@ const HOST = {
     deny: [{ pattern: "rm -rf", reason: "it deletes" }],
     plugins: ["nbl-ui@applied-ai"],
     terminal: "http://127.0.0.1:7318/?ws={workspace}&pane={pane}",
-    plan: "-plan-[^/]*\\.md$",
+    plan: String.raw`-plan-[^/]*\.md$`,
     planner: { run: "plan {keys} into {dir}", state: "Planned" },
     writer: { run: "write {request} into {dir}", model: "opus", effort: "high" },
     preflight: [{ name: "lint", run: "true", timeoutSeconds: 30 }],
@@ -108,7 +110,7 @@ const PROJECT = {
   schema: 1,
   tracker: [{ key: "", repo: "owner/app", board: { owner: "owner", number: 4 } }],
   code: [{ key: "", repo: "owner/app" }, { key: "lib", repo: "owner/lib" }],
-  leakPatterns: [{ name: "internal host", pattern: "corp\\.example" }],
+  leakPatterns: [{ name: "internal host", pattern: String.raw`corp\.example` }],
   dora: [{ repo: "owner/lib", release: { kind: "npm", package: "lib" }, releasablePaths: ["src/"], adopterFacing: true, adopterDocs: ["README.md"] },
     { repo: "owner/tool", release: { kind: "tag" }, releasablePaths: ["src/"], adopterFacing: false }],
   offerMilestones: ["Now"],
@@ -140,7 +142,7 @@ function hostReads(): Set<string> {
   parseTicketSettings(recording(HOST, "", reads) as typeof HOST, { home: "/home/a" });
   keySource(recording(HOST.tickets.providers.tracker.key, "tickets.providers.tracker.key", reads));
   issuesSettings(recording(GITHUB_ISSUES_TRACKER, "tickets.providers.tracker", reads) as typeof GITHUB_ISSUES_TRACKER);
-  fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as { fallbackModel: string });
+  fallbackOf(recording({ fallbackModel: "a-model" }, "tickets.providers.reviewer", reads) as ReviewerFallbackBlock);
   fallbackEngineOf(recording({ fallbackEngine: "claude" }, "tickets.providers.reviewer", reads) as { fallbackEngine: string });
   readsOf(reads, () => haikuBriefEnabled({ ...quiet, read: () => text }));
   readsOf(reads, () => ceoOneShotEnabled({ ...quiet, read: () => text }));
@@ -148,6 +150,12 @@ function hostReads(): Set<string> {
   readsOf(reads, () => parseEmergencyPriorityOption(text));
   return reads;
 }
+
+/**
+ * Whether a property name is a key of a file, as the recorder counts it: not a symbol, an index or a name every object has.
+ * @param name the property name
+ */
+const isKey = (name: string | symbol): name is string => typeof name !== "symbol" && !isIndex(name) && !NOT_A_KEY.has(name);
 
 /**
  * `value`, wrapped so that each key a reader asks of it is recorded under its path: `tickets.deny[].pattern`, `clones.nbl-ui-netbox`. A key the
@@ -160,7 +168,6 @@ function hostReads(): Set<string> {
 function recording(value: unknown, path: string, into: Set<string>): unknown {
   if (typeof value !== "object" || value === null) return value;
   const at = (name: string) => (path === "" ? name : `${path}.${name}`);
-  const isKey = (name: string | symbol): name is string => typeof name !== "symbol" && !isIndex(name) && !NOT_A_KEY.has(name);
   return new Proxy(value, {
     get(target, name, receiver) {
       const child = Reflect.get(target, name, receiver);
@@ -185,10 +192,9 @@ function recording(value: unknown, path: string, into: Set<string>): unknown {
  *
  * @param into the set the keys read are added to
  * @param run the reader to run
- * @param path the path the parsed value sits at in the file, empty for the whole file
  */
-function readsOf(into: Set<string>, run: () => void, path = ""): void {
-  const parse = swapInRecorder(into, path);
+function readsOf(into: Set<string>, run: ReaderRun): void {
+  const parse = swapInRecorder(into, "");
   try {
     run();
   } finally {
@@ -216,7 +222,7 @@ function projectReads(): Set<string> {
  *
  * @param key the schema key, as config-schema.ts writes it
  */
-const pattern = (key: string) => new RegExp(`^${key.replace(/[.[\]/]/g, "\\$&").replace(/<[a-z]+>/g, "[^.\\[\\]]+")}$`);
+const pattern = (key: string) => new RegExp(`^${key.replaceAll(/[.[\]/]/g, String.raw`\$&`).replaceAll(/<[a-z]+>/g, String.raw`[^.\[\]]+`)}$`);
 
 const entriesOf = (file: SchemaEntry["file"]) => SCHEMA.filter((entry) => entry.file === file);
 /** Every alternative shape a key takes, which a fixture need not read all at once. */
@@ -230,10 +236,10 @@ const ALTERNATIVES = new Set(SCHEMA.flatMap((entry) => entry.also ?? []));
  */
 function assertDescribes(file: SchemaEntry["file"], reads: Set<string>) {
   const described = entriesOf(file).map((entry) => pattern(entry.key));
-  const unread = [...reads].filter((read) => !read.startsWith("_") && !described.some((re) => re.test(read))).sort();
+  const unread = [...reads].filter((read) => !read.startsWith("_") && described.every((re) => !re.test(read))).toSorted(compareCodeUnits);
   assert.deepEqual(unread, [], `${file}: a reader accepts a key with no entry in config-schema.ts`);
   const undescribed = entriesOf(file).map((entry) => entry.key).filter((key) => !ALTERNATIVES.has(key)
-    && ![...reads].some((read) => pattern(key).test(read))).sort();
+    && [...reads].every((read) => !pattern(key).test(read))).toSorted(compareCodeUnits);
   assert.deepEqual(undescribed, [], `${file}: config-schema.ts describes a key no reader accepts`);
 }
 
@@ -247,7 +253,7 @@ function assertEntryWellFormed(entry: SchemaEntry): void {
   for (const field of ["key", "type", "explanation", "breaks"] as const) assert.ok(entry[field].trim() !== "", `${where}: ${field} is empty`);
   assert.ok((GROUPS as readonly string[]).includes(entry.group), `${where}: group ${entry.group} is not one the page shows`);
   assert.equal(entry.absent === "default", entry.default !== null, `${where}: a default is named exactly when the absent state is default`);
-  assert.ok(!entry.key.split(".").some((segment) => segment.startsWith("_")), `${where}: a key that starts with _ is prose, not described`);
+  assert.ok(entry.key.split(".").every((segment) => !segment.startsWith("_")), `${where}: a key that starts with _ is prose, not described`);
 }
 
 test("every entry says what the key is, what it defaults to, what breaks, and which group shows it", () => {
@@ -265,7 +271,7 @@ test("each secret path and key is flagged, so the page never shows its contents"
 
 test("the schema's entry for a choice the page's controls change has the built-in value the board uses", () => {
   const choices = Object.fromEntries(SCHEMA.filter((entry) => entry.file === "choice.json").map((entry) => [entry.key, entry.default]));
-  assert.deepEqual(Object.keys(choices).sort(), ["effort", "model", "planEffort", "planModel", "writerEffort", "writerModel"]);
+  assert.deepEqual(Object.keys(choices).toSorted(compareCodeUnits), ["effort", "model", "planEffort", "planModel", "writerEffort", "writerModel"]);
   assert.equal(parseTicketSettings({ clones: { r: "/r" }, stateDir: "/s" }).max, DEFAULT_MAX, "the workers' default is the one the schema names");
 });
 
@@ -277,11 +283,12 @@ test("A11-132: every editable entry says when a change is in force, every entry 
   for (const entry of editable) {
     assert.ok(entry.edit.editable && ["now", "board", "unit", "none"].includes(entry.edit.applies), `${entry.file} ${entry.key} says when it is in force`);
   }
-  for (const entry of SCHEMA.filter((candidate) => !candidate.edit.editable)) {
+  const notEditable = SCHEMA.filter((candidate) => !candidate.edit.editable);
+  for (const entry of notEditable) {
     assert.ok(!entry.edit.editable && entry.edit.why.length > 0, `${entry.file} ${entry.key} says why it is not editable`);
   }
-  const dangerous = editable.flatMap((entry) => (entry.edit.editable && entry.edit.dangerous !== undefined ? [`${entry.file} ${entry.key}`] : []));
-  assert.deepEqual(dangerous.sort(), [
+  const dangerous = editable.filter((entry) => entry.edit.editable && entry.edit.dangerous !== undefined).map((entry) => `${entry.file} ${entry.key}`);
+  assert.deepEqual(dangerous.toSorted(compareCodeUnits), [
     "host.json binDir", "host.json clones.<name>", "host.json events.receiver.port", "host.json events.receiver.secretPath", "host.json home",
     "host.json mode", "host.json primary", "host.json projects", "host.json stateDir", "host.json tickets.connectors", "host.json tickets.deny", "host.json tickets.drafts",
     "host.json tickets.plugins", "host.json tickets.preflight", "host.json tickets.providers.codeHost.identity.<role>.keyPath",
@@ -290,7 +297,7 @@ test("A11-132: every editable entry says when a change is in force, every entry 
     "host.json tickets.providers.tracker.connectors", "host.json tickets.providers.tracker.key.path", "host.json tickets.providers.tracker.prefix",
     "host.json tickets.providers.tracker.repo", "host.json tickets.providers.tracker.token.path", "host.json tickets.worktreeRoot", "host.json triage.keyPath",
     "project.json beforeTick",
-  ].sort(), "the set is pinned: change this test with the flags in config-schema.ts");
+  ].toSorted(compareCodeUnits), "the set is pinned: change this test with the flags in config-schema.ts");
   for (const entry of editable) {
     if (entry.edit.editable && entry.edit.dangerous !== undefined) assert.ok(entry.edit.dangerous.length > MIN_SENTENCE, `${entry.key} says what it can break`);
   }
@@ -300,6 +307,6 @@ test("A11-132: a key that is only shown is never editable as a secret's contents
   const secrets = SCHEMA.filter((entry) => entry.secret !== undefined);
   for (const entry of secrets) {
     if (entry.secret === "path") assert.equal(entry.edit.editable, entry.aliasOf === undefined, `${entry.key} is editable as a path, unless it is an alias`);
-    if (entry.secret === "keychain") assert.equal(entry.edit.editable, false, `${entry.key} is not editable`);
+    else if (entry.secret === "keychain") assert.equal(entry.edit.editable, false, `${entry.key} is not editable`);
   }
 });

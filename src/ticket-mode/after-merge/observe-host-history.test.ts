@@ -17,16 +17,26 @@ const entriesOn = (days: readonly number[], diverged: readonly number[] = []): H
   at: BEGAN + day * DAY, from: `v0.${index}.0`, to: `v0.${index + 1}.0`, reading: { ok: true, findings: diverged.includes(day) ? [{ unit: "gh", problem: "DIVERGED" }] : [] },
 }));
 
+
 /** The check after the board read the doctor once a day, from the first day to the window's end, over the `entries` written by then. */
 function throughTheWeek(entries: readonly HistoryEntry[]): CheckRecord {
-  const after = [1, 2, 3, 4, 5, 6, 7].reduce((file, day) => {
-    const now = BEGAN + day * DAY;
-    const text = entries.filter((entry) => entry.at <= now).map((entry) => `${JSON.stringify(entry)}\n`).join("");
-    const lines = hostHistoryRows(text, now, "/h/host-check-history.jsonl").map(doctorLineOf);
-    const facts: ObserveFacts = { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: (host) => (host === "here" ? lines : null) };
-    return watchWindows(file, facts, now);
-  }, historyCheck());
+  let file = historyCheck();
+  for (const day of [1, 2, 3, 4, 5, 6, 7]) file = watchDay(file, entries, BEGAN + day * DAY);
+  const after = file;
   return after.checks["HEY-37#1"]!;
+}
+
+/**
+ * The file after the board read the doctor at `now`, over the `entries` written by then.
+ * @param file the checks file to read the window of
+ * @param entries the history entries written so far
+ * @param now the time the doctor is read at, in milliseconds
+ */
+function watchDay(file: ChecksFile, entries: readonly HistoryEntry[], now: number): ChecksFile {
+  const text = entries.filter((entry) => entry.at <= now).map((entry) => `${JSON.stringify(entry)}\n`).join("");
+  const lines = hostHistoryRows(text, now, "/h/host-check-history.jsonl").map(doctorLineOf);
+  const facts: ObserveFacts = { dependencyTickets: {}, queue: { entries: [] }, reviewOn: () => null, doctor: (host) => (host === "here" ? lines : null) };
+  return watchWindows(file, facts, now);
 }
 
 /** The ticket's check as its plan writes it, its window begun as the change was installed. */

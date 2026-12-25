@@ -2,7 +2,7 @@
 /**
  * The settings rows of `tickets.idleFill` (A11-559), in the order `config-schema.ts` lists them: the idle fill's switch and its cap of runs per UTC day.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

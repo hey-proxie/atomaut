@@ -3,7 +3,8 @@
 import { createHash } from "node:crypto";
 import { chmodSync, copyFileSync, existsSync, fsyncSync, openSync, closeSync, readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { type Applies, inForceOf, type SchemaEntry } from "../config-schema/config-schema.ts";
+import { inForceOf } from "../config-schema/config-schema.ts";
+import type { Applies, SchemaEntry } from "../config-schema/config-schema.types.ts";
 import { defaultSchema } from "../../plugins/schema.ts";
 import { type Edit as JsonEdit, spliceJson } from "./json-edit.ts";
 import { projectPathOf } from "./settings-read.ts";

@@ -8,7 +8,7 @@ import { A11_231, A11_232, A11_256, A11_256_ASK, GATE_NOTE, healthOf, HOUR, MINU
 import { attentionItems, STUCK_MINUTES } from "./needs-attention.ts";
 import type { LanedItem } from "./needs-attention.types.ts";
 import type { WatchdogReason } from "../ticket-mode/instance-health/watchdog-record.ts";
-import type { BoardSignal } from "../ticket-mode/board-signals/store.ts";
+import type { BoardSignal } from "../ticket-mode/board-signals/store.types.ts";
 import { defectSentence } from "../ticket-mode/run-environment/trust-defect.ts";
 import { trustSentence } from "../ticket-mode/pane-screen/safety-prompt.ts";
 import { groupHeld } from "../ticket-mode/board-filing/held.ts";

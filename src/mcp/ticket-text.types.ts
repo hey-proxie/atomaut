@@ -1,4 +1,4 @@
-import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
+import type { TextComments, TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.types.ts";
 
 /** A description split into its Decisions sections, in the order it holds them (newest last), and the rest of it. */
 export type DescriptionParts = Readonly<{ decisions: readonly string[]; rest: string }>;

@@ -2,6 +2,7 @@
 // no-token: none -- the files are text in a throwaway folder or made in memory; nothing is spawned
 /** HEY-143: services outside the runs are read, and a heavy one holds a CPU token and the memory it has lately used */
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
@@ -46,7 +47,7 @@ test("HEY-143: the sample has every service of the user manager outside the runs
     "init.scope": 3,
   }));
   assert.ok(!("unavailable" in sample));
-  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).sort(), [["atomaut-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
+  assert.deepEqual(sample.services.map(({ service, bytes }) => [service, bytes]).toSorted((a, b) => compareCodeUnits(String(a), String(b))), [["atomaut-herdr.service", 900], ["bookctx-mcp.service", 700], ["dbus.service", 5], ["ovis.service", 40]]);
   assert.deepEqual(sample.scopes.map(({ unit }) => unit), ["agent-org-run-HEY_1"]);
 });
 

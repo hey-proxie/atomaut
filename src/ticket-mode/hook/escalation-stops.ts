@@ -8,7 +8,8 @@ import { checkOutcome } from "../ticket-source/outcome.ts";
 import type { Wait } from "../wait-on/wait-types.ts";
 import { FINDINGS_GIVEN_FILE, OUTCOME_FILE, PUBLISH_FILE, QUESTION_FILE, TALK_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
 import { firstLine } from "./refusal.ts";
-import type { Judgment, OffListQuestions, OutcomeRead, StopIo } from "./stop-types.ts";
+import type { Judgment, OffListQuestions, OutcomeRead, StopIo } from "./stop-types.types.ts";
+import type { PlanFolderRow, QuestionPath } from "./escalation-stops.types.ts";
 
 /**
  * Whether the run's stops are exempt from the escalation list (A11-257): a Talk session, which has a person in its terminal, a new-ticket run, whose grill waits for a person and whose `needs-human` reports a failure, and a
@@ -16,7 +17,7 @@ import type { Judgment, OffListQuestions, OutcomeRead, StopIo } from "./stop-typ
  * @param ticketDir the run's ticket folder
  * @param io the filesystem the check reads
  */
-const exemptFromEscalation = (ticketDir: string, io: StopIo): boolean => [TALK_FILE, WRITER_FILE, PUBLISH_FILE].some((file) => io.exists(join(ticketDir, file)));
+const isExemptFromEscalation = (ticketDir: string, io: StopIo): boolean => [TALK_FILE, WRITER_FILE, PUBLISH_FILE].some((file) => io.exists(join(ticketDir, file)));
 /**
  * The refusal of a stop that is not on the escalation list (A11-257): a `needs-human` outcome that names no item of the list, or a `planned` one that leaves a `QUESTION.md` naming none. It is a {@link Judgment}, so it
  * is counted and bounded like every other refusal: past {@link MAX_STOP_REFUSALS} the stop is allowed, and the board marks it "Off the escalation list:" so that it is seen and counted. Null for a stop that stands, a run that is exempt,
@@ -27,7 +28,7 @@ const exemptFromEscalation = (ticketDir: string, io: StopIo): boolean => [TALK_F
  * @param io the filesystem the judgment reads and writes
  */
 export function offListStop(ticketDir: string, { text }: OutcomeRead, io: StopIo): Judgment | null {
-  if (exemptFromEscalation(ticketDir, io)) return null;
+  if (isExemptFromEscalation(ticketDir, io)) return null;
   const checked = checkOutcome(text);
   if ("problem" in checked) return null;
   const { outcome } = checked;
@@ -52,15 +53,15 @@ function givenQuestions(given: string, io: StopIo): OffListQuestions {
   try {
     const rows = parseFindingsGiven(io.read(given));
     return rows === null ? { unread: `${given} is not a list of tickets` } : { found: questionsAmong(rows, io) };
-  } catch (err) {
-    return { unread: `${given} cannot be read (${firstLine(err)})` };
+  } catch (error) {
+    return { unread: `${given} cannot be read (${firstLine(error)})` };
   }
 }
 
-function questionsAmong(rows: readonly { key: string; planDir: string }[], io: StopIo): { key: string; path: string }[] {
-  return rows.flatMap(({ key, planDir }) => {
-    const path = join(planDir, QUESTION_FILE);
-    return io.exists(path) && escalationItem(questionEscalation(io.read(path))) === undefined ? [{ key, path }] : [];
+function questionsAmong(rows: readonly PlanFolderRow[], io: StopIo): QuestionPath[] {
+  return rows.flatMap(({ key, planDir: planDirectory }) => {
+    const path = join(planDirectory, QUESTION_FILE);
+    return io.exists(path) && escalationItem(questionEscalation(io.read(path))) === undefined ? { key, path } : [];
   });
 }
 

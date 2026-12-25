@@ -6,7 +6,8 @@
  * pull requests it could not read (`noteUnreadPulls`). A run whose pull request stays unread for {@link UNREAD_WATCHES} watches running is written as an `unread-pull` signal (`board-signals/store.ts`, source `unread-pulls`), which `needs_attention`
  * lists. The counts are in memory: a read that works, a run that leaves `finished` and a restart each clear them.
  */
-import { setSignals, type BoardSignal } from "../../board-signals/store.ts";
+import { setSignals } from "../../board-signals/store.ts";
+import type { BoardSignal } from "../../board-signals/store.types.ts";
 import { pullLabel } from "../../board-view/pull-label.ts";
 import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool-context.ts";

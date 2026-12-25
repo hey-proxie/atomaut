@@ -6,7 +6,8 @@
 import { log, messageOf } from "../pool/pool-state.ts";
 import { lastFailures, removals, type UnitAt } from "../units-down/store.ts";
 import { isName } from "./errors.ts";
-import type { Alert } from "./grafana.ts";
+import type { Alert } from "./grafana.types.ts";
+import type { Ask, KnownStoreAsk, UnitKey } from "./removed-units.types.ts";
 
 /** How far back a removal counts: the range of the alert it ends. */
 const REMOVAL_AGE_MS = 3 * 86_400_000;
@@ -16,10 +17,7 @@ const unread = new WeakSet<object>();
 
 const isUnitFailed = ({ labels }: Alert): boolean => labels.kind === "unit-failed" && isName(labels.unit ?? "");
 
-const keyOf = ({ host, unit }: Readonly<{ host?: string; unit?: string }>): string => `${host} ${unit}`;
-
-/** What the filter is asked with: the store's address (null for none), the time, and the board that the one line is said once for. */
-type Ask = Readonly<{ logs: string | null; now: number; board: object }>;
+const keyOf = ({ host, unit }: UnitKey): string => `${host} ${unit}`;
 
 /**
  * `alerts` without the `unit-failed` ones of a unit that its host's update removed, and that has not failed since. All of them stand when there is no store, or it does not answer.
@@ -35,7 +33,7 @@ export async function withoutRemovedUnits(alerts: readonly Alert[], { logs, now,
 }
 
 /** `alerts` without those of the gone ones among `units`, or all of them when the store `ask` names cannot be read, which is logged once until a read works. */
-async function standingAlerts(alerts: readonly Alert[], units: readonly string[], ask: Ask & { logs: string }): Promise<readonly Alert[]> {
+async function standingAlerts(alerts: readonly Alert[], units: readonly string[], ask: KnownStoreAsk): Promise<readonly Alert[]> {
   try {
     return await readStanding(alerts, units, ask);
   } catch (error) {
@@ -44,7 +42,7 @@ async function standingAlerts(alerts: readonly Alert[], units: readonly string[]
   }
 }
 
-async function readStanding(alerts: readonly Alert[], units: readonly string[], { logs, now, board }: Ask & { logs: string }): Promise<readonly Alert[]> {
+async function readStanding(alerts: readonly Alert[], units: readonly string[], { logs, now, board }: KnownStoreAsk): Promise<readonly Alert[]> {
   const gone = await goneUnits(logs, units, now - REMOVAL_AGE_MS);
   unread.delete(board);
   return alerts.filter((alert) => !isUnitFailed(alert) || !gone.has(keyOf(alert.labels)));
@@ -66,6 +64,9 @@ async function goneUnits(logs: string, units: readonly string[], sinceMs: number
 /** The newest time of each host's unit in `said`. PURE. */
 function newestByUnit(said: readonly UnitAt[]): Map<string, number> {
   const newest = new Map<string, number>();
-  for (const each of said) newest.set(keyOf(each), Math.max(each.at, newest.get(keyOf(each)) ?? 0));
+  for (const each of said) {
+    const key = keyOf(each);
+    newest.set(key, Math.max(each.at, newest.get(key) ?? 0));
+  }
   return newest;
 }

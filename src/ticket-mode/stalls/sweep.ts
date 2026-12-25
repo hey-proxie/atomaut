@@ -11,20 +11,23 @@
  * be read. A queue or an answers file that cannot be read THROWS before anything is written, which `syncBoardSignals` logs, and the last list stands.
  */
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { waitsOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadAnswers, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { waitingRunAsks } from "../session-asks/session-asks.ts";
-import { reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import { handedOffTo } from "../ticketless-pulls/hand-off-ledger.ts";
-import { explainedBy, pullLastEvent, pullStall, runStall, type PullEvents } from "./detect.ts";
+import { explainedBy, pullLastEvent, pullStall, runStall } from "./detect.ts";
+import type { PullEvents } from "./detect.ts";
 import { frozenMatcher } from "../host-pressure/relief.ts";
+import { isWaitingOnPerson } from "../board-view/person-wait.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** The pull requests of a sweep as read: each address to its state, null where it could not be read. */
 type Reads = ReadonlyMap<string, ReviewState | null>;
@@ -72,7 +75,7 @@ async function stallSignals(ctx: PoolContext, last: readonly BoardSignal[], repo
  * @param asked the keys of the runs with a session ask
  */
 function explainedKeys(entries: readonly Entry[], asked: ReadonlySet<string>): ReadonlySet<string> {
-  const explained = entries.filter((entry) => asked.has(entry.ticket.key) || entry.outcome?.kind === "crashed" || waitsOnPerson(entry) || runStatus(entry, entries) === "needs-you");
+  const explained = entries.filter((entry) => asked.has(entry.ticket.key) || entry.outcome?.kind === "crashed" || isWaitingOnPerson(entry) || runStatus(entry, entries) === "needs-you");
   return new Set(explained.map(({ ticket }) => ticket.key));
 }
 

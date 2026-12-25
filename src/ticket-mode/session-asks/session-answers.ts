@@ -1,7 +1,7 @@
 // @ts-check
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
 import { SESSION_ASK_PREFIX } from "./session-ask-words.ts";
 

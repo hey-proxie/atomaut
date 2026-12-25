@@ -1,6 +1,6 @@
 // @ts-check
-import type { TicketRequest } from "../dependency-updates/request.ts";
-import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
+import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import { MAX_LINES, quotable } from "../dependency-updates/ticket-request.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";

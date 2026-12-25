@@ -3,29 +3,21 @@
  */
 
 import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { FleetBoxReads } from "../fleet-boxes/sweep.ts";
 import type { PaperworkReader } from "../paperwork/command-read.ts";
-import { type CallLedger } from "../outside-calls/call-outcomes.ts";
-import { type DrainStore } from "../pool-start/pool-drain.ts";
+import type { CallLedger } from "../outside-calls/call-outcomes.ts";
+import type { DrainStore } from "../pool-start/pool-drain.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
-import { type Herdr, type HerdrAsync, type HerdrService } from "./pool-herdr.ts";
-import { type HookCommand } from "../worker-files/worker-files.ts";
-import { type HostAlertReads } from "../run-environment/host-alerts.ts";
-import { type LegacyTmp } from "../run-environment/legacy-tmp.ts";
-import { type PaneClaudeStart } from "../run-environment/claude-process-start.ts";
-import { type PaneEnv } from "../run-environment/run-env.ts";
-import { type PreflightExec } from "./preflight.ts";
-import { type TicketSettings } from "../settings/settings.ts";
-import { type TicketSource } from "../ticket-source/source.ts";
-import type { Answerer } from "../decisions/auto-answer.ts";
-import type { AutoUpdateSeams } from "../auto-update-watch/reads.ts";
-import type { BoardLoadView } from "../board-load/board-load.ts";
-import type { ClaudeLoginReads } from "../claude-account/claude-login.ts";
+import type { Herdr, HerdrAsync, HerdrService } from "./pool-herdr.ts";
+import type { HookCommand } from "../worker-files/worker-files.ts";
+import type { HostAlertReads } from "../run-environment/host-alerts.ts";
+import type { LegacyTmp } from "../run-environment/legacy-tmp.ts";
+import type { PaneClaudeStart } from "../run-environment/claude-process-start.ts";
+import type { PaneEnv } from "../run-environment/run-env.ts";
+import type { PreflightExec } from "./preflight.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { HealthFigures } from "../instance-health/health-figures.ts";
-import type { HerdrEvents } from "../herdr-events/subscription.ts";
-import type { LookTiming } from "../herdr-events/looks.ts";
-import type { HostView } from "../host-pressure/admission.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
 import type { QueueAfter } from "../queue/queue-after-writing.ts";
@@ -36,6 +28,14 @@ import type { ScopeSeams } from "../run-scope/scope.ts";
 import type { ServeCheck } from "../../install/service.ts";
 import type { UnitsDownSeams } from "../units-down/sync.ts";
 import type { WaitSeams } from "../wait-on/wait-read.ts";
+import type { FleetBoxReads } from "../fleet-boxes/sweep.types.ts";
+import type { Answerer } from "../decisions/auto-answer.types.ts";
+import type { AutoUpdateSeams } from "../auto-update-watch/reads.types.ts";
+import type { BoardLoadView } from "../board-load/board-load.types.ts";
+import type { ClaudeLoginReads } from "../claude-account/claude-login.types.ts";
+import type { HerdrEvents } from "../herdr-events/subscription.types.ts";
+import type { LookTiming } from "../herdr-events/looks.types.ts";
+import type { HostView } from "../host-pressure/admission.types.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;

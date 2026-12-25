@@ -7,8 +7,9 @@
 import type { DenyRule } from "../settings/settings.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
-import { claimsText, type HeldClaim } from "../plan-claims/path-claims.ts";
-import { closedWorkText, type KeptClosedWork } from "../brief-text/closed-work-account.ts";
+import { claimsText } from "../plan-claims/path-claims.ts";
+import type { HeldClaim } from "../plan-claims/path-claims.ts";
+import { closedWorkText } from "../brief-text/closed-work-account.ts";
 import { quoted, connectorsText, MISSING_SKILL, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { PLANNER_SCOPE_RULE } from "../brief-text/brief-scope.ts";
 import { PLANNER_TICKET_DECISIONS } from "../brief-text/brief-decisions.ts";
@@ -17,14 +18,18 @@ import { BLOCKED_BY_RULE } from "../plan-claims/plan-blockers.ts";
 import { MOVE_RULE } from "../pool-ticket-text/after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_RULE } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
-import { lessonsText, type RepositoryLessons } from "../retro/lessons-brief.ts";
-import { findingsText, readLine, replanText, type Finding, type Replan } from "../brief-text/brief-ticket-text.ts";
+import { lessonsText } from "../retro/lessons-brief.ts";
+import type { RepositoryLessons } from "../retro/lessons-brief.ts";
+import { findingsText, readLine, replanText } from "../brief-text/brief-ticket-text.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { ORDER_FILE, QUESTION_FILE } from "./run-file-names.ts";
 import { PARENT_ONLY_PLAN, PATHS_RULE, PLANNER_DECISIONS } from "./planner-brief-rules.ts";
-import { filesText, parentText, replacedText, reposText, ticketCommentsText, type ParentTicket } from "./brief-sections.ts";
+import { filesText, parentText, replacedText, reposText, ticketCommentsText } from "./brief-sections.ts";
+import type { ParentTicket } from "./brief-sections.ts";
 import { instructionText } from "../brief-text/instruction-text.ts";
+import type { KeptClosedWork } from "../brief-text/closed-work-account.types.ts";
+import type { Replan, Finding } from "../brief-text/brief-ticket-text.types.ts";
 
 export type PlanBriefInputs = {
   ticket: Ticket; ticketDir: string; planDir: string; attachments: readonly string[]; parent?: ParentTicket | null;

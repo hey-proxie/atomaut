@@ -6,13 +6,15 @@ import { join } from "node:path";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
+import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf } from "../brief-text/closed-work.ts";
 import type { ClosedWork } from "../../plugins/contracts/code-host.types.ts";
-import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { SETTLED } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
+import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
 
 /** The most closed pull requests one refresh reads and posts: each is a read of the code host and a comment, so a long backlog is worked through over several refreshes. */
 const MAX_PER_REFRESH = 10;

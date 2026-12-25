@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { admit } from "../host-pressure/admission.ts";
 import { loadPeaks } from "../host-pressure/peaks.ts";
-import type { SampleSeams } from "../host-pressure/sample.ts";
+import type { SampleSeams } from "../host-pressure/sample.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { shareOf } from "./budget-share.ts";
 import { connectJobserver, JobserverUnreachable } from "./client.ts";

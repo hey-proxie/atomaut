@@ -7,10 +7,13 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import { FROZEN_FILE, frozenMatcher, Relief, type ReliefSeams } from "./relief.ts";
-import type { HostSample, ScopeSample } from "./sample.ts";
+import { FROZEN_FILE, frozenMatcher, Relief } from "./relief.ts";
+import type { ReliefSeams } from "./relief.types.ts";
+import type { HostSample, ScopeSample } from "./sample.types.ts";
 import { GB, hostSample, scopeSample, stall } from "./samples.test.support.ts";
-import { pressureState, type PressureState } from "./state.ts";
+import { pressureState } from "./state.ts";
+import type { PressureState } from "./state.types.ts";
+import type { DrivingUnits } from "./relief.types.ts";
 
 const OWN = "agent-org-run-HEY_1";
 const BIG = "agent-org-run-HEY_2";
@@ -21,28 +24,6 @@ const scope = (unit: string, gigabytes: number, over: Partial<ScopeSample> = {})
 
 /** The board's own run, the publish run, a large run and a small one. */
 const SCOPES = [scope(OWN, 12), scope("agent-org-run-publish", 11), scope(BIG, 9), scope(SMALL, 2)];
-
-/** A relief's seams over `stateDir`, a throwaway one, with what it wrote, told and logged, and the board's phase of each run. */
-function reliefOver(stateDir: string = tmpDir("relief-")) {
-  const writes: string[] = [];
-  const told: string[] = [];
-  const logged: string[] = [];
-  const phases = new Map<string, string>([[OWN, "running"], [BIG, "running"], [SMALL, "running"]]);
-  const seams: ReliefSeams = {
-    sliceDir: async () => "/slice", ownUnit: OWN, stateDir,
-    write: async (path, text) => void writes.push(`${path.replace("/slice/", "").replace("/cgroup.freeze", "")}=${text}`),
-    phaseOf: (unit) => phases.get(unit) ?? null, tell: (unit, text) => void told.push(`${unit}: ${text}`), log: (line) => void logged.push(line),
-  };
-  let at = 0;
-  const look = async (relief: Relief, over: Partial<HostSample> = {}): Promise<void> => {
-    const sample = hostSample({ scopes: SCOPES, ...over, at: at += 5_000 });
-    await relief.onSample(sample, pressureState(sample, null) satisfies PressureState);
-  };
-  const looks = async (relief: Relief, count: number, over: Partial<HostSample> = {}): Promise<void> => {
-    for (let done = 0; done < count; done += 1) await look(relief, over);
-  };
-  return { seams, writes, told, logged, phases, stateDir, look, looks };
-}
 
 /** Memory stalls, and does not fall from one look to the next. */
 const PRESSED: Partial<HostSample> = { psi: { memory: stall(30), cpu: stall(), io: stall() } };
@@ -148,20 +129,45 @@ test("HEY-143: a frozen run whose scopes a look did not see is kept while they a
   assert.deepEqual([units(relief), host.writes.at(-1)], [[], `${BIG}-1.scope=0`], "and it is thawed once calm, by the scopes it was frozen with");
 });
 
+const isDenied = (path: string, text: string, values: readonly string[]): boolean => {
+  if (values.includes(text)) return true;
+  return path.includes("-cmd-") && text === "1";
+};
+
+const refusing = (values: readonly string[]) => {
+  const host = reliefOver();
+  const relief = new Relief({ ...host.seams, write: async (path, text) => {
+    if (isDenied(path, text, values)) throw new Error("EACCES: denied");
+    await host.seams.write(path, text);
+  } });
+  return { host, relief };
+};
+
+/** A relief's seams over a throwaway state directory, with what it wrote, told and logged, and the board's phase of each run. */
+function reliefOver() {
+  const stateDirectory = tmpDir("relief-");
+  const writes: string[] = [];
+  const told: string[] = [];
+  const logged: string[] = [];
+  const phases = new Map<string, string>([[OWN, "running"], [BIG, "running"], [SMALL, "running"]]);
+  const seams: ReliefSeams = {
+    sliceDir: async () => "/slice", ownUnit: OWN, stateDir: stateDirectory,
+    write: async (path, text) => void writes.push(`${path.replace("/slice/", "").replace("/cgroup.freeze", "")}=${text}`),
+    phaseOf: (unit) => phases.get(unit) ?? null, tell: (unit, text) => void told.push(`${unit}: ${text}`), log: (line) => void logged.push(line),
+  };
+  let at = 0;
+  const look = async (relief: Relief, over: Partial<HostSample> = {}): Promise<void> => {
+    const sample = hostSample({ scopes: SCOPES, ...over, at: at += 5_000 });
+    await relief.onSample(sample, pressureState(sample, null) satisfies PressureState);
+  };
+  const looks = async (relief: Relief, count: number, over: Partial<HostSample> = {}): Promise<void> => {
+    for (let done = 0; done < count; done += 1) await look(relief, over);
+  };
+  return { seams, writes, told, logged, phases, stateDir: stateDirectory, look, looks };
+}
+
 test("HEY-143: a run frozen in part is put back, and one that cannot be put back is kept for a later thaw", async () => {
   const two = { ...PRESSED, scopes: [scope(BIG, 9), scope(BIG, 1, { scope: `${BIG}-cmd-9.scope` })] };
-  const denied = (path: string, text: string, values: readonly string[]): boolean => {
-    if (values.includes(text)) return true;
-    return path.includes("-cmd-") && text === "1";
-  };
-  const refusing = (values: readonly string[]) => {
-    const host = reliefOver();
-    const relief = new Relief({ ...host.seams, write: async (path, text) => {
-      if (denied(path, text, values)) throw new Error("EACCES: denied");
-      await host.seams.write(path, text);
-    } });
-    return { host, relief };
-  };
   const put = refusing([]);
   await put.host.looks(put.relief, 2, two);
   assert.deepEqual([units(put.relief), put.host.writes], [[], [`${BIG}-1.scope=1`, `${BIG}-1.scope=0`]]);
@@ -218,7 +224,7 @@ test("HEY-143: a host that cannot be read freezes nothing, and thaws what is fro
 });
 
 /** A fleet watch that protects the runs of `units`, which the test changes. */
-const driving = (...units: string[]): { units: Set<string> } & ReliefSeams["fleet"] => {
+const driving = (...units: string[]): DrivingUnits & ReliefSeams["fleet"] => {
   const set = new Set(units);
   return { units: set, look: async () => {}, protects: (unit) => set.has(unit) };
 };

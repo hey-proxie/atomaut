@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { queueNote } from "../board-view/run-reason.ts";
-import { type QueueHead } from "../board-view/queue-head.ts";
+import { type QueueHead } from "../board-view/queue-head.types.ts";
 import { registryCause } from "../pool-checks/pool-checks.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";

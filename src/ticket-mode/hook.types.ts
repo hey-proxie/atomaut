@@ -1,5 +1,5 @@
 import type { TrackerWriting } from "../plugins/contracts/tracker.ts";
-import type { Refusal } from "./hook/refusal.ts";
+import type { Refusal } from "./hook/refusal.types.ts";
 
 /** What a tool-use payload carries: the tool that ran, its input, its answer, and the working directory it ran in. */
 export type ToolPayload = Readonly<{ tool_name?: string; tool_input?: Record<string, unknown>; tool_response?: unknown; cwd?: unknown }>;

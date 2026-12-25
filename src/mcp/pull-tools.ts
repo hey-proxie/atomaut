@@ -11,8 +11,8 @@ import type { BoardClient } from "./board-client.types.ts";
 import type { TrimmableList } from "./cap.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import type { BoardPullRecord, ClosedPull, PullToolDependencies, ReviewAnswer } from "./pull-tools.types.ts";
-import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
 import type { PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.types.ts";
+import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.types.ts";
 
 const READS_HOST = { readOnlyHint: true, openWorldHint: true } as const;
 const DESTROYS_ON_HOST = { readOnlyHint: false, destructiveHint: true, openWorldHint: true } as const;

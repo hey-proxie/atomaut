@@ -1,5 +1,5 @@
-import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
-import type { TicketRequest } from "../dependency-updates/request.ts";
+import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { WaitingRun } from "../session-asks/session-answers.ts";
 import type { TicketSource } from "../ticket-source/source.ts";

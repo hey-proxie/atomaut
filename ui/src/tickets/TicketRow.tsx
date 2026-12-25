@@ -1,6 +1,7 @@
 import { useEffect, useRef, type CSSProperties } from "react";
 import { NEEDS_DECISION, GRILL, GRILL_TITLE, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE, childrenNote, isParentTicket, missingPlan, parentTick, projectOf, selectable, ticketCount, type TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { QUEUE_CHILDREN, QUEUE_CHILDREN_TITLE, childrenNote, isParentTicket, missingPlan, parentTick, projectOf, isSelectable, ticketCount } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { TicketNode } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { ownerName } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
 import { groupTags } from "../../../src/ticket-mode/ticket-picking/label-filters.ts";
 import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
@@ -238,7 +239,7 @@ function LeafRow({ ticket, depth, context }: Readonly<{ ticket: TicketView; dept
 }
 
 function LeafCheck({ ticket, context }: Readonly<{ ticket: TicketView; context: RowContext }>) {
-  const free = selectable(ticket, context.queue?.entries ?? []);
+  const free = isSelectable(ticket, context.queue?.entries ?? []);
   const picked = context.selected.has(ticket.key);
   const reason = isParentTicket(ticket) ? "A parent is not queued: queue its children" : undefined;
   return (

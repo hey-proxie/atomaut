@@ -10,15 +10,16 @@ import { boxRecordOf } from "./record.ts";
 
 /** A `fleet` on a PATH of its own, which is the one the read runs: a script of `body`, cut after `timeoutMs`. */
 const fleetThat = (body: string, timeoutMs?: number) => {
-  const dir = tmpDir("fleet-boxes-read-");
-  const path = join(dir, "fleet");
+  const directory = tmpDir("fleet-boxes-read-");
+  const path = join(directory, "fleet");
   writeFileSync(path, `#!/bin/sh\n${body}\n`);
   chmodSync(path, 0o755);
-  return fleetStatusVia({ timeoutMs, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+  return fleetStatusVia({ timeoutMs, env: { ...process.env, PATH: `${directory}:${process.env.PATH}` } });
 };
 
 test("HEY-209: the client is run with status --json and no shell, rejects on a non-zero exit, and is cut when it outlives its timeout", async () => {
-  assert.equal((await fleetThat('echo "$*"')()).trim(), "status --json");
+  const printed = await fleetThat('echo "$*"')();
+  assert.equal(printed.trim(), "status --json");
   await assert.rejects(fleetThat('echo "no control plane" >&2; exit 3')(), /^Error: fleet status failed: no control plane$/);
   const started = Date.now();
   await assert.rejects(fleetThat("exec sleep 30", 200)(), /^Error: fleet status did not answer in 0.2 s$/);
@@ -27,8 +28,8 @@ test("HEY-209: the client is run with status --json and no shell, rejects on a n
 });
 
 test("HEY-209: the host's command comes first, and a pnpm banner before the JSON is read past", async () => {
-  const dir = tmpDir("fleet-boxes-command-");
-  const script = join(dir, "client.sh");
+  const directory = tmpDir("fleet-boxes-command-");
+  const script = join(directory, "client.sh");
   writeFileSync(script, '#!/bin/sh\necho "> control@0.0.0 fleet"\necho\necho "{\\"boxAlerts\\":[{\\"box\\":2,\\"condition\\":\\"unreachable\\",\\"since\\":1000,\\"args\\":\\"$*\\"}]}"\n');
   chmodSync(script, 0o755);
   const text = await fleetStatusVia({ command: [script, "--silent", "run", "fleet", "--"], env: { PATH: "" } })();

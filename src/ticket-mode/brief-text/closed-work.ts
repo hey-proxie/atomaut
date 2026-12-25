@@ -2,6 +2,7 @@
  * Nothing here, and nothing in ticket mode, deletes a branch: a closed pull request's branch is kept, and `refs/pull/<n>/head` keeps its commits fetchable even when a person deletes it.
  */
 import type { ClosedCommit, ClosedWork } from "../../plugins/contracts/code-host.types.ts";
+import type { ClosedWorkRecord, UniqueRecord } from "./closed-work.types.ts";
 
 /** The folder under a ticket's own, `closed-pulls`, that holds one `.md` (the list a person and the brief read) and one `.json` (the record) for each closed pull request. */
 export const CLOSED_PULLS_DIR = "closed-pulls";
@@ -9,10 +10,6 @@ export const CLOSED_PULLS_DIR = "closed-pulls";
 /** The most files the comment lists: the record's `.md` holds them all. */
 export const COMMENT_FILES = 300;
 
-/** What the board kept of a closed pull request: its unique work, or that it had none. A pull request closed without merging can hold work no other branch has, so its unique commits are kept. `posted` is true once the comment is on the ticket. */
-export type ClosedWorkRecord =
-  | Readonly<{ kind: "unique"; posted?: boolean } & ClosedWork>
-  | Readonly<{ kind: "none"; posted?: boolean; number: number; url: string; base: string; branch: string; head: string }>;
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((item) => typeof item === "string");
 const isCommits = (value: unknown): boolean => Array.isArray(value) && value.every((commit: Partial<ClosedCommit> | null) => typeof commit?.sha === "string" && typeof commit.subject === "string");
@@ -20,8 +17,8 @@ const isCommits = (value: unknown): boolean => Array.isArray(value) && value.eve
 /** Whether `value` is a record the sweep wrote: of a known kind, naming its pull request, and a unique one with its commits and files. PURE. */
 export function isClosedWorkRecord(value: unknown): value is ClosedWorkRecord {
   if (typeof value !== "object" || value === null) return false;
-  const record = value as Partial<Record<keyof Extract<ClosedWorkRecord, { kind: "unique" }>, unknown>>;
-  if (!Number.isInteger(record.number)) return false;
+  const record = value as Partial<Record<keyof Extract<ClosedWorkRecord, UniqueRecord>, unknown>>;
+  if (!Number.isSafeInteger(record.number)) return false;
   if (record.kind === "none") return true;
   return record.kind === "unique" && isCommits(record.commits) && isStrings(record.files) && typeof record.url === "string" && typeof record.branch === "string" && typeof record.base === "string" && typeof record.head === "string";
 }
@@ -39,7 +36,7 @@ export const recordOf = (work: ClosedWork): ClosedWorkRecord => (work.commits.le
  */
 export const recordName = (url: string): string => {
   const named = /github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/.exec(url);
-  return (named === null ? url : `${named[1]}-${named[2]}-${named[3]}`).replace(/[^A-Za-z0-9._-]+/g, "-");
+  return (named === null ? url : `${named[1]}-${named[2]}-${named[3]}`).replaceAll(/[^A-Za-z0-9._-]+/g, "-");
 };
 
 /**

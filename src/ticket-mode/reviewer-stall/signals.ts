@@ -2,14 +2,16 @@
 /** What the board says of a stalled reviewer (HEY-260): a `reviewer-stalled` signal for `needs_attention`, and its board-log lines, with what the pane showed redacted. */
 import { existsSync } from "node:fs";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
-import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { boardSignalsPath, loadSignals, setSignals } from "../board-signals/store.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
 import { isReported } from "./decide.ts";
-import { readStalls, stallsPath, type StallRecord } from "./record.ts";
+import { readStalls, stallsPath } from "./record.ts";
+import type { StallRecord } from "./record.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** Writes the signals of the heads of `ctx` that are to be reported now, in place of the last ones. */
 export function writeSignals(ctx: PoolContext): void {

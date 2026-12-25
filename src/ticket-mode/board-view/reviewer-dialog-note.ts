@@ -1,6 +1,6 @@
 // @ts-check
 import { pullLabel } from "./pull-label.ts";
-import type { PullRead } from "./pull-review-state.ts";
+import type { PullRead } from "./pull-review-state.types.ts";
 import { openPulls, type ViewEntry } from "./view-types-and-filters.ts";
 
 /** How a reviewer-dialog note reads once written: the board recognises its own `handedBack` by this form, as it does a stale block's, and clears no other. */
@@ -18,7 +18,7 @@ export const isReviewerDialogNote = (text: string | undefined): boolean => text 
 export function reviewerDialogNote(entry: ViewEntry, reads: ReadonlyMap<string, PullRead>): string | null {
   const stopped = openPulls(entry).flatMap(({ url }) => {
     const dialog = reads.get(url)?.dialog;
-    return dialog === undefined ? [] : [`the reviewer of ${pullLabel(url)} stopped on a dialog it cannot answer: "${dialog}": a person answers it in herdr`];
+    return dialog === undefined ? [] : `the reviewer of ${pullLabel(url)} stopped on a dialog it cannot answer: "${dialog}": a person answers it in herdr`;
   });
   return stopped.length === 0 ? null : stopped.join("; ");
 }

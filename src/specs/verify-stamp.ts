@@ -2,13 +2,13 @@ import { spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
+/** Kept for the packaging test support, which imports the type from here; the type lives in verify-stamp.types.ts. */
+export type { VerifyReading } from "./verify-stamp.types.ts";
 import { homeHostConfig } from "../host/host-config.ts";
 import { cloneOfDeclared } from "../project/declared-clone.ts";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import { HOME_CHECKOUT, declaredCodeOrNone, homeProjectDeclaration } from "../project/project-config.ts";
 import type { CheckOutcome, CloneHostReader, CodeRepositoryReader, GitRunner, ManifestReader, RefusalWhere, VerifyDeclaration, VerifyReading, WorktreeQuery } from "./verify-stamp.types.ts";
-
-export type { VerifyReading } from "./verify-stamp.types.ts";
 
 export const VERIFY_STATE = Object.freeze({ GREEN: "green", RED: "red", NO_VERIFY: "no-verify" });
 

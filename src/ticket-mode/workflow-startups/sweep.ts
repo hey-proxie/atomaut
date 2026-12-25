@@ -7,7 +7,6 @@
  * started would clear it, and it is dropped. A file that cannot be read or parsed drops nothing.
  */
 import type { RepositoryPathRead } from "../../plugins/contracts/code-host-repository-path.types.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
 import { setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
@@ -18,6 +17,7 @@ import { declaredEvents, STARTUP_FAILURE, stillStuck, withoutUndeclared, workflo
 import { loadStartups, saveStartups } from "./state.ts";
 import type { StartupsRecord } from "./state.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** How often the runs are read: one call per repository each time. The incident this answers went unseen for 20 hours. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

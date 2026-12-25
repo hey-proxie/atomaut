@@ -1,4 +1,4 @@
-import type { FileWait } from "../../ticket-mode/board-view/overlap-reserve.ts";
+import type { FileWait } from "../../ticket-mode/board-view/overlap-reserve.types.ts";
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 
 /** A queued run and what it waits on by file. */

@@ -10,9 +10,10 @@ import { declaredRegionFiles, extractRegionSection, splitRegionEntry, unreadRegi
 import type { UnreadRegionItem } from "../../specs/region-paths.types.ts";
 import type { Title } from "../../test-titles/read-titles.types.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
-import { type AfterMergeRun, hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
+import { hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
+import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import { partialLineOf } from "../board-view/plan-steps.ts";
-import { leavesTicketOpen } from "../brief-text/closing-word.ts";
+import { isLeavingTicketOpen } from "../brief-text/closing-word.ts";
 import { DEFAULT_KEYWORDS, type Keywords } from "../ticket-source/source.ts";
 
 export type MissKind = "region" | "after-merge" | "partial" | "tests-removed" | "acceptance";
@@ -121,7 +122,7 @@ const afterMergeMisses = ({ body, ticket }: PaperworkFacts): Miss[] => [
     .map((item): Miss => ({ kind: "after-merge", what: `the After-merge item "${item}" does not name both who runs it and how`, add: WHO_HOW })),
 ];
 
-const partialMisses = ({ body }: PaperworkFacts): Miss[] => (leavesTicketOpen(partialLineOf(body)) && !hasAfterMergeSection(body)
+const partialMisses = ({ body }: PaperworkFacts): Miss[] => (isLeavingTicketOpen(partialLineOf(body)) && !hasAfterMergeSection(body)
   ? [{ kind: "partial", what: "the pull request is partial and has no After-merge section", add: "## After merge: how and by whom\n\nNone — <why nothing is run after this merge>" }]
   : []);
 

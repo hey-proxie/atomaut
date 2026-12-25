@@ -7,17 +7,19 @@ import { liveBackgroundWork, lastAssistantText, liveCount } from "../background-
 import { checkOutcome, isStale } from "../ticket-source/outcome.ts";
 import { attachmentProblem } from "../run-filing/tickets.ts";
 import type { WriterMode } from "../queue/queue-entries-and-outcomes.ts";
-import type { Wait } from "../wait-on/wait-types.ts";
 import { parseWriterOutcome } from "../run-filing/writer.ts";
 import { STALE_OUTCOME_FILE, WORKING_STOP_FILE, WRITER_FILE } from "../worker-files/worker-files.ts";
-import { ALLOW, type HookResult } from "./refusal.ts";
+import { ALLOW } from "./refusal.ts";
+import type { HookResult } from "./refusal.types.ts";
 import { cycleStop, standoffStop } from "./decision-stops.ts";
 import { offListStop } from "./escalation-stops.ts";
 import { paperworkStop } from "./paperwork-stop.ts";
 import { claimsRetry, findingsRetry } from "./plan-retry-stops.ts";
-import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.ts";
+import type { Judgment, OutcomeRead, StopAsk, StopIo, StopSubject } from "./stop-types.types.ts";
+import type { WorkingCall, AllowedStop, LiveWork, PathReader, ModeMark, RoundStopCall } from "./stop-judgment.types.ts";
 
-type WorkingCall = Readonly<{ subject: StopSubject; mtime: number; io: StopIo; waits?: readonly Wait[] }>;
+/** The writer modes a `mode` mark may name, and so the modes a new-ticket run may be in. */
+const MARKED_MODES: ReadonlySet<unknown> = new Set(["grill", "verify", "migrate"]);
 
 /** What a `working` outcome is refused with when the session has no live background work to wake it (A11-85). */
 export const NOTHING_WAKES = "nothing is running that will wake you; wait in the foreground or arm a Monitor on the process (its PID or its log)";
@@ -38,9 +40,9 @@ export function stopJudgment(ask: StopAsk): Judgment {
  * and so is a plan that claims a folder other tickets write into (A11-212), asked after the findings, so that each refusal names one thing to fix —
  * else the count is reset and `allowed.verdict` answers, the retry's when it has one.
  */
-export function allowedStopVerdict(allowed: { ticketDir: string; counter: string; found: OutcomeRead | null; io: StopIo; verdict: HookResult }): HookResult {
+export function allowedStopVerdict(allowed: AllowedStop): HookResult {
   const { ticketDir, counter, found, io, verdict } = allowed;
-  const retry = verdict.code === 0 && found !== null ? findingsRetry(ticketDir, found, io) ?? claimsRetry(ticketDir, found, io) : null;
+  const retry = found !== null && verdict.code === 0 ? findingsRetry(ticketDir, found, io) ?? claimsRetry(ticketDir, found, io) : null;
   if (retry?.code === 2) return retry;
   io.write(counter, "0");
   return retry ?? verdict;
@@ -80,10 +82,10 @@ function judgeOutcome(subject: StopSubject, { text, mtime }: OutcomeRead, io: St
  */
 function judgeWorking(call: WorkingCall): Judgment {
   const { subject, mtime, io, waits } = call;
-  const declared = waits !== undefined;
+  const isDeclared = waits !== undefined;
   const working = String(mtime);
-  if (io.exists(subject.stamp) && io.read(subject.stamp).trim() === working) return repeatedWorking(subject.outcome, declared ? "the board woke you for the wait it declares" : "your background work woke you");
-  const work = declared ? null : liveWork(subject.transcriptPath, io.read);
+  if (io.exists(subject.stamp) && io.read(subject.stamp).trim() === working) return repeatedWorking(subject.outcome, isDeclared ? "the board woke you for the wait it declares" : "your background work woke you");
+  const work = isDeclared ? null : liveWork(subject.transcriptPath, io.read);
   if (work !== null && work.unreadable === undefined && work.live === 0) return idleWorking(subject.outcome);
   io.write(subject.stamp, working);
   return { verdict: work === null || work.unreadable === undefined ? ALLOW : { code: 0, say: [`ticket:hook: could not read the transcript (${work.unreadable}), so working is ALLOWED.`] } };
@@ -107,15 +109,15 @@ function workingStuck(outcome: string): string {
  * @param transcriptPath the session's transcript, or undefined when the payload names none
  * @param read reads the text of a file at a path
  */
-function liveWork(transcriptPath: string | undefined, read: (path: string) => string): { live: number; unreadable?: string } {
+function liveWork(transcriptPath: string | undefined, read: PathReader): LiveWork {
   return transcriptPath === undefined ? { live: 0, unreadable: "the Stop payload names no transcript_path" } : readLiveWork(transcriptPath, read);
 }
 
-function readLiveWork(transcriptPath: string, read: (path: string) => string): { live: number; unreadable?: string } {
+function readLiveWork(transcriptPath: string, read: PathReader): LiveWork {
   try {
     return { live: liveCount(liveBackgroundWork(read(transcriptPath))) };
-  } catch (err) {
-    return { live: 0, unreadable: `${transcriptPath}: ${String((err as Error)?.message ?? err).split("\n")[0]}` };
+  } catch (error) {
+    return { live: 0, unreadable: `${transcriptPath}: ${String((error as Error)?.message ?? error).split("\n", 1)[0]}` };
   }
 }
 
@@ -128,7 +130,7 @@ function readLiveWork(transcriptPath: string, read: (path: string) => string): {
  */
 function judgeWriterOutcome(outcome: string, text: string, mode: WriterMode): Judgment {
   const parsed = parseWriterOutcome(text, mode);
-  const problem = typeof parsed === "string" ? parsed : parsed.kind === "tickets" ? attachmentProblem(dirname(outcome), parsed.tickets) : null;
+  const problem = typeof parsed === "string" ? parsed : (parsed.kind === "tickets" ? attachmentProblem(dirname(outcome), parsed.tickets) : null);
   if (problem === null) return { verdict: ALLOW };
   return { ask: `${outcome}: ${problem}. Write ${outcome} again as the last thing you do, in the shape your brief shows.`, stuck: `on the same invalid outcome in ${outcome}, so this one is allowed and the board fails the run` };
 }
@@ -160,8 +162,8 @@ export function writerModeOf(ticketDir: string, io: StopIo): WriterMode | null {
 
 function markedMode(mark: string, io: StopIo): WriterMode {
   try {
-    const { mode } = JSON.parse(io.read(mark)) as { mode?: unknown };
-    return mode === "grill" || mode === "verify" || mode === "migrate" ? mode : "quick";
+    const { mode } = JSON.parse(io.read(mark)) as ModeMark;
+    return MARKED_MODES.has(mode) ? (mode as WriterMode) : "quick";
   } catch {
     return "quick";
   }
@@ -173,14 +175,14 @@ function markedMode(mark: string, io: StopIo): WriterMode {
  * @param ticketDir the run's ticket folder
  * @param io the filesystem the check reads
  */
-export function interactiveWriter(ticketDir: string, io: StopIo): boolean {
+export function isInteractiveWriter(ticketDir: string, io: StopIo): boolean {
   const mark = join(ticketDir, WRITER_FILE);
-  return io.exists(mark) ? isGrillMark(mark, io) : false;
+  return io.exists(mark) && isGrillMark(mark, io);
 }
 
 function isGrillMark(mark: string, io: StopIo): boolean {
   try {
-    return (JSON.parse(io.read(mark)) as { mode?: unknown }).mode === "grill";
+    return (JSON.parse(io.read(mark)) as ModeMark).mode === "grill";
   } catch {
     return false;
   }
@@ -193,13 +195,13 @@ function isGrillMark(mark: string, io: StopIo): boolean {
  * @param transcriptPath the session's transcript, or undefined when the payload names none
  * @param read reads the text of a file at a path
  */
-export function questionAsked(lastMessage: string | undefined, transcriptPath: string | undefined, read: (path: string) => string): string {
+export function questionAsked(lastMessage: string | undefined, transcriptPath: string | undefined, read: PathReader): string {
   const said = lastMessage?.trim() ?? "";
   if (said !== "") return said;
   return transcriptPath === undefined ? "" : lastTextOf(transcriptPath, read);
 }
 
-function lastTextOf(transcriptPath: string, read: (path: string) => string): string {
+function lastTextOf(transcriptPath: string, read: PathReader): string {
   try {
     return lastAssistantText(read(transcriptPath));
   } catch {
@@ -217,7 +219,7 @@ function lastTextOf(transcriptPath: string, read: (path: string) => string): str
  * @param call.io the filesystem the check reads
  * @param call.said what the run said as it ended its turn, which the round's decision is read from
  */
-function decisionsRoundStop(call: Readonly<{ ticketDir: string; read: OutcomeRead; io: StopIo; said: string }>): Judgment | null {
+function decisionsRoundStop(call: RoundStopCall): Judgment | null {
   const { ticketDir, io, said } = call;
   const { text } = call.read;
   const checked = checkOutcome(text);

@@ -8,6 +8,7 @@ import type { TrackerWriting } from "../../plugins/contracts/tracker.ts";
 import { CREATED_FILE, UNREAD_CREATION_LINE, createdLine, type CreatedTicket } from "../run-filing/writer.ts";
 import { firstLine } from "./refusal.ts";
 import { WRITER_FILE } from "../worker-files/worker-files.ts";
+import type { MarkReader, WriterMark } from "./created-tickets.types.ts";
 
 /**
  * What each tracker plugin of the registry declares a new-ticket run files with (`TrackerWriting`, tracker contract 1.1): read from the plugins' manifests and not from their
@@ -16,6 +17,7 @@ import { WRITER_FILE } from "../worker-files/worker-files.ts";
  * @param catalog the plugin registry to read, the default one when absent
  */
 export const trackerWritings = (catalog = defaultCatalog()): readonly TrackerWriting[] => catalog.plugins.flatMap(({ concern, tooling }) => (concern === "tracker" && tooling.writer !== undefined ? [tooling.writer] : []));
+
 /**
  * The tools a new-ticket run may be granted: each tracker's create tool and attach tools.
  * @param writings the filing contracts of the trackers
@@ -26,8 +28,8 @@ export function appendCreated(ticketDir: string, ticket: CreatedTicket | null): 
   try {
     appendFileSync(join(ticketDir, CREATED_FILE), ticket === null ? UNREAD_CREATION_LINE : createdLine(ticket.identifier, ticket.id));
     return null;
-  } catch (err) {
-    return `${ticket?.identifier ?? "a ticket"} was created, but ${CREATED_FILE} cannot be written (${firstLine(err)}), so the board cannot show it`;
+  } catch (error) {
+    return `${ticket?.identifier ?? "a ticket"} was created, but ${CREATED_FILE} cannot be written (${firstLine(error)}), so the board cannot show it`;
   }
 }
 /** The refusal of a creation whose `response` names no key: it quotes the start of it, so the run's log shows the shape that could not be read. */
@@ -44,15 +46,16 @@ const UNREAD_ANSWER_CHARS = 300;
  * @param read reads the text of the mark at a path
  * @param writings the filing contracts of the trackers, the registry's by default
  */
-export function writerGrants(ticketDir: string, read: (path: string) => string = (p) => readFileSync(p, "utf8"), writings?: readonly TrackerWriting[]): string[] {
+export function writerGrants(ticketDir: string, read: MarkReader = (p) => readFileSync(p, "utf8"), writings?: readonly TrackerWriting[]): string[] {
   try {
-    return grantedBy(JSON.parse(read(join(ticketDir, WRITER_FILE))) as { tools?: unknown }, writings);
+    const mark = JSON.parse(read(join(ticketDir, WRITER_FILE))) as WriterMark;
+    return grantedBy(mark, writings);
   } catch {
     return [];
   }
 }
 
-function grantedBy(mark: { tools?: unknown }, writings: readonly TrackerWriting[] | undefined): string[] {
+function grantedBy(mark: WriterMark, writings: readonly TrackerWriting[] | undefined): string[] {
   const { tools } = mark;
   const granted = Array.isArray(tools) && tools.length > 0 ? grantable(writings ?? trackerWritings()) : [];
   return Array.isArray(tools) ? tools.filter((tool): tool is string => granted.includes(tool as string)) : [];

@@ -3,13 +3,13 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CLOSED_PULLS_DIR, isClosedWorkRecord, type ClosedWorkRecord } from "./closed-work.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import { CLOSED_PULLS_DIR, isClosedWorkRecord } from "./closed-work.ts";
+import type { KeptClosedWork, Audience, Item, Bullet } from "./closed-work-account.types.ts";
+import type { CommitSummary } from "./closed-work-account.types.ts";
 
 /** The heading of the section a plan and a pull request body carry. */
 export const ACCOUNT_HEADING = "## Work from closed pull requests";
-
-/** A record of a closed pull request that held unique work, and the `.md` list the board kept beside it. */
-export type KeptClosedWork = Readonly<{ file: string; record: Extract<ClosedWorkRecord, { kind: "unique" }> }>;
 
 /** The shortest start of a SHA that names a commit in an account. */
 const MIN_SHA = 7;
@@ -17,40 +17,31 @@ const MIN_SHA = 7;
 /** The most items a refusal names: the rest are counted. */
 const NAMED_AT_MOST = 12;
 
-/** Which audience a brief section is for: the planner, who writes the plan's account, or the worker, whose pull request body carries it. */
-export type Audience = "plan" | "pull request";
-
 /**
  * The ticket's records of closed pull requests that held unique work, with the `.md` list kept for each, oldest pull request first. A record that cannot be read is skipped: the board's sweep writes it again.
  * @param ticketFolder the ticket's folder
  */
 export function closedWorkOf(ticketFolder: string): KeptClosedWork[] {
-  const dir = join(ticketFolder, CLOSED_PULLS_DIR);
-  const names = existsSync(dir) ? readdirSync(dir).filter((name) => name.endsWith(".json")).sort() : [];
-  return names.flatMap((name) => readKeptRecord(dir, name)).sort((a, b) => a.record.number - b.record.number);
+  const directory = join(ticketFolder, CLOSED_PULLS_DIR);
+  const names = existsSync(directory) ? readdirSync(directory).filter((name) => name.endsWith(".json")).toSorted(compareCodeUnits) : [];
+  return names.flatMap((name) => readKeptRecord(directory, name)).toSorted((a, b) => a.record.number - b.record.number);
 }
 
-function readKeptRecord(dir: string, name: string): KeptClosedWork[] {
+function readKeptRecord(directory: string, name: string): KeptClosedWork[] {
   try {
-    const record: unknown = JSON.parse(readFileSync(join(dir, name), "utf8"));
-    return isClosedWorkRecord(record) && record.kind === "unique" ? [{ file: join(dir, name.replace(/\.json$/, ".md")), record }] : [];
+    const record: unknown = JSON.parse(readFileSync(join(directory, name), "utf8"));
+    return isClosedWorkRecord(record) && record.kind === "unique" ? [{ file: join(directory, name.replace(/\.json$/, ".md")), record }] : [];
   } catch (error) {
     void error;
     return [];
   }
 }
 
-/** What a plan or pull request must account for: a commit by its SHA, a file by its path. */
-type Item = Readonly<{ kind: "commit" | "file"; name: string; pull: number }>;
-
 /** Every commit and file of `kept`, as the account must name them. PURE. */
 const itemsOf = (kept: readonly KeptClosedWork[]): Item[] => kept.flatMap(({ record }) => [
   ...record.commits.map(({ sha }): Item => ({ kind: "commit", name: sha, pull: record.number })),
   ...record.files.map((file): Item => ({ kind: "file", name: file, pull: record.number })),
 ]);
-
-/** A bullet of the section split at its verdict: what it names, and what it says after `carried over` or `dropped`. */
-type Bullet = Readonly<{ subject: string; detail: string }>;
 
 const VERDICT = /carried over|dropped/i;
 
@@ -87,7 +78,7 @@ export function accountRefusal(texts: readonly string[], kept: readonly KeptClos
  */
 function unaccounted(account: string, items: readonly Item[]): Item[] {
   const named = bulletsOf(account).map(({ subject }) => namedIn(subject));
-  return items.filter((item) => !named.some((words) => words.some((word) => namesItem(word, item))));
+  return items.filter((item) => named.every((words) => words.every((word) => !isNamingItem(word, item))));
 }
 
 /**
@@ -105,7 +96,7 @@ function bulletsOf(section: string): Bullet[] {
 
 function bulletTexts(section: string): string[] {
   const bullets: string[] = [];
-  for (const line of section.replace(/\*\*|__/g, "").split("\n")) {
+  for (const line of section.replaceAll(/\*\*|__/g, "").split("\n")) {
     if (/^\s*[-*]\s/.test(line)) bullets.push(line.replace(/^\s*[-*]\s+/, ""));
     else if (bullets.length > 0 && /^\s+\S/.test(line)) bullets[bullets.length - 1] += ` ${line.trim()}`;
   }
@@ -117,8 +108,8 @@ function bulletTexts(section: string): string[] {
  * @param subject the text of a bullet before its verdict
  */
 function namedIn(subject: string): string[] {
-  const spans = [...subject.matchAll(/`([^`]+)`/g)].map((match) => match[1]);
-  const words = subject.replace(/`[^`]+`/g, " ").split(/[\s,;()]+/).map((word) => word.replace(/[.:]+$/, "")).filter((word) => word !== "");
+  const spans = subject.matchAll(/`([^`]+)`/g).map((match) => match[1]).toArray();
+  const words = subject.replaceAll(/`[^`]+`/g, " ").split(/[\s,;()]+/).map((word) => word.replace(/[.:]+$/, "")).filter((word) => word !== "");
   return [...spans, ...words].map((word) => word.trim());
 }
 
@@ -129,7 +120,7 @@ function namedIn(subject: string): string[] {
  * @param item.kind whether the item is a commit or a file
  * @param item.name the commit's SHA, or the file's path
  */
-function namesItem(word: string, { kind, name }: Item): boolean {
+function isNamingItem(word: string, { kind, name }: Item): boolean {
   if (kind === "commit") return word.length >= MIN_SHA && /^[0-9a-f]+$/i.test(word) && name.startsWith(word.toLowerCase());
   return word === name || (word.endsWith("/") && word.length > 1 && name.startsWith(word));
 }
@@ -156,7 +147,7 @@ const recordLine = ({ file, record }: KeptClosedWork): string =>
   `- \`${file}\`: #${record.number}, ${record.url}, branch \`${record.branch}\` at \`${record.head}\` (${record.commits.length} commit(s), ${record.files.length} file(s) not on \`${record.base}\`). `
   + `To get the commits even if the branch is gone: \`git fetch origin pull/${record.number}/head\`, in a clone of the pull request's repository.`;
 
-const commitLine = ({ sha, subject }: { sha: string; subject: string }): string => `  - \`${sha}\` ${subject}`;
+const commitLine = ({ sha, subject }: CommitSummary): string => `  - \`${sha}\` ${subject}`;
 
 /**
  * What the planner is asked to write, the check's own rule and the exact form it accepts. PURE.

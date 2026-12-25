@@ -1,5 +1,5 @@
 // @ts-check
-import { type SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { EVAL_SWITCHES } from "./worker.ts";
 import type { KeySetting } from "./key.types.ts";
 

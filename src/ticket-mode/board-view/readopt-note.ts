@@ -1,12 +1,6 @@
 // @ts-check
 import { clockOf } from "./update-banner.ts";
-
-/** What the line needs of a run: how it was taken back or lost, and where it is now. */
-type ReadoptView = Readonly<{
-  phase: string;
-  readopted?: Readonly<{ at: number; from: "starting" }> | Readonly<{ at: number; from: "crashed"; reason: string }>;
-  lostInRestart?: Readonly<{ at: number }>;
-}>;
+import type { ReadoptView } from "./readopt-note.types.ts";
 
 /**
  * The one line for a run a restart touched, or null: a run queued again after it was lost says so while it waits; a run whose live pane the board took back says so, whether it was caught starting by the restart or

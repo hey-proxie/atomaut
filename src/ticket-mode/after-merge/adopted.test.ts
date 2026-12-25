@@ -17,7 +17,7 @@ const parked: CheckRecord = {
 const fileOf = (check: CheckRecord): ChecksFile => ({ checks: { [check.id]: check } });
 
 test("an open parked check is taken by the board, with its line and owner as written", () => {
-  const { [ID]: taken } = adoptChecks(fileOf(parked), NOW).checks;
+  const taken = adoptChecks(fileOf(parked), NOW).checks[ID];
   assert.deepEqual(taken, { id: ID, key: "A11-282", url: null, line: parked.line, owner: "Chairman session", listedAt: 1, state: "open", runner: "board", observe: { spec: ADOPTED_CHECKS[ID].spec, from: NOW } });
 });
 

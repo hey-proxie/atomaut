@@ -8,7 +8,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { PLANNER } from "./standoff/pool-standoff-fixture.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
-import { asksForReplan } from "../decisions/decisions-change.ts";
+import { isAskingForReplan } from "../decisions/decisions-change.ts";
 
 const KEY = "NBF-1";
 const BODY = "Fit the view.\n\n## Done-when\n\n- it fits";
@@ -84,12 +84,12 @@ test("HEY-365: a run with no merged step keeps its plan when the only new decisi
 });
 
 test("HEY-248: a decision asks for a re-plan only when its own words start with Re-plan, after its list mark and label", () => {
-  assert.equal(asksForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
-  assert.equal(asksForReplan(["- replan, the premise is false"]), true);
-  assert.equal(asksForReplan(["REPLAN"]), true);
-  assert.equal(asksForReplan(["- **Re-plan:** drop step 3"]), true);
-  assert.equal(asksForReplan(["1. Re-plan drop step 3"]), true);
-  assert.equal(asksForReplan(["* **Decision:** the wait is over; do not re-plan step 3"]), false);
-  assert.equal(asksForReplan(["* **Decision:** replanning is not needed"]), false);
-  assert.equal(asksForReplan([]), false);
+  assert.equal(isAskingForReplan(["* **Decision:** Re-plan: drop step 3"]), true);
+  assert.equal(isAskingForReplan(["- replan, the premise is false"]), true);
+  assert.equal(isAskingForReplan(["REPLAN"]), true);
+  assert.equal(isAskingForReplan(["- **Re-plan:** drop step 3"]), true);
+  assert.equal(isAskingForReplan(["1. Re-plan drop step 3"]), true);
+  assert.equal(isAskingForReplan(["* **Decision:** the wait is over; do not re-plan step 3"]), false);
+  assert.equal(isAskingForReplan(["* **Decision:** replanning is not needed"]), false);
+  assert.equal(isAskingForReplan([]), false);
 });

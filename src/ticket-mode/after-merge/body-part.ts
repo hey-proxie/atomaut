@@ -1,20 +1,15 @@
 // @ts-check
 import type { AfterMergeNaming } from "../../plugins/contracts/after-merge-naming.types.ts";
-import { partialStepOf, type PlanStep } from "../board-view/plan-steps.ts";
+import { partialStepOf } from "../board-view/plan-steps.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import type { Keywords } from "../ticket-source/source.ts";
-import { FENCE, linesOf, sectionEnd, span, type Line } from "../decisions/ticket-decisions.ts";
+import { FENCE, linesOf, sectionEnd, span } from "../decisions/ticket-decisions.ts";
 import { closingMentionsIn } from "../ticket-source/ticket-references.ts";
-import { lineKey, namedOwner, namesLine, runnerPhrase, UNPLANNED_RUNNER } from "./checks.ts";
+import { lineKey, namedOwner, runnerPhrase, UNPLANNED_RUNNER, doesNameLine } from "./checks.ts";
 import { plannedChecksLeniently } from "./plan-section.ts";
-
-/** One After-merge line of the ticket, and who runs it, in the words the part prints. */
-export type AfterMergeRun = Readonly<{ line: string; who: string }>;
-
-/** A line with its place in the ticket's After-merge list, and as it is quoted. */
-type NumberedRun = AfterMergeRun & Readonly<{ number: number; quoted: string }>;
-
-type Range = Readonly<{ from: number; to: number }>;
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
+import type { Line } from "../decisions/ticket-decisions.types.ts";
+import type { AfterMergeRun, BodyOrRefusal, GivenHow, LineRange, MissingLine, NumberedRun, PartItem, TakenHows, TicketLineTest, UnnamedRead, UnquotedLine } from "./body-part.types.ts";
 
 const NAMING: AfterMergeNaming = "names how that line will be run and by whom";
 
@@ -41,7 +36,7 @@ const BULLET_AND_LABEL = /^(?:[-*+](?:\s+|$))?(?:\*\*(?:Who|How):\*\*)?/;
 export function afterMergeRunsOf(description: string | null | undefined, plans: readonly string[]): AfterMergeRun[] {
   const planned = plannedChecksLeniently(plans);
   return afterMergeLines(description).map(({ line, owner }) => ({
-    line, who: namedOwner(owner) ?? runnerPhrase(planned.findLast((check) => namesLine(check.line, line))?.runner ?? UNPLANNED_RUNNER),
+    line, who: namedOwner(owner) ?? runnerPhrase(planned.findLast((check) => doesNameLine(check.line, line))?.runner ?? UNPLANNED_RUNNER),
   }));
 }
 
@@ -52,13 +47,13 @@ export function afterMergeRunsOf(description: string | null | undefined, plans: 
  * @param runs the ticket's After-merge lines, each with who runs it
  * @param keywords the tracker's two words
  */
-export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): { body: string } | { refusal: string } {
+export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): BodyOrRefusal {
   if (runs.length === 0) return withoutEmptySections(body);
   const lines = runs.map((run, at) => ({ ...run, number: at + 1, quoted: quotable(run.line, keywords) }));
-  const quotes = (text: string, { quoted }: NumberedRun): boolean => lineKey(quotable(text, keywords)).includes(lineKey(quoted));
+  const doesQuote = (text: string, { quoted }: NumberedRun): boolean => lineKey(quotable(text, keywords)).includes(lineKey(quoted));
   const { rest, hows } = takeHows(body);
-  const cleared = withoutEmptyItems(rest, (text) => lines.some((line) => quotes(text, line)));
-  const unnamed = unnamedIn(cleared, lines, { hows, quotes });
+  const cleared = withoutEmptyItems(rest, (text) => lines.some((line) => doesQuote(text, line)));
+  const unnamed = unnamedIn(cleared, lines, { hows, quotes: doesQuote });
   const missing = unnamed.filter(({ number }) => !hows.has(number));
   if (missing.length > 0) return { refusal: refusalOf(missing) };
   return { body: unnamed.length === 0 ? cleared : withItems(cleared, itemsOf(unnamed, hows)) };
@@ -68,21 +63,21 @@ export function withAfterMergePart(body: string, runs: readonly AfterMergeRun[],
  * The body of a pull request whose ticket has no After-merge lines: every After-merge section that holds nothing is taken out, and refused when the body names the step it finishes, since a later step checks that one. PURE.
  * @param body the pull request's body
  */
-function withoutEmptySections(body: string): { body: string } | { refusal: string } {
+function withoutEmptySections(body: string): BodyOrRefusal {
   const lines = linesOf(body);
-  const empty = afterMergeSections(lines).filter((section) => holdsNothing(joined(lines.slice(section.from + 1, section.to))));
+  const empty = afterMergeSections(lines).filter((section) => isEmptySection(joined(lines.slice(section.from + 1, section.to))));
   if (empty.length === 0) return { body };
   const step = partialStepOf(body);
   if (step !== null) return { refusal: emptyRefusalOf(step) };
-  return { body: joined(lines.filter((_, at) => !empty.some(({ from, to }) => at >= from && at < to))) };
+  return { body: joined(lines.filter((_, at) => empty.every(({ from, to }) => !(at >= from && at < to)))) };
 }
 
 /**
  * Whether the text under a heading says nothing: only blank lines, HTML comments, `<...>` placeholders, and bullets or `**Who:**` and `**How:**` labels with no words. PURE.
  * @param text the section's text under its heading
  */
-function holdsNothing(text: string): boolean {
-  return text.replace(HTML_COMMENT, "").split("\n").every((line) => isEmptyHow(line.trim().replace(BULLET_AND_LABEL, "")));
+function isEmptySection(text: string): boolean {
+  return text.replaceAll(HTML_COMMENT, "").split("\n").every((line) => isEmptyHow(line.trim().replace(BULLET_AND_LABEL, "")));
 }
 
 /**
@@ -102,14 +97,17 @@ function emptyRefusalOf({ step, of }: PlanStep): string {
  * @param keywords the tracker's two words
  */
 function quotable(text: string, keywords: Keywords): string {
-  return closingMentionsIn(text, keywords).flatMap(({ names }) => names).reduce((quoted, name) => quoted.replaceAll(name, "[ticket]"), text);
+  let quoted = text;
+  const mentioned = closingMentionsIn(text, keywords).flatMap(({ names }) => names);
+  for (const name of mentioned) quoted = quoted.replaceAll(name, "[ticket]");
+  return quoted;
 }
 
 /**
  * The body without its `After-merge-how:` lines and the indented lines they wrap onto (those in a fence are an example and stay), and the words each gave, by the line's number. PURE.
  * @param body the pull request's body
  */
-function takeHows(body: string): { rest: string; hows: ReadonlyMap<number, string> } {
+function takeHows(body: string): TakenHows {
   const lines = linesOf(body);
   const given = lines.flatMap((_, at) => givenAt(lines, at));
   const taken = new Set(given.flatMap(({ indexes }) => indexes));
@@ -122,7 +120,7 @@ function takeHows(body: string): { rest: string; hows: ReadonlyMap<number, strin
  * @param lines the body's lines
  * @param at the index of the line read
  */
-function givenAt(lines: readonly Line[], at: number): { number: number; how: string; indexes: number[] }[] {
+function givenAt(lines: readonly Line[], at: number): GivenHow[] {
   const found = lines[at].fenced ? null : HOW_LINE.exec(lines[at].text);
   if (found === null) return [];
   const end = itemEnd(lines, at, lines.length);
@@ -155,7 +153,7 @@ const joined = (lines: readonly Line[]): string => lines.map(({ text }) => text)
  * @param body the pull request's body
  * @param isTicketLine whether a text quotes one of the ticket's lines
  */
-function withoutEmptyItems(body: string, isTicketLine: (text: string) => boolean): string {
+function withoutEmptyItems(body: string, isTicketLine: TicketLineTest): string {
   const lines = linesOf(body);
   const empty = partItems(lines).filter(({ text, how }) => how !== undefined && isEmptyHow(how) && isTicketLine(text));
   const dropped = new Set(empty.flatMap(({ indexes }) => indexes));
@@ -166,7 +164,7 @@ function withoutEmptyItems(body: string, isTicketLine: (text: string) => boolean
  * Every item of the After-merge sections, a top-level bullet with the indented lines under it: its indexes, its text and the words after its `**How:**`, if it has one. PURE.
  * @param lines the body's lines
  */
-function partItems(lines: readonly Line[]): { indexes: number[]; text: string; how: string | undefined }[] {
+function partItems(lines: readonly Line[]): PartItem[] {
   return afterMergeSections(lines).flatMap(({ from, to }) => span(from + 1, to).filter((at) => TOP_BULLET.test(lines[at].text)).map((at) => {
     const end = itemEnd(lines, at, to);
     const text = joined(lines.slice(at, end));
@@ -178,10 +176,10 @@ function partItems(lines: readonly Line[]): { indexes: number[]; text: string; h
  * The line ranges of every section whose heading starts "After merge", outside a fence. PURE.
  * @param lines the body's lines
  */
-function afterMergeSections(lines: readonly Line[]): Range[] {
+function afterMergeSections(lines: readonly Line[]): LineRange[] {
   return lines.flatMap(({ text, fenced }, from) => {
     const heading = fenced ? null : AFTER_MERGE_SECTION.exec(text);
-    return heading === null ? [] : [{ from, to: sectionEnd(lines, from, heading[1].length) }];
+    return heading === null ? [] : { from, to: sectionEnd(lines, from, heading[1].length) };
   });
 }
 
@@ -193,7 +191,7 @@ function afterMergeSections(lines: readonly Line[]): Range[] {
  * @param read.hows the words given, by the line's number
  * @param read.quotes whether a text quotes a line
  */
-function unnamedIn(body: string, lines: readonly NumberedRun[], { hows, quotes }: { hows: ReadonlyMap<number, string>; quotes: (text: string, line: NumberedRun) => boolean }): NumberedRun[] {
+function unnamedIn(body: string, lines: readonly NumberedRun[], { hows, quotes }: UnnamedRead): NumberedRun[] {
   const read = linesOf(body);
   const quoted = afterMergeSections(read).map(({ from, to }) => joined(read.slice(from, to))).join("\n");
   const answered = partItems(read).filter(({ how }) => how !== undefined).map(({ text }) => text).join("\n");
@@ -204,7 +202,7 @@ function unnamedIn(body: string, lines: readonly NumberedRun[], { hows, quotes }
  * The refusal of a create whose body names no "how" for some lines, with the line to add for each. PURE.
  * @param missing the lines with no "how", each with its place in the ticket's After-merge list
  */
-function refusalOf(missing: readonly Readonly<{ number: number; quoted: string }>[]): string {
+function refusalOf(missing: readonly MissingLine[]): string {
   const each = missing.map(({ number, quoted }) => `  ${number}. "${quoted}"\n     After-merge-how: ${number} — <how this line is run>`);
   return "pr-open: REFUSED -- the body does not say how these After-merge lines of the ticket are run, and the reviewer blocks a pull request that does not. "
     + `Add the line under each to the body, with your words in place of <...>. Nothing was sent to GitHub (HEY-343).\n${each.join("\n")}`;
@@ -249,7 +247,7 @@ function itemsOf(unnamed: readonly NumberedRun[], hows: ReadonlyMap<number, stri
  * @param runs the ticket's After-merge lines, each with who runs it
  * @param keywords the tracker's two words
  */
-export function unquotedAfterMergeLines(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): { line: string; part: string }[] {
+export function unquotedAfterMergeLines(body: string, runs: readonly AfterMergeRun[], keywords: Keywords): UnquotedLine[] {
   const read = linesOf(body);
   const quoted = lineKey(quotable(afterMergeSections(read).map(({ from, to }) => joined(read.slice(from, to))).join("\n"), keywords));
   return runs.map((run, at) => ({ ...run, number: at + 1, quoted: quotable(run.line, keywords) }))
@@ -277,14 +275,14 @@ export function unfilledAfterMergeItems(body: string): string[] {
 /** The items of the section `under` the heading `heading` that lack who or how, a label above the first item counting for each. PURE. */
 function unfilledIn(under: readonly Line[], heading: string): string[] {
   const whole = joined(under);
-  if (NONE_STATED.test(whole.replace(HTML_COMMENT, "").trim())) return [];
+  if (NONE_STATED.test(whole.replaceAll(HTML_COMMENT, "").trim())) return [];
   const items = sectionItems(under);
   const lead = whole.slice(0, whole.indexOf(items[0]));
-  const lacks = (item: string): boolean => {
+  const isIncomplete = (item: string): boolean => {
     const isUnnamed = isEmptyHow(labelled(item, "Who")) && isEmptyHow(labelled(lead, "Who"));
     return isUnnamed || (isEmptyHow(labelled(item, "How")) && !HOW_LABEL.test(lead));
   };
-  return items.filter(lacks).map((item) => item.trim().split("\n")[0] || heading);
+  return items.filter(isIncomplete).map((item) => item.trim().split("\n", 1)[0] || heading);
 }
 
 /**
@@ -299,6 +297,6 @@ function sectionItems(lines: readonly Line[]): string[] {
 
 /** The words after the `label` (`Who:` or `How:`) in `item`, up to the next label, or "" for none. PURE. */
 function labelled(item: string, label: "Who" | "How"): string {
-  const found = new RegExp(`(?:\\*\\*|__)?\\b${label}\\b[^:.\\n]{0,60}:(?:\\*\\*|__)?([\\s\\S]*?)(?=(?:\\*\\*|__)?\\b(?:Who|How)\\b[^:.\\n]{0,60}:|$)`).exec(item);
-  return (found?.[1] ?? "").replace(HTML_COMMENT, "").trim();
+  const found = new RegExp(String.raw`(?:\*\*|__)?\b${label}\b[^:.\n]{0,60}:(?:\*\*|__)?([\s\S]*?)(?=(?:\*\*|__)?\b(?:Who|How)\b[^:.\n]{0,60}:|$)`).exec(item);
+  return (found?.[1] ?? "").replaceAll(HTML_COMMENT, "").trim();
 }

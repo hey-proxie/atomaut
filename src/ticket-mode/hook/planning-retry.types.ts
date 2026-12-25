@@ -1,0 +1,8 @@
+/** A ticket's row of the findings given: its key and the pull requests its blockers name. */
+export type GivenRow = { key: string; urls: readonly string[] };
+
+/** The findings retry's mark: when it was written, and the pull requests each ticket's plan misses. */
+export type RetriedMark = { at: number; missing: Record<string, string[]> };
+
+/** The missing pull requests a findings retry names, by ticket key. */
+export type MissingMark = { missing: object };

@@ -1,7 +1,8 @@
 // @ts-check
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
-import { type CheckFailure, EXCERPT_CHARS, FULL_EXCERPT_CHARS, jobFailuresOf } from "../check-failures/read-failures.ts";
+import { EXCERPT_CHARS, FULL_EXCERPT_CHARS, jobFailuresOf } from "../check-failures/read-failures.ts";
+import type { CheckFailure } from "../check-failures/read-failures.types.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 
 /** The merge queue's run behind a removal: its address, the names of the jobs that failed, the head it built (null when the host cannot say), and with `failures` why each job failed. */

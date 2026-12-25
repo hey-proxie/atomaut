@@ -12,7 +12,7 @@ import type { PickScope } from "../ticket-mode/settings/settings.ts";
 import type { RowsHelpers } from "./contracts/code-host-rows.ts";
 import type { EscalationId } from "../ticket-mode/decisions/escalation.ts";
 import type { Secret } from "../messaging/providers/secret.types.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { Concern } from "./concerns.ts";
 import type { HostPlace } from "./contracts/code-host.ts";
 /** Every plugin atomaut knows, and what it refused. */

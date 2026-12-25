@@ -1,7 +1,7 @@
 // @ts-check
 import { DOCTOR_MS } from "../ticket-mode/after-merge/host-doctor.ts";
 import type { DoctorLine } from "../ticket-mode/after-merge/observe.ts";
-import type { DoctorAnswer } from "../ticket-mode/board-routes/doctor-route.ts";
+import type { DoctorAnswer } from "../ticket-mode/board-routes/doctor-route.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, objectSchema, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";

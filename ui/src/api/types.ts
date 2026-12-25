@@ -3,8 +3,9 @@
  * A server change that renames or drops a field the client reads therefore fails `pnpm ui:typecheck`.
  */
 export type { AfterMergeCheck, TicketCheck, ViewConnection } from "../../../src/ticket-mode/queue-view/board-view.ts";
-export type { CheckResult, CloseRequest } from "../../../src/ticket-mode/after-merge/checks.ts";
-export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.ts";
+export type { CheckResult } from "../../../src/ticket-mode/after-merge/checks.ts";
+export type { CloseRequest } from "../../../src/ticket-mode/after-merge/checks.types.ts";
+export type { CheckAnswer } from "../../../src/ticket-mode/after-merge/route.types.ts";
 export type { RunAction } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 export type { ConfigView, ChoiceView, PickView, QueueChildrenView, QueueEntryView, QueueListEntry, QueueView, RunDetailEntry, SavedChoice, TicketsPageView, TicketView, WritersView, ProjectView } from "../../../src/ticket-mode/server.ts";
 export type { ConnectionsView } from "../../../src/ticket-mode/ui-server.ts";
@@ -24,7 +25,7 @@ export type { RunEvent, RunEventKind } from "../../../src/ticket-mode/queue/run-
 export type { DayView, InterventionsView } from "../../../src/ticket-mode/queue/interventions.ts";
 export type { FilingGroupView, FilingsView } from "../../../src/ticket-mode/board-filing/route.types.ts";
 export type { FlakesView, FlakyTest } from "../../../src/ticket-mode/pull-reading/flakes.ts";
-export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.ts";
-export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.ts";
+export type { CiWeeksView, WeekCi } from "../../../src/ticket-mode/ci-spend/ledger.types.ts";
+export type { TimelineEvent } from "../../../src/ticket-mode/board-view/run-timeline.types.ts";
 export type { Dollars, OutcomeGroup, OutcomeRunView, OutcomesView, OutcomeWindow, Rate } from "../../../src/ticket-mode/outcomes/rollup.ts";
 export type { SuggestionView } from "../../../src/ticket-mode/ticket-picking/suggest-model.ts";

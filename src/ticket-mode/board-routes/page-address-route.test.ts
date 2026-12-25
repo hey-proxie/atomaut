@@ -6,7 +6,8 @@ import { test } from "node:test";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { mcpRoutes } from "./mcp-routes.ts";
-import { type PageAddress, pageAddressOf, pageAddressRoute, UNNAMED_PAGE } from "./page-address-route.ts";
+import { pageAddressOf, pageAddressRoute, UNNAMED_PAGE } from "./page-address-route.ts";
+import type { PageAddress, OriginsAsk } from "./page-address-route.types.ts";
 
 const NAME = "agents.tail1234.ts.net";
 const UI_PORT = 4748;
@@ -21,7 +22,7 @@ test("an exposure that serves under a name gives the page's tailnet address for 
 });
 
 test("a page served on 443 is named by the bare name: the last of the exposure's origins", async () => {
-  const on443 = Object.assign(createFakeExposure(NAME, { ui: 443, terminal: 9444 }), { origins: ({ name, port }: { name: string; port: number }) => [`https://${name}:${port}`, `https://${name}`] });
+  const on443 = Object.assign(createFakeExposure(NAME, { ui: 443, terminal: 9444 }), { origins: ({ name, port }: OriginsAsk) => [`https://${name}:${port}`, `https://${name}`] });
   assert.deepEqual(await pageAddressOf(on443, UI_PORT), { page: `https://${NAME}/`, reach: "tailnet" });
 });
 
@@ -40,7 +41,7 @@ test("an exposure that serves but cannot name the machine gives no address, and 
 
 test("a board that makes no address leaves the path to the board's 404, and the route names no other request", async () => {
   assert.equal(await pageAddressRoute({}, "GET", "/api/page-address"), undefined);
-  const deps = { pageAddress: async (): Promise<PageAddress> => ({ page: "x", reach: "loopback" }) };
-  assert.equal(await pageAddressRoute(deps, "POST", "/api/page-address"), undefined);
-  assert.equal(await pageAddressRoute(deps, "GET", "/api/page-addresses"), undefined);
+  const dependencies = { pageAddress: async (): Promise<PageAddress> => ({ page: "x", reach: "loopback" }) };
+  assert.equal(await pageAddressRoute(dependencies, "POST", "/api/page-address"), undefined);
+  assert.equal(await pageAddressRoute(dependencies, "GET", "/api/page-addresses"), undefined);
 });

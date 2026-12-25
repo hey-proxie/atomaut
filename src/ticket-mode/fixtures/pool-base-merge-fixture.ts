@@ -4,14 +4,16 @@
  */
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { gitStandIn, type Repository } from "../pool/git-stand-in.test.support.ts";
-import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import type { Repository } from "../pool/git-stand-in.test.support.ts";
+import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finishedWith, nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
-import type { Git } from "../worktree-ready/index.types.ts";
-import { find, replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { find, replace } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { KEY, NOW } from "../pool-base-merge/pool-base-merge-unheld-fixture.ts";
+import type { AsyncRun, IsDone, Restore, WorldOptions } from "./pool-base-merge-fixture.types.ts";
 
 export const REPOSITORY = "a11ign/agent-org";
 
@@ -32,13 +34,13 @@ export const nextStepQueue = (more: Partial<Entry> = {}): Queue => nextStepQueue
 export const finishedOnPull = (): Queue => finishedWith(KEY, { kind: "ready-pr", prs: [{ repo: "agent-org", url: URL }] }, { at: NOW - 10 });
 
 /** What the board said to the log while `run` ran. */
-export async function logged(run: () => Promise<void>): Promise<string> {
+export async function logged(run: AsyncRun): Promise<string> {
   const said: string[] = [];
   await runRedirected(run, said);
   return said.join("");
 }
 
-async function runRedirected(run: () => Promise<void>, said: string[]): Promise<void> {
+async function runRedirected(run: AsyncRun, said: string[]): Promise<void> {
   const restore = redirectStderr(said);
   try {
     await run();
@@ -47,7 +49,7 @@ async function runRedirected(run: () => Promise<void>, said: string[]): Promise<
   }
 }
 
-function redirectStderr(said: string[]): () => void {
+function redirectStderr(said: string[]): Restore {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((line: string) => {
     said.push(line);
@@ -81,19 +83,19 @@ export async function heldConflict() {
 /**
  * The wait for something the board does after an await (the files of a conflict being listed), bounded.
  *
- * @param check the condition waited for
+ * @param isDone the condition waited for
  * @param what what is said when it does not come
  */
-export async function until(check: () => boolean, what: string): Promise<void> {
-  for (let tries = 0; tries < 500 && !check(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
-  assert.ok(check(), what);
+export async function until(isDone: IsDone, what: string): Promise<void> {
+  for (let tries = 0; tries < 500 && !isDone(); tries += 1) await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.ok(isDone(), what);
 }
 
 /**
  * The pool over a world with pull request #7 (`pull` is what the host says of it), the queue `queue`, and the conflicting clone when `listable`; sweeps wait for the kept pull requests' sweep.
  * `listing` is the git the pool runs (the stand-in over the conflicting clone by default), and `listingMs` how long a listing takes, when either is given.
  */
-export function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: { queue?: Queue | ((head: string, base: string) => Queue); pull?: FakePull["feedback"]; listable?: boolean; git?: Git; listingMs?: number } = {}) {
+export function world({ queue = nextStepQueue(), pull = { conflicting: true }, listable = true, git: listing, listingMs }: WorldOptions = {}) {
   const clone = tmpDir("base-merge-");
   const host = createFakeCodeHost("worker-bot");
   host.seedPull(REPOSITORY, 7, { head: HEAD, feedback: pull });

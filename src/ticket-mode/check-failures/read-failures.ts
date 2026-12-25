@@ -6,10 +6,9 @@ import { isRed } from "../../mcp/check-state.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { PullRecordCheck } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import { instanceLeakPatterns } from "../pane-screen/pane-redact.ts";
-import { type ExcerptLimits, logExcerpt } from "./log-excerpt.ts";
-
-/** A red check and why it failed: the excerpt of its log, or why there is none. */
-export type CheckFailure = Readonly<{ name: string; conclusion: string; excerpt: string | null; note?: string }>;
+import { logExcerpt } from "./log-excerpt.ts";
+import type { ExcerptLimits } from "./log-excerpt.types.ts";
+import type { CheckFailure } from "./read-failures.types.ts";
 
 /** The most characters of one check's excerpt, concise and in full. */
 export const EXCERPT_CHARS = 2000;
@@ -51,8 +50,21 @@ async function failureOf(check: Pick<PullRecordCheck, "name" | "conclusion" | "d
   const none = (note: string): CheckFailure => ({ ...said, excerpt: null, note });
   if (check.conclusion === "CANCELLED") return none("cancelled, so its log names no failure");
   if (codeHost === null) return none(`log not read: only the first ${MAX_LOGS} red checks' logs are`);
-  const log = check.detailsUrl === null ? null : await codeHost.readCheckLog(check.detailsUrl).catch(() => null);
+  const log = check.detailsUrl === null ? null : await readCheckLogOrNull(codeHost, check.detailsUrl);
   if (log === null) return none("its log could not be read: its address names no job, or the host refused");
   const excerpt = logExcerpt(log, limits);
   return excerpt === "" ? none("its log is empty") : { ...said, excerpt };
+}
+
+/**
+ * The log of the check at `url`, or null when the host cannot give it.
+ * @param codeHost the host that holds the log
+ * @param url the address the log is read from
+ */
+async function readCheckLogOrNull(codeHost: CodeHost, url: string) {
+  try {
+    return await codeHost.readCheckLog(url);
+  } catch {
+    return null;
+  }
 }

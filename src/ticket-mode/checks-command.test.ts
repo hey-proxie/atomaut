@@ -14,7 +14,7 @@ import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { toolVerdict } from "./hook.ts";
 import type { CheckRecord } from "./after-merge/checks.ts";
 import { hourOf, NOW } from "./after-merge/loop-hour-fixture.ts";
-import type { LoopReadings } from "./after-merge/loop-hour.ts";
+import type { LoopReadings } from "./after-merge/loop-hour.types.ts";
 import { main } from "./checks-command.ts";
 import type { ChecksFixtureOptions, ChecksInstance } from "./checks-command.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";

@@ -33,7 +33,8 @@ import { CLOSES_WAIT_MS, STARTS_WAIT_MS, untilNoneStarting } from "./server/shut
 import { startingRunCount } from "./queue/queue-readopt.ts";
 import { startBoardThread } from "./board-thread.ts";
 import { startChangeHints } from "./change-hints/start.ts";
-import { sourceBook, type SourceBook } from "./change-hints/source-book.ts";
+import { sourceBook } from "./change-hints/source-book.ts";
+import type { SourceBook } from "./change-hints/source-book.types.ts";
 import { declaredRepositories } from "./change-hints/declared.ts";
 import { startExitCode } from "./server/start-exit.ts";
 import { historySweep } from "./queue-store/history.ts";

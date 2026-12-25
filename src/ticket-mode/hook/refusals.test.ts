@@ -5,7 +5,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; the one real process is `node` running `bin.ts ticket:hook`, to prove the command a settings file names works
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -16,6 +15,7 @@ import { main, toolVerdict } from "../hook.ts";
 import { PROTECTED_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE } from "../pull-opening/local-review-record.ts";
 import { bash, FAKE_READS } from "./tool-call-fixture.ts";
+import assert from "node:assert/strict";
 
 test("a worker opens a draft and nothing past it: ready, merge, review, reviewers, workflows, force pushes and assumego are refused", () => {
   assert.equal(bash("gh pr create --title t --body b"), 2, "a pull request that is not a draft");
@@ -53,11 +53,11 @@ test("a connector tool the machine names is allowed, and every other connector, 
   }
 });
 
-/** A pre-tool-use call for `tool` in a ticket dir holding `connectors` as its copy of the machine's allowed connectors. */
+/** A pre-tool-use call for `tool` in a ticket directory holding `connectors` as its copy of the machine's allowed connectors. */
 function withConnectors(connectors: string, tool: string) {
-  const dir = tmpDir("ticket-hook-connectors-");
-  writeFileSync(join(dir, "connectors.json"), connectors);
-  return main(JSON.stringify({ tool_name: tool, tool_input: {} }), ["pre-tool-use", dir]);
+  const directory = tmpDir("ticket-hook-connectors-");
+  writeFileSync(join(directory, "connectors.json"), connectors);
+  return main(JSON.stringify({ tool_name: tool, tool_input: {} }), ["pre-tool-use", directory]);
 }
 
 test("the hook reads the machine's allowed connectors beside the outcome file, and one it cannot read allows none, out loud", () => {
@@ -72,16 +72,17 @@ test("the hook reads the machine's allowed connectors beside the outcome file, a
 });
 
 /**
- * A pre-tool-use call for `command` in a ticket dir holding `deny` as its copy of the machine's refusals.
+ * A pre-tool-use call for `command` in a ticket directory holding `deny` as its copy of the machine's refusals.
  * The pool writes the protected list beside every run's outcome file, so a run's directory always has one.
- * @param deny the machine's refusals, as the copy in the ticket dir holds them
+ * @param deny the machine's refusals, as the copy in the ticket directory holds them
  * @param command the shell command the call runs
  */
 function withDeny(deny: string, command: string) {
-  const dir = tmpDir("ticket-hook-deny-");
-  writeFileSync(join(dir, "deny.json"), deny);
-  writeFileSync(join(dir, PROTECTED_FILE), JSON.stringify(protectedPaths(defaultBinDirectory(homedir()))));
-  return main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", dir]);
+  const directory = tmpDir("ticket-hook-deny-");
+  writeFileSync(join(directory, "deny.json"), deny);
+  const fallback = protectedPaths(defaultBinDirectory(homedir()));
+  writeFileSync(join(directory, PROTECTED_FILE), JSON.stringify(fallback));
+  return main(JSON.stringify({ tool_name: "Bash", tool_input: { command } }), ["pre-tool-use", directory]);
 }
 
 test("a review run may mark ready the pull requests the person approved, by URL, and nothing else of the person's is lifted", () => {
@@ -99,13 +100,13 @@ test("a review run may mark ready the pull requests the person approved, by URL,
 });
 
 test("the hook treats a run as a review run while the pool's review mark is beside its outcome file", () => {
-  const dir = tmpDir("ticket-hook-review-");
-  const ready = () => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready 5" } }), ["pre-tool-use", dir]).code;
+  const directory = tmpDir("ticket-hook-review-");
+  const ready = () => main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready 5" } }), ["pre-tool-use", directory]).code;
   assert.equal(ready(), 2, "no mark: refused");
-  writeFileSync(join(dir, "review-run"), "[]\n");
+  writeFileSync(join(directory, "review-run"), "[]\n");
   assert.equal(ready(), 2, "a mark naming no pull request allows none");
-  writeFileSync(join(dir, "review-run"), `${JSON.stringify([{ repo: "app", url: "https://github.com/x/app/pull/5" }])}\n`);
-  const named = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready https://github.com/x/app/pull/5" } }), ["pre-tool-use", dir]).code;
+  writeFileSync(join(directory, "review-run"), `${JSON.stringify([{ repo: "app", url: "https://github.com/x/app/pull/5" }])}\n`);
+  const named = main(JSON.stringify({ tool_name: "Bash", tool_input: { command: "gh pr ready https://github.com/x/app/pull/5" } }), ["pre-tool-use", directory]).code;
   assert.equal(named, 0);
 });
 
@@ -117,7 +118,7 @@ test("no worker may write the review mark, by a command or a file tool, since it
 });
 
 test("this machine's own refusals apply after the built-in ones, each with its own reason", () => {
-  const deny = JSON.stringify([{ pattern: "\\bnpm\\s+run\\s+(dev|preview)\\b(?!:atomic)", reason: "a fixed port collides with other workers" }]);
+  const deny = JSON.stringify([{ pattern: String.raw`\bnpm\s+run\s+(dev|preview)\b(?!:atomic)`, reason: "a fixed port collides with other workers" }]);
   const refused = withDeny(deny, "npm run dev -w packages/ui-netbox");
   assert.equal(refused.code, 2);
   assert.match(refused.say[0], /a fixed port collides with other workers/);
@@ -159,10 +160,10 @@ test("HEY-184: no gh stack command is a worker's, `gh stack link` included, sinc
 });
 
 test("A11-440: the local review's mark and its record are not a worker's to write, and the command that writes the record is the worker's to run", () => {
-  const dir = tmpDir("ticket-hook-local-review-");
-  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", dir]).code;
-  assert.equal(call("Write", { file_path: join(dir, LOCAL_REVIEW_RECORD_FILE) }), 2, "a worker may not write the record");
-  assert.equal(bash(`echo '{}' > ${dir}/${LOCAL_REVIEW_RECORD_FILE}`), 2);
-  assert.equal(bash(`rm ${dir}/${LOCAL_REVIEW_FILE}`), 2, "nor lift the check by removing the mark");
+  const directory = tmpDir("ticket-hook-local-review-");
+  const call = (tool_name: string, tool_input: Record<string, unknown> = {}) => main(JSON.stringify({ tool_name, tool_input }), ["pre-tool-use", directory]).code;
+  assert.equal(call("Write", { file_path: join(directory, LOCAL_REVIEW_RECORD_FILE) }), 2, "a worker may not write the record");
+  assert.equal(bash(`echo '{}' > ${directory}/${LOCAL_REVIEW_RECORD_FILE}`), 2);
+  assert.equal(bash(`rm ${directory}/${LOCAL_REVIEW_FILE}`), 2, "nor lift the check by removing the mark");
   assert.equal(bash("atomaut ticket:review-local --base main"), 0, "POSITIVE CONTROL: running the review is allowed");
 });

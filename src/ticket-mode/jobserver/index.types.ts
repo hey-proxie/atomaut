@@ -1,5 +1,5 @@
-import type { HostSample, Sample } from "../host-pressure/sample.ts";
-import type { Pressure, PressureState } from "../host-pressure/state.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
+import type { Pressure, PressureState } from "../host-pressure/state.types.ts";
 
 /** What `budget` was asked by its arguments: the flags, the words that are none, and the command after `--`. */
 export type BudgetRequest = Readonly<{ name?: string; jobs?: number; minJobs?: number; memoryBytes?: number; running?: number; wait: boolean; single: boolean; elastic: boolean; json: boolean; words: readonly string[]; command: readonly string[] }>;

@@ -4,12 +4,7 @@
  * before the step failed. Cut to a size that fits an answer, with anything that looks like a token hidden first. PURE.
  */
 import { redactLeaks, stripAnsi, type LeakPattern } from "../pane-screen/pane-redact.ts";
-
-/** How long an excerpt may be, in characters, and the leak patterns hidden beside the token shapes. */
-export type ExcerptLimits = Readonly<{ chars: number; patterns: readonly LeakPattern[] }>;
-
-/** A failing test and the lines of its error. */
-type Failure = Readonly<{ name: string; message: readonly string[] }>;
+import type { ExcerptLimits, Failure } from "./log-excerpt.types.ts";
 
 /** The shapes of a credential, hidden in every excerpt. */
 const TOKEN_PATTERNS: readonly LeakPattern[] = [
@@ -22,7 +17,7 @@ const TOKEN_PATTERNS: readonly LeakPattern[] = [
   { name: "credential in a URL", pattern: /(?<=:\/\/)[^\s/@:]*:[^\s/@]+(?=@)/ },
 ];
 
-const TIMESTAMP = /^\uFEFF?\d{4}-\d\d-\d\dT[\d:.]+Z ?/;
+const TIMESTAMP = /^\u{FEFF}?\d{4}-\d\d-\d\dT[\d:.]+Z ?/u;
 const REPORT_HEADING = /^### \[F\d+\] (.+)$/;
 const FAIL_LINE = /^\s*FAIL\s+(\S.* > .+)$/;
 const REPORT_MESSAGE = /^\s*"message": (".*"),?$/;
@@ -72,14 +67,25 @@ const leftoverLines = (lines: readonly string[]): readonly string[] => bothEnds(
 /** The failing tests `lines` name, each once. PURE. */
 function failuresOf(lines: readonly string[]): Failure[] {
   const found = new Map<string, readonly string[]>();
-  lines.forEach((line, at) => {
-    const reported = REPORT_HEADING.exec(line);
-    const failed = reported ?? FAIL_LINE.exec(line);
-    if (failed === null || (found.get(failed[1])?.length ?? 0) > 0) return;
-    const body = bodyAfter(lines, at);
-    found.set(failed[1], reported === null ? plainMessage(body) : reportMessage(body));
-  });
+  const named = lines.flatMap((line, at) => namedFailureAt(lines, at, line));
+  for (const failure of named) {
+    const held = found.get(failure.name);
+    if (held === undefined || held.length === 0) found.set(failure.name, failure.message);
+  }
   return [...found].map(([name, message]) => ({ name, message }));
+}
+
+/**
+ * The failing test that `line`, the line at `at` in `lines`, names, with its message: none when the line names no failure. PURE.
+ * @param lines the log's lines
+ * @param at the index of the line
+ */
+function namedFailureAt(lines: readonly string[], at: number, line: string): Failure[] {
+  const reported = REPORT_HEADING.exec(line);
+  const failed = reported ?? FAIL_LINE.exec(line);
+  if (failed === null) return [];
+  const body = bodyAfter(lines, at);
+  return [{ name: failed[1], message: (reported === null ? plainMessage : reportMessage)(body) }];
 }
 
 /**

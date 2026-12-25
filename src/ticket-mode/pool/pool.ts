@@ -30,8 +30,9 @@ import { hostAlertsSettled } from "../run-environment/host-alerts.ts";
 import { claudeLoginSettled } from "../claude-account/claude-login-hold.ts";
 import { noteStopping, poolFigures } from "../pool-start/pool-figures.ts";
 import { startReadsSettled } from "../pool-start/pool-start-reads.ts";
-import { heldForFit, phaseOfRun, tellRun, waitsOnFleetJob } from "../host-pressure/pool-fit.ts";
-import { type CommandStoppedBody, noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import { heldForFit, phaseOfRun, tellRun, isWaitingOnFleetJob } from "../host-pressure/pool-fit.ts";
+import { noteCommandStopped } from "../host-pressure/pool-stopped.ts";
+import type { CommandStoppedBody } from "../host-pressure/pool-stopped.types.ts";
 import { tellStalledCommand } from "../stalled-commands/pool-tell.ts";
 import type { StalledNotice } from "../stalled-commands/watch.ts";
 import { claimWarningOf, pullReviewsOf, releaseReviewers, reviewNewHeads, startGreenReviewers } from "../pool-reviewers/pool-reviewers.ts";
@@ -160,7 +161,7 @@ function runStatusReads(ctx: PoolContext) {
   return {
     reviewerRunKeys: () => ctx.fit.reviewerKeys,
     phaseOfRun: (unit: string) => phaseOfRun(ctx, unit),
-    waitsOnFleetJob: (unit: string) => waitsOnFleetJob(ctx, unit),
+    waitsOnFleetJob: (unit: string) => isWaitingOnFleetJob(ctx, unit),
     ...runTells(ctx),
     figures: () => poolFigures(ctx),
     endStarts: () => stopStartWatch(ctx),

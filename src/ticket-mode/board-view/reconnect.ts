@@ -1,4 +1,5 @@
 // @ts-check
+import type { ReadConnection } from "./reconnect.types.ts";
 
 /** How long after a successful read the next one is made. */
 export const POLL_MS = 5_000;
@@ -31,9 +32,9 @@ const SERVICE_UNAVAILABLE = 503;
  * @param status the HTTP status of the failed read, 0 when no answer came
  * @param refusal the text the failed read was answered with
  */
-export function looksLikeRestart(connection: Readonly<{ kind: string }> | null, status: number, refusal: string): boolean {
+export function isRestartLike(connection: ReadConnection | null, status: number, refusal: string): boolean {
   if (isUnreachable(connection, status, refusal)) return false;
-  return status === NO_ANSWER || status === BAD_GATEWAY || status === SERVICE_UNAVAILABLE;
+  return [NO_ANSWER, BAD_GATEWAY, SERVICE_UNAVAILABLE].includes(status);
 }
 
 /**
@@ -43,6 +44,6 @@ export function looksLikeRestart(connection: Readonly<{ kind: string }> | null, 
  * @param status the HTTP status of the failed read, 0 when no answer came
  * @param refusal the text the failed read was answered with
  */
-export function isUnreachable(connection: Readonly<{ kind: string }> | null, status: number, refusal: string): boolean {
+export function isUnreachable(connection: ReadConnection | null, status: number, refusal: string): boolean {
   return connection?.kind === "ssh" && status === BAD_GATEWAY && refusal.startsWith(CANNOT_REACH);
 }

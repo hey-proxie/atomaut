@@ -9,7 +9,6 @@ import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
 import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";
-import type { LongWait } from "../../ticket-mode/board-view/long-waits.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.types.ts";
 import type { SpansRead } from "./doctor-spans.types.ts";
 import type { HealthFigures } from "../../ticket-mode/instance-health/health-figures.ts";
@@ -32,6 +31,7 @@ import type { ReviewerHelpers, ProbeRequest, HostPlaceReading, DeclaredProject, 
 import type { DeclaredRepository } from "../../project/declared-clone.types.ts";
 import type { LoadResult } from "../../plugins/loader.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
+import type { LongWait } from "../../ticket-mode/board-view/long-waits.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;

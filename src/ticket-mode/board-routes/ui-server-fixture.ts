@@ -1,13 +1,14 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import type { FixtureHandle } from "./ui-server-fixture.types.ts";
 
 /** What the tests of the routes a page reports to share. A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
-export async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
+export async function listen(handle: FixtureHandle) {
   const server = createServer();
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const { port } = server.address() as AddressInfo;
   const handler = handle(port);
-  server.on("request", (req, res) => { void handler(req, res); });
+  server.on("request", (request, response) => { void handler(request, response); });
   return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
 }
 

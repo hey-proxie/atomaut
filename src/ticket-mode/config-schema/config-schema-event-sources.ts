@@ -2,7 +2,7 @@
 /**
  * The settings row of `tickets.eventSources` (HEY-287): which source of GitHub changes each repository uses.
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 /** The rows of the event sources' setting, spread into the schema where the `tickets` block's other rows are. */
 export const EVENT_SOURCES_ROWS: readonly SchemaEntry[] = [

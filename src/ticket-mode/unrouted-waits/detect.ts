@@ -1,8 +1,9 @@
 // @ts-check
-import { escalationItem, type EscalationItem } from "../decisions/escalation.ts";
+import { escalationItem } from "../decisions/escalation.ts";
+import type { EscalationItem } from "../decisions/escalation.types.ts";
 import { verdictNote, workStatus } from "../board-view/pull-status-and-notes.ts";
 import { holderMove, waitTarget } from "../board-view/long-waits.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { REVIEW_BLOCKED_PREFIX } from "../review-blocks/block.ts";

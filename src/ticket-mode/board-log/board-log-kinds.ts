@@ -1,14 +1,12 @@
 // @ts-check
+import type { KindRule, LogUnit } from "./board-log-kinds.types.ts";
 /**
- * Imports nothing, on purpose: `atomaut mcp` reads the kinds without loading the log reader.
+ * Imports no code, on purpose: `atomaut mcp` reads the kinds without loading the log reader.
  */
 
 /** The kinds `board_log` filters by. */
 export const LOG_KINDS = ["fill", "watchdog", "reviewer", "start", "error", "operator"] as const;
 export type LogKind = (typeof LOG_KINDS)[number];
-
-/** Whose log a line is: the instance (`ticket:serve`) or the watchdog (`ticket:watchdog`). */
-export type LogUnit = "instance" | "watchdog";
 
 /** Whether `word` is one of {@link LOG_KINDS}. PURE. */
 export const isLogKind = (word: unknown): word is LogKind => typeof word === "string" && (LOG_KINDS as readonly string[]).includes(word);
@@ -16,7 +14,7 @@ export const isLogKind = (word: unknown): word is LogKind => typeof word === "st
 /**
  * The rule of each kind, over the line's unit and its text with the unit's own prefix taken off. The rules read the words these files write: `fill: ` and `start: ` lines from pool-start.ts (`saidWhyIdle`, `openRun`), `was started again in` from pool-reseat.ts, and the reviewer lines, which have no prefix, from pool-reviewers.ts, pool-standoff.ts and pool-equal-patch.ts. A systemd line that a failed unit writes is an error too.
  */
-const RULES: Readonly<Record<LogKind, (unit: LogUnit, text: string) => boolean>> = {
+const RULES: Readonly<Record<LogKind, KindRule>> = {
   fill: (_unit, text) => text.startsWith("fill: "),
   watchdog: (unit, text) => unit === "watchdog" || /^(?:ERROR )?watchdog: /.test(text),
   reviewer: (_unit, text) => /\b(?:reviewer|re-review|review|verdict)\b/i.test(text),

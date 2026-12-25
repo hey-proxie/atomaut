@@ -15,53 +15,61 @@ import { seedListedChecks } from "./sweep.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 
 /**
- * List the After-merge checks of each Completed run of `ctx` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
+ * List the After-merge checks of each Completed run of `context` whose pull requests merged (A11-173): the ticket's After-merge lines, with who each names, are recorded on the run, which the board's
  * "After-merge checks" list shows, and then posted once as a comment on the ticket, whoever completed it. A tracker that cannot comment has them on the board alone, and the log says so.
+ * @param context the pool's context
  */
-export async function noteAfterMerge(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
+export async function noteAfterMerge(context: PoolContext): Promise<void> {
+  const { source, store } = context;
   for (const { entry, lines } of afterMergeDue(store.get())) {
-    update(ctx, (queue) => recordAfterMerge(queue, entry.ticket.key, lines));
+    update(context, (queue) => recordAfterMerge(queue, entry.ticket.key, lines));
     if (source.comment === undefined) log(`${entry.ticket.key}: its After-merge checks are on the board; this tracker cannot post them as a comment`);
   }
-  await postAfterMergeLists(ctx);
+  await postAfterMergeLists(context);
 }
 
 /**
- * Post the listed After-merge checks of each run of `ctx` not posted yet. The lines are copied into checks first, since the comment says who runs each (HEY-25): a checks file that cannot be read, or a line whose check is still an
+ * Post the listed After-merge checks of each run of `context` not posted yet. The lines are copied into checks first, since the comment says who runs each (HEY-25): a checks file that cannot be read, or a line whose check is still an
  * earlier run's, leaves the comment for the next refresh, so no runner is guessed. The post is marked before it is sent, so a second sweep never posts it beside the first, and unmarked when it fails, so the next sweep tries again.
+ * @param context the pool's context
  */
-async function postAfterMergeLists(ctx: PoolContext): Promise<void> {
-  const { source, store } = ctx;
+async function postAfterMergeLists(context: PoolContext): Promise<void> {
+  const { source, store } = context;
   if (source.comment === undefined || afterMergeUnposted(store.get()).length === 0) return;
-  const read = attempt(() => seedListedChecks(ctx));
+  const read = attempt(() => seedListedChecks(context));
   if (!read.ok) return log(`the After-merge comments are not posted, since who runs each line cannot be read: ${messageOf(read.error)}`);
-  for (const entry of afterMergeUnposted(store.get())) await postList(ctx, entry, read.value);
+  for (const entry of afterMergeUnposted(store.get())) await postList(context, entry, read.value);
 }
 
-/** Post through `ctx` the After-merge list of the run `entry`, from `checks`, unless its ticket counts as gone (HEY-272) or a line has no check yet. */
-async function postList(ctx: PoolContext, entry: Entry, checks: ChecksFile): Promise<void> {
+/** Post through `context` the After-merge list of the run `entry`, from `checks`, unless its ticket counts as gone (HEY-272) or a line has no check yet.
+ * @param context the pool's context
+ */
+async function postList(context: PoolContext, entry: Entry, checks: ChecksFile): Promise<void> {
   const key = entry.ticket.key;
-  if (isGone(boardGuard(ctx.settings.stateDir, ctx.now), key)) return;
+  if (isGone(boardGuard(context.settings.stateDir, context.now), key)) return;
   const comment = afterMergeComment(entry, checks);
   if (comment === null) return log(`${key}: its After-merge comment waits until each of its lines is a check of its own`);
-  await sendList(ctx, key, comment);
+  await sendList(context, key, comment);
 }
 
-/** Post `comment`, the After-merge list of `key`'s run, through `ctx`'s tracker: marked posted before it is sent, and unmarked when it fails or the tracker does not have the ticket (HEY-272). */
-async function sendList(ctx: PoolContext, key: string, comment: string): Promise<void> {
-  update(ctx, (queue) => markAfterMergePosted(queue, key));
-  await releaseOnFailure(ctx, key, comment);
+/** Post `comment`, the After-merge list of `key`'s run, through `context`'s tracker: marked posted before it is sent, and unmarked when it fails or the tracker does not have the ticket (HEY-272).
+ * @param context the pool's context
+ */
+async function sendList(context: PoolContext, key: string, comment: string): Promise<void> {
+  update(context, (queue) => markAfterMergePosted(queue, key));
+  await releaseOnFailure(context, key, comment);
 }
 
-/** Send the claimed `comment` on `key` through `ctx`'s tracker, and unmark the run when it was not posted. */
-async function releaseOnFailure(ctx: PoolContext, key: string, comment: string): Promise<void> {
+/** Send the claimed `comment` on `key` through `context`'s tracker, and unmark the run when it was not posted.
+ * @param context the pool's context
+ */
+async function releaseOnFailure(context: PoolContext, key: string, comment: string): Promise<void> {
   try {
-    const post = () => ctx.source.comment!(key, comment);
-    if ((await postOnTicket(boardGuard(ctx.settings.stateDir, ctx.now), key, post)) === GONE) update(ctx, (queue) => markAfterMergeUnposted(queue, key));
-  } catch (err) {
-    update(ctx, (queue) => markAfterMergeUnposted(queue, key));
-    log(errorLine(`${key}: its After-merge checks could not be posted as a comment, and are tried again at the next refresh: ${messageOf(err)}`, { code: "tracker-comment-failed", ticket: key }));
+    const post = () => context.source.comment!(key, comment);
+    if ((await postOnTicket(boardGuard(context.settings.stateDir, context.now), key, post)) === GONE) update(context, (queue) => markAfterMergeUnposted(queue, key));
+  } catch (error) {
+    update(context, (queue) => markAfterMergeUnposted(queue, key));
+    log(errorLine(`${key}: its After-merge checks could not be posted as a comment, and are tried again at the next refresh: ${messageOf(error)}`, { code: "tracker-comment-failed", ticket: key }));
   }
 }
 

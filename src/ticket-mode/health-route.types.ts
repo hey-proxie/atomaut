@@ -1,5 +1,5 @@
-import type { BoardLoadView } from "./board-load/board-load.ts";
-import type { EventSourceRow } from "./change-hints/event-source.ts";
+import type { BoardLoadView } from "./board-load/board-load.types.ts";
+import type { EventSourceRow } from "./change-hints/event-source.types.ts";
 import type { LoopMonitorDependencies, LoopReading } from "./instance-health/loop-delay.ts";
 import type { BlockingSite } from "./instance-health/blocking-ledger.ts";
 import type { CallFigures, CallLedger } from "./outside-calls/call-outcomes.ts";

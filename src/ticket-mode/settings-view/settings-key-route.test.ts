@@ -8,7 +8,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { readSettingsView } from "./settings-read.ts";
-import { type KeySet, type KeysRead, settingsKeyRoute, type SettingsKeyDeps } from "./settings-key-route.ts";
+import { type KeySet, type KeysRead, settingsKeyRoute, type SettingsKeyDependencies } from "./settings-key-route.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
@@ -44,7 +44,7 @@ function setup() {
   chmodSync(hostPath, 0o600);
   const tracker = createFakeTracker([fakeTicket("A11-504", { team: "A11", description: "## Problem\n\nNo ssh.\n" })]);
   const queuePath = join(dir, "queue.json");
-  const deps: SettingsKeyDeps = {
+  const deps: SettingsKeyDependencies = {
     hostPath, queuePath, exists: existsSync, decision: { source: tracker as TicketSource, now: () => NOW },
     view: () => readSettingsView({ hostPath, settings: parseTicketSettings(JSON.parse(readFileSync(hostPath, "utf8"))), queuePath, queueMax: 3, choicePath: join(dir, "choice.json"), pluginRecord: join(dir, "none.json") }),
   };

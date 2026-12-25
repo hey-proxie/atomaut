@@ -1,6 +1,6 @@
 // @ts-check
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { Entry as DependencyEntry } from "../dependency-updates/filed.ts";
+import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /**

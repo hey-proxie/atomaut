@@ -6,7 +6,7 @@
  * so it holds over a restart of the board.
  */
 import type { FailingCheck, PullFeedback, RunningCheck } from "../../plugins/contracts/code-host.ts";
-import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.ts";
+import type { OverlongCheck, Overrun, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { checkNames, type CheckStep, MAX_REFUSALS, runIdOf, shortHead } from "../pr-state-machine/pr-state-machine.ts";

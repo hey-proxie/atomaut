@@ -1,22 +1,23 @@
 /**
  * The types the board is made from and the routes act on: `BoardDeps`, which a test may replace part of, and `Board`, the reads and writes the routes take.
  */
-import { type KeeperDeps } from "../accepted-writes/keeper.ts";
-import { type TerminalMint } from "../remote-access/terminal-pair.ts";
-import { createPool, type PoolDeps } from "../pool/pool.ts";
-import { type QueuedChoice } from "../queue/queue-rechoose.ts";
-import { type QueuedOrigin } from "../queue/run-log.ts";
-import { type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";
-import { type TicketSettings } from "../settings/settings.ts";
-import { type PluginsApi, type PluginsSeam } from "../plugin-settings/plugins-api.ts";
+import type { TerminalMint } from "../remote-access/terminal-pair.ts";
+import { createPool } from "../pool/pool.ts";
+import type { PoolDeps } from "../pool/pool.ts";
+import type { QueuedChoice } from "../queue/queue-rechoose.ts";
+import type { QueuedOrigin } from "../queue/run-log.ts";
+import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
+import type { TicketSettings } from "../settings/settings.ts";
+import type { PluginsApi, PluginsSeam } from "../plugin-settings/plugins-api.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
-import { type BudgetView } from "../board-routes/budget-route.ts";
-import { type PressureRead } from "../board-routes/host-route.ts";
-import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
+import type { Readiness, ReadinessDeps } from "../readiness/readiness.ts";
 import type { ReadBoard } from "../read-routes.types.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
+import type { KeeperDependencies } from "../accepted-writes/keeper.types.ts";
+import type { BudgetView } from "../board-routes/budget-route.types.ts";
+import type { PressureRead } from "../board-routes/host-route.types.ts";
 
 /** The pool a test hands the board, as much of one as the board calls. */
 type BoardPool = Sweeping<Pick<ReturnType<typeof createPool>, "tick" | "stop" | "close" | "dismiss" | "remove" | "respond" | "reconcile" | "ensureSession" | "refreshTracker" | "watchFeedback" | "releaseReviewers" | "retargetStacked" | "rebaseStacked" | "applyEdit" | "discardEdit" | "stopWriterRun" | "reviewNewHeads"> & Partial<Pick<ReturnType<typeof createPool>, "retry" | "cloneMissing" | "startGreenReviewers" | "recoverStalledReviewers" | "keepRunsCapped" | "holdStart" | "held" | "figures" | "endStarts" | "settleCloses" | "hostAlerts" | "pullReviews" | "claimWarning" | "holdsForPressure" | "heldForFit" | "reviewerRunKeys" | "hintedReads" | "phaseOfRun" | "waitsOnFleetJob" | "tellRun" | "tellStalledCommand" | "noteCommandStopped" | "talk" | "reviewerState" | "answer" | "readPane" | "typeIntoPane" | "review" | "following">>>;
@@ -29,7 +30,7 @@ type PoolGiven = Readonly<{ pool: BoardPool; poolDeps?: Partial<PoolDepsRest> }>
 
 export type BoardDeps = PoolGiven & Readonly<{
   /** The waits and limits of the writes answered "not yet" (HEY-272), which a test shortens. */
-  writeLimits?: Pick<KeeperDeps, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
+  writeLimits?: Pick<KeeperDependencies, "waitsMs" | "searchPauseMs" | "giveUpMs" | "heldMs">;
   settings: TicketSettings;
   source: TicketSource;
   /** The enabled code host plugin's implementation, which the pool reads every pull request through (A11-160). */

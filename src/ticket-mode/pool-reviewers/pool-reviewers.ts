@@ -10,7 +10,7 @@ import type { ApprovedPull } from "../queue/run-log.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
-import { repositorySlugOf, samePull } from "../board-view/pull-url.ts";
+import { repositorySlugOf, isSamePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -325,7 +325,7 @@ async function reviewNamedIn(ctx: PoolContext, repository: string, { urls, take 
   const named = urls.filter((url) => repositorySlugOf(url)?.toLowerCase() === repository.toLowerCase());
   if (named.length === 0) return;
   const open = (await ctx.codeHost.openPullUrlsOf(repository)) ?? [];
-  for (const url of open.filter((listed) => named.some((asked) => samePull(asked, listed)))) await take(url, () => reviewGreenHead(ctx, url));
+  for (const url of open.filter((listed) => named.some((asked) => isSamePull(asked, listed)))) await take(url, () => reviewGreenHead(ctx, url));
 }
 
 /**

@@ -3,13 +3,14 @@
 /** module: HEY-325 -- a queued review round is marked while its pull requests are approved, so the start order can put it ahead of new tickets */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { PullRead, ReviewWord } from "../board-view/pull-review-state.ts";
+import type { PullRead, ReviewWord } from "../board-view/pull-review-state.types.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { APP_LOGIN, clock, HEAD, MINUTE, settled, standoffRun, trackerWith } from "../pool/standoff/pool-standoff-fixture.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { markApprovedRounds } from "./approved-rounds.ts";
+import type { TestPool } from "./approved-rounds.types.ts";
 
 const [ONE, TWO] = ["https://github.com/a/b/pull/1", "https://github.com/a/b/pull/2"];
 
@@ -21,12 +22,12 @@ function markAfter(verdicts: Readonly<Record<string, ReviewWord | null>>, over: 
 }
 
 /** A pool holding one queued round for two pull requests, which `over` replaces the fields of, and whose last look read `verdicts`, by address. */
-function poolWith(verdicts: Readonly<Record<string, ReviewWord | null>>, over: Partial<Entry> = {}): { ctx: PoolContext; round: () => Entry } {
+function poolWith(verdicts: Readonly<Record<string, ReviewWord | null>>, over: Partial<Entry> = {}): TestPool {
   const entry = { ticket: { key: "NBF-1" }, phase: "queued", review: [{ repo: "b", url: ONE }, { repo: "b", url: TWO }], ...over } as unknown as Entry;
   let queue: Queue = { ...emptyQueue(1), entries: [entry] };
   const pullReads = new Map(Object.entries(verdicts).map(([url, verdict]) => [url, { verdict } as PullRead]));
-  const ctx = { store: { get: () => queue, set: (next: Queue) => { queue = next; } }, pullReads } as unknown as PoolContext;
-  return { ctx, round: () => queue.entries[0] };
+  const context = { store: { get: () => queue, set: (next: Queue) => { queue = next; } }, pullReads } as unknown as PoolContext;
+  return { ctx: context, round: () => queue.entries[0] };
 }
 
 test("HEY-325: a round is marked once every open pull request of it is read approved", () => {

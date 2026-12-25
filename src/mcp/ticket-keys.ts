@@ -4,7 +4,8 @@
  */
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import { pullsOf, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import { pullsOf } from "../ticket-mode/board-view/view-types-and-filters.ts";
+import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import { keysArgument, optionalFlag, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { failureText } from "./board-client.ts";

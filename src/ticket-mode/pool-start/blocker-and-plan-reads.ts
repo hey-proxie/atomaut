@@ -10,7 +10,7 @@ import { withinTime } from "../../install/time-limit.ts";
 import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { repoOfProject } from "../ticket-picking/project-repo.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
-import { repoOf } from "../board-view/pull-status-and-notes.ts";
+import { repositoryOf } from "../board-view/pull-status-and-notes.ts";
 import { type TicketSettings } from "../settings/settings.ts";
 import { READ_RETRY_MS, retryTime } from "../queue/start-reads.ts";
 import { recordBlockers, recordHeads, recordPaths, recordPathsFailure, recordProjectRepos } from "../queue/queue-transitions.ts";
@@ -187,7 +187,7 @@ export function headsToRead(ctx: PoolContext, keys: readonly string[]): boolean 
  * @param entry the queued run whose blockers are read
  */
 function cloneOfRun(settings: TicketSettings, entry: Entry): string | undefined {
-  const repo = repoOf(entry);
+  const repo = repositoryOf(entry);
   const clone = repo === null ? undefined : settings.clones[repo];
   return clone !== undefined && existsSync(clone) ? clone : undefined;
 }

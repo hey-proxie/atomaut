@@ -3,7 +3,8 @@
 /** HEY-367: a process the board may not read is unknown, not absent, so its command is never called stalled; one that has ended is left out */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type ProcSeams, readRunProcesses } from "../host-pressure/run-processes.ts";
+import { readRunProcesses } from "../host-pressure/run-processes.ts";
+import type { ProcSeams } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { StalledCommands } from "./watch.ts";
 

@@ -2,13 +2,11 @@
 import { crashedHoldsNote, crashedRunOf } from "../ticket-mode/board-view/crashed-blockers.ts";
 import { mergeNote, notMergingLine } from "../ticket-mode/board-view/not-merging.ts";
 import { outOfQueuePulls, outOfQueueWords } from "../ticket-mode/board-view/out-of-queue.ts";
-import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.ts";
 import { conflictNote, conflictingPulls } from "../ticket-mode/board-view/pull-conflict.ts";
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { isParked, runStatus, waitsOn } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import { cancelledStopNote, namingItsStop, reasonOf } from "../ticket-mode/board-view/run-reason.ts";
 import { remainingStepOf, stalledAfterMerge } from "../ticket-mode/board-view/plan-steps.ts";
-import type { PlanStep } from "../ticket-mode/board-view/plan-steps.ts";
 import { openPulls } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { SessionAsk } from "../ticket-mode/session-asks/session-asks.ts";
@@ -30,6 +28,8 @@ import { ATTENTION_LANES, laneOf } from "./attention/lanes.ts";
 import type { HealthRead, QueueRead } from "./board-reads.types.ts";
 import { repositoryHeldItems } from "./attention/repository-held.ts";
 import type { AttentionItem, AttentionReads, LanedItem, RunFigures, StartingStall } from "./needs-attention.types.ts";
+import type { OutOfQueuePull } from "../ticket-mode/board-view/out-of-queue.types.ts";
+import type { PlanStep } from "../ticket-mode/board-view/plan-steps.types.ts";
 
 /** How long a pull request may be approved and out of the merge queue, or the board may start nothing it could, before it is listed: the ticket's 20 minutes (A11-467, and `stuck.sh`'s, A11-481). */
 export const STUCK_MINUTES = 20;

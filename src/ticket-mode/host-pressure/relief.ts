@@ -12,13 +12,17 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "
 import { dirname, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { isRecord } from "../../lib/is-record.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { ticketKeyOf } from "../host-memory/words.ts";
 import { gigabytes } from "../jobserver/budget.ts";
 import { runUnitName } from "../run-scope/scope.ts";
-import type { FleetWatch } from "./fleet-drivers.ts";
-import { type HostSample, runUsage, type Sample } from "./sample.ts";
-import { lowAvailable, memoryPressed, type PressureState } from "./state.ts";
+import { runUsage } from "./sample.ts";
+import type { HostSample, Sample } from "./sample.types.ts";
+import { isLowAvailable, isMemoryPressed } from "./state.ts";
+import type { PressureState } from "./state.types.ts";
+import type { FrozenRun, ReliefSeams } from "./relief.types.ts";
+import type { FreezeWrite, FrozenMatch } from "./relief.types.ts";
 
 export const FROZEN_FILE = "frozen-runs.json";
 
@@ -34,20 +38,7 @@ export const SIGNAL_AFTER_MS = 10 * 60_000;
 
 const MINUTE_MS = 60_000;
 
-/** A frozen run: its unit, since when, what it used, the scopes written, and the board's phase for it then (null for a run the queue does not name). */
-export type FrozenRun = Readonly<{ unit: string; since: number; bytes: number; scopes: readonly string[]; phase: string | null }>;
 
-/** What the relief reads and does: the runs' cgroup, a write of one file, the board's phase of a run, a message to its worker, the run it is in itself, where it keeps what it froze, its log, and which runs drive the fleet (none, when absent). */
-export type ReliefSeams = Readonly<{
-  sliceDir: () => Promise<string | null>;
-  write: (path: string, text: string) => Promise<void>;
-  phaseOf: (unit: string) => string | null;
-  tell: (unit: string, text: string) => void;
-  ownUnit: string | null;
-  stateDir: string;
-  log: (line: string) => void;
-  fleet?: FleetWatch;
-}>;
 
 export class Relief {
   readonly #seams: ReliefSeams;
@@ -74,7 +65,7 @@ export class Relief {
   /** Act on one look at the host, `sample` at `state`. A host that cannot be read freezes nothing, and counts toward thawing what is frozen. */
   async onSample(sample: Sample, state: PressureState | null): Promise<void> {
     if (!("unavailable" in sample)) await this.#seams.fleet?.look(sample);
-    if ("unavailable" in sample || state === null) this.#countCalm();
+    if (state === null || "unavailable" in sample) this.#countCalm();
     else await this.#judge(sample, state);
     if (this.#calm >= THAW_AFTER_SAMPLES) await this.#thawLatest(sample);
     if (!("unavailable" in sample)) await this.#keepUp(sample);
@@ -90,14 +81,14 @@ export class Relief {
 
   /** Count the look at the host of `sample` at `state`, and freeze a run when pressure has lasted long enough and is not going away. */
   async #judge(sample: HostSample, state: PressureState): Promise<void> {
-    const rising = sample.psi.memory.some.avg10 >= this.#memoryBefore;
+    const isRising = sample.psi.memory.some.avg10 >= this.#memoryBefore;
     this.#memoryBefore = sample.psi.memory.some.avg10;
     if (state.state !== "pressure") return state.state === "calm" ? this.#countCalm() : this.#countBusy();
     this.#calm = 0;
     this.#pressured += 1;
-    const first = this.#frozen.length === 0;
-    if (!rising && !lowAvailable(sample)) return this.#holdOff();
-    if (this.#pressured < (first ? FREEZE_AFTER_SAMPLES : FREEZE_AGAIN_AFTER_SAMPLES) || !memoryPressed(sample)) return;
+    if (!isRising && !isLowAvailable(sample)) return this.#holdOff();
+    const isFirst = this.#frozen.length === 0;
+    if (this.#pressured < (isFirst ? FREEZE_AFTER_SAMPLES : FREEZE_AGAIN_AFTER_SAMPLES) || !isMemoryPressed(sample)) return;
     await this.#freezeLargest(sample);
   }
 
@@ -128,7 +119,8 @@ export class Relief {
 
   /** Thaw the scopes `written` of a `run` that froze only in part. It is kept as frozen while that too is refused, so a later calm look tries again. */
   async #putBack(run: FrozenRun, written: readonly string[]): Promise<void> {
-    if (!(await this.#write(written, "0")).refused) this.#keep(this.#frozen.filter((each) => each !== run));
+    const outcome = await this.#write(written, "0");
+    if (!outcome.refused) this.#keep(this.#frozen.filter((each) => each !== run));
   }
 
   /** The runs of `sample` that may be frozen and are not yet, the largest first. */
@@ -171,7 +163,7 @@ export class Relief {
 
   /** Bring the frozen runs up to `sample`: forget those whose scopes are gone, thaw those the board has moved on, and freeze a scope a frozen run has gained. */
   async #keepUp(sample: HostSample): Promise<void> {
-    for (const run of [...this.#frozen]) await this.#keepUpOne(run, sample);
+    for (const run of this.#frozen) await this.#keepUpOne(run, sample);
   }
 
   /** Bring the frozen `run` up to `sample`. */
@@ -194,7 +186,8 @@ export class Relief {
   /** Thaw `run`, with the scopes `sample` shows of it, and tell its worker. It stays on the list, to be tried again, while a write is refused. */
   async #thaw(run: FrozenRun, sample: Sample): Promise<void> {
     const present = "unavailable" in sample ? [] : scopesOf(sample, run.unit);
-    if ((await this.#write([...new Set([...run.scopes, ...present])], "0")).refused) return;
+    const outcome = await this.#write([...new Set([...run.scopes, ...present])], "0");
+    if (outcome.refused) return;
     this.#keep(this.#frozen.filter((each) => each !== run));
     if (this.#frozen.length === 0) this.#exhaustedSaid = false;
     const minutes = Math.max(1, Math.round((sample.at - run.since) / MINUTE_MS));
@@ -203,11 +196,12 @@ export class Relief {
   }
 
   /** Write `value` to the `cgroup.freeze` of each of `scopes`: those written, and whether any was refused. A scope that is gone is neither. A slice with no directory refuses all. */
-  async #write(scopes: readonly string[], value: "0" | "1"): Promise<Readonly<{ written: readonly string[]; refused: boolean }>> {
-    const dir = await this.#seams.sliceDir().catch(() => null);
-    if (dir === null) return { written: [], refused: scopes.length > 0 };
-    const results = await Promise.all(scopes.map(async (scope) => ({ scope, result: await attemptAsync(() => this.#seams.write(join(dir, scope, "cgroup.freeze"), value)) })));
-    const refused = results.flatMap(({ result }) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n")[0]!]));
+  async #write(scopes: readonly string[], value: "0" | "1"): Promise<Readonly<FreezeWrite>> {
+    const attempted = await attemptAsync(() => this.#seams.sliceDir());
+    const directory = attempted.ok ? attempted.value : null;
+    if (directory === null) return { written: [], refused: scopes.length > 0 };
+    const results = await Promise.all(scopes.map(async (scope) => ({ scope, result: await attemptAsync(() => this.#seams.write(join(directory, scope, "cgroup.freeze"), value)) })));
+    const refused = results.flatMap(({ result }) => (result.ok || isGone(result.error) ? [] : [messageOf(result.error).split("\n", 1)[0]!]));
     if (refused.length > 0) this.#sayOnce(`a scope could not be ${value === "1" ? "frozen" : "thawed"}: ${refused[0]}`);
     return { written: results.filter(({ result }) => result.ok).map(({ scope }) => scope), refused: refused.length > 0 };
   }
@@ -216,7 +210,7 @@ export class Relief {
   #keep(frozen: FrozenRun[]): void {
     this.#frozen = frozen;
     const saved = attempt(() => saveFrozen(this.#seams.stateDir, frozen));
-    if (!saved.ok) this.#sayOnce(`what is frozen cannot be written, so a restart would not thaw it: ${messageOf(saved.error).split("\n")[0]}`);
+    if (!saved.ok) this.#sayOnce(`what is frozen cannot be written, so a restart would not thaw it: ${messageOf(saved.error).split("\n", 1)[0]}`);
   }
 
   /** Write the `run-frozen` signals of the runs frozen for {@link SIGNAL_AFTER_MS} at `now`, when they are not what was last written. */
@@ -226,7 +220,7 @@ export class Relief {
     if (text === this.#signalled) return;
     const written = attempt(() => setSignals(this.#seams.stateDir, "run-frozen", signals));
     if (written.ok) this.#signalled = text;
-    else this.#sayOnce(`the card of a frozen run cannot be written: ${messageOf(written.error).split("\n")[0]}`);
+    else this.#sayOnce(`the card of a frozen run cannot be written: ${messageOf(written.error).split("\n", 1)[0]}`);
   }
 
   /** Log `line`, once. */
@@ -256,15 +250,15 @@ function signalOf(run: FrozenRun, now: number): BoardSignal {
   };
 }
 
-/** Whether the run of the queue's `entry` is one that `stateDir` says is frozen. A frozen run is quiet because it is frozen: it is neither stalled nor idle. */
-export function frozenMatcher(stateDir: string): (entry: Readonly<{ batch?: string; ticket: Readonly<{ key: string }> }>) => boolean {
-  const units = new Set(loadFrozen(stateDir).map(({ unit }) => unit));
+/** Whether the run of the queue's `entry` is one that `stateDirectory` says is frozen. A frozen run is quiet because it is frozen: it is neither stalled nor idle. */
+export function frozenMatcher(stateDirectory: string): FrozenMatch {
+  const units = new Set(loadFrozen(stateDirectory).map(({ unit }) => unit));
   return (entry) => units.has(runUnitName(entry.batch ?? entry.ticket.key));
 }
 
-/** The runs the file at `stateDir` says are frozen; none when there is no file or it cannot be read. */
-export function loadFrozen(stateDir: string): FrozenRun[] {
-  const path = join(stateDir, FROZEN_FILE);
+/** The runs the file at `stateDirectory` says are frozen; none when there is no file or it cannot be read. */
+export function loadFrozen(stateDirectory: string): FrozenRun[] {
+  const path = join(stateDirectory, FROZEN_FILE);
   if (!existsSync(path)) return [];
   const read = attempt(() => JSON.parse(readFileSync(path, "utf8")) as unknown);
   return read.ok && Array.isArray(read.value) ? read.value.filter(isFrozenRun) : [];
@@ -274,9 +268,9 @@ export function loadFrozen(stateDir: string): FrozenRun[] {
 const isFrozenRun = (value: unknown): value is FrozenRun => isRecord(value) && typeof value.unit === "string" && Number.isFinite(value.since) && Number.isFinite(value.bytes)
   && Array.isArray(value.scopes) && value.scopes.every((scope) => typeof scope === "string") && (value.phase === null || typeof value.phase === "string");
 
-/** Write `frozen` to the file at `stateDir`, over a neighbour renamed onto it. THROWS when it cannot be written. */
-function saveFrozen(stateDir: string, frozen: readonly FrozenRun[]): void {
-  const path = join(stateDir, FROZEN_FILE);
+/** Write `frozen` to the file at `stateDirectory`, over a neighbour renamed onto it. THROWS when it cannot be written. */
+function saveFrozen(stateDirectory: string, frozen: readonly FrozenRun[]): void {
+  const path = join(stateDirectory, FROZEN_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.next`, `${JSON.stringify(frozen)}\n`);
   renameSync(`${path}.next`, path);

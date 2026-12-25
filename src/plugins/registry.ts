@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { attempt, messageOf } from "../lib/attempt.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { blockOf, CONCERNS, type Concern } from "./concerns.ts";
 import { FAKES } from "./built-in.ts";
 import type { Providers } from "../ticket-mode/providers/providers.ts";

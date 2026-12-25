@@ -14,6 +14,7 @@ import { runStatus } from "./pull-status-and-notes.ts";
 import { reasonOf } from "./run-reason.ts";
 import { blockRoundLine, blocksToAnswer, isStaleBlockNote, STALE_BLOCK_MINUTES, staleBlockNote, stampedBlocks } from "./stale-block.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
+import type { BlockedPoolOptions, SettledState } from "./stale-block.types.ts";
 
 const MINUTE = 60_000;
 const PR = "https://github.com/a11ign/control/pull/132";
@@ -53,9 +54,10 @@ test("A11-213: a pull request blocked for 31 minutes is noted, naming it and the
 test("A11-213: a new head, an approval, a lifted block, a parked run, a running round and a queued round give no note", () => {
   const stale = { ...BLOCKED, blockedSince: NOW - 90 * MINUTE };
   const pullHeads = (head: PullHead) => ({ [PR]: head });
-  assert.equal(staleBlockNote(blockedFor(90, { pullHeads: pullHeads({ ...BLOCKED }) }), NOW), null, "a head just read blocked has no stamp yet");
-  assert.equal(staleBlockNote(blockedFor(90, { pullHeads: pullHeads({ ...stale, review: "approved", approved: true }) }), NOW), null, "approved");
-  assert.equal(staleBlockNote(blockedFor(90, { pullHeads: pullHeads({ ...stale, review: "none" }) }), NOW), null, "the block is lifted");
+  const withHead = (head: PullHead) => blockedFor(90, { pullHeads: pullHeads(head) });
+  assert.equal(staleBlockNote(withHead({ ...BLOCKED }), NOW), null, "a head just read blocked has no stamp yet");
+  assert.equal(staleBlockNote(withHead({ ...stale, review: "approved", approved: true }), NOW), null, "approved");
+  assert.equal(staleBlockNote(withHead({ ...stale, review: "none" }), NOW), null, "the block is lifted");
   assert.equal(staleBlockNote(blockedFor(90, { workspace: "w1" }), NOW), null, "a parked run is already a person's");
   assert.equal(staleBlockNote(blockedFor(90, { phase: "running" }), NOW), null, "a round is running");
   assert.equal(staleBlockNote(blockedFor(90, { phase: "queued" }), NOW), null, "a round is queued");
@@ -91,7 +93,7 @@ test("A11-213: the stamp is set when a head is first read blocked, kept across r
  *
  * @param outcome how the run ended, reviewed by default
  */
-const finishedQueue = (outcome: Entry["outcome"] = { kind: "reviewed", prs: PRS }): Queue => {
+const finishedQueue = (outcome: Entry["outcome"] = REVIEWED): Queue => {
   const queue = enqueue(emptyQueue(1), [{ key: "A11-203", title: "t", description: "", url: "u", branch: "b", status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 } as Ticket], { choice: { model: "sonnet", effort: "high" }, now: 0 });
   return finish(queue, "A11-203", { outcome: outcome!, now: 100 });
 };
@@ -114,7 +116,8 @@ test("A11-213: a run that already reads Needs you for its own reason keeps its w
   const disputed = finishedQueue({ kind: "needs-human", reason: `${PR} is blocked by a rule the ticket overrides` });
   assert.equal(handedBackOf(recordStaleBlock(disputed, "A11-203", { note: NOTE })), undefined, "the worker's reason is the card's line");
   for (const outcome of [{ kind: "crashed", reason: "the pool restarted" }, { kind: "checked", reason: "nothing to change" }] as const) {
-    assert.equal(handedBackOf(recordStaleBlock(finishedQueue(outcome), "A11-203", { note: NOTE })), undefined, `${outcome.kind} keeps its own reading`);
+    const recorded = recordStaleBlock(finishedQueue(outcome), "A11-203", { note: NOTE });
+    assert.equal(handedBackOf(recorded), undefined, `${outcome.kind} keeps its own reading`);
   }
   const completed = { ...finishedQueue(), entries: [{ ...finishedQueue().entries[0], trackerState: "completed" }] } as Queue;
   assert.equal(handedBackOf(recordStaleBlock(completed, "A11-203", { note: NOTE })), undefined);
@@ -122,10 +125,10 @@ test("A11-213: a run that already reads Needs you for its own reason keeps its w
   assert.equal(handedBackOf(recordStaleBlock(published, "A11-203", { note: NOTE })), NOTE, "a published run waits on a merge, and is flagged");
 });
 
-async function assertFlagClearedWhen(settled: Readonly<{ pullStates?: Readonly<Record<string, string>>; trackerState?: string }>): Promise<void> {
+async function assertFlagClearedWhen(settled: SettledState): Promise<void> {
   const { pool, entry, store } = await flaggedPool();
   assert.equal(entry().handedBack, NOTE);
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
+  store.set({ ...store.get(), entries: store.get().entries.map((entry) => ({ ...entry, ...settled })) } as Queue);
   await pool.watchFeedback();
   assert.equal(entry().handedBack, undefined, JSON.stringify(settled));
 }
@@ -142,11 +145,11 @@ async function flaggedPool() {
 /**
  * A finished run over a blocked pull request. A `paused` queue starts nothing, so a round the watch queues stays queued for the test to read.
  *
- * @param outcome how the run ended, a draft by default
  * @param options the options the run is made with
+ * @param options.outcome how the run ended, a draft by default
  * @param options.paused whether the queue is paused, so that it starts nothing
  */
-function blockedPool(outcome: Entry["outcome"] = DRAFT, { paused = false }: { paused?: boolean } = {}) {
+function blockedPool({ outcome = DRAFT, paused = false }: BlockedPoolOptions = {}) {
   const clock = { now: NOW };
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("a11ign/control", 132, { head: "abcd1234ef56", feedback: { reviewDecision: "changes-requested", verdictAtHead: "changes-requested" } });
@@ -227,7 +230,7 @@ test("A11-213: a flag set on a run whose pull request then merges or whose ticke
 const roundStarted = async () => { for (let i = 0; i < 50; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 
 test("A11-213: a round the same watch starts is not lost to the flag: new feedback on a pull request that goes stale in that watch starts its round, and the round carries no note", async () => {
-  const { clock, host, pool, entry } = blockedPool(REVIEWED, { paused: true });
+  const { clock, host, pool, entry } = blockedPool({ outcome: REVIEWED, paused: true });
   await pool.watchFeedback();
   clock.now = NOW + 31 * MINUTE;
   Object.assign(host.pullAt(PR)!.feedback, { authors: ["alice"], feedbackAt: clock.now - 1000 });
@@ -265,7 +268,7 @@ test("A11-352: a stand-off whose routes have ended is the one block of a watched
 });
 
 test("A11-352: a finished reviewed run whose pull request has sat changes requested at its head gets a feedback round from the board at 31 minutes, and no Needs-you note", async () => {
-  const { clock, pool, entry, store } = blockedPool(REVIEWED, { paused: true });
+  const { clock, pool, entry, store } = blockedPool({ outcome: REVIEWED, paused: true });
   await pool.watchFeedback();
   assert.equal(entry().phase, "finished", "a head just read blocked has not stood yet, and the reviewer and the stand-off have their window");
   clock.now = NOW + 29 * MINUTE;
@@ -283,14 +286,14 @@ test("A11-352: a finished reviewed run whose pull request has sat changes reques
 });
 
 test("A11-352: the round is not asked for again while it is queued, and a parked run is not started a round", async () => {
-  const { clock, pool, entry } = blockedPool(REVIEWED);
+  const { clock, pool, entry } = blockedPool({ outcome: REVIEWED });
   await pool.watchFeedback();
   clock.now = NOW + 31 * MINUTE;
   await pool.watchFeedback();
   await pool.watchFeedback();
   assert.equal(entry().rounds, 1, "a second watch finds the run queued and adds no round");
   await roundStarted();
-  const parked = blockedPool(REVIEWED);
+  const parked = blockedPool({ outcome: REVIEWED });
   await parked.pool.watchFeedback();
   parked.store.set({ ...parked.store.get(), entries: parked.store.get().entries.map((each) => ({ ...each, workspace: "w1" })) } as Queue);
   parked.clock.now = NOW + 31 * MINUTE;
@@ -299,7 +302,7 @@ test("A11-352: the round is not asked for again while it is queued, and a parked
 });
 
 test("A11-352: at the cap on the board's rounds the run goes to the cap round's deciding agent (A11-495), not to a person with the stale-block note", async () => {
-  const { clock, pool, entry, store } = blockedPool(REVIEWED);
+  const { clock, pool, entry, store } = blockedPool({ outcome: REVIEWED });
   store.set({ ...store.get(), entries: store.get().entries.map((each) => ({ ...each, rounds: 3 })) } as Queue);
   await pool.watchFeedback();
   clock.now = NOW + 31 * MINUTE;
@@ -310,7 +313,7 @@ test("A11-352: at the cap on the board's rounds the run goes to the cap round's 
 });
 
 test("A11-352: the board asks for each head once: a worker that answers without a push is not asked again, and the note then says so", async () => {
-  const { clock, host, pool, entry, store } = blockedPool(REVIEWED, { paused: true });
+  const { clock, host, pool, entry, store } = blockedPool({ outcome: REVIEWED, paused: true });
   await pool.watchFeedback();
   clock.now = NOW + 31 * MINUTE;
   await pool.watchFeedback();
@@ -331,7 +334,7 @@ test("A11-352: the board asks for each head once: a worker that answers without 
 });
 
 test("A11-352: a note written before the reason was named goes, leaving the run to its round", async () => {
-  const { clock, pool, entry, store } = blockedPool(REVIEWED, { paused: true });
+  const { clock, pool, entry, store } = blockedPool({ outcome: REVIEWED, paused: true });
   const old = "a11ign/control #132 has sat changes requested at `abcd1234` for more than 30 minutes, with no new push and no run: a person decides";
   await pool.watchFeedback();
   store.set({ ...store.get(), entries: store.get().entries.map((each) => ({ ...each, handedBack: old })) } as Queue);

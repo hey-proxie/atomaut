@@ -3,11 +3,12 @@ import { isToBeAdopted } from "../after-merge/adopted.ts";
 import { afterMergeRoute } from "../after-merge/route.ts";
 import { closeCheck, decideFollowUp, followUpText, isUnmigrated, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL, type MigrationEntry, type VerifyOutcome } from "../after-merge/verify.ts";
+import { applyMigration, giveToAgent, isCheckRun, MAX_BOARD_CHECK_RUNS, MAX_RUN_TRIES, migrationBriefSections, migrationRequest, MIGRATION_BATCH, unmigratedChecks, verifierBriefSections, verifierRequest, VERIFIER_EFFORT, VERIFIER_MODEL } from "../after-merge/verify.ts";
+import type { MigrationEntry, VerifyOutcome } from "../after-merge/verify.types.ts";
 import { afterMergeChecksPath, changeChecks, loadChecks } from "../after-merge/store.ts";
 import { capabilityRequest, missingCapabilities, parkCheck, recordCapabilityRequest, routeParked } from "../after-merge/capability.ts";
 import { readAgain } from "../after-merge/read-again.ts";
-import { awaitsWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
+import { isAwaitingWindow, reopenClosedTooSoon, scheduleWindows } from "../after-merge/window.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { forgetRun, log, messageOf, update, writerAgentRunning, writerPlace } from "../pool/pool-state.ts";
@@ -193,7 +194,7 @@ function withWhyNoRun(file: ChecksFile, installed: (check: CheckRecord) => boole
 function whyNoRun(check: CheckRecord, installed: (check: CheckRecord) => boolean, now: number): CheckRecord["waitingFor"] {
   if (!wantsARun(check)) return undefined;
   if (!installed(check)) return "release";
-  return awaitsWindow(check, now) ? undefined : "run";
+  return isAwaitingWindow(check, now) ? undefined : "run";
 }
 
 /** Whether `check` is an open `agent` check that no run holds, that waits on no capability, and that the board is not about to take on itself (HEY-42).

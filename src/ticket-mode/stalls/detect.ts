@@ -8,13 +8,13 @@
  */
 import { pullLabel } from "../board-view/pull-label.ts";
 import { overlapWait } from "../board-view/overlap-hold.ts";
-import { awaitsNextPass } from "../board-view/plan-steps.ts";
+import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { blockersFailureNote } from "../queue/start-reads.ts";
 import { logOf, type RunEvent } from "../queue/run-log.ts";
@@ -97,7 +97,7 @@ export function pullLastEvent(view: Readonly<Record<string, unknown>>): LastEven
  * @param reads the queue, the pull requests' last events, the time now and the timeouts
  */
 export function runStall(entry: Entry, reads: StallReads): RunReading {
-  const isOver = entry.phase === "finished" && !awaitsNextPass(entry);
+  const isOver = entry.phase === "finished" && !isAwaitingNextPass(entry);
   if (isOver || isOwned(entry, reads)) return { signal: null };
   const last = runLastEvent(entry, reads);
   if (last === null) return "unknown";

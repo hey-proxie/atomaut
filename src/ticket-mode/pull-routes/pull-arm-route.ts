@@ -24,7 +24,7 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { holdChanges, type Holds } from "../merge-holds/decide.ts";
 import { wordsOf } from "../merge-holds/person.ts";
 import { amendHolds, recordedHolds, without } from "../merge-holds/store.ts";
-import { descriptionOf, type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
+import { descriptionOf, type PullRef, resolved, type PullRouteDependencies } from "./pull-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { reviewerLogin } from "../reviewer-port/reviewer-port.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
@@ -32,8 +32,8 @@ import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
 
-/** What the route reads and writes beside {@link PullRouteDeps}: the board's state directory and its queue, both absent on a board that serves none, which then ends no hand hold. */
-export type PullArmDeps = PullRouteDeps & Readonly<{ stateDir?: string; queue?: () => Queue }>;
+/** What the route reads and writes beside {@link PullRouteDependencies}: the board's state directory and its queue, both absent on a board that serves none, which then ends no hand hold. */
+export type PullArmDeps = PullRouteDependencies & Readonly<{ stateDir?: string; queue?: () => Queue }>;
 
 /** A request as the route reads it: its method, its path, and its JSON body. */
 export type PullArmRequest = Readonly<{ method: string; path: string; body: Body }>;
@@ -166,7 +166,7 @@ async function liftRefusalOf(codeHost: CodeHost, url: string): Promise<string | 
 }
 
 /** The decision on `arming` recorded in its ticket's Decisions over `deps`, headed by `body`'s `who`, then the arm bot asked: what the decision route refused, else what {@link askArmBot} answers. */
-async function recordThenAsk(deps: PullRouteDeps, arming: Arming, body: Body): Promise<Answer> {
+async function recordThenAsk(deps: PullRouteDependencies, arming: Arming, body: Body): Promise<Answer> {
   const text = decisionText(arming.record, arming.facts, { approval: arming.approval, endsHandHold: arming.byHand !== null });
   const [status, written] = await recordDecision(deps, arming.key, { text, ...whoOf(body) });
   if (status !== 200) return [status, written];
@@ -199,7 +199,7 @@ async function askArmBot(codeHost: CodeHost, arming: Arming, heading: string): P
 }
 
 /** Why the arm `body` asks for is refused before anything is read: `confirm`, `who`, the key, and the operations `deps`' code host and tracker must have. Null when none. */
-function armRequestRefusal(deps: PullRouteDeps, body: Body): string | null {
+function armRequestRefusal(deps: PullRouteDependencies, body: Body): string | null {
   const refusal = commonRefusal(body, "arming a pull request");
   if (refusal !== null) return refusal;
   if (typeof body.key !== "string" || !TICKET_KEY.test(body.key)) return "key must be the ticket's key, such as A11-506, whose Decisions receive the decision to arm";

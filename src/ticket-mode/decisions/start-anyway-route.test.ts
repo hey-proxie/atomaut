@@ -8,28 +8,31 @@ import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { enqueue, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting, recordPaths, resumeQueue, startAnyway } from "../queue/queue-transitions.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
-import type { Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import { startAnywayRoute } from "./start-anyway-route.ts";
+import type { StartedAnywayAnswer, TrackerOverride } from "./start-anyway-route.types.ts";
 
 const NOW = new Date(2026, 11, 22, 12).getTime();
 const ticket = (key: string) => ({ key, title: key, description: "Body.\n", url: "", branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "HEY", project: null, priority: 0 }) as Ticket;
 
 /** The route over the held queue and a fake tracker; `source` replaces parts of the tracker. */
-function routed(source: (endHolder: () => void) => Partial<TicketSource> = () => ({})) {
+function routed(source: TrackerOverride = () => ({})) {
   const tracker = createFakeTracker(["HEY-1", "HEY-2", "HEY-3"].map(ticket));
   const queue = { now: heldQueue() };
   const started: string[] = [];
   const endHolder = (): void => { queue.now = { ...queue.now, entries: queue.now.entries.filter(({ ticket: { key } }) => key !== "HEY-1") }; };
-  const deps = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
-  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(deps, key, { reason, ...(who === undefined ? {} : { who }) });
+  const dependencies = { source: { ...tracker, ...source(endHolder) }, now: () => NOW, queue: () => queue.now, start: async (key: string) => { started.push(key); queue.now = startAnyway(queue.now, key, NOW); } };
+  const post = (reason: unknown, key = "HEY-2", who?: unknown) => startAnywayRoute(dependencies, key, { reason, ...(who === undefined ? {} : { who }) });
   const held = async (key = "HEY-2") => (await tracker.read(key))!.description;
   return { post, held, started };
 }
 
 /** HEY-1 running on a file, HEY-2 queued behind it, HEY-3 queued on a file of its own. */
 function heldQueue(): Queue {
-  const queued = recordPaths(resumeQueue(enqueue(emptyQueue(3), ["HEY-1", "HEY-2", "HEY-3"].map(ticket), { choice: { model: "opus", effort: "high" }, now: 1 })),
-    new Map([["HEY-1", ["app:src/a.ts"]], ["HEY-2", ["app:src/a.ts"]], ["HEY-3", ["app:src/b.ts"]]]));
+  const tickets = ["HEY-1", "HEY-2", "HEY-3"].map(ticket);
+  const enqueued = enqueue(emptyQueue(3), tickets, { choice: { model: "opus", effort: "high" }, now: 1 });
+  const paths = new Map([["HEY-1", ["app:src/a.ts"]], ["HEY-2", ["app:src/a.ts"]], ["HEY-3", ["app:src/b.ts"]]]);
+  const queued = recordPaths(resumeQueue(enqueued), paths);
   return markRunning(markStarting(queued, "HEY-1", { now: 2 }), "HEY-1", { workspace: "w1", pane: "w1:p1" });
 }
 
@@ -48,7 +51,8 @@ test("HEY-297: a refused start writes no decision", async () => {
 
 testEach("HEY-297: a reason that says nothing writes and starts nothing", [{ name: "empty", reason: "  " }, { name: "not text", reason: 3 }, { name: "too long", reason: "x".repeat(4001) }], async ({ reason }) => {
   const { post, held, started } = routed();
-  assert.equal((await post(reason))[0], 400);
+  const [status] = await post(reason);
+  assert.equal(status, 400);
   assert.deepEqual([await held(), started], ["Body.\n", []]);
 });
 
@@ -68,7 +72,7 @@ test("HEY-297: a run nothing holds once the reason is written starts on its own,
     read: async (key) => ({ ...ticket(key), description: written.at(-1) ?? "Body.\n" }),
   }));
   const [status, done] = await post("idle");
-  assert.deepEqual([status, (done as { startedAnyway: { past: string | null } }).startedAnyway.past, started], [200, null, []]);
+  assert.deepEqual([status, (done as StartedAnywayAnswer).startedAnyway.past, started], [200, null, []]);
 });
 
 test("HEY-297: the entry is headed with who the request names", async () => {
@@ -79,6 +83,7 @@ test("HEY-297: the entry is headed with who the request names", async () => {
 
 testEach("HEY-297: a who that is no name writes and starts nothing", [{ name: "not text", who: 3 }, { name: "two lines", who: "a\nb" }], async ({ who }) => {
   const { post, held, started } = routed();
-  assert.equal((await post("idle", "HEY-2", who))[0], 400);
+  const [status] = await post("idle", "HEY-2", who);
+  assert.equal(status, 400);
   assert.deepEqual([await held(), started], ["Body.\n", []]);
 });

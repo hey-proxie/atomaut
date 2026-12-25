@@ -10,18 +10,17 @@ import { crashedHoldsNote, crashedRunOf, isCrashedBlocker } from "./crashed-bloc
 import { criticalPathNote } from "./critical-path.ts";
 import { cutListNote } from "./overlap-hold.ts";
 import { conflictNote } from "./pull-conflict.ts";
-import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote, type ViewPublish } from "./pull-status-and-notes.ts";
+import { isParked, overrideNote, rebaseNote, releasedNote, retargetNote, stackedOn, stackNote, verdictNote, waitNote, waitsOn, workingNote } from "./pull-status-and-notes.ts";
 import { publishingOffLine } from "./publishing-off.ts";
-import type { PublishWhen } from "./publish-when.ts";
 import { readoptNote } from "./readopt-note.ts";
 import { checkNote, promptNote, queueNote, reasonOf, updateLines } from "./run-reason.ts";
 import { settledDecisionsLine } from "./settled-decisions.ts";
 import { sharedRunNote } from "./run-terminal.ts";
 import { stackedOnItNote, stackWaitNote } from "./stack-wait.ts";
 import { learnsLine } from "./ticket-change.ts";
-import type { UpdateView } from "./update-banner.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 import { cycleNote } from "./wait-cycles.ts";
+import type { CardNoteContext } from "./card-note.types.ts";
 
 /** What joins the lines of a card's note. */
 export const NOTE_JOIN = " · ";
@@ -29,23 +28,10 @@ export const NOTE_JOIN = " · ";
 /** The words of a parked run. */
 const PARKED_LINE = "Still open: answer the agent in its terminal and the run carries on";
 
-/** What a card's lines need of the board besides the run: the queue, what the running board adds to it, the machine's publisher state and the time. */
-export type CardNoteContext = Readonly<{
-  queue: Readonly<{
-    entries: readonly ViewEntry[];
-    pulls?: Readonly<Record<string, string>>;
-    publish?: ViewPublish;
-    publishWhen?: PublishWhen;
-    update?: Readonly<{ note: UpdateView["note"]; version: UpdateView["instanceVersion"] }>;
-  }>;
-  publisher: string | undefined;
-  now?: number;
-}>;
-
 /** The lines of the card of `entry` as `context` has the board, with the CI line `ci`, when given, near their end. PURE. */
 export function cardNoteLines(entry: QueueListEntry, context: CardNoteContext, ci?: string | null): string[] {
   const lines = [...holdLines(entry, context), ...runLines(entry, context), ...resultLines(entry), ...closingLines(entry, context, ci)];
-  return lines.filter((line): line is string => line !== null && line !== undefined && line !== "");
+  return lines.filter((line): line is string => ![null, undefined, ""].includes(line));
 }
 
 /** What holds the run `entry`, or what it holds, on the queue of `context`. PURE. */
@@ -72,8 +58,8 @@ function stackedLine(entry: QueueListEntry, entries: readonly ViewEntry[]): stri
 /** The keys of the queued tickets of `entries` that wait on a crashed run of ticket `key`, or none when the run is not a crashed one (A11-399). A ticket whose blocker `key` will never finish (canceled, a duplicate: it holds nothing, A11-497) or that its worker stopped for does not wait on the crash. PURE. */
 export function waitingOnCrashed(key: string, entries: readonly ViewEntry[]): string[] {
   if (crashedRunOf(key, entries) === null) return [];
-  const waits = (other: ViewEntry): boolean => waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries));
-  return entries.filter((other) => other.phase === "queued" && waits(other)).map((other) => other.ticket.key);
+  const doesWait = (other: ViewEntry): boolean => waitsOn(other, entries).some((blocker) => blocker.key === key && isCrashedBlocker(other, blocker, entries));
+  return entries.filter((other) => other.phase === "queued" && doesWait(other)).map((other) => other.ticket.key);
 }
 
 /** What the board did with the run `entry` and why it stands where it does, as `context` has the board. PURE. */

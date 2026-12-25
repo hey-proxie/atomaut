@@ -1,5 +1,6 @@
 // @ts-check
-import { type DependencyState, type Entry, loadState } from "../dependency-updates/filed.ts";
+import { loadState } from "../dependency-updates/filed.ts";
+import type { DependencyState, Entry } from "../dependency-updates/filed.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { currentFix, fixMergedOn } from "./fix-record.ts";
 

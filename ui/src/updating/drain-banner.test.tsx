@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react";
-import { updateBanner, type UpdateNote } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import { updateBanner } from "../../../src/ticket-mode/board-view/update-banner.ts";
+import type { UpdateNote } from "../../../src/ticket-mode/board-view/update-banner.types.ts";
 import { HERE, queueOf, standFetch, type Stand } from "../../test/fixtures.ts";
 import type { QueueView } from "../api/types.ts";
 import type { Page } from "../shell/routes.ts";

@@ -8,7 +8,7 @@
  */
 import { firstErrorLine } from "../../lib/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.types.ts";
-import { type BoardSignal, setSignals } from "../board-signals/store.ts";
+import { setSignals } from "../board-signals/store.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -18,9 +18,9 @@ import type { DeclaredIn } from "../workflow-startups/detect.ts";
 import { declaredBy, servedRepositories } from "../workflow-startups/sweep.ts";
 import { judged } from "./judge.ts";
 import { forgetUnserved, forgetWorkflows, keptWorkflows, lookAtWaiting, waitingRuns } from "./unacquired.ts";
-import {
-  isRed, loadScheduledRuns, type RedWorkflow, redWorkflows, type RepositoryRecord, runAddress, saveScheduledRuns, type ScheduledRunsRecord, scheduledRunsPath, type WorkflowRecord,
-} from "./state.ts";
+import { isRed, loadScheduledRuns, redWorkflows, runAddress, saveScheduledRuns, scheduledRunsPath } from "./state.ts";
+import type { RedWorkflow, RepositoryRecord, ScheduledRunsRecord, WorkflowRecord } from "./state.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** How often each repository's scheduled runs are listed. */
 export const READ_EVERY_MS = 10 * 60 * 1000;

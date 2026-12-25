@@ -15,18 +15,18 @@ import { reviewVerdict as verdictOfBody } from "../../review/review-verdict.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
 import { sandboxGitEnv } from "../../lib/git-env.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
-import type { ReviewWord } from "../board-view/pull-review-state.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.types.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.ts";
+import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
+export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
+export type { Blocked, Carried, Look, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.ts";
 
 /**
  * THE PORT IS THE REVIEWER CONTRACT'S (`src/plugins/contracts/reviewer.ts`, A11-158); its types are re-exported here, so no caller changes.
  */
 export type { ReviewState, ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer };
-export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
-export type { Blocked, Carried, Look, Repost, ReviewerMemory, StartRefusal } from "./reviewer-memory-file.ts";
 
 /**
  * The gate's modules, as core uses them in full: its reviewer, its trust rules, its verdict prompt, and the org's declaration. The reviewer plugin is handed them as `ReviewerGate`

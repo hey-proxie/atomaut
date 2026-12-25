@@ -10,7 +10,8 @@ import type { Ticket } from "../ticket-source/source.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { diffText, readLine } from "../brief-text/brief-ticket-text.ts";
 import { heldText } from "../ci-spend/rules.ts";
-import { decisionsChange, decisionsChangedSection, recordsLinksOnly, type DecisionsChange } from "../decisions/decisions-change.ts";
+import { decisionsChange, decisionsChangedSection, isLinksOnly } from "../decisions/decisions-change.ts";
+import type { DecisionsChange } from "../decisions/decisions-change.types.ts";
 import { connectorsText, MISSING_SKILL, quoted, STALLING_COMMANDS } from "../brief-text/brief-common.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { OUTCOME_FILE, outcomeExamples } from "../ticket-source/outcome.ts";
@@ -63,7 +64,7 @@ export function reviewBriefText(brief: ReviewBriefInputs): string {
   const { previous, read } = brief;
   const round = reviewRoundOfBrief(brief);
   const anyChange = previous === undefined || read === undefined ? null : decisionsChange(previous.description, read.description);
-  const change = recordsLinksOnly(anyChange) ? null : anyChange;
+  const change = isLinksOnly(anyChange) ? null : anyChange;
   return `${reviewHeadText(brief, round, change)}${reviewRequestText(brief, round)}${reviewRulesText(brief)}${reviewOutcomeText(brief, round, change)}`;
 }
 

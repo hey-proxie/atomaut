@@ -4,7 +4,7 @@
  * The tracker is asked only then (`labelled`, one paged read), never on each sweep. Each run it queues is logged `queued by=board reason=idle-fill`, counted in the ledger (`ledger.ts`), and, at the cap, listed by
  * `needs_attention` as `idle-fill-cap`. A finding the filing pass parked (HEY-324) is left in the backlog. THE DECISIONS ARE `detect.ts`'s: this file reads the tracker and the queue, asks them, and acts.
  */
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import { find, type Queue, type RunChoice } from "../queue/queue-entries-and-outcomes.ts";

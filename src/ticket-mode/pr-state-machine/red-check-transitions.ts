@@ -4,7 +4,7 @@
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { FlakeCandidate, RerunRecord } from "../board-view/check-rerun-record.ts";
+import type { FlakeCandidate, RerunRecord } from "../board-view/check-rerun-record.types.ts";
 import { failedTestOf } from "./failure-words.ts";
 
 /**

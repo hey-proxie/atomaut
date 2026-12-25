@@ -1,6 +1,6 @@
 // @ts-check
-import { isLogKind, LOG_KINDS, type LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
-import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.ts";
+import { isLogKind, LOG_KINDS } from "../ticket-mode/board-log/board-log-kinds.ts";
+import type { LogKind } from "../ticket-mode/board-log/board-log-kinds.ts";
 import { DETAIL_SCHEMA, objectSchema, optionalText, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { readBoardLog } from "./board-reads.ts";
@@ -10,6 +10,7 @@ import type { LogWindow, TimeWords } from "./log-tools.types.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { readTool } from "./read-tools.ts";
 import type { ReadDependencies } from "./read-tools.types.ts";
+import type { BoardLogLine, BoardLogRead } from "../ticket-mode/board-log/board-log.types.ts";
 
 const HOUR_MS = 3_600_000;
 const DAY_MS = 24 * HOUR_MS;

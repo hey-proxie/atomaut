@@ -9,34 +9,29 @@
  */
 import { JournalRefusal, ownJournal } from "../../monitoring/own-journal/reader.ts";
 import type { OwnJournal } from "../../monitoring/own-journal/reader.types.ts";
-import { type ErrorsAsk, isName, readErrors } from "../failure-alerts/errors.ts";
-
-/** What the route reads through: the board's clock, VictoriaLogs' address, or null when this board is told of none, and then this host's own journal. */
-export type ErrorsRouteDeps = Readonly<{ now: () => number; monitoringLogs?: string | null; journal?: OwnJournal }>;
-
-/** How far back one source is read, and what is said of a `since` before that. */
-type Reach = Readonly<{ backMs: number; refusal: string }>;
+import { isName, readErrors } from "../failure-alerts/errors.ts";
+import type { ErrorsAsk } from "../failure-alerts/errors.types.ts";
+import type { Answer } from "./index.types.ts";
+import type { ErrorsAskOutcome, ErrorsRouteDependencies, ErrorsRouteRequest, SourceReach } from "./errors-route.types.ts";
 
 const HOUR_MS = 3_600_000;
 /** For a caller that asked for exactly the limit, a moment before this clock was read. */
 const SLACK_MS = 300_000;
 /** The store keeps 30 days. */
-const STORE_REACH: Reach = { backMs: 30 * 24 * HOUR_MS + SLACK_MS, refusal: "since must be a time in milliseconds since the epoch, at most 30 days back" };
+const STORE_REACH: SourceReach = { backMs: 30 * 24 * HOUR_MS + SLACK_MS, refusal: "since must be a time in milliseconds since the epoch, at most 30 days back" };
 /** A host's own journal is read while the client waits, so only a day of it. */
-const JOURNAL_REACH: Reach = { backMs: 24 * HOUR_MS + SLACK_MS,
+const JOURNAL_REACH: SourceReach = { backMs: 24 * HOUR_MS + SLACK_MS,
   refusal: "since must be at most 24 hours back on a board that reads its host's own journal: ask on the store host's board for more (docs/guide/monitoring.md)" };
-
-type Answer = [number, unknown];
 
 const refuse = (status: number, error: string): Answer => [status, { error }];
 
-/** `GET /api/monitoring/errors` (the `method` and `path`), with `query`, read through `deps`. Undefined for any other request. */
-export async function errorsRoute(deps: ErrorsRouteDeps, { method, path, query }: Readonly<{ method: string; path: string; query: URLSearchParams }>): Promise<Answer | undefined> {
+/** `GET /api/monitoring/errors` (the `method` and `path`), with `query`, read through `dependencies`. Undefined for any other request. */
+export async function errorsRoute(dependencies: ErrorsRouteDependencies, { method, path, query }: ErrorsRouteRequest): Promise<Answer | undefined> {
   if (method !== "GET" || path !== "/api/monitoring/errors") return undefined;
-  const logs = deps.monitoringLogs ?? null;
-  const named = errorsAskOf(query, deps.now(), logs === null ? JOURNAL_REACH : STORE_REACH);
+  const logs = dependencies.monitoringLogs ?? null;
+  const named = errorsAskOf(query, dependencies.now(), logs === null ? JOURNAL_REACH : STORE_REACH);
   if ("error" in named) return refuse(400, named.error);
-  return logs === null ? journalAnswer(deps.journal ?? ownJournal, named.ask) : storeAnswer(logs, named.ask);
+  return logs === null ? journalAnswer(dependencies.journal ?? ownJournal, named.ask) : storeAnswer(logs, named.ask);
 }
 
 /** What the store at `logs` answers `ask`, or why it could not be read. */
@@ -67,8 +62,8 @@ async function readOfJournal(journal: OwnJournal, ask: ErrorsAsk): Promise<Answe
 }
 
 /** The ask `query` names at `now` of a source that reaches `reach` back, or why it names none. PURE. */
-function errorsAskOf(query: URLSearchParams, now: number, reach: Reach): Readonly<{ ask: ErrorsAsk }> | Readonly<{ error: string }> {
-  const sinceMs = Number(query.get("since") ?? Number.NaN);
+function errorsAskOf(query: URLSearchParams, now: number, reach: SourceReach): ErrorsAskOutcome {
+  const sinceMs = Number(query.get("since") ?? NaN);
   if (!Number.isFinite(sinceMs) || sinceMs < now - reach.backMs) return { error: reach.refusal };
   const names = (["host", "unit"] as const).flatMap((field) => {
     const value = query.get(field);

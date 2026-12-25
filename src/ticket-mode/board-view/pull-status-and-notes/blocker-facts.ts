@@ -2,13 +2,14 @@
 import { stepNamed } from "../plan-steps.ts";
 import { settledByPulls } from "../pull-settled.ts";
 import type { ViewBlocker, ViewEntry } from "../view-types-and-filters.ts";
+import type { BrokenBlock } from "./blocker-facts.types.ts";
 
 /**
  * The planner's break of a wait cycle at this blocker of the run, or undefined when it broke none here. PURE.
  * @param entry the run
  * @param blocker the blocker to look up
  */
-export const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): Readonly<{ key: string; reason: string; by?: "decision" }> | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key.toUpperCase() === blocker.key.toUpperCase());
+export const brokenAt = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): BrokenBlock | undefined => (entry.brokenBlockers ?? []).find(({ key }) => key.toUpperCase() === blocker.key.toUpperCase());
 
 /**
  * Whether the planner broke a wait cycle at this blocker of the run: it holds nothing, though the tracker still lists it, unless the run's own worker later waited on that ticket again ({@link isStoppedFor}). PURE.
@@ -22,7 +23,7 @@ export const isBroken = (entry: ViewEntry, blocker: Pick<ViewBlocker, "key">): b
  * @param entry the run
  * @param blocker the ticket the run waits on or stacks on
  */
-export const waitsToMerge = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.waitMerged ?? []).includes(blocker.key);
+export const isWaitingToMerge = (entry: ViewEntry, blocker: ViewBlocker): boolean => (entry.waitMerged ?? []).includes(blocker.key);
 
 /**
  * The merged pull requests of a blocker. PURE.
@@ -49,7 +50,7 @@ export const hasUnread = (entry: ViewEntry, blocker: ViewBlocker): boolean => me
  * duplicate blocker is not read by its pull requests: its state alone lets it go ({@link isDoneFor}), and a run is never stacked on it ({@link stackBaseOf}).
  * @param blocker the ticket the run waits on or stacks on
  */
-export function pullsMerged(blocker: ViewBlocker): boolean {
+export function arePullsMerged(blocker: ViewBlocker): boolean {
   if (blocker.state === "canceled" || blocker.state === "duplicate") return false;
   const states = Object.values(blocker.pulls ?? {});
   return states.includes("merged") && !states.includes("open");
@@ -76,7 +77,7 @@ export function partialMergeOf(entry: ViewEntry, blocker: ViewBlocker, entries: 
   const declared = mergedPullsOf(blocker).flatMap((url) => entry.blockersDeclared?.[url] ?? []);
   if (declared.some(({ kind }) => kind === "closes")) return null;
   for (const one of declared) if (one.kind === "partial") return one.remains;
-  const run = entries.find((e) => e.ticket.key === blocker.key);
+  const run = entries.find((entry) => entry.ticket.key === blocker.key);
   return run === undefined ? null : mergedPartialOf(run);
 }
 

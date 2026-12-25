@@ -7,7 +7,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { WINDOW_MS } from "../board-filing/ledger.ts";
 import type { HandOffKind } from "./hand-off.ts";
@@ -53,7 +53,7 @@ export const isHandedOff = (ctx: PoolContext, ledger: HandOffLedger, url: string
 
 /** The tickets `ledger` holds for the pull request at `url`, at any head. PURE. */
 const ticketsOf = (ledger: HandOffLedger, url: string): readonly string[] =>
-  Object.entries(ledger).flatMap(([id, { key }]) => (key !== null && samePull(urlOf(id), url) ? [key] : []));
+  Object.entries(ledger).flatMap(([id, { key }]) => (key !== null && isSamePull(urlOf(id), url) ? [key] : []));
 
 /** The address of the pull request the `id` of an entry names. PURE. */
 const urlOf = (id: string): string => id.slice(0, id.lastIndexOf("@"));

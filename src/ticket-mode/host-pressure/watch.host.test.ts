@@ -21,9 +21,11 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
 import { liveProcSeams, readRunProcesses, startTimeOf } from "./run-processes.ts";
-import { type HostSample, liveSampleSeams, takeSample } from "./sample.ts";
+import { liveSampleSeams, takeSample } from "./sample.ts";
+import type { HostSample } from "./sample.types.ts";
 import { stall } from "./samples.test.support.ts";
-import { type CommandStopped, PressureWatch } from "./watch.ts";
+import { PressureWatch } from "./watch.ts";
+import type { StandIn, StartedScope, Condition, StopTold } from "./watch.host.types.ts";
 
 const CGROUP_ROOT = "/sys/fs/cgroup";
 const UNIT_WAIT_MS = 10_000;
@@ -53,10 +55,10 @@ function restoreSessionBus(): void {
   Object.assign(process.env, withSessionBus(process.env));
 }
 
-const systemctl = (...args: string[]): void => void execFileSync("systemctl", ["--user", ...args], { stdio: "ignore" });
+const systemctl = (...arguments_: string[]): void => void execFileSync("systemctl", ["--user", ...arguments_], { stdio: "ignore" });
 
 /** Whether the process `pid` lives. */
-const lives = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^\d+ \(.*\) [ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
+const isAlive = (pid: number): boolean => existsSync(`/proc/${pid}`) && !/^\d+ \(.*\) [ZX]/.test(readFileSync(`/proc/${pid}/stat`, "utf8"));
 
 /** The reader: it drops the file from the page cache (which needs no privilege for a clean file) and reads all of it, again and again, until it is killed. */
 const READER = `import os, sys
@@ -71,20 +73,20 @@ while True:
 /**
  * The shell, the agent and the tool's shell of a stand-in run, and what the tool runs: the reader, or a sleep. Each is a file, so no shell runs the last command of another in its own place.
  *
- * @param dir where the scripts are written
+ * @param directory where the scripts are written
  * @param file the file the reader reads
  */
-function standIn(dir: string, file: string): Readonly<{ shell: string }> {
-  writeFileSync(join(dir, "reader.py"), READER);
-  writeFileSync(join(dir, "tool.sh"), `python3 "${join(dir, "reader.py")}" "$1"\nsleep 600\n`);
-  writeFileSync(join(dir, "idle.sh"), `sleep 600\n`);
-  writeFileSync(join(dir, "agent.sh"), `sh "${join(dir, "$1.sh")}" "${file}"\nsleep 600\n`);
-  writeFileSync(join(dir, "shell.sh"), `sh "${join(dir, "agent.sh")}" "$1"\nexit 0\n`);
-  return { shell: join(dir, "shell.sh") };
+function standIn(directory: string, file: string): Readonly<StandIn> {
+  writeFileSync(join(directory, "reader.py"), READER);
+  writeFileSync(join(directory, "tool.sh"), `python3 "${join(directory, "reader.py")}" "$1"\nsleep 600\n`);
+  writeFileSync(join(directory, "idle.sh"), `sleep 600\n`);
+  writeFileSync(join(directory, "agent.sh"), `sh "${join(directory, "$1.sh")}" "${file}"\nsleep 600\n`);
+  writeFileSync(join(directory, "shell.sh"), `sh "${join(directory, "agent.sh")}" "$1"\nexit 0\n`);
+  return { shell: join(directory, "shell.sh") };
 }
 
 /** A process started by `systemd-run` in the scope `unit` of `slice`, running `command`, once it is in that scope. */
-async function inScope(unit: string, slice: string, command: readonly string[]): Promise<Readonly<{ child: ChildProcess; dir: string }>> {
+async function inScope(unit: string, slice: string, command: readonly string[]): Promise<Readonly<StartedScope>> {
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, "--", ...command], { stdio: "ignore" });
   await until(`${unit} has its process`, () => cgroupOf(child.pid!).endsWith(`/${unit}`), UNIT_WAIT_MS);
   return { child, dir: cgroupOf(child.pid!) };
@@ -100,18 +102,18 @@ function cgroupOf(pid: number): string {
 }
 
 /** Wait until `holds`, for at most `ms`, and fail naming `what` when it never does. */
-async function until(what: string, holds: () => boolean | Promise<boolean>, ms: number): Promise<void> {
+async function until(what: string, holds: Condition, ms: number): Promise<void> {
   for (const deadline = Date.now() + ms; !(await holds()); await sleep(100)) assert.ok(Date.now() < deadline, `${what}: not within ${ms / 1000} s`);
 }
 
-/** The pids of the cgroup `dir`'s own processes, by what they run. */
-const pidsOf = (dir: string): number[] => readFileSync(join(dir, "cgroup.procs"), "utf8").split("\n").filter(Boolean).map(Number);
+/** The pids of the cgroup `directory`'s own processes, by what they run. */
+const pidsOf = (directory: string): number[] => readFileSync(join(directory, "cgroup.procs"), "utf8").split("\n").filter(Boolean).map(Number);
 const commandOf = (pid: number): string => readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ").trim();
 
 test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at 6 s while another run starts, and both runs' shells go on", { skip: whyNot(), timeout: 120_000 }, async (context: TestContext) => {
-  const dataDir = process.env.ATOMAUT_HOSTTEST_DIR ?? join(process.cwd(), "node_modules", ".cache", "hosttest");
-  mkdirSync(dataDir, { recursive: true });
-  const work = mkdtempSync(join(dataDir, "watch-"));
+  const dataDirectory = process.env.ATOMAUT_HOSTTEST_DIR ?? join(process.cwd(), "node_modules", ".cache", "hosttest");
+  mkdirSync(dataDirectory, { recursive: true });
+  const work = mkdtempSync(join(dataDirectory, "watch-"));
   const file = join(work, "big");
   const stamp = Date.now();
   const slice = `agent-org-hosttest-${stamp}.slice`;
@@ -129,8 +131,8 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
 
   const first = await inScope(unitA, slice, ["sh", shell, "tool"]);
   children.push(first.child);
-  const sliceDir = join(first.dir, "..");
-  const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => lives(pid) && commandOf(pid).startsWith("python3 "));
+  const sliceDirectory = join(first.dir, "..");
+  const readerPid = (): number | undefined => pidsOf(first.dir).find((pid) => isAlive(pid) && commandOf(pid).startsWith("python3 "));
   await until("run A's reader reads", () => readerPid() !== undefined, UNIT_WAIT_MS);
   const reader = readerPid()!;
   const firstPids = pidsOf(first.dir).filter((pid) => pid !== reader);
@@ -142,17 +144,17 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   assert.ok(secondPids.length >= 2, "run B has its shell and its agent");
 
   const proc = liveProcSeams();
-  const stopped: { unit: string; body: CommandStopped }[] = [];
+  const stopped: StopTold[] = [];
   const told: string[] = [];
   const sent: string[] = [];
-  const stateDir = tmpDir("watch-host-");
-  const reading = (): boolean => lives(reader);
+  const stateDirectory = tmpDir("watch-host-");
+  const isReading = (): boolean => isAlive(reader);
   const watch = new PressureWatch({
-    stateDir,
-    processes: (scopes) => readRunProcesses(proc, sliceDir, scopes),
+    stateDir: stateDirectory,
+    processes: (scopes) => readRunProcesses(proc, sliceDirectory, scopes),
     startOf: (pid) => startTimeOf(proc, pid),
     hostDisk: async () => null,
-    held: () => (reading() ? 1 : 0),
+    held: () => (isReading() ? 1 : 0),
     frozen: () => [],
     signal: (pid, signal) => { sent.push(`${signal} ${pid}`); process.kill(pid, signal); },
     stopped: (unit, body) => void stopped.push({ unit, body }),
@@ -161,15 +163,15 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   }, { nameAfterMs: 3_000, stopAfterMs: 6_000, killAfterMs: 2_000 });
 
   const look = async (): Promise<HostSample> => {
-    const sample = await takeSample(liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDir }));
+    const sample = await takeSample(liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDirectory }));
     assert.ok(!("unavailable" in sample), "unavailable" in sample ? sample.unavailable : "");
-    const seen = { ...sample, psi: { ...sample.psi, io: reading() ? stall(90, 86) : stall() } };
+    const seen = { ...sample, psi: { ...sample.psi, io: isReading() ? stall(90, 86) : stall() } };
     await watch.onSample(seen);
     return seen;
   };
 
   let named: ReturnType<typeof loadSignals> = [];
-  await until("run A is named", async () => { await look(); await sleep(LOOK_MS); named = loadSignals(stateDir); return named.length > 0; }, 15_000);
+  await until("run A is named", async () => { await look(); await sleep(LOOK_MS); named = loadSignals(stateDirectory); return named.length > 0; }, 15_000);
   assert.equal(named[0]!.kind, "pressure-cause");
   assert.equal(named[0]!.key, "HOSTTEST-1");
   assert.match(named[0]!.reason, new RegExp(`^HOSTTEST-1's command \`python3 .*reader\\.py .*\` \\(pid ${reader}\\) moved [\\d.]+ GB in [0-9] min while io full held 1 start; the board stops it at 0 min$`));
@@ -181,15 +183,15 @@ test("HEY-159: a run's heavy reads are named at 3 s and its reader is stopped at
   assert.equal(stopped[0]!.body.pid, reader);
   assert.equal(stopped[0]!.body.resource, "io");
   assert.match(told[0]!, /^agent-org-run-HOSTTEST_1: The board stopped your command `python3 /);
-  await until("the reader has ended", () => !lives(reader), 10_000);
+  await until("the reader has ended", () => !isAlive(reader), 10_000);
 
   const calm = await look();
   assert.ok(sent.every((each) => each.endsWith(` ${reader}`)), `only the reader was signalled: ${sent.join(", ")}`);
-  assert.ok(firstPids.every(lives), "run A's shell, agent and tool's shell live");
-  assert.ok(secondPids.every(lives), "run B's processes all live");
+  assert.ok(firstPids.every(isAlive), "run A's shell, agent and tool's shell live");
+  assert.ok(secondPids.every(isAlive), "run B's processes all live");
   assert.ok(!("unavailable" in calm) && calm.psi.io.full.avg10 === 0, "the io figures have fallen");
   await look();
   await look();
   await look();
-  assert.deepEqual(loadSignals(stateDir), [], "the hold is over once the quiet looks have passed, and B's start is held no more");
+  assert.deepEqual(loadSignals(stateDirectory), [], "the hold is over once the quiet looks have passed, and B's start is held no more");
 });

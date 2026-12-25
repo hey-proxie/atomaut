@@ -1,5 +1,5 @@
 // @ts-check
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
 
 /**

@@ -2,7 +2,6 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import type { ConflictAt, ConflictOn } from "../queue/queue-conflict-rounds.ts";
-import { mergesBase, resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { isEmptyMemberNote, isRestackedNote, isRestackNote, restackedAfter, restackStep } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound, RestackBelow, RestackDone } from "../stacked-pulls/stack-restack.types.ts";
@@ -16,6 +15,7 @@ import { followBelow, isFollowNote } from "../pool-base-merge/pool-follow-below.
 import type { FollowSweep } from "../pool-base-merge/pool-follow-below.ts";
 import { factsOf } from "./stack-merge-notes.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.types.ts";
+import { doesMergeBase, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 
 /** What {@link sweepRestacks} decided for a run: the note of each pull request, the pull requests whose branch it moved, found conflicting or has closed (or is to close), and the feedback of the conflict round to start. */
 type RestackSweep = Readonly<{ notes: Record<string, string>; moved: ReadonlySet<string>; feedback: readonly string[]; conflicts: ConflictOn }>;
@@ -101,7 +101,7 @@ export async function sweepFollows(ctx: PoolContext, entry: Entry, { urls, membe
  * @param ctx the pool's context
  * @param key the run's ticket key
  */
-const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && isMergeable(each) && mergesBase(each)) && !ctx.rebasing.has(key);
+const writableNow = (ctx: PoolContext, key: string): boolean => ctx.store.get().entries.some((each) => each.ticket.key === key && isMergeable(each) && doesMergeBase(each)) && !ctx.rebasing.has(key);
 
 /**
  * Whether the code host can update a branch and read a stack, which the restack needs. PURE: the sweep's `sayCannotRestack` says once that a host cannot.
@@ -156,7 +156,7 @@ async function openedMember(ctx: PoolContext, entry: Entry, need: { member: Stac
  * @param on the conflicts found, by pull request
  */
 function conflictRoundOf(entry: Entry, on: ConflictOn): ConflictRound {
-  if (resumesOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
+  if (doesResumeOnConflict(entry)) return conflictRoundLeft(entry, on) ? "round" : "capped";
   return "none";
 }
 

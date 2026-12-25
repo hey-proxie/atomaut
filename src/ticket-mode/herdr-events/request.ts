@@ -1,24 +1,10 @@
 // @ts-check
 /** One request to herdr's socket, which takes one JSON request a line, on a connection of its own (HEY-281). The connection stays open after the answer, and each later event on it is heard. */
 import { connect, type Socket } from "node:net";
+import type { Connection, Line, LineHandler, ReadTo, Request, Settle, Waiting } from "./request.types.ts";
 
 /** How long herdr is given to answer a request, in ms. */
 const ANSWER_MS = 10_000;
-
-/** One line of herdr's answer or event stream, as far as it is read. */
-export type Line = Readonly<{ event?: string; data?: { agent_status?: string }; result?: { panes?: { pane_id: string }[] }; error?: { code?: string; message?: string } }>;
-
-/** An answered connection, still open. */
-export type Connection = Readonly<{ socket: Socket; answer: Line }>;
-
-/** What is asked of the herdr at `path`, who hears its events, and who holds the connection: `opened` is told of it, and `close` ends it when the request fails. */
-export type Request = Readonly<{ path: string; method: string; params: object; heard: (line: Line) => void; opened: (socket: Socket) => void; close: (socket: Socket) => void }>;
-
-/** How a request's promise is settled. */
-type Settle = Readonly<{ resolve: (connection: Connection) => void; reject: (err: Error) => void }>;
-
-/** What takes a request off a connection once it is answered, or fails it. */
-type Waiting = Readonly<{ fail: (err: Error) => void; ended: () => void }>;
 
 /** herdr's refusal of a request. */
 export class Refused extends Error {
@@ -43,9 +29,9 @@ export function request(asked: Request): Promise<Connection> {
 
 /** Settles `settle` with what comes back on `socket` for `asked`: an answer, a refusal, an end or silence. */
 function awaitAnswer(socket: Socket, asked: Request, settle: Settle): void {
-  const fail = (err: Error): void => {
+  const fail = (error: Error): void => {
     asked.close(socket);
-    settle.reject(err);
+    settle.reject(error);
   };
   const ended = (): void => fail(new Error(`herdr closed the connection on ${asked.method}`));
   socket.setTimeout(ANSWER_MS, () => fail(new Error(`herdr did not answer ${asked.method}`)));
@@ -63,7 +49,7 @@ function keptOpen(socket: Socket, waiting: Waiting, answer: Line): Connection {
 }
 
 /** Gives each event on `socket` to `heard`, and the first other line to `to`. A refusal after the answer ends the connection, so a subscription under way is dropped and made again like any other. */
-function readAnswer(socket: Socket, heard: Request["heard"], to: Readonly<{ fail: (err: Error) => void; answered: (line: Line) => void }>): void {
+function readAnswer(socket: Socket, heard: LineHandler, to: ReadTo): void {
   let isAnswered = false;
   onLines(socket, (line) => {
     if (line.event !== undefined) return heard(line);
@@ -74,13 +60,16 @@ function readAnswer(socket: Socket, heard: Request["heard"], to: Readonly<{ fail
 }
 
 /** Gives each whole line herdr writes on `socket` to `read`, parsed. A line that is not JSON is dropped: it says nothing. */
-function onLines(socket: Socket, read: (line: Line) => void): void {
+function onLines(socket: Socket, read: LineHandler): void {
   let held = "";
   socket.setEncoding("utf8");
   socket.on("data", (chunk) => {
     const parts = (held + String(chunk)).split("\n");
     held = parts.pop() ?? "";
-    parts.map(parsed).filter((line) => line !== null).forEach(read);
+    const lines = parts.map(parsed);
+    for (const line of lines) {
+      if (line !== null) read(line);
+    }
   });
 }
 

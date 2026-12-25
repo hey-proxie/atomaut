@@ -2,7 +2,8 @@
  * The failed units and repeated errors of journal lines, added one at a time (HEY-321), in the store's order and limits. A line with a secret is dropped before anything else reads it.
  * @module
  */
-import { ERRORS_SHOWN, type ErrorsAsk, type ErrorsRead, FAILED_UNITS_SHOWN, type FailedUnit, type RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
+import { ERRORS_SHOWN, FAILED_UNITS_SHOWN } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { ErrorsAsk, ErrorsRead, FailedUnit, RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import { secretPatterns, UNIT_FIELDS } from "../journal.ts";
 import { compiledPatterns, messageOf } from "../scan.ts";
 import { kindOf, shapeOf, terminalEventOf } from "./rules.ts";

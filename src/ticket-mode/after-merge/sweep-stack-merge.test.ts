@@ -3,6 +3,7 @@
 /**
  * HEY-23: the sweep reads the stacked pull requests of a repository only while a check watches them, throttled, logs a source it cannot read, and only ever reads
  */
+import type { Restore, WorkStep } from "./sweep-stack-merge.types.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -25,29 +26,29 @@ const settle = (over: Partial<StackSettle> = {}): StackSettle =>
 
 /** The sweep over a temporary state directory and the fake code host, holding one open `stack-merge` check whose window began at {@link BEGAN}; `host` is the code host the sweep reads (the fake unless a test gives another). */
 function world(host: CodeHost = createFakeCodeHost()) {
-  const stateDir = tmpDir("stack-merge-sweep-");
+  const stateDirectory = tmpDir("stack-merge-sweep-");
   const clock = { at: BEGAN + 3 * 60 * MINUTE };
   const queue = { entries: [] };
   const store = { get: () => queue as unknown as Queue, set: (next: Queue) => { Object.assign(queue, next); } };
-  const ctx = { settings: { stateDir, plan: "-plan-[^/]*\\.md$", writer: null }, store, source: { comment: async () => undefined }, codeHost: host, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
-  const path = afterMergeChecksPath(stateDir);
+  const context = { settings: { stateDir: stateDirectory, plan: String.raw`-plan-[^/]*\.md$`, writer: null }, store, source: { comment: async () => undefined }, codeHost: host, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" } } as never;
+  const path = afterMergeChecksPath(stateDirectory);
   const spec = parseObserve(`stack-merge ${REPOSITORY}`, { pass: "present", window: "30d" });
   assert.ok(typeof spec === "object");
   const check: CheckRecord = { id: ID, key: "HEY-23", url: null, line: "A stacked pull request is queued by the arm bot.", owner: null, runner: "board", evidence: "the pull request", listedAt: BEGAN - DAY, state: "open", observe: { spec, from: BEGAN - DAY, began: BEGAN } };
   saveChecks(path, { checks: { [ID]: check } });
-  return { clock, sweep: () => syncAfterMergeChecks(ctx), check: () => loadChecks(path).checks[ID], path, stateDir };
+  return { clock, sweep: () => syncAfterMergeChecks(context), check: () => loadChecks(path).checks[ID], path, stateDir: stateDirectory };
 }
 
 /**
  * What `fn` wrote to the sweep's log (stderr) while it ran.
  *
- * @param fn what runs while the log is read
+ * @param work what runs while the log is read
  */
-async function logged(fn: () => Promise<void>): Promise<string[]> {
+async function logged(work: WorkStep): Promise<string[]> {
   const written: string[] = [];
   const restore = capturing(written);
   try {
-    await fn();
+    await work();
     return written;
   } finally {
     restore();
@@ -59,7 +60,7 @@ async function logged(fn: () => Promise<void>): Promise<string[]> {
  *
  * @param written where what is written is kept
  */
-function capturing(written: string[]): () => void {
+function capturing(written: string[]): Restore {
   const write = process.stderr.write;
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };

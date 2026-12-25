@@ -7,12 +7,13 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { branchCiKey } from "../../plugins/fakes/code-host-ci.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import type { PoolDeps } from "../pool/pool-context.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-context.ts";
+import type { BoardOptions, Clock, Prompting, Tick, World } from "./watch.types.ts";
 
 export const KEY = "NBF-1";
 export const REPOSITORY = "a11ign/nbl-ui-netbox";
@@ -20,22 +21,7 @@ export const BRANCH = "nbf-1";
 export const MINUTE = 60_000;
 export const T0 = Date.UTC(2026, 9, 25, 10, 0, 0);
 
-/**
- * What a test asks of the board: the `budget` in weighted minutes, the `runs` the code host holds for the branch, a code host without `readBranchCi` (`readsBranches: false`, as a plugin of contract 1.21 is), a run already `finished`, `others`
- * queued beside NBF-1, the async seam prompts go through (`promptAsync`) and the `hostFile` the sweep reads.
- */
-type BoardOptions = Readonly<{ budget: number; runs: BranchCiRun[]; readsBranches: boolean; finished: boolean; others: number; promptAsync?: (args: string[]) => Promise<string>; hostFile?: string }>;
-
 const DEFAULTS: BoardOptions = { budget: 10, runs: [], readsBranches: true, finished: false, others: 0 };
-
-/** The clock a test moves, from a minute past `T0`. */
-type Clock = Readonly<{ now: () => number; advance: (ms: number) => void }>;
-
-/** What herdr refuses every prompt to a pane with, or null when it takes them. */
-type Prompting = { refusal: string | null };
-
-/** The fake pool, the fake code host and what a test moves on them. */
-type World = Readonly<{ made: ReturnType<typeof poolFixture>; fake: ReturnType<typeof createFakeCodeHost>; clock: Clock; prompting: Prompting }>;
 
 /** Wait for what `watchFeedback` and a tick started. */
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve));
@@ -71,7 +57,7 @@ function clockFrom(start: number): Clock {
 
 /** The pool over `world`, as `options` asks, with NBF-1 started, running and in its worktree. */
 async function startedPool(world: World, options: BoardOptions) {
-  const pool = world.made.restart(depsOf(world, options));
+  const pool = world.made.restart(dependenciesOf(world, options));
   await pool.tick();
   world.made.status.set(herdrName(KEY), "working");
   await pool.tick();
@@ -83,17 +69,17 @@ async function startedPool(world: World, options: BoardOptions) {
  * The pool's seams over the world of `made`, `fake` and `prompting`: a code host without `readBranchCi` unless `readsBranches`, the `hostFile` given, and a prompt sent to `promptAsync` through the async seam when there is one. Everything else herdr
  * is asked is the fixture's.
  */
-function depsOf({ made, fake, prompting }: World, { readsBranches, promptAsync, hostFile }: BoardOptions): Partial<PoolDeps> {
+function dependenciesOf({ made, fake, prompting }: World, { readsBranches, promptAsync, hostFile }: BoardOptions): Partial<PoolDependencies> {
   const codeHost: CodeHost = readsBranches ? fake : withoutKeys(fake, "readBranchCi");
-  const herdrAsync: PoolDeps["herdrAsync"] = async (args) => (promptAsync !== undefined && args.includes("prompt") ? promptAsync(args) : made.herdr.run(args));
+  const herdrAsync: PoolDependencies["herdrAsync"] = async (arguments_) => (promptAsync !== undefined && arguments_.includes("prompt") ? promptAsync(arguments_) : made.herdr.run(arguments_));
   return { codeHost, herdr: herdrRefusing(made, prompting), ...(hostFile === undefined ? {} : { hostFile }), ...(promptAsync === undefined ? {} : { herdrAsync }), git: async () => `https://github.com/${REPOSITORY}.git\n` };
 }
 
 /** The herdr of `made`, answering `args`, but refusing a prompt while `prompting` holds a refusal. */
-const herdrRefusing = (made: World["made"], prompting: Prompting) => (args: string[]): string => {
-  const refused = prompting.refusal !== null && args.includes("agent") && args.includes("prompt");
-  if (refused) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: prompting.refusal } }) });
-  return made.herdr.run(args);
+const herdrRefusing = (made: World["made"], prompting: Prompting) => (arguments_: string[]): string => {
+  const isRefused = prompting.refusal !== null && arguments_.includes("agent") && arguments_.includes("prompt");
+  if (isRefused) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: prompting.refusal } }) });
+  return made.herdr.run(arguments_);
 };
 
 /** The worker on the pool of `made` makes its worktree, as a started or resumed worker does, which records the repository it works in. */
@@ -111,7 +97,7 @@ function finish({ made, fake, clock }: World): void {
 
 /** What a test reads of what the board did on the pool of `made`. */
 function seenBy({ made }: World) {
-  const asked = (noun: string, verb: string) => () => made.herdr.calls.filter((args) => args.includes(noun) && args.includes(verb));
+  const asked = (noun: string, verb: string) => () => made.herdr.calls.filter((arguments_) => arguments_.includes(noun) && arguments_.includes(verb));
   const record = () => made.store.get().ciSpend?.[KEY];
   const brief = () => readFileSync(join(ticketDir(made.settings, KEY), BRIEF_FILE), "utf8");
   return { prompts: asked("agent", "prompt"), closes: asked("workspace", "close"), starts: asked("agent", "start"), record, brief };
@@ -132,10 +118,12 @@ function merge({ made }: World): void {
 
 /** The runs a test lists for the branch on `fake`, newest first, a pushed one created by `clock`. */
 function branchOf({ fake, clock }: World) {
-  const listRuns = (...more: BranchCiRun[]) => fake.branchCi.runs.set(branchCiKey(REPOSITORY, BRANCH), [...more, ...(fake.branchCi.runs.get(branchCiKey(REPOSITORY, BRANCH)) ?? [])]);
+  const key = branchCiKey(REPOSITORY, BRANCH);
+  const listRuns = (...more: BranchCiRun[]) => fake.branchCi.runs.set(key, [...more, ...(fake.branchCi.runs.get(key) ?? [])]);
   const push = (id: number, jobs: BranchCiRun["jobs"]) => {
     clock.advance(MINUTE);
-    listRuns(run(id, jobs, { createdAt: new Date(clock.now()).toISOString() }));
+    const createdAt = new Date(clock.now()).toISOString();
+    listRuns(run(id, jobs, { createdAt }));
   };
   return { listRuns, push };
 }
@@ -152,7 +140,7 @@ export function startedAt(of: BranchCiRun["jobs"][number], at: string) {
 }
 
 /** The board of `world` starts the held run again, two passes of `tick` on, and its worker is working. */
-async function resume(world: World, tick: () => Promise<void>): Promise<void> {
+async function resume(world: World, tick: Tick): Promise<void> {
   await tick();
   await tick();
   world.made.status.set(herdrName(KEY), "working");

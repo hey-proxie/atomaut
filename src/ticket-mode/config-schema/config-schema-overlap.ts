@@ -2,7 +2,7 @@
 /**
  * The settings rows of what a queued run waits for on overlap, in the order `config-schema.ts` lists them: the reservation (A11-556) and the paths that never hold a run (HEY-319).
  */
-import type { SchemaEntry } from "./config-schema.ts";
+import type { SchemaEntry } from "./config-schema.types.ts";
 
 const HOST = "host.json" as const;
 

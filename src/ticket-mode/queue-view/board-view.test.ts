@@ -3,7 +3,8 @@
 // no-token: gh -- pure functions, and a fake storage
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { NO_PROJECT, flatten, groupByStatus, parentKeys, parentTick, ticketCount, projectCounts, chosenProject, inProject, recall, remember, selectable, toggled, PRIORITY_NAMES, hasPlan, missingPlan, planChoiceOf, planCounts, priorityCounts, prioritiesOf, visibleTickets, workItems, childrenNote, isParentTicket, openChildCount, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
+import { NO_PROJECT, flatten, groupByStatus, parentKeys, parentTick, ticketCount, projectCounts, chosenProject, inProject, recall, remember, isSelectable, toggled, PRIORITY_NAMES, hasPlan, missingPlan, planChoiceOf, planCounts, priorityCounts, prioritiesOf, visibleTickets, workItems, childrenNote, isParentTicket, openChildCount, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
 import { viewTicket, TICKETS, planned } from "../board-view/view-entries-fixture.ts";
 
 const keys = (tickets: readonly ViewTicket[]) => tickets.map((x) => x.key);
@@ -211,13 +212,13 @@ test("a parent that is not the person's heads its shown children in its own stat
 });
 
 test("A11-144: a ticket another instance holds, shown with its state, cannot be selected", () => {
-  assert.equal(selectable({ ...TICKETS[1], taken: "In Progress" }, []), false);
-  assert.equal(selectable(TICKETS[1], []), true);
+  assert.equal(isSelectable({ ...TICKETS[1], taken: "In Progress" }, []), false);
+  assert.equal(isSelectable(TICKETS[1], []), true);
 });
 
 test("a ticket already on the queue cannot be selected again", () => {
-  assert.equal(selectable(TICKETS[0], [{ ticket: { key: "NBF-1" }, phase: "queued" }]), false);
-  assert.equal(selectable(TICKETS[1], [{ ticket: { key: "NBF-1" }, phase: "queued" }]), true);
+  assert.equal(isSelectable(TICKETS[0], [{ ticket: { key: "NBF-1" }, phase: "queued" }]), false);
+  assert.equal(isSelectable(TICKETS[1], [{ ticket: { key: "NBF-1" }, phase: "queued" }]), true);
 });
 
 test("A11-76: a ticket the tracker says has open sub-issues is a parent: not selectable, not work, and counted; with none open it is ordinary again", () => {
@@ -227,10 +228,10 @@ test("A11-76: a ticket the tracker says has open sub-issues is a parent: not sel
   assert.equal(openChildCount(epic), 2);
   assert.equal(childrenNote(epic), "Parent · 2 open sub-issues");
   assert.equal(childrenNote({ ...epic, children: ["NBF-2"] }), "Parent · 1 open sub-issue");
-  assert.equal(selectable(epic, []), false, "never picked, even with none of its sub-issues in the list");
+  assert.equal(isSelectable(epic, []), false, "never picked, even with none of its sub-issues in the list");
   assert.deepEqual(workItems([epic, TICKETS[1]]).map((x) => x.key), [TICKETS[1].key]);
   assert.equal(isParentTicket(settled), false);
-  assert.equal(selectable(settled, []), true);
+  assert.equal(isSelectable(settled, []), true);
   assert.equal(isParentTicket(TICKETS[1]), false, "a ticket read without sub-issues is ordinary");
 });
 

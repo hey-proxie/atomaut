@@ -2,7 +2,9 @@
 /** The writer is a privileged run and a pull request's body and a job's log are outside input, so the request is built only from fields this file checks itself, and no other text of the pull request goes in. */
 
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
-import type { MajorUpdate } from "./classify.ts";
+import type { MajorUpdate } from "./classify.types.ts";
+import type { Filing } from "./request.types.ts";
+import type { ChangelogFacts, FailingJob, MajorFacts, RedGroupFacts } from "./ticket-request.types.ts";
 
 /** The Bucket every dependency ticket carries: keeping dependencies current is keep-the-lights-on. */
 export const DEPENDENCY_BUCKET = "KTLO";
@@ -21,20 +23,6 @@ const CHANGELOG_LINK = /https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\
 const BOT_BRANCH = /^dependabot\/[A-Za-z0-9_./-]{1,200}$/;
 
 /**
- * What every request is built from: the team it is filed in, and the key of the ticket the dependency work is part of (`tickets.dependencyEpic`), named as context only: it is an epic that closes when its done-when
- * holds, so no ticket is made its child.
- */
-type Filing = Readonly<{ team: string; epic: string }>;
-
-/** What a request is built from for a major: where it is filed, the update, the repository (`owner/name`) and the pull request's address, branch and body. */
-export type MajorFacts = Filing & Readonly<{ repository: string; url: string; headRefName: string; body: string; update: MajorUpdate }>;
-
-/** A failing job of a red group: its name and the lines of its log that name the failure, which may be none. */
-export type FailingJob = Readonly<{ name: string; detailsUrl: string | null; lines: readonly string[] }>;
-/** What a request is built from for a red group. */
-export type RedGroupFacts = Filing & Readonly<{ repository: string; url: string; headRefName: string; group: string; head: string; jobs: readonly FailingJob[] }>;
-
-/**
  * One line of outside text as a quotable one: no control characters, no backtick that could end a fence or an inline span, cut to {@link MAX_LINE_CHARS}. PURE. Takes one argument only, so `lines.map(quotable)` cuts nothing short.
  * @param line the line of outside text
  */
@@ -46,7 +34,7 @@ export const quotable = (line: string): string => quotableWithin(line, MAX_LINE_
  * @param max the most characters the line keeps
  */
 export function quotableWithin(line: string, max: number): string {
-  const flat = line.replace(/[\u0000-\u001f\u007f]+/g, " ").replace(/`/g, "'").trim();
+  const flat = line.replaceAll(/[\u{0}-\u{1F}\u{7F}]+/gu, " ").replaceAll('`', "'").trim();
   return flat.length > max ? `${flat.slice(0, max)}...` : flat;
 }
 
@@ -110,7 +98,7 @@ Make the code changes this major needs on the Dependabot branch, or replace the 
  * @param facts.update the update the request is for
  * @param facts.repository the repository, as `owner/name`
  */
-export function changelogOf({ body, update, repository }: Readonly<{ body: string; update: MajorUpdate; repository: string }>): string {
+export function changelogOf({ body, update, repository }: ChangelogFacts): string {
   const linked = CHANGELOG_LINK.exec(body)?.[0];
   if (linked !== undefined) return linked;
   if (update.ecosystem === "github_actions") return `https://github.com/${update.package.split("/").slice(0, 2).join("/")}/releases`;

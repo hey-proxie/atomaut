@@ -1,5 +1,6 @@
 // @ts-check
-import { idleBlockerOf, idleBlockers, STARTED, type IdleBlocker } from "../board-view/idle-blocker.ts";
+import { idleBlockerOf, idleBlockers, STARTED } from "../board-view/idle-blocker.ts";
+import type { IdleBlocker } from "../board-view/idle-blocker.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "./pick-taken.ts";

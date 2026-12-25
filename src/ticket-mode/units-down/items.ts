@@ -4,7 +4,7 @@
  */
 import { secretPatterns } from "../../monitoring/journal.ts";
 import type { SecretPattern } from "../../monitoring/journal.types.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 
 /** The terminal's unit, the one whose port's holder is looked for. */
 export const TERMINAL_UNIT = "atomaut-terminal.service";

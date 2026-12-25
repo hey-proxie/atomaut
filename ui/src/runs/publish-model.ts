@@ -2,8 +2,8 @@
  * THE RULE IS board-view's. `publishable` decides which runs can be published, `isBeingPublished` which are held by the publish run under way, and `publishLabel`, `publishNote` and `publishTerminalLink` word them; this
  * file only adds the machine's gate (`/api/config`'s `publish`) and the words the five Publish boards draw.
  */
-import { isBeingPublished, publishable, publishNote, shownStatus, type ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import type { Publishing as BoardPublishing } from "../../../src/ticket-mode/board-view/publishing-off.ts";
+import { isBeingPublished, isPublishable, publishNote, shownStatus, type ViewPublish } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import type { Publishing as BoardPublishing } from "../../../src/ticket-mode/board-view/publishing-off.types.ts";
 import type { ConfigView, QueueView } from "../api/types.ts";
 import type { RunEntry } from "./runs-model.ts";
 
@@ -47,7 +47,7 @@ type Publishing = BoardPublishing & Readonly<{ entries: QueueView["entries"] }>;
  * @param queue the queue the Publish rules read
  */
 export function publishState(entry: RunEntry, queue: Publishing): PublishState | null {
-  if (publishable(entry, queue.publish, queue.publishWhen)) return "publish";
+  if (isPublishable(entry, queue.publish, queue.publishWhen)) return "publish";
   return shownStatus(entry, queue.publish, queue.entries) === "publishing" && isBeingPublished(entry, queue.publish) ? "publishing" : null;
 }
 
@@ -57,7 +57,7 @@ export function publishState(entry: RunEntry, queue: Publishing): PublishState |
  * @param queue the queue the Publish rules read
  */
 export function prunePicked(picked: readonly string[], queue: Publishing): string[] {
-  const open = new Set(queue.entries.filter((entry) => publishable(entry, queue.publish, queue.publishWhen)).map((entry) => entry.ticket.key));
+  const open = new Set(queue.entries.filter((entry) => isPublishable(entry, queue.publish, queue.publishWhen)).map((entry) => entry.ticket.key));
   return picked.filter((key) => open.has(key));
 }
 

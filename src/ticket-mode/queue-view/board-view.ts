@@ -3,7 +3,8 @@
  * It is sent to the browser with its types stripped (`server.ts`, through `stripTypeScriptTypes`), so it uses no Node API: it must run as it is in a browser.
  * The rule the page and the pool both apply is defined here once: `queue.ts` and `pool.ts` import `HANDED_BACK` and `isParked` from here rather than restating them.
  */
-import { openPulls, pullsOf, type ViewEntry, type ViewTicket } from "../board-view/view-types-and-filters.ts";
+import { openPulls, pullsOf, type ViewEntry } from "../board-view/view-types-and-filters.ts";
+import type { ViewTicket } from "../board-view/view-types-and-filters.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { RunEvent } from "../queue/run-log.ts";
 import { followUpText, namedOwner, runnerPhrase, type CheckRecord, type ChecksFile } from "../after-merge/checks.ts";

@@ -1,4 +1,4 @@
-import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
+import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.types.ts";
 import type { EntryRead } from "./board-reads.types.ts";
 
 /** What one key answered: its run, the tracker's ticket, or why neither was read. */

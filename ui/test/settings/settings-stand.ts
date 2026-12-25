@@ -1,5 +1,5 @@
 import type { BrowserContext } from "playwright-core";
-import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../../../src/ticket-mode/config-schema/config-schema.types.ts";
 import { defaultSchema } from "../../../src/plugins/schema.ts";
 import { PROJECT_NOTE } from "../../../src/ticket-mode/settings-view/settings-edit.ts";
 import { settingsView, type Section } from "../../../src/ticket-mode/settings-view/settings-view.ts";

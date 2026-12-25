@@ -2,6 +2,8 @@
  * A worker ends its round at the push: a run that waited on CI after its push sat idle for 10 to 25 minutes. The board already reads the checks and the review of a
  * finished run, so the run ends and is woken.
  */
+
+import type { CiReadTest } from "./ci-wait.types.ts";
 export const END_AT_PUSH = "**End the round at the push.** Push, write the outcome file, and end your turn. Do not wait on CI and do not wait for the review: the board watches both, and wakes this run with a new round on a red required check (a check that failed for the infrastructure's reason is rerun first) and on review feedback. The hook refuses `gh pr checks … --watch`, `gh run watch`, a `sleep` over 60 seconds, and a pause of 10 seconds or more before a read of CI or of the pull request's state, and says so. Another run you need, such as a release the ticket asks you to confirm, is a `ciRun` wait you declare in the outcome file, below.";
 
 /** The longest a `sleep` may run in a worker's command, in seconds: a pause between two reads, not a wait for CI. */
@@ -22,10 +24,10 @@ const LEADING_WORDS = new Set(["do", "then", "else", "elif", "if", "until", "whi
 const PULL_REQUEST_STATE_FIELDS = new Set(["statusCheckRollup", "mergeStateStatus", "mergeable", "reviewDecision", "reviews", "latestReviews"]);
 
 /** The `gh <group> <verb>` commands that read CI or a pull request's state, each with what makes a use of it such a read. A finished run's log is not one. */
-const CI_READS = new Map<string, (words: readonly string[]) => boolean>([
+const CI_READS = new Map<string, CiReadTest>([
   ["pr checks", () => true],
   ["run list", () => true],
-  ["run view", (words) => !words.some((word) => /^--log(?:-failed)?(?:=|$)/.test(word))],
+  ["run view", (words) => words.every((word) => !/^--log(?:-failed)?(?:=|$)/.test(word))],
   ["pr view", (words) => jsonFields(words).some((field) => PULL_REQUEST_STATE_FIELDS.has(field))],
 ]);
 
@@ -100,8 +102,8 @@ function pauseBeforeRead(commands: readonly string[][]): string | null {
 function ghWait(words: readonly string[]): string | null {
   const [group, verb] = ghVerbs(words);
   if (group === "run" && verb === "watch") return "gh run watch";
-  const watching = group === "pr" && verb === "checks" && words.some((word) => word === "--watch" || word.startsWith("--watch="));
-  return watching ? "gh pr checks --watch" : null;
+  const isWatching = group === "pr" && verb === "checks" && words.some((word) => word === "--watch" || word.startsWith("--watch="));
+  return isWatching ? "gh pr checks --watch" : null;
 }
 
 /**
@@ -129,8 +131,8 @@ function ciRead(words: readonly string[]): string | null {
  * @param words the words of a `gh api` command
  */
 function apiPath(words: readonly string[]): string {
-  const args = words.slice(words.indexOf("api") + 1);
-  return args.find((word, at) => !word.startsWith("-") && !API_VALUE_FLAGS.test(args[at - 1] ?? "")) ?? "";
+  const arguments_ = words.slice(words.indexOf("api") + 1);
+  return arguments_.find((word, at) => !word.startsWith("-") && !API_VALUE_FLAGS.test(arguments_[at - 1] ?? "")) ?? "";
 }
 
 /**
@@ -143,12 +145,13 @@ function jsonFields(words: readonly string[]): string[] {
 }
 
 /**
- * The seconds `sleep` pauses for its arguments `args`: the sum of its durations, as GNU `sleep` adds them. 0 when one of them is not a plain duration, as such a sleep is not judged. PURE.
- * @param args the arguments of a `sleep` command, each a duration
+ * The seconds `sleep` pauses for its arguments `commandArguments`: the sum of its durations, as GNU `sleep` adds them. 0 when one of them is not a plain duration, as such a sleep is not judged. PURE.
+ * @param commandArguments the arguments of a `sleep` command, each a duration
  */
-function sleepSeconds(args: readonly string[]): number {
-  const seconds = args.map(secondsOf);
-  return seconds.includes(null) ? 0 : seconds.reduce((sum: number, each) => sum + (each ?? 0), 0);
+function sleepSeconds(commandArguments: readonly string[]): number {
+  const seconds = commandArguments.map(secondsOf);
+  const known = seconds.filter((each): each is number => each !== null);
+  return known.length < seconds.length ? 0 : known.reduce((sum, each) => sum + each, 0);
 }
 
 /**
@@ -195,7 +198,7 @@ function afterTimeout(words: readonly string[], from: number): number {
 function simpleCommands(line: string): string[][] {
   const text = bare(line);
   const substituted = Array.from(text.matchAll(SUBSTITUTION), (match) => match[1]);
-  return [text.replace(SUBSTITUTION, () => "$_"), ...substituted].join("\n").split(/[;&|\n`()]+/).map((part) => part.trim().split(/\s+/).filter((word) => word !== ""));
+  return [text.replaceAll(SUBSTITUTION, () => "$_"), ...substituted].join("\n").split(/[;&|\n`()]+/).map((part) => part.trim().split(/\s+/).filter((word) => word !== ""));
 }
 
 /**
@@ -207,9 +210,9 @@ function simpleCommands(line: string): string[][] {
  */
 function bare(command: string): string {
   return command
-    .replace(HEREDOC, (heredoc) => heredoc.slice(0, heredoc.indexOf("\n")))
-    .replace(ESCAPE_QUOTE_OR_COMMENT, replacementFor)
-    .replace(/(?:(?<!\d)\d+)?>>?&?\d+|(?:(?<!\d)\d+)?>>?\s*[^\s;&|]+|<{1,3}\s*[^\s;&|]*/g, "");
+    .replaceAll(HEREDOC, (heredoc) => heredoc.slice(0, heredoc.indexOf("\n")))
+    .replaceAll(ESCAPE_QUOTE_OR_COMMENT, replacementFor)
+    .replaceAll(/(?:(?<!\d)\d+)?>>?&?\d+|(?:(?<!\d)\d+)?>>?\s*[^\s;&|]+|<{1,3}\s*[^\s;&|]*/g, "");
 }
 
 /**
@@ -229,7 +232,7 @@ function replacementFor(match: string, single: string | undefined, double: strin
  * @param text the text inside the quotes
  */
 function oneWord(text: string): string {
-  return text.replace(SHELL_SIGNIFICANT, "_");
+  return text.replaceAll(SHELL_SIGNIFICANT, "_");
 }
 
 /**

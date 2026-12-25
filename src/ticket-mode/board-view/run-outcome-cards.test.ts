@@ -11,8 +11,10 @@ import { checkNote, reasonOf } from "./run-reason.ts";
 import { runChoiceLabel, writerChoiceLabel } from "../queue-view/board-view.ts";
 import { AWAITING_PERSON_LINE, reviewerBanner, REVIEWER_OFF_BANNER, REVIEWER_OFF_LINE } from "./pull-review-state.ts";
 import { GREEN_HEAD, viewTicket, run, shipped } from "./view-entries-fixture.ts";
+import type { UrlHolder } from "./listed-pulls.types.ts";
+import type { ApprovedFlag } from "./run-outcome-cards.types.ts";
 
-function assertOutcomeFollowsItsPulls(outcome: NonNullable<ViewEntry["outcome"]>, url: string, review: { url: string }[]) {
+function assertOutcomeFollowsItsPulls(outcome: NonNullable<ViewEntry["outcome"]>, url: string, review: UrlHolder[]) {
   const finished = run({ outcome, review, pullStates: { [url]: "open" } });
   assert.notEqual(runStatus(finished), "completed", `${outcome.kind}: open is not done`);
   assert.equal(runStatus({ ...finished, pullStates: { [url]: "merged" } }), "completed", `${outcome.kind}: merged is Completed`);
@@ -37,7 +39,7 @@ test("A11-153: a needs-human run reads its pull request's answer: approved at it
   const url = "https://github.com/x/y/pull/1";
   const other = "https://github.com/x/y/pull/2";
   const asked = run({ outcome: { kind: "needs-human", reason: "Does a copy run satisfy the done-when?" }, review: [{ url }], pullStates: { [url]: "open" }, outcomeHeads: { [url]: "h1" } });
-  const heads = (head: string, { approved = false }: { approved?: boolean } = {}) => ({ ...asked, pullHeads: { [url]: { head, approved } } });
+  const heads = (head: string, { approved = false }: ApprovedFlag = {}) => ({ ...asked, pullHeads: { [url]: { head, approved } } });
   assert.equal(pullAnswer(asked), null, "no head read yet: nothing answers it");
   assert.equal(pullAnswer(heads("h1")), null, "the head it ended at, not approved");
   assert.equal(pullAnswer(heads("h2")), "answered");

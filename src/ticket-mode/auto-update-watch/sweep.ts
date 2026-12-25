@@ -6,10 +6,12 @@
  */
 import { isOldCheck, lastCheckOf } from "../../install/update/update-safety.ts";
 import { agoWords } from "../../lib/ago-words.ts";
-import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { AutoUpdateSeams, UpdaterState } from "./reads.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import type { AutoUpdateSeams, UpdaterState } from "./reads.types.ts";
+import type { Found, Look, Start } from "./sweep.types.ts";
 
 const MINUTE_MS = 60_000;
 const START_EVERY_MINUTES = 10;
@@ -23,28 +25,19 @@ const KIND = "auto-update-stopped";
 const TURN_ON_OR_OFF = "atomaut start auto-update on the host, or atomaut stop auto-update to say it is off on purpose";
 const READ_THE_LOG = "read the auto-update service's log on the host, then run atomaut update";
 
-/** What is wrong with the auto-update, and since when (ms) where the reading says it. */
-type Found = Readonly<{ target: string; reason: string; act: string; since?: number }>;
-
-/** The board's last start of the auto-update: when, and why it failed, or null. */
-type Start = Readonly<{ at: number; failure: string | null }>;
-
 const lastStarts = new WeakMap<AutoUpdateSeams, Start>();
-
-/** The board's last look, and since when the host has been up without a sleep (ms). */
-type Look = Readonly<{ at: number; upSince: number }>;
 
 const lastLooks = new WeakMap<AutoUpdateSeams, Look>();
 
 /**
- * Write the `auto-update` signals of `ctx`'s board. Nothing is written while nothing is, and was not, listed, nor by a board that does not watch it.
- * @param ctx the board
+ * Write the `auto-update` signals of `context`'s board. Nothing is written while nothing is, and was not, listed, nor by a board that does not watch it.
+ * @param context the board
  */
-export async function syncAutoUpdate(ctx: Pick<PoolContext, "deps" | "settings" | "now">): Promise<void> {
-  const seams = ctx.deps.autoUpdate;
+export async function syncAutoUpdate(context: Pick<PoolContext, "deps" | "settings" | "now">): Promise<void> {
+  const seams = context.deps.autoUpdate;
   if (seams === undefined) return;
-  const { stateDir } = ctx.settings;
-  const now = ctx.now();
+  const { stateDir } = context.settings;
+  const now = context.now();
   const found = await foundBy(seams, now);
   const listed = loadSignals(stateDir).filter(({ kind }) => kind === KIND);
   if (found === null && listed.length === 0) return;

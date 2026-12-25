@@ -6,12 +6,14 @@
  */
 import { reviewLinesOf, safeHref, terminalOpenHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
 import { promptNote, reasonOf } from "../../../src/ticket-mode/board-view/run-reason.ts";
-import { publishTerminalLink, repoLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
-import { openPulls, pullsOf, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import { publishTerminalLink, repositoryLabel, shownStatus, terminalLink, waitNote, workingNote } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { openPulls, pullsOf } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { pullLabel } from "../../../src/ticket-mode/board-view/pull-label.ts";
 import { cycleNote } from "../../../src/ticket-mode/board-view/wait-cycles.ts";
 import { clockOf, versionLine } from "../../../src/ticket-mode/board-view/update-banner.ts";
-import { diffLines, learnsFrom, ticketChangeOf, type DiffLine } from "../../../src/ticket-mode/board-view/ticket-change.ts";
+import { diffLines, learnsFrom, ticketChangeOf } from "../../../src/ticket-mode/board-view/ticket-change.ts";
+import type { DiffLine } from "../../../src/ticket-mode/board-view/ticket-change.types.ts";
 import type { PlannedStep, QueueEntryView, RunEvent, QueueView, RunAction, RunDetailEntry, ViewConnection } from "../api/types.ts";
 import { PUBLISH_MERGE_NOTE, PUBLISHED_MERGE_NOTE, PUBLISHING_MERGE_NOTE } from "../runs/publish-model.ts";
 import { actionsOf, type RowAction } from "../runs/run-actions.ts";
@@ -394,7 +396,7 @@ const workerOf = (entry: RunEntry): string | null => {
  * @param queue the queue the shell read, for its update and its instance version
  */
 export const propertiesOf = (entry: RunEntry, queue: QueueView): Properties => ({
-  repos: repoLabel(entry), model: `${entry.model}/${entry.effort}`, plan: planOf(entry), worker: workerOf(entry), tokens: tokensOf(entry), version: versionOf(entry, queue),
+  repos: repositoryLabel(entry), model: `${entry.model}/${entry.effort}`, plan: planOf(entry), worker: workerOf(entry), tokens: tokensOf(entry), version: versionOf(entry, queue),
 });
 
 /**

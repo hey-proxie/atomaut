@@ -1,8 +1,8 @@
 /** Whether the board's publish run is posting a given run, and the words the board shows about publishing. */
-import type { RunStatus, ViewEntry } from "../view-types-and-filters.ts";
+import type { ViewEntry } from "../view-types-and-filters.ts";
+import type { RunStatus } from "../view-types-and-filters.types.ts";
+import type { ViewPublish } from "./publish-state.types.ts";
 
-/** The fields of the board's publish run that the page reads: its workspace and pane are set once it runs, and dropped when it ends. */
-export type ViewPublish = Readonly<{ keys: readonly string[]; phase: string; failure?: string; workspace?: string; pane?: string }>;
 
 /**
  * Whether the publish run is still to finish: queued, starting or running.
@@ -26,7 +26,7 @@ const OUT_OF_DRAFT: ReadonlySet<string> = new Set(["reviewed", "ready-pr"]);
  * @param entry the run
  * @param status the run's status, as {@link workStatus} reads it
  */
-export const awaitsReviewOutOfDraft = (entry: ViewEntry, status: RunStatus): boolean =>
+export const isAwaitingReviewOutOfDraft = (entry: ViewEntry, status: RunStatus): boolean =>
   (status === "awaiting-review" || status === "not-merging") && OUT_OF_DRAFT.has(entry.outcome?.kind ?? "");
 
 /** The Publish button's words for `count` ticked runs. */

@@ -3,7 +3,7 @@
  * Every function here is pure, apart from the callbacks `waitTicketRequest` is given.
  */
 import { quotable } from "../dependency-updates/ticket-request.ts";
-import type { TicketRequest } from "../dependency-updates/request.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";
 import { KIND_WORDS, UNROUTED_WAIT_SIGNAL, WAIT_LIMIT_MS, type WaitKind } from "./detect.ts";

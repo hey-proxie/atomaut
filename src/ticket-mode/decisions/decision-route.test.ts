@@ -9,6 +9,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import { withAnswer, withDecision } from "./answer-decision.ts";
 import { decisionRoute } from "./decision-route.ts";
+import type { LosingWrites, OverTracker, ViewerGate } from "./decision-route.types.ts";
 import { answerFixture } from "../pool/pool-answer-fixture.ts";
 import { createBoard } from "../server.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
@@ -18,17 +19,20 @@ import { decisionsOf } from "./ticket-decisions.ts";
 const NOW = new Date(2026, 11, 4, 12).getTime();
 const ENTRY = "## Decisions (the chairman, 2026-12-04)\n\n* **Decision:** Ship it behind a flag.\n";
 const ticket = (key: string, description: string) => ({ key, title: key, description, url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "A11", project: null, priority: 0 }) as Ticket;
+const noop = (): void => {};
 
 /**
- * A fake tracker holding A11-1 with `description`, and the route over it.
- * @param description the text A11-1 holds at the start
- * @param source the tracker's methods to replace, such as a failing read
+ * A fake tracker holding A11-1 at a problem, and the route over it.
+ * @param given the tracker's methods to replace, such as a failing read
  */
-function overTracker(description = "## Problem\n\nIt is red.\n", source: Partial<TicketSource> = {}) {
-  const tracker = createFakeTracker([ticket("A11-1", description)]);
-  const deps = { source: { ...tracker, ...source }, now: () => NOW };
-  const held = async () => (await tracker.read("A11-1"))?.description;
-  return { tracker, held, post: (body: Record<string, unknown>, key = "A11-1") => decisionRoute(deps, key, body) };
+function overTracker(given: OverTracker = {}) {
+  const tracker = createFakeTracker([ticket("A11-1", "## Problem\n\nIt is red.\n")]);
+  const dependencies = { source: { ...tracker, ...given.source }, now: () => NOW };
+  const held = async () => {
+    const read = await tracker.read("A11-1");
+    return read?.description;
+  };
+  return { tracker, held, post: (body: Record<string, unknown>, key = "A11-1") => decisionRoute(dependencies, key, body) };
 }
 
 test("withDecision adds one Decision bullet under the dated heading, as a new last section, and decisionsOf reads it", () => {
@@ -56,7 +60,8 @@ test("the route appends the decision to the ticket read fresh, headed with the t
 
 test("the route heads the entry with the name given, and the same decision sent again is not written twice", async () => {
   const { post, held, tracker } = overTracker();
-  assert.equal((await post({ text: "Ship it behind a flag.", who: "the chairman" }))[0], 200);
+  const [first] = await post({ text: "Ship it behind a flag.", who: "the chairman" });
+  assert.equal(first, 200);
   const reads = () => tracker.calls.filter((call) => call.startsWith("read")).length;
   const before = reads();
   assert.deepEqual(await post({ text: "Ship it behind a flag.", who: "the chairman" }), [200, { key: "A11-1", added: false, heading: "## Decisions (the chairman, 2026-12-04)" }]);
@@ -66,11 +71,10 @@ test("the route heads the entry with the name given, and the same decision sent 
 
 /**
  * A tracker whose write is lost: `lagging` reads show the text from before it, `failing` reads throw, after the write; `landed` and `count` are what the route told its caller and did.
- * @param options the ways the tracker loses a write
- * @param options.lagging how many reads after the write still show the text from before it
- * @param options.failing whether the reads after the write throw
+ * @param given the ways the tracker loses a write
  */
-function losingWrites({ lagging = Infinity, failing = false }: Readonly<{ lagging?: number; failing?: boolean }> = {}) {
+function losingWrites(given: LosingWrites = {}) {
+  const { lagging = Infinity, failing = false } = given;
   const tracker = createFakeTracker([ticket("A11-1", "Intro.\n")]);
   const landed: string[] = [];
   const count = { waits: 0, stale: 0 };
@@ -84,7 +88,7 @@ function losingWrites({ lagging = Infinity, failing = false }: Readonly<{ laggin
       count.stale += 1;
       return { ...(await tracker.read(key))!, description: shown };
     } };
-  const post = () => decisionRoute({ source, now: () => NOW, landed: ({ description }) => landed.push(description), wait: async () => { count.waits += 1; } }, "A11-1", { text: "Yes.", who: "Dana" });
+  const post = () => decisionRoute({ source, now: () => NOW, landed: ({ description }) => { landed.push(description); }, wait: async () => { count.waits += 1; } }, "A11-1", { text: "Yes.", who: "Dana" });
   return { post, landed, count };
 }
 
@@ -96,7 +100,8 @@ test("HEY-207: a write the tracker accepts and drops is a 502 that says it was n
 
 test("HEY-207: a write the tracker shows only on the second read is recorded, and the caller is told of the ticket as shown", async () => {
   const run = losingWrites({ lagging: 1 });
-  assert.equal((await run.post())[0], 200);
+  const [status] = await run.post();
+  assert.equal(status, 200);
   assert.equal(run.count.waits, 1);
   assert.match(run.landed[0] ?? "", /\*\*Decision:\*\* Yes\./);
 });
@@ -110,13 +115,13 @@ test("HEY-207: a write whose read-back fails is a 502 that says it could not be 
 test("HEY-207: a decision the ticket already ends with tells the caller of the ticket too, so sending it again repairs a stale copy", async () => {
   const landed: string[] = [];
   const tracker = createFakeTracker([ticket("A11-1", `Intro.\n\n${ENTRY}`)]);
-  const [status] = await decisionRoute({ source: tracker, now: () => NOW, landed: ({ description }) => landed.push(description) }, "A11-1", { text: "Ship it behind a flag.", who: "the chairman" });
+  const [status] = await decisionRoute({ source: tracker, now: () => NOW, landed: ({ description }) => { landed.push(description); } }, "A11-1", { text: "Ship it behind a flag.", who: "the chairman" });
   assert.deepEqual([status, landed], [200, [`Intro.\n\n${ENTRY}`]]);
 });
 
 testEach("the route refuses a malformed request with a 400, and writes nothing", [
   { name: "no text", body: {}, error: "text must be the decision, and it is empty" },
-  { name: "empty text", body: { text: "   " }, error: "text must be the decision, and it is empty" },
+  { name: "empty text", body: { text: " ".repeat(3) }, error: "text must be the decision, and it is empty" },
   { name: "text that is not a string", body: { text: 7 }, error: "text must be the decision, and it is empty" },
   { name: "over-long text", body: { text: "x".repeat(4_001) }, error: "the decision is over 4000 characters" },
   { name: "a who over two lines", body: { text: "Yes.", who: "Dana\nBeck" }, error: "who is one line of at most 60 characters" },
@@ -132,47 +137,52 @@ test("the route answers a ticket the tracker does not have with a 404", async ()
 });
 
 test("the route answers a tracker that cannot edit a ticket's text with a 400, and reads nothing", async () => {
-  const { post, tracker } = overTracker(undefined, { updateTicketText: undefined });
+  const { post, tracker } = overTracker({ source: { updateTicketText: undefined } });
   assert.deepEqual(await post({ text: "Yes." }), [400, { error: "this tracker cannot edit A11-1's text, so the decision cannot be recorded" }]);
   assert.deepEqual(tracker.calls.filter((call) => call.startsWith("read")), []);
 });
 
 test("the route answers a tracker that cannot be read with a 503, and one that refuses the write with a 502, naming why", async () => {
-  const unread = overTracker(undefined, { read: async () => { throw new Error("Linear answered 500\nstack"); } });
+  const unread = overTracker({ source: { read: async () => { throw new Error("Linear answered 500\nstack"); } } });
   assert.deepEqual(await unread.post({ text: "Yes." }), [503, { error: "could not read A11-1 from the tracker (Linear answered 500): nothing was recorded" }]);
-  const refused = overTracker(undefined, { updateTicketText: async () => { throw new Error("rate limited"); } });
+  const refused = overTracker({ source: { updateTicketText: async () => { throw new Error("rate limited"); } } });
   assert.deepEqual(await refused.post({ text: "Yes." }), [502, { error: "A11-1's Decisions could not be written (rate limited): nothing was recorded" }]);
 });
 
 test("a second decision for a ticket whose first is still being written is a 409, and the ticket is free again once the first is written", async () => {
-  const gate: { open?: () => void } = {};
-  const { post, held } = overTracker(undefined, { viewer: () => new Promise<string>((done) => { gate.open = () => done("Fake Person"); }) });
+  const gate: ViewerGate = {};
+  const { post, held } = overTracker({ source: { viewer: () => new Promise<string>((done) => { gate.open = () => done("Fake Person"); }) } });
   const first = post({ text: "First." });
   assert.deepEqual(await post({ text: "Second." }), [409, { error: "a decision or an answer for A11-1 is being written: send yours when it has been" }]);
   gate.open?.();
-  assert.equal((await first)[0], 200);
-  assert.equal((await post({ text: "Third.", who: "Dana" }))[0], 200);
-  assert.ok((await held())?.includes("* **Decision:** First.") && !(await held())?.includes("Second."));
+  const [firstStatus] = await first;
+  assert.equal(firstStatus, 200);
+  const [thirdStatus] = await post({ text: "Third.", who: "Dana" });
+  assert.equal(thirdStatus, 200);
+  const text = await held();
+  assert.ok(text?.includes("* **Decision:** First.") && !text?.includes("Second."));
 });
 
 test("the lock holds a ticket whatever the case of its key: a decision for a11-1 waits while one for A11-1 is written", async () => {
-  const gate: { open?: () => void } = {};
-  const { post } = overTracker(undefined, { viewer: () => new Promise<string>((done) => { gate.open = () => done("Fake Person"); }) });
+  const gate: ViewerGate = {};
+  const { post } = overTracker({ source: { viewer: () => new Promise<string>((done) => { gate.open = () => done("Fake Person"); }) } });
   const first = post({ text: "First." });
   assert.deepEqual(await post({ text: "Second." }, "a11-1"), [409, { error: "a decision or an answer for a11-1 is being written: send yours when it has been" }]);
   gate.open?.();
-  assert.equal((await first)[0], 200);
+  const [status] = await first;
+  assert.equal(status, 200);
 });
 
 test("an answer to a run is refused while a decision for its ticket is being written, so neither write drops the other's entry", async () => {
   const made = answerFixture();
   await made.endsOn({ kind: "needs-human", reason: "Which wording?" });
-  const gate: { open?: () => void } = {};
+  const gate: ViewerGate = {};
   const tracker = createFakeTracker([ticket("NBF-1", "Fix the toast.")]);
   const deciding = decisionRoute({ source: { ...tracker, viewer: () => new Promise<string>((done) => { gate.open = () => done("Fake Person"); }) }, now: () => NOW }, "NBF-1", { text: "Yes." });
   await assert.rejects(made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" }), /a decision or an answer for NBF-1 is being written/);
   gate.open?.();
-  assert.equal((await deciding)[0], 200);
+  const [status] = await deciding;
+  assert.equal(status, 200);
   assert.deepEqual(await made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" }), { written: true, delivered: true }, "and taken once the decision is written");
 });
 
@@ -183,23 +193,25 @@ test("a decision is refused while an answer for its ticket is being written, and
   const answering = made.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" });
   assert.deepEqual(await post({ text: "Yes." }, "NBF-1"), [409, { error: "a decision or an answer for NBF-1 is being written: send yours when it has been" }]);
   await answering;
-  assert.equal((await post({ text: "Yes." }, "NBF-1"))[0], 404, "free again: this tracker has no NBF-1, so the route went on to read it");
+  const [freeStatus] = await post({ text: "Yes." }, "NBF-1");
+  assert.equal(freeStatus, 404, "free again: this tracker has no NBF-1, so the route went on to read it");
   const refused = answerFixture();
   await refused.endsOn({ kind: "needs-human", reason: "Which wording?" });
   refused.control.refuseWrite = "Linear refused the update";
   await assert.rejects(refused.pool.answer("NBF-1", { answer: "Keep it.", who: "the chairman" }));
-  assert.equal((await post({ text: "Yes." }, "NBF-1"))[0], 404, "a refused write releases the ticket too");
+  const [refusedStatus] = await post({ text: "Yes." }, "NBF-1");
+  assert.equal(refusedStatus, 404, "a refused write releases the ticket too");
 });
 
 test("the board serves the route under its queue actions, with no run of the ticket on the board", async () => {
-  const dir = tmpDir("decision-route-");
+  const directory = tmpDir("decision-route-");
   const tracker = createFakeTracker([ticket("A11-1", "Intro.\n")]);
-  const noop = () => {};
   const pool = { tick: async () => {}, reviewNewHeads: noop, stopWriterRun: noop, stop: noop, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {},
     refreshTracker: async () => {}, watchFeedback: noop, releaseReviewers: noop, retargetStacked: noop, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: noop, respond: async () => {} };
-  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: dir, tickets: { port: 4747 } });
-  const board = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(dir, "queue.json"), choicePath: join(dir, "choice.json"), pool, now: () => NOW, version: "v0.1.0", next: () => null });
+  const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: directory, tickets: { port: 4747 } });
+  const board = createBoard({ settings, source: tracker, codeHost: createFakeCodeHost(), key: "a".repeat(48), queuePath: join(directory, "queue.json"), choicePath: join(directory, "choice.json"), pool, now: () => NOW, version: "v0.1.0", next: () => null });
   assert.deepEqual(await board.api("POST", "/api/queue/A11-1/decision", { body: { text: "Ship it behind a flag.", who: "the chairman" } }), [200, { key: "A11-1", added: true, heading: "## Decisions (the chairman, 2026-12-04)" }]);
-  assert.equal((await tracker.read("A11-1"))?.description, `Intro.\n\n${ENTRY}`);
+  const read = await tracker.read("A11-1");
+  assert.equal(read?.description, `Intro.\n\n${ENTRY}`);
   assert.deepEqual(board.store.get().entries, [], "the queue is not touched");
 });

@@ -1,6 +1,6 @@
 import type { Label } from "../review/review-eval.types.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { Ticket } from "../ticket-mode/ticket-source/source.ts";
 import type { ParentTicket } from "../ticket-mode/worker-files/worker-files.ts";
 import type { EvalEntry } from "../run-eval/set.types.ts";

@@ -11,7 +11,8 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { contractOf } from "../brief-text/done-when.ts";
 import { partialLineOf, partialStepOf } from "../board-view/plan-steps.ts";
 import { judgedStepOf } from "../brief-text/judged-step.ts";
-import { closingWordOf, leavesTicketOpen, type Sibling } from "../brief-text/closing-word.ts";
+import { closingWordOf, isLeavingTicketOpen } from "../brief-text/closing-word.ts";
+import type { Sibling } from "../brief-text/closing-word.types.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { planDecisions, planStepSection } from "../pool-ticket-text/pool-ticket-text.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
@@ -56,7 +57,7 @@ export async function briefOf(ctx: PoolContext, url: string, state: ReviewState)
 async function closingOf({ ctx, url, held, body }: Readonly<{ ctx: PoolContext; url: string; held: Entry; body: string }>): Promise<ReviewClosing | null> {
   const others = pullsOf(held).filter((pull) => pull.url !== url);
   const [step, partial] = [partialStepOf(body), partialLineOf(body)];
-  if (others.length === 0 && step === null && !leavesTicketOpen(partial)) return null;
+  if (others.length === 0 && step === null && !isLeavingTicketOpen(partial)) return null;
   const siblings = await Promise.all(others.map(async (pull) => ({ url: pull.url, state: held.pullStates?.[pull.url] === "merged" ? "merged" as const : await hostStateOf(ctx, pull.url) })));
   const known = siblings.filter((sibling): sibling is Sibling => sibling.state !== null);
   return known.length < siblings.length ? null : closingWordOf({ key: held.ticket.key, step, partial, siblings: known });

@@ -4,7 +4,7 @@
  */
 
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
-import type { OverlapStackRecord } from "../board-view/overlap-stack.ts";
+import type { OverlapStackRecord } from "../board-view/overlap-stack.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";

@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { Skeleton, SkeletonBlock } from "../lifecycle/Skeleton.tsx";
 import { useShell } from "../shell/ShellProvider.tsx";
 import { railOf, type Rail, type RailItem } from "./runs-model.ts";

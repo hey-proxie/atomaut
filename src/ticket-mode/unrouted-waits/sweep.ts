@@ -1,12 +1,13 @@
 // @ts-check
-import type { TicketRequest } from "../dependency-updates/request.ts";
-import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS, type WaitKind } from "./detect.ts";
+import { firingWaits, KIND_WORDS, UNROUTED_WAIT_SIGNAL, unroutedWaits, WAIT_KINDS } from "./detect.ts";
+import type { WaitKind } from "./detect.ts";
 import type { FiringWait, WaitCase } from "./detect.types.ts";
 import { waitedFor } from "./request.ts";
 import { firstLine, kindSettler } from "./settle.ts";
 import { loadWaitsState, saveWaitsState } from "./state.ts";
 import type { WaitsState } from "./state.types.ts";
 import type { KindSettler, WaitSweep, WaitSweepDependencies } from "./sweep.types.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 
 /**
  * The sweep over the queue's unrouted waits. Call it on the feedback cadence, and give `requests` to the dependency sweep.

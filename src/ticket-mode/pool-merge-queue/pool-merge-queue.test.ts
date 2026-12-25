@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { type QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import { type QueueHead } from "../board-view/queue-head.ts";
+import { type QueueHead } from "../board-view/queue-head.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue, HOLD_AFTER } from "./pool-merge-queue.ts";
 import { type PoolContext } from "../pool/pool-context.ts";

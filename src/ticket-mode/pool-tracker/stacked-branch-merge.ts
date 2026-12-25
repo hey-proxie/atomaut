@@ -5,7 +5,7 @@ import { MAX_FEEDBACK_ROUNDS, recordStackBase } from "../queue/queue-transitions
 import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-rounds.ts";
 import { moveOutcomeHeads } from "../queue/queue-pull-heads.ts";
 import { openPulls, type StackBaseRecord } from "../board-view/view-types-and-filters.ts";
-import { resumesOnConflict } from "../board-view/pull-status-and-notes.ts";
+import { doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
 import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-merge/pool-stack-base.ts";
 import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
@@ -145,7 +145,7 @@ function recordMergeOutcome({ ctx, entry, found, head, current, result }: { ctx:
  * @param head the head of the blocker's branch, when it was read
  */
 function roundFeedbackOf(latest: Entry, found: StackBaseRecord, head: string): RoundFeedback {
-  const roundable = resumesOnConflict(latest) && openPulls(latest).some((pr) => pr.repo === found.repo);
+  const roundable = doesResumeOnConflict(latest) && openPulls(latest).some((pr) => pr.repo === found.repo);
   const urls = openPulls(latest).filter((pr) => pr.repo === found.repo).map((pr) => pr.url);
   const conflictOn: ConflictOn = Object.fromEntries(urls.map((url) => [url, { base: `${found.key} ${head}` }]));
   const capped = conflictRoundLeft(latest, conflictOn) ? undefined : MAX_FEEDBACK_ROUNDS;

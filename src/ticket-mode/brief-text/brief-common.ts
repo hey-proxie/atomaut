@@ -53,8 +53,8 @@ function renamedText(connectors: readonly string[], renamed: RenamedTools): stri
   const patterns = connectors.map((pattern) => new RegExp(pattern));
   const filing = defaultCatalog().plugins.flatMap(({ tooling }) => (tooling.writer === undefined ? [] : [new RegExp(tooling.writer.filingTools)]));
   const names = Object.entries(renamed)
-    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && !filing.some((pattern) => pattern.test(as)))
-    .map(([name, { only }]) => `\`${name}\`${Object.entries(only ?? {}).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
+    .filter(([, { as }]) => patterns.some((pattern) => pattern.test(as)) && filing.every((pattern) => !pattern.test(as)))
+    .map(([name, { only = {} }]) => `\`${name}\`${Object.entries(only).map(([path, values]) => ` (only with \`${path}\` ${values.join(" or ")})`).join("")}`);
   return names.length === 0 ? "" : ` The tracker's server renamed some of these tools, and the new names are let through too: ${names.join(", ")}.`;
 }
 

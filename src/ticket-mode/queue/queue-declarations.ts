@@ -1,8 +1,9 @@
 // @ts-check
 import { settledByPulls } from "../board-view/pull-settled.ts";
-import { earlierPullsOf, mergedUrlsOf, partOfStepOf, repeatingStepOf, stepNamed, type PlanStep } from "../board-view/plan-steps.ts";
+import { earlierPullsOf, mergedUrlsOf, partOfStepOf, repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.ts";
+import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.types.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, type Declaration } from "../ticket-source/ticket-references.ts";
 import type { Keywords } from "../ticket-source/source.ts";

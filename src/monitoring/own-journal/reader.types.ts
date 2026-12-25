@@ -1,4 +1,4 @@
-import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 
 /** The journal of the host called `host`. */
 export type OwnJournal = Readonly<{ host: string; read: (ask: ErrorsAsk) => Promise<ErrorsRead> }>;

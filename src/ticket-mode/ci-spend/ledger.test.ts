@@ -9,7 +9,9 @@ import { join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
-import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf, type CiLedger } from "./ledger.ts";
+import { ciDaysPath, emptyLedger, isDoneWith, loadLedger, readCiWeeks, recordSettled, RUNS_KEPT_DAYS, saveLedger, weeksOf } from "./ledger.ts";
+import type { CiLedger } from "./ledger.types.ts";
+import type { InLedgerFile } from "./ledger.types.ts";
 
 const DAY = 86_400_000;
 const NOW = Date.parse("2026-10-29T12:00:00Z");
@@ -34,7 +36,8 @@ test("a day's minutes are summed by weight: 10 macOS and 5 Linux minutes are 105
 test("an attempt counts once: the same attempt read again, even with more jobs, changes nothing", () => {
   const once = recordSettled(begun(), [macAndLinux], NOW);
   assert.equal(recordSettled(once, [macAndLinux], NOW), once);
-  assert.equal(recordSettled(once, [run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)])], NOW), once);
+  const late = run(1, "2026-10-28T23:59:00Z", [job("macos-14", 90)]);
+  assert.equal(recordSettled(once, [late], NOW), once);
   assert.equal(recordSettled(begun(), [macAndLinux, macAndLinux], NOW).days["2026-10-28"]!.weighted, 105, "twice in one read is once");
 });
 
@@ -87,7 +90,8 @@ test("a ledger written without attempts loads, and a run it holds is recorded as
 test("a ledger whose attempts are not what the board writes is refused", () => inState(async (path) => {
   saveLedger(path, begun());
   for (const attempts of [[], { 1: null }, { 1: { attempt: 2 } }, { 1: { attempt: "2", through: 0 } }]) {
-    assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), attempts })), [false, true, true], JSON.stringify(attempts));
+    const body = JSON.stringify({ ...begun(), attempts });
+    assert.deepEqual(await refusal(path, body), [false, true, true], body);
   }
 }));
 
@@ -106,7 +110,9 @@ test("a job whose start cannot be read leaves a ledger that loads", () => inStat
 
 test("a run that has not completed, or whose time cannot be read, is not added", () => {
   const unsettled = begun();
-  assert.equal(recordSettled(unsettled, [{ ...run(2, "2026-10-28T10:00:00Z", [job("ubuntu-latest", 5)]), status: "in_progress" }, run(3, "yesterday", [job("ubuntu-latest", 5)])], NOW), unsettled);
+  const running = { ...run(2, "2026-10-28T10:00:00Z", [job("ubuntu-latest", 5)]), status: "in_progress" as const };
+  const runs = [running, run(3, "yesterday", [job("ubuntu-latest", 5)])];
+  assert.equal(recordSettled(unsettled, runs, NOW), unsettled);
 });
 
 test("a second run on the day adds to it: a head already counted is no new push", () => {
@@ -148,12 +154,12 @@ test("a week that began before the ledger did is not shown as a low total", () =
 });
 
 /** What `use` makes of the ledger's path in a state directory of its own. */
-async function inState(use: (path: string) => Promise<void>): Promise<void> {
-  const stateDir = mkdtempSync(join(tmpdir(), "ci-ledger-"));
+async function inState(use: InLedgerFile): Promise<void> {
+  const stateDirectory = mkdtempSync(join(tmpdir(), "ci-ledger-"));
   try {
-    await use(ciDaysPath(stateDir));
+    await use(ciDaysPath(stateDirectory));
   } finally {
-    rmSync(stateDir, { recursive: true, force: true });
+    rmSync(stateDirectory, { recursive: true, force: true });
   }
 }
 
@@ -180,7 +186,8 @@ test("a file that is not a ledger is refused, never read as empty", () => inStat
   saveLedger(path, begun());
   assert.deepEqual(await refusal(path, "{"), [false, true, true]);
   assert.deepEqual(await refusal(path, "{}"), [false, true, true]);
-  assert.deepEqual(await refusal(path, JSON.stringify({ ...begun(), days: { "2026-10-28": { weighted: "105" } } })), [false, true, true]);
+  const weighted = JSON.stringify({ ...begun(), days: { "2026-10-28": { weighted: "105" } } });
+  assert.deepEqual(await refusal(path, weighted), [false, true, true]);
 }));
 
 /** A ledger as the board writes it, with `over` in place of those parts of its day. */

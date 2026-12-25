@@ -1,5 +1,5 @@
 import type { CheckRecord } from "./after-merge/checks.ts";
-import type { LoopHourVerdict, LoopReadings } from "./after-merge/loop-hour.ts";
+import type { LoopHourVerdict, LoopReadings } from "./after-merge/loop-hour.types.ts";
 
 /** A check as this command answers it: the record's standing, or, for an adopted id the board does not hold, no record of it; with the verdict of the last hour where the board has reached none and a run may need one. */
 export type CheckStanding =

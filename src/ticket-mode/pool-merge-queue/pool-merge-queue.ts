@@ -5,27 +5,28 @@
 import { isRollUpCheck } from "../../ci/newest-check-run.ts";
 import type { CiRun, PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure, QueueFailureJob } from "../../plugins/contracts/code-host.types.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
 import { isPastNotMergingMinutes, NOT_ARMED_WHY } from "../board-view/not-merging.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { failedTestOf } from "../pr-state-machine/failure-words.ts";
 import { infrastructureCause, QUOTED_LINES, readCheck, registryCause } from "../pool-checks/pool-checks.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { type FailedRead, queueStep, type QueueEvent, type QueuePull, type QueueRound, type QueueStep, type ReadJob } from "../pr-state-machine/pr-state-machine.ts";
+import type { FailedRead, QueueEvent, QueuePull, QueueRound, QueueStep, ReadJob } from "../pr-state-machine/pr-state-machine.ts";
+import { queueStep } from "../pr-state-machine/pr-state-machine.ts";
 import { holdNoteOf } from "../merge-holds/person.ts";
 import { accountNameOf } from "../reviewer-port/reviewer-port.ts";
 import { isHeld } from "../merge-holds/store.ts";
 import { isRefusalNote, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { queueRegenerationWords } from "../generated-files/conflict-words.ts";
-import type { Generated } from "../generated-files/declared.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { timeOf } from "../../lib/time-of.ts";
-
+import type { QueueHead } from "../board-view/queue-head.types.ts";
+import type { Generated } from "../generated-files/declared.types.ts";
 export { HOLD_AFTER, MAX_REARMS } from "../pr-state-machine/pr-state-machine.ts";
+
 
 /** The step of a job that GitHub runs to bring a runner up: a job that failed there never ran the code. */
 const SET_UP_JOB = "Set up job";

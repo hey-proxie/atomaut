@@ -13,7 +13,7 @@
  *
  * A HOST SHORT OF ITS MEMORY FLOOR GIVES NOTHING (HEY-249, `floor.ts`), to the first caller as to any other.
  */
-import type { HostSample, Sample } from "../host-pressure/sample.ts";
+import type { HostSample, Sample } from "../host-pressure/sample.types.ts";
 import { ordinaryFloor, shortReason } from "./floor.ts";
 import { freeMemory, freeTokens, holderOf } from "./ledger.ts";
 import type { Ledger } from "./index.types.ts";

@@ -173,7 +173,7 @@ test("HEY-46: an apostrophe inside double quotes, a comment or an escape, and a 
     ['sleep 30; gh pr comment 5 --body "one \\\ntwo" && gh pr view 5 --json mergeable && echo "done"', "sleep 30", "gh pr view"],
     [`gh pr comment 1 --body "it's done"; sleep 30; gh run list --branch 'x'`, "sleep 30", "gh run list"],
     ["# the run's state\nsleep 30; gh run list --branch 'x'", "sleep 30", "gh run list"],
-    ["echo don\\'t; sleep 30; gh run list --branch 'x'", "sleep 30", "gh run list"],
+    [String.raw`echo don\'t; sleep 30; gh run list --branch 'x'`, "sleep 30", "gh run list"],
   ]);
 });
 
@@ -191,7 +191,7 @@ test("HEY-46: text, a finished run's log and a file path that only looks like a 
     "sleep 30; gh run view $(cat id) --log",
     "sleep 30; gh run view \"$(cat id)\" --log-failed",
     'git commit -m "Explain the wait \\\nthen more\nsleep 30; gh run list\n"',
-    `sleep 30; echo "not run: \\$(gh run list)"`,
+    String.raw`sleep 30; echo "not run: \$(gh run list)"`,
     "cat > f <<\\EOF\nsay \"don't\"\nsleep 90\nsay \"it's\"\nEOF",
     "cat > f <<'END-OF-BODY'\nit's\nsleep 45; gh run list\nit's\nEND-OF-BODY",
     "sleep 30; gh api repos/o/r/contents/docs/status.md",

@@ -2,7 +2,7 @@
 import { pullLabel } from "../ticket-mode/board-view/pull-label.ts";
 import { pullNumberOf } from "../ticket-mode/board-view/plan-steps.ts";
 import { isParked, runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
-import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.ts";
+import type { DecisionWritten } from "../ticket-mode/decisions/decision-route.types.ts";
 import { queueToContinue } from "../ticket-mode/queue/queue-next-step.ts";
 import type { QueuedChoice } from "../ticket-mode/queue/queue-rechoose.ts";
 import { openPulls, type ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";

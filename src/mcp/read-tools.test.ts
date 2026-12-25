@@ -11,13 +11,13 @@ import { CONCISE_BYTES, DETAIL_BYTES } from "./cap.ts";
 import { A11_231, A11_232, A11_256, A11_256_ASK, healthOf, HOUR, MINUTE, NOW, PR_2017, PR_2017_RUN, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { HOST_READ_MS, readTools } from "./read-tools.ts";
-import type { HostRead } from "../ticket-mode/board-routes/host-route.ts";
 import type { UpdateStatus } from "../install/update/update-safety.types.ts";
 import type { Routes } from "./fake-board.test.support.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { ToolAnswer } from "./protocol.types.ts";
 import type { LanedKindItems, NeedsAttentionDetail, Omitted, QueueOnly, QueueWithFinishedRuns, QueueWithOmitted, RunLogItems, RunLogWithOmitted, HeldGroupSpec } from "./read-tools.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { HostRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import assert from "node:assert/strict";
 
 const CONFIG = { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0", max: 2 };

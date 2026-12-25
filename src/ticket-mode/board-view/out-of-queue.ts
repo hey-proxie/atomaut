@@ -1,17 +1,12 @@
 // @ts-check
 import { pullLabel } from "./pull-label.ts";
-import { speaksOfMerge } from "./pull-readiness.ts";
+import { isSpeakingOfMerge } from "./pull-readiness.ts";
 import { shortHead } from "./pull-review-state.ts";
 import { isParked } from "./pull-status-and-notes.ts";
 import { openPulls, type PullHead, type ViewEntry } from "./view-types-and-filters.ts";
+import type { OutOfQueuePull, OutOfQueueStamp } from "./out-of-queue.types.ts";
 
 const MINUTE_MS = 60_000;
-
-/** Why a pull request is out of the queue: auto-merge is on and GitHub reads it BLOCKED, or auto-merge is not on. */
-export type OutOfQueueWhy = "armed-blocked" | "unarmed";
-
-/** One pull request of a run stuck out of the merge queue: its address, its head as the watch recorded it, when the stamp began, and why. */
-export type OutOfQueuePull = Readonly<{ url: string; head: PullHead; since: number; why: OutOfQueueWhy }>;
 
 /**
  * The open pull requests of a finished run that is meant to merge (not a draft) and is not parked, which have been approved and out of the merge queue, armed and BLOCKED or not armed, for more than `minutes`. Exactly `minutes` is not more.
@@ -21,11 +16,11 @@ export type OutOfQueuePull = Readonly<{ url: string; head: PullHead; since: numb
  * @param minutes how long a pull request may stay out of the queue before it is listed, in minutes
  */
 export function outOfQueuePulls(entry: ViewEntry, now: number, minutes: number): readonly OutOfQueuePull[] {
-  if (!speaksOfMerge(entry) || isParked(entry)) return [];
+  if (!isSpeakingOfMerge(entry) || isParked(entry)) return [];
   return openPulls(entry).flatMap(({ url }) => {
     const head = entry.pullHeads?.[url];
     const stamp = head === undefined ? null : stampOf(head);
-    return head === undefined || stamp === null || now - stamp.since <= minutes * MINUTE_MS ? [] : [{ url, head, ...stamp }];
+    return head === undefined || stamp === null || now - stamp.since <= minutes * MINUTE_MS ? [] : { url, head, ...stamp };
   });
 }
 
@@ -33,7 +28,7 @@ export function outOfQueuePulls(entry: ViewEntry, now: number, minutes: number):
  * The stamp a head carries and what it means, or null when it carries none. PURE.
  * @param head the pull request's head, as the watch recorded it
  */
-function stampOf(head: PullHead): Readonly<{ since: number; why: OutOfQueueWhy }> | null {
+function stampOf(head: PullHead): OutOfQueueStamp | null {
   if (head.armedBlockedSince !== undefined) return { since: head.armedBlockedSince, why: "armed-blocked" };
   return head.unarmedSince === undefined ? null : { since: head.unarmedSince, why: "unarmed" };
 }

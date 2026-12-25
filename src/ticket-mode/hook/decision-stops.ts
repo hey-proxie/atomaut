@@ -13,9 +13,8 @@ import { checkOutcome } from "../ticket-source/outcome.ts";
 import { escalationList } from "../decisions/escalation.ts";
 import { PLAN_DIR } from "../worker-files/worker-files.ts";
 import { firstLine } from "./refusal.ts";
-import type { Judgment, OutcomeRead, StopIo } from "./stop-types.ts";
-
-type RoundPull = { head?: unknown; body?: unknown };
+import type { Judgment, OutcomeRead, StopIo } from "./stop-types.types.ts";
+import type { RoundPull, DecisionFileCall, JudgedDecision, RoundPulls } from "./decision-stops.types.ts";
 
 /**
  * A STAND-OFF ROUND'S `reviewed` (A11-290). The planner's round (`standoff-planner-run`) must have written its decision (`standoff-decision.json`: amended or upheld, with a reason) and, for an amended one, the amended plan in its plan folder. The worker's round
@@ -42,9 +41,9 @@ export function standoffStop(ticketDir: string, { text }: OutcomeRead, io: StopI
  */
 function plannerDecisionStop(ticketDir: string, io: StopIo): Judgment | null {
   const file = join(ticketDir, STANDOFF_DECISION_FILE);
-  const planDir = join(ticketDir, PLAN_DIR);
+  const planDirectory = join(ticketDir, PLAN_DIR);
   const judge = (text: string): string | null => {
-    const read = parseStandoffDecision(text, file, { dir: planDir, files: io.planNames(planDir).length });
+    const read = parseStandoffDecision(text, file, { dir: planDirectory, files: io.planNames(planDirectory).length });
     return typeof read === "string" ? read : null;
   };
   return decisionFileStop(file, io, { missing: "this is the deciding agent's round for a stand-off", hint: '`{ "decision": "amended" | "upheld" | "overridden", "reason": "<one or two sentences, quoting the evidence you read>" }`', judge });
@@ -60,19 +59,19 @@ function plannerDecisionStop(ticketDir: string, io: StopIo): Judgment | null {
  * @param options.judge the words that refuse the file's text, or null when it will do
  * @param options.ends the outcome the planner writes again after the file, `reviewed` by default
  */
-function decisionFileStop(file: string, io: StopIo, { missing, hint, judge, ends = "reviewed" }: Readonly<{ missing: string; hint: string; judge: (text: string) => string | null; ends?: "reviewed" | "planned" }>): Judgment | null {
+function decisionFileStop(file: string, io: StopIo, { missing, hint, judge, ends = "reviewed" }: DecisionFileCall): Judgment | null {
   const stuck = `without a usable ${file}, so this one is allowed and the board hands the run to a person`;
   const ask = (why: string): Judgment => ({ ask: `${why}. Write ${file} as ${hint} before you write ${ends} again.`, stuck });
   return io.exists(file) ? judgedDecision({ file, io, judge, ask }) : ask(`${missing}, and ${file} is not there`);
 }
 
-function judgedDecision(call: Readonly<{ file: string; io: StopIo; judge: (text: string) => string | null; ask: (why: string) => Judgment }>): Judgment | null {
+function judgedDecision(call: JudgedDecision): Judgment | null {
   const { file, io, judge, ask } = call;
   try {
     const refusal = judge(io.read(file));
     return refusal === null ? null : ask(refusal);
-  } catch (err) {
-    return ask(`${file} cannot be read (${firstLine(err)})`);
+  } catch (error) {
+    return ask(`${file} cannot be read (${firstLine(error)})`);
   }
 }
 
@@ -113,19 +112,19 @@ function unchangedAsk(unchanged: string[]): Judgment {
   stuck: `on a stand-off round that changed nothing at ${unchanged.join(", ")}, so this one is allowed and the board's A11-213 flag stands behind it` };
 }
 
-function beganPulls(round: string, io: StopIo): { pulls: Record<string, RoundPull> } | { problem: string } {
+function beganPulls(round: string, io: StopIo): RoundPulls {
   try {
     return { pulls: JSON.parse(io.read(round)) as Record<string, RoundPull> };
-  } catch (err) {
-    return { problem: firstLine(err) };
+  } catch (error) {
+    return { problem: firstLine(error) };
   }
 }
 
 function roundCheck(url: string, then: RoundPull, io: StopIo): "same" | "changed" | "unreadable" {
   const now = io.pull(url);
   if (now === null) return "unreadable";
-  const sameBody = typeof then.body !== "string" || bodyHash(now.body) === then.body;
-  return now.head === then.head && sameBody ? "same" : "changed";
+  const isSameBody = typeof then.body !== "string" || bodyHash(now.body) === then.body;
+  return isSameBody && now.head === then.head ? "same" : "changed";
 }
 
 function roundCheckVerdict(url: string, check: "changed" | "unreadable"): Judgment | null {
@@ -169,8 +168,8 @@ function cycleDecisionStop(ticketDir: string, io: StopIo, edges: Exclude<ReturnT
 function cycleMarkOf(mark: string, io: StopIo): ReturnType<typeof parseCycleMark> {
   try {
     return parseCycleMark(io.read(mark), mark);
-  } catch (err) {
-    return `${mark} cannot be read (${firstLine(err)})`;
+  } catch (error) {
+    return `${mark} cannot be read (${firstLine(error)})`;
   }
 }
 

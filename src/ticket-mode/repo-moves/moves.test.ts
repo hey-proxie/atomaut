@@ -25,7 +25,7 @@ test("HEY-152: movedPull stops on a cycle instead of looping, and leaves an addr
   assert.equal(isMoved({ "o/a": "o/b" }, "https://github.com/o/z/pull/3"), false);
 });
 
-test("HEY-152: samePullMoved finds a pull request under both names when the move is recorded, another number or repository under neither, and samePull's own answers always hold", () => {
+test("HEY-152: samePullMoved finds a pull request under both names when the move is recorded, another number or repository under neither, and isSamePull's own answers always hold", () => {
   const moves = { "a11ign/agent-org": "hey-proxie/atomaut" };
   assert.equal(samePullMoved(moves, OLD, NEW), true);
   assert.equal(samePullMoved(moves, NEW, `${OLD}/files`), true);

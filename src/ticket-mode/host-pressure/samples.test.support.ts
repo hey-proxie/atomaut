@@ -1,5 +1,5 @@
 /** A host that is made up, for the jobserver's tests: calm and roomy unless a test says otherwise. */
-import type { HostSample, ScopeSample } from "./sample.ts";
+import type { HostSample, ScopeSample } from "./sample.types.ts";
 
 export const GB = 1024 ** 3;
 

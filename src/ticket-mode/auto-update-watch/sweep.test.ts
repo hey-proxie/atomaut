@@ -10,9 +10,9 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import { boardSignalsPath, loadSignals } from "../board-signals/store.ts";
 import { SOURCES } from "../board-signals/sweep.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { UpdaterState } from "./reads.ts";
 import { FIRST_UPDATE_MS, START_EVERY_MS, syncAutoUpdate } from "./sweep.ts";
 import type { StatusFile } from "../../install/update/update-safety.types.ts";
+import type { World, WorldCase, WorldOverride } from "./sweep.types.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -21,17 +21,16 @@ const NOW = Date.parse("2026-12-22T16:00:00.000Z");
 const checkedAgo = (ms: number): StatusFile => ({ kind: "status", status: { checkedAt: new Date(NOW - ms).toISOString(), channel: "release", installed: "v0.423.2", latest: "v0.423.2", latestSince: "2026-12-19T13:00:00Z" } });
 
 /** What a test moves of a board and its auto-update. */
-type World = { state: UpdaterState; status: StatusFile; startedAt: number; failure: string | null; now: number };
 
 /** A board in a directory of its own that has been up for a day, with an auto-update that runs and checked 5 minutes ago, unless `over` says otherwise. */
 function board(over: Partial<World> = {}) {
   const world: World = { state: "running", status: checkedAgo(5 * MINUTE), startedAt: NOW - DAY, failure: null, now: NOW, ...over };
   const starts: number[] = [];
-  const stateDir = tmpDir("auto-update-watch-");
+  const stateDirectory = tmpDir("auto-update-watch-");
   const autoUpdate = { startedAt: world.startedAt, state: async () => world.state, status: () => world.status, start: async () => { starts.push(world.now); return world.failure; } };
-  const ctx = { settings: { stateDir }, now: () => world.now, deps: { autoUpdate } } as unknown as PoolContext;
-  const items = () => attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDir) }, world.now);
-  return { world, starts, stateDir, look: async () => { await syncAutoUpdate(ctx); return items(); } };
+  const context = { settings: { stateDir: stateDirectory }, now: () => world.now, deps: { autoUpdate } } as unknown as PoolContext;
+  const items = () => attentionItems({ asks: [], queue: { entries: [], max: 10 }, health: null, signals: loadSignals(stateDirectory) }, world.now);
+  return { world, starts, stateDirectory, look: async () => { await syncAutoUpdate(context); return items(); } };
 }
 
 testEach("HEY-280: an auto-update that stopped is one item for the managing agent", [
@@ -41,7 +40,7 @@ testEach("HEY-280: an auto-update that stopped is one item for the managing agen
   { name: "last checked 3 days ago, with a state that cannot be read", over: { state: "unknown", status: checkedAgo(3 * DAY) }, reason: "the auto-update last checked 3 d 0 h ago, and it should check every 10 minutes" },
   { name: "no check on record for a day", over: { status: { kind: "absent" } }, reason: "the auto-update has recorded no check since the board started 1 d 0 h ago, and it should check every 10 minutes" },
   { name: "a status file that cannot be read", over: { status: { kind: "unreadable", why: "it is not valid JSON" } }, reason: "the auto-update has recorded no check since the board started 1 d 0 h ago (its status file cannot be read: it is not valid JSON), and it should check every 10 minutes" },
-] satisfies { name: string; over: Partial<World>; reason: string }[], async ({ over, reason }) => {
+] satisfies WorldCase[], async ({ over, reason }) => {
   const items = await board(over).look();
   assert.deepEqual(items.map((item) => [item.kind, item.lane, item.key, item.reason]), [["auto-update-stopped", "watching", null, reason]]);
 });
@@ -52,10 +51,10 @@ testEach("HEY-280: an auto-update that is well, or off on purpose, is no item, a
   { name: "a state that cannot be read, and a fresh check", over: { state: "unknown" } },
   { name: "an old check on a host that has just started", over: { status: checkedAgo(3 * DAY), startedAt: NOW - FIRST_UPDATE_MS + 1 } },
   { name: "no check on record, 59 minutes after the start", over: { status: { kind: "absent" }, startedAt: NOW - 59 * MINUTE } },
-] satisfies { name: string; over: Partial<World> }[], async ({ over }) => {
-  const { look, stateDir } = board(over);
+] satisfies WorldOverride[], async ({ over }) => {
+  const { look, stateDirectory } = board(over);
   assert.deepEqual(await look(), []);
-  assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+  assert.equal(existsSync(boardSignalsPath(stateDirectory)), false);
 });
 
 test("HEY-280: each item says what to do, an old check since when it was made, and a missing timer since it was first seen", async () => {
@@ -75,14 +74,17 @@ test("HEY-280: a host that slept with its board up has 15 minutes for its first 
   world.now = NOW + 8 * 60 * MINUTE;
   assert.deepEqual(await look(), []);
   world.now += FIRST_UPDATE_MS;
-  assert.equal((await look()).length, 1);
+  const listed = await look();
+  assert.equal(listed.length, 1);
 });
 
 test("HEY-280: a rename that was cut short is started once, not again within 10 minutes, and its item goes when the timer runs", async () => {
   const { world, starts, look } = board({ state: "cut-short", status: checkedAgo(3 * DAY) });
-  assert.deepEqual((await look()).map(({ reason }) => reason), ["the auto-update's rename was cut short; the board is starting it again"]);
+  const stillCutShort = await look();
+  assert.deepEqual(stillCutShort.map(({ reason }) => reason), ["the auto-update's rename was cut short; the board is starting it again"]);
   world.now = NOW + START_EVERY_MS - 1;
-  assert.equal((await look()).length, 1);
+  const afterRetry = await look();
+  assert.equal(afterRetry.length, 1);
   assert.deepEqual(starts, [NOW]);
   world.now = NOW + START_EVERY_MS;
   await look();
@@ -100,14 +102,16 @@ test("HEY-280: a look made while the start still runs does not start the auto-up
 test("HEY-280: a start that failed leaves the item, with the reason, until the next one", async () => {
   const { world, look } = board({ state: "cut-short", failure: "atomaut: there is no host file" });
   const failed = "the auto-update's rename was cut short, and the board could not start it again: atomaut: there is no host file";
-  assert.deepEqual((await look()).map(({ reason }) => reason), [failed]);
+  const firstFailure = await look();
+  assert.deepEqual(firstFailure.map(({ reason }) => reason), [failed]);
   world.now += MINUTE;
-  assert.deepEqual((await look()).map(({ reason, since }) => [reason, since]), [[failed, NOW]]);
+  const secondFailure = await look();
+  assert.deepEqual(secondFailure.map(({ reason, since }) => [reason, since]), [[failed, NOW]]);
 });
 
 test("HEY-280: the auto-update is one of the board's sources, and a board that does not watch it writes nothing", async () => {
   assert.ok(SOURCES.some(({ sync }) => sync === syncAutoUpdate));
-  const stateDir = tmpDir("auto-update-watch-");
-  await syncAutoUpdate({ settings: { stateDir }, now: () => NOW, deps: {} } as unknown as PoolContext);
-  assert.equal(existsSync(boardSignalsPath(stateDir)), false);
+  const stateDirectory = tmpDir("auto-update-watch-");
+  await syncAutoUpdate({ settings: { stateDir: stateDirectory }, now: () => NOW, deps: {} } as unknown as PoolContext);
+  assert.equal(existsSync(boardSignalsPath(stateDirectory)), false);
 });

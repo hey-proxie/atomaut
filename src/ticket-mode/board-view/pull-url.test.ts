@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { canonicalPull, samePull } from "./pull-url.ts";
+import { canonicalPull, isSamePull } from "./pull-url.ts";
 import { settledByPulls } from "./pull-settled.ts";
 import type { ViewEntry } from "./view-types-and-filters.ts";
 
@@ -16,13 +16,13 @@ test("HEY-108: an address that is no GitHub pull request is compared as it is", 
   for (const other of ["https://linear.app/heyproxie/issue/HEY-108/x", "https://github.com/hey-proxie/atomaut/issues/2311", "not an address"]) {
     assert.equal(canonicalPull(other), other);
   }
-  assert.equal(samePull("https://linear.app/X", "https://linear.app/x"), false);
+  assert.equal(isSamePull("https://linear.app/X", "https://linear.app/x"), false);
 });
 
 test("HEY-108: two spellings of one pull request are the same, and another number or another repository is not (a transferred repository is another name until the board is told of it)", () => {
-  assert.equal(samePull(PULL, "https://github.com/Hey-Proxie/atomaut/pull/2311/files"), true);
-  assert.equal(samePull(PULL, "https://github.com/hey-proxie/atomaut/pull/2312"), false);
-  assert.equal(samePull(PULL, "https://github.com/a11ign/agent-org/pull/2311"), false);
+  assert.equal(isSamePull(PULL, "https://github.com/Hey-Proxie/atomaut/pull/2311/files"), true);
+  assert.equal(isSamePull(PULL, "https://github.com/hey-proxie/atomaut/pull/2312"), false);
+  assert.equal(isSamePull(PULL, "https://github.com/a11ign/agent-org/pull/2311"), false);
 });
 
 /** A finished run that holds {@link PULL} as its outcome's pull request, with `pullStates` as the tracker recorded them. */

@@ -13,7 +13,7 @@ import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
 import { holdsWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { heldPullUrlsOf } from "../pull-reading/kept-pulls.ts";
 import { readOpenedPulls } from "../pull-reading/opened-record.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
@@ -86,7 +86,7 @@ const heldNow = (ctx: PoolContext): readonly string[] => [...heldPullUrlsOf(ctx.
 /** Whether `held` names the pull request at `url`, at that address or at the one its `repository` gives it: a run recorded it under that name before the repository was transferred (HEY-108). PURE. */
 function isAmong(held: readonly string[], { repository, url }: Listed): boolean {
   const renamed = configuredUrl(repository, url);
-  return held.some((each) => samePull(each, url) || samePull(each, renamed));
+  return held.some((each) => isSamePull(each, url) || isSamePull(each, renamed));
 }
 
 /** The pull requests the hook recorded for the runs of `ctx` that hold a workspace, which the watch may not have put on the run yet (A11-358): the worker still pushes to those branches, so the board does not (A11-215). */
@@ -145,7 +145,7 @@ async function mergeBase(ctx: PoolContext, url: string, need: Need): Promise<voi
 function reportOf(result: UpdateBranchResult, url: string, { head, base, kind }: Need): Report | null {
   switch (result.kind) {
     case "updated": return { next: { head, step: kind }, line: baseMergeWords(url, base, kind) };
-    case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base) };
+    case "conflict": return { next: { head, step: "held" }, line: unheldConflictWords(url, base ?? undefined) };
     case "refused": return { next: { head, step: "refused", reason: result.reason }, line: `${pullLabel(url)} could not be brought up to date with ${base ?? "its base"} (${result.reason}); the next watch asks again` };
     case "up-to-date": return null;
   }

@@ -29,9 +29,9 @@ function world() {
   const host = createFakeCodeHost();
   seedBodyRun(host, REPOSITORY, [failedJob("test-titles", "2026-12-24T20:34:00Z"), failedJob("gate", ENDED)]);
   const clock = { at: NOW };
-  const ctx = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "board" }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
+  const context = { codeHost: host, now: () => clock.at, flakes: { record: () => undefined, view: () => [] }, repliesRead: new Set<string>(), ownLogin: { value: "board" }, store: { get: () => ({ entries: [] }) } } as unknown as PoolContext;
   const entry = { ticket: { key: "A11-1", description: "" }, paths: [], phase: "finished", startedAt: NOW - 60_000, outcome: { kind: "reviewed", prs: [{ repo: "agent-org", url: URL_1 }] }, pullStates: { [URL_1]: "open" } } as unknown as Entry;
-  const answer = (editedAt: number | null, over: Partial<Entry> = {}) => answerChecks(ctx, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
+  const answer = (editedAt: number | null, over: Partial<Entry> = {}) => answerChecks(context, { ...entry, ...over }, { open: [{ url: URL_1, read: red(editedAt) }] });
   const logReads = () => host.calls.filter((call) => call.startsWith("readCheckLog")).length;
   return { host, clock, answer, logReads };
 }

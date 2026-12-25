@@ -4,10 +4,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { escalationItem } from "./escalation.ts";
-import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswerSettings } from "../settings/settings.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads } from "./auto-answer.types.ts";
 
 /** The items of the escalation list a question may name and still be answered automatically: decisions a person may have written down already. Every other item reaches a person. */
 export const ANSWERABLE_ITEMS: ReadonlySet<string> = new Set(["reserved", "contradicts"]);
@@ -22,18 +24,6 @@ const REPO_DOCS = ["AGENTS.md", "CLAUDE.md", "README.md"] as const;
 /** The longest the model is waited for: a question it has not answered by then is parked for a person. */
 export const ANSWER_TIMEOUT_MS = 120_000;
 
-/** One source the model reads: what it is cited by, where it is when it has an address, and its text. */
-export type Source = AnswerSource & Readonly<{ text: string }>;
-
-/** What the model is asked with, and answers in its own words: the prompt, and the model's name. Throws when it cannot be asked. */
-export type Answerer = (prompt: string, model: string) => Promise<string>;
-
-/** What the model answered, read: the answer, how sure it is, and the labels of the sources it cites. */
-export type Reply = Readonly<{ answer: string; confidence: number; sources: readonly string[] }>;
-
-/** What came of asking: an answer the run is sent, or why the question is parked for a person. */
-export type Decided = Readonly<{ answered: Omit<AutoAnswer, "question" | "at"> }> | Readonly<{ parked: string }>;
-
 /**
  * Whether the answerer may try `outcome` on `entry`'s run: the switch is on, the outcome is a `needs-human` the board could read whose item may be answered ({@link ANSWERABLE_ITEMS}, or none on the list), the run is not a
  * talk session or a batch and has a workspace whose agent can be sent the answer, and the same question was not answered automatically already (a run that asks it again after an automatic answer wants a person). PURE.
@@ -41,7 +31,7 @@ export type Decided = Readonly<{ answered: Omit<AutoAnswer, "question" | "at"> }
  * @param entry the run that stopped to ask
  * @param outcome the outcome the run stopped with
  */
-export function mayAnswer(settings: AutoAnswerSettings | undefined, entry: Entry, outcome: Outcome): outcome is Extract<Outcome, { kind: "needs-human" }> {
+export function canAutoAnswer(settings: AutoAnswerSettings | undefined, entry: Entry, outcome: Outcome): outcome is NeedsHuman {
   if (settings?.on !== true || outcome.kind !== "needs-human" || outcome.unreadable === true) return false;
   return hasAgentToTell(entry) && entry.autoAnswer?.question !== outcome.reason.trim() && isAnswerableItem(outcome.escalation);
 }
@@ -74,15 +64,9 @@ export class UnreadableSource extends Error {}
 
 /**
  * The first line of an error, for a message. PURE.
- * @param err the error, or anything thrown
+ * @param error the error, or anything thrown
  */
-export const firstLine = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
-
-/**
- * What {@link sourcesFor} reads from: the run, its parent ticket when it has one, the ticket's directory (its attachments, and the parent's under `parent/`), the run's folder (its worktrees, by the names in `entry.repos`),
- * and the other runs on the board.
- */
-export type SourceReads = Readonly<{ entry: Entry; parent: Readonly<{ key: string; description: string; url: string }> | null; ticketDir: string; folder: string; others: readonly Entry[] }>;
+export const firstLine = (error: unknown): string => String((error as Error)?.message ?? error).split("\n", 1)[0];
 
 /**
  * The sources the model is given, in the order it should trust them: the ticket, its parent, the files attached to each (the plan among them), the docs of each repository the run made a worktree in, and the Decisions
@@ -97,32 +81,47 @@ export type SourceReads = Readonly<{ entry: Entry; parent: Readonly<{ key: strin
  */
 export function sourcesFor({ entry, parent, ticketDir, folder, others }: SourceReads): readonly Source[] {
   const { ticket } = entry;
-  const docs = repoDocsOf(entry.repos, folder);
+  const documentation = repositoryDocumentationOf(entry.repos, folder);
   const decided = decisionSourcesOf(others, ticket);
   const all: Source[] = [
     { label: `the ticket ${ticket.key}`, url: ticket.url, text: ticket.description },
     ...(parent === null ? [] : [{ label: `the parent ticket ${parent.key}`, url: parent.url, text: parent.description }]),
-    ...sourceFilesIn(ticketDir, ticket.key), ...(parent === null ? [] : sourceFilesIn(join(ticketDir, "parent"), parent.key)), ...docs, ...decided,
+    ...sourceFilesIn(ticketDir, ticket.key), ...(parent === null ? [] : sourceFilesIn(join(ticketDir, "parent"), parent.key)), ...documentation, ...decided,
   ];
   return withinBudget(all.filter(({ text }) => text.trim() !== "").map((source) => ({ ...source, text: cut(source.text, SOURCE_CHARS) })));
 }
 
-function sourceFilesIn(dir: string, owner: string): Source[] {
-  return markdownIn(dir).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${basename(path)}`, text: textOf(path) }));
+function sourceFilesIn(directory: string, owner: string): Source[] {
+  return markdownIn(directory).filter((path) => basename(path) !== "brief.md").map((path) => ({ label: `${owner}'s file ${basename(path)}`, text: textOf(path) }));
 }
 
-function repoDocsOf(repos: Entry["repos"], folder: string): Source[] {
-  return repos.flatMap((repo) => REPO_DOCS.flatMap((name) => {
-    const path = join(folder, repo, name);
-    return existsSync(path) ? [{ label: `${repo}'s ${name}`, text: textOf(path) }] : [];
-  }));
+/**
+ * The docs of each repository the run made a worktree in, the ones that exist, in the order of the repositories and of {@link REPO_DOCS}. Throws {@link UnreadableSource} when one exists and cannot be read.
+ * @param repos the repositories the run made a worktree in
+ * @param folder the run's folder of worktrees
+ */
+function repositoryDocumentationOf(repos: Entry["repos"], folder: string): Source[] {
+  const documentation: Source[] = [];
+  for (const repository of repos) documentation.push(...documentsIn(folder, repository));
+  return documentation;
+}
+
+/**
+ * The docs of one repository in the run's folder that exist. Throws {@link UnreadableSource} when one exists and cannot be read.
+ * @param folder the run's folder of worktrees
+ * @param repository the repository the worktree is of
+ */
+function documentsIn(folder: string, repository: string): Source[] {
+  return REPO_DOCS.filter((name) => existsSync(join(folder, repository, name))).map((name) => ({ label: `${repository}'s ${name}`, text: textOf(join(folder, repository, name)) }));
 }
 
 function decisionSourcesOf(others: readonly Entry[], ticket: Entry["ticket"]): Source[] {
-  return others.flatMap((other) => {
+  const sources: Source[] = [];
+  for (const other of others) {
     const decisions = other.ticket.key === ticket.key ? null : decisionsOf(other.ticket.description);
-    return decisions === null ? [] : [{ label: `the Decisions of ${other.ticket.key}`, url: other.ticket.url, text: decisions }];
-  });
+    if (decisions !== null) sources.push({ label: `the Decisions of ${other.ticket.key}`, url: other.ticket.url, text: decisions });
+  }
+  return sources;
 }
 
 /**
@@ -147,25 +146,25 @@ function withinBudget(sources: readonly Source[]): readonly Source[] {
 function textOf(path: string): string {
   try {
     return readFileSync(path, "utf8");
-  } catch (err) {
-    throw new UnreadableSource(`${path} could not be read (${firstLine(err)})`);
+  } catch (error) {
+    throw new UnreadableSource(`${path} could not be read (${firstLine(error)})`);
   }
 }
 
 /**
  * The markdown files of a folder, by name; none when the folder is not there. Throws {@link UnreadableSource} when it is there and cannot be listed.
- * @param dir the folder to list
+ * @param directory the folder to list
  */
-function markdownIn(dir: string): readonly string[] {
-  if (!existsSync(dir)) return [];
-  return listMarkdown(dir);
+function markdownIn(directory: string): readonly string[] {
+  if (!existsSync(directory)) return [];
+  return listMarkdown(directory);
 }
 
-function listMarkdown(dir: string): readonly string[] {
+function listMarkdown(directory: string): readonly string[] {
   try {
-    return readdirSync(dir).filter((name) => name.endsWith(".md")).sort().map((name) => join(dir, name));
-  } catch (err) {
-    throw new UnreadableSource(`${dir} could not be listed (${firstLine(err)})`);
+    return readdirSync(directory).filter((name) => name.endsWith(".md")).toSorted(compareCodeUnits).map((name) => join(directory, name));
+  } catch (error) {
+    throw new UnreadableSource(`${directory} could not be listed (${firstLine(error)})`);
   }
 }
 
@@ -175,7 +174,7 @@ function listMarkdown(dir: string): readonly string[] {
  * @param sources the sources the model is given
  */
 export function answerPrompt(question: string, sources: readonly Source[]): string {
-  const quoted = sources.map(({ label, text }) => `<source label="${label}">\n${text}\n</source>`).join("\n\n");
+  const inTags = sources.map(({ label, text }) => `<source label="${label}">\n${text}\n</source>`).join("\n\n");
   return [
     "An unattended software worker stopped to ask a person the question below. Answer it ONLY if the sources below already settle it: a decision written down, a name stated, a rule given.",
     "Do not guess, do not reason from what is usual, and do not decide anything the sources leave open: then answer with confidence 0.",
@@ -183,7 +182,7 @@ export function answerPrompt(question: string, sources: readonly Source[]): stri
     "",
     `<question>\n${question.trim()}\n</question>`,
     "",
-    quoted,
+    inTags,
   ].join("\n");
 }
 
@@ -227,7 +226,7 @@ export function decide(text: string, sources: readonly Source[], threshold: numb
  * @param text the answerer's reply
  */
 export function replyOf(text: string): Reply | null {
-  const read = objectIn(text) as { answer?: unknown; confidence?: unknown; sources?: unknown } | null;
+  const read = objectIn(text) as ReplyFields | null;
   if (read === null || typeof read !== "object") return null;
   const { answer, confidence, sources } = read;
   if (!isAnswerText(answer) || !isConfidence(confidence) || !isLabelList(sources)) return null;
@@ -265,12 +264,15 @@ export const percent = (confidence: number): string => `${Math.round(confidence 
  * @param prompt the prompt sent on stdin
  * @param model the model the command is asked to run
  */
-export const askClaude: Answerer = (prompt, model) => new Promise((resolve, reject) => {
-  const child = execFile("claude", ["-p", "--model", model, "--output-format", "json", "--strict-mcp-config", "--no-session-persistence", "--tools", ""],
-    { cwd: mkdtempSync(join(tmpdir(), "auto-answer-")), timeout: ANSWER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-    (err, stdout) => (err === null ? resolve(resultOf(stdout)) : reject(err)));
-  child.stdin?.end(prompt);
-});
+export const askClaude: Answerer = (prompt, model) => {
+  const cwd = mkdtempSync(join(tmpdir(), "auto-answer-"));
+  return new Promise((resolve, reject) => {
+    const child = execFile("claude", ["-p", "--model", model, "--output-format", "json", "--strict-mcp-config", "--no-session-persistence", "--tools", ""],
+      { cwd, timeout: ANSWER_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
+      (error, stdout) => (error === null ? resolve(resultOf(stdout)) : reject(error)));
+    child.stdin?.end(prompt);
+  });
+};
 
 /**
  * The result text of a `claude -p --output-format json` run, or the output as it is when it is not that. PURE.
@@ -278,12 +280,18 @@ export const askClaude: Answerer = (prompt, model) => new Promise((resolve, reje
  */
 export function resultOf(stdout: string): string {
   try {
-    const read = JSON.parse(stdout.trim().split("\n").pop() ?? "") as { result?: unknown };
+    const read = JSON.parse(stdout.trim().split("\n").pop() ?? "") as ResultFields;
     return typeof read?.result === "string" ? read.result : stdout;
   } catch {
     return stdout;
   }
 }
+
+/**
+ * The text of an answer in quotes, each line marked as a quote. PURE.
+ * @param text the text to quote
+ */
+const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
 
 /**
  * The message the run is sent: the question, the automatic answer with its sources, and what to do with it. PURE.
@@ -295,7 +303,6 @@ export function resultOf(stdout: string): string {
  * @param automatic.sources the sources the answer cites
  */
 export function messageOf(question: string, { answer, confidence, sources }: Omit<AutoAnswer, "question" | "at">): string {
-  const quoted = (text: string): string => text.trim().split("\n").map((line) => `> ${line}`.trimEnd()).join("\n");
   const cited = sources.map(({ label, url }) => `- ${label}${url === undefined ? "" : ` (${url})`}`).join("\n");
   return `The board answered your question automatically, from what is already written down (${percent(confidence)} sure). No person has seen it yet.\n\nYour question:\n\n${quoted(question)}\n\n`
     + `The answer:\n\n${quoted(answer)}\n\nIts sources:\n\n${cited}\n\n`

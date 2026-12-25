@@ -8,7 +8,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, statSyn
 import { noteWorking } from "../queue/queue-transitions.ts";
 import { outcomeWritten } from "./pool-outcome.ts";
 import { writtenStep } from "../ticket-source/outcome.ts";
-import { mayAnswer } from "../decisions/auto-answer.ts";
+import { canAutoAnswer } from "../decisions/auto-answer.ts";
 import { answerBeforeParking } from "./pool-auto-answer.ts";
 import { logEvent, logHas } from "../queue/run-log.ts";
 import { recordCurrentStep } from "../queue/queue-run-detail.ts";
@@ -96,7 +96,7 @@ function settleCheckoutLost(ctx: PoolContext, entry: Entry, outcome: Outcome): b
 function settleEndRungs(ctx: PoolContext, entry: Entry, outcome: Outcome): void {
   if (outcome.kind === "done") return void completeDone(ctx, entry, outcome).catch(settleFailed(entry));
   if (outcome.kind === "wrong-repo") return settleWrongRepo(ctx, entry, outcome);
-  if (mayAnswer(ctx.settings.autoAnswer, entry, outcome)) return void answerBeforeParking(ctx, entry, { outcome, park: (current) => end(ctx, current, outcome) }).catch(settleFailed(entry));
+  if (canAutoAnswer(ctx.settings.autoAnswer, entry, outcome)) return void answerBeforeParking(ctx, entry, { outcome, park: (current) => end(ctx, current, outcome) }).catch(settleFailed(entry));
   if (outcome.kind !== "planned") return end(ctx, entry, outcome);
   if (!isPlanning(ctx, entry)) return refuseOnce(ctx, entry, { refusal: "the worker wrote a planned outcome, but its run was not a planning run" });
   const attach = entry.batch === undefined ? attachPlan(ctx, entry) : attachBatch(ctx, entry);

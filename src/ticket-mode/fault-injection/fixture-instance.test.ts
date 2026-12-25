@@ -7,9 +7,10 @@ import { join } from "node:path";
 import { captureHost } from "../ui-server/capture.ts";
 import { herdrName } from "../pool/pool.ts";
 import { fixtureInstance, type FixtureInstance } from "./fixture-instance.ts";
+import type { AsyncFixtureBody, FixtureBody } from "./fixture-instance.types.ts";
 
 /** Runs `body` on `fixture`, then disposes it, however `body` ends. */
-function runThenDispose(fixture: FixtureInstance, body: () => void): void {
+function runThenDispose(fixture: FixtureInstance, body: FixtureBody): void {
   try {
     body();
   } finally {
@@ -18,7 +19,7 @@ function runThenDispose(fixture: FixtureInstance, body: () => void): void {
 }
 
 /** Runs `body` on `fixture`, then disposes it, however `body` ends. */
-async function runThenDisposeAsync(fixture: FixtureInstance, body: () => Promise<void>): Promise<void> {
+async function runThenDisposeAsync(fixture: FixtureInstance, body: AsyncFixtureBody): Promise<void> {
   try {
     await body();
   } finally {

@@ -1,0 +1,27 @@
+import type { FollowedRead } from "./problem.types.ts";
+
+/** What an item says of a removal, and what it says to do about it. */
+export type Told = Readonly<{ words: string; act: string }>;
+
+/**
+ * What the board keeps of the merge queue for a followed pull request, at one `head`:
+ * `removedAt` is the removal whose failed jobs `failed` names (null when they could not be read, asked again from `readRetryAt`); `asked` is when the board asked for it to be queued, and after which removal (`after`, null for a new head);
+ * `refused` is why the arm bot could not be asked; `stopped` is why the last look did not ask; `thrownOut` says this head or an earlier one was thrown out for failed checks and no other removal followed; `told` is what the item says.
+ */
+export type QueueWatch = Readonly<{
+  head: string;
+  thrownOut?: boolean;
+  removedAt?: number;
+  failed?: string | null;
+  readRetryAt?: number;
+  asked?: Readonly<{ at: number; after: number | null }>;
+  refused?: Readonly<{ words: string; retryAt: number }>;
+  stopped?: string;
+  told?: Told;
+}>;
+
+/** A look's reads with what the board knows besides: whether the code host can ask the arm bot, and the caller's clock. */
+export type QueueLook = Readonly<{ read: FollowedRead; canAsk: boolean; now: number }>;
+
+/** The ask the board owes, naming the removal it answers: `after` is null for a new head. */
+export type AskedAfter = Readonly<{ after: number | null }>;

@@ -1,5 +1,5 @@
 // @ts-check
-import type { Applies } from "../ticket-mode/config-schema/config-schema.ts";
+import type { Applies } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalText, textArgument, isDetailWanted } from "./tool-arguments.ts";

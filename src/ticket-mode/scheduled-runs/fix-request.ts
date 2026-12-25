@@ -4,7 +4,7 @@
  *
  * It follows the rules of `main-red/fix-request.ts`: the writer is a privileged run and a log is outside input, so every field is made quotable and the error lines are quoted as data.
  */
-import type { TicketRequest } from "../dependency-updates/request.ts";
+import type { TicketRequest } from "../dependency-updates/request.types.ts";
 import { quotable } from "../dependency-updates/ticket-request.ts";
 import { FIX_GOAL_LABEL } from "../main-red/fix-request.ts";
 import { WRITER_REQUEST_CHARS } from "../run-filing/writer-limits.ts";

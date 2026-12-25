@@ -1,4 +1,5 @@
-import { stalledAfterMerge, type PlanStep } from "../board-view/plan-steps.ts";
+import { stalledAfterMerge } from "../board-view/plan-steps.ts";
+import type { PlanStep } from "../board-view/plan-steps.types.ts";
 import { enqueue, find, replace, type Entry, type PlanFirst, type Queue, type RunChoice } from "./queue-entries-and-outcomes.ts";
 import { continuationOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
 import { logEvent } from "./run-log.ts";

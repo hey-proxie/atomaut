@@ -1,7 +1,7 @@
-import type { OwnResource } from "../board-load/share.ts";
-import type { KeySource } from "../host-pressure/run-keys.ts";
-import type { PressureState } from "../host-pressure/state.ts";
-import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.ts";
+import type { OwnResource } from "../board-load/share.types.ts";
+import type { KeySource } from "../host-pressure/run-keys.types.ts";
+import type { PressureState } from "../host-pressure/state.types.ts";
+import type { HostSample, Sample, SampleSeams } from "../host-pressure/sample.types.ts";
 
 /** What the jobserver is made of: where its socket and peaks live, the board's queue and repositories, where it logs, and its reads of the machine (the real ones when absent). */
 export type JobserverOptions = Readonly<{

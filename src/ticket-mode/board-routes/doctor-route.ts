@@ -1,21 +1,28 @@
 // @ts-check
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { hostDoctorLines } from "../after-merge/host-doctor.ts";
-import type { DoctorLine } from "../after-merge/observe.ts";
-
-/** What the doctor answers: its lines, or why it has none. */
-export type DoctorRead = Awaited<ReturnType<typeof hostDoctorLines>>;
-
-/** What `GET /api/doctor` answers when the doctor ran. */
-export type DoctorAnswer = Readonly<{ lines: readonly DoctorLine[] }>;
+import type { DoctorAnswer, DoctorRead, DoctorRun, Ending } from "./doctor-route.types.ts";
 
 /** `run`, shared by the calls that come while it is under way: one doctor at a time, whoever asks. */
-export function sharedDoctor(run: () => Promise<DoctorRead>): () => Promise<DoctorRead> {
+export function sharedDoctor(run: DoctorRun): DoctorRun {
   let running: Promise<DoctorRead> | null = null;
   return () => {
-    running ??= run().finally(() => { running = null; });
+    running ??= endingAfter(run, () => { running = null; });
     return running;
   };
+}
+
+/**
+ * The read of `run`, with `end` called once it has ended, whether it gave a read or failed.
+ * @param run the doctor
+ * @param end what is done when it ends
+ */
+async function endingAfter(run: DoctorRun, end: Ending): Promise<DoctorRead> {
+  try {
+    return await run();
+  } finally {
+    end();
+  }
 }
 
 /**
@@ -31,7 +38,7 @@ export const defaultDoctor = sharedDoctor(() => hostDoctorLines(realExecAsync));
  * @param method the request's HTTP method, of which only GET is answered
  * @param path the request's path, of which only `/api/doctor` is answered
  */
-export async function doctorRoute(doctor: () => Promise<DoctorRead>, method: string, path: string): Promise<[number, unknown] | undefined> {
+export async function doctorRoute(doctor: DoctorRun, method: string, path: string): Promise<[number, unknown] | undefined> {
   if (method !== "GET" || path !== "/api/doctor") return undefined;
   const read = await doctor();
   return "lines" in read ? [200, { lines: read.lines } satisfies DoctorAnswer] : [503, { error: `the doctor did not run: ${read.failure}` }];

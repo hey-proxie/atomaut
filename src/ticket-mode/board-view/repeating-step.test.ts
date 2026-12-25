@@ -24,6 +24,7 @@ const URL = "https://github.com/a11ign/a/pull/8";
 const PULL = { repo: "a", url: URL };
 const TWO_STEPS_MERGED = [{ step: 1, of: 4, prs: [] }, { step: 2, of: 4, prs: [] }];
 const passWords = (pass: number): string => `pass ${pass} of step 3 (repeats): the loop keeps fixing and measuring`;
+const ONE_PASS = passWords(1);
 
 /** The finished run of HEY-1 whose one pull request merged, declaring `partial` after steps 1 and 2, with `over` on top. */
 const mergedRun = (partial: string, over: Record<string, unknown> = {}): Entry => ({
@@ -65,9 +66,9 @@ test("HEY-140: successive merged passes queue no numbered step, by the board or 
 });
 
 test("HEY-140: a live run between passes waits, whichever pull request outcome it ended its round on, and before its merged bodies are read", () => {
-  for (const kind of ["ready-pr", "draft-pr"]) assert.equal(workStatus(mergedRun(passWords(1), { outcome: { kind, prs: [PULL] } })), "waiting", kind);
-  assert.equal(workStatus(mergedRun(passWords(1), { outcome: { kind: "reviewed", prs: [PULL] } })), "waiting");
-  assert.equal(workStatus(mergedRun(passWords(1), { declared: undefined })), "waiting");
+  for (const kind of ["ready-pr", "draft-pr"]) assert.equal(workStatus(mergedRun(ONE_PASS, { outcome: { kind, prs: [PULL] } })), "waiting", kind);
+  assert.equal(workStatus(mergedRun(ONE_PASS, { outcome: { kind: "reviewed", prs: [PULL] } })), "waiting");
+  assert.equal(workStatus(mergedRun(ONE_PASS, { declared: undefined })), "waiting");
 });
 
 test("HEY-140: a run on a repeating step whose worker handed it back, or that is parked, still needs a person", () => {
@@ -77,8 +78,8 @@ test("HEY-140: a run on a repeating step whose worker handed it back, or that is
     { handedBack: "the board gave up on the red check" },
     { workspace: "w1" },
   ];
-  for (const over of ended) assert.equal(workStatus(mergedRun(passWords(1), over)), "needs-you", JSON.stringify(over));
-  assert.equal(workStatus(mergedRun(passWords(1), { trackerState: "canceled" })), "cancelled", "the tracker's word wins");
+  for (const over of ended) assert.equal(workStatus(mergedRun(ONE_PASS, over)), "needs-you", JSON.stringify(over));
+  assert.equal(workStatus(mergedRun(ONE_PASS, { trackerState: "canceled" })), "cancelled", "the tracker's word wins");
 });
 
 test("HEY-140: once the loop's last pass names the next step, that step is queued", () => {
@@ -88,9 +89,12 @@ test("HEY-140: once the loop's last pass names the next step, that step is queue
 
 test("HEY-184: an open green pass queues no step above it, and a numbered step's does not either: the board stacks no step on an open pull request", () => {
   const open = { pullStates: { [URL]: "open" }, pullHeads: { [URL]: { head: "abc1234", red: [], pending: [] } } };
-  assert.deepEqual(stackedStepRuns(queueOf(mergedRun("step 3 of 4", open))), [], "a numbered step is no longer stacked on (HEY-184)");
-  assert.deepEqual(stackedStepRuns(queueOf(mergedRun(passWords(1), open))), []);
-  assert.deepEqual(nextStepRuns(queueOf(mergedRun("step 3 of 4: the docs remain"))).map(({ step }) => step.step), [3], "the control: the step is queued once its pass merged");
+  const stackedOpen = queueOf(mergedRun("step 3 of 4", open));
+  assert.deepEqual(stackedStepRuns(stackedOpen), [], "a numbered step is no longer stacked on (HEY-184)");
+  const stackedPass = queueOf(mergedRun(ONE_PASS, open));
+  assert.deepEqual(stackedStepRuns(stackedPass), []);
+  const documentationQueue = queueOf(mergedRun("step 3 of 4: the docs remain"));
+  assert.deepEqual(nextStepRuns(documentationQueue).map(({ step }) => step.step), [3], "the control: the step is queued once its pass merged");
 });
 
 test("HEY-140: a run between passes that was once marked as waiting on a ticket waits for no ticket: its pull requests merged, so no round is owed", () => {
@@ -98,7 +102,8 @@ test("HEY-140: a run between passes that was once marked as waiting on a ticket 
   const entry = mergedRun(passWords(2), { waitingOnTicket });
   assert.deepEqual(ticketWaits(queueOf(entry)), []);
   assert.equal(reasonOf(entry).line, "step 3 repeats: pass 2 merged; the board queues the next pass");
-  assert.deepEqual(ticketWaits(queueOf(mergedRun(passWords(2), { waitingOnTicket, pullStates: { [URL]: "open" } }))).map(({ on }) => on), ["HEY-2"], "the control: with its pull request open, it waits");
+  const waitingQueue = queueOf(mergedRun(passWords(2), { waitingOnTicket, pullStates: { [URL]: "open" } }));
+  assert.deepEqual(ticketWaits(waitingQueue).map(({ on }) => on), ["HEY-2"], "the control: with its pull request open, it waits");
 });
 
 const passBody = (pass: number) => ({ kind: "partial", remains: passWords(pass) }) as const;

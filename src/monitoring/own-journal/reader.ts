@@ -2,14 +2,15 @@
  * This host's own failed units and repeated errors, for a board with no monitoring store (HEY-321): the answer of `child.ts`, run with a time limit and at most two at once.
  * @module
  */
-import { type ChildProcessByStdio, spawn } from "node:child_process";
+import type { ChildProcessByStdio } from "node:child_process";
+import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import { join } from "node:path";
 import type { Readable } from "node:stream";
 import { fileURLToPath } from "node:url";
 import { agentOrgHome } from "../../install/paths.ts";
-import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.ts";
 import type { AtMostAtOnce, ChildAnswerLimits, ChildEnded, ChildLimits, LateTimer, OwnJournal, ReaderOptions, SlotSource } from "./reader.types.ts";
+import type { ErrorsAsk, ErrorsRead } from "../../ticket-mode/failure-alerts/errors.types.ts";
 
 /** Why a journal is not read, with the HTTP status that says whose turn it is. */
 export class JournalRefusal extends Error {

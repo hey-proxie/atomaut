@@ -6,13 +6,14 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { changesAt, followBoard } from "./fixture.ts";
+import type { FollowedRun } from "./fixture.types.ts";
+import type { KeptPull } from "./index.types.ts";
 import { RETRY_MS } from "./look.ts";
 import { FOLLOWED_FILE } from "./store.ts";
 
-type Run = Awaited<ReturnType<typeof followBoard>>;
 
 /** A followed pull request whose first reviewer ended and requested changes. */
-async function blockedFollowed(): Promise<Run> {
+async function blockedFollowed(): Promise<FollowedRun> {
   const run = await followBoard({ settled: true, body: "First.\n" });
   await run.follow();
   await run.sweep();
@@ -23,14 +24,14 @@ async function blockedFollowed(): Promise<Run> {
   return run;
 }
 
-async function endReviewer(run: Run): Promise<void> {
+async function endReviewer(run: FollowedRun): Promise<void> {
   if (!await run.reviewer.live({ pr: run.url, head: "h1" })) return;
   run.reviewer.wrote({ pr: run.url, head: "h1" }, null);
   await run.reviewer.close({ pr: run.url, head: "h1" });
 }
 
 /** Sweeps the board of `run` twice, after ending the reviewer it may have started. */
-async function sweeps(run: Run): Promise<void> {
+async function sweeps(run: FollowedRun): Promise<void> {
   await run.sweep();
   await endReviewer(run);
   await run.sweep();
@@ -86,7 +87,7 @@ test("HEY-363: a head whose re-reviewer said it can give no verdict is left to a
 test("HEY-363: a record kept before the asked body was recorded loads", async () => {
   const run = await blockedFollowed();
   const path = join(run.stateDir, FOLLOWED_FILE);
-  const kept = JSON.parse(readFileSync(path, "utf8")) as { look: Record<string, unknown> }[];
+  const kept = JSON.parse(readFileSync(path, "utf8")) as KeptPull[];
   writeFileSync(path, JSON.stringify(kept.map((pull) => ({ ...pull, look: { ...pull.look, askedBody: undefined } }))));
   run.pull.body = "Second.\n";
   await sweeps(run);

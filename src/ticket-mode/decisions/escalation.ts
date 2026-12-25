@@ -1,13 +1,9 @@
 // @ts-check
+import type { EscalationItem, ReasonTest, StopOutcome } from "./escalation.types.ts";
+
 /**
  * atomaut is public, so none of an organisation's own names go in the list: its examples are general ones (a pinned version of a tool).
  */
-
-/**
- * One thing that may reach a person: the `id` a stop names it by, a short `label` the board's card starts with, and the `words` a brief quotes.
- * A stop names its item by its id, which is checkable where free text is not.
- */
-export type EscalationItem = Readonly<{ id: string; label: string; words: string }>;
 
 /**
  * Every item of the list, in the order a brief quotes them.
@@ -59,7 +55,7 @@ export function boardStopReason(reason: string, item?: string): string {
  * @param outcome the run's outcome, or undefined when it has none
  * @param isItsReason tells whether a reason is the one the run wrote
  */
-export function itemAsked(outcome: Readonly<{ kind: string; reason?: string; escalation?: string }> | undefined, isItsReason: (reason: string) => boolean): string | undefined {
+export function itemAsked(outcome: StopOutcome | undefined, isItsReason: ReasonTest): string | undefined {
   return outcome?.kind === "needs-human" && outcome.reason !== undefined && isItsReason(outcome.reason) ? outcome.escalation : undefined;
 }
 

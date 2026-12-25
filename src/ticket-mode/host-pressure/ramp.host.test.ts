@@ -11,11 +11,12 @@
  */
 import { test, type TestContext } from "node:test";
 import assert from "node:assert/strict";
-import { type ChildProcess, execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { attemptAsync } from "../../lib/attempt.ts";
 import { withSessionBus } from "../../lib/session-bus.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { RUNS_CGROUP_ENV } from "../host-memory/reading.ts";
@@ -28,8 +29,12 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { liveScopeSeams } from "../run-scope/live.ts";
 import { scopeShell } from "../run-scope/scope.ts";
 import { Relief } from "./relief.ts";
-import { type HostSample, liveSampleSeams, takeSample } from "./sample.ts";
-import { type Pressure, pressureState } from "./state.ts";
+import { liveSampleSeams, takeSample } from "./sample.ts";
+import type { HostSample } from "./sample.types.ts";
+import { pressureState } from "./state.ts";
+import type { Pressure } from "./state.types.ts";
+import type { Ramped } from "./ramp.host.types.ts";
+import type { Allocation, ScopeOptions, StartedScope, Condition, Cleanup } from "./ramp.host.types.ts";
 
 /** The slice systemd makes above the test's own, from its name. */
 const PARENT_SLICE = "agent-org-hosttest.slice";
@@ -55,10 +60,10 @@ const UNIT_WAIT_MS = 10_000;
  * 64 MB every 250 ms (256 MB/s), each written so the kernel holds it, up to the bytes of its first argument, while more than the share of its second is available. Once it has been frozen (a tick ten seconds late)
  * it grows no more. It ends by itself after six minutes, and asks the kernel to kill it before anything else.
  */
-const ALLOCATOR = `
+const ALLOCATOR = String.raw`
 const { readFileSync, writeFileSync } = require("node:fs");
 writeFileSync("/proc/self/oom_score_adj", "1000");
-const figure = (name) => Number(new RegExp(name + ":\\\\s+(\\\\d+)").exec(readFileSync("/proc/meminfo", "utf8"))[1]);
+const figure = (name) => Number(new RegExp(name + ":\\s+(\\d+)").exec(readFileSync("/proc/meminfo", "utf8"))[1]);
 const [target, floor] = process.argv.slice(1).map(Number);
 const step = 64 * 1024 * 1024;
 const held = [];
@@ -94,16 +99,16 @@ function restoreSessionBus(): void {
   Object.assign(process.env, withSessionBus(process.env));
 }
 
-const systemctl = (...args: string[]): string => execFileSync("systemctl", ["--user", ...args], { encoding: "utf8" }).trim();
+const systemctl = (...arguments_: string[]): string => execFileSync("systemctl", ["--user", ...arguments_], { encoding: "utf8" }).trim();
 
-const boardState = (): string[] => BOARD.map((unit) => `${unit} ${systemctl("show", "-p", "ActiveState", "-p", "MainPID", unit).replace(/\n/g, " ")}`);
+const boardState = (): string[] => BOARD.map((unit) => `${unit} ${systemctl("show", "-p", "ActiveState", "-p", "MainPID", unit).replaceAll('\n', " ")}`);
 
 const oomKills = (text: string): number => Number(/^oom_kill (\d+)$/m.exec(text)![1]);
 
 const hostOomKills = (): number => oomKills(readFileSync("/proc/vmstat", "utf8"));
 
-/** The text of the file `name` of the cgroup `dir`. */
-const cgroupFile = (dir: string, name: string): string => readFileSync(join(dir, name), "utf8").trim();
+/** The text of the file `name` of the cgroup `directory`. */
+const cgroupFile = (directory: string, name: string): string => readFileSync(join(directory, name), "utf8").trim();
 
 /** The host as it is now, from the machine's own files. */
 async function liveLook(): Promise<HostSample> {
@@ -112,8 +117,6 @@ async function liveLook(): Promise<HostSample> {
   return sample;
 }
 
-/** One run's scope being filled: its unit, its allocator and its cgroup directory. */
-type Ramped = Readonly<{ unit: string; child: ChildProcess; dir: string }>;
 
 /**
  * Three runs' scopes in `slice`, named with `stamp`, filling together all of `sample`'s memory but {@link LEFT_SHARE}, with no swap of their own so what they take stays taken. The last two stop at their share of
@@ -130,13 +133,13 @@ async function ramp(slice: string, sample: HostSample, stamp: number): Promise<R
 }
 
 /** An allocator told `upTo` where to stop (its bytes and the share left available) in a scope of the run `unit`, in `slice`, named with `stamp`. */
-async function allocating({ unit, slice, stamp }: Readonly<{ unit: string; slice: string; stamp: number }>, upTo: readonly number[]): Promise<Ramped> {
+async function allocating({ unit, slice, stamp }: Readonly<Allocation>, upTo: readonly number[]): Promise<Ramped> {
   const made = await inScope({ unit: `${unit}-${stamp}.scope`, slice, properties: ["MemorySwapMax=0"] }, [process.execPath, "-e", ALLOCATOR, ...upTo.map(String)]);
   return { unit, ...made };
 }
 
 /** A process started by `systemd-run` in the scope `unit` of the `slice`, running `command` with the scope's `properties`, once it is in that scope. */
-async function inScope({ unit, slice, properties = [] }: Readonly<{ unit: string; slice: string; properties?: readonly string[] }>, command: readonly string[]): Promise<Readonly<{ child: ChildProcess; dir: string }>> {
+async function inScope({ unit, slice, properties = [] }: Readonly<ScopeOptions>, command: readonly string[]): Promise<Readonly<StartedScope>> {
   const set = properties.flatMap((property) => ["-p", property]);
   const child = spawn("systemd-run", ["--user", "--scope", "--quiet", `--slice=${slice}`, `--unit=${unit}`, ...set, "--", ...command], { stdio: "ignore" });
   await until(`${unit} has its process`, () => cgroupOf(child.pid!).endsWith(`/${unit}`), UNIT_WAIT_MS);
@@ -144,7 +147,7 @@ async function inScope({ unit, slice, properties = [] }: Readonly<{ unit: string
 }
 
 /** Wait until `holds`, for at most `ms`, and fail naming `what` when it never does. */
-async function until(what: string, holds: () => boolean, ms: number): Promise<void> {
+async function until(what: string, holds: Condition, ms: number): Promise<void> {
   for (const deadline = Date.now() + ms; !holds(); await sleep(250)) assert.ok(Date.now() < deadline, `${what}: not within ${ms / 1000} s`);
 }
 
@@ -157,27 +160,28 @@ function cgroupOf(pid: number): string {
   }
 }
 
-/** The branch's jobserver and relief, reading only the slice at `sliceDir`, with what they saw and said; their log goes to `context`. */
-function controller(context: TestContext, sliceDir: string) {
-  const stateDir = tmpDir("ramp-");
+/** The branch's jobserver and relief, reading only the slice at `sliceDirectory`, with what they saw and said; their log goes to `context`. */
+function controller(context: TestContext, sliceDirectory: string) {
+  const stateDirectory = tmpDir("ramp-");
   const states: Pressure[] = [];
   const told: string[] = [];
   const log = (line: string): void => context.diagnostic(line);
-  const relief = new Relief({ stateDir, log, sliceDir: async () => sliceDir, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid), phaseOf: () => null,
+  const relief = new Relief({ stateDir: stateDirectory, log, sliceDir: async () => sliceDirectory, write: (path, text) => writeFile(path, text), ownUnit: unitOfProcess(process.pid), phaseOf: () => null,
     tell: (unit, text) => void told.push(`${unit}: ${text}`) });
   const jobserver = new Jobserver({
-    stateDir, log, keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), seams: liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDir }),
+    stateDir: stateDirectory, log, keys: () => ({ queue: emptyQueue(1), clones: [], plans: false }), seams: liveSampleSeams({ [RUNS_CGROUP_ENV]: sliceDirectory }),
     onSample: async (sample, state) => {
       if (state !== null) states.push(state.state);
       await relief.onSample(sample, state);
     },
   });
-  return { stateDir, states, told, jobserver };
+  return { stateDir: stateDirectory, states, told, jobserver };
 }
 
-/** What the jobserver at `stateDir` answers a request for one job while the host is as it is. */
-async function askForOneJob(stateDir: string) {
-  const client = await connectJobserver(jobserverSocket(stateDir));
+/** What the jobserver at `stateDirectory` answers a request for one job while the host is as it is. */
+async function askForOneJob(stateDirectory: string) {
+  const client = await connectJobserver(jobserverSocket(stateDirectory));
+  // eslint-disable-next-line unicorn/prefer-dispose -- the client ends with close(), not a dispose method, and that close must run whatever the acquire does
   try {
     return await client.acquire({ pid: process.pid, name: "ramp", jobs: 1, memoryBytes: 1 }, () => {});
   } finally {
@@ -186,11 +190,11 @@ async function askForOneJob(stateDir: string) {
 }
 
 /** The test's own safety net, not the board's behaviour: end the `runs` of `slice`, saying so to `context`, when memory is all but gone or the ramp has run too long. Returns what stops the watch. */
-function safetyNet(context: TestContext, slice: string, runs: readonly Ramped[]): () => void {
+function safetyNet(context: TestContext, slice: string, runs: readonly Ramped[]): Cleanup {
   const started = Date.now();
   const watch = setInterval(() => {
     const meminfo = readFileSync("/proc/meminfo", "utf8");
-    const figure = (name: string): number => Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(meminfo)![1]);
+    const figure = (name: string): number => Number(new RegExp(String.raw`^${name}:\s+(\d+)`, "m").exec(meminfo)![1]);
     if (figure("MemAvailable") >= figure("MemTotal") * UNSAFE_SHARE && Date.now() - started < RAMP_LIMIT_MS) return;
     context.diagnostic("safety net: ending the ramp");
     void clearAway(slice, runs);
@@ -202,7 +206,7 @@ function safetyNet(context: TestContext, slice: string, runs: readonly Ramped[])
 /** End the ramp of `runs` and take its `slice` away: what is frozen is thawed first, so that every process can act on being ended. */
 async function clearAway(slice: string, runs: readonly Ramped[]): Promise<void> {
   for (const { dir, child } of runs) {
-    if (existsSync(dir)) await writeFile(join(dir, "cgroup.freeze"), "0").catch(() => {});
+    if (existsSync(dir)) await attemptAsync(() => writeFile(join(dir, "cgroup.freeze"), "0"));
     child.kill("SIGKILL");
   }
   systemctl("stop", slice, PARENT_SLICE);
@@ -248,7 +252,8 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
 
   await until("the largest run is frozen", () => isFrozen(largest), FREEZE_WAIT_MS);
   assert.deepEqual(runs.map(isFrozen), [true, false, false], "the largest alone");
-  context.diagnostic(`frozen: ${largest.unit} at ${gigabytes(Number(cgroupFile(largest.dir, "memory.current")))}`);
+  const current = Number(cgroupFile(largest.dir, "memory.current"));
+  context.diagnostic(`frozen: ${largest.unit} at ${gigabytes(current)}`);
 
   assert.equal(oomKills(cgroupFile(smallest.dir, "memory.events")), 0, smallest.unit);
   smallest.child.kill("SIGKILL");
@@ -262,8 +267,8 @@ test("HEY-143: a quiet host's budget covers most of it, and memory ramped across
   context.diagnostic(board.join("; "));
 });
 
-/** The limits of the cgroup `dir`, on memory and on swap. */
-const limitsOf = (dir: string): string[] => [cgroupFile(dir, "memory.max"), cgroupFile(dir, "memory.swap.max")];
+/** The limits of the cgroup `directory`, on memory and on swap. */
+const limitsOf = (directory: string): string[] => [cgroupFile(directory, "memory.max"), cgroupFile(directory, "memory.swap.max")];
 
 test("HEY-143: a new run's scope has no memory cap, and one an earlier release capped loses it, on the running scope", { skip: whyNot(), timeout: 60_000 }, async (context) => {
   const stamp = Date.now();
@@ -275,7 +280,7 @@ test("HEY-143: a new run's scope has no memory cap, and one an earlier release c
     old.child.kill("SIGKILL");
     systemctl("stop", slice, `agent-org-run-HOSTTEST_9-${stamp}.scope`);
   });
-  const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ")[0]);
+  const childOf = (): number => Number(readFileSync(`/proc/${shell.pid}/task/${shell.pid}/children`, "utf8").trim().split(" ", 1)[0]);
   await until("the shell has its child", () => cgroupOf(shell.pid!).includes("/app.slice/") && childOf() > 0, UNIT_WAIT_MS);
   const child = childOf();
 

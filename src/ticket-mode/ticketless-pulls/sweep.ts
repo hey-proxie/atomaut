@@ -13,17 +13,21 @@
  */
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost, ReviewState } from "../../plugins/contracts/code-host.types.ts";
-import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
+import { loadSignals, setSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { reviewedRepositoriesOf, warmOrigins } from "../reviewer-port/reviewer-port.ts";
-import { answerCancelledGate, type GateAnswer } from "./cancelled-gate.ts";
-import { repositoryLead, ticketlessLead, ticketlessSignal, type GateStop } from "./detect.ts";
-import { loadRerunTries, saveRerunTries, type PullTries, type RerunTries } from "./rerun-tries.ts";
-import { isInPersonsHands } from "../followed-pulls/following.ts";
+import { answerCancelledGate } from "./cancelled-gate.ts";
+import type { GateAnswer } from "./cancelled-gate.ts";
+import { repositoryLead, ticketlessLead, ticketlessSignal } from "./detect.ts";
+import type { GateStop } from "./detect.ts";
+import { loadRerunTries, saveRerunTries } from "./rerun-tries.ts";
+import type { PullTries, RerunTries } from "./rerun-tries.ts";
 import { HandOffs } from "./hand-off-sweep.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
+import { inPersonsHandsOf } from "../followed-pulls/following.ts";
 
 /** The repositories whose open pull requests are read: the reviewer's, which is what blocks a pull request no ticket holds. */
 export type WatchedRepositories = (ctx: PoolContext) => Promise<readonly string[]>;
@@ -126,7 +130,7 @@ async function readPull(sweep: Sweep, url: string, repository: string): Promise<
 
 /** The reading on `sweep`'s board of the pull request `read`, after the board's answer to its cancelled runs (`stop`): no signal while a ticket the board filed holds it (HEY-157), none but the `stop`'s and no ticket for one a person has the board follow (`follow_pr`), whose causes `needs_attention` lists as `followed-pull` at once, unknown when the hand-off could not be read, else its signal, with the words of the failed hand-off when the board could not file or queue the ticket. */
 async function handedReading(sweep: Sweep, read: Readonly<{ url: string; state: ReviewState; feedback: PullFeedback }>, stop: GateStop | undefined): Promise<PullReading> {
-  const followed = isInPersonsHands(sweep.ctx, read.url);
+  const followed = inPersonsHandsOf(sweep.ctx, read.url);
   if (followed === "unknown") return unseenReading(sweep);
   if (followed) return { signal: stop === undefined ? null : ticketlessSignal({ ...read, stop }, sweep.ctx.now()) };
   const handed = (await sweep.handOffs?.answer(read)) ?? "none";

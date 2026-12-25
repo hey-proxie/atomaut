@@ -1,14 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: declaredGhAccount -- only pre-tool-use verdicts, which decide on text; no stop reads a pull request, so nothing reaches a GitHub account
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { heldCommand, main, toolVerdict } from "./hook.ts";
+import { main, toolVerdict, isHeldCommand } from "./hook.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { defaultBinDirectory, PLANNING_DENY, PROTECTED_FILE, protectedPaths, READY_FILE } from "./worker-files/worker-files.ts";
 import type { CallForm, StateRun } from "./hook-mentions.types.ts";
+import assert from "node:assert/strict";
 
 /** A run on a machine with `tickets.drafts: false`: {@link runDirectory} with the board's mark of it. */
 function readyDirectory(): string {
@@ -217,7 +217,7 @@ test("HEY-304: a command that only mentions a call still passes when the reader 
 test("HEY-304: a long pipeline and a long run of git options are judged in bounded time", () => {
   const started = Date.now();
   toolVerdict("Bash", { command: `${"x | ".repeat(6000)}x` }, {});
-  heldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
+  isHeldCommand(`docker x 'git ${"--a ".repeat(40)}x'`);
   assert.ok(Date.now() - started < 10_000);
 });
 

@@ -7,15 +7,19 @@
  * when its blocker moves.
  */
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { BoardSignal } from "../board-signals/store.ts";
+import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "../ticket-picking/pick-taken.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { log } from "../pool/pool-state.ts";
 import { claimantOf } from "../settings/settings.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";
-import { DEAD_BLOCKER_TARGET, walkWaits, type Root, type TicketFacts, type Walk } from "./detect.ts";
-import { load, save, type FirstSeen } from "./store.ts";
+import { DEAD_BLOCKER_TARGET, walkWaits } from "./detect.ts";
+import type { Root, Walk } from "./detect.types.ts";
+import { load, save } from "./store.ts";
+import type { FirstSeen } from "./store.types.ts";
+import type { Memory, ReadStep } from "./sweep.types.ts";
 
 /** How long a blocker may be dead before it is listed: the ticket's 30 minutes. */
 export const DEAD_AFTER_MS = 30 * 60_000;
@@ -23,71 +27,76 @@ export const DEAD_AFTER_MS = 30 * 60_000;
 /** The most tickets one pass reads from the tracker. A ticket past it keeps its last answer, or is not judged until a later pass. */
 export const READS_PER_PASS = 50;
 
-type Answer = Readonly<{ at: number; facts: TicketFacts }>;
-
-/** What the pass remembers between passes, in memory: the tracker's answers, when a read last failed, and what it has said. */
-type Memory = { answers: Map<string, Answer>; failedAt?: number; said: Set<string> };
-
 const memories = new WeakMap<PoolContext, Memory>();
 
 /**
- * The signals of the dead blockers of `ctx`'s board, or null when the tracker could not be read, so that the last ones stand. A read that failed is tried again as seldom as one that succeeded: the board refreshes each minute, and a rate
+ * The signals of the dead blockers of `context`'s board, or null when the tracker could not be read, so that the last ones stand. A read that failed is tried again as seldom as one that succeeded: the board refreshes each minute, and a rate
  * limit is not fed by asking for every ticket again.
- * @param ctx the pool
+ * @param context the pool
  */
-export async function syncDeadBlockers(ctx: PoolContext): Promise<BoardSignal[] | null> {
-  const memory = memoryOf(ctx);
-  if (memory.failedAt !== undefined && ctx.now() - memory.failedAt < READ_EVERY_MS) return null;
-  const walk = await walkReading(ctx, memory);
-  return walk === null ? null : signalsOf(ctx, walk);
+export async function syncDeadBlockers(context: PoolContext): Promise<BoardSignal[] | null> {
+  const memory = memoryOf(context);
+  if (memory.failedAt !== undefined && context.now() - memory.failedAt < READ_EVERY_MS) return null;
+  const walk = await walkReading(context, memory);
+  return walk === null ? null : signalsOf(context, walk);
 }
 
 /**
- * What the pass of `ctx` remembers.
- * @param ctx the pool
+ * What the pass of `context` remembers.
+ * @param context the pool
  */
-function memoryOf(ctx: PoolContext): Memory {
-  const memory = memories.get(ctx) ?? { answers: new Map(), said: new Set() };
-  memories.set(ctx, memory);
+function memoryOf(context: PoolContext): Memory {
+  const memory = memories.get(context) ?? { answers: new Map(), said: new Set() };
+  memories.set(context, memory);
   return memory;
 }
 
 /**
  * Walk the waits, reading each off-board ticket the walk reaches that has no answer from the last five minutes until it wants no more, at most `left` of them. Null when the tracker cannot be asked, which is said once.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the pass remembers
  * @param left how many tickets this pass may still read
  */
-async function walkReading(ctx: PoolContext, memory: Memory, left = READS_PER_PASS): Promise<Walk | null> {
-  const walk = walkOf(ctx, memory);
-  const wanted = due(walk, memory, ctx.now()).slice(0, left);
-  if (wanted.length === 0) return forgetUnreached(memory, walk);
-  const read = await attemptAsync(() => readInto(ctx, memory, wanted));
-  if (!read.ok) return failed(ctx, memory, read.error);
-  return walkReading(ctx, memory, left - wanted.length);
+async function walkReading(context: PoolContext, memory: Memory, left = READS_PER_PASS): Promise<Walk | null> {
+  const step = await readStep(context, memory, left);
+  return "stop" in step ? step.stop : walkReading(context, memory, left - step.read);
+}
+
+/**
+ * Reads the due tickets that the `left` reads allow, or says why the walk ends here.
+ * @param context the pool
+ * @param memory what the pass remembers
+ * @param left how many tickets this pass may still read
+ */
+async function readStep(context: PoolContext, memory: Memory, left: number): Promise<ReadStep> {
+  const walk = walkOf(context, memory);
+  const wanted = due(walk, memory, context.now()).slice(0, left);
+  if (wanted.length === 0) return { stop: forgetUnreached(memory, walk) };
+  const read = await attemptAsync(() => readInto(context, memory, wanted));
+  return read.ok ? { read: wanted.length } : { stop: failed(context, memory, read.error) };
 }
 
 /**
  * Remember that a read failed now, and say so once.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the pass remembers
  * @param error what the read threw
  */
-function failed(ctx: PoolContext, memory: Memory, error: unknown): null {
-  Object.assign(memory, { failedAt: ctx.now() });
+function failed(context: PoolContext, memory: Memory, error: unknown): null {
+  Object.assign(memory, { failedAt: context.now() });
   sayOnce(memory, `dead blockers: the tracker could not be read (${firstLine(error)}); the last list stands`);
   return null;
 }
 
 /**
  * One walk of the board's waits over the answers kept.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the pass remembers
  */
-function walkOf(ctx: PoolContext, memory: Memory): Walk {
-  const label = ctx.settings.providers.blocks.tracker.settings.ticketLabel?.value;
+function walkOf(context: PoolContext, memory: Memory): Walk {
+  const label = context.settings.providers.blocks.tracker.settings.ticketLabel?.value;
   const facts = new Map([...memory.answers].map(([key, answer]) => [key, answer.facts]));
-  return walkWaits({ queue: ctx.store.get(), facts, label: typeof label === "string" && label.trim() !== "" ? label.trim() : null });
+  return walkWaits({ queue: context.store.get(), facts, label: typeof label === "string" && label.trim() !== "" ? label.trim() : null });
 }
 
 /**
@@ -98,7 +107,7 @@ function walkOf(ctx: PoolContext, memory: Memory): Walk {
  */
 function due(walk: Walk, memory: Memory, now: number): string[] {
   const answeredAt = (key: string): number => memory.answers.get(key)?.at ?? 0;
-  return [...walk.offBoard].filter((key) => !memory.answers.has(key) || now - answeredAt(key) >= READ_EVERY_MS).sort((a, b) => answeredAt(a) - answeredAt(b));
+  return [...walk.offBoard].filter((key) => !memory.answers.has(key) || now - answeredAt(key) >= READ_EVERY_MS).toSorted((a, b) => answeredAt(a) - answeredAt(b));
 }
 
 /**
@@ -112,31 +121,40 @@ function forgetUnreached(memory: Memory, walk: Walk): Walk {
 
 /**
  * Read what the tracker says of each of `keys` and keep it. THROWS when the tracker cannot be asked, and keeps nothing.
- * @param ctx the pool
+ * @param context the pool
  * @param memory what the pass remembers
  * @param keys the tickets to read
  */
-async function readInto(ctx: PoolContext, memory: Memory, keys: readonly string[]): Promise<void> {
-  const tickets = await Promise.all(keys.map((key) => ctx.source.read(key)));
+async function readInto(context: PoolContext, memory: Memory, keys: readonly string[]): Promise<void> {
+  const tickets = await Promise.all(keys.map((key) => context.source.read(key)));
   const found = keys.filter((_, index) => tickets[index] !== null);
-  const [blockers, pulls, claims] = await Promise.all([ctx.source.blockers?.(found), ctx.source.pullStates?.(found), ctx.source.claims?.(found)]);
-  const self = claimantOf(ctx.settings);
-  keys.forEach((key, index) => {
+  const [blockers, pulls, claims] = await Promise.all([context.source.blockers?.(found), context.source.pullStates?.(found), context.source.claims?.(found)]);
+  for (const [index, key] of keys.entries()) {
     const ticket = tickets[index];
-    const claimant = claims?.get(key);
-    const held = ticket !== null && takenState(ticket, { takenStates: ctx.settings.takenStates, claimant, self }) !== null;
-    memory.answers.set(key, { at: ctx.now(), facts: { ticket, blockers: blockers?.get(key) ?? [], pulls: pulls?.get(key) ?? {}, heldBy: held ? (claimant ?? null) : null } });
-  });
+    memory.answers.set(key, { at: context.now(), facts: { ticket, blockers: blockers?.get(key) ?? [], pulls: pulls?.get(key) ?? {}, heldBy: heldByOf(context, ticket, claims?.get(key)) } });
+  }
+}
+
+/**
+ * The claimant that holds `ticket` when the tracker takes it, or null when nothing holds it.
+ * @param context the pool
+ * @param ticket what the tracker read, or null when it has none
+ * @param claimant who claims the ticket, when someone does
+ */
+function heldByOf(context: PoolContext, ticket: Ticket | null, claimant: string | undefined): string | null {
+  const self = claimantOf(context.settings);
+  const isHeld = ticket !== null && takenState(ticket, { takenStates: context.settings.takenStates, claimant, self }) !== null;
+  return isHeld ? (claimant ?? null) : null;
 }
 
 /**
  * Keep when each root of `walk` was first seen dead, and give the signals of those dead for long enough. A ticket the walk could not judge keeps its time.
- * @param ctx the pool
+ * @param context the pool
  */
-function signalsOf(ctx: PoolContext, walk: Walk): BoardSignal[] {
-  const { stateDir } = ctx.settings;
+function signalsOf(context: PoolContext, walk: Walk): BoardSignal[] {
+  const { stateDir } = context.settings;
   const before = load(stateDir);
-  const now = ctx.now();
+  const now = context.now();
   const kept = Object.entries(before).filter(([key]) => walk.unknown.has(key));
   const seen: FirstSeen = Object.fromEntries([...kept, ...walk.roots.map(({ key }) => [key, before[key] ?? now] as const)]);
   if (JSON.stringify(seen) !== JSON.stringify(before)) save(stateDir, seen);

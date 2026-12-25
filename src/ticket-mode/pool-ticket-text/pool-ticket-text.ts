@@ -14,7 +14,7 @@ import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
-import type { PullRead } from "../board-view/pull-review-state.ts";
+import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "../queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
@@ -23,7 +23,8 @@ import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
-import { diffText, type Finding, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
+import { diffText, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
+import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
@@ -32,7 +33,7 @@ import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts"
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
 import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
-import { asksForWork, decisionsChange, keepsPlan } from "../decisions/decisions-change.ts";
+import { isAskingForWork, decisionsChange, isPlanKept } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { textsFollowingPriorities, type TextsRead } from "../start-order/follow-priority.ts";
@@ -284,7 +285,7 @@ const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (
  * @param read the ticket as it reads now
  */
 function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (!waitsOnDecision(entry) || !asksForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
+  if (!waitsOnDecision(entry) || !isAskingForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
   update(ctx, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: ctx.now() }));
   log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
@@ -476,7 +477,7 @@ function descriptionStale(entry: Entry, now: string): boolean {
   if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
   const mergedSteps = entry.steps?.length ?? 0;
   const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
-  return !(onlyDecisions && keepsPlan(decisionsChange(stamp.description, now), mergedSteps));
+  return !(onlyDecisions && isPlanKept(decisionsChange(stamp.description, now), mergedSteps));
 }
 
 /**

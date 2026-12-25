@@ -1,4 +1,4 @@
-import type { FollowedLine } from "../ticket-mode/followed-pulls/words.ts";
+import type { FollowedLine } from "../ticket-mode/followed-pulls/words.types.ts";
 
 /** What the board answers to a follow or a stop: the sentence the tool gives back. */
 export type FollowAnswer = Readonly<{ said: string }>;

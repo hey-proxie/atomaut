@@ -8,15 +8,38 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import type { PullListener } from "../../plugins/contracts/code-host.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { MAX_LISTENERS, type EventSourceSetting, type ReceiverState } from "./event-source.ts";
+import { MAX_LISTENERS } from "./event-source.ts";
+import type { EventSourceSetting, ReceiverState } from "./event-source.types.ts";
 import { hintedBoard, settled } from "./fixture.ts";
-import type { ChangeHint } from "./hint.ts";
+import type { ChangeHint } from "./hint.types.ts";
 import { GIVE_UP_MS, listenSource, STAYED_MS } from "./listen-source.ts";
 import { sourceBook } from "./source-book.ts";
 import { startChangeHints } from "./start.ts";
+import type { WantsRepository } from "./listen-source.types.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
-const pull = (number: number, repo = "hey-proxie/atomaut"): string => `https://github.com/${repo}/pull/${number}`;
+
+/** A function that ignores what it is given and returns nothing. */
+const noop = (): undefined => undefined;
+
+/** A clock that reads the fixture's instant. */
+const clockAtNow = (): number => NOW;
+
+/** The address of the atomaut repository on GitHub. */
+const readAtomaut = (): string => "https://github.com/hey-proxie/atomaut";
+
+/** Origins that name the atomaut repository on GitHub. */
+const atomautOrigins = async () => readAtomaut;
+
+/** Origins that name no repository. */
+const noOrigins = async () => noop;
+
+/** Origins that name `repository` on GitHub. */
+const originsOf = (repository: string) => {
+  const read = (): string => `https://github.com/${repository}`;
+  return async () => read;
+};
+const pull = (number: number, repository = "hey-proxie/atomaut"): string => `https://github.com/${repository}/pull/${number}`;
 
 /** Looks, attaches the listener `run` has on `url`, and ends it after `ms`. */
 function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number): void {
@@ -27,7 +50,7 @@ function attachAndEnd(run: ReturnType<typeof sourced>, url: string, ms: number):
 }
 
 /** A source over a fake listener of the pull requests `urls`, of the repositories `wants` names: who is listened to, what was reported, and the clock. */
-function sourced(urls: string[], wants: (repository: string) => boolean = () => true) {
+function sourced(urls: string[], wants: WantsRepository = () => true) {
   const listeners = new Map<string, PullListener>();
   const started: string[] = [];
   const stopped: string[] = [];
@@ -129,7 +152,7 @@ test("HEY-287: a pull request that cannot be listened to stops no attached liste
   run.listeners.get(pull(1))!.attached();
   for (let turn = 0; turn < 3; turn += 1) run.fail(pull(2));
   run.look();
-  assert.deepEqual([...run.listeners.keys()], [pull(1)]);
+  assert.deepEqual(run.listeners.keys().toArray(), [pull(1)]);
   assert.deepEqual(run.source.listening().get("hey-proxie/atomaut"), { open: 2, attached: 1, failure: "HTTP 403" });
 });
 
@@ -142,7 +165,7 @@ test("HEY-287: one failure each of three pull requests is not three in a row", (
 
 /** A book over one clone with `setting`, told of listening and then that the receiver is `receiver`. */
 async function booked(setting: EventSourceSetting, receiver: ReceiverState = "none") {
-  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: setting }, stateDir: tmpDir("change-hints-listen-"), origins: async () => () => "https://github.com/hey-proxie/atomaut", log: () => undefined, now: () => NOW });
+  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: setting }, stateDir: tmpDir("change-hints-listen-"), origins: atomautOrigins, log: noop, now: clockAtNow });
   await book.refresh();
   const listening = { open: 2, attached: 0, failure: null as string | null };
   book.listeningFrom(() => new Map([["hey-proxie/atomaut", { ...listening }]]));
@@ -198,7 +221,7 @@ for (const setting of ["webhook", "poll"] as const) {
 }
 
 test("HEY-287: forced gh-listen on a code host that cannot listen says so", async () => {
-  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: "gh-listen" }, stateDir: tmpDir("change-hints-listen-"), origins: async () => () => undefined, log: () => undefined });
+  const book = sourceBook({ clones: { atomaut: "/repos/atomaut" }, settings: { atomaut: "gh-listen" }, stateDir: tmpDir("change-hints-listen-"), origins: noOrigins, log: noop });
   await book.refresh();
   book.receiverIs("none");
   assert.deepEqual(book.rows(), [{ repository: "atomaut", source: "poll", reason: "set to gh-listen in tickets.eventSources, but the code host cannot listen; polled meanwhile", failing: true }]);
@@ -222,8 +245,8 @@ test("HEY-287: on a board, an attach reads a merge the listener missed, and reco
 test("HEY-287: on a board with no receiver, each repository's source says polling until a listener attaches, then gh listen", async () => {
   const board = await hintedBoard();
   const repository = new URL(board.url).pathname.split("/").slice(1, 3).join("/");
-  const name = repository.split("/")[1]!;
-  const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: tmpDir("change-hints-book-"), origins: async () => () => `https://github.com/${repository}`, log: () => undefined });
+  const name = repository.split("/", 2)[1]!;
+  const book = sourceBook({ clones: { [name]: `/repos/${name}` }, settings: {}, stateDir: tmpDir("change-hints-book-"), origins: originsOf(repository), log: noop });
   const host = `${tmpDir("change-hints-host-")}/host.json`;
   writeFileSync(host, "{}");
   const stop = await startChangeHints({ env: { ATOMAUT_HOST: host }, stateDir: tmpDir("change-hints-state-"), log: () => undefined, reads: board.pool.hintedReads(), book });

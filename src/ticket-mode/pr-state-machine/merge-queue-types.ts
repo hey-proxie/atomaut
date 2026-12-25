@@ -3,8 +3,8 @@
  * The shapes of a pull request's removals from the merge queue, as the queue rules read and answer them, with the limits they count against. PURE: it reads no file, network or clock.
  */
 import type { CiRun, PullFeedback, QueueFailure, QueueFailureJob, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { FlakeCandidate } from "../board-view/check-rerun-record.ts";
-import type { QueueHead, QueueRetry } from "../board-view/queue-head.ts";
+import type { FlakeCandidate } from "../board-view/check-rerun-record.types.ts";
+import type { QueueHead, QueueRetry } from "../board-view/queue-head.types.ts";
 import type { ReadCheck } from "./red-check-transitions.ts";
 
 /** How many removals for failed checks, with no push between, the board puts up with before it holds the pull request from the arm bot: the ticket says "more than twice". */

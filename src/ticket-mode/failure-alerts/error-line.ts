@@ -5,6 +5,7 @@
  * @module
  */
 import { oneLine } from "../../lib/level-line.ts";
+import type { ErrorTags } from "./error-line.types.ts";
 
 /** Every code, in one list: a new one is added here. */
 export const ERROR_CODES = [
@@ -17,9 +18,6 @@ export const ERROR_CODES = [
   "signal-source-failed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
-
-/** What a failure line is filed under: its code, and the ticket and the run it is about, when it has them. */
-export type ErrorTags = Readonly<{ code: ErrorCode; ticket?: string; run?: string }>;
 
 /** `words` as one line that ends with its tags, `code`, `ticket` and `run`: a line break in an error's message would leave the code on a line of its own, apart from what failed. PURE. */
 export function errorLine(words: string, { code, ticket, run }: ErrorTags): string {

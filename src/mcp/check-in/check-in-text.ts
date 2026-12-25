@@ -2,19 +2,18 @@
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
-import type { HostRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
-import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import type { UnqueuedPull, UnqueuedRemoval } from "../../plugins/contracts/code-host-unqueued.ts";
 import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import { movedWords, reasonWords, startChecksWords } from "../queue-words.ts";
 import { unreadWords } from "../read-tools.ts";
 import type { LanedItem } from "../needs-attention.types.ts";
-import type { RunningRow } from "./check-in-record.types.ts";
+import type { RunningRow, CheckIn } from "./check-in-record.types.ts";
 import type { Part } from "./check-in-reads.types.ts";
 import type { PressureWithState, Said } from "./check-in-text.types.ts";
-import type { CheckIn } from "./check-in-record.types.ts";
+import type { HostRead } from "../../ticket-mode/board-routes/host-route.types.ts";
+import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
 
 /** The most bytes a list takes. The items that need a person have no such limit: they are given whole, to be acted on. */
 const LIST_BYTES = 1536;

@@ -6,19 +6,19 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { type BodyRed, bodyRedOf, namesOnlyListed, OTHER_RED, soleRunOf } from "./body-rerun.ts";
-import { BODY_CHECKS_PATH, type BodyChecks, parseBodyChecks } from "./list.ts";
+import { bodyRedOf, areNamesOnlyListed, OTHER_RED, soleRunOf } from "./body-rerun.ts";
+import type { BodyRed } from "./body-rerun.types.ts";
+import { BODY_CHECKS_PATH, parseBodyChecks } from "./list.ts";
+import type { BodyChecks } from "./list.types.ts";
+import type { Kept, Reads } from "./read.types.ts";
 
 /** How long a list that was read is kept, a repository that has none included: 10 minutes. */
 export const LIST_KEPT_MS = 10 * 60_000;
 
-type Kept = Readonly<{ at: number; list: BodyChecks | null }>;
 
 /** The lists read, per code host and repository. */
 const LISTS = new WeakMap<CodeHost, Map<string, Kept>>();
 
-/** What the reads are made through: the code host and the clock. */
-type Reads = Readonly<{ codeHost: CodeHost; now: () => number }>;
 
 /**
  * What the red checks of the pull request at `url` are, by its `feedback`.
@@ -31,7 +31,7 @@ export async function readBodyRed(reads: Reads, url: string, feedback: PullFeedb
   const runId = soleRunOf(feedback.failures);
   if (repository === null || runId === null || feedback.bodyEditedAt === undefined) return OTHER_RED;
   const list = await readList(reads, repository);
-  if (list === null || !namesOnlyListed(list, feedback.failures)) return OTHER_RED;
+  if (list === null || !areNamesOnlyListed(list, feedback.failures)) return OTHER_RED;
   const run = await attemptAsync(async () => (await reads.codeHost.readCiRun?.(repository, runId)) ?? null);
   return run.ok && run.value !== null ? bodyRedOf({ list, feedback, run: run.value, now: reads.now() }) : OTHER_RED;
 }

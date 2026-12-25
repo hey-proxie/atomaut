@@ -13,13 +13,11 @@ import { dirname, join } from "node:path";
 import { attempt } from "../../lib/attempt.ts";
 import { groupBy } from "../../lib/group-by.ts";
 import { isRecord } from "../../lib/is-record.ts";
-import type { HostSample, ScopeSample } from "./sample.ts";
+import type { ScopeSample } from "./sample.types.ts";
+import type { Peak, Peaks, Expected, PeakKeys, PeakRecord, Tracked, Seen, Look } from "./peaks.types.ts";
+import type { WithJobs, PeakFigure, SampleLook, LookName } from "./peaks.types.ts";
 
-/** One finished scope or run: the memory it took, the cores it used on average, and when it was gone. `jobs` is how many jobs a command's lease held, so its memory can be shared out for each (HEY-246); a peak from an earlier release has none. */
-export type Peak = Readonly<{ memoryBytes: number; cores: number; at: number; jobs?: number }>;
 
-/** Each key's peaks, oldest first. A key is `run:<role>:<kind>` or `cmd:<name>`. */
-export type Peaks = Readonly<Record<string, readonly Peak[]>>;
 
 export const PEAKS_FILE = "held-memory-peaks.json";
 
@@ -33,8 +31,6 @@ export const PEAKS_KEPT = 20;
 const PEAKS_JUDGED = 5;
 const HEADROOM = 1.2;
 
-/** What to expect a key to take, and from how many peaks. */
-export type Expected = Readonly<{ memoryBytes: number; cores: number; samples: number }>;
 
 /** What one job of the command known by `key` in `peaks` took, from the newest peaks that say how many jobs made them, with {@link HEADROOM}; null while none does. PURE. */
 export function expectedPerJob(peaks: Peaks, key: string): number | null {
@@ -44,7 +40,7 @@ export function expectedPerJob(peaks: Peaks, key: string): number | null {
 }
 
 /** Whether `peak` says how many jobs made it. PURE. */
-const hasJobs = (peak: Peak): peak is Peak & Readonly<{ jobs: number }> => peak.jobs !== undefined && peak.jobs > 0;
+const hasJobs = (peak: Peak): peak is Peak & Readonly<WithJobs> => peak.jobs !== undefined && peak.jobs > 0;
 
 /** The key of the heavy command called `name`. PURE. */
 export const commandKey = (name: string): string => `cmd:${name}`;
@@ -65,7 +61,7 @@ export function expectedPeak(peaks: Peaks, keys: readonly string[]): Expected | 
   const judged = keys.map((key) => ({ key, newest: (peaks[key] ?? []).slice(-PEAKS_JUDGED) })).filter(({ newest }) => newest.length > 0);
   if (judged.length === 0) return null;
   const all = judged.flatMap(({ newest }) => newest);
-  const figure = (of: (peak: Peak) => number): number => {
+  const figure = (of: PeakFigure): number => {
     if (keys.every(isUnknownKind)) return median(all.map(of)) * HEADROOM;
     return Math.max(...judged.map(({ key, newest }) => figureOfKey(key, newest.map(of)))) * HEADROOM;
   };
@@ -80,20 +76,20 @@ const OUTLIER_JUDGED_FROM = 3;
 
 /** The one of the `figures` of `key` that says what to expect of it: the second largest of a run's, once it has {@link OUTLIER_JUDGED_FROM}, else the largest. PURE. */
 function figureOfKey(key: string, figures: readonly number[]): number {
-  const [largest, second] = [...figures].sort((a, b) => b - a);
+  const [largest, second] = figures.toSorted((a, b) => b - a);
   return key.startsWith("run:") && figures.length >= OUTLIER_JUDGED_FROM ? second! : largest!;
 }
 
 /** The median of `figures`, the mean of the two middle ones when there is an even number. PURE. */
 function median(figures: readonly number[]): number {
-  const sorted = [...figures].sort((a, b) => a - b);
+  const sorted = figures.toSorted((a, b) => a - b);
   const middle = Math.floor(sorted.length / 2);
   return sorted.length % 2 === 1 ? sorted[middle]! : (sorted[middle - 1]! + sorted[middle]!) / 2;
 }
 
-/** The peaks on file at `stateDir`; none when there is no file or it cannot be read, since they are only learnt figures. */
-export function loadPeaks(stateDir: string): Peaks {
-  const read = attempt(() => JSON.parse(readFileSync(join(stateDir, PEAKS_FILE), "utf8")) as unknown);
+/** The peaks on file at `stateDirectory`; none when there is no file or it cannot be read, since they are only learnt figures. */
+export function loadPeaks(stateDirectory: string): Peaks {
+  const read = attempt(() => JSON.parse(readFileSync(join(stateDirectory, PEAKS_FILE), "utf8")) as unknown);
   return read.ok && isRecord(read.value) ? peaksIn(read.value) : {};
 }
 
@@ -106,32 +102,22 @@ function peaksIn(file: Record<string, unknown>): Peaks {
 /** Whether `value` is a peak. PURE. */
 const isPeak = (value: unknown): value is Peak => isRecord(value) && ["memoryBytes", "cores", "at"].every((figure) => Number.isFinite(value[figure])) && (value.jobs === undefined || Number.isFinite(value.jobs));
 
-/** Write `peaks` to the file at `stateDir`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
-export function savePeaks(stateDir: string, peaks: Peaks): void {
-  const path = join(stateDir, PEAKS_FILE);
+/** Write `peaks` to the file at `stateDirectory`, over a neighbour renamed onto it, and remove the {@link CHARGED_PEAKS_FILE}. THROWS when it cannot be written. */
+export function savePeaks(stateDirectory: string, peaks: Peaks): void {
+  const path = join(stateDirectory, PEAKS_FILE);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.next`, `${JSON.stringify(peaks)}\n`);
   renameSync(`${path}.next`, path);
-  rmSync(join(stateDir, CHARGED_PEAKS_FILE), { force: true });
+  rmSync(join(stateDirectory, CHARGED_PEAKS_FILE), { force: true });
 }
 
-/** How a live scope is named for learning: a run's unit by the keys of its kind, a command's scope by its command's. None for one the board cannot name. */
-export type PeakKeys = Readonly<{ run: (unit: string) => readonly string[]; command: (scope: string) => readonly string[]; jobs?: (scope: string) => number | null }>;
 
-/** Who is told the keys and peak of each run and command that is gone. */
-export type PeakRecord = (keys: readonly string[], peak: Peak) => void;
 
-/** What is known of a run or a command while its scopes live: its keys, the most memory, and each scope's CPU time at the first and latest look. */
-type Tracked = Readonly<{ keys: readonly string[]; jobs?: number; memoryBytes: number; from: number; to: number; cpu: ReadonlyMap<string, Readonly<{ first: number; last: number }>> }>;
 
-/** The scopes of one look that one tracked run or command is made of, and the memory they make now. */
-type Seen = Readonly<{ scopes: readonly ScopeSample[]; memoryBytes: number }>;
 
-/** One look, for one kind of thing tracked: when it was, how one is named, and who is told of one that is gone. */
-type Look = Readonly<{ at: number; keys: (name: string) => readonly string[]; jobs?: (name: string) => number | null; record: PeakRecord }>;
 
 /** A learner that is shown each sample, names what lives through `keys`, and hands `record` each run and command that is gone. */
-export function peakLearner(keys: PeakKeys, record: PeakRecord): (sample: HostSample) => void {
+export function peakLearner(keys: PeakKeys, record: PeakRecord): SampleLook {
   const runs = new Map<string, Tracked>();
   const commands = new Map<string, Tracked>();
   return ({ at, scopes }) => {
@@ -143,7 +129,8 @@ export function peakLearner(keys: PeakKeys, record: PeakRecord): (sample: HostSa
 /** Bring `tracked` up to the scopes `seen` at `look`, and record each one that is gone from them. */
 function follow(tracked: Map<string, Tracked>, seen: Map<string, Seen>, look: Look): void {
   for (const [name, one] of seen) tracked.set(name, looked(tracked.get(name), one, { ...look, name }));
-  for (const [name, gone] of [...tracked].filter(([each]) => !seen.has(each))) {
+  const departed = [...tracked].filter(([each]) => !seen.has(each));
+  for (const [name, gone] of departed) {
     finish(gone, look);
     tracked.delete(name);
   }
@@ -155,7 +142,7 @@ function finish(gone: Tracked, { at, record }: Look): void {
 }
 
 /** `tracked`, or a new one, after the scopes `seen` at `look`. A run or command not yet named is asked for its keys again. PURE over its arguments. */
-function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<{ name: string }>): Tracked {
+function looked(tracked: Tracked | undefined, seen: Seen, look: Look & Readonly<LookName>): Tracked {
   const named = tracked === undefined || tracked.keys.length === 0 ? look.keys(look.name) : tracked.keys;
   const memoryBytes = Math.max(tracked?.memoryBytes ?? 0, seen.memoryBytes);
   const jobs = look.jobs?.(look.name) ?? tracked?.jobs;
@@ -173,7 +160,7 @@ function cpuAfter(tracked: Tracked | undefined, { scopes }: Seen): Tracked["cpu"
 
 /** The peak of a run or command tracked `from` one time `to` another, with its `memoryBytes`, the `jobs` its lease held and each scope's `cpu`, gone `at` a time. PURE. */
 function peakOf({ memoryBytes, from, to, cpu, jobs }: Tracked, at: number): Peak {
-  const usec = [...cpu.values()].reduce((sum, { first, last }) => sum + (last - first), 0);
+  const usec = cpu.values().reduce((sum, { first, last }) => sum + (last - first), 0);
   const wallUsec = (to - from) * 1000;
   return { memoryBytes, cores: wallUsec > 0 ? Math.round((usec / wallUsec) * 100) / 100 : 0, at, ...(jobs === undefined ? {} : { jobs }) };
 }

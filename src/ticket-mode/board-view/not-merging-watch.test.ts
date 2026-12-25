@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import type { MergeFlow } from "../../plugins/contracts/code-host.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { FakeClock } from "../../packaging/fixtures/fake-clock.ts";
+import type { WatchRig } from "./not-merging-watch.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
@@ -18,7 +19,7 @@ async function assertNoteClearedWhenSettled(settled: Readonly<Record<string, unk
   await pool.watchFeedback();
   clock.set(NOW + MINUTE);
   assert.equal(entry().mergeNote, FIRST_FLOW_NOTE);
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, ...settled })) } as Queue);
+  store.set({ ...store.get(), entries: store.get().entries.map((queued) => ({ ...queued, ...settled })) } as Queue);
   await pool.watchFeedback();
   assert.equal(entry().mergeNote, undefined, JSON.stringify(settled));
 }
@@ -43,7 +44,7 @@ function approvedPool({ files = ["README.md"], flow = NO_FLOW as MergeFlow | nul
  * @param given.pool the pool whose watch is read
  * @param minutes how many minutes after the first read the watch is read
  */
-const watchAt = async ({ clock, pool }: Readonly<{ clock: FakeClock; pool: { watchFeedback(): Promise<void> } }>, minutes: number): Promise<void> => {
+const watchAt = async ({ clock, pool }: WatchRig, minutes: number): Promise<void> => {
   clock.set(NOW + minutes * MINUTE);
   await pool.watchFeedback();
 };
@@ -130,7 +131,7 @@ test("A11-291: a draft pull request that the reviewer approved is not called stu
   assert.equal(draft.entry().mergeNote, undefined);
   assert.equal(runStatus(draft.entry()), "awaiting-review");
   const asking = approvedPool();
-  asking.store.set({ ...asking.store.get(), entries: asking.store.get().entries.map((e) => ({ ...e, handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." })) } as Queue);
+  asking.store.set({ ...asking.store.get(), entries: asking.store.get().entries.map((queued) => ({ ...queued, handedBack: "The pull requests keep getting feedback: the board answered 3 rounds on its own and stopped." })) } as Queue);
   await asking.pool.watchFeedback();
   await watchAt(asking, 90);
   assert.match(asking.entry().handedBack ?? "", /^The pull requests keep getting feedback/, "another hand-back keeps the card's words");
@@ -160,7 +161,7 @@ test("A11-291: what the host last said of a repository's flow is kept when a lat
 
 test("A11-305: the watch writes no first-install note over a run whose ticket's Decisions no round has answered, and writes it once they are answered", async () => {
   const { pool, entry, store } = approvedPool({ files: ["README.md", ARM] });
-  store.set({ ...store.get(), entries: store.get().entries.map((e) => ({ ...e, decisionsPending: { at: NOW, added: ["- a new decision"] } })) } as Queue);
+  store.set({ ...store.get(), entries: store.get().entries.map((queued) => ({ ...queued, decisionsPending: { at: NOW, added: ["- a new decision"] } })) } as Queue);
   await pool.watchFeedback();
   assert.equal(entry().mergeNote, undefined);
   assert.equal(runStatus(entry()), "awaiting-review", "the card does not read Needs you");

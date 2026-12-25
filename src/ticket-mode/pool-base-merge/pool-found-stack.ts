@@ -11,7 +11,7 @@
  *
  * No pull request is read by itself for a stack (A11-365). Whether a branch is the repository's default is asked only of one that is neither `main` nor a run's ticket branch, through the board's cached read of the merge flow (A11-291).
  */
-import { mergesBase } from "../board-view/pull-status-and-notes.ts";
+import { doesMergeBase } from "../board-view/pull-status-and-notes.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
@@ -44,7 +44,7 @@ type Below = Readonly<{ branch: string; moved?: true }>;
  * The stacks of the finished run `entry` that the board of `ctx` holds no record of: its open pull requests that sit, or sat, on another run's branch. A repository the run records a stack in (`stackBase`, `stepBase`) has its record, and is not read for.
  */
 export async function findStacks(ctx: PoolContext, entry: Entry): Promise<FoundStacks> {
-  if (!mergesBase(entry)) return NONE;
+  if (!doesMergeBase(entry)) return NONE;
   const recorded = new Set([entry.stackBase?.repo, entry.stepBase?.repo]);
   const below = new Map<string, Below>();
   for (const { url } of openPulls(entry).filter((pull) => !recorded.has(pull.repo))) {

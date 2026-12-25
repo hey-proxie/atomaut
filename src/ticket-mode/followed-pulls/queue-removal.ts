@@ -9,30 +9,7 @@ import { timeOf } from "../../lib/time-of.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { approvedAtHead, isByQueue, isFailedChecks } from "../pr-state-machine/merge-queue-removals.ts";
 import { ARM_CONFIRM_MS } from "../pr-state-machine/merge-queue-types.ts";
-import type { FollowedRead } from "./problem.ts";
-
-/** What an item says of a removal, and what it says to do about it. */
-export type Told = Readonly<{ words: string; act: string }>;
-
-/**
- * What the board keeps of the merge queue for a followed pull request, at one `head`:
- * `removedAt` is the removal whose failed jobs `failed` names (null when they could not be read, asked again from `readRetryAt`); `asked` is when the board asked for it to be queued, and after which removal (`after`, null for a new head);
- * `refused` is why the arm bot could not be asked; `stopped` is why the last look did not ask; `thrownOut` says this head or an earlier one was thrown out for failed checks and no other removal followed; `told` is what the item says.
- */
-export type QueueWatch = Readonly<{
-  head: string;
-  thrownOut?: boolean;
-  removedAt?: number;
-  failed?: string | null;
-  readRetryAt?: number;
-  asked?: Readonly<{ at: number; after: number | null }>;
-  refused?: Readonly<{ words: string; retryAt: number }>;
-  stopped?: string;
-  told?: Told;
-}>;
-
-/** A look's reads with what the board knows besides: whether the code host can ask the arm bot, and the caller's clock. */
-export type QueueLook = Readonly<{ read: FollowedRead; canAsk: boolean; now: number }>;
+import type { AskedAfter, QueueLook, QueueWatch, Told } from "./queue-removal.types.ts";
 
 const PUSH_OR_REQUEUE = "push a fix, or queue it again if the failure is not the change's";
 const NOTHING_NEEDED = "nothing is needed unless it is thrown out again";
@@ -75,7 +52,7 @@ const isOnItsWay = ({ queue, armed }: PullFeedback): boolean => queue?.queued ==
  * @param record the record at this head
  * @param look what was read, with the caller's clock
  */
-export function requeueOwed(record: QueueWatch, look: QueueLook): Readonly<{ after: number | null }> | null {
+export function requeueOwed(record: QueueWatch, look: QueueLook): AskedAfter | null {
   const { feedback } = look.read;
   const { queue } = feedback;
   if (queue === undefined || isOnItsWay(feedback) || blockedBy(look) !== null) return null;
@@ -144,5 +121,5 @@ function askedTold(cause: string, asked: NonNullable<QueueWatch["asked"]>, look:
 /** What is said, after the `cause`, of a removal the board did not ask about: why, by the `look` and the `record`, unless the pull request is on its way again. */
 function notAskedTold(cause: string, record: QueueWatch, look: QueueLook): Told | null {
   const why = blockedBy(look) ?? record.stopped ?? record.refused?.words;
-  return isOnItsWay(look.read.feedback) || why === undefined ? null : { words: `${cause}; not queued again: ${why}`, act: PUSH_OR_REQUEUE };
+  return why === undefined || isOnItsWay(look.read.feedback) ? null : { words: `${cause}; not queued again: ${why}`, act: PUSH_OR_REQUEUE };
 }

@@ -12,6 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../../plugins/active.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { main, EXIT_NOTHING_SENT } from "../../pulls/pr-open.ts";
+import type { OpenSeams } from "./body-part.types.ts";
 import { POST_MERGE_RULE } from "../../../plugins/atomic-reviewer/prompt.ts";
 import { readTicketContext, type TicketContext } from "../pull-opening/pr-open-ticket.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
@@ -29,7 +30,6 @@ const ACCEPTANCE_FILE = acceptanceFileForBranch(BRANCH);
 const ACCEPTANCE = "## Acceptance\n\nnode -e \"process.exit(0)\"\n";
 const BODY = `Closes ${KEY}\n\nMutation: none -- these tests drive the body part\n`;
 const HEADING = "## After merge: how and by whom";
-type Seams = { mode?: string; verifyStamp?: NonNullable<Parameters<typeof main>[1]>["verifyStamp"] };
 
 const OWNED = "The chairman: reads the page.";
 const PLANNED = "The next five pull requests get no finding.";
@@ -37,11 +37,11 @@ const PLAIN = "The page loads in a second.";
 const described = (...lines: string[]): string => `## Done-when\n\n### Before merge\n\n- a test\n\n### After merge\n\n${lines.map((line) => `- ${line}`).join("\n")}\n`;
 const PLAN = `## After-merge checks\n\n- \`${PLANNED}\`\n  - Runner: person\n  - Escalation: outward\n  - Evidence: the totals\n`;
 
-const gitFor = (args: string[]): string => {
-  if (args[0] === "diff") return args.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts";
-  if (args[0] === "remote") return `https://github.com/${REPO}.git`;
-  if (args.includes("--abbrev-ref")) return BRANCH;
-  if (args.includes("--show-toplevel")) return TREE;
+const gitFor = (arguments_: string[]): string => {
+  if (arguments_[0] === "diff") return arguments_.includes("--diff-filter=A") ? ACCEPTANCE_FILE : "src/x.ts";
+  if (arguments_[0] === "remote") return `https://github.com/${REPO}.git`;
+  if (arguments_.includes("--abbrev-ref")) return BRANCH;
+  if (arguments_.includes("--show-toplevel")) return TREE;
   return "abc1234";
 };
 
@@ -50,7 +50,7 @@ async function contextOf(description: string, plan?: string): Promise<TicketCont
   const tracker = createFakeTracker([fakeTicket(KEY, { description, branch: BRANCH, team: "A11" })]);
   if (plan !== undefined) tracker.attach(KEY, `attachment-1-${KEY}-0001-plan-x.md`, plan);
   const context = await readTicketContext({ ATOMAUT_TICKET: KEY, ATOMAUT_TICKET_BRANCH: BRANCH }, {
-    settings: () => parseTicketSettings({ clones: { "agent-org": TREE }, tickets: { worktreeRoot: "/work/.tickets", plan: "-plan-[^/]*\\.md$" } }),
+    settings: () => parseTicketSettings({ clones: { "agent-org": TREE }, tickets: { worktreeRoot: "/work/.tickets", plan: String.raw`-plan-[^/]*\.md$` } }),
     source: () => tracker, git: gitFor, exists: () => false });
   return { ...context, readyRun: true };
 }
@@ -70,10 +70,10 @@ test("HEY-343: a line neither the ticket nor a plan gives a runner is an agent's
 });
 
 test("HEY-343: a ticket with no After-merge line shows no such part, and its arguments are sent as given", async () => {
-  const args = ["--body", BODY, "--title", "t"];
-  const result = open(await contextOf("## Done-when\n\n- a test\n"), args);
+  const arguments_ = ["--body", BODY, "--title", "t"];
+  const result = open(await contextOf("## Done-when\n\n- a test\n"), arguments_);
   assert.equal(result.code, 0, result.refused);
-  assert.deepEqual(result.argv, ["fake-pull-write", "create", ...args]);
+  assert.deepEqual(result.argv, ["fake-pull-write", "create", ...arguments_]);
 });
 
 function assertRefusedForHow(ticket: TicketContext, extra: string): void {
@@ -93,9 +93,9 @@ test("HEY-343: a missing, blank or placeholder how is refused with the line to a
 });
 
 test("HEY-343: a body that names every line, wrapped and in other quotes, is sent with its arguments unchanged", async () => {
-  const args = ["--body", `${BODY}\n### After merge\n\nAn agent times it: \`The page loads\n  in a second.\`\n`, "--title", "t"];
-  const result = open(await contextOf(described(PLAIN)), args);
-  assert.deepEqual(result.argv, ["fake-pull-write", "create", ...args]);
+  const arguments_ = ["--body", `${BODY}\n### After merge\n\nAn agent times it: \`The page loads\n  in a second.\`\n`, "--title", "t"];
+  const result = open(await contextOf(described(PLAIN)), arguments_);
+  assert.deepEqual(result.argv, ["fake-pull-write", "create", ...arguments_]);
 });
 
 test("HEY-343: a how given for a line the body only quotes is sent, not dropped", async () => {
@@ -149,11 +149,11 @@ function assertBodyFileAndEdit(ticket: TicketContext, file: string): void {
 }
 
 test("HEY-343: a body file is read and not rewritten, and an edit gets the same part", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "body-part-test-"));
+  const directory = mkdtempSync(join(tmpdir(), "body-part-test-"));
   try {
-    assertBodyFileAndEdit(await contextOf(described(PLAIN)), join(dir, "body.md"));
+    assertBodyFileAndEdit(await contextOf(described(PLAIN)), join(directory, "body.md"));
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
@@ -181,11 +181,11 @@ test("HEY-343: the brief says the reviewer's rule in the reviewer's words, for d
   }
 });
 
-function open(ticket: TicketContext, args: string[], { mode = "create", verifyStamp }: Seams = {}) {
+function open(ticket: TicketContext, arguments_: string[], { mode = "create", verifyStamp }: OpenSeams = {}) {
   const sent: string[][] = [];
   const refused: string[] = [];
   const said: string[] = [];
-  const code = main([mode, ...args], {
+  const code = main([mode, ...arguments_], {
     ticket, verifyStamp, git: gitFor, run: (argv) => { sent.push(argv); }, runAcceptance: () => 0, readFile: () => ACCEPTANCE,
     prHead: () => ({ ref: BRANCH, oid: "abc1234" }), rootFiles: new Set<string>(), lanes: { lanes: [] }, login: () => "a11ign-ai-workers",
     out: (line) => { said.push(line); }, err: (line) => { refused.push(line); },
@@ -226,7 +226,7 @@ function assertHeadingTakenOut(ticket: TicketContext, part: string): void {
 test("HEY-363: a section with words, or a fenced heading, is sent as given", async () => {
   const ticket = await contextOf(NO_LINES);
   for (const part of [`${HEADING}\n\nNone.\n`, `${HEADING}\n\n- **How:** the next step reads the log\n`, `~~~\n${HEADING}\n~~~\n`]) {
-    const args = ["--body", `${BODY}\n${part}`];
-    assert.deepEqual(open(ticket, args).argv, ["fake-pull-write", "create", ...args], part);
+    const arguments_ = ["--body", `${BODY}\n${part}`];
+    assert.deepEqual(open(ticket, arguments_).argv, ["fake-pull-write", "create", ...arguments_], part);
   }
 });

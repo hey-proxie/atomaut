@@ -4,7 +4,7 @@
  */
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { samePull } from "../board-view/pull-url.ts";
+import { isSamePull } from "../board-view/pull-url.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { forget, lookAtRun, recordsOf, writeUnacquiredSignals } from "../unacquired-jobs/look.ts";
@@ -31,7 +31,7 @@ function forgetUnwatched(ctx: PoolContext, { pull, repository, runId }: Readonly
 }
 
 const isStillWatched = (ctx: PoolContext, url: string): boolean =>
-  isFollowedPull(ctx.settings.stateDir, url) || ctx.store.get().entries.some((entry) => openPulls(entry).some((pull) => samePull(pull.url, url)));
+  isFollowedPull(ctx.settings.stateDir, url) || ctx.store.get().entries.some((entry) => openPulls(entry).some((pull) => isSamePull(pull.url, url)));
 
 /** Forget each scheduled run kept on `ctx` of a repository not among those `served`. An empty list is taken as not known. */
 export function forgetUnserved(ctx: PoolContext, served: readonly string[]): void {

@@ -13,28 +13,14 @@ import { MONITORING_ROWS } from "./config-schema-monitoring.ts";
 import { OPERATOR_ROWS } from "./config-schema-operator.ts";
 import { OVERLAP_ROWS } from "./config-schema-overlap.ts";
 import { TRACKER_ROWS } from "./config-schema-tracker.ts";
-
-export type File = "host.json" | "project.json" | "choice.json";
-
-/** How the page reads a value to send: text, a number, true or false, or a JSON value (a list or an object). */
-export type Input = "text" | "number" | "boolean" | "json";
-/**
- * When a saved value is read: `now` each time it is used, `board` when ticket:serve and ticket:ui start, `unit` when the named units are rendered (so a reinstall and a restart), and `none` when a running queue does not read it (tickets.max, once the queue file holds its own max).
- */
-export type Applies = "now" | "board" | "unit" | "none";
-/**
- * Whether a save may change the entry, and how. `unit` names the units a change is in force after; `note` says what else applies. A key whose only reader does not refuse a bad value is shown, not changed. Each editable entry needs `applies`, and config-schema.test.ts pins the set of dangerous keys.
- */
-export type Edit =
-  | Readonly<{ editable: true; input: Input; applies: Applies; unit?: string; note?: string; dangerous?: string }>
-  | Readonly<{ editable: false; why: string }>;
+import type { Applies, EditableEdit, SchemaEntry } from "./config-schema.types.ts";
 
 /**
  * The in-force sentence of an editable entry, from its `applies`: what must restart before the value is read. The review of a change and the row of a key say it alike.
  * @param edit the entry's editable edit, whose unit and note the sentence names
  * @param applies when the key's value is read, which chooses the sentence
  */
-export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Applies): string {
+export function inForceOf(edit: EditableEdit, applies: Applies): string {
   const note = edit.note === undefined ? "" : ` ${edit.note}.`;
   if (applies === "now") return `in force now.${note}`;
   if (applies === "board") return `in force after the board restarts: ticket:serve and ticket:ui.${note}`;
@@ -45,48 +31,6 @@ export function inForceOf(edit: Extract<Edit, { editable: true }>, applies: Appl
 /** The groups the page shows, in this order. Each entry names one. */
 export const GROUPS = ["Tracker", "Code host", "Publisher", "Reviewer", "Exposure", "Conventions plugin", "Workers", "Events", "Project", "Machine"] as const;
 export type Group = (typeof GROUPS)[number];
-
-/** What a key with no value in its file means: `off` for a switch that is off, `default` when the built-in default applies, `unset` when nothing applies and the feature it names is not on. */
-export type Absent = "off" | "default" | "unset";
-
-export type SchemaEntry = Readonly<{
-  key: string;
-  file: File;
-  group: Group;
-  /** The type, in words: what a value may be. */
-  type: string;
-  absent: Absent;
-  /** The built-in default's value, in words, when `absent` is `default`; else null. */
-  default: string | null;
-  /** A key that turns something on or off: its value of `false` is off. */
-  switch?: true;
-  /** A key that names a file of secret content: the page shows its path and whether the file exists, never its contents. */
-  secret?: "path" | "keychain";
-  /** The exact command that sets a `secret` entry's value (A11-163), shown with a copy button: `{value}` is the setting's value, `{value|fallback}` takes `fallback` when the file holds none. Each secret entry needs one. */
-  setCommand?: string;
-  /**
-   * A `secret` entry the Plugins page may also take in a write-only field (A11-445): `token` is one line, such as an API key, which the instance stores where the setting points (a mode-600
-   * file, or the macOS Keychain) and never shows again. An entry without it is set only by its command.
-   */
-  enter?: "token";
-  /** At install. `atInstall`: the value the Plugins page's dialog suggests (HEY-239), a file's path, never a secret. `placeholder`: the `<…>` words the printed command holds for a value only the person can write (HEY-268). */
-  atInstall?: string;
-  placeholder?: string;
-  /** Further paths this key covers, for a key that takes one of several shapes: the drift test accepts each shape's keys. */
-  also?: readonly string[];
-  explanation: string;
-  /** What goes wrong when the value is wrong. */
-  breaks: string;
-  edit: Edit;
-  /**
-   * The new key an old key still stands for (A11-144): the entry's readers read the old key as an alias, which `doctor --fix` moves to this key, and the
-   * entry is not editable, so a save changes the new key.
-   */
-  aliasOf?: string;
-}>;
-
-/** The keys of the new-run, planning and ticket-writer choices, which the page's controls change and `choice.json` keeps. */
-export type ChoicePart = "model" | "effort" | "planModel" | "planEffort" | "writerModel" | "writerEffort";
 
 const HOST = "host.json" as const;
 const PROJECT = "project.json" as const;
@@ -310,7 +254,7 @@ export const SCHEMA: readonly SchemaEntry[] = [
   { key: "tickets.preflight[].timeoutSeconds", file: HOST, group: "Workers", type: "whole number from 1 to 600", absent: "default", default: "120",
     explanation: "How long the command may run before it counts as failed.", breaks: "Outside 1 to 600 it is refused by name.", edit: { editable: false, why: "a list is changed as a whole: edit tickets.preflight" } },
   { key: "tickets.plan", file: HOST, group: "Conventions plugin", type: "regular expression", absent: "unset", default: null,
-    explanation: "The name an uploaded plan file matches. It is how the board knows a ticket already has a plan. NBL's create-ticket names a plan <KEY>-0001-plan-<slug>.md, which the pattern -plan-[^/]*\\.md$ matches.", breaks: "Without it the board finds no plans, and a planner has no way to say which tickets are planned. A bare plan would also match floorplan.png.", edit: { editable: true, input: "text", applies: "board" } },
+    explanation: String.raw`The name an uploaded plan file matches. It is how the board knows a ticket already has a plan. NBL's create-ticket names a plan <KEY>-0001-plan-<slug>.md, which the pattern -plan-[^/]*\.md$ matches.`, breaks: "Without it the board finds no plans, and a planner has no way to say which tickets are planned. A bare plan would also match floorplan.png.", edit: { editable: true, input: "text", applies: "board" } },
   { key: "tickets.planner", file: HOST, group: "Conventions plugin", type: "object", absent: "unset", default: null,
     explanation: "How a ticket with no plan is planned before it runs. Absent means none is planned.", breaks: "Refused without tickets.plan.", edit: { editable: false, why: "an object: edit one of its keys" } },
   { key: "tickets.planner.run", file: HOST, group: "Conventions plugin", type: "text naming {key} or {keys}, and {dir}", absent: "unset", default: null,

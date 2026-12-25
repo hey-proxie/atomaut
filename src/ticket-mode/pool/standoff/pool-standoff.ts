@@ -3,7 +3,6 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
-import { samePull } from "../../board-view/pull-url.ts";
 import { samePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
@@ -24,6 +23,7 @@ import { disputedDecision } from "../../round-limits/standoff-dispute.ts";
 import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWorkerFeedback } from "../../round-limits/standoff-words.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
 import type { Verdict } from "../../../review/review-verdict.types.ts";
+import { isSamePull } from "../../board-view/pull-url.ts";
 
 /**
  * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).
@@ -33,7 +33,7 @@ import type { Verdict } from "../../../review/review-verdict.types.ts";
 export const heldBy = (ctx: PoolContext, url: string): Entry | undefined => {
   const queue = ctx.store.get();
   const holding = (same: (held: string) => boolean): Entry | undefined => queue.entries.find((entry) => pullsOf(entry).some((pull) => same(pull.url)));
-  return holding((held) => samePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
+  return holding((held) => isSamePull(held, url)) ?? holding((held) => samePullMoved(queue.repoMoves, held, url));
 };
 
 /** How the verdict door names the copy it keeps of a verdict it refuses (`keep_refused_verdict` in `pr-review-verdict.sh`): a verdict file with this name was refused by the door, and the reviewer's own was not. */

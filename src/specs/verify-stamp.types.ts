@@ -1,3 +1,4 @@
+
 /** What a stamp reading says: its state, the reasons it is not green, and the repository it is about (`project` names it, for the line that says "no verify declared for <project>"). */
 export type VerifyReading = { state: "green" | "red" | "no-verify", reasons: string[], project: string };
 

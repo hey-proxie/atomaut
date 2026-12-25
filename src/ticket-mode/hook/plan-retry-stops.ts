@@ -5,24 +5,24 @@ import { existsSync, lstatSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { type FindingsGiven, findingsMiss, parseFindingsGiven, retryAsk } from "../plan-claims/blocker-findings-check.ts";
 import { type Order, parseOrder } from "../plan-claims/batch-order.ts";
-import { type OtherTicketFolder } from "../board-view/other-ticket-folder.ts";
 import { checkOutcome } from "../ticket-source/outcome.ts";
 import { PLAN_FILE_BYTES } from "../pool-settle/pool-outcome.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE, type ClaimsMiss, type HeldClaim, claimsRetryAsk, folderClaimMisses, otherTicketFolders, parseClaimsGiven, planClaimPaths, siblingClaims } from "../plan-claims/path-claims.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, ORDER_FILE, OUTCOME_FILE, QUESTION_FILE, STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { firstLine, refuse, type HookResult } from "./refusal.ts";
-import type { OutcomeRead, StopIo } from "./stop-types.ts";
-
-type RetryCall = Readonly<{ ticketDir: string; given: string; retried: string; mtime: number; io: StopIo }>;
+import { firstLine, refuse } from "./refusal.ts";
+import type { HookResult } from "./refusal.types.ts";
+import type { OutcomeRead, StopIo } from "./stop-types.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { RetryCall, RetryPaths, PlanMiss, PlanRef, PlanClaim } from "./plan-retry-stops.types.ts";
 
 /**
  * The plain markdown files of a plan folder of 1 MB or less, by name: the files the board attaches (`planFiles` in `pool-settle.ts`). Anything else it leaves out, and the board refuses the plan for it.
- * @param planDir the plan folder
+ * @param planDirectory the plan folder
  */
-export function planFileNames(planDir: string): string[] {
-  if (!existsSync(planDir)) return [];
-  return readdirSync(planDir).sort().filter((name) => {
-    const info = lstatSync(join(planDir, name));
+export function planFileNames(planDirectory: string): string[] {
+  if (!existsSync(planDirectory)) return [];
+  return readdirSync(planDirectory).toSorted(compareCodeUnits).filter((name) => {
+    const info = lstatSync(join(planDirectory, name));
     return info.isFile() && name.endsWith(".md") && info.size <= PLAN_FILE_BYTES;
   });
 }
@@ -41,14 +41,14 @@ export function planFileNames(planDir: string): string[] {
 export function findingsRetry(ticketDir: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
   const given = join(ticketDir, FINDINGS_GIVEN_FILE);
   const retried = join(ticketDir, FINDINGS_RETRIED_FILE);
-  return retryDue(text, io, { given, retried }) ? findingsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
+  return isRetryDue(text, io, { given, retried }) ? findingsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
 }
 
 function findingsRetryCheck(call: RetryCall): HookResult | null {
   try {
     return planFindingsCheck(call);
-  } catch (err) {
-    return { code: 0, say: [`ticket:hook: could not check the plan against ${call.given} (${firstLine(err)}), so the stop is ALLOWED and the board's check decides.`] };
+  } catch (error) {
+    return { code: 0, say: [`ticket:hook: could not check the plan against ${call.given} (${firstLine(error)}), so the stop is ALLOWED and the board's check decides.`] };
   }
 }
 
@@ -60,22 +60,23 @@ function planFindingsCheck(call: RetryCall): HookResult | null {
   return refuseFindingsMisses(call, misses);
 }
 
-function findingsMisses(rows: FindingsGiven, io: StopIo): { key: string; planDir: string; missing: readonly string[] }[] {
-  return rows.flatMap(({ key, planDir, urls }) => {
-    const names = urls.length === 0 || io.exists(join(planDir, QUESTION_FILE)) ? [] : io.planNames(planDir);
-    const miss = names.length === 0 ? null : findingsMiss(names.map((name) => io.read(join(planDir, name))), urls);
-    return miss === null ? [] : [{ key, planDir, missing: miss.missing }];
+function findingsMisses(rows: FindingsGiven, io: StopIo): PlanMiss[] {
+  return rows.flatMap(({ key, planDir: planDirectory, urls }) => {
+    const names = urls.length === 0 || io.exists(join(planDirectory, QUESTION_FILE)) ? [] : io.planNames(planDirectory);
+    const miss = names.length === 0 ? null : findingsMiss(names.map((name) => io.read(join(planDirectory, name))), urls);
+    return miss === null ? [] : { key, planDir: planDirectory, missing: miss.missing };
   });
 }
 
-function refuseFindingsMisses(call: RetryCall, misses: readonly Readonly<{ key: string; planDir: string; missing: readonly string[] }>[]): HookResult {
+function refuseFindingsMisses(call: RetryCall, misses: readonly PlanMiss[]): HookResult {
   const { ticketDir, retried, mtime, io } = call;
-  io.write(retried, `${JSON.stringify({ at: Date.now(), missing: Object.fromEntries(misses.map(({ key, missing }) => [key, missing])) })}\n`);
+  const missing = Object.fromEntries(misses.map(({ key, missing: lacks }) => [key, lacks]));
+  io.write(retried, `${JSON.stringify({ at: Date.now(), missing })}\n`);
   io.write(join(ticketDir, STALE_OUTCOME_FILE), `${mtime}\n`);
   return refuse(retryAsk(misses, join(ticketDir, OUTCOME_FILE)));
 }
 
-function retryDue(outcomeText: string, io: StopIo, { given, retried }: Readonly<{ given: string; retried: string }>): boolean {
+function isRetryDue(outcomeText: string, io: StopIo, { given, retried }: RetryPaths): boolean {
   if (io.exists(retried) || !io.exists(given)) return false;
   const checked = checkOutcome(outcomeText);
   return !("problem" in checked) && checked.outcome.kind === "planned";
@@ -95,14 +96,14 @@ function retryDue(outcomeText: string, io: StopIo, { given, retried }: Readonly<
 export function claimsRetry(ticketDir: string, { text, mtime }: OutcomeRead, io: StopIo): HookResult | null {
   const given = join(ticketDir, CLAIMS_GIVEN_FILE);
   const retried = join(ticketDir, CLAIMS_RETRIED_FILE);
-  return retryDue(text, io, { given, retried }) ? claimsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
+  return isRetryDue(text, io, { given, retried }) ? claimsRetryCheck({ ticketDir, given, retried, mtime, io }) : null;
 }
 
 function claimsRetryCheck(call: RetryCall): HookResult | null {
   try {
     return claimsCheck(call);
-  } catch (err) {
-    return { code: 0, say: [`ticket:hook: could not check the plan against ${call.given} (${firstLine(err)}), so the stop is ALLOWED and the board's check decides.`] };
+  } catch (error) {
+    return { code: 0, say: [`ticket:hook: could not check the plan against ${call.given} (${firstLine(error)}), so the stop is ALLOWED and the board's check decides.`] };
   }
 }
 
@@ -119,9 +120,9 @@ function claimsCheck(call: RetryCall): HookResult | null {
 
 function claimMisses(plans: NonNullable<ReturnType<typeof planClaims>>, held: readonly HeldClaim[], io: StopIo): ClaimsMiss[] {
   const order = batchOrder(plans, io);
-  return plans.flatMap(({ key, planDir, paths, others }) => {
+  return plans.flatMap(({ key, planDir: planDirectory, paths, others }) => {
     const folders = folderClaimMisses(paths, [...held, ...siblingClaims(key, plans, order)]);
-    return folders.length === 0 && others.length === 0 ? [] : [{ key, planDir, folders, others }];
+    return folders.length === 0 && others.length === 0 ? [] : { key, planDir: planDirectory, folders, others };
   });
 }
 
@@ -138,7 +139,7 @@ function refuseClaimMisses(call: RetryCall, misses: readonly ClaimsMiss[]): Hook
  * @param plans the plans of the run's tickets
  * @param io the filesystem the read uses
  */
-function batchOrder(plans: readonly Readonly<{ key: string; planDir: string }>[], io: StopIo): Order | null {
+function batchOrder(plans: readonly PlanRef[], io: StopIo): Order | null {
   if (plans.length < 2) return null;
   const file = join(dirname(plans[0].planDir), ORDER_FILE);
   if (!io.exists(file)) return null;
@@ -152,13 +153,13 @@ function batchOrder(plans: readonly Readonly<{ key: string; planDir: string }>[]
  * @param ticketDir the run's ticket folder
  * @param io the filesystem the check reads
  */
-function planClaims(ticketDir: string, io: StopIo): { key: string; planDir: string; paths: string[]; others: OtherTicketFolder[] }[] | null {
+function planClaims(ticketDir: string, io: StopIo): PlanClaim[] | null {
   const listed = join(ticketDir, FINDINGS_GIVEN_FILE);
   const rows = io.exists(listed) ? parseFindingsGiven(io.read(listed)) : null;
-  return rows === null ? null : rows.map(({ key, planDir }) => {
-    const names = io.exists(join(planDir, QUESTION_FILE)) ? [] : io.planNames(planDir);
-    const texts = names.map((name) => io.read(join(planDir, name)));
-    return { key, planDir, paths: texts.flatMap((text) => planClaimPaths(text, key)), others: texts.flatMap((text) => otherTicketFolders(text, key)) };
+  return rows === null ? null : rows.map(({ key, planDir: planDirectory }) => {
+    const names = io.exists(join(planDirectory, QUESTION_FILE)) ? [] : io.planNames(planDirectory);
+    const texts = names.map((name) => io.read(join(planDirectory, name)));
+    return { key, planDir: planDirectory, paths: texts.flatMap((text) => planClaimPaths(text, key)), others: texts.flatMap((text) => otherTicketFolders(text, key)) };
   });
 }
 

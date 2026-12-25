@@ -1,5 +1,5 @@
-import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
-import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
+import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.types.ts";
+import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.types.ts";
 import type { UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
 import type { AttentionLane } from "../attention/lanes.types.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.ts";

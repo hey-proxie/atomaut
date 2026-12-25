@@ -2,20 +2,17 @@
 /** module: the board the tests of `follow_pr` share: a pool over the in-memory code host and reviewer, whose run NBF-1 holds pull request 11, beside pull request 12, which no run opened */
 import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
-import type { PoolDeps } from "../pool/pool.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { board } from "../pull-routes/pull-review-route-fixture.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import { loadFollowed } from "./store.ts";
+import type { ClockReader, FollowBoardOptions, Said } from "./fixture.types.ts";
 
-/** What a route answers, as the tests read it. */
-type Said = Readonly<{ said?: string; error?: string; pulls?: readonly Readonly<{ state: string }>[] }>;
-
-/** The board, with pull request 12 at head `h1` and `over` laid on it, its checks still running unless `over` says otherwise; `deps` replaces parts of the pool's. */
-export async function followBoard(over: Partial<FakePull> = {}, deps: Partial<PoolDeps> = {}) {
+/** The board, with pull request 12 at head `h1`, `over` laid on it, its checks still running unless `over` says otherwise; `dependencies` replaces parts of the pool's. */
+export async function followBoard({ dependencies = {}, ...over }: FollowBoardOptions = {}) {
   const clock = { now: 1000 };
-  const run = await board({ now: () => clock.now, ...deps });
+  const run = await board({ now: () => clock.now, ...dependencies });
   const { url } = run.host.seedPull(run.repo, 12, { head: "h1", settled: false, trust: "inside", ...over });
   const { stateDir } = run.fixture.settings;
   return {
@@ -26,14 +23,21 @@ export async function followBoard(over: Partial<FakePull> = {}, deps: Partial<Po
   };
 }
 
+/**
+ * The pull requests a list answer carries, none when it carries none.
+ *
+ * @param reply the status and the answer of the list route
+ */
+const pullsOf = (reply: [number, Said]) => reply[1].pulls ?? [];
+
 /** The person's calls about the pull request at `url` on the board `run`, at the time `now` says, its sweep of green heads, and a restart of its pool, which the later calls and sweeps go to. */
-function drivenBy(run: Awaited<ReturnType<typeof board>>, url: string, now: () => number) {
+function drivenBy(run: Awaited<ReturnType<typeof board>>, url: string, now: ClockReader) {
   const pool = { current: run.pool };
   const routes = { source: {} as never, now, codeHost: run.host, repositories: async () => [run.repo] };
   const send = async (method: string, path: string, body = {}) => (await mcpRoutes({ ...routes, following: pool.current.following }, { method, path, body })) as [number, Said];
   return {
     follow: (body = {}) => send("POST", "/api/pulls/follow", { pull: url, confirm: true, ...body }),
-    list: async () => (await send("GET", "/api/pulls/followed"))[1].pulls ?? [],
+    list: async () => pullsOf(await send("GET", "/api/pulls/followed")),
     sweep: () => pool.current.startGreenReviewers(),
     restartPool: () => { pool.current = run.restartBoard(); },
   };

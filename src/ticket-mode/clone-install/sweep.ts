@@ -18,7 +18,9 @@ import { registryPublishedAt } from "../../release-age/release-age.ts";
 import { log } from "../pool/pool-state.ts";
 import { defaultGit } from "../worktree-ready/worktree.ts";
 import { projectCheckoutPass } from "../project-checkout/mover.ts";
-import { refreshClone, type RefreshDeps } from "./refresh.ts";
+import { refreshClone } from "./refresh.ts";
+import type { Refresh, RefreshDependencies } from "./refresh.types.ts";
+import type { BoardStop, ChildFailure, CloneInstallDependencies, CloneInstallSweep, CloneRefreshInput, InstallRun, LineSink, OnceLineSink } from "./sweep.types.ts";
 
 /** How often the sweep runs: ten minutes. */
 export const CLONE_INSTALL_MS = 600_000;
@@ -28,12 +30,6 @@ const INSTALL_TIMEOUT_MS = 15 * 60_000;
 
 /** How long a failure waits before the board is asked whether it is stopping: its signal and the end of the child it killed arrive together, in either order. */
 const STOP_SIGNAL_MS = 500;
-
-/** Whether the board has been told to stop, and the wait for its signal to be taken. */
-type BoardStop = Readonly<{ isStopping: () => boolean; settle: () => Promise<unknown> }>;
-
-/** What the sweep acts on: the `clones` by repository, `refresh` (how a refresh reaches git, pnpm, the registry and the host's projects), `projectCheckouts` (the pass that moves each project's checkout, HEY-247), and `say`, where a line goes. */
-export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, string>>; refresh?: RefreshDeps; projectCheckouts?: () => Promise<void>; say?: (line: string) => void } & Partial<BoardStop>>;
 
 /**
  * The sweep over `deps`, for `startFeedbackSweeps`.
@@ -46,13 +42,28 @@ export type CloneInstallDeps = Readonly<{ clones: () => Readonly<Record<string, 
  * @param deps.settle the wait before that is asked of a failure
  * @returns the sweep, which settles when every clone has been gone through
  */
-export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log, isStopping = () => false, settle = () => sleep(STOP_SIGNAL_MS) }: CloneInstallDeps): () => Promise<void> {
+export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectCheckouts = projectCheckoutPass(), say = log, isStopping = () => false, settle = () => sleep(STOP_SIGNAL_MS) }: CloneInstallDependencies): CloneInstallSweep {
   const sayOnce = onceSaid(say);
   const stop: BoardStop = { isStopping, settle };
   return async () => {
-    sayOnce("(project checkouts)", await projectCheckouts().then(() => null, (error: unknown) => failureLine(stop, error, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n")[0]}`)));
-    for (const [repo, clone] of Object.entries(clones())) sayOnce(repo, await lineOf({ repo, clone, refresh, stop }));
+    const pending = projectCheckouts();
+    sayOnce("(project checkouts)", await projectsLineOf(stop, pending));
+    for (const [repository, clone] of Object.entries(clones())) sayOnce(repository, await lineOf({ repo: repository, clone, refresh, stop }));
   };
+}
+
+/**
+ * The line of the project-checkout pass, `null` when it went through.
+ * @param stop whether the board is stopping
+ * @param pending the pass
+ */
+async function projectsLineOf(stop: BoardStop, pending: Promise<void>): Promise<string | null> {
+  try {
+    await pending;
+    return null;
+  } catch (error: unknown) {
+    return failureLine(stop, error, `clone-install: the project checkouts could not be moved: ${messageOf(error).split("\n", 1)[0]}`);
+  }
 }
 
 /**
@@ -63,24 +74,29 @@ export function cloneInstallSweep({ clones, refresh = liveRefresh(), projectChec
  * @param sweeping.refresh the refresh seams
  * @param sweeping.stop whether the board is stopping
  */
-async function lineOf({ repo, clone, refresh, stop }: Readonly<{ repo: string; clone: string; refresh: RefreshDeps; stop: BoardStop }>): Promise<string | null> {
-  const done = await refreshClone(repo, clone, refresh).catch(async (error: unknown) => ({ kind: "failed" as const, line: await failureLine(stop, error, `clone-install: ${repo}: failed: ${messageOf(error).split("\n")[0]}`) }));
-  return done.kind === "current" ? null : done.line;
+async function lineOf({ repo, clone, refresh, stop }: CloneRefreshInput): Promise<string | null> {
+  const pending = refreshClone(repo, clone, refresh);
+  try {
+    const done: Refresh = await pending;
+    return done.kind === "current" ? null : done.line;
+  } catch (error: unknown) {
+    return failureLine(stop, error, `clone-install: ${repo}: failed: ${messageOf(error).split("\n", 1)[0]}`);
+  }
 }
 
 /** The `line` of the failure `error` as it is, or as info when a signal ended its child and `isStopping` says, once `settle` has waited, that it was the board's own stop (HEY-364). */
 async function failureLine({ isStopping, settle }: BoardStop, error: unknown, line: string): Promise<string> {
-  if (typeof (error as { signal?: unknown } | null)?.signal !== "string") return line;
+  if (typeof (error as ChildFailure | null)?.signal !== "string") return line;
   await settle();
   return isStopping() ? levelLine(`${line} (cut off by the board's stop)`, "info") : line;
 }
 
 /** A `say` for a clone's line that says it when it differs from the last one said for that clone. A `null` line forgets it. */
-function onceSaid(say: (line: string) => void): (repo: string, line: string | null) => void {
+function onceSaid(say: LineSink): OnceLineSink {
   const last = new Map<string, string | null>();
-  return (repo, line) => {
-    if (line !== null && last.get(repo) !== line) say(line);
-    last.set(repo, line);
+  return (repository, line) => {
+    if (line !== null && last.get(repository) !== line) say(line);
+    last.set(repository, line);
   };
 }
 
@@ -88,7 +104,7 @@ function onceSaid(say: (line: string) => void): (repo: string, line: string | nu
  * The seams on this machine: real git, the corepack or PATH pnpm the workers use, the npm registry, the clock, and the host file's projects.
  * @returns the seams
  */
-export function liveRefresh(): RefreshDeps {
+export function liveRefresh(): RefreshDependencies {
   return { git: defaultGit, published: registryPublishedAt(), now: Date.now, beforeTickOf: declaredBeforeTick, installArgv: () => ["pnpm", "install", "--frozen-lockfile"], run: runInstall };
 }
 
@@ -102,7 +118,7 @@ async function declaredBeforeTick(clone: string): Promise<string | null> {
   try {
     return declaredIn(await import("../../host/host-config.ts"), clone);
   } catch (error) {
-    return `(unreadable: ${messageOf(error).split("\n")[0]})`;
+    return `(unreadable: ${messageOf(error).split("\n", 1)[0]})`;
   }
 }
 
@@ -122,10 +138,10 @@ function declaredIn(config: typeof import("../../host/host-config.ts"), clone: s
  * @param cwd the clone's folder
  * @returns its exit status and what it printed
  */
-function runInstall(cwd: string): Promise<{ status: number | null; output: string }> {
+function runInstall(cwd: string): Promise<InstallRun> {
   const { command, args } = pnpmCliInvocation(["install", "--frozen-lockfile"]);
   return new Promise((resolve) => {
     execFile(command, args, { cwd, encoding: "utf8", env: sandboxGitEnv(), timeout: INSTALL_TIMEOUT_MS, maxBuffer: 16 * 1024 * 1024 },
-      (error, stdout, stderr) => resolve({ status: error === null ? 0 : typeof error.code === "number" ? error.code : 1, output: `${stdout}\n${stderr}${error === null ? "" : `\n${error.message}`}` }));
+      (error, stdout, stderr) => resolve({ status: error === null ? 0 : (typeof error.code === "number" ? error.code : 1), output: `${stdout}\n${stderr}${error === null ? "" : `\n${error.message}`}` }));
   });
 }

@@ -4,7 +4,8 @@
  *
  * Apart from `queue-next-pass.ts`, which queues what follows: a person's Queue (`queue-next-step.ts`) reads the same endings, and the sweep imports that module.
  */
-import { passOfRun, stepNamed, wordsAfterPass, type PlanStep, type RunPass } from "../board-view/plan-steps.ts";
+import { passOfRun, stepNamed, wordsAfterPass } from "../board-view/plan-steps.ts";
+import type { PlanStep, RunPass } from "../board-view/plan-steps.types.ts";
 import { settledByPulls } from "../board-view/pull-settled.ts";
 import { openPulls, RESULT_KINDS, type ViewEntry } from "../board-view/view-types-and-filters.ts";
 

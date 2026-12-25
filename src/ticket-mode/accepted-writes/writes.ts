@@ -1,20 +1,8 @@
 // @ts-check
 /** Which POST routes answer in time (HEY-272), and what each is called in its "not yet" sentence. PURE. */
 import { createHash } from "node:crypto";
-
-/** A write as the keeper knows it. */
-export type Write = Readonly<{
-  /** Whether the board keeps it over a restart and tries it again until it ends. */
-  kept: boolean;
-  /** The tool and what it acts on, as the answer names it. */
-  label: string;
-  /** The tickets it names: writes that name the same one run one after another. */
-  keys: readonly string[];
-  /** Whether a second try must wait for the tracker's search to have caught up. */
-  searched: boolean;
-}>;
-
-type Body = Readonly<Record<string, unknown>>;
+import type { Body, Write } from "./index.types.ts";
+import type { RouteRule } from "./writes.types.ts";
 
 const textOf = (value: unknown): string => (typeof value === "string" ? value : "");
 const LABEL_TITLE_CHARS = 80;
@@ -40,7 +28,7 @@ function queueing(body: Body): Write {
 }
 
 /** The routes, by path. */
-const ROUTES: readonly (readonly [RegExp, (match: RegExpExecArray, body: Body) => Write | null])[] = [
+const ROUTES: readonly RouteRule[] = [
   [/^\/api\/queue$/, (_, body) => queueing(body)],
   [/^\/api\/queue\/([\w-]+)\/decision$/, ([, key]) => onTicket("add_decision", key)],
   [/^\/api\/tracker\/tickets$/, (_, body) => filing(body)],
@@ -69,5 +57,5 @@ export function signatureOf(path: string, body: Body): string {
 function ordered(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(ordered);
   if (typeof value !== "object" || value === null) return value;
-  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([name, each]) => [name, ordered(each)]));
+  return Object.fromEntries(Object.entries(value).toSorted(([a], [b]) => a.localeCompare(b)).map(([name, each]) => [name, ordered(each)]));
 }

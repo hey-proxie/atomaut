@@ -61,6 +61,13 @@ function assertAllowedOutLoud(command: string, cwd: string | undefined): void {
   assert.match(said(allowed), /ticket:hook: .*so this push is ALLOWED without the check:changed gate\./);
 }
 
+/**
+ * The directory each push of a command runs in, from the directory the command starts in.
+ * @param command the Bash command
+ * @param cwd the directory the command starts in
+ */
+const directories = (command: string, cwd: string | undefined) => pushesOf(command, cwd).map((push) => push.directory);
+
 test("a push in a repository with check:changed and no stamp is refused, however the command spells it", () => {
   const root = repository();
   for (const command of [PUSH, "bash -c 'git push origin b'", "git -c user.name=a push", "npm test && git push"]) {
@@ -124,12 +131,11 @@ test("a push a shell runs is held: a script handed to it, a heredoc it reads, an
     'out="$(git -C UNCHECKED push 2>&1)"', "bash -o pipefail -c 'git -C UNCHECKED push'",
     "{ cd UNCHECKED && git push; }", "if cd UNCHECKED; then git push; fi", "pushd UNCHECKED && git push", "cd -- UNCHECKED && git push",
   ];
-  for (const command of commands) assertHeld(command.replace("UNCHECKED", unchecked), checked, /no stamp/);
+  for (const command of commands) assertHeld(command.replace("UNCHECKED", () => unchecked), checked, /no stamp/);
   assertLetThrough(`(cd ${unchecked} && ls) && git push`, checked);
 });
 
 test("the directory of each push: cd and -C applied in order, and a quoted cd in a message moves nothing", () => {
-  const directories = (command: string, cwd: string | undefined) => pushesOf(command, cwd).map((push) => push.directory);
   assert.deepEqual(directories("cd a && git -C b -C c push", "/w"), ["/w/a/b/c"]);
   assert.deepEqual(directories('echo "then; cd /elsewhere" && git push', "/w"), ["/w"]);
   assert.deepEqual(directories("bash -c 'cd sub && git push'", "/w"), ["/w/sub"]);

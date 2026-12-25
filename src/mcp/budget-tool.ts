@@ -4,7 +4,7 @@
  *
  * FOR THE PERSON'S SESSION. The hook refuses every tool of this server to a run, so a worker asks `atomaut budget`, which speaks to the jobserver's socket.
  */
-import type { BudgetView, LeaseRead } from "../ticket-mode/board-routes/budget-route.ts";
+import type { BudgetView, LeaseRead } from "../ticket-mode/board-routes/budget-route.types.ts";
 import { gigabytes } from "../ticket-mode/jobserver/budget.ts";
 import { holderWords } from "../ticket-mode/jobserver/elastic.ts";
 import { waitingLine } from "../ticket-mode/jobserver/waiting.ts";

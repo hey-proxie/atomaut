@@ -1,6 +1,7 @@
 import { runChoiceLabel, safeHref } from "../../../src/ticket-mode/queue-view/board-view.ts";
-import { pullsOf, type PullRef, type RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
-import { publishable, repoLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
+import { pullsOf, type PullRef } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
+import { isPublishable, repositoryLabel, shownStatus } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import type { QueueView, RunAction } from "../api/types.ts";
 import { runHref } from "../shell/routes.ts";
 import { actionsOf } from "./run-actions.ts";
@@ -69,7 +70,7 @@ function Tick({ entry, context, ticks }: Readonly<{ entry: RunEntry; context: Ro
   const { key } = entry.ticket;
   return (
     <div className="run-tick">
-      {publishable(entry, context.queue.publish, context.queue.publishWhen) ? (
+      {isPublishable(entry, context.queue.publish, context.queue.publishWhen) ? (
         <label className="tick">
           <input type="checkbox" checked={ticks.picked.includes(key)} disabled={context.disabled} onChange={() => ticks.toggle(key)} aria-label={`Select ${key} to publish`} />
         </label>
@@ -106,7 +107,7 @@ function RunMeta({ entry, status }: Readonly<{ entry: RunEntry; status: RunStatu
     <div className="run-meta">
       <span className={`run-state ${STATUS_TONE[status]}`}>{labelOf(status)}</span>
       <span aria-hidden="true">·</span>
-      <span>{repoLabel(entry)}</span>
+      <span>{repositoryLabel(entry)}</span>
       <span aria-hidden="true">·</span>
       <span>{runChoiceLabel(entry)}</span>
       <RunTokens entry={entry} />

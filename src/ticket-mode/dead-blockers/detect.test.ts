@@ -5,7 +5,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logEvent } from "../queue/run-log.ts";
-import { walkWaits, type TicketFacts, type Walk } from "./detect.ts";
+import { walkWaits } from "./detect.ts";
+import type { NoItemCase, StartCase, TicketFacts, Walk } from "./detect.types.ts";
 import { blocker, finishedAs, LABEL, queueOf, runOf, T0, ticketOf, waiting } from "./fixtures.test.support.ts";
 
 const PULL = "https://github.com/o/r/pull/1";
@@ -30,12 +31,19 @@ test("HEY-263: a chain through an off-board ticket the board will queue ends on 
 });
 
 test("HEY-263: an off-board ticket the board will not queue is the root itself: no label, do not queue, or left to a person", () => {
-  const offBoard = (ticket = ticketOf("A-2")) => ({ "A-2": facts({ ticket, blockers: [blocker("A-3")] }), "A-3": facts({ ticket: ticketOf("A-3") }) });
-  assert.deepEqual(summary(walk([waiting("A-1", "A-2")], offBoard(), null)), [["A-2", ["A-1"]]]);
+  const a2Facts = (ticket = ticketOf("A-2")) => facts({ ticket, blockers: [blocker("A-3")] });
+  const a3Facts = () => facts({ ticket: ticketOf("A-3") });
+  const offBoard = (ticket?: ReturnType<typeof ticketOf>) => ({ "A-2": a2Facts(ticket), "A-3": a3Facts() });
+  const alone = walk([waiting("A-1", "A-2")], offBoard(), null);
+  assert.deepEqual(summary(alone), [["A-2", ["A-1"]]]);
   const parked = ticketOf("A-2", { labels: [{ name: LABEL, group: null }, { name: "do not queue", group: null }] });
-  assert.deepEqual(summary(walk([waiting("A-1", "A-2")], offBoard(parked))), [["A-2", ["A-1"]]]);
-  const queue = logEvent(logEvent(queueOf(waiting("A-1", "A-2")), "A-2", { at: T0, body: { kind: "queued", model: "m", effort: "e", planFirst: false } }), "A-2", { at: T0 + 1, body: { kind: "removed" } });
-  assert.deepEqual(summary(walkWaits({ queue, facts: new Map(Object.entries(offBoard())), label: LABEL })), [["A-2", ["A-1"]]]);
+  const asParked = walk([waiting("A-1", "A-2")], offBoard(parked));
+  assert.deepEqual(summary(asParked), [["A-2", ["A-1"]]]);
+  const queued = logEvent(queueOf(waiting("A-1", "A-2")), "A-2", { at: T0, body: { kind: "queued", model: "m", effort: "e", planFirst: false } });
+  const queue = logEvent(queued, "A-2", { at: T0 + 1, body: { kind: "removed" } });
+  const offBoardFacts = new Map(Object.entries(offBoard()));
+  const removed = walkWaits({ queue, facts: offBoardFacts, label: LABEL });
+  assert.deepEqual(summary(removed), [["A-2", ["A-1"]]]);
 });
 
 test("HEY-263: a parent is followed into its open sub-issues, which nothing can unlink from it", () => {
@@ -63,7 +71,7 @@ test("HEY-263: a ticket blocked by a dead ticket and a live one is held by the d
 });
 
 /** Every way a blocker is alive or not judged, as the runs beside the waiter and what the tracker said of B-1. */
-const NO_ITEM: Readonly<Record<string, Readonly<{ runs?: Entry[]; off?: TicketFacts }>>> = {
+const NO_ITEM: Readonly<Record<string, NoItemCase>> = {
   "queued and free": { runs: [runOf("B-1", "queued")] },
   starting: { runs: [runOf("B-1", "starting")] },
   running: { runs: [runOf("B-1", "running")] },
@@ -92,7 +100,8 @@ test("HEY-263: a blocker the tracker's state is unknown of is not judged", () =>
 
 test("HEY-263: a finished run marked as waiting on a ticket is followed to it", () => {
   const waiter = finishedAs("B-1", { kind: "checked", reason: "r" }, { waitingOnTicket: { key: "B-2", reason: "r", since: T0 } });
-  assert.deepEqual(summary(walk([waiting("A-1", "B-1"), waiter], { "B-2": facts({ ticket: ticketOf("B-2") }) })), [["B-2", ["A-1 through B-1"]]]);
+  const found = walk([waiting("A-1", "B-1"), waiter], { "B-2": facts({ ticket: ticketOf("B-2") }) });
+  assert.deepEqual(summary(found), [["B-2", ["A-1 through B-1"]]]);
 });
 
 test("HEY-263: an off-board blocker a person parked says so", () => {
@@ -109,7 +118,7 @@ test("HEY-263: a blocker the tracker does not have is dead, and only queuing the
 const PARTIAL = { kind: "ready-pr", prs: [{ repo: "o/r", url: PULL }] } as const;
 
 /** How a finished blocker is started again, by how it ended. */
-const STARTS: Readonly<Record<string, Readonly<{ run: Entry; start: RegExp }>>> = {
+const STARTS: Readonly<Record<string, StartCase>> = {
   "a merged partial run": { run: finishedAs("B-1", PARTIAL, { pullStates: { [PULL]: "merged" }, partial: "step 1 of 2", declared: { kind: "refs", urls: [PULL] } } as unknown as Partial<Entry>), start: /^queue\(keys: \["B-1"\]\) starts what remains/ },
   "a result with no open pull request": { run: finishedAs("B-1", PARTIAL, { pullStates: { [PULL]: "closed" } }), start: /^dismiss\(key: "B-1", confirm: true\) then queue/ },
   "parked on a question": { run: finishedAs("B-1", { kind: "needs-human", reason: "r" }, { workspace: "w1" }), start: /^answer its run .*close\(key: "B-1", confirm: true\) then retry/ },

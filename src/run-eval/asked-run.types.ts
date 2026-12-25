@@ -1,7 +1,7 @@
 /**
  * Types of `asked-run.ts`: where results are stored, and what a command line is checked into, named, and asks for.
  */
-import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
+import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import type { KeySetting } from "./key.types.ts";
 import type { EvalEntry } from "./set.types.ts";
 import type { Revision } from "./store.types.ts";

@@ -5,12 +5,13 @@ import { dependenciesFor, settingsOfBlock } from "../../src/plugins/loader.ts";
 import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import { readyPr } from "../../src/ticket-mode/fault-injection/fault-pulls.ts";
 import { fixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
-import type { FixtureInstance, FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
+import type { FixtureInstance } from "../../src/ticket-mode/fault-injection/fixture-instance.ts";
 import { PASS_MS, SETTLE_MS } from "../../src/ticket-mode/fault-injection/scenarios.ts";
 import { FAKE_REPO, fakeGitHub, fakeIssue } from "./fake-github.ts";
 import { create } from "./index.ts";
 import { numberOf } from "./mapping.ts";
 import type { DoneCheck } from "./fixture-run.types.ts";
+import type { FixtureTracker } from "../../src/ticket-mode/fault-injection/fixture-instance.types.ts";
 import assert from "node:assert/strict";
 
 const TOKEN_FILE = "/fixture/github-issues.token";

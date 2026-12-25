@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { RunAction } from "../api/types.ts";
-import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.ts";
+import type { RunStatus } from "../../../src/ticket-mode/board-view/view-types-and-filters.types.ts";
 import { labelOf } from "./runs-model.ts";
 
 const STATUS_SIZE = 18;

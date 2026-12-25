@@ -2,7 +2,7 @@
 // no-token: gh -- pure functions over a run's record
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { isWatched, publishable, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
+import { isWatched, isPublishable, runStatus, shownStatus, type ViewPublish } from "./pull-status-and-notes.ts";
 import { PUBLISH_WHEN } from "./publish-when.ts";
 import type { PullHead, ViewEntry } from "./view-types-and-filters.ts";
 
@@ -26,7 +26,7 @@ const ended = (kind: string, head: PullHead | null, fields: Partial<ViewEntry> =
  * @param entry the run to offer
  * @param publish the publish run that may hold the run
  */
-const offered = (entry: ViewEntry, publish?: ViewPublish) => PUBLISH_WHEN.map((when) => publishable(entry, publish, when));
+const offered = (entry: ViewEntry, publish?: ViewPublish) => PUBLISH_WHEN.map((when) => isPublishable(entry, publish, when));
 
 test("a run is offered for Publish by the machine's `when`: awaiting-review adds a run out of draft whose pull requests wait on their review alone", () => {
   const cases: readonly (readonly [string, ViewEntry, readonly boolean[]])[] = [

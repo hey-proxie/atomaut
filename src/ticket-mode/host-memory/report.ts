@@ -6,12 +6,11 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import { type HostSample, runUsage, type Sample } from "../host-pressure/sample.ts";
-import { type PressureState, pressureState } from "../host-pressure/state.ts";
+import { runUsage } from "../host-pressure/sample.ts";
+import type { HostSample } from "../host-pressure/sample.types.ts";
+import { pressureState } from "../host-pressure/state.ts";
 import { amountWords, gbWords, runLabel } from "./words.ts";
-
-/** What the report reads and writes: the sample (none when absent), the watchdog's record, which the marker lies beside, and its log. */
-export type PressureReport = Readonly<{ sample?: () => Promise<Sample>; recordPath: string; log: (line: string) => void }>;
+import type { PressureReport, PressedCall, LogLine, MarkWrite } from "./report.types.ts";
 
 /** The marker that the host was under pressure, beside the record at `recordPath`. PURE. */
 export const pressureMarkerPath = (recordPath: string): string => join(dirname(recordPath), "watchdog-memory-high");
@@ -34,7 +33,7 @@ async function readOf({ sample }: Pick<PressureReport, "sample">): Promise<HostS
 }
 
 /** Log through `log` the figures of the host of `sample`, which `state` says is under pressure, with its largest run, and leave the `marker`. */
-function sayPressed({ log }: Pick<PressureReport, "log">, { sample, state }: Readonly<{ sample: HostSample; state: PressureState }>, marker: string): void {
+function sayPressed({ log }: Pick<PressureReport, "log">, { sample, state }: PressedCall, marker: string): void {
   const top = runUsage(sample.scopes)[0];
   const largest = top === undefined ? "" : `; largest run ${runLabel(top)} (${gbWords(top.bytes)})`;
   log(`watchdog: the host is under pressure (${state.why}); ${amountWords(sample)}${largest}`);
@@ -51,7 +50,7 @@ function sayCalm({ log }: Pick<PressureReport, "log">, marker: string): void {
 }
 
 /** Run `write` on the marker; one that is refused is said through `log`, and the watchdog's own work goes on. */
-function marked(log: (line: string) => void, write: () => void): void {
+function marked(log: LogLine, write: MarkWrite): void {
   const written = attempt(write);
-  if (!written.ok) log(`ERROR watchdog: its pressure marker could not be written: ${messageOf(written.error).split("\n")[0]}`);
+  if (!written.ok) log(`ERROR watchdog: its pressure marker could not be written: ${messageOf(written.error).split("\n", 1)[0]}`);
 }

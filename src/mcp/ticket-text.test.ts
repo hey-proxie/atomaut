@@ -10,7 +10,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
-import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.ts";
+import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.types.ts";
 import { boardClientOf } from "./board-client.ts";
 import { HOUR, NOW, PR_2017_RUN } from "./board-cases.test.support.ts";
 import { CONCISE_BYTES } from "./cap.ts";

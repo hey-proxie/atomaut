@@ -9,6 +9,7 @@ import type { OwnerAnswer } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
 import { fileWith, trackerWriteRoute } from "./tracker-write-route.ts";
+import type { AddedBody, ErrorBody, KeyBody, TeamBody, TrackerOver } from "./tracker-write-route.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
 const NOW = new Date(2026, 11, 4, 12).getTime();
@@ -23,17 +24,35 @@ async function unlinkedPairs(body: Record<string, unknown>, over: Parameters<typ
 }
 
 /** A fake tracker of team A11 holding A11-475 and A11-1, with the label `Ticket mode`, and the routes over it; `over` replaces operations of the source. */
-function overTracker(over: (tracker: ReturnType<typeof createFakeTracker>) => Partial<TicketSource> = () => ({})) {
+function overTracker(over: TrackerOver = () => ({})) {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11", title: "Epic" }), fakeTicket("A11-1", { team: "A11", description: "## Problem\n\nIt is red.\n" }), fakeTicket("A11-2", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
-  const deps = { source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW };
+  const dependencies = { source: { ...tracker, ...over(tracker) } as TicketSource, now: () => NOW };
   const post = async (path: string, body: Record<string, unknown>): Promise<[number, unknown]> => {
-    const answer = await trackerWriteRoute(deps, { method: "POST", path, body });
+    const answer = await trackerWriteRoute(dependencies, { method: "POST", path, body });
     assert.ok(answer, `the route answers POST ${path}`);
     return answer;
   };
   return { tracker, post };
 }
+
+/**
+ * The status a route answered with.
+ * @param answer what the route answered
+ */
+const statusOf = async (answer: Promise<[number, unknown]>): Promise<number> => {
+  const [status] = await answer;
+  return status;
+};
+
+/**
+ * The body a route answered with, as `T`.
+ * @param answer what the route answered
+ */
+const bodyOf = async <T>(answer: Promise<[number, unknown]>): Promise<T> => {
+  const [, body] = await answer;
+  return body as T;
+};
 
 const FILE = { title: "chore(mcp): file_ticket check", description: "Filed to check A11-476; cancel me.", priority: "low", parent: "A11-475", who: "the chairman", confirm: true };
 
@@ -51,14 +70,16 @@ test("a filed ticket is in its parent's team, carries the ticket label, and hold
 test("a ticket with no parent goes to tickets.pick's team, else the workspace's only team, and with neither is refused, filing nothing", async () => {
   const { post, tracker } = overTracker();
   const noParent = withoutKeys(FILE, "parent");
-  assert.equal(((await post("/api/tracker/tickets", noParent))[1] as { team: string }).team, "A11", "the workspace's only team");
+  const { team } = await bodyOf<TeamBody>(post("/api/tracker/tickets", noParent));
+  assert.equal(team, "A11", "the workspace's only team");
   tracker.setFiling({ teams: ["A11", "OPS"], labels: { A11: ["Ticket mode"], OPS: ["Ticket mode"] } });
   const [status, refusal] = await post("/api/tracker/tickets", noParent);
   assert.equal(status, 502);
-  assert.match((refusal as { error: string }).error, /^the tracker did not file the ticket: .*set tickets\.pick\.team$/);
+  assert.match((refusal as ErrorBody).error, /^the tracker did not file the ticket: .*set tickets\.pick\.team$/);
   assert.equal(tracker.ticketOf("FAKE-2"), undefined, "nothing was filed");
   tracker.setFiling({ pickTeam: "OPS" });
-  assert.equal(((await post("/api/tracker/tickets", noParent))[1] as { team: string }).team, "OPS", "tickets.pick's team");
+  const { team: pickedTeam } = await bodyOf<TeamBody>(post("/api/tracker/tickets", noParent));
+  assert.equal(pickedTeam, "OPS", "tickets.pick's team");
 });
 
 testEach("a missing ticket label files nothing, and the refusal names the setting", [
@@ -69,7 +90,7 @@ testEach("a missing ticket label files nothing, and the refusal names the settin
   tracker.setFiling(filing);
   const [status, refusal] = await post("/api/tracker/tickets", FILE);
   assert.equal(status, 502);
-  assert.match((refusal as { error: string }).error, said);
+  assert.match((refusal as ErrorBody).error, said);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
 
@@ -84,16 +105,17 @@ testEach("a request to file is refused before anything is written", [
   const { post, tracker } = overTracker();
   const [answered, refusal] = await post("/api/tracker/tickets", body);
   assert.equal(answered, status);
-  assert.match((refusal as { error: string }).error, said);
+  assert.match((refusal as ErrorBody).error, said);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
 
 test("a tracker without a write is refused with a sentence that names what it lacks", async () => {
   const { post } = overTracker(() => ({ createTicket: undefined, comment: undefined, setState: undefined, link: undefined }));
-  assert.match(((await post("/api/tracker/tickets", FILE))[1] as { error: string }).error, /cannot file tickets \(its plugin does not implement createTicket, tracker contract 1\.10\)/);
-  assert.equal((await post("/api/tracker/A11-1/comment", { body: "hi", confirm: true }))[0], 400);
-  assert.equal((await post("/api/tracker/A11-1/state", { state: "Done", reason: "r", confirm: true }))[0], 400);
-  assert.equal((await post("/api/tracker/A11-1/link", { other: "A11-2", kind: "related", reason: "r", confirm: true }))[0], 400);
+  const { error: unwritable } = await bodyOf<ErrorBody>(post("/api/tracker/tickets", FILE));
+  assert.match(unwritable, /cannot file tickets \(its plugin does not implement createTicket, tracker contract 1\.10\)/);
+  assert.equal(await statusOf(post("/api/tracker/A11-1/comment", { body: "hi", confirm: true })), 400);
+  assert.equal(await statusOf(post("/api/tracker/A11-1/state", { state: "Done", reason: "r", confirm: true })), 400);
+  assert.equal(await statusOf(post("/api/tracker/A11-1/link", { other: "A11-2", kind: "related", reason: "r", confirm: true })), 400);
 });
 
 test("comment posts one comment and writes no Decisions entry; it needs confirm and a ticket the tracker has", async () => {
@@ -101,7 +123,7 @@ test("comment posts one comment and writes no Decisions entry; it needs confirm 
   assert.deepEqual(await post("/api/tracker/A11-1/comment", { body: "Checked: still red.", confirm: true }), [200, { key: "A11-1" }]);
   assert.deepEqual(tracker.comments, [{ key: "A11-1", text: "Checked: still red." }]);
   assert.equal(tracker.ticketOf("A11-1")?.description, "## Problem\n\nIt is red.\n");
-  assert.equal((await post("/api/tracker/A11-1/comment", { body: "again" }))[0], 400);
+  assert.equal(await statusOf(post("/api/tracker/A11-1/comment", { body: "again" })), 400);
   assert.deepEqual(await post("/api/tracker/A11-404/comment", { body: "x", confirm: true }), [404, { error: "the tracker has no ticket A11-404: nothing was posted" }]);
   assert.equal(tracker.comments.length, 1);
 });
@@ -138,7 +160,7 @@ test("set_state moves nothing when the decision cannot be written", async () => 
   const { post, tracker } = overTracker(() => ({ updateTicketText: async () => { throw new Error("Linear answered 500"); }, setState: async (_key, state) => { moves.push(state); return { from: "Todo", to: state }; } }));
   const [status, refusal] = await post("/api/tracker/A11-1/state", { state: "Done", reason: "shipped", confirm: true });
   assert.equal(status, 502);
-  assert.equal((refusal as { error: string }).error, "A11-1's Decisions could not be written (Linear answered 500): nothing was recorded");
+  assert.equal((refusal as ErrorBody).error, "A11-1's Decisions could not be written (Linear answered 500): nothing was recorded");
   assert.deepEqual(moves, []);
   assert.equal(tracker.ticketOf("A11-1")?.status, "Todo");
 });
@@ -149,7 +171,7 @@ test("set_state waits on another Decisions write of the ticket, and a ticket the
   const [status] = await postStateReleasingHold(post, "A11-1");
   assert.equal(status, 409);
   assert.equal(tracker.ticketOf("A11-1")?.status, "Todo");
-  assert.equal((await post("/api/tracker/A11-404/state", { state: "Done", reason: "shipped", confirm: true }))[0], 404);
+  assert.equal(await statusOf(post("/api/tracker/A11-404/state", { state: "Done", reason: "shipped", confirm: true })), 404);
 });
 
 async function postStateReleasingHold(post: ReturnType<typeof overTracker>["post"], key: string) {
@@ -164,7 +186,7 @@ test("set_state to a state the team lacks says the decision was recorded and the
   const { post, tracker } = overTracker();
   const [status, refusal] = await post("/api/tracker/A11-1/state", { state: "Shipped", reason: "it is out", confirm: true });
   assert.equal(status, 502);
-  assert.equal((refusal as { error: string }).error,
+  assert.equal((refusal as ErrorBody).error,
     `the decision was recorded in A11-1's Decisions under "## Decisions (Fake Person, 2026-12-04)", but the tracker did not move A11-1 to Shipped: A11-1's team has no state named Shipped: its states are Backlog, Todo, In Progress, Done, Canceled, Duplicate`);
   assert.equal(tracker.ticketOf("A11-1")?.status, "Todo");
 });
@@ -174,9 +196,12 @@ test("link records the relation and the reason in the key's Decisions, writes a 
   const body = { other: "A11-2", kind: "blocks", reason: "A11-2 needs the route", who: "the chairman", confirm: true };
   assert.deepEqual(await post("/api/tracker/A11-1/link", body), [200, { key: "A11-1", heading: HEADING, other: "A11-2", kind: "blocks", added: true }]);
   assert.match(tracker.ticketOf("A11-1")?.description ?? "", /\* \*\*Decision:\*\* Linked: A11-1 blocks A11-2: A11-2 needs the route\n$/);
-  assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2")?.map(({ key }) => key), ["A11-1"], "read back as A11-2's blocker");
-  assert.equal(((await post("/api/tracker/A11-1/link", { ...body, reason: "again" }))[1] as { added: boolean }).added, false, "the same relation is not written twice");
-  assert.equal(((await post("/api/tracker/A11-2/link", { ...body, other: "A11-1", kind: "duplicate" }))[1] as { added: boolean }).added, true, "the other way round is its own relation");
+  const blockers = await tracker.blockers!(["A11-2"]);
+  assert.deepEqual(blockers.get("A11-2")?.map(({ key }) => key), ["A11-1"], "read back as A11-2's blocker");
+  const { added: addedAgain } = await bodyOf<AddedBody>(post("/api/tracker/A11-1/link", { ...body, reason: "again" }));
+  assert.equal(addedAgain, false, "the same relation is not written twice");
+  const { added: addedOtherWay } = await bodyOf<AddedBody>(post("/api/tracker/A11-2/link", { ...body, other: "A11-1", kind: "duplicate" }));
+  assert.equal(addedOtherWay, true, "the other way round is its own relation");
   assert.deepEqual(tracker.relations, [{ key: "A11-1", other: "A11-2", kind: "blocks" }, { key: "A11-2", other: "A11-1", kind: "duplicate" }]);
   assert.match(tracker.ticketOf("A11-2")?.description ?? "", /A11-2 is a duplicate of A11-1: A11-2 needs the route\n$/);
 });
@@ -187,7 +212,8 @@ test("HEY-365: a blocks or related link is recorded with the board's mark on one
   const last = () => (tracker.ticketOf("A11-1")?.description ?? "").trimEnd().split("\n").at(-1);
   await link("blocks");
   assert.equal(last(), "* **Decision:** Linked: A11-1 blocks A11-2: it needs the route first");
-  assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2")?.map(({ key }) => key), ["A11-1"], "the blocked ticket still waits");
+  const blockers = await tracker.blockers!(["A11-2"]);
+  assert.deepEqual(blockers.get("A11-2")?.map(({ key }) => key), ["A11-1"], "the blocked ticket still waits");
   await link("related");
   assert.equal(last(), "* **Decision:** Linked: A11-1 is related to A11-2: it needs the route first");
   await link("duplicate");
@@ -212,7 +238,7 @@ testEach("link is refused before anything is recorded", [
   { name: "without confirm: true", body: { other: "A11-2", kind: "related", confirm: false }, status: 400 },
 ], async ({ body, status }) => {
   const { post, tracker } = overTracker();
-  assert.equal((await post("/api/tracker/A11-1/link", { reason: "why", confirm: true, ...body }))[0], status);
+  assert.equal(await statusOf(post("/api/tracker/A11-1/link", { reason: "why", confirm: true, ...body })), status);
   assert.equal(tracker.ticketOf("A11-1")?.description, "## Problem\n\nIt is red.\n", "no decision was recorded");
   assert.deepEqual(tracker.relations, []);
 });
@@ -229,7 +255,8 @@ test("A11-507: unlink records the removal in the key's Decisions BEFORE the trac
   assert.equal(seen.length, 1, "the tracker was asked once");
   assert.match(seen[0], /\* \*\*Decision:\*\* Unlinked: A11-1 blocks A11-2: A11-2 no longer waits on it\n$/, "the decision was already in the description when the tracker was asked");
   assert.deepEqual(tracker.relations, []);
-  assert.deepEqual((await tracker.blockers!(["A11-2"])).get("A11-2"), [], "A11-1 no longer blocks A11-2");
+  const blockers = await tracker.blockers!(["A11-2"]);
+  assert.deepEqual(blockers.get("A11-2"), [], "A11-1 no longer blocks A11-2");
 });
 
 test("A11-507: unlink of a relation the tracker does not have answers removed: false, with the decision still recorded", async () => {
@@ -267,7 +294,7 @@ testEach("A11-507: unlink is refused before anything is recorded or removed", [
   const reads = tracker.calls.length;
   const [answered, refusal] = await post("/api/tracker/A11-1/unlink", { ...UNLINK, ...body });
   assert.equal(answered, status);
-  assert.match((refusal as { error: string }).error, said);
+  assert.match((refusal as ErrorBody).error, said);
   assert.equal(tracker.ticketOf("A11-1")?.description, "## Problem\n\nIt is red.\n", "no decision was recorded");
   assert.deepEqual(tracker.relations, [{ key: "A11-1", other: "A11-2", kind: "blocks" }], "nothing was removed");
   if (status === 400) assert.deepEqual(tracker.calls.slice(reads), [], "nothing was read");
@@ -288,46 +315,46 @@ test("A11-507: a tracker that refuses after the decision was written answers 502
 
 test("the route answers only its own paths", async () => {
   const { tracker } = overTracker();
-  const deps = { source: tracker, now: () => NOW };
-  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/tickets", body: {} }), undefined);
-  assert.equal(await trackerWriteRoute(deps, { method: "POST", path: "/api/tracker/A11-1/delete", body: { confirm: true } }), undefined);
-  assert.equal(await trackerWriteRoute(deps, { method: "POST", path: "/api/queue/A11-1/decision", body: {} }), undefined);
-  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/A11-1/unlink", body: {} }), undefined, "unlink is a POST");
-  assert.equal(await trackerWriteRoute(deps, { method: "GET", path: "/api/tracker/A11-1/text", body: {} }), undefined, "the text is the read route's");
+  const dependencies = { source: tracker, now: () => NOW };
+  assert.equal(await trackerWriteRoute(dependencies, { method: "GET", path: "/api/tracker/tickets", body: {} }), undefined);
+  assert.equal(await trackerWriteRoute(dependencies, { method: "POST", path: "/api/tracker/A11-1/delete", body: { confirm: true } }), undefined);
+  assert.equal(await trackerWriteRoute(dependencies, { method: "POST", path: "/api/queue/A11-1/decision", body: {} }), undefined);
+  assert.equal(await trackerWriteRoute(dependencies, { method: "GET", path: "/api/tracker/A11-1/unlink", body: {} }), undefined, "unlink is a POST");
+  assert.equal(await trackerWriteRoute(dependencies, { method: "GET", path: "/api/tracker/A11-1/text", body: {} }), undefined, "the text is the read route's");
 });
 
 test("A11-554: fileWith is the write file_ticket makes: the label, the Decisions entry under the filer it is given, the filed report, and a limit refusal reported", async () => {
   const { tracker } = overTracker();
   const noted: string[] = [];
-  const deps = { source: tracker as TicketSource, now: () => NOW, noteFiled: () => { noted.push("filed"); return null; }, noteRefused: (message: string) => { noted.push(message); return null; } };
-  const [status, answer] = await fileWith(deps, { title: "stalled: A11-9", description: "Why.", priority: "none", parent: null, who: "the board", decision: "filed by the board from detector stalled" });
+  const dependencies = { source: tracker as TicketSource, now: () => NOW, noteFiled: () => { noted.push("filed"); return null; }, noteRefused: (message: string) => { noted.push(message); return null; } };
+  const [status, answer] = await fileWith(dependencies, { title: "stalled: A11-9", description: "Why.", priority: "none", parent: null, who: "the board", decision: "filed by the board from detector stalled" });
   assert.equal(status, 200);
   assert.deepEqual(answer, { key: "FAKE-1", url: "https://tracker.example.invalid/FAKE-1", team: "A11", label: "Ticket mode", title: "stalled: A11-9", heading: "## Decisions (the board, 2026-12-04)" });
   assert.equal(tracker.ticketOf("FAKE-1")?.description, "Why.\n\n## Decisions (the board, 2026-12-04)\n\n* **Decision:** filed by the board from detector stalled\n");
   assert.deepEqual(noted, ["filed"]);
-  const refusing = { ...deps, source: { ...tracker, createTicket: async () => { throw new Error("usage limit exceeded"); } } as TicketSource };
+  const refusing = { ...dependencies, source: { ...tracker, createTicket: async () => { throw new Error("usage limit exceeded"); } } as TicketSource };
   const [refused, refusal] = await fileWith(refusing, { title: "t", description: "d", priority: "none", parent: null, who: "the board", decision: "x" });
   assert.equal(refused, 502);
-  assert.equal((refusal as { error: string }).error, "the tracker did not file the ticket: usage limit exceeded");
+  assert.equal((refusal as ErrorBody).error, "the tracker did not file the ticket: usage limit exceeded");
   assert.deepEqual(noted, ["filed", "usage limit exceeded"]);
 });
 
 const MOVED_TO = "hey-proxie/atomaut";
 
 /** The routes over a board that holds the clone agent-org because it moved, whose owning board answers `answer`; `sent` records what it was asked to file. */
-function overMovedRepo(answer: OwnerAnswer) {
+function overMovedRepository(answer: OwnerAnswer) {
   const tracker = createFakeTracker([fakeTicket("A11-475", { team: "A11" })]);
   tracker.setFiling({ teams: ["A11"], labels: { A11: ["Ticket mode"] } });
   const sent: unknown[] = [];
-  const deps = { source: tracker, now: () => NOW, movedRepo: (repo: string) => (repo === "agent-org" ? { movedTo: MOVED_TO } : undefined),
+  const dependencies = { source: tracker, now: () => NOW, movedRepo: (repository: string) => (repository === "agent-org" ? { movedTo: MOVED_TO } : undefined),
     fileElsewhere: async (movedTo: string, filing: unknown) => { sent.push({ movedTo, filing }); return answer; } };
-  return { tracker, sent, post: (body: Record<string, unknown>) => trackerWriteRoute(deps, { method: "POST", path: "/api/tracker/tickets", body }) };
+  return { tracker, sent, post: (body: Record<string, unknown>) => trackerWriteRoute(dependencies, { method: "POST", path: "/api/tracker/tickets", body }) };
 }
 
 const MOVED_FILE = { title: " t ", description: "d", priority: "low", repo: "agent-org", who: "the chairman", confirm: true };
 
 test("HEY-138: a ticket for a moved repository is filed on the board that owns it, and not here", async () => {
-  const { post, sent, tracker } = overMovedRepo({ filed: { key: "B-9", url: "u", board: "atomaut" } });
+  const { post, sent, tracker } = overMovedRepository({ filed: { key: "B-9", url: "u", board: "atomaut" } });
   assert.deepEqual(await post(MOVED_FILE), [200, { key: "B-9", url: "u", board: "atomaut", movedTo: MOVED_TO }]);
   assert.deepEqual(sent, [{ movedTo: MOVED_TO, filing: { title: "t", description: "d", priority: "low", who: "the chairman" } }]);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
@@ -340,16 +367,17 @@ testEach("a ticket for a moved repository that no board takes is refused with wh
   { name: "it names a parent of this board", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, parent: "A11-475" }, status: 409, said: /A11-475 is a ticket of this board's tracker: file it without a parent$/ },
   { name: "repo is a path", answer: { refused: "unused", unowned: false }, body: { ...MOVED_FILE, repo: "a11ign/agent-org" }, status: 400, said: /^repo must be a clone key, such as agent-org$/ },
 ], async ({ answer, body, status, said }) => {
-  const { post, tracker } = overMovedRepo(answer as OwnerAnswer);
+  const { post, tracker } = overMovedRepository(answer as OwnerAnswer);
   const [answered, refusal] = (await post(body)) ?? [0, {}];
   assert.equal(answered, status);
-  assert.match((refusal as { error: string }).error, said);
+  assert.match((refusal as ErrorBody).error, said);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
 
 test("HEY-138: a ticket naming a repository that has not moved is filed here", async () => {
-  const { post, sent, tracker } = overMovedRepo({ refused: "unused", unowned: false });
-  assert.equal((await post({ ...MOVED_FILE, repo: "plugin" }))?.[0], 200);
+  const { post, sent, tracker } = overMovedRepository({ refused: "unused", unowned: false });
+  const filedHere = await post({ ...MOVED_FILE, repo: "plugin" });
+  assert.equal(filedHere?.[0], 200);
   assert.equal(tracker.ticketOf("FAKE-1")?.title, "t");
   assert.deepEqual(sent, []);
 });
@@ -358,7 +386,7 @@ const COVERED = { title: "the board drops a note", description: "d", who: "the b
 
 test("HEY-218: unlessCovered with an open ticket that names the title files nothing and answers that ticket", async () => {
   const { post, tracker } = overTracker();
-  assert.equal((await post("/api/tracker/tickets", COVERED))[0], 200);
+  assert.equal(await statusOf(post("/api/tracker/tickets", COVERED)), 200);
   assert.deepEqual(await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true }), [200, { key: "FAKE-1", covered: true }]);
   assert.equal(tracker.ticketOf("FAKE-2"), undefined, "no second ticket");
 });
@@ -367,14 +395,14 @@ test("HEY-218: unlessCovered with no ticket that names the title files it as bef
   const { post, tracker } = overTracker();
   const [status, answer] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
   assert.equal(status, 200);
-  assert.equal((answer as { key: string }).key, "FAKE-1");
+  assert.equal((answer as KeyBody).key, "FAKE-1");
   assert.equal(tracker.ticketOf("FAKE-1")?.title, COVERED.title);
 });
 
 test("HEY-218: a body without unlessCovered files even when a ticket names the title", async () => {
   const { post, tracker } = overTracker();
   await post("/api/tracker/tickets", COVERED);
-  assert.equal((await post("/api/tracker/tickets", COVERED))[0], 200);
+  assert.equal(await statusOf(post("/api/tracker/tickets", COVERED)), 200);
   assert.equal(tracker.ticketOf("FAKE-2")?.title, COVERED.title);
 });
 
@@ -382,7 +410,7 @@ test("HEY-218: a search that throws answers 503 and files nothing", async () => 
   const { post, tracker } = overTracker(() => ({ search: async () => { throw new Error("tracker down"); } }));
   const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
   assert.equal(status, 503);
-  assert.match((refusal as { error: string }).error, /^the tracker could not be searched for the title, so nothing was filed/);
+  assert.match((refusal as ErrorBody).error, /^the tracker could not be searched for the title, so nothing was filed/);
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
 
@@ -390,7 +418,7 @@ test("HEY-218: a tracker with no search answers 400 and files nothing", async ()
   const { post, tracker } = overTracker(() => ({ search: undefined }));
   const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: true });
   assert.equal(status, 400);
-  assert.equal((refusal as { error: string }).error, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
+  assert.equal((refusal as ErrorBody).error, "this instance's tracker cannot search, so a filing that asks unlessCovered is not filed");
   assert.equal(tracker.ticketOf("FAKE-1"), undefined);
 });
 
@@ -398,11 +426,11 @@ test("HEY-218: unlessCovered that is not true or false is a 400", async () => {
   const { post } = overTracker();
   const [status, refusal] = await post("/api/tracker/tickets", { ...COVERED, unlessCovered: "yes" });
   assert.equal(status, 400);
-  assert.equal((refusal as { error: string }).error, "unlessCovered must be true or false");
+  assert.equal((refusal as ErrorBody).error, "unlessCovered must be true or false");
 });
 
 test("HEY-218: a person's filing for a moved repository is not searched for, and a covered answer of the owning board is passed on", async () => {
-  const { post, sent } = overMovedRepo({ covered: { key: "B-3", board: "atomaut" } });
+  const { post, sent } = overMovedRepository({ covered: { key: "B-3", board: "atomaut" } });
   assert.deepEqual(await post(MOVED_FILE), [200, { key: "B-3", board: "atomaut", movedTo: MOVED_TO, covered: true }]);
   assert.equal(JSON.stringify(sent).includes("unlessCovered"), false);
 });

@@ -1,4 +1,4 @@
-import type { RunStatus } from "./board-view/view-types-and-filters.ts";
+import type { RunStatus } from "./board-view/view-types-and-filters.types.ts";
 
 /** What a ticket's card says of its run: the status, its words, and the line under it, or null when the card has none. */
 export type Card = Readonly<{ key: string; status: RunStatus; label: string; line: string | null }>;

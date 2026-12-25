@@ -1,6 +1,6 @@
 /** module: the board's own load in words (HEY-274), for the board's sidebar and `board_status` alike -- PURE */
-import type { BoardLoadView } from "./board-load.ts";
-import type { BoardShare } from "./share.ts";
+import type { BoardLoadView } from "./board-load.types.ts";
+import type { BoardShare } from "./share.types.ts";
 
 const BYTES_PER_MB = 1_000_000;
 
@@ -33,7 +33,7 @@ export function delayText(ms: number): string {
  *
  * @param share the board's share, or null when it is not known yet
  */
-export function shareWords(share: BoardShare | null): string[] {
+export function shareWords(share: BoardShare | null = null): string[] {
   const { disk = null, cpu = null } = share ?? {};
   const parts = [
     ...(disk === null ? [] : [`${percent(disk.ofWrites)} of disk writes (${megabytes(disk.writtenPerSecond)}/s)`]),

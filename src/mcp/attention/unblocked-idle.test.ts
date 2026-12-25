@@ -6,7 +6,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { type BoardSignal, loadSignals, setSignals } from "../../ticket-mode/board-signals/store.ts";
+import { loadSignals, setSignals } from "../../ticket-mode/board-signals/store.ts";
+import type { BoardSignal } from "../../ticket-mode/board-signals/store.types.ts";
 import { ATTENTION_KINDS, attentionItems } from "../needs-attention.ts";
 
 const IDLE: BoardSignal = {

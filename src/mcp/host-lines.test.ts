@@ -2,10 +2,10 @@
 // no-token: none -- a host read held in memory
 /** HEY-143: `board_status`'s pressure line, after the load line */
 import { test } from "node:test";
-import type { HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.ts";
 import { hostLines } from "./host-lines.ts";
 import type { UpdateStatus } from "../install/update/update-safety.types.ts";
 import type { CacheStatusOptions, ReadPressure } from "./host-lines.types.ts";
+import type { HostRead, PressureRead } from "../ticket-mode/board-routes/host-route.types.ts";
 import assert from "node:assert/strict";
 
 const GB = 1024 ** 3;

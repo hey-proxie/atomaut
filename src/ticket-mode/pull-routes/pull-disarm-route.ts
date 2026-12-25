@@ -17,15 +17,15 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import type { HandHold, Hold, Holds } from "../merge-holds/decide.ts";
 import { amendHolds, readHolds, without } from "../merge-holds/store.ts";
-import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
+import { type PullRef, resolved, type PullRouteDependencies } from "./pull-route.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
 
-/** What the route reads and writes beside {@link PullRouteDeps}: the board's state directory and its queue, both absent on a board that serves none. */
-export type PullDisarmDeps = PullRouteDeps & Readonly<{ stateDir?: string; queue?: () => Queue }>;
+/** What the route reads and writes beside {@link PullRouteDependencies}: the board's state directory and its queue, both absent on a board that serves none. */
+export type PullDisarmDeps = PullRouteDependencies & Readonly<{ stateDir?: string; queue?: () => Queue }>;
 
 /** A request as the route reads it: its method, its path, and its JSON body. */
 export type PullDisarmRequest = Readonly<{ method: string; path: string; body: Body }>;
@@ -98,13 +98,13 @@ function heldRead(stateDir: string): Readonly<{ held: Holds }> | Readonly<{ erro
 }
 
 /** The pull request at `url` read fresh through `codeHost`, or null when it cannot be. */
-async function freshRecord({ codeHost }: PullRouteDeps, url: string): Promise<PullRecord | null> {
+async function freshRecord({ codeHost }: PullRouteDependencies, url: string): Promise<PullRecord | null> {
   codeHost.refreshPull?.(url);
   return recordOrNull(codeHost, url);
 }
 
 /** The record of the pull request at `url` as `codeHost` reads it, or null when the read throws or cannot answer. */
-async function recordOrNull(codeHost: PullRouteDeps["codeHost"], url: string): Promise<PullRecord | null> {
+async function recordOrNull(codeHost: PullRouteDependencies["codeHost"], url: string): Promise<PullRecord | null> {
   try {
     return await codeHost.readPullRecord!(url);
   } catch {
@@ -163,7 +163,7 @@ function recordHandHold({ deps, body, pull }: Disarming, key: string): void {
 }
 
 /** Why `codeHost` did not hold the pull request at `url` from the queue, or null once it has. */
-async function holdRefusalOf({ codeHost }: PullRouteDeps, url: string): Promise<string | null> {
+async function holdRefusalOf({ codeHost }: PullRouteDependencies, url: string): Promise<string | null> {
   try {
     return (await codeHost.holdFromQueue!(url, true)) ? null : "it is not so on the read back";
   } catch (err) {
@@ -180,7 +180,7 @@ async function mergedFirst(deps: Disarming["deps"], pull: PullRef): Promise<Answ
 }
 
 /** Why `codeHost` threw on taking the hold off the pull request at `url`, or null when it did not. */
-async function liftFailureOf({ codeHost }: PullRouteDeps, url: string): Promise<string | null> {
+async function liftFailureOf({ codeHost }: PullRouteDependencies, url: string): Promise<string | null> {
   try {
     await codeHost.holdFromQueue!(url, false);
     return null;
@@ -190,13 +190,13 @@ async function liftFailureOf({ codeHost }: PullRouteDeps, url: string): Promise<
 }
 
 /** `body`'s `why` recorded through `deps` in the Decisions of the run `key`, as the reason the pull request `record` reads left the queue: the heading, or why it was not recorded. */
-async function recordedWhy(deps: PullRouteDeps, key: string, { record, body }: Readonly<{ record: PullRecord; body: Body }>): Promise<RecordedWhy> {
+async function recordedWhy(deps: PullRouteDependencies, key: string, { record, body }: Readonly<{ record: PullRecord; body: Body }>): Promise<RecordedWhy> {
   const text = `Take ${record.url} out of the merge queue at ${short(record.head)}, and leave it held until it is armed again with arm: ${(body.why as string).trim()}`;
   return decisionWritten(deps, key, { text, ...whoOf(body) });
 }
 
 /** The `decision` appended to `key`'s Decisions through `deps`: the heading it stands under, or why it was not. Never throws. */
-async function decisionWritten(deps: PullRouteDeps, key: string, decision: Readonly<{ text: string; who?: string }>): Promise<RecordedWhy> {
+async function decisionWritten(deps: PullRouteDependencies, key: string, decision: Readonly<{ text: string; who?: string }>): Promise<RecordedWhy> {
   try {
     const [status, written] = await recordDecision(deps, key, decision);
     return status === 200 ? { key, heading: (written as { heading: string }).heading } : { key, notRecorded: (written as { error: string }).error };

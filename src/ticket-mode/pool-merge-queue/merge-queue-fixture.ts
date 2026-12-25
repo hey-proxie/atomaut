@@ -6,7 +6,7 @@ import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-ho
 import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
 import { type Flake, flakesView } from "../pull-reading/flakes.ts";
-import { type QueueHead } from "../board-view/queue-head.ts";
+import { type QueueHead } from "../board-view/queue-head.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";

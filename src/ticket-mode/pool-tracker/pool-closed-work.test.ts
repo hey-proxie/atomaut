@@ -2,7 +2,6 @@
 // no-token: gh -- the tracker, the code host and the clock are all injected; nothing is spawned
 import { refusingWrite } from "../missing-tickets/refusing-fixture.ts";
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { poolFixture } from "../pool/pool-fixture.ts";
@@ -11,7 +10,9 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullState, TicketSource } from "../ticket-source/source.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
-import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
+import { CLOSED_PULLS_DIR, COMMENT_FILES, closedWorkComment, closedWorkMarkdown, recordName } from "../brief-text/closed-work.ts";
+import type { ClosedWorkRecord } from "../brief-text/closed-work.types.ts";
+import assert from "node:assert/strict";
 
 const REPOSITORY = "a11ign/announcement-emulator";
 const PULL = `https://github.com/${REPOSITORY}/pull/14`;

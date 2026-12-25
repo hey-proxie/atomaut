@@ -3,10 +3,10 @@
  * Which repository a name stands for after a transfer (HEY-152): the board's record of moves, `queue.repoMoves`, and the pure functions that read and change it.
  *
  * A TRANSFERRED REPOSITORY KEEPS ITS OLD NAME AS A REDIRECT, and a run that recorded a pull request before the transfer still holds it under the old address (`https://github.com/a11ign/agent-org/pull/7`) while the code host lists it under the new one
- * (`https://github.com/hey-proxie/atomaut/pull/7`). `samePull` keeps its contract that those are two addresses: it is pure and knows nothing of the board. What the board has learned is here. A move maps an old `owner/name`, lower-cased, to the
+ * (`https://github.com/hey-proxie/atomaut/pull/7`). `isSamePull` keeps its contract that those are two addresses: it is pure and knows nothing of the board. What the board has learned is here. A move maps an old `owner/name`, lower-cased, to the
  * name GitHub gives it now. It outlives the transfer hold (`repo-holds/`): the hold clears once the clone's origin is repointed, and the old addresses still need translating after that.
  */
-import { canonicalPull, samePull } from "../board-view/pull-url.ts";
+import { canonicalPull, isSamePull } from "../board-view/pull-url.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 
@@ -26,7 +26,7 @@ type Link = readonly [source: string, target: string];
  * @param a a pull request's address
  * @param b another
  */
-export const samePullMoved = (moves: RepoMoves | undefined, a: string, b: string): boolean => samePull(a, b) || movedPull(moves, a) === movedPull(moves, b);
+export const samePullMoved = (moves: RepoMoves | undefined, a: string, b: string): boolean => isSamePull(a, b) || movedPull(moves, a) === movedPull(moves, b);
 
 /** Whether `moves` (undefined for none) changes the address `url`: its repository has a recorded move. PURE. */
 export const isMoved = (moves: RepoMoves | undefined, url: string): boolean => movedPull(moves, url) !== canonicalPull(url);

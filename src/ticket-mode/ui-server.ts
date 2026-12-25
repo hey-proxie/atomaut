@@ -28,18 +28,21 @@
  */
 import { execFileSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { constants } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
-import { browserSessions, browserSessionsPath, SESSION_SECONDS, type BrowserSessions } from "./remote-access/browser-sessions.ts";
-import { createConnections, readConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { browserSessions, browserSessionsPath, SESSION_SECONDS } from "./remote-access/browser-sessions.ts";
+import type { BrowserSessions } from "./remote-access/browser-sessions.ts";
+import { createConnections, readConnections } from "./remote-access/connections.ts";
+import type { ConnectionsRead } from "./remote-access/connections.ts";
 import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import type { Exposure } from "../plugins/contracts/exposure.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import { readJson, refusal, sameSecret, sendJson, type Json, type Served } from "./board-routes/local-http.ts";
+import { readJson, refusal, sendJson, isSameSecret } from "./board-routes/local-http.ts";
 import { createPairing, PAIR_MINUTES } from "./remote-access/pairing.ts";
 import { createLastKnown, lastKnownDirectory } from "./remote-access/last-known.ts";
 import { readTicketSettings } from "./settings/settings.ts";
@@ -51,12 +54,14 @@ import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import { reportRoutes } from "./board-routes/ui-server-reports.ts";
 import { gateHelpers } from "../plugins/reviewing-gate.ts";
 import { healBuildOf, noBuildOf, PAGE_CSP, redirect, sendBuild } from "./ui-server/build-serving.ts";
-import { proxyConnection, workerLink, type Exchange } from "./ui-server/relay.ts";
+import { proxyConnection, workerLink } from "./ui-server/relay.ts";
+import type { Exchange } from "./ui-server/relay.ts";
 import type { BoardLog, BoardStart, FailedRequest, PairBody, UiDependencies } from "./ui-server.types.ts";
-
+import type { Json, Served } from "./board-routes/local-http.types.ts";
 export { endedPage, missingBuildPage, updatingPage } from "./ui-server/pages.ts";
 export { isEnded, sameTerminal } from "./ui-server/terminal-link.ts";
 export { healBuildOf, noBuildOf } from "./ui-server/build-serving.ts";
+
 
 const log: BoardLog = (line) => process.stderr.write(`ticket:ui: ${line}\n`);
 
@@ -372,7 +377,7 @@ function redeemCode(context: BoardContext, response: ServerResponse, body: Json)
  */
 export function pairedBy(request: Pick<IncomingMessage, "headers">, key: string, sessions: Pick<BrowserSessions, "holds">): "key" | "browser" | null {
   const header = request.headers["x-ticket-token"];
-  if (header !== undefined) return sameSecret(String(header), key) ? "key" : null;
+  if (header !== undefined) return isSameSecret(String(header), key) ? "key" : null;
   const cookie = String(request.headers.cookie ?? "").split(";").map((part) => part.trim()).find((part) => part.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1);
   return cookie !== undefined && sessions.holds(cookie) ? "browser" : null;
 }

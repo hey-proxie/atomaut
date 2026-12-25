@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { QueueHead } from "../board-view/queue-head.ts";
+import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue } from "./pool-merge-queue.ts";
 import type { PoolContext } from "../pool/pool-context.ts";

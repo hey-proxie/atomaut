@@ -40,7 +40,8 @@ test("HEY-287: a half-written line waits, and nothing moves until the look is co
   const queue = scratch();
   await queue.take();
   queue.append("whole\nha");
-  assert.deepEqual((await readTail(queue)).lines, ["whole"]);
+  const tail = await readTail(queue);
+  assert.deepEqual(tail.lines, ["whole"]);
   assert.deepEqual(await queue.take(), ["whole"]);
   queue.append("lf\n");
   assert.deepEqual(await queue.take(), ["half"]);

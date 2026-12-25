@@ -3,7 +3,7 @@
 
 import { log, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "../claude-account/allowance.ts";
+import { holdAllowance, isHoldChanging, readAllowance, releaseAllowance, resumeAfterReset } from "../claude-account/allowance.ts";
 import { holdStarts, releaseStarts } from "../queue-store/queue.ts";
 import { type PoolContext } from "../pool/pool-context.ts";
 import { watchLogin } from "../claude-account/claude-login-hold.ts";
@@ -66,7 +66,7 @@ async function holdSpentAllowance(ctx: PoolContext, { entry, current, seen, spen
   const who = entry.batch ?? entry.ticket.key;
   if (current.allowance === undefined) log(`${who} is out of Claude allowance until ${new Date(spent.until).toISOString()}: held as Waiting: allowance, not ended ("${spent.text}")`);
   const at = ctx.now();
-  if (holdChanges(current, spent)) updateEach(ctx, runMembers(ctx, current), (queue, member) => holdAllowance(queue, member, { spent, now: at }));
+  if (isHoldChanging(current, spent)) updateEach(ctx, runMembers(ctx, current), (queue, member) => holdAllowance(queue, member, { spent, now: at }));
   const queue = ctx.store.get();
   if (holdStarts(queue, spent) !== queue) update(ctx, (latest) => holdStarts(latest, spent));
   const held = ctx.store.get().entries.find((e) => e.ticket.key === entry.ticket.key);

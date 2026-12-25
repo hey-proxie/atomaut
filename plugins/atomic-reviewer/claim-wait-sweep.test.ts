@@ -4,7 +4,6 @@
  * HEY-337: a sweep goes on while a claim waits to be read back. The pool is core's and the port is the plugin's real one; GitHub hides the claim on one head from its reads for as long as the test says, and the port's wait ends only when the test lets it.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { join } from "node:path";
 import { setImmediate as turn } from "node:timers/promises";
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
@@ -23,13 +22,14 @@ import { createFakeReviewer, reviewerOver } from "../../src/plugins/fakes/review
 import { poolFixture } from "../../src/ticket-mode/pool/pool-fixture.ts";
 import { MAX_FEEDBACK_ROUNDS } from "../../src/ticket-mode/queue/queue-transitions.ts";
 import type { Outcome } from "../../src/ticket-mode/queue/queue-entries-and-outcomes.ts";
-import type { HostView } from "../../src/ticket-mode/host-pressure/admission.ts";
 import type { LogAct } from "./index.types.ts";
 import type { RestoreLog, SlowPoolOptions, StatusWrite, UntilCondition } from "./claim-wait-sweep.types.ts";
 import { FLOOR, GB, hostSample } from "../../src/ticket-mode/host-pressure/samples.test.support.ts";
 import { atomicReviewerPort } from "./port.ts";
 import { answeredReviewDiff } from "./review-diff.test.support.ts";
 import { programStandIns } from "../../src/ticket-mode/pool/program-stand-ins.test.support.ts";
+import type { HostView } from "../../src/ticket-mode/host-pressure/admission.types.ts";
+import assert from "node:assert/strict";
 
 const urlOf = (number: number): string => `https://github.com/${REPO}/pull/${number}`;
 /** The pull request whose claim is hidden, first in every sweep, and the one after it. */

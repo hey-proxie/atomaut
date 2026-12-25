@@ -13,10 +13,9 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { ciViewOf } from "./view.ts";
 import { HOLD_GAP_MS, holdReason, warnPrompt } from "./budget.ts";
 import { board, BRANCH, job, KEY, MINUTE, REPOSITORY, run, startedAt, T0 } from "./watch.test.support.ts";
+import type { Meanwhile, Restore, Rig, TalkFlag, Tick } from "./watch.types.ts";
 
 const OTHER = "a11ign/other";
-
-type Rig = Awaited<ReturnType<typeof board>>;
 
 /** A run `id` of `minutes` macOS minutes created before the ticket's history was read: what a backfill brings. */
 const old = (id: number, minutes: number) => run(id, [job(["macos-14"], minutes)], { createdAt: new Date(T0 - 60 * MINUTE).toISOString() });
@@ -83,7 +82,7 @@ test("HEY-122: one ticket is held at most once in half an hour, whatever multipl
 });
 
 /** Put or take away, as `talk` says, the person talking to every run of `rig`. */
-const talking = (rig: Rig, { talk }: Readonly<{ talk: boolean }>) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, talk })) });
+const talking = (rig: Rig, { talk }: TalkFlag) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, talk })) });
 
 /** Have the run of `rig` work in the repository `second` beside its own. */
 const worksAlsoIn = (rig: Rig, second: string) => rig.store.set({ ...rig.store.get(), entries: rig.store.get().entries.map((entry) => ({ ...entry, repos: ["nbl-ui-netbox", second] })) });
@@ -108,7 +107,7 @@ test("HEY-122: a public repository warns only: the worker is told once, of no ho
   rig.push(2, [job(["macos-14"], 3)]);
   await rig.sweep();
   neverHeld(rig);
-  assert.deepEqual(rig.prompts().map((args) => args.at(-1)), [warnPrompt(25, 10, { advisory: true })]);
+  assert.deepEqual(rig.prompts().map((arguments_) => arguments_.at(-1)), [warnPrompt(25, 10, { advisory: true })]);
   assert.ok(!warnPrompt(25, 10, { advisory: true }).includes("holds this run"));
   assert.deepEqual([rig.record()?.advisory, rig.record()?.held], [true, undefined]);
   assert.equal(ciViewOf(rig.store.get(), rig.entry(KEY), 10)?.state, "over", "the card claims no hold");
@@ -156,14 +155,19 @@ test("HEY-122: tickets.ciHoldPublic in the host file holds a public repository's
 });
 
 /** What `work` writes to stderr, where the board's log goes. */
-async function logged(work: () => Promise<void>): Promise<string> {
+async function logged(work: Tick): Promise<string> {
   const written: string[] = [];
   const restore = captureStderr(written);
-  return work().finally(restore).then(() => written.join(""));
+  try {
+    await work();
+    return written.join("");
+  } finally {
+    restore();
+  }
 }
 
 /** Hold in `written` what is written to stderr until the function returned is called. */
-function captureStderr(written: string[]): () => void {
+function captureStderr(written: string[]): Restore {
   const write = process.stderr.write;
   process.stderr.write = ((chunk: unknown) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
@@ -227,7 +231,7 @@ test("HEY-122: old runs read late hold nothing when they arrive with a small new
 });
 
 /** `rig`'s code host answers that its repository is private, after running `meanwhile`: what happens on the board while the visibility is being asked. */
-function answersAfter(rig: Rig, meanwhile: () => void) {
+function answersAfter(rig: Rig, meanwhile: Meanwhile) {
   rig.fake.seedMergeFlow(REPOSITORY, PRIVATE);
   const read = rig.fake.readMergeFlow!.bind(rig.fake);
   const readMergeFlow: typeof read = async (repository) => {
@@ -248,7 +252,7 @@ test("HEY-122: a person who begins to talk to a run while its visibility is aske
 });
 
 /** How many times the queue of `rig` is written by `work`. */
-async function writesOf(rig: Rig, work: () => Promise<void>): Promise<number> {
+async function writesOf(rig: Rig, work: Tick): Promise<number> {
   const { set } = rig.store;
   let writes = 0;
   const counting: typeof set = (next) => {

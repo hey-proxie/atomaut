@@ -5,15 +5,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { FEEDBACK_MS, startFeedbackSweeps } from "../server.ts";
-import type { RefreshDeps } from "./refresh.ts";
+import type { RefreshDependencies } from "./refresh.types.ts";
 import { CLONE_INSTALL_MS, cloneInstallSweep } from "./sweep.ts";
+import type { BoardStop, CloneInstallSweep, ScheduledSweep, StderrRestore } from "./sweep.types.ts";
 
 const idle = (): void => {};
 const noProjectCheckouts = async (): Promise<void> => {};
 const pool = { watchFeedback: idle, releaseReviewers: idle, retargetStacked: idle, rebaseStacked: idle, reviewNewHeads: idle } as never;
 
 test("startFeedbackSweeps schedules cloneInstall every 10 minutes, and a throwing sweep is reported", async () => {
-  const scheduled: { run: () => void; ms: number }[] = [];
+  const scheduled: ScheduledSweep[] = [];
   startFeedbackSweeps(pool, (run, ms) => { scheduled.push({ run, ms }); }, { cloneInstall: () => Promise.reject(new Error("git is gone")) });
   assert.equal(CLONE_INSTALL_MS, 600_000);
   assert.deepEqual(scheduled.map(({ ms }) => ms), [FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, FEEDBACK_MS, CLONE_INSTALL_MS]);
@@ -26,19 +27,32 @@ test("startFeedbackSweeps schedules cloneInstall every 10 minutes, and a throwin
  * @param work the work to run
  * @returns the lines
  */
-async function stderrDuring(work: () => Promise<void>): Promise<string[]> {
-  const stderr = process.stderr.write;
+async function stderrDuring(work: CloneInstallSweep): Promise<string[]> {
   const said: string[] = [];
-  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
-  await work().finally(() => { process.stderr.write = stderr; });
-  return said;
+  const restore = sayingInto(said);
+  try {
+    await work();
+    return said;
+  } finally {
+    restore();
+  }
 }
 
-/** What the sweep says of a clone whose fetch fails with its git ended by `signal`, or by none, on a board that `isStopping` answers for. */
-async function saidOfAFailedFetch(isStopping: () => boolean, signal: string | null = "SIGTERM"): Promise<string[]> {
+/**
+ * Sends what is written to stderr into `said`, until the function given back puts stderr as it was.
+ * @param said the lines written to stderr
+ */
+function sayingInto(said: string[]): StderrRestore {
+  const stderr = process.stderr.write;
+  process.stderr.write = ((line: string) => { said.push(line); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = stderr; };
+}
+
+/** What the sweep says of a clone whose fetch fails with its git ended by `signal`, or by none, on a board that `stopping` answers for. */
+async function saidOfAFailedFetch(stopping: BoardStop["isStopping"], signal: string | null = "SIGTERM"): Promise<string[]> {
   const said: string[] = [];
   const git = async (): Promise<string> => { throw Object.assign(new Error("could not resolve host"), { signal }); };
-  await cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: { ...fake([]), git }, projectCheckouts: noProjectCheckouts, say: (line) => said.push(line), isStopping, settle: async () => {} })();
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: { ...fake([]), git }, projectCheckouts: noProjectCheckouts, say: (line) => { said.push(line); }, isStopping: stopping, settle: async () => {} })();
   return said;
 }
 
@@ -47,11 +61,11 @@ async function saidOfAFailedFetch(isStopping: () => boolean, signal: string | nu
  * @param installs where the folder of each install is recorded
  * @returns the deps
  */
-function fake(installs: string[]): RefreshDeps {
+function fake(installs: string[]): RefreshDependencies {
   return {
-    git: async (cwd, args) => {
+    git: async (cwd, commandArguments) => {
       if (cwd === "/r/down") throw new Error("could not resolve host");
-      const call = args.join(" ");
+      const call = commandArguments.join(" ");
       if (call === "ls-remote --symref origin HEAD") return "ref: refs/heads/main\tHEAD\n";
       if (call.startsWith("rev-parse --verify")) return "blob\n";
       if (call.startsWith("show ")) return "lockfileVersion: '9.0'\n";
@@ -66,7 +80,7 @@ test("the sweep goes through each clone, says each outcome, and a clone that thr
   const installs: string[] = [];
   const said: string[] = [];
   const up = tmpDir("clone-sweep-");
-  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line) })();
+  await cloneInstallSweep({ clones: () => ({ down: "/r/down", up }), refresh: fake(installs), projectCheckouts: noProjectCheckouts, say: (line) => { said.push(line); } })();
   assert.match(said[0], /^clone-install: down: failed: could not resolve host$/);
   assert.match(said[1], /^clone-install: up: refreshed: /, "the next clone still went");
   assert.deepEqual(installs, [up]);
@@ -74,7 +88,7 @@ test("the sweep goes through each clone, says each outcome, and a clone that thr
 
 test("the same line is not said again while it stays the same", async () => {
   const said: string[] = [];
-  const sweep = cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), projectCheckouts: noProjectCheckouts, say: (line) => said.push(line) });
+  const sweep = cloneInstallSweep({ clones: () => ({ down: "/r/down" }), refresh: fake([]), projectCheckouts: noProjectCheckouts, say: (line) => { said.push(line); } });
   await sweep();
   await sweep();
   assert.equal(said.length, 1);
@@ -84,9 +98,9 @@ test("HEY-247: the project-checkout pass runs before the clones, and a pass that
   const order: string[] = [];
   const said: string[] = [];
   const refresh = fake([]);
-  const watched: RefreshDeps = { ...refresh, git: async (cwd, args) => { order.push("clone"); return refresh.git(cwd, args); } };
+  const watched: RefreshDependencies = { ...refresh, git: async (cwd, commandArguments) => { order.push("clone"); return refresh.git(cwd, commandArguments); } };
   const up = tmpDir("clone-sweep-");
-  const sweep = cloneInstallSweep({ clones: () => ({ up }), refresh: watched, projectCheckouts: async () => { order.push("project"); throw new Error("git is gone\nsecond line"); }, say: (line) => said.push(line) });
+  const sweep = cloneInstallSweep({ clones: () => ({ up }), refresh: watched, projectCheckouts: async () => { order.push("project"); throw new Error("git is gone\nsecond line"); }, say: (line) => { said.push(line); } });
   await sweep();
   await sweep();
   assert.equal(order[0], "project");

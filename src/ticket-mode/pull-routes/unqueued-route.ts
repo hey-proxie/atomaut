@@ -2,7 +2,7 @@
 import type { UnqueuedPull, UnqueuedRepository } from "../../plugins/contracts/code-host-unqueued.ts";
 import { withoutRollUp } from "./queue-jobs.ts";
 import { oldEnough } from "./unchecked-head.ts";
-import type { PullRouteDeps } from "./pull-route.ts";
+import type { PullRouteDependencies as PullRouteDeps } from "./pull-route.ts";
 
 /** What `GET /api/pulls/unqueued` answers: every repository of the board, each with the approved pull requests the queue will not or cannot take, or unread. */
 export type UnqueuedRead = Readonly<{ repositories: readonly UnqueuedRepository[] }>;

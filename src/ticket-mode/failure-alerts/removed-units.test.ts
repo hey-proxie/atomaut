@@ -9,22 +9,21 @@ import { join } from "node:path";
 import { parseHostConfig } from "../../host/host-config.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { PROJECT_ROOT } from "../../packaging/host-units-project.ts";
-import type { Alert } from "./grafana.ts";
+import type { Alert } from "./grafana.types.ts";
 import { removalPattern } from "../units-down/store.ts";
 import { removeUnaskedUnits } from "../../host-units/unit-removal.ts";
 import { withoutRemovedUnits } from "./removed-units.ts";
+import type { ClosableServer, ListenPort, RemovalLine, StoreRows } from "./removed-units.types.ts";
 
 const NOW = Date.parse("2026-12-23T12:00:00Z");
 const TUNNEL = "a11ign-event-tunnel.service";
 const WATCH = "atomaut-chairman-watch.service";
 
-const servers: { close: () => void }[] = [];
-after(() => servers.forEach((server) => server.close()));
-
-type Line = Readonly<{ host: string; unit: string; at: string }>;
+const servers: ClosableServer[] = [];
+after(() => { for (const server of servers) server.close() });
 
 /** A stand-in log store that holds `removed` update lines and `failed` last failures, and remembers what it was asked. It answers with `status`. */
-async function store({ removed = [], failed = [] }: { removed?: readonly Line[]; failed?: readonly Line[] } = {}, status = 200) {
+async function store({ removed = [], failed = [] }: StoreRows = {}, status = 200) {
   const queries: string[] = [];
   const server = createServer(async (request, response) => {
     const chunks: Buffer[] = [];
@@ -38,15 +37,17 @@ async function store({ removed = [], failed = [] }: { removed?: readonly Line[];
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   servers.push(server);
-  return { queries, url: `http://127.0.0.1:${(server.address() as { port: number }).port}` };
+  return { queries, url: `http://127.0.0.1:${(server.address() as ListenPort).port}` };
 }
 
 const alert = (unit: string, host = "agents", kind = "unit-failed"): Alert => ({ state: "Alerting", labels: { alertname: "A unit stays failed", host, unit, kind } });
 
-const kept = async (alerts: readonly Alert[], logs: string | null) =>
-  (await withoutRemovedUnits(alerts, { logs, now: NOW, board: {} })).map(({ labels }) => `${labels.host} ${labels.unit}`);
+const kept = async (alerts: readonly Alert[], logs: string | null) => {
+  const standing = await withoutRemovedUnits(alerts, { logs, now: NOW, board: {} });
+  return standing.map(({ labels }) => `${labels.host} ${labels.unit}`);
+};
 
-const removedAt = (at: string, unit = TUNNEL, host = "agents"): Line => ({ host, unit, at });
+const removedAt = (at: string, unit = TUNNEL, host = "agents"): RemovalLine => ({ host, unit, at });
 
 test("a removed unit's alert is left out", async () => {
   const logs = await store({ removed: [removedAt("2026-12-23T09:00:00Z")], failed: [removedAt("2026-12-23T05:00:00Z")] });
@@ -82,12 +83,13 @@ test("with no unit-failed alert, or no store, nothing is asked", async () => {
 
 test("the line the install prints, as the update logs it, matches what the store is asked for", () => {
   const said: string[] = [];
-  const host = parseHostConfig(JSON.stringify(JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"))), "removed-units test host.json");
-  const installedDir = tmpDir("removed-units-");
-  writeFileSync(join(installedDir, TUNNEL), "[Service]\n");
+  const hostJson = JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8"));
+  const host = parseHostConfig(JSON.stringify(hostJson), "removed-units test host.json");
+  const installedDirectory = tmpDir("removed-units-");
+  writeFileSync(join(installedDirectory, TUNNEL), "[Service]\n");
 
   removeUnaskedUnits({
-    installedDir, systemctl: () => "", out: (line) => said.push(line), host: { ...host, events: { source: "poll", tunnel: "tailscale-funnel" } as never },
+    installedDir: installedDirectory, systemctl: () => "", out: (line) => { said.push(line); }, host: { ...host, events: { source: "poll", tunnel: "tailscale-funnel" } as never },
     exposureProvider: () => "local", units: { prefix: "a11ign-", boardReportWorkflow: "board-report.yml", own: [] }, declaredKeys: new Set(), projectUnitsDir: null,
   });
 

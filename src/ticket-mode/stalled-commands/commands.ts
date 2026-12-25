@@ -9,9 +9,9 @@
 import { basename } from "node:path";
 import { groupBy } from "../../lib/group-by.ts";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots.ts";
-import { drivesFleet } from "../host-pressure/fleet-drivers.ts";
+import { doesDriveFleet } from "../host-pressure/fleet-drivers.ts";
 import { clip } from "../host-pressure/hold.ts";
-import type { RunProcess } from "../host-pressure/run-processes.ts";
+import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 
 /** A process with what its stdout and stderr lead to: the targets of its fd 1 and fd 2 that could be read. */
 export type Linked = Readonly<{ process: RunProcess; links: readonly string[] }>;
@@ -86,7 +86,7 @@ const programOf = (process: RunProcess): string => basename((process.argv[0] ?? 
  * suite slot not yet taken). ALL the leaves, because a hung test run may hold a `sleep` beside its browsers. `fleetCommand` is the fleet client's argv and `waitsForSlot` says which process waits for a suite slot.
  */
 export function waitsOnPurpose(command: Command, { fleetCommand, waitsForSlot }: Purposes): boolean {
-  if (command.tree.some(({ process }) => drivesFleet(process.argv, fleetCommand) || isLocalReview(process))) return true;
+  if (command.tree.some(({ process }) => doesDriveFleet(process.argv, fleetCommand) || isLocalReview(process))) return true;
   const leaves = leavesOf(command);
   const working = leaves.filter((leaf) => !isFilter(leaf));
   return (working.length === 0 ? leaves : working).every((leaf) => isWait(leaf) || waitsForSlot(leaf));

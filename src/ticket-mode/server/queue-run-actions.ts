@@ -2,10 +2,10 @@
  * The actions on one queued run: the verbs that answer at once, a person's override of the overlap wait, and the answer a person gives the run waiting on them.
  */
 import { AnswerNotDelivered } from "../pool/pool.ts";
-import { decisionWritingRoute, writesDecisions } from "../decisions/decision-writing-route.ts";
+import { decisionWritingRoute, isDecisionWrite } from "../decisions/decision-writing-route.ts";
 import { amend } from "../queue/queue-entries-and-outcomes.ts";
 import { approve, startAnyway } from "../queue/queue-transitions.ts";
-import type { Json } from "../board-routes/local-http.ts";
+import type { Json } from "../board-routes/local-http.types.ts";
 import { paneInputRoute } from "../pane-screen/pane-input-route.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
@@ -31,7 +31,7 @@ export async function queueActionOf({ board, verb, key, body }: Readonly<{ board
   const { store, pool } = board;
   if (verb === "answer") return answerRoute(board, key, body);
   if (verb === "input") return paneInputRoute(pool.typeIntoPane, key, body);
-  if (writesDecisions(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
+  if (isDecisionWrite(verb, body)) return decisionWritingRoute({ ...board, start: () => overrideOverlap({ board, key }), view: () => queueView(board) }, { verb, key, body });
   if (verb === "amend") store.set(amend(store.get(), key, validChange(body, ["model", "effort"])));
   const refused = verb === "remove" ? await refusalOf(() => pool.remove(key)) : verb === "retry" ? await retryRun(pool, key) : undefined;
   if (refused !== undefined) return refused;

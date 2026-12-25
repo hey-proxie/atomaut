@@ -1,4 +1,4 @@
-import type { Json } from "./board-routes/local-http.ts";
+import type { Json } from "./board-routes/local-http.types.ts";
 import type { Connections, ConnectionsRead } from "./remote-access/connections.ts";
 import type { BrowserSessions } from "./remote-access/browser-sessions.ts";
 import type { Pairing } from "./remote-access/pairing.ts";

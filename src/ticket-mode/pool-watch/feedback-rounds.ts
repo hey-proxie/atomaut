@@ -8,12 +8,13 @@ import { conflictRoundLeft, type ConflictOn } from "../queue/queue-conflict-roun
 import { standingFindings } from "../pool/standoff/pool-feedback-round-end.ts";
 import { rerunCancelledGate } from "../pool-checks/pool-cancelled-gate.ts";
 import { conflictLines } from "../pool-settle/pool-outcome.ts";
-import { isWatched, mergesBase } from "../board-view/pull-status-and-notes.ts";
+import { isWatched, doesMergeBase } from "../board-view/pull-status-and-notes.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { afterConflictCleared, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { recordBlockAsked } from "../queue/queue-pull-heads.ts";
 import { markBlocks, type ApprovedPull } from "../queue/run-log.ts";
-import { blocksToAnswer, type StaleBlock } from "../board-view/stale-block.ts";
+import { blocksToAnswer } from "../board-view/stale-block.ts";
+import type { StaleBlock } from "../board-view/stale-block.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { startStandoffRound } from "../pool/standoff/pool-standoff.ts";
@@ -35,7 +36,7 @@ export type ReadRunPass = Readonly<{ ctx: PoolContext; scope: string | null; rea
  */
 export async function answerReadPulls({ ctx, scope }: ReadRunPass, entry: Entry, open: readonly { url: string; read: PullFeedback }[]): Promise<Entry | undefined> {
   clearResolvedConflict(ctx, entry, open);
-  if (scope === null && mergesBase(entry) && !(await rerunCancelledGates(ctx, entry, open))) return undefined;
+  if (scope === null && doesMergeBase(entry) && !(await rerunCancelledGates(ctx, entry, open))) return undefined;
   return finishedNow(ctx, entry);
 }
 

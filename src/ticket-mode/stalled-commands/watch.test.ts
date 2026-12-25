@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { WATCH_SCRIPT } from "../../suite-slots/suite-slots.ts";
-import type { RunProcess } from "../host-pressure/run-processes.ts";
+import type { RunProcess } from "../host-pressure/run-processes.types.ts";
 import { hostSample, scopeSample } from "../host-pressure/samples.test.support.ts";
 import { type FileState, type GuardSeams, StalledCommands, type StalledNotice, type Told } from "./watch.ts";
 
