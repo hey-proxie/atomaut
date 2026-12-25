@@ -7,6 +7,7 @@ import { type Carried, isReviewerAuthor, reviewerLogin, type ReviewState, review
 import { STACK_MERGE_ASK_AGAIN_MS, stackMergeRequestOf } from "../stacked-pulls/stack-merge.ts";
 import type { EqualPatchApproval } from "../../plugins/contracts/equal-patch.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
+import { isHeldForReviewOnly } from "./pool-approval-coverage.ts";
 
 /**
  * What a pool remembers while it runs, by `url@head`: the heads the code host said have no approval at an equal patch (a head's patch never changes, so that answer holds), when a read last could not answer (asked again only after
@@ -68,7 +69,7 @@ async function approvalToCarry(ctx: PoolContext, { url, state, remember }: { url
   const { head } = state;
   const key = `${url}@${head}`;
   const { carried, reposts } = ctx.reviewerMemory;
-  if (cannotCarry(ctx, state, key)) return null;
+  if (await cannotCarry(ctx, url, state)) return null;
   const standing = await standingApproval(ctx, { url, head, key });
   if (standing === null) return null;
   carried.set(key, standing);
@@ -77,8 +78,10 @@ async function approvalToCarry(ctx: PoolContext, { url, state, remember }: { url
   return standing;
 }
 
-function cannotCarry(ctx: PoolContext, state: ReviewState, key: string): boolean {
-  return !mayCarry(state) || (!state.settled && !ctx.reviewerStarted.has(key));
+/** Whether no approval may carry to the head of `state`, the pull request at `url` in the pool `ctx`: one unsettled with no reviewer started is not asked about, unless the board's review hold is all that keeps it so (HEY-391), where a reviewer's verdict would be refused. */
+async function cannotCarry(ctx: PoolContext, url: string, state: ReviewState): Promise<boolean> {
+  if (!mayCarry(state)) return true;
+  return !state.settled && !ctx.reviewerStarted.has(`${url}@${state.head}`) && !await isHeldForReviewOnly(ctx, url, state);
 }
 
 /**

@@ -4,7 +4,7 @@
 import { answerableReview, decisionVerdict, earlierBlock, type Look, replyAuthorsOf, reviewerLogin, type ReviewerPort, type ReviewState, mayBeAnswered, reviewVerdict, standingBlock } from "../reviewer-port/reviewer-port.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { claimWaitsHeardBy } from "../outside-calls/claim-retry.ts";
-import { onlyApprovalRed } from "./pool-approval-coverage.ts";
+import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { roundsLeft } from "../queue/queue-transitions.ts";
 import { bodyAnswersBlock, countRereview, logRereview, rereviewAtCap, mayRereview, mayRereviewDecision } from "../queue/queue-rereview.ts";
@@ -336,7 +336,7 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 }
 
 /**
- * Whether the head's block may be looked at again now: the checks have settled (or are red only for approval coverage, which the block's own review leaves red until the refusal is rerun, A11-549), no reviewer is live for the head, and it was not re-reviewed before looks were kept (such a head has no look to compare with, and
+ * Whether the head's block may be looked at again now: the checks have settled (or wait only for this review: red for approval coverage, A11-549, or kept from green by the board's review hold, HEY-391), no reviewer is live for the head, and it was not re-reviewed before looks were kept (such a head has no look to compare with, and
  * A11-156's one re-review by reply is spent). Nor may one whose re-reviewer said it can give no verdict (HEY-275), whatever answers the block: the next reviewer would meet the same obstacle, and would spend a round on it.
  * @param query what is asked of the head
  * @param query.ctx the pool
@@ -348,7 +348,7 @@ function unreviewedAtCap(ctx: PoolContext, held: Entry, answered: string): void 
 async function rereviewable(query: Readonly<{ ctx: PoolContext; reviewer: ReviewerPort; url: string; state: ReviewState; look: Look | undefined }>): Promise<boolean> {
   const { ctx, reviewer, url, state, look } = query;
   const spent = look === undefined && ctx.reviewerRereviewed.has(`${url}@${state.head}`);
-  return !spent && !stillBlockedAt(ctx, url, state) && (state.settled || await onlyApprovalRed(ctx, state)) && !await reviewer.live({ pr: url, head: state.head });
+  return !spent && !stillBlockedAt(ctx, url, state) && (state.settled || await waitsOnlyForReview(ctx, url, state)) && !await reviewer.live({ pr: url, head: state.head });
 }
 
 /**

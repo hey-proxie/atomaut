@@ -25,7 +25,7 @@ export type ReviewBodyLine = Readonly<{ kind: "removed" | "added"; text: string 
  * `rereview.decisions` is the lines of those decisions that changed since the reviewer's last look at the head, absent when they did not change; `rereview.unsupported` is each reply or new
  * description line that claims a person decided something and does not link the ticket's decisions, absent when none does.
  * `rereview.askedDecision` is true when the review being answered is the reviewer's own `needs a decision` comment and not a block: the verdict door refuses no second verdict over it.
- * `approvalOnlyRed` is true when the head's checks have not settled green and the only red among them is the refusal that its approval does not cover it: the reviewer is started for it, and told that its verdict is what clears that red. Absent otherwise.
+ * `approvalOnlyRed` is true when the head's checks have not settled green and the only ones not green wait for this review, directly (the refusal that its approval does not cover it) or through the board's review hold: the reviewer is started for it, and told that its verdict is what clears them. Absent otherwise.
  */
 export type ReviewBrief = Readonly<{ doneWhen: string | null; decisions?: string; planDecisions?: string; escalation?: string; closedWork?: string; step?: ReviewStep; closing?: ReviewClosing; approvalOnlyRed?: true; rereview?: Readonly<{ replies: readonly ReviewerReply[]; body?: readonly ReviewBodyLine[]; decisions?: readonly ReviewBodyLine[]; planDecisions?: readonly ReviewBodyLine[]; unsupported?: readonly string[]; askedDecision?: true }> }>;
 
