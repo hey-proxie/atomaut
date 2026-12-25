@@ -16,7 +16,7 @@ import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { EVENT_QUEUE_ENTRY, parseHostConfig } from "../host/host-config.ts";
 import type { QueueLine } from "../event-receiver.types.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { HandedVariables } from "../handed-env.test.support.ts";
+import { HandedVariables } from "../handed-environment.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("tick-snapshot-events-");
 const PROJECT = join(SCRATCH, "project");

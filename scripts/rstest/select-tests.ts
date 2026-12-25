@@ -50,11 +50,11 @@ const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
  * from a test, and `check-changed-selection.test.ts` holds this list equal to the config's.
  */
-export const RUNNER_SETUP_FILES = ["src/test-host/private-tmp.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts", "src/test-host/test-host.ts", "src/test-host/test-host-setup.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts", "src/test-host/test-spawn-count-setup.ts", "src/test-host/tree-listing.ts", "src/test-host/tree-listing-setup.ts"] as const;
+export const RUNNER_SETUP_FILES: readonly string[] = ["src/test-host/private-tmp.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts", "src/test-host/test-host.ts", "src/test-host/test-host-setup.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts", "src/test-host/test-spawn-count-setup.ts", "src/test-host/tree-listing.ts", "src/test-host/tree-listing-setup.ts"];
 
 const FALLBACK_RULES: ReadonlyArray<FallbackRule> = [
   { matches: (path) => path.startsWith("scripts/rstest/"), why: "the test runner's own files: every test runs through them" },
-  { matches: (path) => RUNNER_SETUP_FILES.some((setup) => setup === path), why: "the runner loads it into every test's worker, and no test imports it" },
+  { matches: (path) => RUNNER_SETUP_FILES.includes(path), why: "the runner loads it into every test's worker, and no test imports it" },
   { matches: (path) => path === "package.json" || path === "pnpm-lock.yaml", why: "the manifest and the lockfile decide what every test runs against" },
   { matches: (path) => /(^|\/)tsconfig[^/]*\.json$/.test(path) || /(^|\/)[^/]+\.config\.(ts|mjs|js|json)$/.test(path), why: "a config applies to every file" },
   { matches: (path) => /(^|\/)fixtures?\//.test(path), why: "a shared fixture: any test may copy or read it by a path it builds" },
@@ -66,7 +66,7 @@ const FALLBACK_RULES: ReadonlyArray<FallbackRule> = [
  * `blocking-calls.baseline.json` for the files its blocking-call ban leaves out (A11-433), so a file dropped from it is linted again although the file itself did not change.
  * ESLint reads `eslint-suppressions.json` for every file, so a change to it alone can fail a file that did not change (HEY-137).
  */
-const LINT_FALLBACK_PATHS = ["eslint.config.ts", "eslint-suppressions.json", "blocking-calls.baseline.json", "test-spawns.baseline.json", "package.json", "pnpm-lock.yaml"] as const;
+const LINT_FALLBACK_PATHS: ReadonlySet<string> = new Set(["eslint.config.ts", "eslint-suppressions.json", "blocking-calls.baseline.json", "test-spawns.baseline.json", "package.json", "pnpm-lock.yaml"]);
 
 const isUnder = (path: string, roots: readonly string[]): boolean => roots.some((root) => path.startsWith(root));
 const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.some((pattern) => pattern.test(path));
@@ -256,7 +256,7 @@ export const suiteTestFiles = (paths: readonly string[]): string[] =>
  */
 export function selectLintScope(changed: readonly string[], existing: ReadonlySet<string>): LintScope {
   const fallbacks = changed
-    .filter((path) => LINT_FALLBACK_PATHS.some((input) => input === path))
+    .filter((path) => LINT_FALLBACK_PATHS.has(path))
     .map((path) => ({ path, why: "it is an input of the lint cache and of every rule's result" }));
   if (fallbacks.length > 0) return { kind: "fallback", fallbacks };
   const files = changed.filter((path) => existing.has(path) && LINTED_FILE.test(path) && isUnder(path, LINTED_ROOTS) && !isUnder(path, IGNORED_FOR_LINT));

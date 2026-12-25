@@ -11,6 +11,7 @@ import { basename, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { DECLARATION, fiveBodies } from "./acceptance-keyed-checkout-bodies.test.support.ts";
+import type { KeyedRowBodiesFor, KeyedVerdictsOptions, KeyedVerdictsRun } from "./acceptance-keyed-checkout.e2e.test.types.ts";
 import { sandboxGitEnvironment } from "./lib/git-env.ts";
 
 const scratch = mkdtempSync(join(tmpdir(), "keyed-cd-"));
@@ -19,13 +20,13 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 const HERE = fileURLToPath(new URL(".", import.meta.url));
 
 /**
- * Builds the host (a primary project at a scratch checkout, and `clones.agent-org` at a scratch clone unless `declared` is false), takes the
+ * Builds the host (a primary project at a scratch checkout, and `clones.agent-org` at a scratch clone), takes the
  * row bodies `bodiesFor` makes of those two paths, and runs `primaryCheckoutCdReason` on each in a child, with the host it reads. `git`
  * (default true) makes the checkout a repository, as a host's primary checkout is; `false` is the case that cannot list the Region.
  * Each variant runs in its own child, because the host is read once per process, at import.
  * The verdicts are read from stdout alone, because git writes its own noise to stderr.
  */
-function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string; }) => Record<string, string>, { declared = true, git = true }: { declared?: boolean; git?: boolean; } = {}): { verdicts: Record<string, string | null> | null; status: number | null; stderr: string; } {
+function verdictsUnderHost(bodiesFor: KeyedRowBodiesFor, { git = true }: KeyedVerdictsOptions = {}): KeyedVerdictsRun {
   const checkout = mkdtempSync(join(scratch, "checkout-"));
   if (git) assert.equal(spawnSync("git", ["init", "-q", checkout], { env: sandboxGitEnvironment() }).status, 0, "the fixture checkout");
   mkdirSync(join(checkout, ".agent-org"));
@@ -37,7 +38,7 @@ function verdictsUnderHost(bodiesFor: (paths: { checkout: string; clone: string;
   writeFileSync(hostFile, JSON.stringify({
     schema: 1, home: "/home/agent", binDir: "/home/agent/.local/bin", primary: "proj",
     projects: [{ id: "proj", checkout }], gh: { workers: "/home/agent/workers", leads: "/home/agent/leads", leadsHeader: [], leadsWorkspaces: [] },
-    ...(declared ? { clones: { "agent-org": clone } } : {}),
+    clones: { "agent-org": clone },
   }));
   const bodies = bodiesFor({ checkout, clone });
   const script = `import { primaryCheckoutCdReason as r } from "./acceptance-commands/suite-and-checkout-commands.ts";

@@ -38,7 +38,7 @@ import {
   ACCEPTANCE_FIELD, ANSWER_PREFIX, BACKLOG_LABEL, BLOCKED_LABEL, CLAIM_LABEL, CLOSES_FIELD, FLEET_FIELD,
   FLEET_QUESTION, LANES_FILE_PATH, LANE_ANY_LABEL, LANE_PREFIX, NEEDS_CHAIRMAN_LABEL, OUT_OF_RELEASE_LABEL,
   OUT_OF_RELEASE_MILESTONE, READY_LABEL, RESOURCES, ROAD_TO_VERSION_ONE_MILESTONE, SESSION_PREFIX,
-  STARTED_LABEL, WAS_READY_LABEL, parseVocabulary,
+  STARTED_LABEL, DECLINED_FROM_READY_LABEL, parseVocabulary,
 } from "../project/project-vocabulary.ts";
 import { HOME_CHECKOUT, ProjectDeclarationRefusal } from "../project/project-config.ts";
 import { labelsOutOfRelease, saysOutOfRelease } from "../row-file/title-kind-and-label-refusals.ts";
@@ -72,7 +72,7 @@ test("a11ign's vocabulary holds each of the nine labels the row names", () => {
 
 test("a11ign's vocabulary holds today's remaining label, milestone, lane-file and template-field values", () => {
   const pairs: [unknown, string][] = [
-    [WAS_READY_LABEL, "was-ready"],
+    [DECLINED_FROM_READY_LABEL, "was-ready"],
     [BLOCKED_LABEL, "blocked"],
     [LANE_ANY_LABEL, "lane:any"],
     [ROAD_TO_VERSION_ONE_MILESTONE, "Road to version one"],
@@ -193,7 +193,7 @@ const DECLARED_NON_VOCABULARY_HITS: Declaration[] = [
   ...nonVocabulary("claims/claim-labels.ts", ['"backlog"', '"blocked"'], "the import-free leaf's own copy of two vocabulary labels in STATE_LABELS, pinned equal to them (#3942)"),
   ...nonVocabulary("agents/worker-stop-hook.ts", ['"blocked"'], "the declared state of a worker's blocked declaration (`DeclaredState`), not a label the hook writes"),
   ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-reading.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
-  ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
+  ...nonVocabulary("claim-stall/stall-causes-and-claim-readings/claim-types.types.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("claims/claim-stall.ts", ['"blocked"'], "its own `why` enum: a `blockedBy` graph-edge outcome, never the `blocked` label"),
   ...nonVocabulary("ticket-mode/board-view/pull-status-and-notes/status-and-holds.ts", ['"blocked"'], "a ticket-mode run's own status, not the `blocked` label"),
   ...nonVocabulary("wake/fyi-queue/start-readiness.ts", ['"blocked"'], "an agent's `herdr` status, and `claim-stall.ts`'s `why: \"blocked\"` consumed (`releaseHeadline`)"),

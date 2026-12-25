@@ -2,7 +2,7 @@ import type { Claim } from "../../pulls/pr-ownership.types.ts";
 import type { ClaimRecord } from "../../claims/claim-record.types.ts";
 import type { landedWork } from "./claim-dating.ts";
 import type { HostReads } from "./git-reads.types.ts";
-import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.ts";
+import type { ClaimFacts, ClaimInput, PullRequestLists } from "./claim-types.types.ts";
 
 /** A claim whose facts are not evaluated this tick, with the reason said to the caller. */
 export type SkippedClaim = { skip: string; };

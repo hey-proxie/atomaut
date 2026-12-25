@@ -467,7 +467,6 @@ const STALE_LOG = [
   "ACCEPTANCE-SOURCE: none (the diff could not be read, so no file added under .acceptance/ was found and its author a11ign-workers[bot] is not exempt)",
   "MUTATION: UNCHECKED -- could not read the diff (the merge commit this run checked out is not a parent-bearing merge: re-push or update the branch; a rerun reuses it).",
 ].join("\n");
-
 test("#1524 POSITIVE: an acceptance that could not read the diff is stale-merge-ref, routed to a push or an update of the branch, and the order says a rerun cannot clear it", async () => {
   const out = readCiFailure(PR, redLog(STALE_LOG), { now: NOW });
   assert.equal(out?.staleMergeRef, true);

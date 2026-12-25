@@ -15,7 +15,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { ProbeReading } from "../plugins/contracts/code-host-rows-readouts.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { HandedVariables } from "../handed-env.test.support.ts";
+import { HandedVariables } from "../handed-environment.test.support.ts";
 
 const SCRATCH = temporaryDirectoryForFile("tick-snapshot-project-");
 const PROJECT = join(SCRATCH, "project");

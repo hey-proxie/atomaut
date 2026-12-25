@@ -6,7 +6,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { testFilesAmong, mutationRecordReport, measuredSectionReport } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { changedFilesOfThisPullRequest } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files.ts";
-import { memoryPullRequestGit, type MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
+import { memoryPullRequestGit } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.ts";
+import type { MemoryCheckout } from "../../acceptance-commands/acceptance-report-and-closure/pull-request-changed-files-memory.test.support.types.ts";
 
 const FENCE = "```";
 

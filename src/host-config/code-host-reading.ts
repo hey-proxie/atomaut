@@ -5,7 +5,7 @@
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
 import type { Setting } from "../ticket-mode/providers/setting-reads.types.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
-import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry } from "./code-host-reading.types.ts";
+import type { GhDirectories, LeadsWorkspace, LeadsWorkspaceEntry, SettingOfKnownOptions } from "./code-host-reading.types.ts";
 import { HostConfigRefusal, describe, isObject, requiredList, requiredObject, requiredPath, requiredString } from "./declaration-fields.ts";
 import type { SayUnknown } from "../ticket-mode/settings/unknown-setting-notice.ts";
 import { sayUnknownSettings } from "../ticket-mode/settings/unknown-setting-notice.ts";
@@ -89,7 +89,7 @@ export const codeHostSettingSaying = (say: SayUnknown) => (host: Record<string, 
 export const codeHostSetting = codeHostSettingSaying(sayUnknownSettings);
 
 /** The setting `name` of the known part of `host`, with a refusal raised as the declaration's of `source`, and the ignored settings said with `say`. */
-function settingOfKnown(host: unknown, { name, source, say }: Readonly<{ name: "gh" | "identity"; source: string; say: SayUnknown }>): Setting {
+function settingOfKnown(host: unknown, { name, source, say }: SettingOfKnownOptions): Setting {
   try {
     return codeHostSettingIn(saidKnown(host, say), name);
   } catch (error) {

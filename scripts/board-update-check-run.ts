@@ -4,6 +4,7 @@
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { delimiter, join } from "node:path";
 import { toolDirectory } from "../src/install/tool-copy/tool-versions.ts";
 import { HOST_FILE_ENV } from "../src/ticket-mode/settings/settings.ts";
@@ -60,3 +61,12 @@ export function startServices(layout: Layout): ChildProcess[] {
   return children;
 }
 
+/** A free port on 127.0.0.1, found by binding port 0 and letting it go. */
+export function freePort(): Promise<number> {
+  return new Promise((done, fail) => {
+    const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      server.close(() => (typeof address === "object" && address !== null ? done(address.port) : fail(new Error("no port was bound"))));
+    });
+  });
+}

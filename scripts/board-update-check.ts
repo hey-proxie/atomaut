@@ -5,7 +5,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,14 +15,13 @@ import { buildVersion, fetchMirror, mirrorGit, didSeedMirror, swapCurrent, withU
 import type { Exec } from "../src/install/tool-copy/tool-install.types.ts";
 import { clearDrain, drainPath, readDrain, writeDrain } from "../src/install/update/update-drain.ts";
 import { didUpdate } from "../src/install/update.ts";
-import { didUpdate as update } from "../src/install/update.ts";
 import type { UpdateDependencies } from "../src/install/update.ts";
 import { captureHost } from "../src/ticket-mode/ui-server/capture.ts";
 import type { PageReport } from "../src/ticket-mode/page-reports/page-reports.types.ts";
 import { pageReportsPath, readPageReports } from "../src/ticket-mode/page-reports/page-reports-file.ts";
 import { pairingCode } from "../src/ticket-mode/pair-command.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../src/ticket-mode/settings/settings.ts";
-import { layoutOf, liveRuns, portsOf, startServices, stopServices, servicesEnvironment } from "./board-update-check-run.ts";
+import { freePort, layoutOf, liveRuns, portsOf, startServices, stopServices, servicesEnvironment } from "./board-update-check-run.ts";
 import type { Layout } from "./board-update-check-run.ts";
 import { sandboxGitEnvironment } from "../src/lib/git-env.ts";
 import type { ServicePorts } from "./board-update-check-run.types.ts";
@@ -474,16 +472,6 @@ function cutRelease({ remote, git, version, summary }: ReleaseCut): void {
   git(["add", "-A"]);
   git(["-c", "user.name=fixture", "-c", "user.email=fixture@example.invalid", "commit", "--quiet", "-m", `v${version}`]);
   git(["tag", `v${version}`]);
-}
-
-/** A free port on 127.0.0.1, found by binding port 0 and letting it go. */
-function freePort(): Promise<number> {
-  return new Promise((done, fail) => {
-    const server = createServer().once("error", fail).listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      server.close(() => (typeof address === "object" && address !== null ? done(address.port) : fail(new Error("no port was bound"))));
-    });
-  });
 }
 
 if (process.argv[2] === "--update") {
