@@ -442,9 +442,12 @@ describe("the tick step queues a report for ceo and for nobody else", () => {
   });
 });
 
+const noSpawn = (() => { throw new Error("a process was started on a quiet tick"); });
+
+const step = (ask: any) => (checkChairmanPathModule).checkChairmanPath({ spawn: noSpawn, ask });
+
 describe("a quiet tick starts no process and asks no model", () => {
   const empty = readState(join(scratch, "no-such-state"));
-  const noSpawn = (() => { throw new Error("a process was started on a quiet tick"); });
 
   test("worthAChild: nothing to do for a passed or settled version; a child for an unseen one, a waiting entry, or an expired back-off", () => {
     assert.deepEqual(worthAChild({ state: { ...empty, lastPassed: "v1.0.0" }, current: "v1.0.0", now: START }), { spawn: false, line: null });
@@ -480,9 +483,6 @@ describe("a quiet tick starts no process and asks no model", () => {
     assert.match(step(() => { throw new Error("git is gone"); })[0], /^MESSAGING SELFTEST NOT RUN: it could not be asked/);
   });
 });
-
-const step = (ask: any) => (checkChairmanPathModule).checkChairmanPath({ spawn: noSpawn, ask });
-
 
 /** `checkChairmanPath` spawns this file as a process; the cases above inject a queue, so they skip `realQueue()` and its `import()`. The run starts from a state that already holds a pending run, so it queues no order. */
 const ENTRY = fileURLToPath(new URL("./selftest.ts", import.meta.url));
