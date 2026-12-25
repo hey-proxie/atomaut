@@ -5,18 +5,8 @@
  */
 import { posix } from "node:path";
 import ts from "typescript";
-
-/** `dir` is repo-relative (`""` is the root). `open` covers everything under it, at any depth; otherwise only its direct children. */
-export interface Place { dir: string; open: boolean }
-
-/** A file as the evaluator reads it: where it is, and its parsed text with names resolved within it. */
-export interface Module { path: string; file: ts.SourceFile; checker: ts.TypeChecker }
-
-/** The module a relative `specifier` of `from` names, or undefined. */
-export type Importing = (from: string, specifier: string) => Module | undefined;
-
-/** Where a file's export comes from: a `const` of its own, or another file's `name`. */
-export type ExportSource = { declaration: ts.VariableDeclaration } | { specifier: ts.Expression; name: string };
+import type { ExportSource } from "./path-places-syntax.types.ts";
+import type { Place } from "./index.types.ts";
 
 /** `path` under `base`, with the root as `""`. */
 export const joined = (base: string, path: string): string => {
@@ -24,7 +14,7 @@ export const joined = (base: string, path: string): string => {
   return whole === "." ? "" : whole;
 };
 export const placeAt = (path: string): Place => ({ dir: joined("", path), open: false });
-export const parentOf = (dir: string): string => joined("", posix.dirname(dir === "" ? "." : dir));
+export const parentOf = (directory: string): string => joined("", posix.dirname(directory === "" ? "." : directory));
 export const skipAs = (node: ts.Expression): ts.Expression => (ts.isAsExpression(node) ? skipAs(node.expression) : node);
 
 /** Where `file` gets what it exports as `exported`. */
@@ -60,8 +50,8 @@ const RUNS_OVER_ARRAY: ReadonlySet<string> = new Set(["map", "flatMap", "forEach
 
 /** For the first parameter `declaration` of a callback in `[...].map((each) => ...)`: the array. */
 export function arrayRunOver(declaration: ts.ParameterDeclaration): ts.Expression | undefined {
-  const fn = declaration.parent;
-  const call = fn.parent;
-  if (fn.parameters.indexOf(declaration) !== 0 || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return undefined;
+  const function_ = declaration.parent;
+  const call = function_.parent;
+  if (function_.parameters.indexOf(declaration) !== 0 || !ts.isCallExpression(call) || !ts.isPropertyAccessExpression(call.expression)) return undefined;
   return RUNS_OVER_ARRAY.has(call.expression.name.text) ? call.expression.expression : undefined;
 }

@@ -7,7 +7,8 @@
  */
 import ts from "typescript";
 import { isJsxFile } from "../../src/lib/blank-comments.ts";
-import { type FileUnits, MAIN_GUARD, readUnits, type Unit } from "./declaration-units.ts";
+import { MAIN_GUARD, readUnits } from "./declaration-units.ts";
+import type { FileUnits, Unit } from "./index.types.ts";
 import { byCodeUnit } from "../code-unit-order.ts";
 import type { ChangedDeclarations, Compiled } from "./changed-declarations.types.ts";
 
@@ -21,7 +22,6 @@ export function changedDeclarations(path: string, before: string, after: string)
   const names = new Set([...differing(old.code, now.code), ...differing(old.links, now.links), ...exportsLost(old.units, now.units)]);
   return { names, load: old.load !== now.load, formerExports: exportsOf(old.units) };
 }
-
 
 /** The JavaScript of `text`, the file at `path`, read into units; null when it does not compile. */
 function compiled(path: string, text: string): Compiled | null {

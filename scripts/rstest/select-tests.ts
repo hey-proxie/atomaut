@@ -2,12 +2,13 @@
  * CI runs every suite on every push and remains the gate (`.github/workflows/ci.yml` is not changed by this). This file only decides what a worker runs while it works.
  */
 import { builtUsers, withBuiltImporters } from "./built-paths.ts";
-import { type Declarations, filesReachingDeclarations, type Origin, seedsOf, unitsOfSource } from "./declaration-graph.ts";
+import { filesReachingDeclarations, seedsOf, unitsOfSource } from "./declaration-graph.ts";
 import type { ChangedDeclarations } from "./changed-declarations.types.ts";
-import { filesReaching, type ImporterMap, type Reach, type SourceText } from "./import-graph.ts";
-import type { Place } from "./path-places.ts";
-import { listedPlaces, type SourceAt } from "./repository-listings.ts";
+import { filesReaching } from "./import-graph.ts";
+import type { Declarations, Fallback, LintScope, Origin, Place, Reach, SelectedTest, SourceAt, SourceText, TestSelection } from "./index.types.ts";
+import { listedPlaces } from "./repository-listings.ts";
 import { moduleSourcePlaces } from "./module-source-reads.ts";
+import type { FallbackRule, Followed, Readers, SelectionInput, TestReachInput, TreeReach, TreeReader } from "./select-tests.types.ts";
 
 const MODULE_FILE = /\.(ts|tsx|mjs|js)$/;
 const LINTED_FILE = /\.(ts|tsx|astro)$/;
@@ -45,16 +46,13 @@ const LOADED_AT_RUN_TIME = /^(plugins\/[^/]+\/index\.ts|src\/decision-run\/class
 /** A change to one of these can be the line a tree reader forbids: a source file, a test, a unit or a script, added, changed or deleted. */
 const TREE_CONTENT_FILE = /\.(ts|tsx|mjs|js|in|sh)$/;
 
-/** One reason the whole suite runs: the changed path, and why the import graph cannot judge it. */
-export interface Fallback { path: string; why: string }
-
 /**
  * The files the rstest config loads outside any test's imports (`globalSetup` and `setupFiles`). A test never imports them, so the graph does not reach them
  * from a test, and `check-changed-selection.test.ts` holds this list equal to the config's.
  */
 export const RUNNER_SETUP_FILES = ["src/test-host/private-tmp.ts", "src/test-host/private-tmp-setup.ts", "src/test-host/offline-setup.ts", "src/test-host/test-host.ts", "src/test-host/test-host-setup.ts", "src/test-host/test-run-gh.ts", "src/test-host/test-spawn-limit.ts", "src/test-host/test-spawn-count-setup.ts"] as const;
 
-const FALLBACK_RULES: ReadonlyArray<{ matches: (path: string) => boolean; why: string }> = [
+const FALLBACK_RULES: ReadonlyArray<FallbackRule> = [
   { matches: (path) => path.startsWith("scripts/rstest/"), why: "the test runner's own files: every test runs through them" },
   { matches: (path) => RUNNER_SETUP_FILES.some((setup) => setup === path), why: "the runner loads it into every test's worker, and no test imports it" },
   { matches: (path) => path === "package.json" || path === "pnpm-lock.yaml", why: "the manifest and the lockfile decide what every test runs against" },
@@ -80,51 +78,38 @@ const isNotReadByRootSuite = (path: string): boolean => NOT_READ_BY_ROOT_SUITE.s
  */
 const isOpaqueData = (path: string): boolean => !MODULE_FILE.test(path) && !isNotReadByRootSuite(path) && isUnder(path, OPAQUE_ROOTS);
 
-/** One selected test, with the reason a reader can check. `readsTree` is set when the tree-reader rule alone chose it. */
-export interface SelectedTest { file: string; why: string; readsTree?: true }
-
-/** The test files that cover the change, or the reasons the whole suite must run. */
-export type TestSelection =
-  | { kind: "fallback"; fallbacks: Fallback[] }
-  | { kind: "selected"; tests: SelectedTest[]; unreached: string[] };
-
 const describeReach = (reach: Reach): string => {
   const [nearest, ...rest] = reach.via;
   if (reach.kind === "names") return rest.length === 0 ? `names the path of ${reach.changed} (changed)` : `imports ${nearest}, which leads to ${reach.changed} (changed), whose path it names`;
   return rest.length === 0 ? `imports ${reach.changed} (changed)` : `imports ${reach.changed} (changed) through ${reach.via.slice(0, -1).join(" -> ")}`;
 };
 
-type SelectionInput = { changed: readonly string[]; testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; declarations?: Declarations };
-
 /**
  * Select the tests that cover `changed` (repo-relative paths, deleted ones included). `testFiles` is every test file in the suite; a test that is itself in `changed`
  * is selected whatever it imports. With `oldTexts` (and the checkout's `root`) a changed module is followed by the declarations that differ (`declaration-graph.ts`); without, as a whole file.
  * The selection is meant to never miss a test that covers the change. A test is never selected by its name: it is selected when it is itself changed, is reached by a changed declaration or import, names a changed file's path, or reads the part of the tree that changed.
- * @param args what to select from
- * @param args.changed the changed paths, repo-relative, deleted ones included
- * @param args.testFiles every test file in the suite
- * @param args.importers the import graph of the tree
- * @param args.sources the text of each source file in the checkout
- * @param args.declarations the declarations to compare with, when a changed module is followed by declaration
+ * @param input what to select from
+ * @param input.changed the changed paths, repo-relative, deleted ones included
+ * @param input.testFiles every test file in the suite
+ * @param input.importers the import graph of the tree
+ * @param input.sources the text of each source file in the checkout
+ * @param input.declarations the declarations to compare with, when a changed module is followed by declaration
  */
-export function selectTests(args: SelectionInput): TestSelection {
-  const fallbacks = fallbacksAmong(args.changed);
+export function selectTests(input: SelectionInput): TestSelection {
+  const fallbacks = fallbacksAmong(input.changed);
   if (fallbacks.length > 0) return { kind: "fallback", fallbacks };
-  const followed = followChange(args);
-  const tests = reachedTests(args, followed);
-  addTreeReaders(tests, args, followed);
-  return judgeCoverage(args, followed, tests);
+  const followed = followChange(input);
+  const tests = reachedTests(input, followed);
+  addTreeReaders(tests, input, followed);
+  return judgeCoverage(input, followed, tests);
 }
 
 function fallbacksAmong(changed: readonly string[]): Fallback[] {
   return changed.flatMap((path) => {
     const why = fallbackReasonFor(path);
-    return why === null ? [] : [{ path, why }];
+    return why === null ? [] : { path, why };
   });
 }
-
-/** What the change reaches, by import or name, and by declaration. */
-type Followed = Readonly<{ reached: ReturnType<typeof filesReaching>; byDeclaration: Map<string, Origin> }>;
 
 function followChange({ changed, importers, sources, declarations }: SelectionInput): Followed {
   const follow = { followNamers: (path: string) => !isNotReadByRootSuite(path) };
@@ -155,7 +140,7 @@ function addTreeReaders(tests: SelectedTest[], { changed, testFiles, importers, 
 }
 
 function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDeclaration }: Followed, tests: SelectedTest[]): TestSelection {
-  const reachedFrom = new Set([...reached.values()].map((reach) => reach.changed));
+  const reachedFrom = new Set(reached.values().map((reach) => reach.changed));
   const opaque = changed.filter((path) => isOpaqueData(path) && !reachedFrom.has(path));
   if (opaque.length > 0) {
     return { kind: "fallback", fallbacks: opaque.map((path) => ({ path, why: "no test imports or names it, and it is data the suite may read by a path it builds" })) };
@@ -163,11 +148,11 @@ function judgeCoverage({ changed, testFiles }: SelectionInput, { reached, byDecl
   for (const origin of byDeclaration.values()) reachedFrom.add(origin.changed);
   const suite = new Set(testFiles);
   const unreached = changed.filter((path) => !suite.has(path) && !reachedFrom.has(path));
-  return { kind: "selected", tests: tests.sort((a, b) => a.file.localeCompare(b.file)), unreached };
+  return { kind: "selected", tests: tests.toSorted((a, b) => a.file.localeCompare(b.file)), unreached };
 }
 
 /** Add to `tests` those of `readers` that are not selected for another reason. */
-function addReaders(tests: SelectedTest[], readers: ReadonlyArray<{ file: string; why: string }>): void {
+function addReaders(tests: SelectedTest[], readers: ReadonlyArray<TreeReader>): void {
   const chosen = new Set(tests.map((test) => test.file));
   tests.push(...readers.filter((reader) => !chosen.has(reader.file)).map((reader) => ({ ...reader, readsTree: true as const })));
 }
@@ -177,7 +162,7 @@ function declarationSeeds(changed: readonly string[], sources: readonly SourceTe
   const seeds = new Map<string, ChangedDeclarations>();
   if (declarations === undefined) return seeds;
   const byPath = new Map(sources.map((source) => [source.path, source]));
-  for (const path of changed.filter((each) => MODULE_FILE.test(each))) noteSeed(seeds, path, seedsOf(path, byPath.get(path), declarations));
+  for (const path of changed) if (MODULE_FILE.test(path)) noteSeed(seeds, path, seedsOf(path, byPath.get(path), declarations));
   return seeds;
 }
 
@@ -199,22 +184,17 @@ export function fallbackReasonFor(path: string): string | null {
   return FALLBACK_RULES.find((rule) => rule.matches(path))?.why ?? null;
 }
 
-/** What a test reads of the tree: all of it, or some directories of it. */
-type TreeReach = "tree" | Place[];
-
 /** Whether a listing of the place `dir`, `open` or not, sees `path`. */
 const isCovered = (path: string, { dir, open }: Place): boolean => {
   const parent = path.slice(0, Math.max(0, path.lastIndexOf("/")));
   return path === dir || parent === dir || (open && (dir === "" || path.startsWith(`${dir}/`)));
 };
 
-interface Readers { testFiles: readonly string[]; importers: ImporterMap; sources: readonly SourceText[]; touched: readonly string[]; treeContent: readonly string[] }
-
 /**
  * The `testFiles` of `readers` that read the tree rather than import what they judge, with why: those that import a tree-walking helper directly, found in `importers` (a transitive importer is
  * most of the suite), and those of `sources` that read it themselves, where `treeContent` changed. A change that `touched` a file loaded at run time takes the wider rule.
  */
-function treeReaders({ testFiles, importers, sources, touched, treeContent }: Readers): Array<{ file: string; why: string }> {
+function treeReaders({ testFiles, importers, sources, touched, treeContent }: Readers): TreeReader[] {
   const usesHelper = new Set(TREE_READER_MODULES.flatMap((module) => importers.get(module) ?? []));
   const byPath = new Map(sources.map((source) => [source.path, source]));
   const wide = touched.some((path) => LOADED_AT_RUN_TIME.test(path));
@@ -226,13 +206,13 @@ function treeReaders({ testFiles, importers, sources, touched, treeContent }: Re
 }
 
 /** What the test `source` reads: by the `wide` rule when it applies, else its own reading, and what the helper it `usesHelper` reads. `sourceAt` reads the files it imports from. */
-function testReach(source: SourceText, { wide, usesHelper, sourceAt }: { wide: boolean; usesHelper: boolean; sourceAt: SourceAt }): TreeReach {
+function testReach(source: SourceText, { wide, usesHelper, sourceAt }: TestReachInput): TreeReach {
   const own = wide && source.text.includes("readdirSync(") ? "tree" : treeReachOf(source, sourceAt);
   return usesHelper ? helperReach(source, own) : own;
 }
 
 /** Why `file`, whose reading is `reach`, runs for the changed `treeContent`; empty when nothing it reads changed. */
-function whyRead(file: string, reach: TreeReach, treeContent: readonly string[]): Array<{ file: string; why: string }> {
+function whyRead(file: string, reach: TreeReach, treeContent: readonly string[]): TreeReader[] {
   if (reach === "tree" || reach.some((place) => place.dir === "" && place.open)) return [{ file, why: `reads the whole tree, and ${treeContent[0]} changed` }];
   for (const path of treeContent) {
     const place = reach.find((each) => isCovered(path, each));
@@ -269,9 +249,6 @@ export function readsRepositoryTree(source: SourceText, sourceAt: SourceAt = () 
 export const suiteTestFiles = (paths: readonly string[]): string[] =>
   paths.filter((path) => SUITE_TEST_FILES.some(({ root, suffix }) => path.startsWith(root) && path.endsWith(suffix)));
 
-/** The lint scope: the changed files ESLint has a config for, or the whole tree when a lint input changed. */
-export type LintScope = { kind: "fallback"; fallbacks: Fallback[] } | { kind: "files"; files: string[] };
-
 /**
  * `existing` is the set of paths still on disk: a deleted file has nothing to lint.
  * @param changed the changed paths, repo-relative
@@ -285,3 +262,6 @@ export function selectLintScope(changed: readonly string[], existing: ReadonlySe
   const files = changed.filter((path) => existing.has(path) && LINTED_FILE.test(path) && isUnder(path, LINTED_ROOTS) && !isUnder(path, IGNORED_FOR_LINT));
   return { kind: "files", files };
 }
+
+/** The selection the tests of one change come to, kept here for the held test files that import it from this module. */
+export type { TestSelection } from "./index.types.ts";

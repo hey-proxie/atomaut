@@ -13,6 +13,7 @@ import { hostFilePath, hostGhConfigDir, readOrNull } from "./install/paths.ts";
 import { launchdExit, REFUSED_EXIT, withoutRefusedExit } from "./install/refused-exit.ts";
 import { shellContext } from "./install/shell-command/shell-command.ts";
 import { compareWithInstalled } from "./install/tool-copy/tool-copy.ts";
+import type { InvocationPlan, PlanTables, ProgramEnvironmentOptions } from "./bin.types.ts";
 
 const SIGNAL_EXIT_BASE = 128;
 const SRC = dirname(fileURLToPath(import.meta.url));
@@ -45,13 +46,13 @@ async function runCommand(argv: readonly string[]): Promise<number> {
 /**
  * Runs the program as a child process, not an import: each program decides whether it is being run by comparing its own URL with `process.argv[1]`, so an import would load each one and run none. A child keeps argv, the exit code, stdio and a signal that ends it.
  * @param program the program's file to run
- * @param args the arguments the program receives
- * @param env the environment the program runs with
+ * @param commandArguments the arguments the program receives
+ * @param environment the environment the program runs with
  * @returns the program's exit code, 128 + n for a signal n
  */
-function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
+function runProgram(program: string, commandArguments: string[], environment: NodeJS.ProcessEnv): Promise<number> {
   return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [program, ...args], { stdio: "inherit", env });
+    const child = spawn(process.execPath, [program, ...commandArguments], { stdio: "inherit", env: environment });
     for (const signal of FORWARDED_SIGNALS) process.on(signal, () => child.kill(signal));
     child.on("error", fail);
     child.on("close", (code, signal) => done(code ?? SIGNAL_EXIT_BASE + (signal ? constants.signals[signal as NodeJS.Signals] : 0)));
@@ -62,24 +63,25 @@ function runProgram(program: string, args: string[], env: NodeJS.ProcessEnv): Pr
  * The environment `name`'s program runs with: the caller's without the variable `bin.ts` acts on, and for a `ticket:*` command or `state:path` with no `ATOMAUT_HOST`, that variable set
  * to the host file `hostFile` resolves; a `ticket:*` command with no `GH_CONFIG_DIR` also gets the `gh` account `ghConfigDir` reads from that host file. Only those two get the host file, because every other program resolves a project from `ATOMAUT_HOST`, and setting it there would change which project it serves. PURE over its arguments.
  * @param name the command the caller ran
- * @param env the caller's environment
+ * @param environment the caller's environment
  * @param options the host file and the `gh` account folder reader
  * @param options.hostFile returns the host file's path, used when `ATOMAUT_HOST` is unset
  * @param options.ghConfigDir returns the workers' `gh` account folder that the host file at a path declares, or null
  */
-export function programEnv(name: string, env: NodeJS.ProcessEnv, options: { hostFile: () => string; ghConfigDir?: (hostFile: string) => string | null; }): NodeJS.ProcessEnv {
-  const { hostFile, ghConfigDir = () => null } = options;
-  const inherited = withoutRefusedExit(env);
-  const readsGitHub = name.startsWith("ticket:");
-  if (!readsGitHub && name !== "state:path") return inherited;
-  const host = (env.ATOMAUT_HOST ?? "") !== "" ? env.ATOMAUT_HOST as string : hostFile();
-  const gh = !readsGitHub || (env.GH_CONFIG_DIR ?? "") !== "" ? null : ghConfigDir(host);
+export function programEnv(name: string, environment: NodeJS.ProcessEnv, options: ProgramEnvironmentOptions): NodeJS.ProcessEnv {
+  const { hostFile, ghConfigDir: ghConfigDirectory = () => null } = options;
+  const inherited = withoutRefusedExit(environment);
+  const isReadsGitHub = name.startsWith("ticket:");
+  if (!isReadsGitHub && name !== "state:path") return inherited;
+  const host = (environment.ATOMAUT_HOST ?? "") === "" ? hostFile() : environment.ATOMAUT_HOST as string;
+  const gh = isReadsGitHub && (environment.GH_CONFIG_DIR ?? "") === "" ? ghConfigDirectory(host) : null;
   return { ...inherited, ATOMAUT_HOST: host, ...(gh === null ? {} : { GH_CONFIG_DIR: gh }) };
 }
 
 /** This copy, the installed tool's folder and the `atomaut` shim's folder, as the guard compares them; read only for a command the guard covers. */
 function realGuard(): Omit<Guarded, "command" | "argv"> {
-  const context = shellContext(process.env, homedir(), readOrNull(hostFilePath(process.env, homedir(), readOrNull)));
+  const hostFile = readOrNull(hostFilePath(process.env, homedir(), readOrNull));
+  const context = shellContext(process.env, homedir(), hostFile);
   return { copyRoot: dirname(SRC), tool: context.tool, binDir: context.binDir, compare: (copyRoot) => compareWithInstalled(copyRoot, { tool: context.tool }) };
 }
 
@@ -90,13 +92,13 @@ function realGuard(): Omit<Guarded, "command" | "argv"> {
  * @param options.commands each command's program file, by command name
  * @param options.fixedArgs the arguments the table supplies before the caller's, by command name
  */
-export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs = FIXED_ARGS }: { commands?: Readonly<Record<string, string>>; fixedArgs?: Readonly<Record<string, readonly string[]>>; } = {}): { run: { program: string; args: string[]; }; } | { refusal: string; } {
+export function planInvocation(argv: readonly string[], { commands = COMMANDS, fixedArgs: fixedArguments = FIXED_ARGS }: PlanTables = {}): InvocationPlan {
   const [name, ...rest] = argv;
-  const list = Object.keys(commands).sort().map((command) => `  ${command}`).join("\n");
+  const list = Object.keys(commands).toSorted((left, right) => (left < right ? -1 : Number(left > right))).map((command) => `  ${command}`).join("\n");
   if (name === undefined) return { refusal: `atomaut: no command given, and there is no default one. Commands:\n${list}` };
   const file = Object.hasOwn(commands, name) ? commands[name] : undefined;
   if (file === undefined) return { refusal: `atomaut: \`${name}\` is not a command. Commands:\n${list}` };
-  return { run: { program: join(SRC, file), args: [...(fixedArgs[name] ?? []), ...withoutRepeatedFixed(rest, fixedArgs[name] ?? [])] } };
+  return { run: { program: join(SRC, file), args: [...(fixedArguments[name] ?? []), ...withoutRepeatedFixed(rest, fixedArguments[name] ?? [])] } };
 }
 
 /**
@@ -105,8 +107,8 @@ export function planInvocation(argv: readonly string[], { commands = COMMANDS, f
  * @param fixed the table's arguments for this command
  */
 function withoutRepeatedFixed(rest: readonly string[], fixed: readonly string[]): readonly string[] {
-  const repeated = fixed.length > 0 && fixed.every((arg, i) => rest[i] === arg);
-  return repeated ? rest.slice(fixed.length) : rest;
+  const isRepeated = fixed.length > 0 && fixed.every((argument, i) => rest[i] === argument);
+  return isRepeated ? rest.slice(fixed.length) : rest;
 }
 
 /**

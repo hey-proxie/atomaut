@@ -11,7 +11,8 @@ import { mergedRowOpenSummary, type MergedRowOpenIncident } from "../failures/me
 import { readAgents } from "../agents/herdr-agents.ts";
 import { rows } from "../plugins/rows.ts";
 import { correctionsPerDay } from "../decisions/found-by-chairman.ts";
-import { BLOCKING_FILE, deadlockSummary, type DeadlockSummary, parseRecord as parseBlockingRecord, topBlocker, type TopBlocker } from "../blocking-impact.ts";
+import { BLOCKING_FILE, deadlockSummary, parseRecord as parseBlockingRecord, topBlocker } from "../blocking-impact.ts";
+import type { DeadlockSummary, TopBlocker } from "../index.types.ts";
 import { readDora, doraNumbers } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { unwaitedStockRows, ghTrackerReader } from "../unwaited-stock-rows.ts";
@@ -393,7 +394,6 @@ export function mergedAcross(repositories: ReturnType<typeof readMerged>, window
     byRepository: repositories.map(({ repo, prs, limitHit }) => ({ repo, count: mergedStats(prs, window)?.count ?? null, limitHit })),
   };
 }
-
 
 /**
  * How long each BROKEN open PR has been red, as of `now`, from the EARLIEST completion among the red checks that make it broken (`red-pr.ts`:

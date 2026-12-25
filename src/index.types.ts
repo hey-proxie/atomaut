@@ -1,0 +1,25 @@
+import { type BrokenDeadlock, type DeadlockEpisode } from "./readings/b4-cycle.ts";
+import type { Sample } from "./blocking-impact.types.ts";
+
+/**
+ * One holder's shelving at one tick: the shelved rows, and the held rows that shelve them. `heldIn` is the keyed tracker the held rows are in (absent for the home tracker's), which is where a row
+ * write goes; `null` when one holder's held rows are in two trackers, whose bare numbers a row write cannot tell apart, so none is made.
+ */
+export type Holding = { rows: number[]; heldRows: number[]; heldIn?: string | null };
+
+/** `escalated` is the episode's product-manager order (agent-org#1426), absent in a record written before it, which reads as `false`. */
+export type Episode = { since: number; rows: number[]; heldRows: number[]; fired: boolean; escalated?: boolean; heldIn?: string | null };
+
+/**
+ * `holdings` is the LAST tick's count for every holder, below the incident threshold too, so a wake can say what a claim blocks (#4605); absent in a record written before that.
+ * `deadlocks` are the cycles the last tick read, and `brokenDeadlocks` the ones it stopped reading in the last 24 hours (agent-org#5009); both absent when there are none.
+ */
+export type BlockingRecord = {
+  at: number; episodes: Record<string, Episode>; samples: Sample[]; holdings?: Record<string, Holding>;
+  deadlocks?: Record<string, DeadlockEpisode>; brokenDeadlocks?: (BrokenDeadlock & { at: number })[];
+};
+
+export type TopBlocker = { holder: string; row: number | null; rows: number; minutes: number; rowMinutes: number };
+
+/** What the daily pass counts: the cycles read in the window, and how long each stood. `minutes` of a standing one is its age at `now`. */
+export type DeadlockSummary = { found: number; standing: { key: string; minutes: number }[]; broken: { key: string; minutes: number; escalated: boolean }[] };

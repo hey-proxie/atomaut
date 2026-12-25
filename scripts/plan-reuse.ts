@@ -4,7 +4,8 @@
  *
  * @module
  */
-import { selectTests, type TestSelection } from "./rstest/select-tests.ts";
+import { selectTests } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
 import { changedBetween, namedBy } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
 import type { ReuseInputs, ReuseTree, UntouchedSince } from "./plan-reuse.types.ts";

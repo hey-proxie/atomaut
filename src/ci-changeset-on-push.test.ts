@@ -7,7 +7,9 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
+import type { GateOptions } from "./ci-changeset-on-push.types.ts";
 
+const byCodeUnit = (left: string, right: string): number => (left < right ? -1 : Number(left > right));
 const CI_YML = join(dirname(fileURLToPath(import.meta.url)), "..", ".github", "workflows", "ci.yml");
 const ci = parse(readFileSync(CI_YML, "utf8"));
 const EVENTS = ["push", "pull_request", "merge_group"];
@@ -44,12 +46,12 @@ function assertSkippedChangesetRejected(event: string) {
  * @param options the run's flags
  * @param options.draft whether the pull request is a draft
  */
-function gate(event: any, results: any, { draft = false }: { draft?: boolean } = {}) {
+function gate(event: any, results: any, { draft = false }: GateOptions = {}) {
   const step = ci.jobs.gate.steps.find((candidate: any) => candidate.run);
   const values: Record<string, any> = { "github.event_name": event, "github.event.pull_request.draft": event === "pull_request" ? String(draft) : "" };
   for (const [job, result] of Object.entries(results)) values[`needs.${job}.result`] = result;
-  const env = Object.fromEntries(Object.entries(step.env ?? {}).map(([key, value]) => [key, fill((value as any), values)]));
-  const ran = spawnSync("bash", ["-eo", "pipefail", "-c", fill(step.run, values)], { env: { PATH: process.env.PATH, ...env }, encoding: "utf8" });
+  const environment = Object.fromEntries(Object.entries(step.env ?? {}).map(([key, value]) => [key, fill((value as any), values)]));
+  const ran = spawnSync("bash", ["-eo", "pipefail", "-c", fill(step.run, values)], { env: { PATH: process.env.PATH, ...environment }, encoding: "utf8" });
   return { ok: ran.status === 0, output: ran.stdout + ran.stderr };
 }
 
@@ -59,8 +61,8 @@ function gate(event: any, results: any, { draft = false }: { draft?: boolean } =
  * @param values the value of each expression, by its name
  */
 function fill(text: string, values: Record<string, string>) {
-  return String(text).replace(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (_, name) => {
-    if (!(name in values)) throw new Error(`gate uses \${{ ${name} }}, which this test does not fill`);
+  return text.replaceAll(/\$\{\{\s*([\w.-]+)\s*\}\}/g, (_, name) => {
+    if (!Object.hasOwn(values, name)) throw new Error(`gate uses \${{ ${name} }}, which this test does not fill`);
     return values[name];
   });
 }
@@ -74,7 +76,7 @@ test("a push to main does not evaluate the changeset check: the changeset job's 
 });
 
 test("gate needs the changeset job, so a skip on push is read by gate and not lost", () => {
-  assert.deepEqual([...ci.jobs.gate.needs].sort(), ["changeset", "lint", "release-age", "release-dry-run", "suite", "test-titles", "typecheck", "ui"]);
+  assert.deepEqual([...ci.jobs.gate.needs].toSorted(byCodeUnit), ["changeset", "lint", "release-age", "release-dry-run", "suite", "test-titles", "typecheck", "ui"]);
 });
 
 test("gate accepts a skipped changeset on a push, and ONLY on a push", () => {
@@ -92,14 +94,12 @@ test("gate rejects a failed or cancelled changeset on every event, push included
   }
 });
 
+const JOBS = ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age", "test-titles"];
+const FAILURES = RESULTS.filter((candidate) => candidate !== "success");
+
 test("gate rejects a skipped, failed or cancelled suite, typecheck, lint, ui, release dry run and release-age hold on every event, push included", () => {
-  for (const event of EVENTS) {
-    for (const job of ["suite", "typecheck", "lint", "ui", "release-dry-run", "release-age", "test-titles"]) {
-      RESULTS.filter((candidate) => candidate !== "success").forEach((result) => {
-        assert.equal(gate(event, { ...allSuccess, [job]: result }).ok, false, `${event} / ${job} ${result}`);
-      });
-    }
-  }
+  const cases = EVENTS.flatMap((event) => JOBS.flatMap((job) => FAILURES.map((result) => ({ event, job, result }))));
+  for (const { event, job, result } of cases) assert.equal(gate(event, { ...allSuccess, [job]: result }).ok, false, `${event} / ${job} ${result}`);
 });
 
 test("on a push, a failed suite still fails gate beside a skipped changeset (the skip excuses nothing else)", () => {
@@ -110,7 +110,7 @@ test("on a push, a failed suite still fails gate beside a skipped changeset (the
 });
 
 test("ci.yml still triggers on the three events this test covers", () => {
-  assert.deepEqual(Object.keys(ci.on).sort(), [...EVENTS].sort());
+  assert.deepEqual(Object.keys(ci.on).toSorted(byCodeUnit), [...EVENTS].toSorted(byCodeUnit));
 });
 
 test("gate accepts a skipped ui job on a draft pull request, and nowhere else", () => {

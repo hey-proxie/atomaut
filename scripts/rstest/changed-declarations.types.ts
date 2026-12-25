@@ -1,4 +1,4 @@
-import type { FileUnits } from "./declaration-units.ts";
+import type { FileUnits } from "./index.types.ts";
 
 /** Which top-level declarations of one file differ between its old text and its new one. */
 export interface ChangedDeclarations {

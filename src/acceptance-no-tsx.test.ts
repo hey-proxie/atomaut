@@ -52,16 +52,16 @@ const ACCEPTED = [
   "pnpm exec rstest run --config scripts/rstest/rstest.config.ts src/x.test.ts",
   "tsx-codemod a.ts",
   "pnpm dlx tsx a.ts",
-  `${"np"}${"x"} tsx --test x`,
+  `npx tsx --test x`,
 ];
 
-const deps = { exists: () => true, trackedDirs: ["src"], regionEntries: [], primaryCheckout: null };
+const dependencies = { exists: () => true, trackedDirs: ["src"], regionEntries: [], primaryCheckout: null };
 /**
  * The seam `row-file` calls, as `row-file` calls it: a refusal, or null.
  * @param lines the Acceptance's commands, each its own line
  * @param extra text placed after the Acceptance section and before Open-check, or empty
  */
-const atFiling = (lines: string[], extra = "") => acceptancePathsReason(rowBody(lines, extra), "row-file", deps);
+const atFiling = (lines: string[], extra = "") => acceptancePathsReason(rowBody(lines, extra), "row-file", dependencies);
 
 /**
  * A row body whose Acceptance is `lines`, each its own command.
@@ -113,14 +113,16 @@ test("a `Hand-run:` declaration keeps its meaning: a human runs it on a host the
   assert.equal(tsxAcceptanceReason(declared, "row-file"), null);
 });
 
+const diff = (body: string) => ({ diff: { ok: true as const, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });
+
+const check = (command: string) => {
+  let ran = 0;
+  const body = `Acceptance: \`${command}\`\n\nCloses: none -- test\n`;
+  const verdict = checkBody(body, { run: () => { ran++; return 0; }, ...diff(body) });
+  return { ran, ok: verdict.ok, text: verdict.lines.join("\n") };
+};
+
 test("`pr:open`'s `checkBody` refuses the line BEFORE running it, and still runs a clean one", () => {
-  const diff = (body: string) => ({ diff: { ok: true as const, files: [".acceptance/agent~example-1.md"], added: [".acceptance/agent~example-1.md"] }, readFile: () => body });
-  const check = (command: string) => {
-    let ran = 0;
-    const body = `Acceptance: \`${command}\`\n\nCloses: none -- test\n`;
-    const verdict = checkBody(body, { run: () => { ran++; return 0; }, ...diff(body) });
-    return { ran, ok: verdict.ok, text: verdict.lines.join("\n") };
-  };
   const refused = check("node --import tsx --test a.test.ts");
   assert.equal(refused.ok, false);
   assert.equal(refused.ran, 0, "the command was run for real before being refused");
@@ -134,5 +136,5 @@ test("the spellings are `no-loader.test.ts`'s: every REFUSED line is one its own
   const source = /const NAMES_TSX = (\/.*\/);/.exec(readFileSync(new URL("./no-loader.test.ts", import.meta.url), "utf8"))?.[1];
   assert.ok(source, "CONTROL: `no-loader.test.ts` still declares NAMES_TSX in the shape this reads");
   const pinned = new RegExp(source.slice(1, -1));
-  assert.deepEqual(REFUSED.filter((line) => !pinned.test(line.replace(/['"]/g, " "))), [], "this check refuses a line the pin does not name");
+  assert.deepEqual(REFUSED.filter((line) => !pinned.test(line.replaceAll(/['"]/g, " "))), [], "this check refuses a line the pin does not name");
 });

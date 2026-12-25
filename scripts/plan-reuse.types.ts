@@ -1,5 +1,4 @@
-import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
-import type { TestSelection } from "./rstest/select-tests.ts";
+import type { ImporterMap, SourceText, TestSelection } from "./rstest/index.types.ts";
 import type { ReuseRecord } from "./test-reuse.types.ts";
 
 /** What a selection reads of the checkout (`readTree` in `check-plan.ts`). */

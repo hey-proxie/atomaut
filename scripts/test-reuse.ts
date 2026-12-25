@@ -19,9 +19,8 @@ import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } 
 import { dirname, join } from "node:path";
 import { checkCacheDirectory } from "../src/lib/check-stamp.ts";
 import { byCodeUnit } from "./code-unit-order.ts";
-import type { TestSelection } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
 import type { ReportEntry, ReportFile, ReportSummary, ReuseRecord, ReusePlan, ReuseRunInput, RunWork, SaveRunInput, SelectedTests } from "./test-reuse.types.ts";
-
 
 /** The version of the record's shape: a record of another version is not read. */
 export const RECORD_FORMAT = 1;

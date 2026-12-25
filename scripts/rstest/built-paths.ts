@@ -8,8 +8,7 @@
  * @module
  */
 import { posix } from "node:path";
-import type { Unit } from "./declaration-units.ts";
-import type { ImporterMap, SourceText } from "./import-graph.ts";
+import type { Unit, ImporterMap, SourceText } from "./index.types.ts";
 import type { Builder, Index, UnitsOf, UnitUse } from "./built-paths.types.ts";
 
 const ENTRY = "src/bin.ts";

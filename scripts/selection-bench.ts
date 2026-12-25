@@ -25,7 +25,8 @@ import type { Against, BenchOptions, CloneBody, MergesOptions, MissedAt, MustSel
 import { isEntryScript } from "./lint-cache.ts";
 import { planGitCli } from "./plan-git.ts";
 import type { BenchGit } from "./plan-git.types.ts";
-import { fallbackReasonFor, selectTests, type TestSelection } from "./rstest/select-tests.ts";
+import { fallbackReasonFor, selectTests } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
 
 const DEFAULT_BRANCHES = ["origin/main", "main"] as const;
 const SHORT_SHA = 9;

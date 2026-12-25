@@ -14,7 +14,7 @@ import type { Stage, StagedRun } from "./check-stages.types.ts";
 import { eslintArguments, eslintEntryOf, isEntryScript, LINT_TARGETS, lintCacheDirectory, lintCacheKey, removeStaleLintCaches } from "./lint-cache.ts";
 import { SPAWN_LIMIT_ENV } from "../src/test-host/test-spawn-count-preload.ts";
 import type { CheckPlan } from "./check-plan.types.ts";
-import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/select-tests.ts";
+import type { Fallback, LintScope, SelectedTest, TestSelection } from "./rstest/index.types.ts";
 import { publishCaches, seedCaches } from "./warm-caches.ts";
 import { describeReuse, runWithReuse, SUMMARY_REPORT_ENV } from "./test-reuse.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";

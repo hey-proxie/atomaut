@@ -1,4 +1,4 @@
-import type { TestSelection } from "./rstest/select-tests.ts";
+import type { TestSelection } from "./rstest/index.types.ts";
 
 /** What the last finished run knew: the content of every file of the tree, and the test files known to pass against it. */
 export interface ReuseRecord {

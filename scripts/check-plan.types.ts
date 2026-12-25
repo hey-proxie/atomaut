@@ -1,5 +1,4 @@
-import type { ImporterMap, SourceText } from "./rstest/import-graph.ts";
-import type { LintScope, TestSelection } from "./rstest/select-tests.ts";
+import type { ImporterMap, SourceText, LintScope, TestSelection } from "./rstest/index.types.ts";
 import type { PlanGit } from "./plan-git.types.ts";
 import type { ReusePlan } from "./test-reuse.types.ts";
 

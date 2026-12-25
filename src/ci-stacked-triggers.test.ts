@@ -5,8 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { parse } from "yaml";
-
-type Triggers = Record<string, { branches?: string[]; types?: string[] } | null>;
+import type { Job, Concurrency, Triggers } from "./ci-stacked-triggers.types.ts";
 
 const REPO = fileURLToPath(new URL("../", import.meta.url));
 const triggersOf = (text: string): Triggers => parse(text).on;
@@ -26,8 +25,7 @@ function stackedGap(triggers: Triggers): string | null {
 
 const ciText = readFileSync(`${REPO}.github/workflows/ci.yml`, "utf8");
 const ci = triggersOf(ciText);
-type Concurrency = { group?: string; "cancel-in-progress"?: string | boolean };
-const concurrencyOf = (text: string): Concurrency | undefined => parse(text).concurrency;
+const concurrencyOf = (): Concurrency | undefined => parse(ciText).concurrency;
 
 /**
  * Why a push to a pull request does not cancel the run it supersedes, or why a run that is not a pull request's could be cancelled or replaced; null when neither.
@@ -43,7 +41,6 @@ function supersessionGap(concurrency: Concurrency | undefined): string | null {
   return group.includes("github.run_id") ? null : "a run that is not a pull request's has no group of its own, so a newer run would replace it while it waits";
 }
 
-type Job = { if?: string };
 const jobsOf = (text: string): Record<string, Job> => parse(text).jobs;
 
 /**
@@ -73,11 +70,11 @@ test("main stays behind the merge queue: ci.yml still runs on merge_group, and a
 });
 
 test("a push to any pull request cancels the run of the head it replaced, and nothing else is cancelled or replaced", () => {
-  assert.equal(supersessionGap(concurrencyOf(ciText)), null);
+  assert.equal(supersessionGap(concurrencyOf()), null);
 });
 
 test("the supersession check sees each way the group could be wrong", () => {
-  const real = concurrencyOf(ciText)!;
+  const real = concurrencyOf()!;
   assert.match(supersessionGap(undefined) ?? "", /no concurrency group/);
   assert.match(supersessionGap({ ...real, "cancel-in-progress": true }) ?? "", /not set for every pull request and only/);
   assert.match(supersessionGap({ ...real, "cancel-in-progress": "${{ github.event_name == 'pull_request' && github.base_ref != 'main' }}" }) ?? "", /not set for every pull request/);

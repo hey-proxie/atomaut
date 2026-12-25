@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { familyMember, SPARE_FAMILIES } from "../../pulls/arm-pr.ts";
 import { blastTail } from "../../trunk/blast-tail.ts";
-import type { BlockingRecord } from "../../blocking-impact.ts";
+import type { BlockingRecord } from "../../index.types.ts";
 import { escalationNote } from "../../routes/engineer-escalation.ts";
 import { haikuBriefTail } from "../../sessions/haiku-brief.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../../project/project-config.ts";

@@ -5,15 +5,8 @@
 import { readFileSync, statSync } from "node:fs";
 import { dirname, join, posix, relative, resolve, sep } from "node:path";
 import { blankComments, isJsxFile } from "../../src/lib/blank-comments.ts";
-
-/** Every file mapped to the files that import it directly, all paths relative to the repository root with `/` separators. */
-export type ImporterMap = ReadonlyMap<string, readonly string[]>;
-
-/** The files a graph is built from: their repo-relative path, their text with comments blanked, and the text as written, for what parses it. */
-export interface SourceText { path: string; text: string; raw: string }
-
-/** How a file reaches a changed one: the changed file it started from, and the files between (importer first, the changed file last). */
-export interface Reach { changed: string; via: readonly string[]; kind: "imports" | "names" }
+import type { Hop, ImporterNote, ImporterWalk, NamingSeed, ReachingOptions, Walk } from "./import-graph.types.ts";
+import type { Reach, SourceText, ImporterMap } from "./index.types.ts";
 
 const SPECIFIER = /(?:from|import)\s*\(?\s*['"](\.[^'"]+)['"]/g;
 /** What stands between `type` and `from`: `{ A }`, `* as A` or `A`, and nothing else, so that `import type` in JSX text, or a type alias with no semicolon, takes no statement below it (HEY-128). */
@@ -32,7 +25,7 @@ const TYPE_ONLY_STATEMENT = new RegExp(String.raw`\b(?:import|export)\s+type\s+(
 const RELATIVE_PATH_LITERAL = /['"`](\.{1,2}\/[^'"`\s${}]+)['"`]/g;
 const EXTENSION_TRIES = ["", ".ts", ".tsx", ".mjs", ".js"] as const;
 
-const toRepoPath = (root: string, absolute: string): string => relative(root, absolute).split(sep).join(posix.sep);
+const toRepositoryPath = (root: string, absolute: string): string => relative(root, absolute).split(sep).join(posix.sep);
 
 const isFile = (path: string): boolean => statSync(path, { throwIfNoEntry: false })?.isFile() === true;
 
@@ -47,7 +40,7 @@ export function loadSources(root: string, paths: readonly string[]): SourceText[
   return paths.flatMap((path) => {
     try {
       const raw = readFileSync(join(root, path), "utf8");
-      return [{ path, text: blankComments(raw, { jsx: isJsxFile(path) }), raw }];
+      return { path, text: blankComments(raw, { jsx: isJsxFile(path) }), raw };
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
       throw new Error(`check:changed cannot read ${path}, so the import graph would silently omit its imports: ${(error as Error).message}`, { cause: error });
@@ -68,7 +61,7 @@ export function buildImporterMap(root: string, sources: readonly SourceText[]): 
   return importers;
 }
 
-function noteImporter({ importers, target, path }: { importers: Map<string, string[]>; target: string; path: string }): void {
+function noteImporter({ importers, target, path }: ImporterNote): void {
   const known = importers.get(target);
   if (known === undefined) importers.set(target, [path]);
   else known.push(path);
@@ -82,9 +75,9 @@ function noteImporter({ importers, target, path }: { importers: Map<string, stri
 export function readImportsOf(root: string, file: SourceText): string[] {
   const absolute = join(root, file.path);
   const text = file.text.replace(TYPE_ONLY_STATEMENT, "");
-  const imported = [...text.matchAll(SPECIFIER)].flatMap((match) => resolveSpecifier(absolute, match[1]));
-  const named = [...text.matchAll(RELATIVE_PATH_LITERAL)].map((match) => resolve(dirname(absolute), match[1])).filter(isFile);
-  return [...new Set([...imported, ...named].map((target) => toRepoPath(root, target)))];
+  const imported = text.matchAll(SPECIFIER).toArray().flatMap((match) => resolveSpecifier(absolute, match[1]));
+  const named = text.matchAll(RELATIVE_PATH_LITERAL).map((match) => resolve(dirname(absolute), match[1])).toArray().filter(isFile);
+  return [...new Set([...imported, ...named].map((target) => toRepositoryPath(root, target)))];
 }
 
 /**
@@ -118,7 +111,7 @@ function candidatePaths(fromFile: string, specifier: string): string[] {
  * @param given.changed the repo-relative paths that changed
  * @param given.followNamers whether a file that names a changed path is followed to its importers, every name by default
  */
-export function filesReaching(importers: ImporterMap, sources: readonly SourceText[], { changed, followNamers }: { changed: readonly string[]; followNamers?: (changed: string) => boolean }): Map<string, Reach> {
+export function filesReaching(importers: ImporterMap, sources: readonly SourceText[], { changed, followNamers }: ReachingOptions): Map<string, Reach> {
   const reached = new Map<string, Reach>();
   for (const seed of changed) walkImporters(importers, { seed, firstHop: importers.get(seed) ?? [], reached, kind: "imports" });
   for (const seed of changed) {
@@ -136,7 +129,7 @@ export function filesReaching(importers: ImporterMap, sources: readonly SourceTe
  * @param given.reached the files reached so far, added to here
  * @param given.followNamers whether a naming file is followed to its importers
  */
-function noteNamingSeed({ seed, sources, importers, reached, followNamers }: { seed: string; sources: readonly SourceText[]; importers: ImporterMap; reached: Map<string, Reach>; followNamers?: (changed: string) => boolean; }): void {
+function noteNamingSeed({ seed, sources, importers, reached, followNamers }: NamingSeed): void {
   const naming = sourcesNaming(sources, seed).filter((path) => !reached.has(path));
   if (followNamers?.(seed) ?? true) {
     for (const path of naming) walkImporters(importers, { seed, firstHop: [path], reached, kind: "names" });
@@ -155,13 +148,10 @@ function noteNamingSeed({ seed, sources, importers, reached, followNamers }: { s
  * @param given.reached the files reached so far, added to here
  * @param given.kind whether the walk follows imports or names
  */
-function walkImporters(importers: ImporterMap, { seed, firstHop, reached, kind }: { seed: string; firstHop: readonly string[]; reached: Map<string, Reach>; kind: Reach["kind"] }): void {
+function walkImporters(importers: ImporterMap, { seed, firstHop, reached, kind }: ImporterWalk): void {
   let frontier: Hop[] = firstHop.map((file) => ({ file, via: [seed] }));
   while (frontier.length > 0) frontier = frontier.flatMap((hop) => visit(importers, hop, { reached, changed: seed, kind }));
 }
-
-type Hop = Readonly<{ file: string; via: readonly string[] }>;
-type Walk = Readonly<{ reached: Map<string, Reach>; changed: string; kind: Reach["kind"] }>;
 
 function visit(importers: ImporterMap, { file, via }: Hop, { reached, changed, kind }: Walk): Hop[] {
   if (reached.has(file)) return [];
@@ -177,3 +167,6 @@ function visit(importers: ImporterMap, { file, via }: Hop, { reached, changed, k
 export function sourcesNaming(sources: readonly SourceText[], path: string): string[] {
   return sources.filter((source) => source.path !== path && source.text.includes(path)).map((source) => source.path);
 }
+
+/** Kept here for the held test files that import these from this module. */
+export type { ImporterMap, SourceText } from "./index.types.ts";
