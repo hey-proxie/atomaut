@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { recordedListing } from "../region-paths/recorded-listings.ts";
 import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import type { TreeRoot } from "../region-paths/tree-root.ts";
@@ -65,9 +66,7 @@ export function directoryReservations(body: string, countUnder: (prefix: string)
  * @returns declared entries that name a directory but do not end in `/`
  */
 export function slashlessDirectoryEntries(body: string, isDirectory: (entry: string) => boolean = namesTrackedDirectory): string[] {
-  return (declaredRegionFiles(body) ?? []).filter(
-    (entry) => !entry.endsWith("/") && splitRegionEntry(entry).key === "" && isDirectory(entry),
-  );
+  return (declaredRegionFiles(body) ?? []).filter((entry) => !entry.endsWith("/") && splitRegionEntry(entry).key === "" && isDirectory(entry));
 }
 
 /**
@@ -85,7 +84,7 @@ function namesTrackedDirectory(entry: string): boolean {
  */
 function trackedFilesUnder(prefix: string): number {
   try {
-    const out = execFileSync("git", ["ls-files", "--", prefix],
+    const out = recordedListing(process.cwd(), ["ls-files", "--", prefix]) ?? execFileSync("git", ["ls-files", "--", prefix],
       { encoding: "utf8", env: sandboxGitEnv() });
     return out.split("\n").filter(Boolean).length;
   } catch {
@@ -398,7 +397,7 @@ export function pathInProse(rootDirs: readonly string[] = trackedTopLevelDirs())
   return new RegExp(`(?:^|[\\s\`"'(])((?:${alts})\\/[A-Za-z0-9/_.-]+\\.[A-Za-z][A-Za-z0-9]+(?![A-Za-z0-9_]))`, "g");
 }
 
-const gitTrackedListing = (checkout: string): string => execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
+const gitTrackedListing = (checkout: string): string => recordedListing(checkout, ["ls-files"]) ?? execFileSync("git", ["ls-files"], { encoding: "utf8", cwd: checkout, env: sandboxGitEnv() });
 let trackedListing = gitTrackedListing;
 
 /**
