@@ -23,13 +23,16 @@ export async function readPullDeclarations(ctx: PoolContext): Promise<void> {
   for (const entry of declarationsDue(ctx.store.get())) {
     await recordDeclarationOf(ctx, entry, keywords);
   }
-  noteStillUnread(ctx);
+  recordOverdueAfterReads(ctx);
 }
 
-/** Notes on `ctx` every merge still unread after this refresh's reads, so the next refresh may find it overdue. */
-function noteStillUnread(ctx: PoolContext): void {
+/** Records on `ctx` each merge still unread after this refresh's reads and overdue, and notes every unread one, so the next refresh may find it overdue before it reads. */
+function recordOverdueAfterReads(ctx: PoolContext): void {
   const queue = ctx.store.get();
-  for (const entry of queue.entries.filter(isUnrecorded)) noteUnread(ctx, entry, mergedSince(queue, entry) ?? ctx.now());
+  for (const entry of queue.entries.filter(isUnrecorded)) {
+    noteUnread(ctx, queue, entry);
+    recordIfOverdue(ctx, queue, entry);
+  }
 }
 
 /** For each pool's store, the merges whose declaration this process has already found unread. */
@@ -37,30 +40,32 @@ const SEEN_UNREAD = new WeakMap<object, Set<string>>();
 
 /**
  * Record as unread each merged run whose declaration is still unread {@link DECLARATION_OVERDUE_MS} after its merge, unless a refusal already did. It reads nothing from the network, so it is run before anything that can hang.
- * A merge this process has not found unread before is left to this refresh's read, so one recorded late, or before a restart, is not told of before it is tried.
+ * A merge this process has not found unread before is left to this refresh's read, so one recorded late, or before a restart, is not told of before it is tried ({@link readPullDeclarations} records it after that read).
  * @param ctx the pool's context: its clock and its store
  */
 export function recordOverdueDeclarations(ctx: PoolContext): void {
   const queue = ctx.store.get();
-  for (const entry of queue.entries.filter(isUnrecorded)) recordIfOverdue(ctx, queue, entry);
+  for (const entry of queue.entries.filter(isUnrecorded)) {
+    if (noteUnread(ctx, queue, entry)) recordIfOverdue(ctx, queue, entry);
+  }
 }
 
-/** Records `entry`, a run of `queue`, on `ctx` as unread when its merge was noted before and is overdue. */
+/** Records `entry`, a run of `queue`, on `ctx` as unread when its merge is overdue. */
 function recordIfOverdue(ctx: PoolContext, queue: Queue, entry: Entry): void {
   const now = ctx.now();
   const since = mergedSince(queue, entry) ?? now;
-  if (!noteUnread(ctx, entry, since) || now - since < DECLARATION_OVERDUE_MS) return;
+  if (now - since < DECLARATION_OVERDUE_MS) return;
   update(ctx, (current) => recordDeclarationUnread(current, entry.ticket.key, { why: overdueWhy(entry), now }));
 }
 
 /** Whether the declaration of `entry` is unread and the board has no record of that yet. PURE. */
 const isUnrecorded = (entry: Entry): boolean => isDeclarationUnread(entry) && entry.declarationUnread === undefined;
 
-/** Notes that the declaration of `entry`, merged at `since`, is unread, and answers whether `ctx` had noted it before. */
-function noteUnread(ctx: PoolContext, entry: Entry, since: number): boolean {
+/** Notes that the declaration of `entry`, a run of `queue`, is unread for its merge, and answers whether `ctx` had noted it before. */
+function noteUnread(ctx: PoolContext, queue: Queue, entry: Entry): boolean {
   const seen = SEEN_UNREAD.get(ctx.store) ?? new Set<string>();
   SEEN_UNREAD.set(ctx.store, seen);
-  const merge = `${entry.ticket.key} ${since}`;
+  const merge = `${entry.ticket.key} ${mergedSince(queue, entry)}`;
   const before = seen.has(merge);
   seen.add(merge);
   return before;

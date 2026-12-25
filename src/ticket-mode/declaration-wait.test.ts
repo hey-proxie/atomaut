@@ -189,3 +189,10 @@ test("HEY-408: a run whose ticket a person completed is never read, so it does n
   await made.pool.refreshTracker();
   assert.deepEqual([seen(made).status, run(made).declarationUnread, needsYouEvents(made)], ["needs-you", undefined, []]);
 });
+
+test("HEY-408: a merge older than 10 minutes when the board first looks, and still unread after that look's read, reaches the lane in the same refresh", async () => {
+  const made = world({ finished: { pullStates: { [PR]: "merged" } } });
+  made.store.set({ ...made.store.get(), runLog: { "NBF-1": [{ kind: "merged", url: PR, at: MERGED_AT - HOUR }] } });
+  await made.pool.refreshTracker();
+  assert.deepEqual([seen(made).status, run(made).declarationUnread?.since], ["needs-you", MERGED_AT - HOUR]);
+});
