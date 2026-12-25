@@ -91,10 +91,10 @@ test("FAILS an edit that accepts empty or over-long text, and a pin that is miss
 });
 
 test("FAILS a declaration of edit or pin that is not a boolean", async () => {
-  const failedCheck1 = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, edit: "yes" } })));
-  assert.ok(failedCheck1.includes("capabilities-shape"));
-  const failedCheck2 = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, pin: 1 } })));
-  assert.ok(failedCheck2.includes("capabilities-shape"));
+  const failedOnEdit = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, edit: "yes" } })));
+  assert.ok(failedOnEdit.includes("capabilities-shape"));
+  const failedOnPin = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, pin: 1 } })));
+  assert.ok(failedOnPin.includes("capabilities-shape"));
 });
 
 test("the fake provider's edit rewrites what the chairman would read, and its pin adds to the pinned list once", async () => {
@@ -157,12 +157,12 @@ test("FAILS a provider that declares conversation and cannot poll, or whose poll
 });
 
 test("FAILS a malformed declaration, and a value that is not a provider at all", async () => {
-  const failedCheck3 = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, maxText: 0 } })));
-  assert.ok(failedCheck3.includes("capabilities-shape"));
-  const failedCheck4 = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, silent: "yes" } })));
-  assert.ok(failedCheck4.includes("capabilities-shape"));
-  const failedCheck5 = await failedChecks(broken(() => ({ id: "" })));
-  assert.ok(failedCheck5.includes("identity"));
+  const failedOnMaxText = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, maxText: 0 } })));
+  assert.ok(failedOnMaxText.includes("capabilities-shape"));
+  const failedOnSilent = await failedChecks(broken(() => ({ capabilities: { ...FULL_CAPABILITIES, silent: "yes" } })));
+  assert.ok(failedOnSilent.includes("capabilities-shape"));
+  const failedOnIdentity = await failedChecks(broken(() => ({ id: "" })));
+  assert.ok(failedOnIdentity.includes("identity"));
   assert.deepEqual(await failedChecks({}), ["provider-object"]);
   assert.deepEqual(await failedChecks(null), ["provider-object"]);
 });
@@ -218,8 +218,8 @@ test("1.2: an interrupt that rejects, that fails with nothing in flight, or that
   const real = createFakeProvider({ interruptible: true });
   let isWedged = false;
   const stuck = { ...real, interrupt: async () => { isWedged = true; }, send: (message: Parameters<typeof real.send>[0]) => (isWedged ? Promise.reject(new Error("wedged")) : real.send(message)) };
-  const failedCheck6 = await failedChecks(stuck);
-  assert.ok(failedCheck6.includes("interrupt-stops-a-send"));
+  const failedOnStuckInterrupt = await failedChecks(stuck);
+  assert.ok(failedOnStuckInterrupt.includes("interrupt-stops-a-send"));
   assert.deepEqual(await failedChecks({ ...createFakeProvider({ interruptible: true }), interrupt: "stop" }), ["interrupt-stops-a-send"]);
 });
 

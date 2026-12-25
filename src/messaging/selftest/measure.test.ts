@@ -6,13 +6,17 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 
+import type { InboundParts, MeasuredRun } from "./measure.types.ts";
 import { EXIT, main } from "./measure.ts";
 import { defaultLedgerPath } from "../ledger/state.ts";
 
 const NOW = Date.parse("2026-10-04T12:00:00Z");
 const scratch = mkdtempSync(join(tmpdir(), "messaging-measure-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
-let nextCase = 0;
+const caseNumbers = (function* countFrom() {
+  let count = 1;
+  while (true) yield count++;
+})();
 
 /**
  * @param ts when the line was written, ISO text
@@ -30,7 +34,7 @@ const line = (ts: string, fields: Record<string, unknown>): Record<string, unkno
  * @param message.verdict what the queue did with it, "queued" when not given
  * @param message.more extra fields the line carries, such as who took it
  */
-function inbound({ ref, update, receivedAt, ackAfterMs, verdict = "queued", more = {} }: { ref: string; update: number; receivedAt: string; ackAfterMs: number | null; verdict?: string; more?: Record<string, unknown>; }) {
+function inbound({ ref, update, receivedAt, ackAfterMs, verdict = "queued", more = {} }: InboundParts) {
   const ackedAt = new Date(Date.parse(receivedAt) + (ackAfterMs ?? 0)).toISOString();
   return [
     line(receivedAt, { direction: "in", updateId: update, verdict: "forward", reason: null, kind: "message" }),
@@ -45,24 +49,23 @@ function inbound({ ref, update, receivedAt, ackAfterMs, verdict = "queued", more
  */
 const ask = (issue: string, kind: string, ts: string) => line(ts, { key: `request:a11ign/a11ign#${issue}`, status: "sent", kind });
 /**
- * @param issue the issue number of the request row
  * @param step the answer step this line records, such as "comment" or "failed"
  * @param ts when the answer was made, ISO text
  */
-const answer = (issue: string, step: string, ts: string) => line(ts, { direction: "answer", request: `request:a11ign/a11ign#${issue}`, messageRef: "5", step });
+const answer = (step: string, ts: string) => line(ts, { direction: "answer", request: "request:a11ign/a11ign#1", messageRef: "5", step });
 
 /**
  * The command run over a home whose ledger holds `lines`.
  * @param lines the ledger lines written to the home's ledger file
  * @param argv the command-line arguments the measure command is run with
  */
-function measureOver(lines: Record<string, unknown>[], argv: string[] = []): { code: number; out: string; err: string; } {
-  const home = join(scratch, `case-${nextCase += 1}`);
+function measureOver(lines: Record<string, unknown>[], argv: string[] = []): MeasuredRun {
+  const home = join(scratch, `case-${caseNumbers.next().value}`);
   const path = defaultLedgerPath(home);
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, lines.map((entry) => `${JSON.stringify(entry)}\n`).join(""));
   const [out, error] = [([]), ([])];
-  const code = main(argv, { home, now: () => NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+  const code = main(argv, { home, now: () => NOW, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });
   return { code, out: out.join("\n"), err: error.join("\n") };
 }
 
@@ -131,7 +134,7 @@ describe("(1) per message: seconds to acknowledge, and seconds to the first repl
 
 describe("(3) asks: sent, answered, and withdrawn (cleared with no answer before it)", () => {
   const ASKS = [
-    ask("1", "first", "2026-10-04T08:00:00.000Z"), answer("1", "comment", "2026-10-04T08:30:00.000Z"), answer("1", "remove-label", "2026-10-04T08:30:01.000Z"), ask("1", "cleared", "2026-10-04T08:31:00.000Z"),
+    ask("1", "first", "2026-10-04T08:00:00.000Z"), answer("comment", "2026-10-04T08:30:00.000Z"), answer("remove-label", "2026-10-04T08:30:01.000Z"), ask("1", "cleared", "2026-10-04T08:31:00.000Z"),
     ask("2", "first", "2026-10-04T08:00:00.000Z"), ask("2", "cleared", "2026-10-04T09:00:00.000Z"),
     ask("3", "first", "2026-10-04T08:00:00.000Z"),
   ];
@@ -144,14 +147,14 @@ describe("(3) asks: sent, answered, and withdrawn (cleared with no answer before
   });
 
   test("an answer that failed (`step: failed`) answers nothing, so the clearing that follows is a withdrawal", () => {
-    const { out } = measureOver([ask("1", "first", "2026-10-04T08:00:00.000Z"), answer("1", "failed", "2026-10-04T08:30:00.000Z"), ask("1", "cleared", "2026-10-04T08:31:00.000Z")]);
+    const { out } = measureOver([ask("1", "first", "2026-10-04T08:00:00.000Z"), answer("failed", "2026-10-04T08:30:00.000Z"), ask("1", "cleared", "2026-10-04T08:31:00.000Z")]);
     assert.match(out, /^asks answered by the chairman: 0$/m);
     assert.match(out, /^asks withdrawn .*: 1$/m);
   });
 
   test("an answer belongs to the ask it was made under: a re-ask cleared with no answer is withdrawn, though an earlier ask of the same row was answered", () => {
     const { out } = measureOver([
-      ask("1", "first", "2026-10-04T06:00:00.000Z"), answer("1", "comment", "2026-10-04T06:10:00.000Z"), ask("1", "cleared", "2026-10-04T06:11:00.000Z"),
+      ask("1", "first", "2026-10-04T06:00:00.000Z"), answer("comment", "2026-10-04T06:10:00.000Z"), ask("1", "cleared", "2026-10-04T06:11:00.000Z"),
       ask("1", "first", "2026-10-04T07:00:00.000Z"), ask("1", "cleared", "2026-10-04T07:30:00.000Z"),
     ]);
     assert.match(out, /^asks sent: 2$/m);
@@ -189,9 +192,7 @@ describe("the window", () => {
   });
 });
 
-type Reading = { code: number; out: string; err: string; };
-
-function assertWindowRefused(bad: string, { code, out, err }: Reading) {
+function assertWindowRefused(bad: string, { code, out, err }: MeasuredRun) {
   assert.equal(code, EXIT.refused, bad);
   assert.equal(out, "", bad);
   assert.match(err, /whole number of hours/, bad);
@@ -210,18 +211,19 @@ describe("(4) a window with no lines prints \"no messages in the window\", never
 
   test("a missing ledger file is an empty window, not an error", () => {
     const [out, error] = [([]), ([])];
-    const code = main([], { home: join(scratch, "no-such-home"), now: () => NOW, out: (text) => out.push(text), err: (text) => error.push(text) });
+    const code = main([], { home: join(scratch, "no-such-home"), now: () => NOW, out: (text) => { out.push(text); }, err: (text) => { error.push(text); } });
     assert.deepEqual({ code, out, err: error }, { code: EXIT.ok, out: ["no messages in the window"], err: [] });
   });
 });
 
-function assertNothingInWindow({ code, out }: Reading) {
+function assertNothingInWindow({ code, out }: MeasuredRun) {
   assert.equal(code, EXIT.ok);
   assert.equal(out, "no messages in the window");
 }
 
+const done = (ts: string, fields: Record<string, unknown>) => line(ts, { direction: "queue", op: "done", id: "q-aa", result: "worker-6 is serving again", ...fields });
+
 describe("(5) hand-fixes by the chairman's session (a11ign/a11ign#3427): a `done --hand-fix` line counts once, in the window its own line falls in", () => {
-  const done = (ts: string, fields: Record<string, unknown>) => line(ts, { direction: "queue", op: "done", id: "q-aa", result: "worker-6 is serving again", ...fields });
 
   test("one hand-fix beside a plain done, a take, and a hand-fix before the window counts ONE (each of the three is a way to over-count)", () => {
     const { out } = measureOver([

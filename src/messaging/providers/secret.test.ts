@@ -8,6 +8,7 @@ import { after, describe, test } from "node:test";
 
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { SecretFileRefusal, createSecret, readSecretFile, redactingFetch, secretFileProblem } from "./secret.ts";
+import type { ActionUnderTest } from "./secret.types.ts";
 
 /** The scratch directory's random name may hold digits or letters of the token, so a test takes the path out before it looks for leaks. */
 const scratch = mkdtempSync(join(tmpdir(), "messaging-secret-"));
@@ -34,7 +35,7 @@ function fileWith(content: string, mode: number): string {
 }
 
 /** @param action @returns {SecretFileRefusal} */
-function refusal(action: () => unknown): SecretFileRefusal {
+function refusal(action: ActionUnderTest): SecretFileRefusal {
   const attempted = attempt(action);
   if (attempted.ok) assert.fail("expected a refusal");
   assert.ok(attempted.error instanceof SecretFileRefusal, `expected a SecretFileRefusal, got ${attempted.error}`);

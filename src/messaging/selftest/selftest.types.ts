@@ -81,3 +81,12 @@ export type DueDecision = { run: boolean; settled: boolean; reason: string; };
 
 
 export type WaitedJudgement = Judgement & { waitedMs: number; };
+
+/** The options a fake queue port is built with: whether it lies, saying it queued what it did not. */
+export type FakePortOptions = { lies?: boolean; };
+
+/** A message a fake seat was typed into: its label, and the text typed. */
+export type TypedLine = { label: string; text: string; };
+
+/** A seat, known by its label. */
+export type SeatLabel = { label: string; };
