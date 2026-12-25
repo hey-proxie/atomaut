@@ -3,7 +3,7 @@
  * The repairs that run an `atomaut` command.
  */
 
-import type { DoctorDeps } from "./doctor-deps.ts";
+import type { DoctorDeps as DoctorDependencies } from "./doctor-deps.ts";
 import type { RepairRuns, Repair } from "../../plugins/manifest.ts";
 import { agentOrgRepair } from "./doctor-repair.ts";
 import type { ServiceName, ServiceState } from "../service.ts";
@@ -14,13 +14,13 @@ import type { ServiceName, ServiceState } from "../service.ts";
  * @param args the atomaut arguments to run
  * @param runs what the run holds back for, if anything
  */
-export const toolRepair = (deps: Pick<DoctorDeps, "repairs">, args: readonly string[], runs?: RepairRuns): Repair | undefined => (deps.repairs === undefined ? undefined : agentOrgRepair(deps.repairs, args, runs));
+export const toolRepair = (deps: Pick<DoctorDependencies, "repairs">, args: readonly string[], runs?: RepairRuns): Repair | undefined => (deps.repairs === undefined ? undefined : agentOrgRepair(deps.repairs, args, runs));
 
 /**
  * The repair that runs `atomaut update`, which the update itself never runs (A11-500).
  * @param deps the doctor's deps, whose repairs say whether this machine gives any
  */
-export const updateRepair = (deps: Pick<DoctorDeps, "repairs">): Repair | undefined => toolRepair(deps, ["update"], "update");
+export const updateRepair = (deps: Pick<DoctorDependencies, "repairs">): Repair | undefined => toolRepair(deps, ["update"], "update");
 
 /**
  * The repair of a service row: `atomaut start <name>`, which writes the unit again and starts it. Starting a RUNNING instance restarts it, and a herdr server in its cgroup ends with it, so that start waits for no
@@ -30,7 +30,7 @@ export const updateRepair = (deps: Pick<DoctorDeps, "repairs">): Repair | undefi
  * @param name the service to start
  * @param state the service's state as the row read it
  */
-export const startRepair = (deps: DoctorDeps, name: ServiceName, state: ServiceState): Repair | undefined =>
+export const startRepair = (deps: DoctorDependencies, name: ServiceName, state: ServiceState): Repair | undefined =>
   toolRepair(deps, ["start", name], startRuns(name, state));
 
 /**

@@ -24,7 +24,7 @@ import { currentLink, toolDir } from "./tool-copy/tool-versions.ts";
 
 const PROGRAM = join("src", "install", "update-units.ts");
 
-type RunProgram = (file: string, args: string[], env?: Record<string, string | undefined>) => ReturnType<Run>;
+type RunProgram = (file: string, arguments_: string[], environment?: Record<string, string | undefined>) => ReturnType<Run>;
 
 /** What `migrateThroughCurrent` is given: the install, the code the update runs from, the in-process fallback, and the seams a test replaces. */
 type Through = Readonly<{
@@ -41,10 +41,10 @@ const linesOf = (text: string): string[] => text.split("\n").map((line) => line.
  * @returns the lines it printed (`sayMigrated` says them); none when it failed, after saying why on `warn`. `inProcess` runs when `current` has no such program.
  */
 export function migrateThroughCurrent(through: Through): string[] {
-  const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env = process.env, warn = console.error } = through;
+  const { tool, oldRoot, inProcess, run = runProgram, exists = existsSync, node = process.execPath, env: environment = process.env, warn = console.error } = through;
   const program = join(currentLink(tool), PROGRAM);
   if (!exists(program)) return inProcess();
-  return saidBy(run(node, [program, "--from", oldRoot], { ATOMAUT_HOST: hostFilePath(env) }), currentLink(tool), warn);
+  return saidBy(run(node, [program, "--from", oldRoot], { ATOMAUT_HOST: hostFilePath(environment) }), currentLink(tool), warn);
 }
 
 /**
@@ -54,11 +54,11 @@ export function migrateThroughCurrent(through: Through): string[] {
  * @param warn where warnings go
  */
 function saidBy(result: ReturnType<Run>, current: string, warn: (line: string) => void): string[] {
-  const failed = result.status !== 0;
+  const isFailed = result.status !== 0;
   const why = result.status === null ? "it could not start" : `it exited ${result.status}`;
-  if (failed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
+  if (isFailed) warn(`atomaut update: the units of ${current} were not rewritten (${why}):`);
   linesOf(result.stderr).forEach((line) => warn(line));
-  return failed ? [] : linesOf(result.stdout);
+  return isFailed ? [] : linesOf(result.stdout);
 }
 
 /** What `migrateInstall` is given when it is not the host's own: a test's stand-in machine. */
@@ -75,8 +75,8 @@ export function main(argv: string[], out: Pick<Console, "log" | "error"> = conso
   try {
     migrateFrom(argv, out, overrides).forEach((line) => out.log(line));
     return 0;
-  } catch (err) {
-    out.error((err as Error).message);
+  } catch (error) {
+    out.error((error as Error).message);
     return 1;
   }
 }

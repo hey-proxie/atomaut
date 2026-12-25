@@ -25,8 +25,8 @@ export type SpanFileRead = Readonly<{ kind: "none" } | { kind: "read"; record: S
 export type SpansRead = readonly Readonly<{ check: SpanCheck; read: SpanFileRead }>[];
 
 /** The records in the state folder the host file of `env` names, read with `readText`. */
-export function readSpans(env: NodeJS.ProcessEnv = process.env, readText: (file: string) => string = (file) => readFileSync(file, "utf8")): SpansRead {
-  const settings = hostSettings(env);
+export function readSpans(environment: NodeJS.ProcessEnv = process.env, readText: (file: string) => string = (file) => readFileSync(file, "utf8")): SpansRead {
+  const settings = hostSettings(environment);
   return SPAN_CHECKS.map((check) => ({ check, read: settings === null ? { kind: "none" } : recordAt(spanRecordPath(settings.stateDir, check.file), readText) }));
 }
 
@@ -34,9 +34,9 @@ export function readSpans(env: NodeJS.ProcessEnv = process.env, readText: (file:
 function recordAt(path: string, readText: (file: string) => string): SpanFileRead {
   try {
     return { kind: "read", record: parseSpanRecord(readText(path), path) };
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "none" };
-    return { kind: "unreadable", path, why: messageOf(cause).split("\n")[0] };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return { kind: "none" };
+    return { kind: "unreadable", path, why: messageOf(error).split("\n", 1)[0] };
   }
 }
 
@@ -50,7 +50,7 @@ export const spanRows = (reads: SpansRead, now: number): Check[] => reads.flatMa
 
 /** The rows of `check` given what `read` found of its record, at `now`. PURE. */
 function rowsOf(check: SpanCheck, read: SpanFileRead, now: number): Check[] {
-  const record = `${check.check.split("#")[0]} record`;
+  const record = `${check.check.split("#", 1)[0]} record`;
   if (read.kind === "none") return [{ name: record, ok: true, detail: "not recorded yet: the record begins at the release that keeps it", fix: null }];
   if (read.kind === "unreadable") return [{ name: record, ok: true, detail: `${read.path} cannot be read (${read.why})`, fix: FIX_UNREADABLE, warning: true }];
   const result = verdict(read.record, now, check.limitMs);

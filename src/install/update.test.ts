@@ -9,8 +9,8 @@ import { STARTING_POLL_MS, STARTING_WAIT_MS, update } from "./update.ts";
 import { readLiveRuns, readStartingRuns } from "./instance-queue.ts";
 import { currentVersionName } from "./tool-copy/tool-install.ts";
 import { pluginUpkeep } from "./programs/plugin-upkeep.ts";
-import { fakePluginDeps } from "../plugins/fakes/deps.ts";
-import type { PluginDeps } from "../plugins/manifest.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../plugins/fakes/deps.ts";
+import type { PluginDeps as PluginDependencies } from "../plugins/manifest.ts";
 import { parseTicketSettings } from "../ticket-mode/settings/settings.ts";
 import { installed } from "./update/installed-rig-fixture.ts";
 
@@ -110,8 +110,8 @@ function restartedWhileStarting(starting: number | null, startingAfter?: (pauses
   rig.state.starting = starting;
   rig.state.startingAfter = startingAfter;
   const pausesAtRestart: number[] = [];
-  const deps = rig.deps({ restart: (name) => { rig.restarted.push(name); pausesAtRestart.push(rig.state.pauses.length); } });
-  assert.equal(update({ version: undefined, channel: "release" }, deps), true);
+  const dependencies = rig.deps({ restart: (name) => { rig.restarted.push(name); pausesAtRestart.push(rig.state.pauses.length); } });
+  assert.equal(update({ version: undefined, channel: "release" }, dependencies), true);
   return { rig, pausesAtRestart };
 }
 
@@ -161,11 +161,11 @@ test("A11-294: the starting runs are read from the queue file: a batch is one ru
   const { root, host, stateDir, entry } = queueDirectory("update-starting-");
   const queue = { max: 3, paused: false, entries: [entry("A-1", "running"), entry("A-2", "starting"), entry("A-3", "queued"), entry("A-4", "starting", "b1"), entry("A-5", "starting", "b1")] };
   const write = (extra: object) => writeFileSync(join(stateDir, "tickets", "queue.json"), JSON.stringify({ ...queue, ...extra }));
-  const env = { ATOMAUT_HOST: host, HOME: root };
+  const environment = { ATOMAUT_HOST: host, HOME: root };
   write({});
-  assert.equal(readStartingRuns(env), 2, "one run and one batch's run; running and queued are not starting");
+  assert.equal(readStartingRuns(environment), 2, "one run and one batch's run; running and queued are not starting");
   write({ publish: { id: "p1", keys: [], prs: [], phase: "starting", queuedAt: 0 } });
-  assert.equal(readStartingRuns(env), 3, "the publish run counts");
+  assert.equal(readStartingRuns(environment), 3, "the publish run counts");
   assert.equal(readStartingRuns({ ATOMAUT_HOST: join(root, "none.json"), HOME: root }), null);
 });
 
@@ -211,11 +211,11 @@ const settingsFor = (tickets: Record<string, unknown> = {}) => parseTicketSettin
 
 test("A11-160: the upkeep asks the code host plugin to keep the stacking extension, as the workers' account, and reads no tracker key for it", async () => {
   const programs: { file: string; args: readonly string[]; env: unknown }[] = [];
-  const exec: PluginDeps["exec"] = (file, args, options) => {
-    programs.push({ file, args, env: options?.env });
+  const exec: PluginDependencies["exec"] = (file, arguments_, options) => {
+    programs.push({ file, args: arguments_, env: options?.env });
     return { status: 0, stdout: "", stderr: "" };
   };
-  const upkeep = await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDeps({ exec }) });
+  const upkeep = await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDependencies({ exec }) });
   assert.equal(programs.length, 0, "nothing runs until the update is done: the modules are imported, not built");
   const said = upkeep();
   assert.deepEqual([...new Set(programs.map(({ file }) => file))], ["gh"], "only gh is run: the Linear key is not read from the Keychain to ask what it keeps");
@@ -226,22 +226,22 @@ test("A11-160: the upkeep asks the code host plugin to keep the stacking extensi
 
 test("A11-160: a host whose extension is listed keeps nothing to say, and one that names the workers' account runs gh as it", async () => {
   const programs: { args: readonly string[]; env: unknown }[] = [];
-  const exec: PluginDeps["exec"] = (_file, args, options) => {
-    programs.push({ args, env: options?.env });
+  const exec: PluginDependencies["exec"] = (_file, arguments_, options) => {
+    programs.push({ args: arguments_, env: options?.env });
     return { status: 0, stdout: "gh stack  github/gh-stack  v0.2.1\n", stderr: "" };
   };
-  const upkeep = await pluginUpkeep(settingsFor({ providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } }), {}, { deps: fakePluginDeps({ exec }) });
+  const upkeep = await pluginUpkeep(settingsFor({ providers: { codeHost: { provider: "github", gh: { workers: "/home/agent/workers" } } } }), {}, { deps: fakePluginDependencies({ exec }) });
   assert.deepEqual(upkeep(), []);
   assert.deepEqual(programs, [{ args: ["extension", "list"], env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } }]);
 });
 
 test("A11-160: a host file that does not read as ticket settings still has the extension kept, for the account it names or the person's own, as update always kept it", async () => {
   const runs: { args: readonly string[]; env: unknown }[] = [];
-  const exec: PluginDeps["exec"] = (_file, args, options) => {
-    runs.push({ args, env: options?.env });
-    return { status: 0, stdout: "x  github/gh-" + "stack  v0.2.1\n", stderr: "" };
+  const exec: PluginDependencies["exec"] = (_file, arguments_, options) => {
+    runs.push({ args: arguments_, env: options?.env });
+    return { status: 0, stdout: 'x  github/gh-stack  v0.2.1\n', stderr: "" };
   };
-  const keepFor = async (hostText: string | null) => (await pluginUpkeep(null, {}, { deps: fakePluginDeps({ exec }), hostText }))();
+  const keepFor = async (hostText: string | null) => (await pluginUpkeep(null, {}, { deps: fakePluginDependencies({ exec }), hostText }))();
   runs.length = 0;
   assert.deepEqual(await keepFor(JSON.stringify({ gh: { workers: "/home/agent/workers" }, tickets: { providers: { codeHost: { provider: "github" } } } })), []);
   assert.deepEqual(runs, [{ args: ["extension", "list"], env: { GH_CONFIG_DIR: "/home/agent/workers/gh" } }], "a file with no clones, which the settings reader refuses, still names the workers' account");
@@ -260,7 +260,7 @@ test("A11-160: a plugin that cannot be imported, and a keep that throws, are sai
     if (url.endsWith("/plugins/linear/index.ts")) throw new Error("cannot import");
     return { create: () => ({}), doctorChecks: () => [], onboardSteps: [], keep: () => { throw new Error("gh exploded"); } };
   };
-  const said = (await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDeps(), importModule: importing }))();
+  const said = (await pluginUpkeep(settingsFor(), {}, { deps: fakePluginDependencies(), importModule: importing }))();
   assert.deepEqual(said.map(({ ok, detail }) => [ok, detail]), [
     [false, "the tracker plugin linear was refused: cannot import"],
     [false, "the github plugin could not be kept up: gh exploded"],

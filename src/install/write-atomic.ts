@@ -33,11 +33,11 @@ function writeThenRename(path: string, temporary: string, { text, mode }: { text
   try {
     writeFileSync(temporary, text, { mode, flag: "wx" });
     renameSync(temporary, path);
-  } catch (err) {
+  } catch (error) {
     rmSync(temporary, { force: true });
-    throw err;
+    throw error;
   }
 }
 
 /** The time `at` as part of a file's name, which holds no `:` and no `.`. */
-export const nameStamp = (at: Date = new Date()): string => at.toISOString().replace(/[:.]/g, "-");
+export const nameStamp = (at: Date = new Date()): string => at.toISOString().replaceAll(/[:.]/g, "-");

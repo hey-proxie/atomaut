@@ -22,8 +22,8 @@ const FIX = "a run was held on files that had merged: file a ticket naming the d
 export type WaitDaysRead = Readonly<{ kind: "none" } | { kind: "read"; record: WaitDays } | { kind: "unreadable"; why: string }>;
 
 /** The record in the state folder the host file of `env` names, read with `readText`. */
-export function readWaitDays(env: NodeJS.ProcessEnv = process.env, readText?: (file: string) => string): WaitDaysRead {
-  const settings = hostSettings(env);
+export function readWaitDays(environment: NodeJS.ProcessEnv = process.env, readText?: (file: string) => string): WaitDaysRead {
+  const settings = hostSettings(environment);
   return settings === null ? { kind: "none" } : recordAt(waitDaysPath(settings.stateDir), readText);
 }
 
@@ -32,8 +32,8 @@ function recordAt(path: string, readText?: (file: string) => string): WaitDaysRe
   try {
     const record = loadWaitDays(path, readText);
     return record === null ? { kind: "none" } : { kind: "read", record };
-  } catch (cause) {
-    return { kind: "unreadable", why: `${path} cannot be read (${messageOf(cause).split("\n")[0]})` };
+  } catch (error) {
+    return { kind: "unreadable", why: `${path} cannot be read (${messageOf(error).split("\n", 1)[0]})` };
   }
 }
 

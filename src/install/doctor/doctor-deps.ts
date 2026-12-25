@@ -5,9 +5,9 @@
 
 import type { PreflightExec } from "../../ticket-mode/pool/preflight.ts";
 import type { GitRead } from "../settings-uncommitted.types.ts";
-import type { Env } from "../paths.types.ts";
+import type { Env as Environment } from "../paths.types.ts";
 import type { ServiceName, ServiceState, RunResult } from "../service.ts";
-import type { PluginDeps, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
+import type { PluginDeps as PluginDependencies, ProbeRequest, HostPlaceReading, ReviewerHelpers, DeclaredProject, Catalog } from "../../plugins/manifest.ts";
 import type { PnpmRunner } from "../programs/pnpm.ts";
 import type { HerdrPlace } from "../herdr/herdr-place.ts";
 import type { StatusFile } from "../update/update-safety.ts";
@@ -45,7 +45,7 @@ export type DoctorDeps = Readonly<{
   preflight?: PreflightExec;
   /** Reads a project's settings folder with `git` (HEY-74); `git` itself when absent. */
   git?: GitRead;
-  env: Env;
+  env: Environment;
   home: string;
   /** `node --version` of the `node` on PATH, or null when there is none. */
   nodeVersion: () => string | null;
@@ -64,9 +64,9 @@ export type DoctorDeps = Readonly<{
   /** Why the service manager will not load `name`'s unit, or null when it loads. */
   unitProblem: (name: ServiceName) => string | null;
   /** Runs a program for a plugin's checks (`security` for a key, `claude mcp list`): its exit status, and what it printed. */
-  exec: PluginDeps["exec"];
+  exec: PluginDependencies["exec"];
   /** Runs a program for a plugin's checks without holding the event loop (A11-376): the board reads the doctor's figures on its own thread, where a synchronous `gh` of half a second is a held loop. Absent, `exec` stands in for it (a test). */
-  execAsync?: PluginDeps["execAsync"];
+  execAsync?: PluginDependencies["execAsync"];
   /** What `--version` the pinned pnpm prints, run as install and update run it, and the runner it went through: both null when no runner exists, the version null when the runner cannot start it. */
   pnpmVersion: () => { version: string | null; via: PnpmRunner | null };
   /** GETs `/` of a host and port for a plugin's checks (an exposure asks whether a served port answers): the status, or null when nothing answered. */
@@ -165,7 +165,7 @@ export type DoctorDeps = Readonly<{
    */
   agentOrgPlugins: Readonly<{
     catalog: () => Catalog;
-    load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDeps; blocks?: readonly ProviderBlock[] }>) => Promise<LoadResult>;
+    load: (providers: Providers, catalog: Catalog, options: Readonly<{ deps: PluginDependencies; blocks?: readonly ProviderBlock[] }>) => Promise<LoadResult>;
     messaging: () => Promise<MessagingState>;
     /** The rows the enabled messaging plugin declares, for the files the project's `messaging` key resolves to (A11-162). THROWS the reader's or the loader's refusal. */
     messagingChecks: () => Promise<readonly Check[]>;

@@ -31,8 +31,8 @@ export { conventionsWiring, herdrPluginWiring, herdrWiring, pinnedVersion, runsS
 type Target = Readonly<{ name: string; ref: string }>;
 
 
-async function updateFromArgv(args: string[]): Promise<number> {
-  const asked = updateOptions(args);
+async function updateFromArgv(arguments_: string[]): Promise<number> {
+  const asked = updateOptions(arguments_);
   const upkeep = await pluginUpkeep(hostSettings(), process.env, { hostText: readOrNull(hostFilePath(process.env)) });
   const newestHerdr = await fetchHerdrNewest(runHerdr);
   return await runUpdate(asked, defaultUpdateDeps(upkeep, newestHerdr), (work) => withUpdateLock(toolDir(process.env, homedir()), work));
@@ -83,13 +83,13 @@ async function moveThenRepair(deps: UpdateDeps, lock: UpdateLock, move: () => vo
  */
 export function update(options: { version: string | undefined; channel: Channel; force?: boolean }, deps: UpdateDeps): boolean {
   const from = deps.current();
-  let moved = false;
+  let isMoved = false;
   try {
-    moved = moveTool(options, deps);
-    return moved;
+    isMoved = moveTool(options, deps);
+    return isMoved;
   } finally {
     runUpkeep(deps);
-    if (moved) keepHostCheck(deps, from);
+    if (isMoved) keepHostCheck(deps, from);
   }
 }
 
@@ -193,12 +193,12 @@ function stayAt(deps: UpdateDeps, { target, latest, installed, running, channel 
   return false;
 }
 
-function migrateAndRestart(deps: UpdateDeps, running: readonly ServiceName[]): void {
-  const migrated = deps.migrate();
-  sayMigrated(deps, migrated);
+function migrateAndRestart(dependencies: UpdateDeps, running: readonly ServiceName[]): void {
+  const migrated = dependencies.migrate();
+  sayMigrated(dependencies, migrated);
   if (migrated.length > 0) {
-    waitForStarts(deps, running);
-    restartRunning(deps, running);
+    waitForStarts(dependencies, running);
+    restartRunning(dependencies, running);
   }
 }
 
@@ -224,8 +224,8 @@ function breakingTo(deps: UpdateDeps, { target, installed, channel }: { target: 
 function changelogBreakingLines(deps: UpdateDeps, target: Target, installed: string | null): ReturnType<typeof breakingLines> {
   try {
     return breakingLines(deps.git(["show", `${target.ref}:CHANGELOG.md`]), installed, target.name);
-  } catch (err) {
-    return [{ release: target.name, summary: `Breaking: its changelog could not be read (${String((err as Error).message).split("\n")[0]})` }];
+  } catch (error) {
+    return [{ release: target.name, summary: `Breaking: its changelog could not be read (${String((error as Error).message).split("\n", 1)[0]})` }];
   }
 }
 
@@ -317,9 +317,9 @@ function drainStart(deps: UpdateDeps): Readonly<{ since: DrainRecord | null; sta
   return { since, startedAt: since === null ? deps.now() : Date.parse(since.since) };
 }
 
-function writeDrainRecord(deps: UpdateDeps, { target, since, startedAt }: { target: Target; since: DrainRecord | null; startedAt: number }): void {
-  deps.drain.write({
-    target: target.name, since: new Date(startedAt).toISOString(), deadline: new Date(startedAt + deps.maxDeferHours * HOUR_MS).toISOString(),
+function writeDrainRecord(dependencies: UpdateDeps, { target, since, startedAt }: { target: Target; since: DrainRecord | null; startedAt: number }): void {
+  dependencies.drain.write({
+    target: target.name, since: new Date(startedAt).toISOString(), deadline: new Date(startedAt + dependencies.maxDeferHours * HOUR_MS).toISOString(),
     stopped: since?.stopped ?? [], ...(since?.forcedAt === undefined ? {} : { forcedAt: since.forcedAt }),
   });
 }
@@ -341,7 +341,7 @@ function writeDrainRecord(deps: UpdateDeps, { target, since, startedAt }: { targ
 function apply(deps: UpdateDeps, { target, latest, installed, running, channel, holdForStarts }: { target: Target; latest: string; installed: string | null; running: readonly ServiceName[]; channel: Channel; holdForStarts: boolean }): boolean {
   swapTo(deps, target.name, installed);
   const migrated = deps.migrate();
-  deps.out.log(`atomaut ${target.name} is current${installed !== null && installed !== target.name ? ` (it was ${installed})` : ""}`);
+  deps.out.log(`atomaut ${target.name} is current${installed === null || installed === target.name ? "" : ` (it was ${installed})`}`);
   sayMigrated(deps, migrated);
   if (holdForStarts) waitForStarts(deps, running);
   restartRunning(deps, running);
@@ -412,17 +412,17 @@ function restartRunning(deps: UpdateDeps, running: readonly ServiceName[]): void
 }
 
 /** Restart the service `name` with `deps`, unless it restarts itself at a quiet moment; the line that says which. */
-function restartOrLeave(deps: UpdateDeps, name: ServiceName): string {
-  if (deps.restartsItself(name)) return `left the ${name} service running: it restarts itself on the version above at its next quiet moment, so a conversation is not cut`;
-  deps.restart(name);
+function restartOrLeave(dependencies: UpdateDeps, name: ServiceName): string {
+  if (dependencies.restartsItself(name)) return `left the ${name} service running: it restarts itself on the version above at its next quiet moment, so a conversation is not cut`;
+  dependencies.restart(name);
   return `restarted the ${name} service so it runs the version above`;
 }
 
-function swapTo(deps: UpdateDeps, name: string, installed: string | null): void {
+function swapTo(dependencies: UpdateDeps, name: string, installed: string | null): void {
   try {
-    deps.swap(name);
-  } catch (err) {
-    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(err as Error).message}. Run \`atomaut doctor\`, then update again.`);
+    dependencies.swap(name);
+  } catch (error) {
+    throw new UpdateRefusal(`atomaut stays at ${installed ?? "its current version"}, not moved to ${name}, because current could not be moved to it: ${(error as Error).message}. Run \`atomaut doctor\`, then update again.`);
   }
 }
 
@@ -478,15 +478,15 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
   await runCommand("update", async () => {
     try {
       return await updateFromArgv(process.argv.slice(2));
-    } catch (err) {
-      console.error(`atomaut update: ${(err as Error).message}`);
+    } catch (error) {
+      console.error(`atomaut update: ${(error as Error).message}`);
       return 2;
     }
   });
 }
 
-function updateOptions(args: string[]): Parameters<typeof update>[0] {
-  const { values } = parseArgs({ args, strict: true, options: { version: { type: "string" }, channel: { type: "string", default: "release" }, force: { type: "boolean", default: false } } });
+function updateOptions(arguments_: string[]): Parameters<typeof update>[0] {
+  const { values } = parseArgs({ args: arguments_, strict: true, options: { version: { type: "string" }, channel: { type: "string", default: "release" }, force: { type: "boolean", default: false } } });
   if (values.channel !== "release" && values.channel !== "main") throw new UpdateRefusal(`--channel ${values.channel} is not release or main`);
   return { version: values.version, channel: values.channel, force: values.force };
 }

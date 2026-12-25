@@ -85,7 +85,7 @@ test("HEY-48: no file yet, and a file that cannot be read, name no check row and
 test("HEY-48: the verdict is read from the state folder the host file names, with no board key and no port", () => {
   const reads: string[] = [];
   const record = watched(NOW - 8 * DAY, NOW);
-  const env = { ATOMAUT_HOST: "/no/such/host.json" };
-  assert.deepEqual(readSpans(env, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none", "none"], "no host file, no state folder to read");
+  const environment = { ATOMAUT_HOST: "/no/such/host.json" };
+  assert.deepEqual(readSpans(environment, (file) => { reads.push(file); return JSON.stringify(record); }).map(({ read }) => read.kind), ["none", "none"], "no host file, no state folder to read");
   assert.deepEqual(reads, []);
 });

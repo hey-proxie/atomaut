@@ -8,11 +8,11 @@ import { loadedCodeHost } from "../../plugins/code-host-slot.ts";
 import { type Edit, spliceJson } from "../../ticket-mode/settings-view/json-edit.ts";
 import { ensureCloned } from "../../ticket-mode/worktree-ready/org-repos.ts";
 import { defaultGit } from "../../ticket-mode/worktree-ready/worktree.ts";
-import { ensureBun, realBunDeps } from "../programs/bun.ts";
-import { installHerdr, realHerdrInstallDeps } from "../herdr/herdr-install.ts";
+import { ensureBun, realBunDeps as realBunDependencies } from "../programs/bun.ts";
+import { installHerdr, realHerdrInstallDeps as realHerdrInstallDependencies } from "../herdr/herdr-install.ts";
 import { reinstallPlugin } from "../herdr-upkeep.ts";
 import { hostFilePath, readOrNull, TOOL_ROOT } from "../paths.ts";
-import type { Env } from "../paths.types.ts";
+import type { Env as Environment } from "../paths.types.ts";
 import { defaultServiceDependencies } from "../service.ts";
 import { fetchMissingUiBuild } from "../tool-copy/tool-install.ts";
 import { writeAtomic } from "../write-atomic.ts";
@@ -37,9 +37,9 @@ export type RepairOptions = Readonly<{
 /** What a repair needs of the machine: each is a seam, so a test runs none of it. */
 export type RepairSeams = Readonly<{
   /** Runs `atomaut <args>` as this copy of the tool runs it: its exit status and what it printed. */
-  agentOrg: (args: readonly string[]) => Promise<ExecResult>;
+  agentOrg: (arguments_: readonly string[]) => Promise<ExecResult>;
   /** Runs a program (`herdr`, `node`, `pnpm`) in `cwd`: its exit status and what it printed. */
-  run: (file: string, args: readonly string[], cwd?: string) => Promise<ExecResult>;
+  run: (file: string, arguments_: readonly string[], cwd?: string) => Promise<ExecResult>;
   /** Puts the herdr this release pins in place, and answers where; THROWS with the reason. */
   installHerdr: () => Promise<{ path: string; version: string }>;
   /** Renames the file at `path` aside, to `<path>.unreadable-<UTC time>`, and answers the new path; THROWS with the reason. */
@@ -59,7 +59,7 @@ export type RepairSeams = Readonly<{
    * Installs bun when this machine has none, then reinstalls the herdr plugin `repo` (`owner/repo`) where it is, or moves it to `tag`, and makes the terminal run it, as the update moves one (A11-469), and
    * answers what it did; THROWS with the reason.
    */
-  reinstallHerdrPlugin: (repo: string, tag?: string) => Promise<string>;
+  reinstallHerdrPlugin: (repository: string, tag?: string) => Promise<string>;
 }>;
 
 /**
@@ -72,7 +72,7 @@ export const needsFix = (row: Pick<RepairableRow, "ok" | "warning">): boolean =>
  * The first line of what a repair threw: the line it is said with.
  * @param err what the repair threw, of any kind
  */
-export const messageOf = (err: unknown): string => String((err as Error)?.message ?? err).split("\n")[0];
+export const messageOf = (err: unknown): string => String((err as Error)?.message ?? err).split("\n", 1)[0];
 
 /**
  * A repair that runs `atomaut <args>`: ok when it exits 0, else the first line it printed.
@@ -96,7 +96,7 @@ export function agentOrgRepair(seams: RepairSeams, args: readonly string[], runs
  * @param result the program's exit status and what it printed
  */
 export function firstLineOf(result: ExecResult): string {
-  return (result.stderr || result.stdout).trim().split("\n")[0] || `exit ${result.status ?? result.signal ?? "unknown"}`;
+  return (result.stderr || result.stdout).trim().split("\n", 1)[0] || `exit ${result.status ?? result.signal ?? "unknown"}`;
 }
 
 /**
@@ -129,8 +129,8 @@ export function guardedRepair(says: string, work: () => Promise<string> | string
     run: async () => {
       try {
         return { ok: true, line: await work() };
-      } catch (err) {
-        return { ok: false, line: messageOf(err) };
+      } catch (error) {
+        return { ok: false, line: messageOf(error) };
       }
     },
   };
@@ -180,7 +180,7 @@ function repairLine(row: RepairableRow, decided: Map<string, string | null>, opt
  * @param name the row's name
  */
 async function attempted(name: string, repair: Runnable): Promise<string> {
-  const result = await repair.run().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
+  const result = await repair.run().catch((error: unknown): RepairResult => ({ ok: false, line: messageOf(error) }));
   return result.ok ? `repaired ${name}: ${result.line}` : `could not repair ${name}: ${result.line}`;
 }
 
@@ -190,7 +190,7 @@ async function attempted(name: string, repair: Runnable): Promise<string> {
  */
 async function previewed(name: string, repair: Runnable): Promise<string> {
   if (repair.preview === undefined) return `would repair ${name}: ${repair.says}`;
-  const preview = await repair.preview().catch((err: unknown): RepairResult => ({ ok: false, line: messageOf(err) }));
+  const preview = await repair.preview().catch((error: unknown): RepairResult => ({ ok: false, line: messageOf(error) }));
   return `would repair ${name}: ${preview.line}`;
 }
 
@@ -216,7 +216,7 @@ function heldBack(repair: Repair, { context, runsLive }: RepairOptions): string 
 /** What a real seam answers when the test runner is running: nothing is started, for every program a repair runs. */
 const UNDER_TESTS = "refused: a test never runs a repair's real program (A11-500); inject RepairSeams";
 
-const underTests = (env: Env): boolean => Boolean(env[RUN_ROOT_ENV]);
+const underTests = (environment: Environment): boolean => Boolean(environment[RUN_ROOT_ENV]);
 const refusedUnderTests: ExecResult = { status: null, stdout: "", stderr: UNDER_TESTS, spawnError: UNDER_TESTS, signal: null };
 
 /** How long one repair's program may run: an install or a clone takes minutes. */
@@ -230,64 +230,64 @@ const REPAIR_TIMEOUT_MS = 600_000;
  * @param target.platform the operating system
  * @param target.arch the processor architecture
  */
-export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
+export function realRepairSeams({ env, home, platform, arch }: Readonly<{ env: Environment; home: string; platform: NodeJS.Platform; arch: string }>): RepairSeams {
   const machine = { env, home, platform, arch };
   return { ...programSeams(machine), ...hostFileSeams(env, home), ...cloneSeams(env, home), ...pluginSeams(machine) };
 }
 
-type Machine = Readonly<{ env: Env; home: string; platform: NodeJS.Platform; arch: string }>;
+type Machine = Readonly<{ env: Environment; home: string; platform: NodeJS.Platform; arch: string }>;
 
 function programSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "agentOrg" | "run" | "installHerdr" | "fetchUiBuild"> {
   const bin = join(TOOL_ROOT, "src", "bin.ts");
   return {
-    agentOrg: (args) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...args], { timeoutMs: REPAIR_TIMEOUT_MS })),
-    run: (file, args, cwd) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, args, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
-    installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDeps({ home, env, platform, arch }))),
+    agentOrg: (arguments_) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(process.execPath, [bin, ...arguments_], { timeoutMs: REPAIR_TIMEOUT_MS })),
+    run: (file, arguments_, cwd) => (underTests(env) ? Promise.resolve(refusedUnderTests) : realExecAsync(file, arguments_, { timeoutMs: REPAIR_TIMEOUT_MS, ...(cwd === undefined ? {} : { cwd }) })),
+    installHerdr: () => (underTests(env) ? Promise.reject(new Error(UNDER_TESTS)) : installHerdr(realHerdrInstallDependencies({ home, env, platform, arch }))),
     fetchUiBuild: () => (underTests(env) ? { line: UNDER_TESTS, failed: true } : fetchMissingUiBuild(TOOL_ROOT)),
   };
 }
 
-function hostFileSeams(env: Env, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
+function hostFileSeams(environment: Environment, home: string): Pick<RepairSeams, "moveAside" | "editHostFile" | "editProjectFile"> {
   return {
-    moveAside: (path) => moveFileAside(env, path),
+    moveAside: (path) => moveFileAside(environment, path),
     editHostFile: (edits) => {
-      if (underTests(env)) throw new Error(UNDER_TESTS);
-      return editHostFile(hostFilePath(env, home, readOrNull), edits, new Date());
+      if (underTests(environment)) throw new Error(UNDER_TESTS);
+      return editHostFile(hostFilePath(environment, home, readOrNull), edits, new Date());
     },
-    editProjectFile: (edits) => editProjectFileOf({ env, home }, edits),
+    editProjectFile: (edits) => editProjectFileOf({ env: environment, home }, edits),
   };
 }
 
-function moveFileAside(env: Env, path: string): string {
-  if (underTests(env)) throw new Error(UNDER_TESTS);
+function moveFileAside(environment: Environment, path: string): string {
+  if (underTests(environment)) throw new Error(UNDER_TESTS);
   const aside = `${path}.unreadable-${stampOf(new Date())}`;
   renameSync(path, aside);
   return aside;
 }
 
-async function editProjectFileOf({ env, home }: Readonly<{ env: Env; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
+async function editProjectFileOf({ env, home }: Readonly<{ env: Environment; home: string }>, edits: Parameters<RepairSeams["editProjectFile"]>[0]): Promise<string | null> {
   if (underTests(env)) throw new Error(UNDER_TESTS);
   const { editProjectDeclaration } = await import("../../ticket-mode/settings-view/settings-edit.ts");
   return editProjectDeclaration({ hostPath: hostFilePath(env, home, readOrNull) }, edits);
 }
 
-function cloneSeams(env: Env, home: string): Pick<RepairSeams, "cloneRepository"> {
+function cloneSeams(environment: Environment, home: string): Pick<RepairSeams, "cloneRepository"> {
   return {
     cloneRepository: (fullName, clones) => {
-      if (underTests(env)) return Promise.reject(new Error(UNDER_TESTS));
+      if (underTests(environment)) return Promise.reject(new Error(UNDER_TESTS));
       const name = fullName.slice(fullName.indexOf("/") + 1);
-      return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(env, home, readOrNull), codeHost: loadedCodeHost(env), git: defaultGit });
+      return ensureCloned({ name, fullName }, { clones, recordClone: () => {}, hostFile: hostFilePath(environment, home, readOrNull), codeHost: loadedCodeHost(environment), git: defaultGit });
     },
   };
 }
 
 function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, "reinstallHerdrPlugin"> {
   return {
-    reinstallHerdrPlugin: async (repo, tag) => {
+    reinstallHerdrPlugin: async (repository, tag) => {
       if (underTests(env)) throw new Error(UNDER_TESTS);
-      const bun = await ensureBun(realBunDeps({ home, env, platform, arch }));
+      const bun = await ensureBun(realBunDependencies({ home, env, platform, arch }));
       const { herdrPluginWiring } = await importUpdate();
-      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDependencies()), repo, tag);
+      const did = reinstallPlugin(herdrPluginWiring(defaultServiceDependencies()), repository, tag);
       return bun.installed ? `installed bun at ${bun.path}; ${did}` : did;
     },
   };
@@ -296,7 +296,7 @@ function pluginSeams({ env, home, platform, arch }: Machine): Pick<RepairSeams, 
 /** `update.ts`, imported when a repair needs it: it runs `repairAll` from this module, so a static import would be a cycle. */
 const importUpdate = (): Promise<typeof import("../update.ts")> => import("../update.ts");
 
-const stampOf = (now: Date): string => now.toISOString().replace(/[:.]/g, "-");
+const stampOf = (now: Date): string => now.toISOString().replaceAll(/[:.]/g, "-");
 /** The permission bits of a file's mode. */
 const PERMISSION_BITS = 0o777;
 
