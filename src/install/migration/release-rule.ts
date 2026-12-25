@@ -3,17 +3,9 @@
  * migration that names its replacement, which the previous release already knows; and a migration's new form ships at least one release before the migration that needs it. PURE.
  */
 import { compareReleaseTags } from "../../lib/release-tag.ts";
-import type { HostMigration } from "./host-format.ts";
+import type { ReleaseFacts } from "./release-rule.types.ts";
 
 const ADR = "docs/adr/0032-the-host-file-only-gains-settings.md";
-
-/** What the previous release and this one describe of `host.json`, and this one's migrations. */
-export type ReleaseFacts = Readonly<{
-  previous: string;
-  previousKeys: readonly string[];
-  currentKeys: readonly string[];
-  migrations: readonly Pick<HostMigration, "to" | "readableFrom" | "removes">[];
-}>;
 
 /**
  * Each way this release breaks the previous one, in words that name the key, the release and the ADR. None when it keeps the rule.

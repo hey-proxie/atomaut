@@ -16,7 +16,7 @@ import { realExec, realExecAsync, realProbe, realPlace } from "../../plugins/act
 import { hostHerdrPlace } from "../herdr/herdr-place.ts";
 import { readUpdateStatus, updateStatusPath } from "../update/update-safety.ts";
 import { isStandingPair } from "../migration/folder-move.ts";
-import { stateFolders } from "../migration/state-dir-migration.ts";
+import { stateFolders } from "../migration/state-directory-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
 import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";

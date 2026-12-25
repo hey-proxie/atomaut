@@ -10,7 +10,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ticketOnlyHostLine } from "../../host-units/ticket-only-host-line.ts";
 import { asProgram, crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
-import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty, type Run } from "./ticket-only-host-host-check.test.support.ts";
+import { TICKET_ONLY, WHY, assertSaysAndTouchesNothing, freshDirectory, hostFile, isEmpty } from "./ticket-only-host-host-check.test.support.ts";
+import type { Run } from "./ticket-only-host-host-check.test.support.types.ts";
 import type { HostCheckReport } from "./ticket-only-host-host-check.types.ts";
 
 /** The host is read as the command loads, so it is set before the load: this file's process is a ticket-only host, in an empty HOME. */

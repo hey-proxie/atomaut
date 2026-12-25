@@ -44,7 +44,6 @@ import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { firstLine } from "./onboard/program-lines.ts";
 import { runPluginSteps } from "./onboard/plugin-steps.ts";
 import { blocksOf, fill, providersWith } from "./onboard/provider-blocks.ts";
-import type { UpdateChannel } from "./service.ts";
 export type { HerdrStepDependencies, OnboardDependencies, OnboardOptions } from "./onboard/run-inputs.types.ts";
 export { OnboardRefusal } from "./onboard/run-inputs.ts";
 export type { ServiceOutcome } from "./onboard/service-starts.types.ts";

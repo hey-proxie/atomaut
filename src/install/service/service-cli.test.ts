@@ -12,8 +12,8 @@ import assert from "node:assert/strict";
 /** What `service-cli.ts` does with `arguments_`, in this process. That it runs as a program is shown in `service-cli.e2e.test.ts`. */
 function agentOrg(arguments_: string[]) {
   const home = temporaryDirectory("service-cli-");
-  const env = { HOME: home, ATOMAUT_HOST: join(home, "no-such-host.json") };
-  return inProcess(crashingAsNode(() => runCommand(arguments_.join(" "), () => main(arguments_))), env);
+  const environment = { HOME: home, ATOMAUT_HOST: join(home, "no-such-host.json") };
+  return inProcess(crashingAsNode(() => runCommand(arguments_.join(" "), () => main(arguments_))), environment);
 }
 
 test("stop and status of herdr run through the same entry and refuse or answer, never end silently", async () => {

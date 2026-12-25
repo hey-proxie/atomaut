@@ -8,7 +8,7 @@ import { dirname, join } from "node:path";
 import { COMMANDS } from "../../commands.ts";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { type ServiceDependencies } from "../service.ts";
-import { migrateStateDirectories } from "./state-dir-migration.ts";
+import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
 
 /**
@@ -21,7 +21,7 @@ const markerOf = (directory: string): string => readFileSync(join(directory, "ma
 function recreatedByARun(path: string) {
   const host = machine({});
   host.putTicketState("atomaut");
-  const file = join(host.ticketDir("agent-org"), "tickets", "worktrees", "HEY-277", "atomaut", path);
+  const file = join(host.ticketDirectory("agent-org"), "tickets", "worktrees", "HEY-277", "atomaut", path);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, "cache");
   return { ...host, file };
@@ -44,10 +44,10 @@ function machine(host: Record<string, unknown> | null = {}) {
     mkdirSync(cacheDirectory(name), { recursive: true });
     writeFileSync(join(cacheDirectory(name), "marker"), name);
   };
-  const ticketDir = (name: string) => join(home, ".local", "state", name);
+  const ticketDirectory = (name: string) => join(home, ".local", "state", name);
   const putTicketState = (name: string) => {
-    mkdirSync(ticketDir(name), { recursive: true });
-    writeFileSync(join(ticketDir(name), "marker"), name);
+    mkdirSync(ticketDirectory(name), { recursive: true });
+    writeFileSync(join(ticketDirectory(name), "marker"), name);
   };
   const putLabJobRecord = () => {
     const directory = join(cacheDirectory("a11ign"), "lab-jobs");
@@ -56,7 +56,7 @@ function machine(host: Record<string, unknown> | null = {}) {
     writeFileSync(record, "{}");
     return record;
   };
-  return { home, hostPath, seams, warned, cacheDir: cacheDirectory, putState, ticketDir, putTicketState, putLabJobRecord };
+  return { home, hostPath, seams, warned, cacheDir: cacheDirectory, putState, ticketDirectory, putTicketState, putLabJobRecord };
 }
 
 /**
@@ -93,9 +93,9 @@ test("the ticket-mode directory moves into the new one for the same host", () =>
   const host = machine({});
   host.putTicketState("agent-org");
   const lines = migrateStateDirectories(host.seams);
-  assert.deepEqual(lines, [`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`]);
-  assert.equal(readlinkSync(host.ticketDir("agent-org")), host.ticketDir("atomaut"), "the old path is a link to the new one");
-  assert.equal(markerOf(host.ticketDir("atomaut")), "agent-org", "the state came with it");
+  assert.deepEqual(lines, [`moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`]);
+  assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"), "the old path is a link to the new one");
+  assert.equal(markerOf(host.ticketDirectory("atomaut")), "agent-org", "the state came with it");
   assert.deepEqual(host.warned, []);
 });
 
@@ -106,10 +106,10 @@ test("one update moves both the cache and the ticket-mode directory", () => {
   const lines = migrateStateDirectories(host.seams);
   assert.deepEqual(lines, [
     `moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`,
-    `moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`,
+    `moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`,
   ]);
   assert.equal(markerOf(host.cacheDir("atomaut")), "a11ign");
-  assert.equal(markerOf(host.ticketDir("atomaut")), "agent-org");
+  assert.equal(markerOf(host.ticketDirectory("atomaut")), "agent-org");
 });
 
 test("a pair left standing does not hold the other pair's move back", () => {
@@ -118,7 +118,7 @@ test("a pair left standing does not hold the other pair's move back", () => {
   host.putState("atomaut");
   host.putTicketState("agent-org");
   const lines = migrateStateDirectories(host.seams);
-  assert.deepEqual(lines, [`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`]);
+  assert.deepEqual(lines, [`moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`]);
   assert.equal(host.warned.length, 1, "the cache pair's refusal is still said");
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
 });
@@ -139,8 +139,8 @@ test("a host that declares a stateDir keeps every old directory untouched", () =
   assert.deepEqual(migrateStateDirectories(host.seams), []);
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old cache directory stands for a host that reads its own");
   assert.equal(existsSync(host.cacheDir("atomaut")), false, "and no new one is made beside it");
-  assert.equal(existsSync(host.ticketDir("agent-org")), true, "the old ticket-mode directory stands too");
-  assert.equal(existsSync(host.ticketDir("atomaut")), false, "and no new one is made beside it");
+  assert.equal(existsSync(host.ticketDirectory("agent-org")), true, "the old ticket-mode directory stands too");
+  assert.equal(existsSync(host.ticketDirectory("atomaut")), false, "and no new one is made beside it");
   assert.deepEqual(host.warned, []);
 });
 
@@ -171,8 +171,8 @@ test("when both ticket-mode directories are there, neither is touched and the re
   assert.deepEqual(migrateStateDirectories(host.seams), []);
   assert.equal(host.warned.length, 1);
   assert.match(host.warned[0] ?? "", /both there, so the state directory was not moved/);
-  assert.equal(existsSync(host.ticketDir("agent-org")), true, "neither directory is removed");
-  assert.equal(existsSync(host.ticketDir("atomaut")), true);
+  assert.equal(existsSync(host.ticketDirectory("agent-org")), true, "neither directory is removed");
+  assert.equal(existsSync(host.ticketDirectory("atomaut")), true);
 });
 
 test("HEY-254: an old cache directory that holds only the playbook's lab-jobs is left alone without a warning", () => {
@@ -210,7 +210,7 @@ test("HEY-254: lab-jobs beside other state still warns", () => {
 
 test("HEY-254: the ticket-mode pair has no such exception", () => {
   const host = machine({});
-  mkdirSync(join(host.ticketDir("agent-org"), "lab-jobs"), { recursive: true });
+  mkdirSync(join(host.ticketDirectory("agent-org"), "lab-jobs"), { recursive: true });
   host.putTicketState("atomaut");
   assert.deepEqual(migrateStateDirectories(host.seams), []);
   assert.equal(host.warned.length, 1);
@@ -220,11 +220,11 @@ test("HEY-254: the ticket-mode pair has no such exception", () => {
 test("HEY-254: an empty old directory is nothing to warn about, and the ticket-mode one becomes the link", () => {
   const host = machine({});
   mkdirSync(host.cacheDir("a11ign"), { recursive: true });
-  mkdirSync(host.ticketDir("agent-org"), { recursive: true });
+  mkdirSync(host.ticketDirectory("agent-org"), { recursive: true });
   host.putState("atomaut");
   host.putTicketState("atomaut");
   assert.equal(migrateStateDirectories(host.seams).length, 1);
-  assert.equal(readlinkSync(host.ticketDir("agent-org")), host.ticketDir("atomaut"));
+  assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"));
   assert.deepEqual(host.warned, []);
 });
 
@@ -232,10 +232,10 @@ test("HEY-280: files a live run recreated in the old ticket-mode directory are s
   const host = recreatedByARun("node_modules/.cache/x");
   const [line = ""] = migrateStateDirectories(host.seams);
   const aside = line.split(" aside in ", 2)[1] ?? "";
-  const newTicketDirectory = host.ticketDir("atomaut");
+  const newTicketDirectory = host.ticketDirectory("atomaut");
   assert.ok(aside.startsWith(join(newTicketDirectory, "left-in-old-")), line);
   assert.equal(readFileSync(join(aside, "tickets", "worktrees", "HEY-277", "atomaut", "node_modules", ".cache", "x"), "utf8"), "cache");
-  assert.equal(readlinkSync(host.ticketDir("agent-org")), host.ticketDir("atomaut"));
+  assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"));
   assert.deepEqual(host.warned, []);
 });
 
@@ -285,11 +285,11 @@ test("the update that carries the move runs it: migrateInstall moves the directo
     hostPath: host.hostPath, binDir: join(host.home, "bin"), warn: (line) => { host.warned.push(line); },
   });
   assert.ok(lines.includes(`moved ${host.cacheDir("a11ign")} to ${host.cacheDir("atomaut")}`), "the update says the cache directory moved");
-  assert.ok(lines.includes(`moved ${host.ticketDir("agent-org")} to ${host.ticketDir("atomaut")}`), "and the ticket-mode directory");
+  assert.ok(lines.includes(`moved ${host.ticketDirectory("agent-org")} to ${host.ticketDirectory("atomaut")}`), "and the ticket-mode directory");
   assert.equal(readlinkSync(host.cacheDir("a11ign")), host.cacheDir("atomaut"), "the old cache path leads to it");
   assert.equal(markerOf(host.cacheDir("atomaut")), "a11ign", "the state came with it");
-  assert.equal(readlinkSync(host.ticketDir("agent-org")), host.ticketDir("atomaut"), "the old ticket-mode path leads to it");
-  assert.equal(markerOf(host.ticketDir("atomaut")), "agent-org", "its state came with it");
+  assert.equal(readlinkSync(host.ticketDirectory("agent-org")), host.ticketDirectory("atomaut"), "the old ticket-mode path leads to it");
+  assert.equal(markerOf(host.ticketDirectory("atomaut")), "agent-org", "its state came with it");
 });
 
 test("the update leaves a host that declares a stateDir's directories untouched", () => {
@@ -303,6 +303,6 @@ test("the update leaves a host that declares a stateDir's directories untouched"
   });
   assert.equal(existsSync(host.cacheDir("a11ign")), true, "the old cache directory stands for a host that reads its own");
   assert.equal(existsSync(host.cacheDir("atomaut")), false, "and no new one is made beside it");
-  assert.equal(existsSync(host.ticketDir("agent-org")), true, "the old ticket-mode directory stands too");
-  assert.equal(existsSync(host.ticketDir("atomaut")), false, "and no new one is made beside it");
+  assert.equal(existsSync(host.ticketDirectory("agent-org")), true, "the old ticket-mode directory stands too");
+  assert.equal(existsSync(host.ticketDirectory("atomaut")), false, "and no new one is made beside it");
 });

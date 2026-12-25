@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { CONNECTORS as LINEAR_CONNECTORS } from "../../plugins/linear/connectors.ts";
 import { onboard } from "./onboard.ts";
 import { KEY, TERMINAL, options, onboardWorld as dependencies } from "./onboard/onboard-world-fixture.ts";
+import type { WrittenHostFile } from "./onboard.types.ts";
 
 test("onboard writes clones and the key source from flags, keeps the host file's other keys in their blocks, and starts the instance service", async () => {
   const { deps: onboardDependencies, home, repo, stored, printed, started } = dependencies();
@@ -62,16 +63,19 @@ test("HEY-280: onboard --no-auto-update marks updates as off on purpose, and onb
   assert.equal(existsSync(join(kept.home, ".atomaut", "auto-update-off")), false);
 });
 
+const written = async (existing: object | null): Promise<WrittenHostFile> => {
+  const { deps: onboardDependencies, home, repo, stored } = dependencies();
+  stored.set("keychain:agent-org-linear", KEY);
+  const hostFile = join(home, ".atomaut", "host.json");
+  mkdirSync(join(home, ".atomaut"));
+  if (existing !== null) writeFileSync(hostFile, JSON.stringify(existing));
+  await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDependencies);
+  return JSON.parse(readFileSync(hostFile, "utf8")) as WrittenHostFile;
+};
+
 test("HEY-399: a host file onboard creates has this release's format number, and an existing one keeps what it has", async () => {
-  const written = async (existing: object | null) => {
-    const { deps: onboardDeps, home, repo, stored } = dependencies();
-    stored.set("keychain:agent-org-linear", KEY);
-    const hostFile = join(home, ".atomaut", "host.json");
-    mkdirSync(join(home, ".atomaut"));
-    if (existing !== null) writeFileSync(hostFile, JSON.stringify(existing));
-    await onboard(options({ repos: [`netbox=${repo}`], keychain: "agent-org-linear" }), onboardDeps);
-    return JSON.parse(readFileSync(hostFile, "utf8")) as { formatVersion?: number };
-  };
-  assert.equal((await written(null)).formatVersion, 3);
-  assert.equal((await written({ tickets: { max: 5 } })).formatVersion, undefined);
+  const created = await written(null);
+  assert.equal(created.formatVersion, 3);
+  const kept = await written({ tickets: { max: 5 } });
+  assert.equal(kept.formatVersion, undefined);
 });

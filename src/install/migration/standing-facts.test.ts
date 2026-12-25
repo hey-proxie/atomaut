@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
-import { migrateStateDirectories } from "./state-dir-migration.ts";
+import { migrateStateDirectories } from "./state-directory-migration.ts";
 import { standingFacts, standingFactsPath } from "./standing-facts.ts";
 
 /** A home where both state directories stand under both names, and what an update says of it. */

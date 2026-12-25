@@ -21,3 +21,6 @@ export type CheckoutSeams = Readonly<{ oldRoot: string; entry: string; binDir: s
 
 /** A file to rewrite: its path, the checkout path it names, the path to name instead, and the mode it is written with, given its path. */
 export type FileRewrite = Readonly<{ path: string; oldRoot: string; entry: string; modeOf: (path: string) => number }>;
+
+/** What the host file and the installed tool are after the home move: the host file's path, the `current` link and the version folders held. */
+export type HostAfterMove = Readonly<{ hostPath: string; toolLink: () => string | null; heldRoots: () => string[] | null }>;

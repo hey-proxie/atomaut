@@ -1,6 +1,6 @@
 import type { CodeHostWrapper } from "../plugins/contracts/code-host.ts";
 import type { Check } from "./doctor/rows/check-row.types.ts";
-import type { HostTool } from "./tool-copy/host-tool.ts";
+import type { HostTool } from "./tool-copy/host-tool.types.ts";
 
 /** What `tool:check` reads and writes: the host file, the installed link, the code host's routing wrapper and the clock. */
 export type ToolCheckIo = Readonly<{
