@@ -19,7 +19,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { reviewerOver } from "../../plugins/fakes/reviewer.ts";
 import { herdr } from "./herdr-stand-in-fixture.test.support.ts";
-import { gitStandIn } from "./git-stand-in.test.support.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 export const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 /**
@@ -149,7 +149,7 @@ function extrasOf(given: { root: string; settings: ReturnType<typeof parseTicket
     pluginRecord: pluginRecord ?? join(root, "no-plugin-record.json"), codeHost: gh?.codeHost ?? codeHost ?? createFakeCodeHost(),
     ...(reviewerPort ? { reviewer: reviewerOver(reviewerPort) } : {}),
     ...(settings.publish === null ? {} : { publisher: createFakePublisher(settings.publish.connectors, { model: settings.publish.model, effort: settings.publish.effort }) }),
-    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), git: git ?? gitStandIn(),
+    ...(preflight ? { preflight } : {}), ...(wait ? { wait } : {}), ...(queueWritten ? { queueWritten } : {}), ...programStandIns(), ...(git ? { git } : {}),
   };
 }
 
@@ -201,7 +201,7 @@ export function completing(outcome: Outcome, given: CompletingOptions = {}) {
   const reads: string[][] = [];
   const tracker = completingTracker({ state, pull, pulls, keywords, note, refuse, comments, refuseComments, without, reads, calls });
   const store = queueStoreOf(finish(enqueue(emptyQueue(2), [{ ...ticket("NBF-1"), description }], { choice: { model: "sonnet", effort: "high" }, now: 0 }), "NBF-1", { outcome, now: 5 }));
-  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), git: gitStandIn(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
+  const pool = createSettledPool(store, { settings, source: tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/b" }, herdr: () => "{}", now: () => 9, load: () => ({ load: 0, cores: 1 }), transcriptsRoot: root, wait: async () => {} });
   return { pool, calls, reads, entry: () => store.get().entries[0], checksPath: afterMergeChecksPath(settings.stateDir) };
 }
 

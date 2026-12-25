@@ -53,9 +53,16 @@ test("HEY-209: the fleet-boxes source's signals are kept beside another source's
 test("A11-533: a file that cannot be read throws, rather than saying nothing needs attention", () => withDir((dir) => {
   writeFileSync(boardSignalsPath(dir), "{ not json");
   assert.throws(() => loadSignals(dir));
-  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "tracker-upkeep": [{ kind: "made-up", key: null, reason: "r", since: null, act: "a" }] }));
+  writeFileSync(boardSignalsPath(dir), JSON.stringify({ "tracker-upkeep": [{ kind: 7, key: null, reason: "r", since: null, act: "a" }] }));
   assert.throws(() => loadSignals(dir), /is not a record of the board's signals/);
   assert.throws(() => setSignals(dir, "workflow-startups", []), "nor is a bad file written over");
+}));
+
+test("HEY-369: a kind a newer release wrote is read and kept, so a roll back does not stop every source", () => withDir((dir) => {
+  const newer = { kind: "a-kind-from-a-newer-board", key: null, reason: "r", since: 1, act: "a" };
+  writeFileSync(boardSignalsPath(dir), JSON.stringify({ stalls: [newer] }));
+  setSignals(dir, "tracker-upkeep", []);
+  assert.deepEqual(loadSignals(dir), [newer]);
 }));
 
 test("A11-552: a signal's target is optional: a file written before the field existed reads, a string target reads, and a target that is no string is refused", () => withDir((dir) => {

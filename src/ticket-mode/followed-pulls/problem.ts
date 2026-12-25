@@ -1,13 +1,14 @@
 // @ts-check
 /** What waits on a person about a followed pull request, in words, and the one line that says how it stands. PURE. */
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
+import type { BodyRed } from "../body-checks/body-rerun.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
 import { decisionVerdict, reviewWordAt } from "../reviewer-port/reviewer-port.ts";
 import { reviewBody, verdictAtHead } from "../ticketless-pulls/detect.ts";
-import type { FollowedLook } from "./store.ts";
+import type { FollowedLook, FollowedProblem } from "./store.ts";
 
-/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, and whether it is red only for want of an approval (`isApprovalRed`), which its review mends. */
-export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isApprovalRed: boolean }>;
+/** One look's reads of a pull request, at one head: its review `state`, its `feedback`, whether it is red only for want of an approval (`isApprovalRed`), which its review mends, and what its red checks are to its description (`body`, HEY-369). */
+export type FollowedRead = Readonly<{ state: ReviewState; feedback: PullFeedback; isApprovalRed: boolean; body: BodyRed }>;
 
 /** The most characters of a review's sentence an item quotes. */
 const QUOTED_CHARS = 240;
@@ -30,8 +31,32 @@ export function problemWords(read: FollowedRead, removal: string | null = null):
 
 const conflictWords = ({ feedback }: FollowedRead): string | null => (feedback.conflicting ? `conflicts with ${feedback.base ?? "its base"}` : null);
 
-const redWords = ({ feedback, isApprovalRed }: FollowedRead): string | null =>
-  (feedback.failing.length === 0 || isApprovalRed ? null : `is red: ${feedback.failing.join(", ")}`);
+const redWords = ({ feedback, isApprovalRed, body }: FollowedRead): string | null => {
+  if (feedback.failing.length === 0 || isApprovalRed) return null;
+  return body.state === "other" ? `is red: ${feedback.failing.join(", ")}` : bodyWords(body);
+};
+
+/** The words for a red that is the description's to mend, at the stage `state` says, naming the jobs of `checks`. */
+function bodyWords({ state, checks }: Exclude<BodyRed, { state: "other" }>): string {
+  if (state === "waiting") return "the description was edited; its checks rerun when the run ends";
+  const red = `is red on its description: ${checks.map(({ job }) => job).join(", ")}`;
+  return state === "unedited" ? red : `${red}; the description was edited, but no rerun started`;
+}
+
+/**
+ * What the item of the pull request at `url` does about a red on its description, when `causes` holds nothing else: its own act, and that it is watched while the rerun is to come. Empty otherwise, so another cause keeps the usual act.
+ * @param read the look's reads
+ * @param causes the causes the item names
+ * @param url the pull request's address
+ */
+export function bodyActOf(read: FollowedRead, causes: string, url: string): Pick<FollowedProblem, "act" | "isWaiting"> {
+  const { body } = read;
+  if (body.state === "other" || causes !== redWords(read)) return {};
+  if (body.state === "waiting") return { act: "nothing to do: it comes back under needs you if the rerun fails or does not start", isWaiting: true };
+  if (body.state === "not-rerun") return { act: `rerun_checks(pull: "${url}")` };
+  const then = body.isFromFork === true ? `then rerun_checks(pull: "${url}"), since a pull request from a fork is not rerun by itself` : "the failed checks then rerun by themselves, with no commit";
+  return { act: `add to the description: ${body.checks.map(({ add }) => add).join("; ")}; ${then}` };
+}
 
 /** The words for the newest review at `state`'s head that takes a side, when it asks for changes; else null. */
 function changesWords(state: ReviewState): string | null {

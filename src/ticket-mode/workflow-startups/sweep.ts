@@ -132,7 +132,7 @@ function declaredIn(answer: RepoPathRead | null): DeclaredIn {
  */
 export async function servedRepositories(ctx: PoolContext): Promise<readonly string[]> {
   const { settings: { clones }, codeHost } = ctx;
-  const remote = await warmOrigins(clones);
+  const remote = await warmOrigins(clones, ctx.deps.originRun);
   try {
     return reviewedRepositoriesOf(clones, remote);
   } catch {

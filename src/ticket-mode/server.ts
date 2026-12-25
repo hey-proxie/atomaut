@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url";
 import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { startsReviewers } from "./pool/pool.ts";
-import { loadReviewerGate, warmOrigins } from "./reviewer-port/reviewer-port.ts";
+import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
 import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
@@ -209,7 +209,7 @@ function recordSweeps(board: ReturnType<typeof createBoard>, deps: BoardDeps, is
  * @param settings.stateDir the board's state directory
  */
 function sourceBookOf({ clones, eventSources, stateDir }: TicketSettings): SourceBook {
-  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
+  return sourceBook({ clones, settings: eventSources, stateDir, origins: (cloned) => warmOrigins(cloned, realOriginRun), declared: declaredRepositories, log: (line) => void process.stderr.write(`ticket:serve: ${line}\n`) });
 }
 
 /**

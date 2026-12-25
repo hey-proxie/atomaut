@@ -9,7 +9,7 @@ import { poolFixture } from "./pool-fixture.ts";
 import { newPoolContext } from "./pool-context.ts";
 import { agentTargetAsync, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import type { PoolDeps } from "./pool-context.ts";
-import { gitStandIn } from "./git-stand-in.test.support.ts";
+import { programStandIns } from "./program-stand-ins.test.support.ts";
 
 const NEVER_USED = { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] };
 const LISTING = JSON.stringify({ result: { workspaces: [{ label: "t-nbf-1", workspace_id: "w7", agent_status: "idle" }] } });
@@ -23,7 +23,7 @@ function contextOver(answer: (args: string[]) => Promise<string>) {
   const sync: string[][] = [];
   const asked: string[][] = [];
   const herdrAsync: NonNullable<PoolDeps["herdrAsync"]> = (args) => { asked.push(args); return answer(args); };
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" }, herdr: (args) => { sync.push(args); return "{}"; }, herdrAsync });
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: NEVER_USED, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: (args) => { sync.push(args); return "{}"; }, herdrAsync });
   return { ctx, sync, asked };
 }
 

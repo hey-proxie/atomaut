@@ -21,7 +21,7 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 const KEY = "NBF-1";
 const OTHER = "NBF-2";
@@ -69,7 +69,7 @@ async function planning({ batch = false, attempt = () => {}, description = DESCR
     return herdr.run(args);
   };
   const clock = { now: START };
-  const pool = createSettledPool(store, { settings, source, git: gitStandIn(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
+  const pool = createSettledPool(store, { settings, source, ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: run, hostFile: "/work/.agent-org/host.json", now: () => clock.now, load: () => ({ load: 1, cores: 14 }),
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));

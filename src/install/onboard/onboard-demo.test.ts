@@ -13,7 +13,7 @@ import { createBoard, type BoardDeps } from "../../ticket-mode/server.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { PluginsAnswer } from "../../ticket-mode/plugin-settings/plugins-api.ts";
-import { gitStandIn } from "../../ticket-mode/pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../../ticket-mode/pool/program-stand-ins.test.support.ts";
 
 const BIN = fileURLToPath(new URL("../../bin.ts", import.meta.url));
 const KEY = "lin_api_DEMOKEYDEMOKEYDEMO";
@@ -78,7 +78,7 @@ async function freePort(): Promise<number> {
 function scratchBoard(machine: ReturnType<typeof scratchMachine>, port: number): ReturnType<typeof createBoard> {
   const settings = parseTicketSettings({ clones: { "demo-app": join(machine.home, "repos", "demo-app") }, stateDir: join(machine.home, "state"), tickets: { port } });
   const deps: BoardDeps = { settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: TOKEN, hostPath: machine.env.ATOMAUT_HOST,
-    queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" }, poolDeps: { git: gitStandIn() } };
+    queuePath: join(machine.home, "queue.json"), choicePath: join(machine.home, "choice.json"), plugins: { version: "v-demo" }, poolDeps: { ...programStandIns() } };
   return createBoard(deps);
 }
 
@@ -149,13 +149,13 @@ test("A11-163 done-when: a fresh machine's onboard enables the Linear and GitHub
   assert.match(onboard.stdout, /^installed linear as the tracker$/m, "the internal names are there with --verbose");
   assert.match(onboard.stdout, /^installed github as the code host$/m);
   assert.match(onboard.stdout, /^tracker: linear \(enabled, contract 1\.16, plugins\/linear\)$/m, "and --verbose ends with the doctor's whole report, a section per plugin");
-  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.1, plugins\/github\)$/m);
+  assert.match(onboard.stdout, /^code host: github \(enabled, contract 5\.2, plugins\/github\)$/m);
   assert.doesNotMatch(onboard.stdout + onboard.stderr, new RegExp(KEY), "the key is never printed");
 
   const list = machine.run("plugin", "list");
   assert.equal(list.status, 0, list.stderr);
   assert.match(list.stdout, /^tracker: linear \(from tickets\.providers\.tracker\)\n(?: {2}\S+ +available .*\n)* {2}linear +enabled +contract 1\.16 +plugins\/linear$/m, "both are read from their blocks, as installed and enabled");
-  assert.match(list.stdout, /^code host: github \(from tickets\.providers\.codeHost\)\n {2}github +enabled +contract 5\.1 +plugins\/github$/m);
+  assert.match(list.stdout, /^code host: github \(from tickets\.providers\.codeHost\)\n {2}github +enabled +contract 5\.2 +plugins\/github$/m);
 
   const answer = await askPlugins(machine);
   const entry = (concern: string, name: string) => answer.concerns.find((candidate) => candidate.concern === concern)?.plugins.find((plugin) => plugin.name === name);

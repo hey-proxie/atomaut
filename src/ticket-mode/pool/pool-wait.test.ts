@@ -1,10 +1,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; the one real process is a stub `fleet` script that proves the exec seam and its timeout
+// no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; the real exec seam and its timeout are in `fleet-exec-seam.e2e.test.ts`
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, utimesSync, writeFileSync } from "node:fs";
+import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker } from "../../plugins/fakes/tracker.ts";
 import type { CiRun } from "../../plugins/contracts/code-host.ts";
@@ -14,7 +13,6 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { workingNote } from "../board-view/pull-status-and-notes.ts";
 import { clockOf } from "../board-view/update-banner.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
-import { fleetJobStatusVia } from "../wait-on/wait-read.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 
 const NAME = herdrName("NBF-1");
@@ -37,8 +35,6 @@ const job = (state: string, over: Record<string, unknown> = {}): string => JSON.
 type Options = Readonly<{
   /** What `fleet job status fj-1 --json` prints, asked at every read with the test's clock. */
   fleet?: (now: number) => string;
-  /** The program that answers it, in place of `fleet`: the real exec seam. */
-  fleetJobStatus?: (id: string) => Promise<string>;
   codeHost?: ReturnType<typeof createFakeCodeHost>;
   types?: Map<string, string>;
   /** The deadline the outcome gives. */
@@ -83,12 +79,11 @@ async function promptsAfter(run: Awaited<ReturnType<typeof waitingRun>>, count: 
  * @param waitingOn what the worker declared it waits on
  * @param options the test's own choices, each one optional
  * @param options.fleet what `fleet job status` prints at a clock reading
- * @param options.fleetJobStatus the program that answers the fleet job status in place of `fleet`
  * @param options.codeHost the code host the pool reads CI runs from
  * @param options.types each ticket key's state, as the tracker answers it
  * @param options.until the deadline the worker's outcome gives
  */
-async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), fleetJobStatus, codeHost = createFakeCodeHost(), types = new Map(), until }: Options = {}) {
+async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), codeHost = createFakeCodeHost(), types = new Map(), until }: Options = {}) {
   let clock = T0;
   const fleetAsked: string[] = [];
   const made = poolFixture({ now: () => clock, source: trackerWith(types) });
@@ -100,7 +95,7 @@ async function waitingRun(waitingOn: unknown, { fleet = () => job("running"), fl
     }
     return made.herdr.run(args);
   };
-  const pool = made.restart({ codeHost, herdr, waitSeams: { fleetJobStatus: fleetJobStatus ?? (async (id) => { fleetAsked.push(id); return fleet(clock); }) } });
+  const pool = made.restart({ codeHost, herdr, waitSeams: { fleetJobStatus: async (id) => { fleetAsked.push(id); return fleet(clock); } } });
   await pool.tick();
   made.status.set(NAME, "working");
   await pool.tick();
@@ -325,36 +320,6 @@ test("A11-245: one read per unfinished item per minute, a finished item is not r
   await run.pass(5 * MIN);
   assert.deepEqual([run.fleetAsked.length, codeHost.ciRuns.asked.length], [1, 3], "nothing is read while the agent works");
 });
-
-test("A11-245: the real exec seam: a stub `fleet` on the PATH answers `job status fj-1 --json`, and one that outlives its timeout is unreadable without holding a tick", async () => {
-  const bin = tmpDir("fleet-stub-");
-  const script = join(bin, "fleet");
-  writeFileSync(script, `#!/bin/sh\n[ "$1 $2 $3 $4" = "job status fj-1 --json" ] || { echo "unexpected: $*" >&2; exit 2; }\n[ -f "${bin}/slow" ] && exec sleep 5\ncat "${bin}/status.json"\n`);
-  chmodSync(script, 0o755);
-  writeFileSync(join(bin, "status.json"), job("done", { results: "/srv/fleet/jobs/fj-1" }));
-  const env = { ...process.env, PATH: `${bin}:${process.env.PATH}` };
-  const via = fleetJobStatusVia({ env, timeoutMs: 300 });
-  const woken = await waitingRun([{ fleetJob: "fj-1" }], { fleetJobStatus: via });
-  await until(() => woken.prompts().length > 0, () => woken.pass());
-  assert.equal(woken.prompts().length, 1);
-  assert.match(woken.prompts()[0], /fleet job fj-1 is done; its results are at \/srv\/fleet\/jobs\/fj-1/);
-  writeFileSync(join(bin, "slow"), "");
-  const slow = await waitingRun([{ fleetJob: "fj-1" }], { fleetJobStatus: via });
-  const started = Date.now();
-  await slow.pool.tick();
-  assert.ok(Date.now() - started < 250, "a tick does not wait for the program");
-  await until(() => /could not read it/.test(slow.note()?.text ?? ""), () => slow.pass());
-  assert.equal(slow.note()?.text, `Waiting on fleet job fj-1 (could not read it: fleet job status fj-1 did not answer in 0.3 s)${dueOf(slow)}`);
-  assert.deepEqual(slow.prompts(), [], "a program that outlives its timeout is pending, not a failure");
-});
-
-/** Calls `step` until `done` holds, waiting for real processes between: at most three seconds. */
-async function until(done: () => boolean, step: () => Promise<void>): Promise<void> {
-  for (let attempt = 0; attempt < 60 && !done(); attempt += 1) {
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    await step();
-  }
-}
 
 test("A11-245: a worker woken for a finished wait that re-declares the same items, still over, is marked stalled, and the board wakes it no more", async () => {
   let state = job("done", { results: "/srv/fleet/jobs/fj-1" });

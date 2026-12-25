@@ -4,7 +4,7 @@
 import { mcpRoutes } from "../board-routes/mcp-routes.ts";
 import { repoHoldRoute } from "../repo-holds/release-route.ts";
 import { moveRoute, type MoveRequest } from "../repo-holds/move-route.ts";
-import { warmOrigins } from "../reviewer-port/reviewer-port.ts";
+import { warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { type Change, type EditFile, previewEdit, restoreBackup, saveEdit } from "../settings-view/settings-edit.ts";
 import { PluginCommandRefusal } from "../../plugins/manage.ts";
@@ -98,7 +98,7 @@ function storeRoute(board: Board, request: Readonly<{ method: string; path: stri
  * @param request the request's method, path and body
  */
 async function heldRepoRoutes(board: Board, request: MoveRequest): Promise<[number, unknown] | undefined> {
-  const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
+  const released = await repoHoldRoute({ store: board.store, clones: board.settings.clones, origins: () => warmOrigins(board.settings.clones, realOriginRun, board.now), wake: board.wake, view: () => queueView(board) }, request.method, request.path);
   return released ?? moveRoute(moveDepsOf(board), request);
 }
 

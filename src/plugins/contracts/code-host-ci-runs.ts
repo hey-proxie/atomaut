@@ -12,8 +12,8 @@ export type CiRun = Readonly<{
   attempt?: number; startedAt?: string | null; jobList?: readonly CiJob[];
 }>;
 
-/** One job of a run's latest attempt (contract 4.14). `waiting` is a job held by something other than a want of a runner (an approval, a concurrency group). `queuedAt` (ISO time, null when the host does not say) is read only while the job is `queued`. */
-export type CiJob = Readonly<{ name: string; status: "queued" | "in_progress" | "completed" | "waiting"; conclusion: string | null; queuedAt: string | null }>;
+/** One job of a run's latest attempt (contract 4.14). `waiting` is a job held by something other than a want of a runner (an approval, a concurrency group). `queuedAt` (ISO time, null when the host does not say) is read only while the job is `queued`. `completedAt` (ISO time, null until it has) and `failedSteps`, the names of the steps that failed, are contract 5.2 (HEY-369), and absent when the host does not say. */
+export type CiJob = Readonly<{ name: string; status: "queued" | "in_progress" | "completed" | "waiting"; conclusion: string | null; queuedAt: string | null; completedAt?: string | null; failedSteps?: readonly string[] }>;
 
 /** One artifact a run uploaded, of any attempt (contract 4.14): when it was created (ISO time) and whether it has expired. */
 export type RunArtifact = Readonly<{ createdAt: string; expired: boolean }>;

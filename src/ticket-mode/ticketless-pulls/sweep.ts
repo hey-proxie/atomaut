@@ -85,7 +85,7 @@ function readKeptTries(stateDir: string): RerunTries | null {
 /** The reviewer's repositories of the board `ctx`, from its `settings.clones` (`reviewer-port.ts`). THROWS where the reviewer's gate does not load. */
 export async function reviewedRepositories(ctx: PoolContext): Promise<readonly string[]> {
   const { clones } = ctx.settings;
-  return reviewedRepositoriesOf(clones, await warmOrigins(clones));
+  return reviewedRepositoriesOf(clones, await warmOrigins(clones, ctx.deps.originRun));
 }
 
 /** The signals of `repository`'s open pull requests in `sweep`; the last ones written for it when its list could not be read. */

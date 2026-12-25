@@ -23,7 +23,7 @@ import { logOf } from "../queue/run-log.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE } from "../background-work/background-transcript-fixture.ts";
 import { MIN, T0, INTERRUPTED, PANES, writeTranscript, stopOnIdleWatchRead, liveRuns, movableReads } from "./pool-resume-fixture.ts";
-import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
+import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 
 test("A11-279: herdr restarts under two live runs: both are resumed at their panes in the next pass, carry on, and end on their own outcomes, with no person", async () => {
   const run = await liveRuns();
@@ -223,7 +223,7 @@ test("A11-279: a resume prompt herdr refuses is on the card, is not counted as t
 test("A11-279: the restart is read from the boot id and herdr's start: the instance's first pass, then each change once, and nothing in between", async () => {
   const made = poolFixture();
   const { held, reads } = movableReads();
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" }, restartReads: reads });
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, restartReads: reads });
   assert.equal(await readRestart(ctx), "instance");
   assert.equal(await readRestart(ctx), null);
   held.herdr = "2";
@@ -241,7 +241,7 @@ test("A11-279: the restart is read from the boot id and herdr's start: the insta
 test("A11-279: an agent is reached by its pane, or the root pane of the workspace herdr lists under its label, and never by its name", async () => {
   const made = poolFixture();
   made.status.set("t-nbf-7", "idle");
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run });
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" }, herdr: made.herdr.run });
   assert.equal(await agentTargetAsync(ctx, { name: "t-nbf-7", pane: "w3:p1" }), "w3:p1");
   assert.equal(await agentTargetAsync(ctx, { name: "t-nbf-7" }), "w7:p1");
   await assert.rejects(agentTargetAsync(ctx, { name: "t-nbf-8" }), /herdr lists no workspace for t-nbf-8/);
@@ -369,7 +369,7 @@ test("A11-279: a run whose workspace came back under a new id is reached at its 
 test("A11-279: a restart read that fails once keeps the record, so the next good read is no restart", async () => {
   const made = poolFixture();
   let herdr: string | null = "1";
-  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, git: gitStandIn(), hook: { node: "n", bin: "b" },
+  const ctx = newPoolContext(made.store, { settings: made.settings, source: { assigned: async () => [], read: async () => { throw new Error("unused"); }, download: async () => [] }, codeHost: {} as never, ...programStandIns(), hook: { node: "n", bin: "b" },
     restartReads: { bootId: () => "boot-1", herdrStart: () => herdr } });
   assert.equal(await readRestart(ctx), "instance");
   herdr = null;
