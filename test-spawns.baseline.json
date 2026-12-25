@@ -154,7 +154,6 @@
     "src/packaging/suite-slot-ceiling.test.ts",
     "src/packaging/suite-slot-refused.test.ts",
     "src/packaging/suite-slot-waiting.test.ts",
-    "src/packaging/suite-slots.test.ts",
     "src/packaging/survey-helper.test.ts",
     "src/packaging/test-entry-refuses-in-clone.test.ts",
     "src/packaging/test-run-has-gh-guard.test.ts",

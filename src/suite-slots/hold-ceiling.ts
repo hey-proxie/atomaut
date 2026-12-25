@@ -1,7 +1,7 @@
 /**
  * The ceiling on a slot run (HEY-147): the watch that ends a command which has held its slot too long, the message it is ended with, and the arguments that watch reads.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, type ChildProcess, type SpawnOptions } from "node:child_process";
 import { join } from "node:path";
 import { signalEach } from "./suite-slot-end.ts";
 import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
@@ -54,6 +54,9 @@ while alive "$caller"; do
   pause
 done`;
 
+/** What starts the shells of a slot run: `spawn`, or what a test gives so that it starts none. */
+export type Start = (command: string, args: readonly string[], options: SpawnOptions) => ChildProcess;
+
 /** A run that holds slot `slot` in `slotDir` and is to be ended at `maxHoldMs`, with `graceMs` between `SIGTERM` and `SIGKILL`. */
 export interface Watched { pid: number; slot: number; slotDir: string; label: string; since: number; maxHoldMs: number; graceMs: number }
 
@@ -62,10 +65,10 @@ export interface Watched { pid: number; slot: number; slotDir: string; label: st
  * left of the tree, and says whether the run was ended.
  *
  * A {@link WATCH_SCRIPT} of its own stands behind this timer, writing to `output`, because the command keeps the lock when this process is killed, and the timer goes with this process.
- * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look.
+ * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look. `start` starts it.
  */
-export function endAtCeiling(run: Watched, { output, write }: { output: "inherit" | "ignore"; write: (text: string) => void }): () => boolean {
-  const backstop = startBackstop(run, output);
+export function endAtCeiling(run: Watched, { output, write, start = spawn }: { output: "inherit" | "ignore"; write: (text: string) => void; start?: Start }): () => boolean {
+  const backstop = startBackstop(run, output, start);
   let killRest: (() => void) | null = null;
   const ceiling = setTimeout(() => { killRest = endTree(run, write); }, run.maxHoldMs);
   return () => {
@@ -76,10 +79,10 @@ export function endAtCeiling(run: Watched, { output, write }: { output: "inherit
   };
 }
 
-/** Watch the command of `run` from a process that outlives this one, writing to `output`. It acts a grace period after this process's own timer would have been done. */
-function startBackstop(run: Watched, output: "inherit" | "ignore"): ChildProcess {
+/** Watch the command of `run` from a process that outlives this one, started by `start` and writing to `output`. It acts a grace period after this process's own timer would have been done. */
+function startBackstop(run: Watched, output: "inherit" | "ignore", start: Start): ChildProcess {
   const positional = watchArguments({ ...run, maxHoldMs: run.maxHoldMs + 2 * run.graceMs });
-  const watcher = spawn("/bin/sh", ["-c", WATCH_SCRIPT, "suite-slot-watch", ...positional], { detached: true, stdio: ["ignore", "ignore", output] });
+  const watcher = start("/bin/sh", ["-c", WATCH_SCRIPT, "suite-slot-watch", ...positional], { detached: true, stdio: ["ignore", "ignore", output] });
   watcher.unref();
   return watcher;
 }
