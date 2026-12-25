@@ -5,11 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import type { DoorOutcome, DoorRequest } from "./reviewer-environment-verdict.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -26,8 +27,6 @@ const NO_COMMAND = "The checkout's dependencies are incomplete.\n";
 
 const QUOTED_COMMAND = "The Acceptance fails as written:\n\n```\n$ `node --test src/x.test.ts`\nnot ok 1 - x\n```\n\nIt quotes `node --test src/x.test.ts`.\n";
 
-interface Run { status: number | null; posted: string[]; stderr: string }
-
 /**
  * Runs the door on a verdict file of `opener` and `body`, against a stub `gh` that reads the head from a file and posts nothing.
  *
@@ -35,31 +34,31 @@ interface Run { status: number | null; posted: string[]; stderr: string }
  * @param opener the verdict's first line, which names the head and the verdict
  * @param body the rest of the verdict, where a quoted command would be
  */
-function runDoor(verdict: string, opener: string, body: string): Run {
-  const dir = mkdtempSync(join(tmpdir(), "env-verdict-"));
+function runDoor(verdict: string, opener: string, body: string): DoorOutcome {
+  const directory = temporaryDirectory("env-verdict-");
   try {
-    return runDoorInDirectory({ dir, verdict, opener, body });
+    return runDoorInDirectory({ directory, verdict, opener, body });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-function runDoorInDirectory({ dir, verdict, opener, body }: { dir: string; verdict: string; opener: string; body: string }): Run {
-  const file = join(dir, "verdict.md");
+function runDoorInDirectory({ directory, verdict, opener, body }: DoorRequest): DoorOutcome {
+  const file = join(directory, "verdict.md");
   writeFileSync(file, `${opener}\n\n${body}`);
-  writeFileSync(join(dir, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
-  writeGhStub(dir);
-  const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
-  delete env.GH_REPO;
-  const run = spawnSync("bash", [DOOR, "7", verdict, file], { env, encoding: "utf8" });
-  const calls = readGhCalls(dir);
+  writeFileSync(join(directory, "pr.json"), JSON.stringify({ head: { sha: HEAD }, base: { ref: "main" } }));
+  writeGhStub(directory);
+  const environment: NodeJS.ProcessEnv = { ...process.env, PATH: `${directory}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
+  delete environment.GH_REPO;
+  const run = spawnSync("bash", [DOOR, "7", verdict, file], { env: environment, encoding: "utf8" });
+  const calls = readGhCalls(directory);
   return { status: run.status, posted: calls.filter((c) => c === "pr review"), stderr: run.stderr };
 }
 
-function writeGhStub(dir: string): void {
-  writeFileSync(join(dir, "gh"), `#!/usr/bin/env bash
-D="${dir}"
-printf '%s %s\\n' "$1" "$2" >> "$D/log"
+function writeGhStub(directory: string): void {
+  writeFileSync(join(directory, "gh"), String.raw`#!/usr/bin/env bash
+D="${directory}"
+printf '%s %s\n' "$1" "$2" >> "$D/log"
 case "$1 $2" in
   "pr review") exit 0 ;;
   "api repos/a11ign/a11ign/pulls/7") jq -r '[.head.sha, .base.ref] | @tsv' "$D/pr.json" ;;
@@ -68,8 +67,8 @@ esac
 `, { mode: 0o755 });
 }
 
-function readGhCalls(dir: string): string[] {
-  const log = join(dir, "log");
+function readGhCalls(directory: string): string[] {
+  const log = join(directory, "log");
   return existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [];
 }
 

@@ -28,7 +28,8 @@ import { LEDGER_NOW } from "./reviewer-app-role.test.support.ts";
  */
 const wrapperFor = (identity: Record<string, unknown>) => {
   const rendered = join(temporaryDirectoryForFile("reviewer-app-role-wrapper-"), "gh");
-  writeFileSync(rendered, renderedFor(parse(Object.keys(identity).length === 0 ? {} : { github: { identity } })), { mode: 0o755 });
+  const declared = Object.keys(identity).length === 0 ? {} : { github: { identity } };
+  writeFileSync(rendered, renderedFor(parse(declared)), { mode: 0o755 });
   return rendered;
 };
 
@@ -56,9 +57,9 @@ function assertValueIsNotTheSwitch(value: string): void {
  */
 function host(wrapper: string) {
   const root = temporaryDirectory("reviewer-app-role-host-");
-  for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"], ["reviewer", BOT]]) {
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
+  for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"], ["reviewer", BOT]]) {
+    mkdirSync(join(root, directory, "gh"), { recursive: true });
+    writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
   }
   writeFileSync(join(root, "leads", "workspaces.txt"), "# w6 ceo\nw6\n");
   const stub = join(root, "gh-real");
@@ -71,18 +72,18 @@ function host(wrapper: string) {
     `[ -n "$MINT_FAIL" ] && { echo "$MINT_FAIL" >&2; exit 1; }`,
     `echo "$(( $(date +%s) + 3600 )) $MINT_TOKEN" > "$A11Y_APP_TOKEN_DIR/$1.token"`,
     `printf %s "$MINT_TOKEN"`, ""].join("\n"));
-  const reviewerDir = join(root, "reviewer", "gh");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = {
+  const reviewerDirectory = join(root, "reviewer", "gh");
+  const run = (extra: Record<string, string>, ...commandArguments: string[]) => {
+    const environment = {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: join(root, "workers"), A11Y_LEADS_DIR: join(root, "leads"),
       A11Y_GH_LEDGER_NOW: LEDGER_NOW, A11Y_GH_READ_CACHE: "off", A11Y_APP_TOKEN_DIR: join(root, "tokens"), A11Y_APP_NODE: "sh",
-      A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_reviewer_minted", GH_CONFIG_DIR: reviewerDir, HERDR_WORKSPACE_ID: "w9", ...extra,
+      A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_reviewer_minted", GH_CONFIG_DIR: reviewerDirectory, HERDR_WORKSPACE_ID: "w9", ...extra,
     };
-    const ran = spawnSync("sh", [wrapper, ...args], { encoding: "utf8", env, input: "" });
+    const ran = spawnSync("sh", [wrapper, ...commandArguments], { encoding: "utf8", env: environment, input: "" });
     return { status: ran.status, stdout: ran.stdout, stderr: ran.stderr };
   };
   const mints = () => (existsSync(count) ? readFileSync(count, "utf8").split("\n").filter(Boolean).length : 0);
-  const ledgerPath = join(reviewerDir, "gh-calls.tsv");
+  const ledgerPath = join(reviewerDirectory, "gh-calls.tsv");
   const lines = () => (existsSync(ledgerPath) ? readFileSync(ledgerPath, "utf8").split("\n").filter(Boolean) : []);
   const handed = () => readFileSync(join(root, "handed"), "utf8").trim();
   return { root, run, mints, lines, handed };

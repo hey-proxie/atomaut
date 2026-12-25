@@ -37,6 +37,10 @@ import { attributionContext } from "../review/review-attribution.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { oncePerInput } from "../lib/once-per-input.test.support.ts";
 import { DOOR } from "./review-attribution.test.support.ts";
+import type { DoorRunOptions } from "./review-attribution.types.ts";
+
+/** The return sign that stands for a newline in the `gh` log. */
+const RETURN_SIGN = "\u{23CE}";
 
 function assertPostedUnattributed(cwd: string): void {
   const { result, calls } = runDoor(null, TSV, { cwd });
@@ -56,21 +60,21 @@ function assertPostedUnattributed(cwd: string): void {
  */
 const runDoor = oncePerInput(startDoor);
 
-function startDoor(session: string | null, tsvLine: string, options: { failStatus?: boolean; cwd?: string } = {}) {
-  const dir = temporaryDirectory("pr-review-verdict-");
-  const cwd = join(dir, options.cwd ?? "elsewhere");
+function startDoor(session: string | null, tsvLine: string, options: DoorRunOptions = {}) {
+  const directory = temporaryDirectory("pr-review-verdict-");
+  const cwd = join(directory, options.cwd ?? "elsewhere");
   mkdirSync(cwd, { recursive: true });
-  const bin = join(dir, "bin");
+  const bin = join(directory, "bin");
   const log = fakeGh(bin, tsvLine, options);
-  const file = join(dir, "verdict.md");
+  const file = join(directory, "verdict.md");
   const body = "**Review of #2105 at `e1b8b7bc`, by reviewer: not convinced — the blocker.**";
   writeFileSync(file, `${body}\n\nAcceptance: npm test — 3/0\n`);
   const whole = `${body}\n\nAcceptance: npm test — 3/0`;
-  const env: Record<string, string> = { ...(process.env as Record<string, string>),
+  const environment: Record<string, string> = { ...(process.env as Record<string, string>),
     PATH: `${bin}:${process.env.PATH}` };
-  delete env.A11Y_REVIEWER_SESSION;
-  if (session !== null) env.A11Y_REVIEWER_SESSION = session;
-  const result = spawnSync("bash", [DOOR, "2105", "not-convinced", file], { env, cwd, encoding: "utf8" });
+  delete environment.A11Y_REVIEWER_SESSION;
+  if (session !== null) environment.A11Y_REVIEWER_SESSION = session;
+  const result = spawnSync("bash", [DOOR, "2105", "not-convinced", file], { env: environment, cwd, encoding: "utf8" });
   return { result, calls: existsSync(log) ? readFileSync(log, "utf8").trim().split("\n") : [], body, whole };
 }
 
@@ -90,9 +94,9 @@ function fakeGh(bin: string, tsvLine: string, { failStatus = false } = {}) {
   writeFileSync(answer, `${tsvLine}\n`);
   writeFileSync(join(bin, "gh"), [
     "#!/usr/bin/env bash",
-    `a="$*"; printf '%s\\n' "\${a//$'\\n'/\u23ce}" >> ${JSON.stringify(log)}`,
+    `a="$*"; printf '%s\\n' "\${a//$'\\n'/${RETURN_SIGN}}" >> ${JSON.stringify(log)}`,
     `if [[ "$1" == "api" && "$2" == --method ]]; then exit ${failStatus ? 1 : 0}; fi`,
-    `if [[ "$*" == *"/pulls/2105 "* ]]; then printf 'e1b8b7bc0000000000000000000000000000abcd\\tmain\\n'; exit 0; fi`,
+    String.raw`if [[ "$*" == *"/pulls/2105 "* ]]; then printf 'e1b8b7bc0000000000000000000000000000abcd\tmain\n'; exit 0; fi`,
     `if [[ "$*" == *"select("* ]]; then exit 0; fi`,
     `if [[ "$1" == "api" ]]; then cat ${JSON.stringify(answer)}; fi`,
     "exit 0",
@@ -125,7 +129,7 @@ test("#3030 (1): the door posts the verdict file's WHOLE text as the review body
   assert.equal(result.status, 0, result.stderr);
   const reviews = calls.filter((c) => c.startsWith("pr review "));
   assert.equal(reviews.length, 1, `exactly one review: ${calls.join(" | ")}`);
-  assert.ok(reviews[0].includes(`--body ${whole.replaceAll("\n", "\u23ce")}`),
+  assert.ok(reviews[0].includes(`--body ${whole.split("\n").join(RETURN_SIGN)}`),
     `the review body must be the whole file, not its first line: ${reviews[0]}`);
   assert.ok(reviews[0].includes("Acceptance: npm test"), "the evidence rides in the review");
   assert.equal(calls.filter((c) => /^pr comment|\/comments|issues\/\d+\/comments/.test(c)).length, 0,
@@ -143,10 +147,10 @@ test("#3030 (1): the attribution read-back proves the newest review is ours by e
 });
 
 test("#3030 (1): the first line is STILL validated as the verdict opener, and nothing is posted when it is not", () => {
-  const dir = temporaryDirectory("pr-review-verdict-");
-  const bin = join(dir, "bin");
+  const directory = temporaryDirectory("pr-review-verdict-");
+  const bin = join(directory, "bin");
   const log = fakeGh(bin, TSV);
-  const file = join(dir, "verdict.md");
+  const file = join(directory, "verdict.md");
   writeFileSync(file, "Looks fine to me.\n\n**Review of #2105 at `e1b8b7bc`, by reviewer: convinced.**\n");
   const result = spawnSync("bash", [DOOR, "2105", "convinced", file],
     { env: { ...process.env, PATH: `${bin}:${process.env.PATH}` }, encoding: "utf8" });
@@ -166,7 +170,7 @@ test("#2127: with no session declared the review STILL POSTS, and the door says 
   const { result, calls } = runDoor(null, TSV, { cwd: "elsewhere" });
   assert.equal(result.status, 0, "an attribution that cannot be made must never cost a verdict");
   assert.ok(calls.some((c) => c.startsWith("pr review 2105 ")), "the review is the thing that must happen");
-  assert.ok(!calls.some((c) => c.includes("statuses/")), "nothing to attribute it to");
+  assert.ok(calls.every((c) => !c.includes("statuses/")), "nothing to attribute it to");
   assert.match(result.stderr, /UNATTRIBUTED/);
   assert.match(result.stderr, /A11Y_REVIEWER_SESSION/);
 });
@@ -219,7 +223,7 @@ test("#2127: a review that is not the newest one back from GitHub is NOT attribu
   const tsv = `https://github.com/a11ign/a11ign/pull/2105#pullrequestreview-1\tdeadbeef\t${otherBody}`;
   const { result, calls } = runDoor("reviewer", tsv);
   assert.equal(result.status, 0);
-  assert.ok(!calls.some((c) => c.includes("statuses/")), "it would have attributed somebody else's review");
+  assert.ok(calls.every((c) => !c.includes("statuses/")), "it would have attributed somebody else's review");
   assert.match(result.stderr, /not the one just posted/);
 });
 
