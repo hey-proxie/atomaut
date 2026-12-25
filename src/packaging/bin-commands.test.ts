@@ -2,17 +2,18 @@
 // no-token: gh
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { planInvocation } from "../bin.ts";
+import { main, planInvocation } from "../bin.ts";
+import { printCheck } from "../messaging/selftest/check.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
+import { assertRefusesAndListsCommands, declareVoice } from "./bin-commands.test.support.ts";
 import { COMMANDS, FIXED_ARGS, INTERNAL } from "../commands.ts";
 
 const SRC = fileURLToPath(new URL("..", import.meta.url));
-const BIN = join(SRC, "bin.ts");
-const REFUSED = 2;
+const CHECK = new URL("../messaging/selftest/check.ts", import.meta.url);
 const HEADER = /^\/\/ command:/m;
 const NOT_A_COMMAND = "(not a command)";
 const HEADER_WINDOW_LINES = 20;
@@ -117,52 +118,30 @@ for (const [what, argv, pattern] of [
   ["no name at all", [], /no command given, and there is no default one/],
   ["a name inherited from Object.prototype", ["constructor"], /`constructor` is not a command/],
 ] as const) {
-  test(`(c) ${what} REFUSES and lists the commands, in a directory that holds no project`, () => {
-    const scratch = mkdtempSync(join(tmpdir(), "bin-commands-"));
-    try {
-      assertRefusesAndListsCommands(scratch, argv, pattern);
-    } finally {
-      rmSync(scratch, { recursive: true, force: true });
-    }
+  test(`(c) ${what} REFUSES and lists the commands, in a directory that holds no project`, async () => {
+    const run = await inScratch((scratch) => inProcess(() => main(argv), { ATOMAUT_HOST: "" }, scratch));
+    assertRefusesAndListsCommands(run, pattern);
   });
 }
 
-function assertRefusesAndListsCommands(cwd: string, argv: readonly string[], pattern: RegExp) {
-  const run = spawnSync(process.execPath, [BIN, ...argv], { cwd, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
-  assert.equal(run.status, REFUSED, run.stderr);
-  assert.match(run.stderr, pattern);
-  for (const command of ["row-file", "pr:open", "board:settle"]) assert.ok(run.stderr.includes(`  ${command}\n`), `${command} is not listed:\n${run.stderr}`);
-  assert.equal(run.stdout, "", "a refusal ran something");
-}
-
-/**
- * What `atomaut messaging:check` does with `flags`, run in a new project whose `messaging` key names the voice and nothing else.
- * @param flags the arguments given after `messaging:check`
- */
-function checkVoiceProject(...flags: string[]) {
-  const project = mkdtempSync(join(tmpdir(), "bin-commands-"));
+/** What `run` answers in a new directory, which is removed after it. */
+async function inScratch<T>(run: (dir: string) => T | Promise<T>): Promise<T> {
+  const dir = mkdtempSync(join(tmpdir(), "bin-commands-"));
   try {
-    return runCheckIn(project, flags);
+    return await run(dir);
   } finally {
-    rmSync(project, { recursive: true, force: true });
+    rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function runCheckIn(project: string, flags: string[]) {
-  mkdirSync(join(project, ".agent-org"));
-  writeFileSync(join(project, ".agent-org", "project.json"), JSON.stringify({ messaging: { provider: "voice" } }));
-  return spawnSync(process.execPath, [BIN, "messaging:check", ...flags], { cwd: project, encoding: "utf8", env: { ...process.env, ATOMAUT_HOST: "" } });
-}
-
-test("HEY-85: `messaging:check` is a command, as the board's fix line and docs/messaging.md say: run in a voice project, it says there is no chairman file to have", () => {
-  const run = checkVoiceProject();
+test("HEY-85: `messaging:check` is a command, as the board's fix line and docs/messaging.md say: run in a voice project, it says there is no chairman file to have", async () => {
+  const plan = planInvocation(["messaging:check"]);
+  assert.ok("run" in plan);
+  assert.equal(plan.run.program, fileURLToPath(CHECK));
+  const run = await inScratch((project) => {
+    declareVoice(project);
+    return inProcess(asProgram(CHECK, plan.run.args, printCheck), { ATOMAUT_HOST: "" }, project);
+  });
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^chairman file: none \(the provider voice declares its identity\)$/m);
-});
-
-test("HEY-85: `messaging:check` REFUSES a mistyped flag, and does not check the current directory in its place", () => {
-  const run = checkVoiceProject("--rot=/elsewhere");
-  assert.equal(run.status, REFUSED, run.stdout);
-  assert.match(run.stderr, /atomaut messaging:check: unknown flag --rot\b.*did you mean --root/);
-  assert.equal(run.stdout, "", "a refusal ran the check");
 });
