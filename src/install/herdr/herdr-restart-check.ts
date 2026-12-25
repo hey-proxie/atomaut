@@ -42,7 +42,7 @@ import { enqueue, replace, type Entry, type Queue } from "../../ticket-mode/queu
 import { livePaneEnv as livePaneEnvironment, runEnvOf as runEnvironmentOf } from "../../ticket-mode/run-environment/run-env.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Ticket } from "../../ticket-mode/ticket-source/source.ts";
-import { directoryOf, replaceFile } from "../shell-command/dir-command.ts";
+import { directoryOf, replaceFile } from "../shell-command/directory-command.ts";
 import {
   asked, awaitAnswer, CheckFailed, isReadyWithin, LOOK_MS, poolHerdr, refusalFrom, restartUnit, runProgram, scratchIn, STARTED, startUnit, stopUnit, unitStart, prepare, reasonOf,
 } from "./herdr-restart-scratch.ts";

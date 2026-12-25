@@ -6,10 +6,11 @@ import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps } from "../service.ts";
+import { reapplyServes, runWithin, ServiceRefusal, startService, stopService, unitFor, type RunResult, type ServiceDeps as ServiceDependencies } from "../service.ts";
 import { TAILSCALE_UNDER_TESTS } from "../../plugins/real-seams.ts";
 import { TAILSCALE_MISSING } from "../../../plugins/tailscale/tailnet.ts";
 import { done, ROOT, addSourceBuild, dependencies } from "./service-rig-fixture.ts";
+import type { CheckBody, TailnetAnswers } from "./tailscale-serve.types.ts";
 
 const STATUS = JSON.stringify({ BackendState: "Running", Self: { DNSName: "agents.tail1234.ts.net.", TailscaleIPs: ["100.64.0.7"] } });
 /**
@@ -48,8 +49,10 @@ test("start terminal serves the port tickets.terminal names on loopback, not the
 
 test("with tickets.serve absent, start of ui and terminal touches no tailscale", async () => {
   const plain = onTailnet({});
-  assert.equal((await startService("ui", plain.deps)).address, null);
-  assert.equal((await startService("terminal", plain.deps)).address, null);
+  const { address: uiAddress } = await startService("ui", plain.deps);
+  assert.equal(uiAddress, null);
+  const { address: terminalAddress } = await startService("terminal", plain.deps);
+  assert.equal(terminalAddress, null);
   assert.deepEqual(plain.tailscale(), []);
 });
 
@@ -62,8 +65,10 @@ test("with tickets.serve absent, stop touches no tailscale", async () => {
 
 test("the instance and auto-update never touch tailscale, even with tickets.serve set", async () => {
   const served = onTailnet(SERVED);
-  assert.equal((await startService("instance", served.deps)).address, null);
-  assert.equal((await startService("auto-update", served.deps)).address, null);
+  const { address: instanceAddress } = await startService("instance", served.deps);
+  assert.equal(instanceAddress, null);
+  const { address: updaterAddress } = await startService("auto-update", served.deps);
+  assert.equal(updaterAddress, null);
   served.files.set(unitFor("instance", served.deps).path, "");
   await stopService("instance", served.deps);
   assert.deepEqual(served.tailscale(), []);
@@ -71,23 +76,23 @@ test("the instance and auto-update never touch tailscale, even with tickets.serv
 
 test("a port that is on Funnel, or that another entry serves, is refused before anything starts, and the fix is named", async () => {
   const funnel = onTailnet(SERVED, { serve: JSON.stringify({ Web: { "agents.tail1234.ts.net:9443": { Handlers: { "/": { Proxy: "http://127.0.0.1:4748" } } } }, AllowFunnel: { "agents.tail1234.ts.net:9443": true } }) });
-  await assert.rejects(startService("ui", funnel.deps), (err: unknown) => err instanceof ServiceRefusal
-    && /on Funnel, which makes it public/.test(err.message) && /tickets\.providers\.exposure\.tailnetPorts\.ui/.test(err.message));
-  assert.ok(!funnel.calls.some((call) => call.includes("--bg") || call.startsWith("systemctl")), "no unit was started and nothing was served");
+  await assert.rejects(startService("ui", funnel.deps), (error: unknown) => error instanceof ServiceRefusal
+    && /on Funnel, which makes it public/.test(error.message) && /tickets\.providers\.exposure\.tailnetPorts\.ui/.test(error.message));
+  assert.ok(funnel.calls.every((call) => !(call.includes("--bg") || call.startsWith("systemctl"))), "no unit was started and nothing was served");
   const foreign = onTailnet(SERVED, { serve: JSON.stringify({ Web: { "agents.tail1234.ts.net:9443": { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } } } }) });
   await assert.rejects(startService("ui", foreign.deps), /already serves http:\/\/127\.0\.0\.1:9999 on the tailnet/);
-  assert.ok(!foreign.calls.some((call) => call.includes("--bg")));
+  assert.ok(foreign.calls.every((call) => !call.includes("--bg")));
 });
 
 test("a missing tailscale, a node that is not Running and a serve call the user may not make each say what to do", async () => {
   const missing = onTailnet(SERVED, { status: { status: null, stdout: "", stderr: "spawnSync tailscale ENOENT" } });
-  await assert.rejects(startService("ui", missing.deps), (err: unknown) => err instanceof ServiceRefusal && err.message === TAILSCALE_MISSING);
+  await assert.rejects(startService("ui", missing.deps), (error: unknown) => error instanceof ServiceRefusal && error.message === TAILSCALE_MISSING);
   const stopped = onTailnet(SERVED, { status: done(JSON.stringify({ BackendState: "Stopped", Self: { DNSName: "agents.tail1234.ts.net." } })) });
   await assert.rejects(startService("ui", stopped.deps), /is not Running on this machine \(BackendState Stopped\): run `sudo tailscale up`/);
   const denied = onTailnet(SERVED, { put: { status: 1, stdout: "", stderr: "Access denied: serve config denied" } });
-  await assert.rejects(startService("ui", denied.deps), (err: unknown) => err instanceof ServiceRefusal
-    && err.message.startsWith("the ui service started on 127.0.0.1, but the exposure does not reach it:")
-    && err.message.includes("run `sudo tailscale set --operator=alice`, then start the service again"));
+  await assert.rejects(startService("ui", denied.deps), (error: unknown) => error instanceof ServiceRefusal
+    && error.message.startsWith("the ui service started on 127.0.0.1, but the exposure does not reach it:")
+    && error.message.includes("run `sudo tailscale set --operator=alice`, then start the service again"));
   assert.ok(denied.calls.includes("systemctl --user restart atomaut-ui.service"), "the unit started before the serve call was refused, and the refusal says so");
 });
 
@@ -101,18 +106,18 @@ test("stop ui removes its own entry and no other: the agents host's Funnel on :4
     "tailscale serve status --json",
     "tailscale serve --https=9443 off",
   ]);
-  assert.ok(!tailnet.calls.some((call) => /funnel|reset/.test(call)), "no funnel and no reset");
+  assert.ok(tailnet.calls.every((call) => !/funnel|reset/.test(call)), "no funnel and no reset");
 });
 
 test("stop leaves an entry that is not this board's, and says so when its own removal fails after the service stopped", async () => {
   const foreign = onTailnet(SERVED, { serve: JSON.stringify({ Web: { "agents.tail1234.ts.net:9443": { Handlers: { "/": { Proxy: "http://127.0.0.1:9999" } } } } }) });
   foreign.files.set(unitFor("ui", foreign.deps).path, "");
   await stopService("ui", foreign.deps);
-  assert.ok(!foreign.calls.some((call) => call.includes(" off")), "another's entry is not removed");
+  assert.ok(foreign.calls.every((call) => !call.includes(" off")), "another's entry is not removed");
   const failing = onTailnet(SERVED, { serve: AGENTS_HOST, remove: { status: 1, stdout: "", stderr: "tailscaled is not running" } });
   failing.files.set(unitFor("ui", failing.deps).path, "");
-  await assert.rejects(stopService("ui", failing.deps), (err: unknown) => err instanceof ServiceRefusal
-    && err.message === "the ui service is stopped, but its entry on port 9443 was not removed: `tailscale serve --https=9443 off` failed: tailscaled is not running");
+  await assert.rejects(stopService("ui", failing.deps), (error: unknown) => error instanceof ServiceRefusal
+    && error.message === "the ui service is stopped, but its entry on port 9443 was not removed: `tailscale serve --https=9443 off` failed: tailscaled is not running");
   assert.ok(failing.calls.includes("systemctl --user disable --now atomaut-ui.service"), "the service was stopped first");
 });
 
@@ -120,7 +125,7 @@ test("a host file the tailnet cannot be checked from refuses before anything sta
   const hostPath = (t: ReturnType<typeof onTailnet>) => join(t.home, ".atomaut", "host.json");
   const notJson = onTailnet({});
   notJson.files.set(hostPath(notJson), "{ not json");
-  await assert.rejects(startService("ui", notJson.deps), (err: unknown) => err instanceof ServiceRefusal && err.message.includes(`${hostPath(notJson)} is not valid JSON, so the exposure cannot be checked`));
+  await assert.rejects(startService("ui", notJson.deps), (error: unknown) => error instanceof ServiceRefusal && error.message.includes(`${hostPath(notJson)} is not valid JSON, so the exposure cannot be checked`));
   const list = onTailnet({});
   list.files.set(hostPath(list), "[]");
   await assert.rejects(startService("ui", list.deps), /does not hold a JSON object, so the exposure cannot be checked/);
@@ -145,7 +150,9 @@ const LOCAL_BLOCK = { providers: { exposure: { provider: "local", uiPort: 4748 }
 
 test("A11-162: with the exposure block on local, a start serves nothing and asks tailscale nothing, and a stop removes nothing: the restart after a switch from tailscale", async () => {
   const tailnet = onTailnet(LOCAL_BLOCK, { serve: AGENTS_HOST });
-  const addresses = [(await startService("ui", tailnet.deps)).address, (await startService("terminal", tailnet.deps)).address];
+  const { address: uiAddress } = await startService("ui", tailnet.deps);
+  const { address: terminalAddress } = await startService("terminal", tailnet.deps);
+  const addresses = [uiAddress, terminalAddress];
   tailnet.files.set(unitFor("ui", tailnet.deps).path, "");
   await stopService("ui", tailnet.deps);
   assert.deepEqual(addresses, [null, null]);
@@ -155,7 +162,8 @@ test("A11-162: with the exposure block on local, a start serves nothing and asks
 
 test("A11-162: a disabled tailscale block serves nothing either, and keeps its ports for `enable`", async () => {
   const tailnet = onTailnet({ providers: { exposure: { provider: "tailscale", enabled: false, tailnetPorts: { ui: 9500, terminal: 9501 } } } });
-  assert.equal((await startService("ui", tailnet.deps)).address, null);
+  const { address } = await startService("ui", tailnet.deps);
+  assert.equal(address, null);
   assert.deepEqual(tailnet.tailscale(), []);
 });
 
@@ -168,7 +176,7 @@ test("A11-162: the tailnet ports the block names are the ones served on, and the
 
 test("A11-162: a tailnetPorts that names two equal ports refuses the start by name, before anything starts", async () => {
   const tailnet = onTailnet({ providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9500, terminal: 9500 } } } });
-  await assert.rejects(startService("ui", tailnet.deps), (err: unknown) => err instanceof ServiceRefusal && /tickets\.providers\.exposure\.tailnetPorts.*ui and terminal must be different ports, and both are 9500/.test(err.message));
+  await assert.rejects(startService("ui", tailnet.deps), (error: unknown) => error instanceof ServiceRefusal && /tickets\.providers\.exposure\.tailnetPorts.*ui and terminal must be different ports, and both are 9500/.test(error.message));
   assert.deepEqual(tailnet.calls, [], "no unit was written and nothing was asked");
 });
 
@@ -176,30 +184,31 @@ test("A11-162: an exposure handed in serves the port it names, with the readines
   const exposure = createFakeExposure("board.example.net", { ui: 8443, terminal: 8444 });
   const tailnet = onTailnet({ uiPort: 4748 });
   const served = { ...tailnet.deps, exposure: async () => exposure };
-  assert.equal((await startService("ui", served)).address, "https://board.example.net:8443/");
+  const { address } = await startService("ui", served);
+  assert.equal(address, "https://board.example.net:8443/");
   assert.deepEqual(exposure.calls, ["machineName", "serve 8443"]);
   assert.equal(exposure.entries.get("8443")?.local, 4748);
   tailnet.files.set(unitFor("ui", tailnet.deps).path, "");
   await stopService("ui", served);
   assert.equal(exposure.entries.size, 0, "stop removed the one entry that was this service's");
   const refusing = Object.assign(createFakeExposure("board.example.net"), { readiness: () => "the fake is not ready: run the fake" });
-  await assert.rejects(startService("ui", { ...tailnet.deps, exposure: async () => refusing }), (err: unknown) => err instanceof ServiceRefusal && err.message === "the fake is not ready: run the fake");
+  await assert.rejects(startService("ui", { ...tailnet.deps, exposure: async () => refusing }), (error: unknown) => error instanceof ServiceRefusal && error.message === "the fake is not ready: run the fake");
   assert.deepEqual(refusing.calls, [], "and nothing was claimed or served");
 });
 
 test("A11-279: the service's own run refuses `tailscale` under the test runner, so a stand-in first on PATH is never started", () => {
-  const dir = tmpDir("run-within-");
-  const log = join(dir, "calls.log");
-  writeFileSync(join(dir, "tailscale"), `#!/bin/sh\necho "$*" >> "${log}"\n`);
-  chmodSync(join(dir, "tailscale"), 0o755);
-  withFirstOnPath(dir, () => assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5_000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS }));
+  const directory = tmpDir("run-within-");
+  const log = join(directory, "calls.log");
+  writeFileSync(join(directory, "tailscale"), `#!/bin/sh\necho "$*" >> "${log}"\n`);
+  chmodSync(join(directory, "tailscale"), 0o755);
+  withFirstOnPath(directory, () => assert.deepEqual(runWithin("tailscale", ["serve", "status", "--json"], 5_000), { status: null, stdout: "", stderr: TAILSCALE_UNDER_TESTS }));
   assert.equal(existsSync(log) ? readFileSync(log, "utf8") : "", "", "the stand-in recorded no call");
 });
 
-function withFirstOnPath(dir: string, check: () => void) {
+function withFirstOnPath(directory: string, check: CheckBody) {
   const previousPath = process.env.PATH;
   try {
-    process.env.PATH = `${dir}:${previousPath ?? ""}`;
+    process.env.PATH = `${directory}:${previousPath ?? ""}`;
     check();
   } finally {
     process.env.PATH = previousPath;
@@ -223,19 +232,19 @@ function registered({ serve, tickets = TERMINAL_TICKETS, answers = {}, running =
   const tailnet = onTailnet(tickets, { ...answers, serve });
   for (const name of ["ui", "terminal"] as const) tailnet.files.set(unitFor(name, tailnet.deps).path, "");
   const run = tailnet.deps.run;
-  const deps: ServiceDeps = { ...tailnet.deps, run: (file, args) => (file === "systemctl" && args[1] === "is-active" ? done(running ? "active\n" : "inactive\n") : run(file, args)) };
-  return { ...tailnet, deps };
+  const dependencies_: ServiceDependencies = { ...tailnet.deps, run: (file, arguments_) => (file === "systemctl" && arguments_[1] === "is-active" ? done(running ? "active\n" : "inactive\n") : run(file, arguments_)) };
+  return { ...tailnet, deps: dependencies_ };
 }
 
 /** A machine on a tailnet: its `tailscale` answers as `answers` says, a host file with `tickets`, and every call made, in order. */
-function onTailnet(tickets: Record<string, unknown>, answers: { status?: RunResult; serve?: string; put?: RunResult; remove?: RunResult } = {}) {
+function onTailnet(tickets: Record<string, unknown>, answers: TailnetAnswers = {}) {
   const calls: string[] = [];
-  const run = (file: string, args: string[]): RunResult => {
-    calls.push([file, ...args].join(" "));
+  const run = (file: string, arguments_: string[]): RunResult => {
+    calls.push([file, ...arguments_].join(" "));
     if (file !== "tailscale") return done();
-    if (args[0] === "status") return answers.status ?? done(STATUS);
-    if (args[1] === "status") return done(answers.serve ?? "{}");
-    if (args.includes("off")) return answers.remove ?? done();
+    if (arguments_[0] === "status") return answers.status ?? done(STATUS);
+    if (arguments_[1] === "status") return done(answers.serve ?? "{}");
+    if (arguments_.includes("off")) return answers.remove ?? done();
     return answers.put ?? done();
   };
   const made = dependencies("linux", { answers: {}, overrides: { run } });
@@ -256,10 +265,12 @@ test("A11-279: after the host restarts with the board's and the terminal's serve
 
 test("A11-279: a serve that is in place is left as it is, and only the missing one is put back", async () => {
   const both = registered({ serve: serveConfig({ 9443: BOARD_ENTRY, 9444: TERMINAL_ENTRY }) });
-  assert.deepEqual((await reapplyServes(both.deps)).map(({ state }) => state), ["present", "present"]);
+  const bothChecks = await reapplyServes(both.deps);
+  assert.deepEqual(bothChecks.map(({ state }) => state), ["present", "present"]);
   assert.deepEqual(serveCalls(both), [], "nothing is served again");
   const onlyTerminalGone = registered({ serve: serveConfig({ 9443: BOARD_ENTRY }) });
-  assert.deepEqual((await reapplyServes(onlyTerminalGone.deps)).map(({ service, state }) => `${service} ${state}`), ["ui present", "terminal reapplied"]);
+  const goneChecks = await reapplyServes(onlyTerminalGone.deps);
+  assert.deepEqual(goneChecks.map(({ service, state }) => `${service} ${state}`), ["ui present", "terminal reapplied"]);
   assert.deepEqual(serveCalls(onlyTerminalGone), ["tailscale serve --bg --https=9444 http://127.0.0.1:7400"]);
 });
 
@@ -293,8 +304,9 @@ test("A11-279: a service that is not registered, and a host whose exposure serve
 
 test("A11-279: a tailscale that is not running is a refused check for each service, with the sentence to act on, and nothing is served", async () => {
   const stopped = registered({ serve: serveConfig({}), tickets: TERMINAL_TICKETS, answers: { status: done(JSON.stringify({ BackendState: "Stopped", Self: { DNSName: "agents.tail1234.ts.net." } })) } });
-  assert.deepEqual((await reapplyServes(stopped.deps)).map(({ state }) => state), ["refused", "refused"]);
-  assert.match((await reapplyServes(stopped.deps))[0].why ?? "", /is not Running on this machine \(BackendState Stopped\)/);
+  const stoppedChecks = await reapplyServes(stopped.deps);
+  assert.deepEqual(stoppedChecks.map(({ state }) => state), ["refused", "refused"]);
+  assert.match(stoppedChecks[0].why ?? "", /is not Running on this machine \(BackendState Stopped\)/);
   assert.deepEqual(serveCalls(stopped), []);
 });
 
@@ -305,5 +317,6 @@ test("A11-279: a serve tailscale refuses is a refused check that says how to all
   assert.match(refusedUi.why ?? "", /tailscale set --operator=alice/);
   const unreadable = registered({ serve: serveConfig({}) });
   unreadable.files.set(join(unreadable.home, ".atomaut", "host.json"), "{ not json");
-  assert.deepEqual((await reapplyServes(unreadable.deps)).map(({ service, state }) => `${service} ${state}`), ["ui refused"], "the terminal's unit cannot even be worked out from it, so it counts as not registered");
+  const unreadableChecks = await reapplyServes(unreadable.deps);
+  assert.deepEqual(unreadableChecks.map(({ service, state }) => `${service} ${state}`), ["ui refused"], "the terminal's unit cannot even be worked out from it, so it counts as not registered");
 });

@@ -7,13 +7,14 @@ import { EventEmitter } from "node:events";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import { runCommand, type CommandProcess } from "./command-exit.ts";
+import { runCommand } from "./command-exit.ts";
+import type { CommandProcess, ExitRecord } from "./command-exit.types.ts";
 
 function fakeProcess() {
   const written: string[] = [];
   const events = new EventEmitter();
-  const exit: { code: number | undefined } = { code: undefined };
-  const proc: CommandProcess = { events, stderr: { write: (text: string) => written.push(text) }, setExitCode: (code) => { exit.code = code; } };
+  const exit: ExitRecord = { code: undefined };
+  const proc: CommandProcess = { events, stderr: { write: (text: string) => { written.push(text); } }, setExitCode: (code) => { exit.code = code; } };
   return { proc, events, exit, written };
 }
 
@@ -50,8 +51,8 @@ test("a body that throws leaves no listener, and its error reaches the caller", 
 });
 
 test("a real process whose body never settles exits 13, as Node does, and names the command on stderr", () => {
-  const dir = tmpDir("command-exit-");
-  const fixture = join(dir, "never.ts");
+  const directory = tmpDir("command-exit-");
+  const fixture = join(directory, "never.ts");
   const wrapper = new URL("./command-exit.ts", import.meta.url).href;
   writeFileSync(fixture, `import { runCommand } from ${JSON.stringify(wrapper)};\nawait runCommand("fixture", () => new Promise<number>(() => {}));\n`);
   const result = spawnSync(process.execPath, [fixture], { encoding: "utf8" });

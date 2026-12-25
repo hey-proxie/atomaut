@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { refuseUnderTests } from "../../plugins/real-seams.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { MS_PER_SECOND } from "../time-limit.ts";
-import type { Run, RunResult } from "./service-types.ts";
+import type { Run, RunResult } from "./index.types.ts";
 import type { Guarded } from "./command-runs.types.ts";
 
 /** The longest one `launchctl`, `systemctl` or `herdr` call may take: the limit `agent-tool-update.ts` gives herdr. A call that passes it is killed and answers a non-zero result that says so. */

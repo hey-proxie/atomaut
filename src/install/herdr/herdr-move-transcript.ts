@@ -19,7 +19,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/dir-command.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { macStandIn } from "./herdr-move-mac.ts";
 import type { Case, Transcript, Written, WrittenTranscripts } from "./herdr-move-transcript.types.ts";
 import { main as serviceMain } from "../service.ts";

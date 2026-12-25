@@ -71,7 +71,7 @@ const isRunnable = (root: string, { releases, directory }: Readonly<{ releases: 
 const stagedReleases = (env: Env, home: string) => join(agentOrgHome(env, home), "terminal", "releases");
 
 /** Where the terminal service's copy of the release called `name` is, under the agent-org home that `env` and `home` name. */
-export const stagedReleaseDir = (env: Env, home: string, name: string): string => join(stagedReleases(env, home), name);
+export const stagedReleaseDirectory = (env: Env, home: string, name: string): string => join(stagedReleases(env, home), name);
 
 /**
  * Makes the terminal's copy of `release` when it is not there whole, and drops the copies no unit needs: all but this one and the one used before it, which a server not yet restarted still runs.
@@ -81,7 +81,7 @@ export const stagedReleaseDir = (env: Env, home: string, name: string): string =
  * @returns the copy's folder
  */
 export function stageRelease(release: PluginRelease, env: Env, home: string): string {
-  const staged = stagedReleaseDir(env, home, release.name);
+  const staged = stagedReleaseDirectory(env, home, release.name);
   if (!isWholeCopy(staged, release)) {
     copyIntoPlace(release.directory, staged);
     prune(dirname(staged), release.name);

@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, symlinkSync
 import { join } from "node:path";
 import { onboard, type OnboardDependencies } from "../onboard.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
+import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { type CopyComparison } from "../tool-copy/tool-copy.ts";
 import { type Prompts } from "../prompts.ts";
 import { KEY, options, onboardWorld, NO_PROMPTS } from "./onboard-world-fixture.ts";

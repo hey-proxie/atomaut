@@ -5,7 +5,7 @@
  */
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnv, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
+import { areUpdatesMarkedOff, defaultServiceDeps, disabledProbe, hasOldUnit, oldUnitEnvironment, oldUnitNames, type RunResult, type ScheduleNames, type ServiceDeps, serviceStateAsync, unitFor, UPDATER, UPDATER_NAMES } from "../../install/service.ts";
 import { isUpdateRunning } from "../../install/tool-copy/tool-install.ts";
 import { toolDir } from "../../install/tool-copy/tool-versions.ts";
 import { readUpdateStatus, type StatusFile, updateStatusPath } from "../../install/update/update-safety.ts";
@@ -126,7 +126,7 @@ async function isDisabled(names: ScheduleNames, { deps, call }: Machine): Promis
  * @param deps the machine
  */
 export function oldEnvironmentOf(deps: ServiceDeps): Readonly<Record<string, string>> {
-  const { PATH, GH_CONFIG_DIR } = oldUnitEnv(UPDATER, deps) ?? {};
+  const { PATH, GH_CONFIG_DIR } = oldUnitEnvironment(UPDATER, deps) ?? {};
   return { ...(PATH === undefined ? {} : { PATH }), ...(GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR }) };
 }
 

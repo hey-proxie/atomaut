@@ -30,14 +30,14 @@ export const DEFAULT_TERMINAL_PORT = 7318;
  * @param home The user's home directory.
  * @param session The herdr session's name.
  */
-export const herdrSocket = (env: Env, home: string, session: string) => join(herdrConfigDir(env, home), "sessions", session, "herdr.sock");
+export const herdrSocket = (env: Env, home: string, session: string) => join(herdrConfigDirectory(env, home), "sessions", session, "herdr.sock");
 
 /**
  * herdr's own directory: `$XDG_CONFIG_HOME/herdr` when that is absolute, `~/.config/herdr` otherwise, on macOS as on Linux.
  * @param env The process environment, where `XDG_CONFIG_HOME` is read.
  * @param home The user's home directory.
  */
-export function herdrConfigDir(env: Env, home: string): string {
+export function herdrConfigDirectory(env: Env, home: string): string {
   const xdg = env.XDG_CONFIG_HOME;
   return join(xdg !== undefined && isAbsolute(xdg) ? xdg : join(home, ".config"), "herdr");
 }

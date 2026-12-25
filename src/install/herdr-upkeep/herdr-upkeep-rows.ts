@@ -21,7 +21,7 @@
 import { mkdirSync, realpathSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/dir-command.ts";
+import { directoryOf, replaceFile, sayCannotWrite } from "../shell-command/directory-command.ts";
 import { herdrPluginRows } from "../doctor/rows/herdr-rows.ts";
 import { report } from "../doctor/report.ts";
 import type { Check } from "../doctor/rows/check-row.ts";

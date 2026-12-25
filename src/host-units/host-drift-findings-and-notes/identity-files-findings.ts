@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { activeCodeHost } from "../../plugins/active.ts";
 import type { CodeHostWrapper } from "../../plugins/contracts/code-host.ts";
-import { runsAnotherCopy } from "../../install/shell-command/shell-command.ts";
+import { doesRunAnotherCopy } from "../../install/shell-command/shell-command.ts";
 import { installedToolLink, toolDir } from "../../install/tool-copy/tool-versions.ts";
 import { wrapperInputsOf } from "../../plugins/host-place.ts";
 import { homeHostConfig } from "../../host/host-config.ts";
@@ -142,7 +142,7 @@ function agentOrgLauncher(scriptDir: string, deps: ShippedDeps): OwnedIdentityFi
   const current = installedToolLink(toolDir(env, host().home));
   const target = join(scriptDir, "atomaut");
   const read = (path: string): string | null => textOf(path, deps.read ?? readFileSync);
-  const stale = current !== null && runsAnotherCopy(target, current, { home: host().home, env, read });
+  const stale = current !== null && doesRunAnotherCopy(target, current, { home: host().home, env, read });
   if (host().tool === undefined && !stale) return [];
   const moved = stale ? `pointed ${target} at ${current}` : undefined;
   return [{ label: "atomaut launcher", target, mode: 0o755, expected: shippedScriptText("atomaut", deps), moved }];

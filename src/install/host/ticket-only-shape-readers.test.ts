@@ -15,7 +15,7 @@ import { diagnose } from "../doctor/diagnose.ts";
 import type { DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";
 import { planHostFix } from "../migration/migrate-host.ts";
 import { onboard, type OnboardDependencies, type OnboardOptions } from "../onboard.ts";
-import { realShellDeps as realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
+import { realShellDependencies, shellContext } from "../shell-command/shell-command.ts";
 import { shimTextFor } from "../shell-command/launcher.ts";
 import type { Prompts } from "../prompts.ts";
 import type { QueryBody, ShimOutcome, ToolPointer } from "./ticket-only-shape-readers.types.ts";

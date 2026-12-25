@@ -13,7 +13,7 @@ import type { Providers } from "../../ticket-mode/providers/providers.ts";
 import type { Prompts } from "../prompts.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { RunResult, ServiceName, UpdateChannel } from "../service.ts";
-import type { ShellDeps as ShellDependencies } from "../shell-command/shell-command.ts";
+import type { ShellDependencies } from "../shell-command/shell-command.types.ts";
 import type { ServiceOutcome } from "./service-starts.types.ts";
 
 /** The options one onboard run is given, from its flags and its profile. */

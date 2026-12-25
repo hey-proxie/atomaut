@@ -3,7 +3,7 @@
 import { hostFilePath } from "../paths.ts";
 import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
-import type { ServiceDeps as ServiceDependencies } from "./service-types.ts";
+import type { ServiceDeps as ServiceDependencies } from "./index.types.ts";
 
 /** The herdr session ticket mode runs in, from the host file: `tickets.herdrSession`, `tickets` when it names none. REFUSES a host file that cannot be read.
  * @param dependencies the machine

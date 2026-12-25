@@ -28,7 +28,7 @@ for (const command of ["host:install", "start"]) {
   test(`\`${command}\` from an older copy refuses, with its own arguments in the command to run`, () => {
     const result = guard(OLD, command, ["--now"]);
     assert.ok("refusal" in result);
-    assert.match(result.refusal, new RegExp(`^atomaut ${command}: refused: this ran ${COPY} \\(v0\\.276\\.0\\)`));
+    assert.match(result.refusal, new RegExp(String.raw`^atomaut ${command}: refused: this ran ${COPY} \(v0\.276\.0\)`));
     assert.ok(result.refusal.includes(`Run \`${SHIM_DIR}/atomaut ${command} --now\``));
   });
 }

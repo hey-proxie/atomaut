@@ -13,7 +13,8 @@ import { ServiceRefusal } from "./service-refusal.ts";
 import { terminalTarget } from "../terminal.ts";
 import { hostObject } from "./host-file-reads.ts";
 import { serviceState } from "./service-state.ts";
-import type { ServiceDeps as ServiceDependencies, ServiceName } from "./service-types.ts";
+import type { ServiceName } from "./service-types.ts";
+import type { ServiceDeps as ServiceDependencies } from "./index.types.ts";
 import type { ServeCheck, Served } from "./exposure-serving.types.ts";
 
 /** A served service that started on loopback, and whose entry on the network was then refused: it runs, and the exposure does not reach it. */

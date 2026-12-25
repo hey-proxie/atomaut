@@ -4,6 +4,7 @@
  */
 import { rmSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
+import type { WriteTarget } from "./directory-command.types.ts";
 
 /**
  * The one directory `argv` names, or null for no argument, a second one or a flag.
@@ -29,15 +30,15 @@ export function replaceFile(path: string, text: string): void {
 }
 
 /**
- * Says through `out` why `command` cannot write into `dir` and returns null, when `err` is a file system error (a file where the directory should be, no permission); throws any other.
- * @param err what the write threw
+ * Says through `out` why `command` cannot write into `dir` and returns null, when `error` is a file system error (a file where the directory should be, no permission); throws any other.
+ * @param error what the write threw
  * @param target what could not be written
  * @param target.command the command that could not write
  * @param target.dir the directory it was given
  * @param out where the reason is said
  */
-export function sayCannotWrite(err: unknown, { command, dir }: Readonly<{ command: string; dir: string }>, out: Pick<Console, "error">): null {
-  if (typeof (err as NodeJS.ErrnoException).code !== "string") throw err;
-  out.error(`${command}: cannot write into ${dir}: ${(err as Error).message}`);
+export function sayCannotWrite(error: unknown, { command, dir: directory }: WriteTarget, out: Pick<Console, "error">): null {
+  if (typeof (error as NodeJS.ErrnoException).code !== "string") throw error;
+  out.error(`${command}: cannot write into ${directory}: ${(error as Error).message}`);
   return null;
 }

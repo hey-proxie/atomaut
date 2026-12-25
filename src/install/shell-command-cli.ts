@@ -5,8 +5,10 @@ import { closeSync, openSync, readSync, realpathSync, writeSync } from "node:fs"
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
-import { fixShellCommand, type FixDeps } from "./shell-command/shell-command-fix.ts";
-import { judgeShellCommand, readShellCommand, realShellDeps, shellContext, syntaxOk, type CommandCheck, type ShellContext, type ShellDeps } from "./shell-command/shell-command.ts";
+import { fixShellCommand } from "./shell-command/shell-command-fix.ts";
+import type { FixDependencies } from "./shell-command/shell-command-fix.types.ts";
+import { judgeShellCommand, readShellCommand, realShellDependencies, shellContext, isSyntaxOk } from "./shell-command/shell-command.ts";
+import type { CommandCheck, ShellContext, ShellDependencies } from "./shell-command/shell-command.types.ts";
 import { hostFilePath, readOrNull, type Env } from "./paths.ts";
 
 const OK = 0;
@@ -25,7 +27,7 @@ async function checkFromCommandLine(): Promise<number> {
   const { values } = parseArgs({ args: process.argv.slice(2), strict: true, options: { fix: { type: "boolean" }, ask: { type: "boolean" } } });
   const home = homedir();
   const context = shellContext(process.env, home, readOrNull(hostFilePath(process.env, home, readOrNull)));
-  const io: CheckIo = { shell: realShellDeps(process.env, home, context.tool), context, fix: fixDepsFor(context, process.env, () => new Date()), confirm: confirmOnTerminal };
+  const io: CheckIo = { shell: realShellDependencies(process.env, home, context.tool), context, fix: fixDepsFor(context, process.env, () => new Date()), confirm: confirmOnTerminal };
   const outcome = await checkCommand({ fix: values.fix === true, ask: values.ask === true }, io);
   console.log(outcomeLines(outcome).join("\n"));
   return outcome.after.ok ? OK : NOT_OK;
@@ -37,14 +39,14 @@ async function checkFromCommandLine(): Promise<number> {
  * @param env the environment, whose `SHELL` names the person's shell
  * @param now the clock the fix uses
  */
-export const fixDepsFor = (context: ShellContext, env: Env, now: () => Date): FixDeps => ({
-  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => syntaxOk(env.SHELL ?? "", file),
+export const fixDepsFor = (context: ShellContext, env: Env, now: () => Date): FixDependencies => ({
+  home: context.home, binDir: context.binDir, tool: context.tool, now, orgHost: context.orgHost, accepts: (file) => isSyntaxOk(env.SHELL ?? "", file),
 });
 
 export type CheckIo = Readonly<{
-  shell: ShellDeps;
+  shell: ShellDependencies;
   context: ShellContext;
-  fix: FixDeps;
+  fix: FixDependencies;
   /** Asks the person; true to go on, false to stop, null when there is nobody to ask. */
   confirm: () => boolean | null | Promise<boolean | null>;
 }>;

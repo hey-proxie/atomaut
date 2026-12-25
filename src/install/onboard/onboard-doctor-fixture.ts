@@ -4,7 +4,7 @@ import { type OnboardDependencies } from "../onboard.ts";
 import { type Check } from "../doctor/rows/check-row.ts";
 import { diagnose } from "../doctor/diagnose.ts";
 import { type DoctorDeps as DoctorDependencies } from "../doctor/doctor-deps.ts";
-import { type ShellReading } from "../shell-command/shell-command.ts";
+import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import { editHostFile, type RepairSeams } from "../doctor/doctor-repair.ts";
 import { parseProjectDeclaration } from "../../project/project-config.ts";

@@ -9,7 +9,7 @@ import { readLiveRuns } from "./instance-queue.ts";
 import { cgroupPath, hostHerdrPlace } from "./herdr/herdr-place.ts";
 import { REFUSED_EXIT } from "./refused-exit.ts";
 import { readOrNull, TOOL_ROOT, type Env } from "./paths.ts";
-import type { UnitEnvironment } from "./service/unit-environment.ts";
+import type { UnitEnvironment } from "./service/unit-environment.types.ts";
 import type { MoveDependencies } from "./herdr/herdr-move.types.ts";
 import { procPortHost } from "./terminal-holder/proc-host.ts";
 import { toolEntryOf, UPDATE_INTERVAL_SECONDS } from "./tool-copy/tool-versions.ts";
@@ -18,8 +18,9 @@ import { ServiceRefusal } from "./service/service-refusal.ts";
 import { defaultRun } from "./service/command-runs.ts";
 import { herdrSessionOfHost } from "./service/host-file-reads.ts";
 import { isLoaded, isOwnUpdaterJob, LABEL_NOT_LOADED } from "./service/launchd-control.ts";
-import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitEnv, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
-import { SERVICE_NAMES, UPDATER, type LaunchdAgent, type ServiceDeps, type ServiceName, type ServiceState } from "./service/service-types.ts";
+import { areUpdatesMarkedOff, hasOldUnit, ioWeightWarning, isOldScheduleActive, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, unitProblem } from "./service/service-state.ts";
+import { SERVICE_NAMES, UPDATER, type ServiceName } from "./service/service-types.ts";
+import type { LaunchdAgent, ServiceDeps, ServiceState } from "./service/index.types.ts";
 import { unitFor } from "./service/unit-files.ts";
 import { installUnit, startService, stopService } from "./service/unit-install.ts";
 
@@ -27,16 +28,17 @@ export { ServiceRefusal };
 export { UPDATE_INTERVAL_SECONDS };
 export { SERVICE_COMMANDS, WATCHDOG_INTERVAL_SECONDS, servicePath, updateChannel, updateChannelPath } from "./service/unit-programs.ts";
 export { SERVICE_NAMES, TOOL_SERVICES, UPDATER } from "./service/service-types.ts";
-export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceName, ServiceState, Started, Unit, UpdateChannel } from "./service/service-types.ts";
+export type { ServiceName } from "./service/service-types.ts";
+export type { Companion, DisabledProbe, Run, RunResult, ScheduleNames, ServiceDeps, ServiceState, Started, Unit, UpdateChannel } from "./service/index.types.ts";
 export { runWithin } from "./service/command-runs.ts";
 export { herdrSessionOfHost } from "./service/host-file-reads.ts";
 export { CLAUDE_ENV_LINE, CLAUDE_ENV_UNITS, unitFor } from "./service/unit-files.ts";
 export { didReloadRewrittenLaunchd } from "./service/launchd-control.ts";
-export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnv, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
+export { activeForMs, areUpdatesMarkedOff, areUpdatesOff, disabledProbe, hasOldUnit, ioWeightWarning, oldUnitEnvironment, oldUnitNames, serviceName, serviceState, serviceStateAsync, unitProblem, UPDATER_NAMES } from "./service/service-state.ts";
 export { keepRunsSlice, resetFailed } from "./service/systemd-control.ts";
 export { reapplyServes, TailnetRefusal } from "./service/exposure-serving.ts";
 export type { ServeCheck } from "./service/exposure-serving.types.ts";
-export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, unloadLaunchdService } from "./service/unit-install.ts";
+export { prepareUnit, registerService, reloadService, restartFreedTerminal, restartService, runAutoUpdateNow, startService, stopService, didUnloadLaunchdService } from "./service/unit-install.ts";
 
 /**
  * The rename migration an update runs: each service whose OLD-named unit is on this machine has it stopped, its new-named unit written, enabled
@@ -83,7 +85,7 @@ function migrateOneRenamedUnit(name: ServiceName, deps: ServiceDeps, seams: { li
   if (!hasOldUnit(name, deps) || runsInsideOldUnit(name, deps, seams.warn)) return [];
   if (name === UPDATER && areUpdatesMarkedOff(deps) && !isOldScheduleActive(deps)) return [];
   if (name === "herdr" && mayHoldPanes(deps) && liveRunsHold(seams)) return [];
-  const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnv(name, deps)) });
+  const moved = unitFor(name, { ...deps, env: keepingOwnEnv(deps.env, oldUnitEnvironment(name, deps)) });
   if (isOwnUpdaterJob(old.launchd, deps) && isLoadedAsWritten({ name, unit: moved, deps })) return [];
   installUnit(name, { unit: moved, warn: seams.warn }, deps);
   return [`moved ${name} from its old unit (${old.systemd}, ${old.launchd}) to the new name, enabled and started`];

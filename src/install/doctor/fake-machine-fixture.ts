@@ -20,7 +20,7 @@ import type { Check } from "./rows/check-row.ts";
 import assert from "node:assert/strict";
 import { report } from "./report.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import type { ShellReading } from "../shell-command/shell-command.ts";
+import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { RepairSeams } from "./doctor-repair.ts";
 
 export const NOW = Date.parse("2026-10-18T10:00:00.000Z");

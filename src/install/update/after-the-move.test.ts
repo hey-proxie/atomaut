@@ -12,7 +12,7 @@ import type { RepairableRow } from "../doctor/doctor-repair.ts";
 import { stubServices, updateFixture } from "./update-fixture.ts";
 import { herdrStatusPath, readHerdrStatus } from "../herdr-upkeep.ts";
 import { unitFor, type RunResult } from "../service.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { addRelease } from "../terminal-holder/terminal-release-fixture.ts";
 import { statusText } from "../herdr-upkeep/herdr-upkeep-fixture.ts";
 import { migrateInstall } from "../tool-copy/tool-migrate.ts";
@@ -68,7 +68,7 @@ test("A11-184: the production wiring moves the web UI, rewrites the terminal's u
   const rig = updateFixture({ states: { instance: "running", ui: "running" } });
   rig.release("0.1.0");
   const stub = stubServices(rig.home);
-  const plugins = join(herdrConfigDir(stub.services.env, rig.home), "plugins.json");
+  const plugins = join(herdrConfigDirectory(stub.services.env, rig.home), "plugins.json");
   const entry = (root: string, ref: string | null) => JSON.stringify([{ plugin_id: "devswha.herdr-web-ui", plugin_root: root, source: { kind: "github", owner: "devswha", repo: "herdr-web-ui", ...(ref === null ? {} : { requested_ref: ref }), resolved_commit: "35bf28fa1234" } }]);
   stub.files.set(plugins, entry("/h/herdr/plugins/old", null));
   stub.files.set("/opt/bin/bun", "");
@@ -109,7 +109,7 @@ function releasedTerminal() {
   addRelease(plugin, "0.5.16-aaaa");
   const env = { ...rig.services.env, ATOMAUT_HOME: rig.env.ATOMAUT_HOME };
   rig.files.set("/opt/bin/bun", "");
-  rig.files.set(join(herdrConfigDir(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
+  rig.files.set(join(herdrConfigDirectory(env, rig.home), "plugins.json"), JSON.stringify([{ plugin_id: "devswha.ovis", plugin_root: plugin, source: { owner: "devswha", repo: "herdr-web-ui", requested_ref: "v0.4.13" } }]));
   const seen = { herdr: [] as string[], actions: [] as string[], manager: [] as string[], unitWrites: [] as string[] };
   const unitPath = join(rig.home, ".config", "systemd", "user", "atomaut-terminal.service");
   const services = {

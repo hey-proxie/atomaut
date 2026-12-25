@@ -33,7 +33,7 @@ import { standingFacts, standingFactsPath } from "../migration/standing-facts.ts
 import { wantedIntegrations } from "../herdr/herdr-integrations-wanted.ts";
 import { runPluginAction } from "../herdr/herdr-program.ts";
 import type { PluginActionRun } from "../herdr/herdr-program.types.ts";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { hostInstallUpkeep } from "../host/host-install.ts";
 import { hostCheckHistoryPath, recordHostCheck } from "../host/host-check-history.ts";
 import { messageOf } from "../doctor/doctor-repair.ts";
@@ -263,7 +263,7 @@ function herdrCommandWiring(seams: HerdrSeams): Pick<PluginReinstallDeps, "herdr
 function herdrMachineWiring(services: ServiceDeps): Pick<PluginReinstallDeps, "pluginsJson" | "bunDir" | "path" | "exists" | "terminalState" | "restartTerminal" | "now"> {
   const { env, home } = services;
   return {
-    pluginsJson: () => services.read(join(herdrConfigDir(env, home), "plugins.json")),
+    pluginsJson: () => services.read(join(herdrConfigDirectory(env, home), "plugins.json")),
     bunDir: () => bunFolder(services),
     path: env.PATH ?? "/usr/bin:/bin",
     exists: services.exists,

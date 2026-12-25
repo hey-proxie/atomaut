@@ -17,11 +17,11 @@ import { isStandingPair } from "../migration/folder-move.ts";
 import { stateFolders } from "../migration/state-dir-migration.ts";
 import { toolHomeFolder } from "../tool-copy/tool-home-migration.ts";
 import { runHerdr, readHerdrStatus, herdrStatusPath } from "../herdr-upkeep.ts";
-import { readShellCommand, realShellDeps } from "../shell-command/shell-command.ts";
+import { readShellCommand, realShellDependencies } from "../shell-command/shell-command.ts";
 import { toolDir, versionNameOf, runningToolVersion } from "../tool-copy/tool-versions.ts";
 import { readOrNull, TOOL_ROOT, hostFilePath, type Env } from "../paths.ts";
 import { join, delimiter } from "node:path";
-import { herdrConfigDir } from "../terminal.ts";
+import { herdrConfigDirectory } from "../terminal.ts";
 import { readHerdrCopies } from "../herdr/herdr-copies.ts";
 import { readDrain, drainPath } from "../update/update-drain.ts";
 import { readQueue } from "../instance-queue.ts";
@@ -91,9 +91,9 @@ const folderReadings = (): Pick<DoctorDeps, "standingFolders"> => ({ standingFol
 function terminalReadings(): Pick<DoctorDeps, "herdrIntegrations" | "herdrVersion" | "herdrPlugins" | "herdrPluginCopies" | "herdrStatus" | "shellCommand"> {
   return {
     herdrIntegrations: () => runHerdr(["integration", "status"]), herdrVersion: herdrVersionReading,
-    herdrPlugins: () => readOrNull(join(herdrConfigDir(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
+    herdrPlugins: () => readOrNull(join(herdrConfigDirectory(process.env, homedir()), "plugins.json")), herdrPluginCopies: herdrPluginCopiesReading,
     herdrStatus: () => readHerdrStatus(herdrStatusPath(process.env, homedir())),
-    shellCommand: () => readShellCommand(realShellDeps(process.env, homedir(), toolDir(process.env, homedir()))),
+    shellCommand: () => readShellCommand(realShellDependencies(process.env, homedir(), toolDir(process.env, homedir()))),
   };
 }
 
@@ -167,7 +167,7 @@ function herdrVersionReading() {
 }
 
 function herdrPluginCopiesReading() {
-  const configDir = herdrConfigDir(process.env, homedir());
+  const configDir = herdrConfigDirectory(process.env, homedir());
   return readHerdrCopies(configDir, readOrNull(join(configDir, "plugins.json")));
 }
 
