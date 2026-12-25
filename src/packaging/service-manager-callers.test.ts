@@ -10,6 +10,8 @@ import { resetFailedUnits } from "../crash-recover.ts";
 import { REBOOT_ARGV, realRun } from "../host-kernel.ts";
 import { defaultSystemctl } from "../host-units/host-drift-findings-and-notes/systemd-unit-state.ts";
 import { defaultRun, runWithin } from "../install/service/command-runs.ts";
+import { runShown } from "../monitoring/install.ts";
+import { runQuietly } from "../monitoring/refresh.ts";
 import { disableTimerNow } from "../shadow-window/window-end.ts";
 import { liveUnitSeams } from "../ticket-mode/ticket-process/machine.ts";
 import { restartLongRunning } from "../update-tool.ts";
@@ -22,6 +24,8 @@ const ROUTED = [
   "src/host-kernel.ts",
   "src/host-units/host-drift-findings-and-notes/systemd-unit-state.ts",
   "src/install/service/command-runs.ts",
+  "src/monitoring/install.ts",
+  "src/monitoring/refresh.ts",
   "src/shadow-window/window-end.ts",
   "src/ticket-mode/ticket-process/machine.ts",
   "src/update-tool.ts",
@@ -62,11 +66,6 @@ test("each routed module asks the refusal", () => {
   assert.deepEqual(ROUTED.filter((path) => !/\b(?:assertServiceManagerAllowed|refuseUnderTests)\(/.test(textOf(path))), []);
 });
 
-test("the monitoring install is the one changer still to route (step 2 of HEY-373)", () => {
-  assert.match(textOf("src/monitoring/install.ts"), /seams\.run\("systemctl"/);
-  assert.doesNotMatch(textOf("src/monitoring/install.ts"), /assertServiceManagerAllowed/);
-});
-
 /** A unit no machine has, so a caller that did not ask would change nothing. */
 const NO_SUCH_UNIT = "atomaut-hey373-no-such-unit.service";
 
@@ -88,6 +87,27 @@ test("the crash recovery and the kernel reboot refuse before anything is started
   assert.throws(() => resetFailedUnits(spawn), /HEY-373/);
   assert.throws(() => realRun([...REBOOT_ARGV], spawn), /HEY-373/);
   assert.deepEqual(started, []);
+});
+
+test("the monitoring install and its update refresh refuse before anything is started", () => {
+  const started: string[] = [];
+  const spawn = (file: string, args: string[]) => void started.push([file, ...args].join(" "));
+  const change = ["--user", "restart", "monitoring-vector.service"];
+  assert.throws(() => runShown("systemctl", change, spawn), /HEY-373/);
+  assert.throws(() => runQuietly("systemctl", change, spawn), /HEY-373/);
+  assert.deepEqual(started, []);
+});
+
+test("the monitoring runners start any other program as before, and the refresh's failure keeps what it printed", () => {
+  const started: unknown[] = [];
+  const spawn = (file: string, args: string[], options: object) => void started.push([file, args, options]);
+  runShown("docker", ["compose"], spawn);
+  runQuietly("vector", ["validate"], spawn);
+  assert.deepEqual(started, [["docker", ["compose"], { stdio: "inherit" }], ["vector", ["validate"], { encoding: "utf8", stdio: "pipe" }]]);
+  const failing = () => {
+    throw Object.assign(new Error("Command failed"), { stdout: "bad file", stderr: "line 3" });
+  };
+  assert.throws(() => runQuietly("vector", ["validate"], failing), { message: "Command failed\nbad file\nline 3" });
 });
 
 test("the service commands' own runner refuses in this process's environment", () => {

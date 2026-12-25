@@ -6,6 +6,7 @@
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { defaultPlace, type Place } from "./install.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
@@ -132,10 +133,19 @@ function putBack({ path, installed }: Config): void {
   else writeFileSync(path, installed);
 }
 
-/** Runs `command` with `args` and shows nothing: what it printed is part of the error when it fails, since Vector says why it refuses a file on its output. */
-function runQuietly(command: string, args: readonly string[]): void {
+/**
+ * Runs `command` with `args` and shows nothing: what it printed is part of the error when it fails, since Vector says why it refuses a file on its output.
+ * In a test run, a call on a real service is refused before `spawn` starts anything (HEY-373).
+ */
+export function runQuietly(command: string, args: readonly string[], spawn: (file: string, args: string[], options: object) => unknown = execFileSync): void {
+  assertServiceManagerAllowed(command, args);
+  spawnQuietly(command, args, spawn);
+}
+
+/** Starts `command` with `args` through `spawn`, and puts what it printed into the error of a failure. */
+function spawnQuietly(command: string, args: readonly string[], spawn: (file: string, args: string[], options: object) => unknown): void {
   try {
-    execFileSync(command, [...args], { encoding: "utf8", stdio: "pipe" });
+    spawn(command, [...args], { encoding: "utf8", stdio: "pipe" });
   } catch (error) {
     const { message, stdout, stderr } = error as Error & { stdout?: string; stderr?: string };
     throw new Error([message, stdout, stderr].filter(Boolean).join("\n").trim(), { cause: error });
