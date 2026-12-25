@@ -4,6 +4,7 @@
  * NO RUN HOLDS A SUITE SLOT FOR MORE THAN ITS CEILING (HEY-147). Each case uses a private slot directory, never the host's, and a ceiling of seconds. HEY-244: a child that ignores `SIGTERM` outlived this
  * file when its pid file was overwritten or its parent was gone, so the teardown sends `SIGKILL` to every process of this file's slot directories, and the loops that ignore `SIGTERM` end by themselves after a minute. Both holders are here: the shell
  * that holds a slot for the process that asked (`holdSuiteSlot`), and the timer of a command started in one (`runUnderSlot`), with the watcher behind it.
+ * Every case is about real processes, so the file is end to end and may start 50 programs: what asks again and again whether a slot is free asks one shell (`flockProbe`).
  */
 import assert from "node:assert/strict";
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
@@ -13,6 +14,7 @@ import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { flockProbe } from "./flock-probe.test.support.ts";
 import { OVERRUNS_LOG } from "../suite-slots/suite-slot-record.ts";
 import { END_GRACE_MS, MAX_HOLD_MS, runUnderSlot, SLOT_DIR_ENV, SLOT_ENV, WATCH_SCRIPT, watchArguments } from "../suite-slots/suite-slots.ts";
 
@@ -28,6 +30,7 @@ const LOOP = "n=0; while [ $n -lt 600 ]; do sleep 0.1; n=$((n+1)); done";
 
 const scratch = tmpDirForFile("suite-ceiling-");
 const started: ChildProcess[] = [];
+const probe = flockProbe();
 
 /** The pid of every process whose environment names a slot directory under `root`: the children of this file's runs, wherever their parents are now. */
 function processesUnder(root: string): number[] {
@@ -46,6 +49,7 @@ function readFileText(path: string): string {
 }
 
 after(() => {
+  probe.end();
   for (const child of started) child.kill("SIGKILL");
   for (const pid of processesUnder(scratch)) killIfThere(pid);
 });
@@ -75,9 +79,9 @@ const env = (dir: string): NodeJS.ProcessEnv => ({ ...process.env, CI: undefined
 const pause = (ms: number): Promise<unknown> => new Promise((done) => setTimeout(done, ms));
 
 /** Wait until `holds`, and fail naming `what` when it has not after {@link LIMIT_MS}. */
-const until = async (what: string, holds: () => boolean): Promise<void> => {
+const until = async (what: string, holds: () => boolean | Promise<boolean>): Promise<void> => {
   const stop = Date.now() + LIMIT_MS;
-  while (!holds()) {
+  while (!(await holds())) {
     assert.ok(Date.now() < stop, `timed out waiting for ${what}`);
     await pause(10);
   }
@@ -93,7 +97,7 @@ const procText = (pid: number | string, file: string): string => {
 };
 
 const gone = (pid: number): boolean => /^$|\) Z /.test(procText(pid, "stat"));
-const isFree = (dir: string): boolean => spawnSync("flock", ["--nonblock", join(dir, "slot-0.lock"), "true"]).status === 0;
+const isFree = (dir: string): Promise<boolean> => probe.isFree(join(dir, "slot-0.lock"));
 const pidIn = (file: string): number => Number(readFileSync(file, "utf8"));
 
 /** The lines of `overruns.log` in `dir`, one array of fields each. */
@@ -156,7 +160,7 @@ describe("a run that holds a slot past its ceiling is ended, with what it starte
     test(`${name}: it and its child are gone, the slot is free, and the run says why`, async () => {
       const dir = fresh("ceiling");
       const hung = await hungRun(dir, onTerm);
-      assert.equal(isFree(dir), false, "CONTROL: held while the run is under its ceiling");
+      assert.equal(await isFree(dir), false, "CONTROL: held while the run is under its ceiling");
       assert.equal(gone(hung.child), false, "CONTROL: the child runs");
       assert.deepEqual(await hung.ended, ending);
       await until("the child to be gone", () => gone(hung.child));
@@ -291,7 +295,7 @@ describe("the watcher behind a caller's timer", () => {
     const dir = fresh("orphan");
     const orphan = await caller(dir);
     orphan.run.kill("SIGKILL");
-    assert.equal(isFree(dir), false, "CONTROL: the command holds the slot without its caller");
+    assert.equal(await isFree(dir), false, "CONTROL: the command holds the slot without its caller");
     await until("the command to be gone", () => gone(orphan.command));
     await until("the slot to be free", () => isFree(dir));
     assert.equal(overruns(dir).length, 1);
