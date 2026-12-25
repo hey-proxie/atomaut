@@ -45,7 +45,7 @@ export function accessVerdict(entry: Entry, queue: Pick<Queue, "repoHolds" | "re
   const { held, facts } = told;
   const { key } = entry.ticket;
   const names = [...new Set(held.map(({ name }) => name))];
-  if (facts.unconfirmed.has(key)) return { act: `look on the board that owns ${names.join(", ")} for a ticket filed from ${key} before moving it again: a send got no answer` };
+  if (facts.unconfirmed.has(key)) return { act: `look on the board that owns ${names.join(", ")} for a ticket filed from ${key} before moving it again: a send got no answer, or a server error` };
   const owners = [...new Set(names.map((name) => ownerOf(name, queue, facts.read)))];
   if (held.length < reposOfEntry(entry).length || owners.length > 1) return { act: `not moved: it also works where this board can push, or in repositories of different boards; this board cannot push to ${names.join(", ")}: split the ticket or plan it again` };
   const [owner] = owners;

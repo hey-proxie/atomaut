@@ -130,7 +130,7 @@ test("HEY-392: a send that got no answer is never repeated, and the item says to
   assert.equal(board.sent.length, 1);
   assert.deepEqual([...unconfirmedMoves(board.stateDir)], ["X-1"]);
   assert.equal(moveRecordOf(board.stateDir, "X-1"), undefined);
-  assert.match(board.items()[0].act, /^look on the board that owns hey-proxie\/atomaut .* a send got no answer$/);
+  assert.match(board.items()[0].act, /^look on the board that owns hey-proxie\/atomaut .* a send got no answer, or a server error$/);
 });
 
 testEach("a run that changes while the host is asked for its pull requests is judged again, and not moved", [
