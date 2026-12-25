@@ -1,6 +1,6 @@
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { runBatch } from "../work-gate/reads/read-memo-and-exit.ts";
-import type { LaneStandIn } from "./lane-stand-in.ts";
+import type { LaneStandIn } from "./index.types.ts";
 import type { GhRunner } from "./claim-b4-eligibility.types.ts";
 
 /** What a claim record comment is written with: its session, the branch and worktree it names, and its scope. */

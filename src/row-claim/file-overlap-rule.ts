@@ -7,6 +7,9 @@ import { CLAIM_LABEL } from "../claims/claim-labels.ts";
 import { readClaimedRows } from "../ticket-port/rows-by-label.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 export { declaredClosedRows, lookupBlockersOf, lookupOpenPrFiles } from "./open-pr-file-reads.ts";
+import type { BlockersOf } from "./open-pr-file-reads.types.ts";
+import type { RowsLookupSeams } from "./own-pr-health-rule.types.ts";
+import type { Asking, ClaimedOverlapGiven, ClaimedRegion, ClaimedRegionOptions, ClaimedRegionsLookupOptions, ClaimedRow, ClosedRowsFacts, HeldPrFacts, IncomparablePr, NamedPr, OtherPr, OverlapOptions, OverlapVerdict, OwnPrFacts, PathPredicate, RootFilesOption } from "./file-overlap-rule.types.ts";
 
 /**
  * Changesets are excluded on both sides: two PRs each adding their own changeset do not collide, so treating them as a collision would block a dependency bump behind an unrelated script addition.
@@ -14,7 +17,7 @@ export { declaredClosedRows, lookupBlockersOf, lookupOpenPrFiles } from "./open-
  *
  * @param path the repo-relative path
  */
-const isChangeset: (path: string) => boolean = (path): boolean => path.startsWith(".changeset/") || isAcceptancePath(path);
+const isChangeset: PathPredicate = (path): boolean => path.startsWith(".changeset/") || isAcceptancePath(path);
 
 /**
  * THE SHARED MANIFESTS AT A REPOSITORY'S ROOT, named once. Nearly every row edits one of them, and two pull requests
@@ -49,10 +52,7 @@ const isExcludedFromOverlap = (path: string): boolean => isChangeset(path) || is
  * @param given.adoptedBranch the branch of the tree `--adopt` is resuming, whose open PR is this row's own work even when it declares `Closes: none`
  * @returns a number for a pull request of the first repository, `owner/repo#N` for another's
  */
-export function fileOverlapReason(myFiles: string[], otherPrFiles: {
-        number: number; files: string[]; changedFiles: number; closes?: number[] | number | null;
-        held?: boolean; blockersOf?: (row: number) => number[] | null; repo?: string; repoKey?: string; branch?: string;
-    }[], { rowNumber = null, blockersOf, adoptedBranch = null }: { rowNumber?: number | null; blockersOf?: (row: number) => number[] | null; adoptedBranch?: string | null; } = {}): { reason: string | null; emptyOtherPrs: (number | string)[]; } {
+export function fileOverlapReason(myFiles: string[], otherPrFiles: OtherPr[], { rowNumber = null, blockersOf, adoptedBranch = null }: OverlapOptions = {}): OverlapVerdict {
   const mine = new Set(myFiles.filter((p) => !isExcludedFromOverlap(splitRegionEntry(p).path)));
   const emptyOtherPrs: (number | string)[] = [];
   if (mine.size === 0) return { reason: null, emptyOtherPrs };
@@ -76,11 +76,6 @@ function firstOverlapRefusal(otherPrFiles: OtherPr[], mine: Set<string>, asking:
 }
 
 /** An open pull request as B4 compares it. */
-type OtherPr = Parameters<typeof fileOverlapReason>[1][number];
-
-/** What is known of the row asking, and where a pull request with no changed file is noted. */
-type Asking = { rowNumber: number | null; blockersOf?: (row: number) => number[] | null; adoptedBranch: string | null; emptyOtherPrs: (number | string)[]; };
-
 /**
  * Why `other` refuses the claim of the Region entries `mine`, or null. `asking` says whose claim it is.
  * A row's own pull request is excluded before the comparability check, so a truncated list of it is not refused as not comparable: there is nothing to compare either way.
@@ -93,7 +88,7 @@ type Asking = { rowNumber: number | null; blockersOf?: (row: number) => number[]
  */
 function otherPrRefusal(other: OtherPr, mine: Set<string>, asking: Asking): string | null {
   if (isOwnPrOf(other, asking.rowNumber, asking.adoptedBranch)) return null;
-  if (!Number.isInteger(other.changedFiles) || other.files.length !== other.changedFiles) return notComparableReason(other);
+  if (!Number.isSafeInteger(other.changedFiles) || other.files.length !== other.changedFiles) return notComparableReason(other);
   if (other.changedFiles !== 0) return sharedFilesReason(other, mine, asking);
   asking.emptyOtherPrs.push(other.repo === undefined ? other.number : `${other.repo}#${other.number}`);
   return null;
@@ -147,12 +142,11 @@ function sharedFilesReason(other: OtherPr, mine: Set<string>, { rowNumber, block
  * @param rowNumber the number of the row asking
  * @param blockersOf the caller's lookup of the rows blocking a given row, or `undefined`
  */
-function isHeldPrWaitingOn(other: { held?: boolean; closes?: number[] | number | null; blockersOf?: (row: number) => number[] | null; }, rowNumber: number | null | undefined, blockersOf: ((row: number) => number[] | null) | undefined): boolean {
-  const resolve = blockersOf ?? other.blockersOf;
-  if (other.held !== true || !Number.isInteger(rowNumber) || typeof resolve !== "function") return false;
+function isHeldPrWaitingOn(other: HeldPrFacts, rowNumber: number | null | undefined, blockersOf: BlockersOf | undefined = other.blockersOf): boolean {
+  if (typeof blockersOf !== "function" || other.held !== true || !Number.isSafeInteger(rowNumber)) return false;
   const closed = closedRowsOf(other);
   if (closed.length === 0) return false;
-  return closed.every((row) => resolve(row)?.includes(Number(rowNumber)) === true);
+  return closed.every((row) => blockersOf(row)?.includes(Number(rowNumber)) === true);
 }
 
 /**
@@ -163,9 +157,9 @@ function isHeldPrWaitingOn(other: { held?: boolean; closes?: number[] | number |
  * @param other the pull request
  * @param other.closes the rows the pull request declares it closes
  */
-function closedRowsOf(other: { closes?: number[] | number | null; }): number[] {
+function closedRowsOf(other: ClosedRowsFacts): number[] {
   if (Array.isArray(other.closes)) return other.closes;
-  return Number.isInteger(other.closes) ? [Number(other.closes)] : [];
+  return Number.isSafeInteger(other.closes) ? [Number(other.closes)] : [];
 }
 
 /**
@@ -181,10 +175,10 @@ function closedRowsOf(other: { closes?: number[] | number | null; }): number[] {
  * @param rowNumber the number of the row asking, if known
  * @param adoptedBranch the branch of the tree `--adopt` is resuming, if any
  */
-function isOwnPrOf(other: { number: number; closes?: number[] | number | null; branch?: string; repo?: string; }, rowNumber: number | null | undefined, adoptedBranch?: string | null | undefined): boolean {
+function isOwnPrOf(other: OwnPrFacts, rowNumber: number | null | undefined, adoptedBranch?: string | null | undefined): boolean {
   const isAdoptedBranch = typeof adoptedBranch === "string" && adoptedBranch !== "" && other.repo === undefined && other.branch === adoptedBranch;
   if (isAdoptedBranch) return true;
-  if (!Number.isInteger(rowNumber)) return false;
+  if (!Number.isSafeInteger(rowNumber)) return false;
   return closedRowsOf(other).includes(Number(rowNumber));
 }
 
@@ -205,10 +199,7 @@ function isOwnPrOf(other: { number: number; closes?: number[] | number | null; b
  * @param given.openPrs the open pull requests `fileOverlapReason` was given
  * @returns the refusal, or `null` when no claimed row shares a file
  */
-export function claimedRegionOverlapReason(myFiles: string[], claimedRows: { number: number; files: string[]; }[], { rowNumber = null, blockersOf, openPrs = [] }: {
-    rowNumber?: number | null; blockersOf?: (row: number) => number[] | null;
-    openPrs?: { closes?: number[] | number | null; }[];
-} = {}): string | null {
+export function claimedRegionOverlapReason(myFiles: string[], claimedRows: ClaimedRow[], { rowNumber = null, blockersOf, openPrs = [] }: ClaimedRegionOptions = {}): string | null {
   const mine = regionEntriesOf(myFiles);
   if (mine.length === 0) return null;
   const countedByPr = new Set(openPrs.flatMap(closedRowsOf));
@@ -225,7 +216,7 @@ export function claimedRegionOverlapReason(myFiles: string[], claimedRows: { num
  * @param given.countedByPr the rows already counted once by their own pull request
  * @param given.blockersOf the rows blocking a given row, or `null` when it cannot say
  */
-function firstClaimedOverlap(claimedRows: { number: number; files: string[]; }[], mine: string[], given: { rowNumber: number | null; countedByPr: Set<number>; blockersOf?: (row: number) => number[] | null; }): string | null {
+function firstClaimedOverlap(claimedRows: ClaimedRow[], mine: string[], given: ClaimedOverlapGiven): string | null {
   for (const claimed of claimedRows) {
     const shared = competingEntries(claimed, mine, given);
     if (shared.length > 0) return claimedOverlapRefusal(claimed.number, shared);
@@ -245,7 +236,7 @@ function firstClaimedOverlap(claimedRows: { number: number; files: string[]; }[]
  * @param given.countedByPr the rows already counted once by their own pull request
  * @param given.blockersOf the rows blocking a given row, or `null` when it cannot say
  */
-function competingEntries(claimed: { number: number; files: string[]; }, mine: string[], { rowNumber, countedByPr, blockersOf }: { rowNumber: number | null; countedByPr: Set<number>; blockersOf?: (row: number) => number[] | null; }): string[] {
+function competingEntries(claimed: ClaimedRow, mine: string[], { rowNumber, countedByPr, blockersOf }: ClaimedOverlapGiven): string[] {
   if (claimed.number === rowNumber || countedByPr.has(claimed.number)) return [];
   const shared = sharedRegionEntries(mine, regionEntriesOf(claimed.files));
   return shared.length === 0 || areBlockedOnEachOther(rowNumber, claimed.number, blockersOf) ? [] : shared;
@@ -280,14 +271,8 @@ const regionEntriesOf = (entries: string[]): string[] => entries.filter((entry) 
  * @param theirs the other row's Region entries
  */
 function sharedRegionEntries(mine: string[], theirs: string[]): string[] {
-  const shared = new Set<string>();
-  for (const mineEntry of mine) {
-    theirs.forEach((theirsEntry) => {
-      const met = moreSpecificOf(mineEntry, theirsEntry);
-      if (met !== null) shared.add(met);
-    });
-  }
-  return [...shared];
+  const met = mine.flatMap((mineEntry) => theirs.map((theirsEntry) => moreSpecificOf(mineEntry, theirsEntry)));
+  return [...new Set(met.filter((entry): entry is string => entry !== null))];
 }
 
 /**
@@ -311,8 +296,8 @@ function moreSpecificOf(mineEntry: string, theirsEntry: string): string | null {
  * @param claimed the claimed row's number
  * @param blockersOf the rows blocking a given row, or `null` when it cannot say
  */
-function areBlockedOnEachOther(asker: number | null, claimed: number, blockersOf: ((row: number) => number[] | null) | undefined): boolean {
-  if (typeof blockersOf !== "function" || !Number.isInteger(asker)) return false;
+function areBlockedOnEachOther(asker: number | null, claimed: number, blockersOf: BlockersOf | undefined): boolean {
+  if (typeof blockersOf !== "function" || !Number.isSafeInteger(asker)) return false;
   return blockersOf(claimed)?.includes(Number(asker)) === true || blockersOf(Number(asker))?.includes(claimed) === true;
 }
 
@@ -339,8 +324,8 @@ const FENCE_LINE = /^\s*(?:```|~~~)/;
  * @param given.repo the tracker whose rows are listed
  * @param given.rootFiles the tree's root files root-level Region entries are anchored to, defaulting to `origin/main`'s
  */
-export function lookupClaimedRegions({ run = gh, repo = REPO, rootFiles }: { run?: (args: string[]) => string; repo?: string; rootFiles?: Set<string>; } = {}): { number: number; files: string[]; blockedBy: number[]; }[] | null {
-  return lookup(() => claimedRegionsOf(readClaimedRows({ run, repo }), rootFiles === undefined ? undefined : { rootFiles }));
+export function lookupClaimedRegions({ run = gh, repo: repository = REPO, rootFiles }: ClaimedRegionsLookupOptions = {}): ClaimedRegion[] | null {
+  return lookup(() => claimedRegionsOf(readClaimedRows({ run, repo: repository }), rootFiles === undefined ? undefined : { rootFiles }));
 }
 
 /**
@@ -355,14 +340,14 @@ export function lookupClaimedRegions({ run = gh, repo = REPO, rootFiles }: { run
  * @param options passed to `declaredRegionFiles`, so a test can name its own tree
  * @param options.rootFiles the tree's root files root-level Region entries are anchored to
  */
-export function claimedRegionsOf(rows: any[] | null | undefined, options?: { rootFiles?: Set<string>; }): { number: number; files: string[]; blockedBy: number[]; }[] | null {
+export function claimedRegionsOf(rows: any[] | null | undefined, options?: RootFilesOption): ClaimedRegion[] | null {
   if (!Array.isArray(rows)) return null;
   return rows
     .filter((row) => hasLabel(row, CLAIM_LABEL) && !hasLabel(row, NO_CODE_LEFT_LABEL))
     .flatMap((row) => {
       const files = claimedRegionFiles(String(row?.body ?? ""), options) ?? [];
       const blockedBy = (row?.blockedBy?.nodes ?? []).map((n: any) => Number(n.number));
-      return files.length === 0 ? [] : [{ number: Number(row.number), files, blockedBy }];
+      return files.length === 0 ? [] : { number: Number(row.number), files, blockedBy };
     });
 }
 
@@ -381,7 +366,7 @@ export function claimedRegionsOf(rows: any[] | null | undefined, options?: { roo
  * @param options.rootFiles the tree's root files root-level Region entries are anchored to
  * @returns `null` for a body with no Region section, as `declaredRegionFiles`
  */
-function claimedRegionFiles(body: string, options?: { rootFiles?: Set<string>; }): string[] | null {
+function claimedRegionFiles(body: string, options?: RootFilesOption): string[] | null {
   const fenced = fencedLinesOf(extractRegionSection(body) ?? "");
   return declaredRegionFiles(fenced === null ? body : `## Region\n${fenced.join("\n")}`, options);
 }
@@ -392,11 +377,11 @@ function claimedRegionFiles(body: string, options?: { rootFiles?: Set<string>; }
  * @param section the Region section's text
  */
 function fencedLinesOf(section: string): string[] | null {
-  let inFence = false;
+  let isInFence = false;
   const kept = section.split(/\r\n|\r|\n/).filter((line) => {
     const isFence = FENCE_LINE.test(line);
-    if (isFence) inFence = !inFence;
-    return isFence || inFence;
+    if (isFence) isInFence = !isInFence;
+    return isFence || isInFence;
   });
   return kept.length === 0 ? null : kept;
 }
@@ -409,7 +394,7 @@ function fencedLinesOf(section: string): string[] | null {
  * @param pr.number the pull request's number
  * @param pr.repo its repository, when it is not the first
  */
-function prName(pr: { number: number; repo?: string; }): string {
+function prName(pr: NamedPr): string {
   return pr.repo === undefined ? `#${pr.number}` : `#${pr.number} in ${pr.repo}`;
 }
 
@@ -422,8 +407,8 @@ function prName(pr: { number: number; repo?: string; }): string {
  * @param other.changedFiles the count GitHub reports for it
  * @param other.repo its repository, when it is not the first
  */
-function notComparableReason(other: { number: number; files: string[]; changedFiles: number; repo?: string; }): string {
-  const count = Number.isInteger(other.changedFiles) ? `its ${other.changedFiles} changed files` : "no changed-file count";
+function notComparableReason(other: IncomparablePr): string {
+  const count = Number.isSafeInteger(other.changedFiles) ? `its ${other.changedFiles} changed files` : "no changed-file count";
   return `cannot compare with ${prName(other)}: its file list came back with ${other.files.length} of ${count}, so B4 `
     + "cannot say whether this row overlaps it and refuses rather than reading \"no overlap\" (#1419). Retry once that "
     + "PR's list reads complete, or sequence with its author.";
@@ -448,9 +433,9 @@ function notComparableReason(other: { number: number; files: string[]; changedFi
  * @param given.run the `gh` runner
  * @param given.repo the tracker whose row is read
  */
-export function lookupMyRegionFiles(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): string[] | null {
+export function lookupMyRegionFiles(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): string[] | null {
   return lookup(() => {
-    const parsed = rows().bodyAndLabelsOf({ repo, number: issueNumber, run });
+    const parsed = rows().bodyAndLabelsOf({ repo: repository, number: issueNumber, run });
     if (hasLabel(parsed, NO_CODE_LEFT_LABEL)) return [];
     return declaredRegionFiles(parsed.body ?? "");
   });

@@ -10,9 +10,10 @@ import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
 import { recordRemoval } from "../worktree/worktree-removal.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
 import { CALLER, defaultRun, defaultExec } from "./claim-runners-and-vocabulary.ts";
-import type { Tracker } from "./claim-runners-and-vocabulary.types.ts";
+import type { PredecessorGoneOptions } from "./claim-worktree-removal.types.ts";
+import type { AdoptFlags, ClaimClone, ClaimTreeFlags, CloneOfOption, CreatedTree, CreatedTreeRemoval, CreatedWorktree, FailedCommand, ImplicitAdoptionFacts, LabelRelease, TakenBack, TreeFlagPaths, TreeProbeTools } from "./claim-worktree-creation.types.ts";
 import { worktreeCleanliness } from "./worktree-git-readings.ts";
-import { declineRow, predecessorGonePath } from "./claim-release-and-decline.ts";
+import { predecessorGonePath } from "./claim-release-and-decline.ts";
 import { landedWritesOf } from "./claim-refusal-and-check-logs.ts";
 
 /**
@@ -23,7 +24,7 @@ import { landedWritesOf } from "./claim-refusal-and-check-logs.ts";
  * @param given.worktree the worktree flag, when given
  * @param given.adopt the adopt flag, when given
  */
-export function worktreeFlagsReason({ branch, worktree, adopt }: { branch?: string; worktree?: string; adopt?: string; }): string | null {
+export function worktreeFlagsReason({ branch, worktree, adopt }: ClaimTreeFlags): string | null {
   if (adopt !== undefined && !(branch && worktree)) {
     return "--adopt needs --branch and --worktree (#2470): it claims THAT tree, in place, on THAT branch.";
   }
@@ -41,7 +42,7 @@ export function worktreeFlagsReason({ branch, worktree, adopt }: { branch?: stri
  * @param given.exists whether a path exists
  * @returns `installed`, `install failed: …`, `not ready: …`, or `null` when nothing was needed
  */
-export function installLockedDependencies(tree: string, { exec, exists }: { exec: typeof defaultExec; exists: (path: string) => boolean; }): string | null {
+export function installLockedDependencies(tree: string, { exec, exists }: TreeProbeTools): string | null {
   if (!exists(join(tree, "pnpm-lock.yaml")) || exists(join(tree, "node_modules"))) return null;
   const failed = failedInstall(tree, exec);
   if (failed !== null) return failed;
@@ -53,8 +54,8 @@ function failedInstall(tree: string, exec: typeof defaultExec): string | null {
   try {
     runFrozenInstall(tree, exec);
     return null;
-  } catch (cause) {
-    return `install failed: ${firstErrorLine(cause)}`;
+  } catch (error) {
+    return `install failed: ${firstErrorLine(error)}`;
   }
 }
 
@@ -68,7 +69,8 @@ function runFrozenInstall(tree: string, exec: typeof defaultExec) {
  * @param cause the error a failed command threw
  */
 export function firstErrorLine(cause: unknown): string {
-  const failed = cause as { stderr?: unknown; stdout?: unknown; message?: unknown; };
+  const failed = cause as FailedCommand;
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- a null stream must read as empty too, which a default parameter would not cover
   const lines = [failed.stderr, failed.stdout, failed.message].flatMap((text) => String(text ?? "").split("\n").map((line) => line.trim()).filter(Boolean));
   return (lines.find((line) => /\bERR(?:_|!|\b)|error/i.test(line)) ?? lines[0] ?? "no output").slice(0, 200);
 }
@@ -82,7 +84,7 @@ export function firstErrorLine(cause: unknown): string {
  * @param given.exists whether a path exists
  * @returns what failed, or `null` when the tree is ready
  */
-export function notReadyReason(tree: string, { exec, exists }: { exec: typeof defaultExec; exists: (path: string) => boolean; }): string | null {
+export function notReadyReason(tree: string, { exec, exists }: TreeProbeTools): string | null {
   if (!exists(join(tree, "node_modules", ".bin", "rstest"))) return "node_modules/.bin/rstest is missing";
   return probeFailure(tree, exec);
 }
@@ -92,8 +94,8 @@ function probeFailure(tree: string, exec: typeof defaultExec): string | null {
   try {
     runProbe(scratch, tree, exec);
     return null;
-  } catch (cause) {
-    return `\`node --test\` did not run: ${firstErrorLine(cause)}`;
+  } catch (error) {
+    return `\`node --test\` did not run: ${firstErrorLine(error)}`;
   } finally {
     rmSync(scratch, { recursive: true, force: true });
   }
@@ -104,8 +106,6 @@ function runProbe(scratch: string, tree: string, exec: typeof defaultExec) {
   writeFileSync(probe, "import { test } from \"node:test\";\ntest(\"ready\", () => {});\n");
   exec(process.execPath, ["--test", probe], { cwd: tree });
 }
-
-type CreatedTree = { path: string; branch: string; caller: string; reason: string; };
 
 /**
  * A keyed claim that threw after its tree was made is undone in the same call: its labels are taken back by the tool's own release, keeping the tree, and the tree is removed with the remover that does not ask the row's claim.
@@ -131,18 +131,11 @@ export function takenBack(cause: unknown, { issueNumber, mySession, branch, work
   return new Error(`${(cause as Error).message} -- UNDONE IN THE SAME CALL: ${notes.join("; ")}`, { cause });
 }
 
-type TakenBack = {
-  issueNumber: number; mySession: string; branch: string; worktree: string; run: typeof defaultRun; tracker: Tracker;
-  release: typeof declineRow; landed: string[]; keepBranch: boolean;
-};
-
-type LabelRelease = Pick<TakenBack, "issueNumber" | "mySession" | "run" | "tracker" | "release">;
-
 function releaseNote(given: LabelRelease): string {
   try {
     return releasedLabels(given);
-  } catch (releaseCause) {
-    return `the row's labels in ${given.tracker.repo} could NOT be taken back: ${(releaseCause as Error).message}`;
+  } catch (error) {
+    return `the row's labels in ${given.tracker.repo} could NOT be taken back: ${(error as Error).message}`;
   }
 }
 
@@ -165,17 +158,17 @@ function releasedLabels({ issueNumber, mySession, run, tracker, release }: Label
  * @param record writes the removal log line
  * @returns what happened, said in words
  */
-export function undoCreatedWorktree({ branch, worktree, keepBranch = false }: { branch: string; worktree: string; keepBranch?: boolean; }, run: typeof defaultRun, record = recordRemoval): string {
+export function undoCreatedWorktree({ branch, worktree, keepBranch = false }: CreatedWorktree, run: typeof defaultRun, record = recordRemoval): string {
   const line = { path: worktree, branch, caller: CALLER, reason: "the claim did not win; removing the tree this call created" };
   try {
     return removeCreatedTree(line, { keepBranch, run, record });
-  } catch (cause) {
+  } catch (error) {
     return `the worktree ${worktree} and branch ${branch} it had just created could NOT be removed: `
-      + `${(cause as Error).message}`;
+      + `${(error as Error).message}`;
   }
 }
 
-function removeCreatedTree(line: CreatedTree, { keepBranch, run, record }: { keepBranch: boolean; run: typeof defaultRun; record: typeof recordRemoval; }): string {
+function removeCreatedTree(line: CreatedTree, { keepBranch, run, record }: CreatedTreeRemoval): string {
   const { path: worktree, branch } = line;
   record({ ...line, event: "removing" });
   run("git", ["worktree", "remove", "--force", worktree]);
@@ -195,7 +188,7 @@ function removeCreatedTree(line: CreatedTree, { keepBranch, run, record }: { kee
  * @param deps.worktree the string
  * @returns
  */
-export function claimCloneFor(key: string, { branch, worktree }: { branch?: string; worktree?: string; }, { cloneOf = cloneOfKey }: { cloneOf?: typeof cloneOfKey; } = {}): { clone: string; } | { refusal: string; } | null {
+export function claimCloneFor(key: string, { branch, worktree }: TreeFlagPaths, { cloneOf = cloneOfKey }: CloneOfOption = {}): ClaimClone {
   if (key === "" || !branch || !worktree) return null;
   const found = cloneOf(key);
   if ("refusal" in found) {
@@ -215,7 +208,7 @@ export function claimCloneFor(key: string, { branch, worktree }: { branch?: stri
  * @param given.worktree the worktree flag, when one was given
  * @returns the session that adopts the row, or `undefined`
  */
-export function adoptFor(mode: "dispatch" | "claim", mySession: string, { adoptFlag, branch, worktree }: { adoptFlag?: string; branch?: string; worktree?: string; }): string | undefined {
+export function adoptFor(mode: "dispatch" | "claim", mySession: string, { adoptFlag, branch, worktree }: AdoptFlags): string | undefined {
   if (adoptFlag !== undefined) return adoptFlag;
   if (mode !== "claim" || !branch || !worktree) return undefined;
   return implicitAdoptSession({ worktree, mySession, exists: existsSync, owner: worktreeOwner, predecessorGone: predecessorGoneReading,
@@ -234,11 +227,7 @@ export function adoptFor(mode: "dispatch" | "claim", mySession: string, { adoptF
  * @param given.clean whether the tree is demonstrably clean; defaults to "not clean", so a caller that supplies none behaves as before
  * @returns the session that adopts the tree, or `undefined`
  */
-export function implicitAdoptSession({ worktree, mySession, exists, owner, predecessorGone, clean = () => false }: {
-        worktree: string; mySession: string; exists: (path: string) => boolean;
-        owner: (worktree: string) => string | null; predecessorGone: (session: string) => boolean | null;
-        clean?: (worktree: string) => boolean;
-    }): string | undefined {
+export function implicitAdoptSession({ worktree, mySession, exists, owner, predecessorGone, clean = () => false }: ImplicitAdoptionFacts): string | undefined {
   if (!exists(worktree)) return undefined;
   if (owner(worktree) !== mySession) return undefined;
   const gone = predecessorGone(mySession);
@@ -254,6 +243,6 @@ export function implicitAdoptSession({ worktree, mySession, exists, owner, prede
  * @param given.ledgerPath the ledger file, found from the command line by default
  * @returns whether the predecessor is gone, or `null` when that cannot be told
  */
-export function predecessorGoneReading(session: string, { ledgerPath = ledgerPathFrom(process.argv) }: { ledgerPath?: string; } = {}): boolean | null {
-  return readJsonObject(predecessorGonePath(ledgerPath))[session] ? true : null;
+export function predecessorGoneReading(session: string, { ledgerPath = ledgerPathFrom(process.argv) }: PredecessorGoneOptions = {}): boolean | null {
+  return Object.hasOwn(readJsonObject(predecessorGonePath(ledgerPath)), session) ? true : null;
 }

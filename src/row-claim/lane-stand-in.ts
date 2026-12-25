@@ -1,8 +1,9 @@
 // @ts-check
 import { existsSync, readFileSync, writeFileSync, renameSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
+import type { LaneStandIn } from "./index.types.ts";
+import type { StandInQuery, StandInWriteOptions } from "./lane-stand-in.types.ts";
 
-export type LaneStandIn = { seat: string; row: number; owner: string; writtenAt: number };
 
 /** A record older than this is not honoured: a seat is ended when its row closes, so a day is longer than any one-shot lives. */
 export const STAND_IN_MAX_AGE_MS = 24 * 60 * 60 * 1000;
@@ -17,11 +18,11 @@ const FILE = "lane-stand-ins.json";
  * @param options.path the file the records live in; defaults to this host's records file
  * @param options.now the time the record is written at, in epoch milliseconds; defaults to the clock
  */
-export function writeStandIn(record: Omit<LaneStandIn, "writtenAt">, { path = standInPath(), now = Date.now() }: { path?: string; now?: number; } = {}): void {
+export function writeStandIn(record: Omit<LaneStandIn, "writtenAt">, { path = standInPath(), now = Date.now() }: StandInWriteOptions = {}): void {
   const kept = readStandIns(path).filter((r) => !(r.seat === record.seat && r.row === record.row && r.owner === record.owner));
-  const tmp = `${path}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify([...kept, { ...record, writtenAt: now }], null, 2)}\n`);
-  renameSync(tmp, path);
+  const temporary = `${path}.${process.pid}.tmp`;
+  writeFileSync(temporary, `${JSON.stringify([...kept, { ...record, writtenAt: now }], null, 2)}\n`);
+  renameSync(temporary, path);
 }
 
 /** Where the records live on this host. */
@@ -52,7 +53,7 @@ function recordsOf(parsed: unknown): LaneStandIn[] {
 function isRecord(value: unknown): value is LaneStandIn {
   const candidate = value as Partial<LaneStandIn> | null;
   return typeof candidate === "object" && candidate !== null && typeof candidate.seat === "string" && typeof candidate.owner === "string"
-    && Number.isInteger(candidate.row) && typeof candidate.writtenAt === "number";
+    && Number.isSafeInteger(candidate.row) && typeof candidate.writtenAt === "number";
 }
 
 /**
@@ -67,7 +68,7 @@ function isRecord(value: unknown): value is LaneStandIn {
  * @param who.owner the lane owner the row belongs to
  * @param who.now the time now, in epoch milliseconds
  */
-export function standsIn(records: readonly LaneStandIn[], who: { seat: string; row: number; owner: string; now: number }): boolean {
+export function standsIn(records: readonly LaneStandIn[], who: StandInQuery): boolean {
   return records.some((r) => r.seat === who.seat && r.row === who.row && r.owner === who.owner
-    && who.now - r.writtenAt >= 0 && who.now - r.writtenAt <= STAND_IN_MAX_AGE_MS);
+    && r.writtenAt <= who.now && who.now <= r.writtenAt + STAND_IN_MAX_AGE_MS);
 }

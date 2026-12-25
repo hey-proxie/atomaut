@@ -11,15 +11,13 @@ import { unverifiedRecords } from "../lib/worktree-records.ts";
 import { claimRefusal, recordRemoval } from "../worktree/worktree-removal.ts";
 import { CALLER, defaultRun, PREDECESSOR_GONE_FILE } from "./claim-runners-and-vocabulary.ts";
 import { worktreeStatus } from "./worktree-git-readings.ts";
+import type { DeclineRefusal, DeclineWorktreeInputs, KeepWorktreeInputs, LoggedRemovalInputs, PredecessorGoneOptions, Removal, RemovalCheckInputs, RemovalLine, RemovalOptions } from "./claim-worktree-removal.types.ts";
 
 /**
  * Takes the worktree off first, before any label is touched: a dirty one refuses the whole decline, so the claim record stays intact until an operator has dealt with the uncommitted work.
  * A keep-worktree decline is not by itself proof the predecessor is gone, so only an explicit predecessor-gone assertion writes the record.
  * @param given the decline's inputs
- * @param given.recorded the branch and worktree the claim recorded
- * @param given.recorded.branch the branch the claim recorded, when one was
- * @param given.recorded.worktree the worktree the claim recorded, when one was
- * @param given.recorded.nothing set when the claim named no git object
+ * @param given.recorded the branch and worktree the claim recorded, and whether it named no git object
  * @param given.keepWorktree whether the recorded worktree stays
  * @param given.predecessorGone whether the caller asserts the predecessor is gone
  * @param given.mySession the session releasing the row
@@ -28,7 +26,7 @@ import { worktreeStatus } from "./worktree-git-readings.ts";
  * @param given.recordGone records the predecessor as gone
  * @param given.removeWorktree removes the recorded worktree
  */
-export function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySession, run, landed, recordGone, removeWorktree }: { recorded: { branch: string | null; worktree: string | null; nothing?: true; }; keepWorktree: boolean; predecessorGone: boolean; mySession: string; run: typeof defaultRun; landed: string[]; recordGone: typeof recordPredecessorGone; removeWorktree: typeof removeClaimedWorktree; }): { declined: false; reason: string; } | null {
+export function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, mySession, run, landed, recordGone, removeWorktree }: DeclineWorktreeInputs): DeclineRefusal | null {
   if (!recorded.worktree) return null;
   if (keepWorktree) {
     keepRecordedWorktree(recorded.worktree, { landed, predecessorGone, recordGone, mySession });
@@ -40,7 +38,7 @@ export function removeOrKeepWorktree({ recorded, keepWorktree, predecessorGone, 
   return null;
 }
 
-function keepRecordedWorktree(worktree: string, { landed, predecessorGone, recordGone, mySession }: { landed: string[]; predecessorGone: boolean; recordGone: typeof recordPredecessorGone; mySession: string; }) {
+function keepRecordedWorktree(worktree: string, { landed, predecessorGone, recordGone, mySession }: KeepWorktreeInputs) {
   landed.push(`KEPT the recorded worktree ${worktree} (#2470: it holds the released instance's work)`);
   if (predecessorGone) recordGone(mySession);
 }
@@ -52,7 +50,7 @@ function keepRecordedWorktree(worktree: string, { landed, predecessorGone, recor
  * @param deps the record's inputs
  * @param deps.ledgerPath the wake ledger the record sits beside
  */
-export function recordPredecessorGone(mySession: string, { ledgerPath = ledgerPathFrom(process.argv) }: { ledgerPath?: string; } = {}) {
+export function recordPredecessorGone(mySession: string, { ledgerPath = ledgerPathFrom(process.argv) }: PredecessorGoneOptions = {}) {
   const path = predecessorGonePath(ledgerPath);
   const all = readJsonObject(path);
   all[mySession] = { at: Date.now() };
@@ -78,19 +76,14 @@ export function predecessorGonePath(ledgerPath: string): string {
  * @param deps.record the removal log writer
  */
 export function removeClaimedWorktree(worktreePath: string, { run = defaultRun, hash, session, branch = null, claim = claimRefusal,
-  record = recordRemoval }: {
-        run?: typeof defaultRun; hash?: (file: string) => string; session?: string; branch?: string | null;
-        claim?: typeof claimRefusal; record?: typeof recordRemoval;
-    } = {}): Removal {
+  record = recordRemoval }: RemovalOptions = {}): Removal {
   if (!existsSync(worktreePath)) return { removed: true };
   const refusal = removalRefusal(worktreePath, { run, hash, session, branch, claim });
   if (refusal !== null) return refusal;
   return loggedRemoval(worktreePath, { run, session, branch, record });
 }
 
-type Removal = { removed: true; } | { removed: false; reason: string; files?: string[]; };
-
-function removalRefusal(worktreePath: string, { run, hash, session, branch, claim }: { run: typeof defaultRun; hash?: (file: string) => string; session?: string; branch: string | null; claim: typeof claimRefusal; }): Removal | null {
+function removalRefusal(worktreePath: string, { run, hash, session, branch, claim }: RemovalCheckInputs): Removal | null {
   const status = worktreeStatus(worktreePath, { run });
   if (!status.clean) return dirtyRefusal(worktreePath, status.files);
   const held = unverifiedRecords(worktreePath, primaryWorktreeOf(worktreePath, { run }), { hash });
@@ -106,10 +99,8 @@ function dirtyRefusal(worktreePath: string, files: string[]): Removal {
     files };
 }
 
-type RemovalLine = { path: string; branch: string | null; caller: string; reason: string; };
-
-function loggedRemoval(worktreePath: string, { run, session, branch, record }: { run: typeof defaultRun; session?: string; branch: string | null; record: typeof recordRemoval; }): Removal {
-  const line = { path: worktreePath, branch, caller: CALLER, reason: `decline by ${session ?? "an unnamed session"}` };
+function loggedRemoval(worktreePath: string, { run, session = "an unnamed session", branch, record }: LoggedRemovalInputs): Removal {
+  const line = { path: worktreePath, branch, caller: CALLER, reason: `decline by ${session}` };
   const unlogged = unloggedRefusal(line, record);
   return unlogged ?? gitRemoval(line, run, record);
 }
@@ -118,8 +109,8 @@ function unloggedRefusal(line: RemovalLine, record: typeof recordRemoval): Remov
   try {
     record({ ...line, event: "removing" });
     return null;
-  } catch (cause) {
-    return { removed: false, reason: `the removal log could not be written, so ${line.path} was not removed (#2782): ${(cause as Error).message}` };
+  } catch (error) {
+    return { removed: false, reason: `the removal log could not be written, so ${line.path} was not removed (#2782): ${(error as Error).message}` };
   }
 }
 

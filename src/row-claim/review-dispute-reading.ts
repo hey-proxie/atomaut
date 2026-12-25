@@ -2,16 +2,9 @@
  * Reads whether two named reviewers disagree at one head of a pull request, the one reading that lifts a review refusal rather than making one.
  */
 import { headMatches, reviewVerdict } from "../review/review-verdict.ts";
+import type { ReviewDispute } from "./index.types.ts";
+import type { DisputePair, DisputePullRequest, ReviewSide, Stamped } from "./review-dispute-reading.types.ts";
 
-/**
- * One side of a review at one head: the GitHub review state, and the org session the verdict's own opener line names. `by` is `null` when the opener named nobody, never defaulted to a name.
- */
-type ReviewSide = { state: string, by: string | null };
-
-/**
- * Contradictory verdicts at one head, which lift the refusal rather than make one.
- */
-export type ReviewDispute = { head: string, approved: ReviewSide, refused: ReviewSide };
 
 /**
  * GitHub's two deciding review states. The split in `disputeAtHead` names these two rather than excluding the others, so a review state GitHub adds later is not read as a side of a disagreement.
@@ -29,13 +22,7 @@ export const CHANGES_REQUESTED = "CHANGES_REQUESTED";
  * @param pr.headRefOid the head commit the reviews are compared with
  * @param pr.reviews the reviews on the pull request
  */
-export function disputeAtHead(pr: {
-        headRefOid?: string;
-        reviews?: {
-            state?: string; body?: string; submittedAt?: string;
-            commit?: { oid?: string; };
-        }[];
-    }): ReviewDispute | null {
+export function disputeAtHead(pr: DisputePullRequest): ReviewDispute | null {
   const head = pr.headRefOid ?? "";
   const pairs = disputePairs(namedSidesAtHead(pr, head));
   return pairs.length === 0 ? null : { head, ...pairs[0] };
@@ -50,8 +37,8 @@ function namedSidesAtHead(pr: Parameters<typeof disputeAtHead>[0], head: string)
     .filter((side) => side.state === APPROVED || side.state === CHANGES_REQUESTED);
 }
 
-function disputePairs(named: ReviewSide[]): { approved: ReviewSide; refused: ReviewSide; }[] {
-  const current = [...new Map(named.map((side) => [side.by, side])).values()];
+function disputePairs(named: ReviewSide[]): DisputePair[] {
+  const current = new Map(named.map((side) => [side.by, side])).values().toArray();
   const approvals = current.filter((side) => side.state === APPROVED);
   const refusals = current.filter((side) => side.state === CHANGES_REQUESTED);
   return approvals.flatMap((approved) => refusals
@@ -64,9 +51,9 @@ function disputePairs(named: ReviewSide[]): { approved: ReviewSide; refused: Rev
  *
  * @param reviews the reviews, in the order given
  */
-function oldestFirst<T extends { submittedAt?: string }>(reviews: T[]): T[] {
-  if (!reviews.every((review) => typeof review.submittedAt === "string" && review.submittedAt !== "")) {
+function oldestFirst<T extends Stamped>(reviews: T[]): T[] {
+  if (reviews.some((review) => typeof review.submittedAt !== "string" || review.submittedAt === "")) {
     return reviews;
   }
-  return [...reviews].sort((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)));
+  return reviews.toSorted((a, b) => String(a.submittedAt).localeCompare(String(b.submittedAt)));
 }

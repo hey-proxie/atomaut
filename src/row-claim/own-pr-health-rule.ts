@@ -10,31 +10,14 @@ import { declaredRegionFiles, regionCovers } from "../specs/region-paths.ts";
 import { ANSWER_PREFIX, todayIso, waitingOn } from "../holds/waiting-condition.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { deliversRemedy, unansweredRefusalCaveats, unansweredRefusalStatement, waitingRemedy } from "./held-row-remedies.ts";
-import { CHANGES_REQUESTED, disputeAtHead, type ReviewDispute } from "./review-dispute-reading.ts";
-import { authorCommitsSinceRefusal, type PrCommit } from "./refusal-answer-reading.ts";
+import { CHANGES_REQUESTED, disputeAtHead } from "./review-dispute-reading.ts";
+import { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
+import type { PrCommit, ReviewDispute } from "./index.types.ts";
+import type { GhRunner } from "./claim-b4-eligibility.types.ts";
+import type { ClosingPrRead, DeliveringPr, DeliveringPrRead, DeliveryLookup, Disputed, InBuildOptions, LabelDependencies, LookupSeams, PrReviewHealth, PullRequestRef, RowFacts, RowsLookupSeams, RowShape, StderrCarrier } from "./own-pr-health-rule.types.ts";
 
 export { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
 export { disputeAtHead } from "./review-dispute-reading.ts";
-
-/**
- * A pull request that declares it delivers this row without closing it, and whether it actually proposes one of the row's own Region paths.
- * `Closes:` cannot express a row whose done-when needs a step after the merge, such as a host install, so the pull request declares `Delivers:` in its body instead. A bare cross-reference is too loose, since a pull request that merely mentions a row is one too, so the declaration is what separates a delivery from a mention. The declaration is honoured only with a changed Region path, because a declaration alone is a claim by its own author.
- */
-type DeliveringPr = { state: "OPEN" | "MERGED" | "CLOSED", proposesRegionPath: boolean };
-
-/**
- * One open pull request's review health. `reviewDecision` is GitHub's own field, which outlives the head it was posted on; `dispute` is `null` unless two different named reviewers disagree at that head.
- * `authorCommitsSinceReview` counts the non-merge commits authored by the answerer (the pull request's author, or a session's `claude` co-author) committed after the latest refusal, which tells "nobody has answered" from "answered, waiting on a re-read". Absent reads as zero.
- */
-type PrReviewHealth = { number: number, head: string, reviewDecision: string | null,
-  dispute: ReviewDispute | null, authorCommitsSinceReview?: number };
-
-export type RowFacts = { number: number, declaresPaths: boolean, subIssues: number,
-  closingPr: { state: "OPEN" | "MERGED" | "CLOSED" } | undefined,
-  deliveringPr?: DeliveringPr, openPrNumber?: number,
-  openPrReview?: PrReviewHealth,
-  body?: string, labels?: ({ name?: string } | string)[],
-  blockedBy?: { nodes?: { number?: number, state?: string }[] } };
 
 /**
  * The verdict, pure: `null` when nothing blocks, including when the lookup could not ask, which its caller reports separately.
@@ -47,14 +30,15 @@ export type RowFacts = { number: number, declaresPaths: boolean, subIssues: numb
  * @param where the tracker the rows are in
  * @param where.repo the tracker's repository, named in the sub-issue remedy, which must run as printed
  */
-export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.now(), { repo = REPO }: { repo?: string; } = {}): string | null {
-  const inBuild = rows.find((row) => inBuildAndNotWaiting(row, nowMs));
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the held packaging tests pass the clock as the second argument, so this signature cannot change in this step
+export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.now(), { repo: repository = REPO }: InBuildOptions = {}): string | null {
+  const inBuild = rows.find((row) => isInBuildAndNotWaiting(row, nowMs));
   if (!inBuild) return unansweredRefusalReason(rows);
   return `#${inBuild.number} is IN BUILD: you hold it, no PR that is open or merged closes it, and its `
     + "Region declares files somebody still owes a commit for. Finish it, or `decline` it, before claiming "
     + "another (this is B2: one ROW in build per session -- an open PR no longer blocks a claim).\n"
     + `  If #${inBuild.number} is a PARENT whose sub-rows were filed without \`--parent\`, link one with \``
-    + `gh api repos/${repo}/issues/${inBuild.number}/sub_issues -F sub_issue_id=<id>\` and this refusal lifts.`
+    + `gh api repos/${repository}/issues/${inBuild.number}/sub_issues -F sub_issue_id=<id>\` and this refusal lifts.`
     + deliversRemedy(inBuild.number)
     + waitingRemedy(inBuild.number);
 }
@@ -67,7 +51,7 @@ export function inBuildReason(rows: readonly RowFacts[], nowMs: number = Date.no
  * @param row the row's facts
  * @param nowMs the clock the waiting condition is judged against, in milliseconds since the epoch
  */
-function inBuildAndNotWaiting(row: RowFacts, nowMs: number): boolean {
+function isInBuildAndNotWaiting(row: RowFacts, nowMs: number): boolean {
   return isInBuild(row) && waitingOn(row, todayIso(new Date(nowMs)), nowMs) === null;
 }
 
@@ -80,8 +64,7 @@ function inBuildAndNotWaiting(row: RowFacts, nowMs: number): boolean {
  */
 export function isInBuild(row: RowFacts): boolean {
   if (row.closingPr && row.closingPr.state !== "CLOSED") return false;
-  if (proposedByDeclaredDelivery(row.deliveringPr)) return false;
-  if (!row.declaresPaths) return false;
+  if (isProposedByDeclaredDelivery(row.deliveringPr) || !row.declaresPaths) return false;
   return !(row.subIssues > 0);
 }
 
@@ -90,7 +73,7 @@ export function isInBuild(row: RowFacts): boolean {
  *
  * @param delivering the declared delivery, if there is one
  */
-function proposedByDeclaredDelivery(delivering: DeliveringPr | undefined): boolean {
+function isProposedByDeclaredDelivery(delivering: DeliveringPr | undefined): boolean {
   if (delivering === undefined) return false;
   return delivering.state !== "CLOSED" && delivering.proposesRegionPath;
 }
@@ -118,11 +101,8 @@ function unansweredRefusalReason(rows: readonly RowFacts[]): string | null {
  */
 export function unansweredRefusal(row: RowFacts): PrReviewHealth | null {
   const review = row.openPrReview;
-  if (!review) return null;
-  if (review.reviewDecision !== CHANGES_REQUESTED) return null;
-  if (review.dispute) return null;
-  if ((review.authorCommitsSinceReview ?? 0) > 0) return null;
-  return review;
+  if (!review || review.reviewDecision !== CHANGES_REQUESTED) return null;
+  return (review.dispute || (review.authorCommitsSinceReview ?? 0) > 0) ? null : review;
 }
 
 /**
@@ -144,21 +124,21 @@ const ROW_REFERENCE = /#(\d+)\b/g;
  *
  * @param mySession the session whose held rows are looked up
  * @param excludeIssueNumber the row being claimed right now, never checked against itself
- * @param deps the seams the lookups run through: the runner, the log and the tracker
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.log the log a failed lookup is reported to
- * @param deps.repo the tracker the rows are in
+ * @param dependencies the seams the lookups run through: the runner, the log and the tracker
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.log the log a failed lookup is reported to
+ * @param dependencies.repo the tracker the rows are in
  */
-export function lookupHeldRows(mySession: string, excludeIssueNumber: number, deps: { run?: (args: string[]) => string; log?: (line: string) => void; repo?: string; } = {}): RowFacts[] | null {
-  const otherHeld = lookupOtherHeldIssues(mySession, excludeIssueNumber, deps);
+export function lookupHeldRows(mySession: string, excludeIssueNumber: number, dependencies: LookupSeams = {}): RowFacts[] | null {
+  const otherHeld = lookupOtherHeldIssues(mySession, excludeIssueNumber, dependencies);
   if (otherHeld === null) return null;
   const rows: RowFacts[] = [];
   const complete = otherHeld.every((issueNumber) => {
-    const facts = rowFactsFor(issueNumber, deps);
+    const facts = rowFactsFor(issueNumber, dependencies);
     if (facts !== null) rows.push(facts);
     return facts !== null;
   });
-  return complete ? withReviewHealth(rows, deps) : null;
+  return complete ? withReviewHealth(rows, dependencies) : null;
 }
 
 /**
@@ -167,14 +147,14 @@ export function lookupHeldRows(mySession: string, excludeIssueNumber: number, de
  *
  * @param mySession the session whose held rows are looked up
  * @param excludeIssueNumber the row being claimed right now, never checked against itself
- * @param deps the lookup's seams: the runner and the tracker
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker whose rows are read
+ * @param dependencies the lookup's seams: the runner and the tracker
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker whose rows are read
  */
-export function lookupOtherHeldIssues(mySession: string, excludeIssueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): number[] | null {
+export function lookupOtherHeldIssues(mySession: string, excludeIssueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): number[] | null {
   return lookup(() => {
     const mine = `${SESSION_PREFIX}${mySession}`;
-    return readClaimedRows({ run, repo })
+    return readClaimedRows({ run, repo: repository })
       .filter((row) => row.labels.some((label) => label.name === mine))
       .map((row) => row.number).filter((n) => n !== excludeIssueNumber);
   });
@@ -184,20 +164,20 @@ export function lookupOtherHeldIssues(mySession: string, excludeIssueNumber: num
  * It is not made when no held row has an open pull request, so the refusal B2 has always made costs the same calls as before. A failed read refuses nothing, because this clause can only ever create a refusal, so an unanswerable read must not manufacture one.
  *
  * @param rows the held rows, with their facts
- * @param deps the seams the read runs through
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker the pull requests are read from
+ * @param dependencies the seams the read runs through
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker the pull requests are read from
  */
-function withReviewHealth(rows: RowFacts[], deps: { run?: (args: string[]) => string; repo?: string; }): RowFacts[] {
-  if (!rows.some((row) => row.openPrNumber !== undefined)) return rows;
-  const health = lookupOpenPrReviewHealth(deps);
+function withReviewHealth(rows: RowFacts[], dependencies: RowsLookupSeams): RowFacts[] {
+  if (rows.every((row) => row.openPrNumber === undefined)) return rows;
+  const health = lookupOpenPrReviewHealth(dependencies);
   if (health === null) return rows;
   const byNumber = new Map(health.map((pr) => [pr.number, pr]));
   const reviewed = rows.map((row) => {
     const review = row.openPrNumber === undefined ? undefined : byNumber.get(row.openPrNumber);
     return review === undefined ? row : { ...row, openPrReview: review };
   });
-  for (const row of reviewed) escalateDisputeToCeo(row, deps);
+  for (const row of reviewed) escalateDisputeToCeo(row, dependencies);
   return reviewed;
 }
 
@@ -210,22 +190,22 @@ function withReviewHealth(rows: RowFacts[], deps: { run?: (args: string[]) => st
  * @param where.log the log a failed read is written to
  * @param where.repo the tracker whose pull requests are read, since a row's pull request is the one its own tracker names
  */
-export function lookupOpenPrReviewHealth({ run = gh, log = (line) => process.stderr.write(`${line}\n`), repo = REPO }: { run?: (args: string[]) => string; log?: (line: string) => void; repo?: string; } = {}): PrReviewHealth[] | null {
+export function lookupOpenPrReviewHealth({ run = gh, log = (line) => process.stderr.write(`${line}\n`), repo: repository = REPO }: LookupSeams = {}): PrReviewHealth[] | null {
   try {
-    return readOpenPrReviewHealth(run, repo);
+    return readOpenPrReviewHealth(run, repository);
   } catch (error) {
     log(`B2 review-health read FAILED: ${reasonOf(error)}; claims are not being checked for unanswered refusals`);
     return null;
   }
 }
 
-function readOpenPrReviewHealth(run: (args: string[]) => string, repo: string): PrReviewHealth[] {
-  const parsed = rows().openPullReviewsOf({ repo, limit: OPEN_PR_LIMIT, run });
+function readOpenPrReviewHealth(run: GhRunner, repository: string): PrReviewHealth[] {
+  const parsed = rows().openPullReviewsOf({ repo: repository, limit: OPEN_PR_LIMIT, run });
   return parsed.map((pr) => {
-    const refused = pr.reviewDecision === CHANGES_REQUESTED;
+    const isRefused = pr.reviewDecision === CHANGES_REQUESTED;
     return { number: pr.number, head: pr.headRefOid ?? "",
       reviewDecision: pr.reviewDecision ?? null, dispute: disputeAtHead(pr),
-      authorCommitsSinceReview: authorCommitsSinceRefusal({ ...pr, commits: refused ? commitsOf(pr.number, run, repo) : [] }) };
+      authorCommitsSinceReview: authorCommitsSinceRefusal({ ...pr, commits: isRefused ? commitsOf(pr.number, run, repository) : [] }) };
   });
 }
 
@@ -234,10 +214,10 @@ function readOpenPrReviewHealth(run: (args: string[]) => string, repo: string): 
  *
  * @param number the pull request's number
  * @param run runs a `gh` command and returns what it printed
- * @param repo the tracker the pull request is in
+ * @param repository the tracker the pull request is in
  */
-function commitsOf(number: number, run: (args: string[]) => string, repo: string): PrCommit[] {
-  return rows().commitsOfPull({ repo, number, run });
+function commitsOf(number: number, run: GhRunner, repository: string): PrCommit[] {
+  return rows().commitsOfPull({ repo: repository, number, run });
 }
 
 /**
@@ -246,9 +226,9 @@ function commitsOf(number: number, run: (args: string[]) => string, repo: string
  * @param error the error a `gh` call threw
  */
 function reasonOf(error: unknown): string {
-  const stderr = (error as { stderr?: unknown })?.stderr;
-  const text = String(stderr ?? "").trim() || (error instanceof Error ? error.message : String(error));
-  return text.replace(/\s+/g, " ");
+  const stderr = (error as StderrCarrier | null)?.stderr;
+  const text = String(stderr ?? "").trim() || (Error.isError(error) ? error.message : String(error));
+  return text.replaceAll(/\s+/g, " ");
 }
 
 /**
@@ -256,43 +236,37 @@ function reasonOf(error: unknown): string {
  * It is idempotent, because a claim may drive this twice: a row already awaiting `ceo` is left as it is. A failed write never fails the claim, because it is reported with the dispute in full so the label can be put on by hand. Removing the answer label is the act of answering, so the escalation needs no other memory of the dispute.
  *
  * @param row the held row whose open pull request carries the dispute
- * @param deps what writing the label takes
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.log the log a failed write is reported to, on stderr
- * @param deps.repo the tracker the row lives in
+ * @param dependencies what writing the label takes
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.log the log a failed write is reported to, on stderr
+ * @param dependencies.repo the tracker the row lives in
  * @returns whether the label was written by this call
  */
-export function escalateDisputeToCeo(row: RowFacts, { run = gh, log = (line) => process.stderr.write(`${line}\n`), repo = REPO }: { run?: (args: string[]) => string; log?: (line: string) => void; repo?: string; } = {}): boolean {
+export function escalateDisputeToCeo(row: RowFacts, { run = gh, log = (line) => process.stderr.write(`${line}\n`), repo: repository = REPO }: LookupSeams = {}): boolean {
   const review = row.openPrReview;
   const dispute = review?.dispute;
   if (!review || !dispute) return false;
-  return labelDispute({ row, review, dispute }, { run, log, repo });
+  return didLabelDispute({ row, review, dispute }, { run, log, repo: repository });
 }
 
-/** A held row whose pull request carries opposite verdicts at one head. */
-type Disputed = { row: RowFacts; review: NonNullable<RowFacts["openPrReview"]>; dispute: NonNullable<NonNullable<RowFacts["openPrReview"]>["dispute"]> };
-
-/** What writing the dispute's label takes: the runner, the log and the tracker. */
-type LabelDeps = { run: (args: string[]) => string; log: (line: string) => void; repo: string };
-
 /**
- * Puts `ceo`'s answer label on the disputed row unless it has it. Answers whether this call wrote it; a failed write goes to the log of `deps`.
+ * Puts `ceo`'s answer label on the disputed row unless it has it. Answers whether this call wrote it; a failed write goes to the log of `dependencies`.
  *
  * @param disputed the held row and its dispute
- * @param deps what writing the label takes
+ * @param dependencies what writing the label takes
  */
-function labelDispute(disputed: Disputed, deps: LabelDeps): boolean {
+function didLabelDispute(disputed: Disputed, dependencies: LabelDependencies): boolean {
   const label = `${ANSWER_PREFIX}ceo`;
   try {
-    if (rows().rowCarriesLabel({ repo: deps.repo, number: disputed.row.number, label, run: deps.run })) return false;
-    return writeDisputeLabel(disputed, label, deps);
+    if (rows().rowCarriesLabel({ repo: dependencies.repo, number: disputed.row.number, label, run: dependencies.run })) return false;
+    return didWriteDisputeLabel(disputed, label, dependencies);
   } catch (error) {
-    deps.log(couldNotLabel(disputed, label, error as Error));
+    dependencies.log(couldNotLabel(disputed, label, error as Error));
     return false;
   }
 }
 
-function writeDisputeLabel({ row, review, dispute }: Disputed, label: string, { run, log, repo }: LabelDeps): true {
+function didWriteDisputeLabel({ row, review, dispute }: Disputed, label: string, { run, log, repo }: LabelDependencies): true {
   rows().ensureLabelIn({ repo, name: label, run });
   rows().addLabelToRowIn({ repo, number: row.number, label, run });
   rows().commentOnIssue({ repo, issue: row.number, body: disputeComment(row.number, review, dispute), run });
@@ -333,28 +307,25 @@ function disputeComment(issueNumber: number, review: PrReviewHealth, dispute: Re
  * An absent `labels` or `blockedBy` reads as no wait, so a lookup that did not carry them leaves the row in build. The open pull request's number stays at row level rather than inside `closingPr`, because a test compares the two shapes whole and their keys must not move.
  *
  * @param issueNumber the held row's issue number
- * @param deps the seams the lookups run through
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker the row is in
+ * @param dependencies the seams the lookups run through
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker the row is in
  */
-function rowFactsFor(issueNumber: number, deps: { run?: (args: string[]) => string; repo?: string; } = {}): RowFacts | null {
-  const closing = lookupClosingPrHealth(issueNumber, deps);
+function rowFactsFor(issueNumber: number, dependencies: RowsLookupSeams = {}): RowFacts | null {
+  const closing = lookupClosingPrHealth(issueNumber, dependencies);
   if (closing === null) return null;
-  const shape = lookupRowShape(issueNumber, deps);
+  const shape = lookupRowShape(issueNumber, dependencies);
   if (shape === null) return null;
   const facts: RowFacts = { number: issueNumber, declaresPaths: shape.declaresPaths, subIssues: shape.subIssues,
     body: shape.body, labels: shape.labels, blockedBy: shape.blockedBy,
     closingPr: closing === undefined ? undefined : { state: closing.state },
     openPrNumber: openPrNumberOf(closing, undefined) };
   if (!isInBuild(facts)) return facts;
-  return withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths: shape.declaredPaths, deps });
+  return withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths: shape.declaredPaths, dependencies });
 }
 
-type DeliveryLookup = { issueNumber: number; facts: RowFacts; closing: { number: number; state: string; } | undefined;
-  declaredPaths: string[]; deps: { run?: (args: string[]) => string; repo?: string; }; };
-
-function withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths, deps }: DeliveryLookup): RowFacts {
-  const delivering = lookupDeliveringPr(issueNumber, deps);
+function withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths, dependencies }: DeliveryLookup): RowFacts {
+  const delivering = lookupDeliveringPr(issueNumber, dependencies);
   if (delivering === null || delivering === undefined) return facts;
   return { ...facts, openPrNumber: openPrNumberOf(closing, delivering),
     deliveringPr: { state: delivering.state,
@@ -369,16 +340,13 @@ function withDeclaredDelivery({ issueNumber, facts, closing, declaredPaths, deps
  * The sub-issue link cannot be self-applied the way a label can, because filing the sub-row is what creates it.
  *
  * @param issueNumber the row's issue number
- * @param deps the lookup's seams: the runner and the tracker
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker the row lives in
+ * @param dependencies the lookup's seams: the runner and the tracker
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker the row lives in
  */
-export function lookupRowShape(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): {
-    declaresPaths: boolean; declaredPaths: string[]; subIssues: number; body: string;
-    labels?: RowFacts["labels"]; blockedBy?: RowFacts["blockedBy"];
-} | null {
+export function lookupRowShape(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): RowShape | null {
   return lookup(() => {
-    const view = rows().rowShapeFactsOf({ repo, number: issueNumber, run });
+    const view = rows().rowShapeFactsOf({ repo: repository, number: issueNumber, run });
     const declared = declaredRegionFiles(view.body ?? "") ?? [];
     return { declaresPaths: declared.length > 0, declaredPaths: declared,
       subIssues: view.subIssues,
@@ -393,19 +361,20 @@ export function lookupRowShape(issueNumber: number, { run = gh, repo = REPO }: {
  * `null` on a failed lookup, and `undefined` when nothing declared a delivery, because "could not ask" and "nobody declared one" are different states.
  *
  * @param issueNumber the row's issue number
- * @param deps the lookup's seams: the runner and the tracker
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker the row lives in
+ * @param dependencies the lookup's seams: the runner and the tracker
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker the row lives in
  */
-export function lookupDeliveringPr(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): { number: number; state: "OPEN" | "MERGED" | "CLOSED"; changedPaths: string[]; } | undefined | null {
+export function lookupDeliveringPr(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): DeliveringPrRead | undefined | null {
   return lookup(() => {
-    const declaring = rows().crossReferencingPullsOf({ repo, number: issueNumber, run })
+    const declaring = rows().crossReferencingPullsOf({ repo: repository, number: issueNumber, run })
       .filter((source) => source.number !== undefined
         && deliveredRowsDeclaredBy(source.body ?? "").includes(issueNumber));
     if (declaring.length === 0) return undefined;
-    const pr = declaring[declaring.length - 1];
+    const pr = declaring.at(-1);
+    if (pr === undefined) return undefined;
     const number = (pr.number as number);
-    return { number, state: (pr.state as any), changedPaths: rows().changedPathsOfPull({ repo, number, run }) };
+    return { number, state: (pr.state as any), changedPaths: rows().changedPathsOfPull({ repo: repository, number, run }) };
   });
 }
 
@@ -416,9 +385,10 @@ export function lookupDeliveringPr(issueNumber: number, { run = gh, repo = REPO 
  * @param body a pull request body, possibly empty
  * @returns every row number declared, in declaration order, without repeats
  */
-export function deliveredRowsDeclaredBy(body: string): number[] {
+export function deliveredRowsDeclaredBy(body = ""): number[] {
   const declared: Set<number> = new Set();
-  for (const [, list] of (body ?? "").matchAll(DELIVERS_LINE)) {
+  const declarations = body.matchAll(DELIVERS_LINE);
+  for (const [, list] of declarations) {
     for (const [, number] of list.matchAll(ROW_REFERENCE)) declared.add(Number(number));
   }
   return [...declared];
@@ -430,15 +400,16 @@ export function deliveredRowsDeclaredBy(body: string): number[] {
  * It reports the state only, not the checks' colour. `isInBuild` treats an abandoned pull request and no pull request alike.
  *
  * @param issueNumber the row's issue number
- * @param deps the lookup's seams: the runner and the tracker
- * @param deps.run runs a `gh` command and returns what it printed
- * @param deps.repo the tracker the row lives in
+ * @param dependencies the lookup's seams: the runner and the tracker
+ * @param dependencies.run runs a `gh` command and returns what it printed
+ * @param dependencies.repo the tracker the row lives in
  */
-export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): { number: number; state: "OPEN" | "MERGED" | "CLOSED"; } | undefined | null {
+export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo: repository = REPO }: RowsLookupSeams = {}): ClosingPrRead | undefined | null {
   return lookup(() => {
-    const nodes = rows().closingPullsOf({ repo, number: issueNumber, run });
+    const nodes = rows().closingPullsOf({ repo: repository, number: issueNumber, run });
     if (nodes.length === 0) return undefined;
-    const pr = nodes[nodes.length - 1];
+    const pr = nodes.at(-1);
+    if (pr === undefined) return undefined;
     return { number: pr.number, state: pr.state };
   });
 }
@@ -450,7 +421,7 @@ export function lookupClosingPrHealth(issueNumber: number, { run = gh, repo = RE
  * @param closing the pull request that closes the row, if any
  * @param delivering the pull request that declares a delivery, if any
  */
-function openPrNumberOf(closing: { number: number; state: string; } | undefined, delivering: { number: number; state: string; } | undefined): number | undefined {
+function openPrNumberOf(closing: PullRequestRef | undefined, delivering: PullRequestRef | undefined): number | undefined {
   if (closing && closing.state === "OPEN") return closing.number;
   if (delivering && delivering.state === "OPEN") return delivering.number;
   return undefined;

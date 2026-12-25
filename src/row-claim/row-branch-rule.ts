@@ -3,6 +3,7 @@
  * Imports nothing, on purpose: the work gate imports this rule before any `pnpm install` or build, so it may not drag a module
  * graph behind it.
  */
+import type { RowBranchHead, RowBranchInListing } from "./row-branch-rule.types.ts";
 
 /**
  * The listing this rule parses. `git ls-remote --heads origin` SPENDS NO GraphQL and is not an API call
@@ -22,7 +23,7 @@ export const LS_REMOTE_ARGS: readonly string[] = Object.freeze(["ls-remote", "--
  * @param listing raw stdout of `git ls-remote --heads origin`
  * @param issueNumber the row number to match
  */
-export function branchesForRow(listing: string, issueNumber: number): { branch: string; head: string; }[] {
+export function branchesForRow(listing: string, issueNumber: number): RowBranchHead[] {
   return rowBranchesInListing(listing)
     .filter((b) => b.row === issueNumber)
     .map(({ branch, head }) => ({ branch, head }));
@@ -41,10 +42,10 @@ export function branchesForRow(listing: string, issueNumber: number): { branch: 
  *
  * @param listing raw stdout of `git ls-remote --heads origin`
  */
-export function rowBranchesInListing(listing: string): { branch: string; head: string; row: number; }[] {
-  return String(listing ?? "").split("\n").flatMap((line) => {
+export function rowBranchesInListing(listing = ""): RowBranchInListing[] {
+  return listing.split("\n").flatMap((line) => {
     const match = /^(\S+)\s+refs\/heads\/(\S+)$/.exec(line.trim());
     const trailing = match && /-(\d+)$/.exec(match[2]);
-    return trailing ? [{ branch: match[2], head: match[1], row: Number(trailing[1]) }] : [];
+    return trailing ? { branch: match[2], head: match[1], row: Number(trailing[1]) } : [];
   });
 }

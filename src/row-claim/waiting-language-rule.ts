@@ -29,9 +29,7 @@ const NATIVE_BLOCKER_FLAGS = ["--blocked-by", "--blocking"];
  * @param argv the arguments of the filing command, as this invocation sends them
  */
 export function waitingLanguageWarning(body: string, argv: string[]): string | null {
-  if (!WAITING_LANGUAGE_PATTERNS.some((pattern) => pattern.test(body))) return null;
-  if (notBeforeDate(body) !== null) return null;
-  if (declaresNativeBlocker(argv)) return null;
+  if (WAITING_LANGUAGE_PATTERNS.every((pattern) => !pattern.test(body)) || (notBeforeDate(body) !== null) || hasNativeBlocker(argv)) return null;
   return "WARNING -- this row's body reads as waiting on something, but the filing declares no native "
     + "blocking link. A sentence saying a row waits is not something anything else can act on -- if this "
     + "row waits on ANOTHER ROW, refile with `--blocked-by=#N` (or add it after with `gh issue edit "
@@ -48,9 +46,8 @@ export function waitingLanguageWarning(body: string, argv: string[]): string | n
  * A row cannot yet have a blockedBy edge of its own at filing time, so what stands in for it here is whether `argv` declares one.
  * @param argv the arguments of the filing command, as this invocation sends them
  */
-function declaresNativeBlocker(argv: string[]): boolean {
-  const args = argv ?? [];
-  return args.some((arg, index) => NATIVE_BLOCKER_FLAGS.some((flag) =>
-    (arg.startsWith(`${flag}=`) && arg.length > `${flag}=`.length)
-    || (arg === flag && (args[index + 1] ?? "").length > 0)));
+function hasNativeBlocker(argv: string[] = []): boolean {
+  return argv.some((argument, index) => NATIVE_BLOCKER_FLAGS.some((flag) =>
+    (argument.startsWith(`${flag}=`) && argument.length > `${flag}=`.length)
+    || (argument === flag && (argv[index + 1] ?? "").length > 0)));
 }

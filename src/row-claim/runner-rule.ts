@@ -3,7 +3,8 @@
 import { LIVE_SESSIONS, isLiveSession } from "../pulls/arm-pr.ts";
 import { ROUTED_TO } from "../work-gate/vocabulary.ts";
 import { LANE_PREFIX } from "../project/project-vocabulary.ts";
-import { standsIn, type LaneStandIn } from "./lane-stand-in.ts";
+import { standsIn } from "./lane-stand-in.ts";
+import type { LaneDeps, OneRowInstance } from "./runner-rule.types.ts";
 
 /**
  * It must run before the `claimed` check: a row can be `ready` and still reserved, and a check after that one would let anyone else take a reserved row.
@@ -13,8 +14,7 @@ import { standsIn, type LaneStandIn } from "./lane-stand-in.ts";
  */
 export function runnerReason(labels: string[], mySession: string): string | null {
   const runners = labels.filter((label) => label.startsWith("runner:")).map((label) => label.slice("runner:".length));
-  if (runners.length === 0) return null;
-  if (runners.includes(mySession)) return null;
+  if ((runners.length === 0) || runners.includes(mySession)) return null;
   return `reserved for ${runners.join(", ")} (a \`runner:\` label) -- this row needs something only that `
     + "session can supply (a fresh agent, a specific worker's own diagnosis), not merely that nobody else "
     + "has started it yet.";
@@ -88,8 +88,6 @@ export function laneReason(labels: string[], mySession: string, deps?: LaneDeps)
     + "label names an owner.";
 }
 
-type LaneDeps = { liveSessions?: readonly string[]; pool?: readonly string[]; lanePrefix?: string; standIns?: readonly LaneStandIn[]; row?: number; now?: number };
-
 /**
  * The owners the row's lane labels name who keep `mySession` out of it.
  *
@@ -109,8 +107,8 @@ function reservingOwners(labels: string[], mySession: string, deps: LaneDeps & {
     .filter((owner) => !standingInFor(owner, mySession, deps));
 }
 
-function standingInFor(owner: string, seat: string, { row, standIns, now }: LaneDeps): boolean {
-  return row !== undefined && standsIn(standIns ?? [], { seat, row, owner, now: now ?? Date.now() });
+function standingInFor(owner: string, seat: string, { row, standIns = [], now = Date.now() }: LaneDeps): boolean {
+  return row !== undefined && standsIn(standIns, { seat, row, owner, now });
 }
 
 /**
@@ -169,7 +167,7 @@ export function drainReason(mySession: string, drained: readonly string[]): stri
  * @param instance.rows every row the instance holds or has held
  * @returns a refusal reason, or null if `mySession` may take this row
  */
-export function oneRowReason(mySession: string, issueNumber: number, instance: { spare: boolean; rows: readonly number[]; }): string | null {
+export function oneRowReason(mySession: string, issueNumber: number, instance: OneRowInstance): string | null {
   if (!instance.spare) return null;
   const others = [...new Set(instance.rows)].filter((row) => row !== issueNumber);
   if (others.length === 0) return null;

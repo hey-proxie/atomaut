@@ -11,9 +11,10 @@ import { holdersOf } from "../pulls/pr-hold-state.ts";
 import type { OpenPullFiles } from "../plugins/contracts/code-host-rows-facts.ts";
 import { lookupBlockedByEdge } from "./blocked-by-edge-rule.ts";
 import { attempt } from "../lib/attempt.ts";
+import type { BlockersLookupOptions, BlockersOf, ClosedRowsOptions, KeyedRepository, OpenPrEntryInputs, OpenPrFileEntry, OpenPrFileLookupOptions, OpenPrsReaders, PagedFilesReaders } from "./open-pr-file-reads.types.ts";
 
 /** The tracker the project's own rows live in: the first entry, which the empty key names (ADR 0040, decision 2). */
-const primaryTrackerRepo = () => homeProjectDeclaration().tracker[0].repo;
+const primaryTrackerRepository = () => homeProjectDeclaration().tracker[0].repo;
 
 /**
  * Every OTHER open PR and its changed files, in ONE bulk call -- `gh pr list --json files` returns every
@@ -46,27 +47,21 @@ const primaryTrackerRepo = () => homeProjectDeclaration().tracker[0].repo;
  * @param given.trackerRepo the tracker whose rows a body's `Closes` is read against
  */
 export function lookupOpenPrFiles({ run = gh, log = (line) => process.stderr.write(`${line}\n`),
-  repos = homeProjectDeclaration().code, trackerRepo = primaryTrackerRepo() }: {
-        run?: (args: string[]) => string; log?: (line: string) => void;
-        repos?: readonly { key: string; repo: string; }[]; trackerRepo?: string;
-    } = {}): {
-    number: number; files: string[]; changedFiles: number; closes: number[]; held: boolean; branch?: string;
-    blockersOf?: (row: number) => number[] | null;
-}[] | null {
+  repos = homeProjectDeclaration().code, trackerRepo = primaryTrackerRepository() }: OpenPrFileLookupOptions = {}): OpenPrFileEntry[] | null {
   return lookup(() => openPrsOfEach(repos, { run, log, trackerRepo }));
 }
 
 /**
  * Every repository's open pull requests, read in order, or `null` at the first repository whose read failed: the repositories after it are not read. A repository that cannot be read makes the whole read `null`, so a second repository that fails is never a quiet pass.
  * @param repos the repositories, each with its key
- * @param deps the reader, the log and the tracker repository `openPrsOf` takes
+ * @param dependencies the reader, the log and the tracker repository `openPrsOf` takes
  */
-function openPrsOfEach(repos: readonly { key: string; repo: string; }[], deps: Parameters<typeof openPrsOf>[1]): NonNullable<ReturnType<typeof openPrsOf>> | null {
+function openPrsOfEach(repos: readonly KeyedRepository[], dependencies: OpenPrsReaders): OpenPrFileEntry[] | null {
   const [first, ...rest] = repos;
   if (first === undefined) return [];
-  const prs = openPrsOf(first, deps);
+  const prs = openPrsOf(first, dependencies);
   if (prs === null) return null;
-  const others = openPrsOfEach(rest, deps);
+  const others = openPrsOfEach(rest, dependencies);
   return others === null ? null : [...prs, ...others];
 }
 
@@ -84,25 +79,25 @@ function openPrsOfEach(repos: readonly { key: string; repo: string; }[], deps: P
  * @param deps.log where a failed read is said
  * @param deps.trackerRepo the tracker whose rows a body's `Closes` is read against
  */
-function openPrsOf({ key, repo }: { key: string; repo: string; }, { run, log, trackerRepo }: { run: (args: string[]) => string; log: (line: string) => void; trackerRepo: string; }) {
+function openPrsOf({ key, repo }: KeyedRepository, { run, log, trackerRepo }: OpenPrsReaders) {
   const read = attempt((): OpenPullFiles[] => rows().openPullsWithFilesOf({ repo, run }));
   if (!read.ok) {
-    log(`row-claim: could not read ${repo}'s open pull requests (${String((read.error as Error).message).split("\n")[0]}) `
+    log(`row-claim: could not read ${repo}'s open pull requests (${String((read.error as Error).message).split("\n", 1)[0]}) `
       + "-- B4 is INCONCLUSIVE, never \"no overlap\" (#2617).");
     return null;
   }
   return read.value.map((pr) => openPrEntryOf(pr, { key, repo, run, log, trackerRepo }));
 }
 
-function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: { key: string; repo: string; run: (args: string[]) => string; log: (line: string) => void; trackerRepo: string; }) {
+function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: OpenPrEntryInputs) {
   const listed = pr.files.map((f) => f.path);
   const files = listed.length < pr.changedFiles ? pagedPrFiles(pr.number, listed, { run, log, repo }) : listed;
-  const held = holdersOf((pr.labels ?? []).map((label) => label.name)).length > 0;
+  const isHeld = holdersOf((pr.labels ?? []).map((label) => label.name)).length > 0;
   const entry = { number: pr.number, files, changedFiles: pr.changedFiles,
-    closes: declaredClosedRows(pr.body, { prRepo: repo, trackerRepo }), held,
+    closes: declaredClosedRows(pr.body, { prRepo: repo, trackerRepo }), held: isHeld,
     ...(pr.headRefName ? { branch: pr.headRefName } : {}) };
   const located = key === "" ? entry : { ...entry, repo, repoKey: key };
-  return held ? { ...located, blockersOf: lookupBlockersOf({ run, repo: trackerRepo }) } : located;
+  return isHeld ? { ...located, blockersOf: lookupBlockersOf({ run, repo: trackerRepo }) } : located;
 }
 
 /**
@@ -122,11 +117,11 @@ function openPrEntryOf(pr: OpenPullFiles, { key, repo, run, log, trackerRepo }: 
  * @param given.prRepo the repository the body is on: a bare `#7` names an issue of it
  * @param given.trackerRepo the tracker whose rows are asked about; a `Closes #7` of another repository is not its row 7
  */
-export function declaredClosedRows(body: string | null | undefined, { prRepo = REPO, trackerRepo = primaryTrackerRepo() }: { prRepo?: string; trackerRepo?: string; } = {}): number[] {
+export function declaredClosedRows(body: string | null | undefined, { prRepo: prRepository = REPO, trackerRepo = primaryTrackerRepository() }: ClosedRowsOptions = {}): number[] {
   const declaration = extractClosesDeclaration(body);
   if (declaration.kind !== "closes") return [];
   return closesReferences(declaration)
-    .filter((reference) => (reference.repo ?? prRepo) === trackerRepo)
+    .filter((reference) => (reference.repo ?? prRepository) === trackerRepo)
     .map((reference) => reference.number);
 }
 
@@ -142,7 +137,7 @@ export function declaredClosedRows(body: string | null | undefined, { prRepo = R
  * @param given.log where a failed page is said
  * @param given.repo the repository the pull request is in
  */
-function pagedPrFiles(number: number, listed: string[], { run, log, repo }: { run: (args: string[]) => string; log: (line: string) => void; repo: string; }): string[] {
+function pagedPrFiles(number: number, listed: string[], { run, log, repo }: PagedFilesReaders): string[] {
   try {
     return rows().pullFilePathsOf({ repo, number, run });
   } catch (error) {
@@ -165,9 +160,9 @@ function pagedPrFiles(number: number, listed: string[], { run, log, repo }: { ru
  * @param given.run the `gh` runner
  * @param given.repo the tracker whose rows are asked about
  */
-export function lookupBlockersOf({ run = gh, repo = REPO }: { run?: typeof gh; repo?: string; } = {}): (row: number) => number[] | null {
+export function lookupBlockersOf({ run = gh, repo: repository = REPO }: BlockersLookupOptions = {}): BlockersOf {
   return (row) => {
-    const read = lookupBlockedByEdge(row, { run, repo });
+    const read = lookupBlockedByEdge(row, { run, repo: repository });
     return read === null ? null : (read.blockedBy?.nodes ?? []).map((n) => Number(n.number));
   };
 }

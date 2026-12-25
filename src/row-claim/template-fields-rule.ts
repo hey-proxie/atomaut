@@ -5,6 +5,7 @@ import { gh, lookup } from "../merge-guard/lookups.ts";
 import { rows } from "../plugins/rows.ts";
 import { declaredRegionFiles, hasTemplateField, regionCoversIn, splitRegionEntry } from "../specs/region-paths.ts";
 import { extractAcceptanceSection, runsTheWholeSuite } from "../acceptance-commands/suite-and-checkout-commands.ts";
+import type { CommandCorrection, IssueBodyLookupOptions } from "./template-fields-rule.types.ts";
 
 /** The three fields the issue template requires, in the order they appear in the form. */
 export const REQUIRED_FIELDS = ["Region", "Acceptance", "Open-check"];
@@ -62,7 +63,7 @@ export function bareRstestRunReason(body: string, tool: string): string | null {
   return bareRstestRunRefusal(tool, corrected);
 }
 
-function bareRstestRunRefusal(tool: string, corrected: { command: string; fixed: string; }[]): string {
+function bareRstestRunRefusal(tool: string, corrected: CommandCorrection[]): string {
   return `${tool}: REFUSING -- the Acceptance section runs \`rstest run\` against atomaut without \`--config ${ATOMAUT_RSTEST_CONFIG}\`: `
     + corrected.map(({ command }) => `\`${command}\``).join(", ")
     + `. The \`node:test\` shim lives only in that config (\`package.json\`'s \`test\` passes it), so the bare form prints "No test suites found" `
@@ -77,7 +78,7 @@ function bareRstestRunRefusal(tool: string, corrected: { command: string; fixed:
  * @param command the acceptance command
  * @param region the row's Region entries
  */
-function correctionOf(command: string, region: string[]): { command: string; fixed: string; } | null {
+function correctionOf(command: string, region: string[]): CommandCorrection | null {
   for (const run of command.matchAll(RSTEST_RUN)) {
     const fixed = withConfig(command, run, region);
     if (fixed !== null) return { command, fixed };
@@ -94,8 +95,8 @@ function correctionOf(command: string, region: string[]): { command: string; fix
 function withConfig(command: string, run: RegExpExecArray, region: string[]): string | null {
   const at = run.index ?? 0;
   const end = at + run[0].length;
-  const rest = command.slice(end).split(/&&|\|\||[;|]/)[0];
-  if (CONFIG_FLAG.test(rest) || !(cdIsAgentOrg(command, at) ?? regionIsAgentOrg(command, region))) return null;
+  const rest = command.slice(end).split(/&&|\|\||[;|]/, 1)[0];
+  if (CONFIG_FLAG.test(rest) || !(cdIsAgentOrg(command, at) ?? isRegionAgentOrg(command, region))) return null;
   return `${command.slice(0, end)} --config ${ATOMAUT_RSTEST_CONFIG}${command.slice(end)}`;
 }
 
@@ -106,7 +107,7 @@ function withConfig(command: string, run: RegExpExecArray, region: string[]): st
  * @param command the acceptance command, whose test files are named
  * @param region the Region's entries, keys kept
  */
-function regionIsAgentOrg(command: string, region: string[]): boolean {
+function isRegionAgentOrg(command: string, region: string[]): boolean {
   const files = command.split(/[\s'"]+/).filter((token) => /\.test\.m?ts$/.test(token));
   if (files.some((file) => region.some((entry) => regionCoversIn(entry, ATOMAUT_KEY, file)))) return true;
   return region.length > 0 && region.every((entry) => splitRegionEntry(entry).key === ATOMAUT_KEY);
@@ -120,11 +121,11 @@ function regionIsAgentOrg(command: string, region: string[]): boolean {
  * @param at where `rstest run` starts in it
  */
 function cdIsAgentOrg(command: string, at: number): boolean | null {
-  const targets = [...command.slice(0, at).matchAll(CD_TARGET)];
+  const targets = command.slice(0, at).matchAll(CD_TARGET).toArray();
   const last = targets.at(-1)?.[1];
   if (last === undefined) return null;
-  const dir = last.replace(/^["']|["']$/g, "").replace(/\/+$/, "");
-  return dir.split("/").at(-1) === ATOMAUT_KEY;
+  const directory = last.replaceAll(/^["']|["']$/g, "").replace(/\/+$/, "");
+  return directory.split("/").at(-1) === ATOMAUT_KEY;
 }
 
 /**
@@ -160,9 +161,9 @@ export function missingTemplateFields(body: string): string[] {
  * @param deps.run the runner the read goes through, `gh` by default
  * @param deps.repo the tracker the row lives in, as the project's declaration names it, the first by default
  */
-export function lookupIssueBody(issueNumber: number, { run = gh, repo = REPO }: { run?: (args: string[]) => string; repo?: string; } = {}): string | null {
+export function lookupIssueBody(issueNumber: number, { run = gh, repo: repository = REPO }: IssueBodyLookupOptions = {}): string | null {
   return lookup(() => {
-    const parsed = rows().bodyAndLabelsOf({ repo, number: issueNumber, run });
+    const parsed = rows().bodyAndLabelsOf({ repo: repository, number: issueNumber, run });
     if (!("body" in parsed)) throw new Error("response carried no body field");
     return parsed.body ?? "";
   });

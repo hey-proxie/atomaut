@@ -343,7 +343,7 @@ function eligibilityVerdictOf(label: string, deps: EligibilityDeps): string | nu
  *
  * @param rows every row the session holds
  */
-export function b2Verdict(rows: import("../row-claim/own-pr-health-rule.ts").RowFacts[]): string | null {
+export function b2Verdict(rows: import("../row-claim/own-pr-health-rule.types.ts").RowFacts[]): string | null {
   if (inBuildReason(rows) === null) return null;
   const building = rows.find(isInBuild);
   if (building) return `holds #${building.number} in build`;

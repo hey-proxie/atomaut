@@ -6,6 +6,8 @@ import { LS_REMOTE_ARGS, branchesForRow } from "./row-branch-rule.ts";
 import { worktreeOwner, OWNER_FILE } from "../worktree/worktree-owner.ts";
 import { defaultRun, WORKTREE_CAP } from "./claim-runners-and-vocabulary.ts";
 import { fetchClaimComments, claimRecordFrom, claimRecordSession, claimedBranchesOf } from "./claim-record-reading.ts";
+import type { RowBranchHead } from "./row-branch-rule.types.ts";
+import type { AdoptionReads, AdoptionTarget, BranchTaking, Cleanliness, ExistingTree, ExitStatusCarrier, GitReader, Holding, HolderListing, LocalBranchReading, MergeReading, OwnTreeFacts, RefExistsOptions, TakenLocalBranch, TreeOnBranch, TreeToJudge, UnpushedReads, WorktreeRunOptions, WorktreeStatus, WorktreeTarget, WorktreeTargetReads, WrongStamp } from "./worktree-git-readings.types.ts";
 
 /**
  * #665: Is `worktreePath` clean (no uncommitted changes)? `{ clean: false }` names every dirty path --
@@ -18,7 +20,7 @@ import { fetchClaimComments, claimRecordFrom, claimRecordSession, claimedBranche
  * @param deps.run the run
  * @returns
  */
-export function worktreeStatus(worktreePath: string, { run = defaultRun }: { run?: typeof defaultRun; } = {}): { clean: true; } | { clean: false; files: string[]; } {
+export function worktreeStatus(worktreePath: string, { run = defaultRun }: WorktreeRunOptions = {}): WorktreeStatus {
   if (!existsSync(worktreePath)) return { clean: true };
   const out = run("git", ["-C", worktreePath, "status", "--porcelain"]);
   const files = out.split("\n").filter(Boolean);
@@ -35,7 +37,7 @@ export function worktreeStatus(worktreePath: string, { run = defaultRun }: { run
  * @param issueNumber the row
  * @param run the function that runs commands
  */
-export function branchTaking(branch: string, issueNumber: number, run: typeof defaultRun): { how: "new"; } | { how: "replaced"; tip: string; } | { how: "adopted"; } {
+export function branchTaking(branch: string, issueNumber: number, run: typeof defaultRun): BranchTaking {
   const tip = localBranchTip(branch, run);
   if (tip === null) return { how: "new" };
   const reading = localBranchReading(branch, run);
@@ -57,7 +59,7 @@ export function isOwnRowBranch(branch: string, issueNumber: number, run: typeof 
   try {
     if (claimedBranchesOf(fetchClaimComments(issueNumber)).includes(branch)) return true;
     return rowNumberOfBranch(branch) === issueNumber
-      && gitRefExists(["ls-remote", "--exit-code", "--heads", "origin", branch], { absentStatus: 2, what: `branch ${branch} on origin` }, run);
+      && doesGitRefExist(["ls-remote", "--exit-code", "--heads", "origin", branch], { absentStatus: 2, what: `branch ${branch} on origin` }, run);
   } catch {
     return false;
   }
@@ -75,21 +77,21 @@ export function rowNumberOfBranch(branch: string): number | null {
 
 /**
  * `git` answering "no such ref" (`absentStatus`) is false, and a zero exit is true. Any other failure throws, because "could not ask" is not "absent", and creating a branch on a guess is how the incident started.
- * @param args the git arguments
+ * @param arguments_ the git arguments
  * @param asked how the answer is read
  * @param asked.absentStatus the exit status that means the ref is absent
  * @param asked.what what is being asked about, for the message
  * @param run the function that runs commands
  * @returns whether the ref exists
  */
-export function gitRefExists(args: string[], { absentStatus, what }: { absentStatus: number; what: string; }, run: typeof defaultRun): boolean {
+export function doesGitRefExist(arguments_: string[], { absentStatus, what }: RefExistsOptions, run: typeof defaultRun): boolean {
   try {
-    run("git", args);
+    run("git", arguments_);
     return true;
-  } catch (cause) {
-    if (exitStatusOf(cause) === absentStatus) return false;
+  } catch (error) {
+    if (exitStatusOf(error) === absentStatus) return false;
     throw new Error(`row-claim: could not ask git whether ${what} exists -- refusing to create it on a guess. `
-      + `${(cause as Error).message}`, { cause });
+      + `${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -98,7 +100,7 @@ export function gitRefExists(args: string[], { absentStatus, what }: { absentSta
  * @param error the thrown error
  */
 export function exitStatusOf(error: unknown): number | null {
-  const status = (error as { status?: unknown } | null)?.status;
+  const status = (error as ExitStatusCarrier | null)?.status;
   return typeof status === "number" ? status : null;
 }
 
@@ -111,10 +113,10 @@ export function exitStatusOf(error: unknown): number | null {
 export function localBranchTip(branch: string, run: typeof defaultRun): string | null {
   try {
     return String(run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])).trim();
-  } catch (cause) {
-    if (exitStatusOf(cause) === 1) return null;
+  } catch (error) {
+    if (exitStatusOf(error) === 1) return null;
     throw new Error(`row-claim: could not ask git whether branch ${branch} locally exists -- refusing to create it on a guess. `
-      + `${(cause as Error).message}`, { cause });
+      + `${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -125,7 +127,7 @@ export function localBranchTip(branch: string, run: typeof defaultRun): string |
  * @param branch the local branch
  * @param run the function that runs commands
  */
-export function localBranchReading(branch: string, run: typeof defaultRun): { exists: false; } | { exists: true; free: true; tip: string; } | { exists: true; free: false; held: boolean; why: string; } {
+export function localBranchReading(branch: string, run: typeof defaultRun): LocalBranchReading {
   const tip = localBranchTip(branch, run);
   if (tip === null) return { exists: false };
   const holder = worktreeHolding(branch, run);
@@ -145,15 +147,13 @@ export function mergedIntoMain(branch: string, run: typeof defaultRun): MergeRea
   return ancestorReading(branch, run) ?? aheadReading(branch, run);
 }
 
-type MergeReading = { merged: true; } | { merged: false; why: string; };
-
 function ancestorReading(branch: string, run: typeof defaultRun): MergeReading | null {
   try {
     run("git", ["merge-base", "--is-ancestor", `refs/heads/${branch}`, "origin/main"]);
     return { merged: true };
-  } catch (cause) {
-    if (exitStatusOf(cause) === 1) return null;
-    return { merged: false, why: `NOT known to be merged into origin/main (git could not say: ${(cause as Error).message.split("\n")[0]})` };
+  } catch (error) {
+    if (exitStatusOf(error) === 1) return null;
+    return { merged: false, why: `NOT known to be merged into origin/main (git could not say: ${(error as Error).message.split("\n", 1)[0]})` };
   }
 }
 
@@ -177,13 +177,11 @@ export function worktreeHolding(branch: string, run: typeof defaultRun): Holding
   return holderIn(listed.listing, branch);
 }
 
-type Holding = { held: false; } | { held: true; path?: string; why: string; };
-
-function holderListing(run: typeof defaultRun): { listing: string; } | { why: string; } {
+function holderListing(run: typeof defaultRun): HolderListing {
   try {
     return { listing: String(run("git", ["worktree", "list", "--porcelain"])) };
-  } catch (cause) {
-    return { why: `(git could not list the worktrees: ${(cause as Error).message.split("\n")[0]})` };
+  } catch (error) {
+    return { why: `(git could not list the worktrees: ${(error as Error).message.split("\n", 1)[0]})` };
   }
 }
 
@@ -216,7 +214,7 @@ function holderOf(lines: string[]): Holding {
  * @param deps.owner the session stamped on a worktree, when one is
  * @returns the refusal, or null to go ahead
  */
-export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, mySession }: { branch: string; worktree: string; issueNumber: number; adopt?: string; mySession?: string; }, { run = defaultRun, exists = existsSync, owner = worktreeOwner }: { run?: typeof defaultRun; exists?: (path: string) => boolean; owner?: (worktree: string) => string | null; } = {}): string | null {
+export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, mySession }: WorktreeTarget, { run = defaultRun, exists = existsSync, owner = worktreeOwner }: WorktreeTargetReads = {}): string | null {
   if (adopt !== undefined) return adoptionReason({ branch, worktree, adopt }, { run, exists, owner });
   if (exists(worktree)) return existingTreeReason({ worktree, branch, who: owner(worktree), mySession }, run);
   const local = localBranchReading(branch, run);
@@ -224,21 +222,21 @@ export function worktreeTargetReason({ branch, worktree, issueNumber, adopt, myS
   return originBranchReason(branch, issueNumber, run);
 }
 
-function existingTreeReason(tree: { worktree: string; branch: string; who: string | null; mySession?: string; }, run: typeof defaultRun): string {
+function existingTreeReason(tree: ExistingTree, run: typeof defaultRun): string {
   const { worktree, who } = tree;
   return `--worktree=${worktree} ALREADY EXISTS, ${who ? `stamped by \`${who}\`` : "UNSTAMPED (nobody recorded an owner, which is not the same as free)"}. `
     + "Refusing before any write: a claim that went on would act inside a tree it did not create."
     + ownTreeRemedy(tree, run);
 }
 
-function takenLocalBranchReason({ branch, issueNumber, local }: { branch: string; issueNumber: number; local: { held: boolean; why: string; }; }, run: typeof defaultRun): string | null {
+function takenLocalBranchReason({ branch, issueNumber, local }: TakenLocalBranch, run: typeof defaultRun): string | null {
   if (!local.held && isOwnRowBranch(branch, issueNumber, run)) return null;
   return `--branch=${branch} ALREADY EXISTS locally (${branchOwnerText(branch)}), ${local.why}. Refusing before any write.`
     + (local.held ? "" : localBranchRemedy(branch, issueNumber));
 }
 
 function originBranchReason(branch: string, issueNumber: number, run: typeof defaultRun): string | null {
-  if (gitRefExists(["ls-remote", "--exit-code", "--heads", "origin", branch], { absentStatus: 2, what: `branch ${branch} on origin` }, run)) {
+  if (doesGitRefExist(["ls-remote", "--exit-code", "--heads", "origin", branch], { absentStatus: 2, what: `branch ${branch} on origin` }, run)) {
     return `--branch=${branch} ALREADY EXISTS on origin (${branchOwnerText(branch)}). Refusing before any write.`;
   }
   const rowBranches = rowBranchesOnOrigin(issueNumber, run);
@@ -252,7 +250,7 @@ function originBranchReason(branch: string, issueNumber: number, run: typeof def
  * @param issueNumber the row
  * @param found the row's branches on origin, with their heads
  */
-export function rowBranchRefusal(issueNumber: number, found: { branch: string; head: string; }[]): string {
+export function rowBranchRefusal(issueNumber: number, found: RowBranchHead[]): string {
   const named = found.map(({ branch, head }) => `\`${branch}\` at ${head}`).join("; ");
   return `origin ALREADY HOLDS ${found.length === 1 ? "a branch" : `${found.length} branches`} for row #${issueNumber}: `
     + `${named}. Refusing before any write: this row's work may already be pushed, and the board cannot show it -- `
@@ -276,16 +274,16 @@ function rowBranchNextSteps(issueNumber: number, branch: string): string {
  * @param issueNumber the row
  * @param run the function that runs commands
  */
-export function rowBranchesOnOrigin(issueNumber: number, run: typeof defaultRun): { branch: string; head: string; }[] {
+export function rowBranchesOnOrigin(issueNumber: number, run: typeof defaultRun): RowBranchHead[] {
   return branchesForRow(originListing(issueNumber, run), issueNumber);
 }
 
 function originListing(issueNumber: number, run: typeof defaultRun): string {
   try {
     return run("git", [...LS_REMOTE_ARGS]);
-  } catch (cause) {
+  } catch (error) {
     throw new Error(`row-claim: could not ask origin which branches it holds for row #${issueNumber} -- refusing to `
-      + `claim on a guess. ${(cause as Error).message}`, { cause });
+      + `claim on a guess. ${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -303,15 +301,15 @@ export function branchOwnerText(branch: string): string {
 function recordedOwnerText(branch: string, row: number): string {
   try {
     return claimRecordOwnerText(branch, row);
-  } catch (cause) {
-    return `row #${row}'s claim record could not be read: ${(cause as Error).message}`;
+  } catch (error) {
+    return `row #${row}'s claim record could not be read: ${(error as Error).message}`;
   }
 }
 
 function claimRecordOwnerText(branch: string, row: number): string {
   const comments = fetchClaimComments(row);
   const session = claimRecordSession(comments);
-  if (claimRecordFrom(comments).branch === branch && session) return `row #${row}'s claim record names \`${session}\``;
+  if (session && claimRecordFrom(comments).branch === branch) return `row #${row}'s claim record names \`${session}\``;
   return `row #${row}'s newest claim record does not name this branch`;
 }
 
@@ -343,7 +341,7 @@ export function localBranchRemedy(branch: string, issueNumber: number): string {
  * @param deps.owner the session stamped on a worktree, when one is
  * @returns the refusal, or null to go ahead
  */
-export function adoptionReason({ branch, worktree, adopt }: { branch: string; worktree: string; adopt: string; }, { run, exists, owner }: { run: typeof defaultRun; exists: (path: string) => boolean; owner: (worktree: string) => string | null; }): string | null {
+export function adoptionReason({ branch, worktree, adopt }: AdoptionTarget, { run, exists, owner }: AdoptionReads): string | null {
   if (!exists(worktree)) {
     return `--adopt=${adopt} names ${worktree}, which does not exist -- there is nothing to adopt. Refusing before any write.`;
   }
@@ -352,12 +350,12 @@ export function adoptionReason({ branch, worktree, adopt }: { branch: string; wo
   return wrongHeadReason({ worktree, branch }, run);
 }
 
-function wrongStampReason({ worktree, adopt, who }: { worktree: string; adopt: string; who: string | null; }): string {
+function wrongStampReason({ worktree, adopt, who }: WrongStamp): string {
   return `--worktree=${worktree} is ${who ? `stamped by \`${who}\`, not \`${adopt}\`` : "UNSTAMPED (nobody recorded an owner)"}. `
     + "Refusing before any write (#1432): only the tree of the session --adopt names may be claimed in place.";
 }
 
-function wrongHeadReason({ worktree, branch }: { worktree: string; branch: string; }, run: typeof defaultRun): string | null {
+function wrongHeadReason({ worktree, branch }: TreeOnBranch, run: typeof defaultRun): string | null {
   const head = headBranchOf(worktree, run);
   if (head === branch) return null;
   return `--worktree=${worktree} is on ${head === null ? "no branch (detached)" : `\`${head}\``}, not --branch=${branch}. `
@@ -387,7 +385,7 @@ export function headBranchOf(worktree: string, run: typeof defaultRun): string |
  * @param given.mySession the claimant
  * @param run the function that runs commands
  */
-export function ownTreeRemedy({ worktree, branch, who, mySession }: { worktree: string; branch: string; who: string | null; mySession?: string; }, run: typeof defaultRun): string {
+export function ownTreeRemedy({ worktree, branch, who, mySession }: OwnTreeFacts, run: typeof defaultRun): string {
   if (!mySession || who !== mySession) return "";
   const reading = worktreeCleanliness({ worktree, branch }, { run });
   if (reading.clean) return " The tree is the claimant's own and reads clean, so it is adopted without a flag; this refusal is for another reason.";
@@ -405,19 +403,17 @@ export function ownTreeRemedy({ worktree, branch, who, mySession }: { worktree: 
  * @param deps the reads it makes
  * @param deps.run the function that runs commands
  */
-export function worktreeCleanliness({ worktree, branch }: { worktree: string; branch?: string; }, { run = defaultRun }: { run?: typeof defaultRun; } = {}): Cleanliness {
+export function worktreeCleanliness({ worktree, branch }: TreeToJudge, { run = defaultRun }: WorktreeRunOptions = {}): Cleanliness {
   try {
     const why = uncleanReason({ worktree, branch }, run);
     return why === null ? { clean: true } : { clean: false, why };
-  } catch (cause) {
-    return { clean: false, why: `git could not answer (${(cause as Error).message.split("\n")[0]}), and "could not ask" is not "clean"` };
+  } catch (error) {
+    return { clean: false, why: `git could not answer (${(error as Error).message.split("\n", 1)[0]}), and "could not ask" is not "clean"` };
   }
 }
 
-type Cleanliness = { clean: true; } | { clean: false; why: string; };
-
-function uncleanReason({ worktree, branch }: { worktree: string; branch?: string; }, run: typeof defaultRun): string | null {
-  const git = (...args: string[]) => String(run("git", ["-C", worktree, ...args]));
+function uncleanReason({ worktree, branch }: TreeToJudge, run: typeof defaultRun): string | null {
+  const git: GitReader = (...arguments_) => String(run("git", ["-C", worktree, ...arguments_]));
   return uncommittedReason(git("status", "--porcelain")) ?? unpushedReason({ worktree, branch }, { git, run });
 }
 
@@ -430,11 +426,11 @@ function uncommittedReason(status: string): string | null {
   return null;
 }
 
-function unpushedReason({ worktree, branch }: { worktree: string; branch?: string; }, { git, run }: { git: (...args: string[]) => string; run: typeof defaultRun; }): string | null {
+function unpushedReason({ worktree, branch }: TreeToJudge, { git, run }: UnpushedReads): string | null {
   const ahead = Number(git("rev-list", "--count", "origin/main..HEAD").trim());
   if (ahead > 0) return `HEAD is ${ahead} commit(s) ahead of origin/main`;
   const tip = branch ?? headBranchOf(worktree, run);
-  if (tip !== null && branchTipIsUnpushed(worktree, tip, run)) {
+  if (tip !== null && isBranchTipUnpushed(worktree, tip, run)) {
     return `branch \`${tip}\`'s tip is not an ancestor of origin/main (unpushed commits)`;
   }
   return null;
@@ -446,9 +442,9 @@ function unpushedReason({ worktree, branch }: { worktree: string; branch?: strin
  * @param branch the local branch
  * @param run the function that runs commands
  */
-export function branchTipIsUnpushed(worktree: string, branch: string, run: typeof defaultRun): boolean {
+export function isBranchTipUnpushed(worktree: string, branch: string, run: typeof defaultRun): boolean {
   const ref = `refs/heads/${branch}`;
-  if (!gitRefExists(["-C", worktree, "rev-parse", "--verify", "--quiet", ref], { absentStatus: 1, what: `branch ${branch} in ${worktree}` }, run)) return false;
+  if (!doesGitRefExist(["-C", worktree, "rev-parse", "--verify", "--quiet", ref], { absentStatus: 1, what: `branch ${branch} in ${worktree}` }, run)) return false;
   return !isAncestorOfMain(worktree, ref, run);
 }
 
@@ -456,9 +452,9 @@ function isAncestorOfMain(worktree: string, ref: string, run: typeof defaultRun)
   try {
     run("git", ["-C", worktree, "merge-base", "--is-ancestor", ref, "origin/main"]);
     return true;
-  } catch (cause) {
-    if (exitStatusOf(cause) === 1) return false;
-    throw cause;
+  } catch (error) {
+    if (exitStatusOf(error) === 1) return false;
+    throw error;
   }
 }
 
@@ -473,8 +469,8 @@ export function liveWorktreeCount(run: typeof defaultRun): number {
 function listingToCount(run: typeof defaultRun): string {
   try {
     return String(run("git", ["worktree", "list", "--porcelain"]));
-  } catch (cause) {
-    throw new Error(`row-claim: could not count the live worktrees -- refusing to create one on a guess. ${(cause as Error).message}`, { cause });
+  } catch (error) {
+    throw new Error(`row-claim: could not count the live worktrees -- refusing to create one on a guess. ${(error as Error).message}`, { cause: error });
   }
 }
 
