@@ -6,7 +6,7 @@
  */
 import { basename } from "node:path";
 import { promisify } from "node:util";
-import { answerProgramStarts } from "../test-host/program-front.ts";
+import { answerProgramStarts, standInFront } from "../test-host/program-front.ts";
 
 /** One program the code asked for. `file` is its base name, and `env` what the call gave it, else this process's. */
 export type Asked = { file: string; args: string[]; env: NodeJS.ProcessEnv; cwd: string; input: string };
@@ -65,6 +65,7 @@ export function standInForFile(standIn: StandIn): () => void {
 }
 
 function stand(standIn: StandIn): { restore: () => void; refuseUnanswered: () => void } {
+  standInFront();
   const unanswered: string[] = [];
   const restore = answerProgramStarts(replacements((file, args, options) => answered(standIn, unanswered, askedOf(file, args, options))));
   return { restore, refuseUnanswered: () => refuse(unanswered) };

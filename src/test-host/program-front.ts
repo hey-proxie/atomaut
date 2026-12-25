@@ -4,6 +4,7 @@
  *
  * IT IS PUT THERE BY A SETUP FILE (`program-front-setup.ts`), and not when a test asks: the test runner's bundle gives a module the functions that are there when it is first loaded. It goes in front of the
  * count (`test-spawn-count-preload.ts`), so a program that is answered is not counted as started, and one that is not answered is counted as before.
+ * A file run under plain `node --test` has no setup file, and there the stand-in support puts it there when first asked: named imports are live.
  */
 import childProcess from "node:child_process";
 import { syncBuiltinESMExports } from "node:module";
@@ -16,7 +17,7 @@ export type Answering = Readonly<Record<string, unknown>>;
 
 /** On `globalThis`, since a setup file and a test file are bundled apart and each gets its own copy of this module. */
 const STATE = Symbol.for("atomaut.program-front");
-type State = { answering?: Answering };
+type State = { answering?: Answering; standing?: boolean };
 
 const state = (): State => ((globalThis as unknown as { [STATE]?: State })[STATE] ??= {});
 
@@ -31,8 +32,10 @@ export function answerProgramStarts(answering: Answering): () => void {
   return () => void (held.answering = before);
 }
 
-/** Puts the stand in front of the functions this repository starts programs with. */
+/** Puts the stand in front of the functions this repository starts programs with, once. */
 export function standInFront(): void {
+  if (state().standing) return;
+  state().standing = true;
   const target = childProcess as unknown as Record<string, Start>;
   for (const name of ["spawnSync", "execFileSync", "execFile"]) target[name] = fronting(name, target[name]!);
   syncBuiltinESMExports();
