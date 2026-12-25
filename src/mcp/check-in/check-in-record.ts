@@ -25,7 +25,7 @@ export type QueuedRow = Readonly<{ key: string; why: string }>;
 export type AskRow = Readonly<{ key: string; name: string; why: string }>;
 
 /** How long such an ask waits before it is listed. */
-const CANNOT_START_MS = 600_000;
+const LIST_ASK_AFTER_MS = 600_000;
 
 /** The lanes, their items and counts; null when the queue or the session asks could not be read. */
 export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly<Record<AttentionLane, number>> }>;
@@ -58,12 +58,12 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
 }
 
 /**
- * The waiting asks that cannot start and have waited {@link CANNOT_START_MS}. PURE.
+ * The waiting asks that cannot start and have waited {@link LIST_ASK_AFTER_MS}. PURE.
  * @param reads every source's answer
  */
 function askRows(reads: CheckInReads): AskRow[] {
   const entries = reads.queue.value?.entries ?? [];
-  return (reads.budget.value?.waiting ?? []).flatMap((ask) => (ask.cannotStart === undefined || ask.waitedMs < CANNOT_START_MS ? [] : [{ key: askerKey(ask, entries), name: ask.name, why: ask.cannotStart }]));
+  return (reads.budget.value?.waiting ?? []).flatMap((ask) => (ask.cannotStart === undefined || ask.waitedMs < LIST_ASK_AFTER_MS ? [] : [{ key: askerKey(ask, entries), name: ask.name, why: ask.cannotStart }]));
 }
 
 /** The ticket or batch of `entries` whose run made `ask`, else who holds it. PURE. */

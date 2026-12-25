@@ -45,14 +45,14 @@ export function queueWords(asker: Asker, ask: QueuedAsk, look: Look): QueueWords
 /** The {@link Figures} of the `ask` of `asker` on `look`. PURE. */
 function figuresOf(asker: Asker, ask: QueuedAsk, look: ReadLook): Figures {
   const fewest = leastOf(ask, 0) ?? 1;
-  const held = ask.minJobs === undefined ? (ask.memoryJobs ?? fewest) : fewest;
+  const fits = ask.minJobs === undefined ? (ask.memoryJobs ?? fewest) : fewest;
   const sample = { ...look.sample, services: unleasedServices(look.ledger, look.sample.services) };
   return {
-    need: Math.min(fewest, held),
-    leastEver: Math.min(leastOf(ask, PASSED_OVER_MS) ?? 1, held),
+    need: Math.min(fewest, fits),
+    leastEver: Math.min(leastOf(ask, PASSED_OVER_MS) ?? 1, fits),
     free: tokensFor(asker, look),
     capacity: tokensFor(asker, { ...look, sample, ledger: [] }),
-    byMemory: held < fewest,
+    byMemory: fits < fewest,
   };
 }
 
