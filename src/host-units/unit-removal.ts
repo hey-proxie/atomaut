@@ -8,7 +8,7 @@ import { join } from "node:path";
 import { renderedName } from "../host/host-config.ts";
 import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere, type KeepDeps } from "./keep-previous.ts";
-import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, removalRank, templateRefusals, unitPrefix, type ShippedDeps } from "./shipped-unit-texts-and-declarations.ts";
 
 /** What the removal is given: the host, the installed directory, and the seams that read it, change it and change the manager. */
 export type RemovalDeps = ShippedDeps & Pick<KeepDeps, "write"> & {
@@ -38,7 +38,7 @@ export function removeUnaskedUnits(deps: RemovalDeps): string[] {
   return removed;
 }
 
-/** The installed units of the tool's own templates that a rule of the host of `deps` refuses, timers first so that none starts its service again. */
+/** The installed units of the tool's own templates that a rule of the host of `deps` refuses, timers and sockets first so that none starts its service again. */
 function unwantedUnits(deps: RemovalDeps): Unwanted[] {
   const { installedDir = INSTALLED_DIR, lstat = lstatSync } = deps;
   const whyNot = templateRefusals(deps.shippedDir ?? SHIPPED_DIR, deps);
@@ -49,7 +49,7 @@ function unwantedUnits(deps: RemovalDeps): Unwanted[] {
     if (!isUnit(unit) || shipped.has(unit) || !isUnitFile(join(installedDir, unit), lstat)) return [];
     const why = whyNot(template);
     return why === null ? [] : [{ unit, why }];
-  }).sort((a, b) => Number(b.unit.endsWith(".timer")) - Number(a.unit.endsWith(".timer")));
+  }).sort((a, b) => removalRank(a.unit) - removalRank(b.unit));
 }
 
 /** Whether a regular file is at `path`, as `lstat` answers: not a link (a masked unit), and not nothing. */

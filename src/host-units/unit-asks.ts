@@ -26,6 +26,7 @@ export const UNIT_MODES: Readonly<Record<string, readonly HostMode[]>> = Object.
   "otel-receiver.service.in": ORG_ONLY,
   "chairman-listen.service.in": EVERY_MODE,
   "event-receiver.service.in": EVERY_MODE,
+  "event-receiver.socket.in": EVERY_MODE,
   "event-tunnel.service.in": EVERY_MODE,
   "tmp-prune.service.in": EVERY_MODE, "tmp-prune.timer.in": EVERY_MODE,
   "compile-cache-prune.service.in": EVERY_MODE, "compile-cache-prune.timer.in": EVERY_MODE,

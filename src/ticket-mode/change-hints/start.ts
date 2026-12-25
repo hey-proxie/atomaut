@@ -36,9 +36,44 @@ export type SourceDeps = Readonly<{
 export async function startChangeHints({ reads, ...deps }: SourceDeps & Readonly<{ reads: PoolReads }>): Promise<() => void> {
   const later = (run: () => void, ms: number): void => void setTimeout(run, ms).unref();
   const report = readRequests({ reads, log: deps.log, later });
-  const stops = [(await changeHintSourceOf(deps)).start(report)];
+  const source = await changeHintSourceOf(deps);
+  const stops = [source.start(report)];
+  if (source.name === "webhook") stops.push(await redeliveryOf(deps));
   if (reads.listening !== undefined) stops.push(startListening(deps, reads.listening, report));
   return () => stops.forEach((stop) => stop());
+}
+
+/**
+ * Starts asking for failed deliveries again on a `webhook` host, and returns what stops it. A start that fails is said, and stops no other source.
+ * @param deps the environment that names the host file, the log, the home directory and the clock
+ */
+async function redeliveryOf(deps: SourceDeps): Promise<() => void> {
+  const started = await attemptAsync(() => startedRedelivery(deps));
+  if (started.ok) return started.value;
+  deps.log(`change hints: failed deliveries are not asked for again: ${messageOf(started.error)}`);
+  return () => {};
+}
+
+/**
+ * The look for failed deliveries, with the scheduler App the host file declares, and the receiver's queue.
+ * @param deps the sources' deps
+ * @param deps.env the environment that names the host file
+ * @param deps.log the log
+ * @param deps.home the home directory
+ * @param deps.now the clock
+ */
+async function startedRedelivery({ env, log, home = homedir(), now = Date.now }: SourceDeps): Promise<() => void> {
+  const app = await schedulerApp(hostFilePath(env, home));
+  const { startRedelivery } = await import("./redelivery.ts");
+  return startRedelivery({ app, queuePath: (await queuePathOf(env, home))!, log, now, every: everyMs });
+}
+
+/** The App of `github.identity.scheduler` in the host file at `path`, or null when that role is not an App's. */
+async function schedulerApp(path: string): Promise<{ appId: string; keyPath: string } | null> {
+  const host = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  const { readGithub } = await import("../../host-config/github-identity.ts");
+  const { scheduler } = readGithub(host, path).identity;
+  return scheduler.mode === "github-apps" ? scheduler : null;
 }
 
 /**

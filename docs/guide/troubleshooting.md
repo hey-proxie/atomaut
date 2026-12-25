@@ -46,6 +46,12 @@ A unit of atomaut's that cannot work stops trying (HEY-296). It is then listed b
 - **It refused a setting.** The project's `event-tunnel` exits with status 2 for a setting no retry can mend, such as an exposure that serves on loopback only, and is not started again. On such a host the install leaves the tunnel out and removes one that is there, and `atomaut doctor` has an `event tunnel` row that names the setting that turns it on. The instance stops on a refusal the same way. It does not stop on a setting it does not know (HEY-399), which a roll-back can leave in `host.json`: it ignores the setting, and `atomaut doctor` has a `host setting <name>` row, a warning when a newer installed version knows the name and a failure when none does. Versions up to v0.468.0 do stop on a plugin setting they do not know.
 - **It does not stop otherwise.** `atomaut-herdr`, `atomaut-instance`, the event tunnel, and the monitoring tunnel and Vector units retry for ever, and each unit file says why.
 
+An `event-receiver` that reached its limit takes its `.socket` unit down too (`service-start-limit-hit`), since each delivery that waits on the port starts it again. Clear and start both units.
+
+The receiver's `.socket` unit starts its service again when a delivery arrives, also after `stop` or `disable`. To keep the receiver off, run `systemctl --user disable --now` on both units.
+
+Going back to a version from before the socket needs one step by hand, because that version does not know the unit and its receiver cannot bind a port that is held: `systemctl --user disable --now` the `event-receiver.socket` unit, remove its file from `~/.config/systemd/user`, run `systemctl --user daemon-reload`, then `reset-failed` and restart the service.
+
 To start one again, read why it failed, mend that, and clear the count:
 
 ```bash

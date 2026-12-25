@@ -6,7 +6,7 @@ import type { EventsDeclaration } from "./unit-declaration-types.ts";
 /**
  * The tool's own entries in `SHIPPED_DIR`. A template is named without its prefix; the project supplies that.
  * An entry in neither this list, the project's units nor the host data is refused (`unclassifiedEntries`), not adopted by a glob.
- * A timer is only a clock, and a unit that runs long or at boot has no timer, because no clock starts it.
+ * A socket only holds a port for the service of its name. A timer is only a clock, and a unit that runs long or at boot has no timer, because no clock starts it.
  * `atomaut`, `claude` and `a11ign-tmp.tmpfiles.conf.in` are copied rather than run as units, and `kernel-reboot.timer.in` has no `Requires=`, so `host:install` never reboots.
  */
 export const TOOL_ENTRIES = Object.freeze([
@@ -24,7 +24,7 @@ export const TOOL_ENTRIES = Object.freeze([
   "tmp-prune.service.in", "tmp-prune.timer.in", "a11ign-tmp.tmpfiles.conf.in",
   "compile-cache-prune.service.in", "compile-cache-prune.timer.in",
   "otel-receiver.service.in",
-  "event-receiver.service.in",
+  "event-receiver.service.in", "event-receiver.socket.in",
   "event-tunnel.service.in",
   "kernel-reboot.service.in", "kernel-reboot.timer.in",
   "confidence-post.service.in", "confidence-post.timer.in",
@@ -49,8 +49,11 @@ export const OPTIONAL_UNITS = (Object.freeze({
  * predicate says no, the unit is not in `shippedUnits`, `host:check` neither lists nor misses it, `host:install` does not write it, and an installed copy is an orphan the install
  * removes. A host with no `events` block is `poll`, the default, so the off switch is one line, `"source": "poll"`, and `host:install`.
  */
+const receives = (events: Readonly<EventsDeclaration> | undefined): boolean => events?.source === "webhook" || events?.tunnel === "tailscale-funnel";
+
 export const HOST_OPTIONAL_UNITS = (Object.freeze({
-  "event-receiver.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.source === "webhook" || events?.tunnel === "tailscale-funnel",
+  "event-receiver.service.in": receives,
+  "event-receiver.socket.in": receives,
   "event-tunnel.service.in": (events: Readonly<EventsDeclaration> | undefined) => events?.tunnel === "tailscale-funnel",
 }) as Readonly<Record<string, (events: Readonly<EventsDeclaration> | undefined) => boolean>>);
 

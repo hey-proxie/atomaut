@@ -42,6 +42,7 @@ function unitDriftOf(state: ReturnType<typeof unitState>): Finding[] {
   if (state.current === false) return staleFindings(state);
   if (state.enabled === null && state.active === null) return [];
   if (endedOnPurpose(state)) return [];
+  if (state.unit.endsWith(".socket")) return socketDrift(state);
   if (!state.unit.endsWith(".timer")) return longRunningDrift(state);
   return timerFindings(state);
 }
@@ -169,7 +170,7 @@ export function failedUnits(units: readonly string[], systemctl: (args: string[]
  * @param unit the unit's name
  * @returns the word systemd used, or null when systemd could not be asked at all
  */
-function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
+export function ask(systemctl: (args: string[]) => string, verb: string, unit: string): string | null {
   try {
     return systemctl([verb, unit]).trim() || null;
   } catch (error) {
@@ -195,6 +196,28 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
     detail: `systemd says \`${state.active}\` -- messages sent to the bot are not being read. \`activating\` is a crash-restart loop and \`failed\` after `
       + "exit 2 is a refusal (config, secrets, nobody paired, lock held, a second poller): `journalctl --user -u " + state.unit + "` says which, and "
       + "`host:install` will not fix a refusal." }];
+}
+
+/**
+ * A SOCKET THAT DOES NOT HOLD ITS PORT (HEY-414). Its service still listens by itself, so nothing is down: what is lost is that the port stays open while that service restarts.
+ * @param state what systemd says of the socket
+ */
+function socketDrift(state: ReturnType<typeof unitState>): Finding[] {
+  if (state.enabled !== "enabled") return [socketNotEnabled(state)];
+  if (state.active === "active") return [];
+  return [{ unit: state.unit, problem: "SOCKET ENABLED BUT NOT LISTENING",
+    detail: `systemd says \`${state.active}\` -- its port is not held, so a connection that arrives while its service restarts is refused. \`journalctl --user -u ${state.unit}\` says why.` }];
+}
+
+/**
+ * The finding for a socket that is not enabled. An install leaves a socket that listens alone, so for one the finding names the command.
+ * @param state what systemd says of the socket
+ */
+function socketNotEnabled(state: ReturnType<typeof unitState>): Finding {
+  const listening = state.active === "active";
+  const remedy = listening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
+  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(listening ? { manualFix: true } : {}),
+    detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. ${remedy}` };
 }
 
 /**
