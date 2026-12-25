@@ -7,7 +7,9 @@ import { chmodSync, cpSync, mkdirSync, readFileSync, symlinkSync, writeFileSync 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { absentSeats } from "../agents/herdr-agents.ts";
+import type { HerdrRun } from "../agents/herdr-agents.types.ts";
 import { persistentRoles, roleBriefPath } from "../project/project-roles.ts";
+import type { SeatHostOptions, UnitFinding } from "./persistent-seat-running.types.ts";
 import { startAbsentSeats, SEAT_START_FLAGS, seatFirstPrompt } from "../wake/release-line-and-seats.ts";
 import { persistentSeatDrift, driftReport } from "../host-units.ts";
 import { persistentSeatNotes } from "../host-units/gh-wrapper-and-notes.ts";
@@ -56,42 +58,42 @@ function fakeHerdr(labels: [string, string][], { refuseStart = false } = {}) {
   const calls: string[][] = [];
   const live = new Map(labels);
   const opened = new Map<string, string>();
-  const run = (args: string[]): string => {
-    calls.push(args);
-    const [group, verb] = [args[2], args[3]];
+  const run = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    const [group, verb] = [arguments_[2], arguments_[3]];
     if (group === "workspace" && verb === "list") {
       return JSON.stringify({ result: { workspaces: [...live].map(([label, agent_status]) => ({ label, agent_status })) } });
     }
-    if (group === "workspace" && verb === "create") return createdWorkspace(args, live, opened);
+    if (group === "workspace" && verb === "create") return createdWorkspace(arguments_, live, opened);
     if (group === "workspace" && verb === "close") {
-      live.delete(opened.get(args[4]) ?? "");
+      live.delete(opened.get(arguments_[4]) ?? "");
       return "{}";
     }
     if (group === "agent" && verb === "start") {
       if (refuseStart) throw new Error("herdr: refused to start");
-      return startedAgent(args, live);
+      return startedAgent(arguments_, live);
     }
-    throw new Error(`unexpected herdr call ${args.join(" ")}`);
+    throw new Error(`unexpected herdr call ${arguments_.join(" ")}`);
   };
   const writes = () => calls.filter((c) => !(c[2] === "workspace" && c[3] === "list"));
   const of = (group: string, verb: string) => calls.filter((c) => c[2] === group && c[3] === verb);
   return { run, calls, writes, of };
 }
 
-function createdWorkspace(args: string[], live: Map<string, string>, opened: Map<string, string>): string {
-  const label = args[args.indexOf("--label") + 1];
+function createdWorkspace(arguments_: string[], live: Map<string, string>, opened: Map<string, string>): string {
+  const label = arguments_[arguments_.indexOf("--label") + 1];
   const id = `w${opened.size + 100}`;
   opened.set(id, label);
   live.set(label, "unknown");
   return JSON.stringify({ result: { workspace: { workspace_id: id }, root_pane: { pane_id: `${id}:p1` } } });
 }
 
-function startedAgent(args: string[], live: Map<string, string>): string {
-  live.set(args[4], "idle");
+function startedAgent(arguments_: string[], live: Map<string, string>): string {
+  live.set(arguments_[4], "idle");
   return "{}";
 }
 
-const start = (run: (args: string[]) => string, sessionsPath: string | URL = ROSTER) =>
+const start = (run: HerdrRun, sessionsPath: string | URL = ROSTER) =>
   startAbsentSeats({ run, env: {}, checkout: CHECKOUT, sessionsPath });
 
 /** The fixture's roster does not mark the liaison persistent, so the routing tie is checked only in the project's own roster. */
@@ -138,8 +140,8 @@ test("2: an unreadable roster or an unreadable herdr is UNKNOWN by name, never c
 const TOOL_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const FIXTURE_DIR = fileURLToPath(new URL("./fixtures/host-units/", import.meta.url));
 
-function hostCheck(env: ReturnType<typeof seatHost>, ...flags: string[]) {
-  const done = spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...flags], { encoding: "utf8", env });
+function hostCheck(environment: ReturnType<typeof seatHost>, ...flags: string[]) {
+  const done = spawnSync(process.execPath, [join(TOOL_ROOT, "src/host-units.ts"), ...flags], { encoding: "utf8", env: environment });
   assert.notEqual(done.stdout, "", `host-units.ts ${flags.join(" ")} wrote nothing (exit ${done.status}); stderr: ${done.stderr}`);
   return done;
 }
@@ -153,14 +155,15 @@ function hostCheck(env: ReturnType<typeof seatHost>, ...flags: string[]) {
  * @param options how the fake machine behaves
  * @param options.broken whether every herdr call fails
  */
-function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {}) {
+function seatHost(labels: string[], { broken = false }: SeatHostOptions = {}) {
   const root = temporaryDirectory("project-", scratch);
   const declaration = join(root, ".agent-org");
   mkdirSync(join(declaration, "roles"), { recursive: true });
   cpSync(join(FIXTURE_DIR, "units"), join(declaration, "units"), { recursive: true });
   cpSync(join(FIXTURE_DIR, "scripts"), join(root, "scripts"), { recursive: true });
   cpSync(join(FIXTURE_DIR, "package.json"), join(root, "package.json"));
-  writeFileSync(join(declaration, "project.json"), JSON.stringify({ ...JSON.parse(readFileSync(join(FIXTURE_DIR, "project.json"), "utf8")), roles: { dir: ".agent-org/roles" } }));
+  const projectFile = JSON.parse(readFileSync(join(FIXTURE_DIR, "project.json"), "utf8"));
+  writeFileSync(join(declaration, "project.json"), JSON.stringify({ ...projectFile, roles: { dir: ".agent-org/roles" } }));
   cpSync(ROSTER, join(declaration, "roles/sessions.json"));
   mkdirSync(join(root, "packages"));
   symlinkSync(TOOL_ROOT, join(root, "packages/agent-org"), "dir");
@@ -172,8 +175,8 @@ function seatHost(labels: string[], { broken = false }: { broken?: boolean } = {
   writeFileSync(join(bin, "herdr"), broken ? "#!/bin/sh\nexit 1\n" : `#!/bin/sh\necho '${body}'\n`);
   chmodSync(join(bin, "herdr"), 0o755);
   const hostFile = join(declaration, "host.json");
-  writeFileSync(hostFile, readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace("@@PROJECT@@", root)
-    .replace('"/home/agent"', JSON.stringify(home)).replace('"/home/agent/.local/bin"', JSON.stringify(join(home, ".local/bin"))));
+  writeFileSync(hostFile, readFileSync(join(FIXTURE_DIR, "host.json"), "utf8").replace("@@PROJECT@@", () => root)
+    .replace('"/home/agent"', () => JSON.stringify(home)).replace('"/home/agent/.local/bin"', () => JSON.stringify(join(home, ".local/bin"))));
   return { PATH: `${bin}:${process.env.PATH}`, HOME: home, ATOMAUT_HOST: hostFile };
 }
 
@@ -184,7 +187,7 @@ test("2: `host:check` ITSELF fails with a line naming the absent seat, and shows
   const present = hostCheck(seatHost(["ceo", "orchestrator", "liaison"]));
   assert.doesNotMatch(present.stdout, /seat liaison/);
   const findings = JSON.parse(hostCheck(seatHost(["ceo", "orchestrator", "liaison"]), "--json").stdout).findings;
-  assert.ok(!findings.some((f: { unit: string }) => f.unit === "seat liaison"));
+  assert.ok(findings.every((f: UnitFinding) => f.unit !== "seat liaison"));
   const unknown = hostCheck(seatHost([], { broken: true }));
   assert.match(unknown.stdout, /persistent seats: UNKNOWN/);
   assert.doesNotMatch(unknown.stdout, /seat liaison: PERSISTENT SEAT NOT RUNNING/, "an unreadable herdr is not an absent seat");
@@ -221,11 +224,13 @@ test("3: a start herdr refuses is a line that repeats next tick, and the workspa
   assert.equal(herdr.of("workspace", "create").length, 2, "and the next tick tries once more, never two at once");
 });
 
+/** A herdr that cannot be asked: every call throws. */
+const dead = (): string => { throw new Error("herdr down"); };
+
 test("3: nothing is started when the tick cannot tell", () => {
   const partial = fakeHerdr([["worker-capture", "working"]]);
   assert.match(start(partial.run).join("\n"), /SEATS NOT STARTED: liaison .* may be partial/);
   assert.deepEqual(partial.writes(), [], "a listing without the standing panes may be partial: a start could be a second seat");
-  const dead = (): string => { throw new Error("herdr down"); };
   assert.match(start(dead).join("\n"), /SEATS NOT CHECKED: herdr could not be asked/);
   const rosterless = fakeHerdr(STANDING);
   assert.match(start(rosterless.run, join(scratch, "no-such-roster.json")).join("\n"), /SEATS NOT CHECKED: the roster could not be read/);
@@ -241,16 +246,16 @@ test("3: a non-persistent role absent from the listing is never started", () => 
 test("3: a seat that appears between the two readings is present, and nothing is written", () => {
   const herdr = fakeHerdr(STANDING);
   let lists = 0;
-  const appears = (args: string[]): string => {
-    if (args[2] === "workspace" && args[3] === "list" && ++lists === 2) herdr.run(["--session", "org", "workspace", "create", "--label", "liaison"]);
-    return herdr.run(args);
+  const appears = (arguments_: string[]): string => {
+    if (arguments_[2] === "workspace" && arguments_[3] === "list" && ++lists === 2) herdr.run(["--session", "org", "workspace", "create", "--label", "liaison"]);
+    return herdr.run(arguments_);
   };
   const lines = start(appears);
   assert.match(lines.join("\n"), /SEAT NOT STARTED liaison: herdr lists it on a second reading/);
   assert.equal(herdr.of("agent", "start").length, 0, "the seat that appeared is not given a second agent");
   const unconfirmed = fakeHerdr(STANDING);
   let reads = 0;
-  const failsSecond = (args: string[]): string => { if (args[2] === "workspace" && args[3] === "list" && ++reads === 2) throw new Error("herdr down"); return unconfirmed.run(args); };
+  const failsSecond = (arguments_: string[]): string => { if (arguments_[2] === "workspace" && arguments_[3] === "list" && ++reads === 2) throw new Error("herdr down"); return unconfirmed.run(arguments_); };
   assert.match(start(failsSecond).join("\n"), /could not be confirmed at the moment of the start/);
   assert.deepEqual(unconfirmed.writes(), [], "the control: with no second reading there is no write");
 });
@@ -265,7 +270,9 @@ test("4: the start flags are ceo's hand-start values, in one constant", () => {
  * @param recipient the messaging recipient's name
  * @param roster the path of the roster file
  */
-const routesToACheckedSeat = (recipient: string, roster: string): boolean => persistentRoles(roster).includes(recipient);
+function routesToACheckedSeat(recipient: string, roster: string): boolean {
+  return persistentRoles(roster).includes(recipient);
+}
 
 test("5: the messaging recipient names a roster entry marked persistent", { skip: SKIP_FIXTURE }, () => {
   assert.ok(routesToACheckedSeat(RECIPIENT, roleBriefPath("sessions.json").absolute), `${RECIPIENT} must be a persistent seat in the roster, or the routing can go live before its seat exists`);

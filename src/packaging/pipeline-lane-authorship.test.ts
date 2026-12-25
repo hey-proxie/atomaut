@@ -17,9 +17,12 @@ import { fakeRow } from "../plugins/fakes/code-host-rows.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
 import { main, EXIT_NOTHING_SENT, loginThrough } from "../pulls/pr-open.ts";
 import { testEach } from "../lib/test-each.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ArmedControl, FakeHostHolder, LoginReadingCase, LoginReader, CannotSayVerdict } from "./pipeline-lane-authorship.types.ts";
 
-let host = createFakeCodeHost();
-beforeEach(() => { host = createFakeCodeHost(); substituteCodeHost(host); });
+/** The fake code host the current test answers from; a new one is made before each test. */
+const fakeHost: FakeHostHolder = { current: createFakeCodeHost() };
+beforeEach(() => { fakeHost.current = createFakeCodeHost(); substituteCodeHost(fakeHost.current); });
 
 const LEADS = "a11ign-ai-leads";
 const WORKERS = "a11ign-ai-workers";
@@ -112,6 +115,14 @@ function assertArmRefusedWithoutOverride(body: string): void {
 }
 
 /**
+ * The `run` of a test that must not reach the caller's run: every call throws.
+ * @param arguments_ the arguments of the call that must not be made
+ */
+const refusedRun = (arguments_: string[]): string => {
+  throw new Error(`a read that has moved into the code host reached the caller's run: ${arguments_.join(" ")}`);
+};
+
+/**
  * Drives `runArmPr` for pull request 7 by `given.author` touching `given.files`, on the fake code host's world, with the one row it closes.
  * The deliberate verdict stands in for a11ign's `deliberateRefusals` job, the head-against-tip rule that both unattended doors ask.
  * `arm-pr` is the door a bare `gh pr create` cannot walk around, because CI runs it on the PR's own event; `auto-arm-sweep` asks the same predicate.
@@ -133,15 +144,12 @@ function driveArm({ author, files, body = "Closes #1", labels = [] as string[], 
   const pull = fakePull(world, 7, { body, labels, author, headRefName: "agent/lane-7", headRefOid: "abc123", files });
   substituteCodeHost(host);
   const said: string[] = [];
-  const run = (args: string[]): string => {
-    throw new Error(`a read that has moved into the code host reached the caller's run: ${args.join(" ")}`);
-  };
   const deliberate: typeof deliberateRefusalVerdict = () => {
     const safety = mergeSafetyVerdict({ pr: { number: 7, state: "open", headRefOid: "abc123" }, branchTip: tip, prLabels: labels });
     return safety.code === 0 ? { kind: "clear" } : { kind: safety.code === 1 ? "refused" : "cannot-ask", why: safety.reasons.join("\n") };
   };
-  const code = runArmPr({ argv: ["--pr=7", "--repo=a11ign/a11ign"], env: {}, run, sleep: () => "ok" as const,
-    log: (line: string) => said.push(line), error: (line: string) => said.push(line), lanes, deliberate });
+  const code = runArmPr({ argv: ["--pr=7", "--repo=a11ign/a11ign"], env: {}, run: refusedRun, sleep: () => "ok" as const,
+    log: (line: string) => { said.push(line); }, error: (line: string) => { said.push(line); }, lanes, deliberate });
   return { code, said: said.join("\n"), merged: pull.armed, comments: pull.comments, world };
 }
 
@@ -159,7 +167,7 @@ test("#3254 (3): arm-pr takes NO override -- a Lane-exception line, an Outside-R
   for (const body of bodies) assertArmRefusedWithoutOverride(body);
 });
 
-function assertArmedAsControl(control: { author: string; files: string[] }): void {
+function assertArmedAsControl(control: ArmedControl): void {
   const out = driveArm(control);
   assert.equal(out.merged, true, `armed: ${JSON.stringify(control)}\n${out.said}`);
   assert.notEqual(out.code, EXIT.REFUSED, JSON.stringify(control));
@@ -174,11 +182,11 @@ test("#3254: a file list that cannot be read is CANNOT_ASK for the leads login -
   const host = createFakeCodeHost();
   substituteCodeHost(host);
   const { rowsWorld: world } = host;
-  const never = (args: string[]): string => { throw new Error(`the code host answers; no gh is run (${args.join(" ")})`); };
+  const never = (arguments_: string[]): string => { throw new Error(`the code host answers; no gh is run (${arguments_.join(" ")})`); };
   world.failures.set("pullFilenamesOf", new Error("HTTP 502"));
   const failing = authorshipVerdict({ number: "7", repo: "a11ign/a11ign", author: LEADS, lanes: LANES, run: never });
   assert.equal(failing.kind, "cannot-ask");
-  assert.match((failing as { why: string }).why, /could not read #7's changed files: HTTP 502/);
+  assert.match((failing as CannotSayVerdict).why, /could not read #7's changed files: HTTP 502/);
   assert.deepEqual(world.calls, [], "the refused read is the code host's, refused before it was made");
   world.failures.clear();
   world.tail.readouts.pulls.set("a11ign/a11ign#7", { title: "", body: "", additions: 0, deletions: 0, files: [WORKFLOW] });
@@ -212,17 +220,17 @@ function assertManagerLoginRefusedAtPrOpen(login: string): void {
  * @param files the paths the diff changes
  * @param login reads the identity the diff is opened as
  */
-function drivePrOpen(files: string[], login: () => string) {
+function drivePrOpen(files: string[], login: LoginReader) {
   const sent: string[][] = [];
-  const err: string[] = [];
-  const git = (args: string[]) => {
-    if (args[0] === "diff") return files.join("\0");
-    if (args[0] === "rev-parse" && args[1] === "--abbrev-ref") return "agent/x";
+  const error: string[] = [];
+  const git = (arguments_: string[]) => {
+    if (arguments_[0] === "diff") return files.join("\0");
+    if (arguments_[0] === "rev-parse" && arguments_[1] === "--abbrev-ref") return "agent/x";
     return "abc123";
   };
   const code = main(["create", ...ARGS], { git, login, lanes: LANES, run: (a) => { sent.push(a); },
-    runAcceptance: () => 0, runMutation: () => 0, owner: () => null, out: () => {}, err: (line) => err.push(line) });
-  return { code, sent, said: err.join("") };
+    runAcceptance: () => 0, runMutation: () => 0, owner: () => null, out: () => {}, err: (line) => { error.push(line); } });
+  return { code, sent, said: error.join("") };
 }
 
 test("#3254 (2): pr-open REFUSES a leads-login create touching the pipeline, before anything is sent", () => {
@@ -264,12 +272,12 @@ const NO_PROGRAM = (): string => { throw new Error("the code host's rows answer 
  * Sets the login the fake code host says `gh` authors as.
  * @param login the login the code host will answer with
  */
-const asLogin = (login: string): void => { host.rowsWorld.tail.pullwork.login = login; };
+const asLogin = (login: string): void => { fakeHost.current.rowsWorld.tail.pullwork.login = login; };
 /**
  * No read can say the login, for these reasons.
  * @param failures one message per read that could not say it, as the code host answers them
  */
-const unreadable = (...failures: string[]): void => { host.rowsWorld.tail.pullwork.login = null; host.rowsWorld.tail.pullwork.loginFailures = failures; };
+const unreadable = (...failures: string[]): void => { fakeHost.current.rowsWorld.tail.pullwork.login = null; fakeHost.current.rowsWorld.tail.pullwork.loginFailures = failures; };
 
 test("#811 (1): an installation token's identity opening a diff into .github/workflows/ is NOT refused", () => {
   asLogin(BOT);
@@ -303,9 +311,9 @@ testEach("#811 (3): an identity NEITHER read answers is refused -- the 403 is na
       { pattern: /the GraphQL `viewer` read answered no login/, message: "and the second's" },
     ],
   },
-], (testCase: { login?: string; failures?: string[]; says: { pattern: RegExp; message?: string }[] }) => {
-  if (testCase.login !== undefined) asLogin(testCase.login);
-  else unreadable(...(testCase.failures ?? []));
+], (testCase: LoginReadingCase) => {
+  if (testCase.login === undefined) {unreadable(...(testCase.failures ?? []));}
+  else {asLogin(testCase.login);}
   const out = drivePrOpen([WORKFLOW], () => loginThrough(NO_PROGRAM));
   assert.equal(out.code, EXIT_NOTHING_SENT);
   assert.deepEqual(out.sent, []);
@@ -338,13 +346,13 @@ test("#816 (2): the same spellings are refused by the predicate and the workers'
 
 function assertRoleOwnsItsBotLogin(role: string, owner: (typeof APP_ROLE_LANE_OWNER)[keyof typeof APP_ROLE_LANE_OWNER]): void {
   const bot = `a11ign-${role}[bot]`;
-  const owned = Object.values(ROLE_LOGIN).some((logins) => logins.includes(bot));
-  assert.equal(owned, owner !== null, `${role}: ${bot}`);
+  const isOwned = Object.values(ROLE_LOGIN).some((logins) => logins.includes(bot));
+  assert.equal(isOwned, owner !== null, `${role}: ${bot}`);
   if (owner !== null) assert.ok(ROLE_LOGIN[owner].includes(bot), `${role} -> ${owner}`);
 }
 
 test("#816 (3): every App role is accounted for -- its bot login owns a role in ROLE_LOGIN, or is declared not to", () => {
-  assert.deepEqual([...Object.keys(APP_ROLE_LANE_OWNER)].sort(), [...GITHUB_ROLES].sort(), "a new App role must be listed");
+  assert.deepEqual(Object.keys(APP_ROLE_LANE_OWNER).toSorted(compareCodeUnits), [...GITHUB_ROLES].toSorted(compareCodeUnits), "a new App role must be listed");
   for (const [role, owner] of Object.entries(APP_ROLE_LANE_OWNER)) assertRoleOwnsItsBotLogin(role, owner);
 });
 
@@ -418,7 +426,7 @@ test("#1501: arm-pr REFUSES to arm an org PR whose head is not the branch tip --
 
 test("#1501: a PR by no org identity is not asked about its head -- the refusal never reaches an outside contributor", () => {
   const asked: string[][] = [];
-  const verdict = deliberateRefusalVerdict({ number: 7, repo: "a11ign/a11ign", author: "an-outside-contributor", run: (args) => { asked.push(args); throw new Error("must not be asked"); } });
+  const verdict = deliberateRefusalVerdict({ number: 7, repo: "a11ign/a11ign", author: "an-outside-contributor", run: (arguments_) => { asked.push(arguments_); throw new Error("must not be asked"); } });
   assert.deepEqual(verdict, { kind: "clear" });
   assert.deepEqual(asked, [], "no tip, no pull request and no file list was read for it");
 });

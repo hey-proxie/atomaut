@@ -6,16 +6,9 @@ import { summarizeTestLog } from "../queue/parent-recheck-summary.ts";
  * A realistic node:test TAP log shape: a failure near the top, buried among thousands of later passing subtests, then the real TAP summary at the end.
  */
 function tapLogWithEarlyFailure(): string {
-  const lines = ["TAP version 13", "# Subtest: some suite"];
-  lines.push("not ok 7 - the summary states WHEN it was written, and that time is within 60 minutes of the render");
-  lines.push("  ---");
-  lines.push("  error: |-");
-  lines.push("    expected 'stale' to equal 'fresh'");
-  lines.push("  ...");
+  const lines = ["TAP version 13", "# Subtest: some suite", "not ok 7 - the summary states WHEN it was written, and that time is within 60 minutes of the render", "  ---", "  error: |-", "    expected 'stale' to equal 'fresh'", "  ..."];
   for (let i = 8; i <= 4182; i++) lines.push(`ok ${i} - some passing subtest ${i}`);
-  lines.push("# tests 4182");
-  lines.push("# pass 4181");
-  lines.push("# fail 1");
+  lines.push("# tests 4182", "# pass 4181", "# fail 1");
   return lines.join("\n");
 }
 
@@ -31,7 +24,7 @@ test("#744 MUTATION: reproducing the OLD tail -40 behaviour against the SAME log
   + "the confirmed defect was real, not assumed", () => {
   const log = tapLogWithEarlyFailure();
   const last40 = log.split("\n").slice(-40);
-  assert.ok(!last40.some((line) => /^not ok \d+/.test(line)),
+  assert.ok(last40.every((line) => !/^not ok \d+/.test(line)),
     "the last 40 lines of this fixture must contain zero failing subtests, reproducing #718's real evidence gap");
   assert.ok(last40.every((line) => /^ok \d+|^#/.test(line)),
     "the last 40 lines must be entirely passing subtests and the TAP summary, the exact shape that read as "
