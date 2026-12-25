@@ -286,6 +286,7 @@ function realRun(argv: string[]): string {
 }
 
 /**
+ * One try at the reboot, counted in the run of deferrals, as its line and exit status.
  * @param deps the seams the reboot runs through
  * @param deferrals where the run of deferrals is kept
  */
