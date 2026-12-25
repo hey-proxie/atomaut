@@ -30,6 +30,15 @@ const SWEEPING = new WeakMap<object, Promise<void>>();
 /** The pull requests the code host has said are merged, by pool context, for the life of the process: a merge is not undone. */
 const MERGED = new WeakMap<object, Set<string>>();
 
+/** Read the head of each pull request an ask holds on `ctx`, so a push is seen with no reviewer, and in a repository nobody reviews. */
+export async function readAskHeads(ctx: PoolContext): Promise<void> {
+  const asked = Object.entries(recordedHolds(ctx.settings.stateDir) ?? {}).filter(([, hold]) => hold.ask !== undefined);
+  for (const [url] of asked) {
+    const record = await ctx.codeHost.readPullRecord?.(url);
+    if (record?.state === "open") await reconcileAskHold(ctx, url, record.head);
+  }
+}
+
 /** Record the pull request at `url`, read at `head`, against the ask that holds it on `ctx`: a push since the ask was answered ends that reason, and the code host follows at once. */
 export async function reconcileAskHold(ctx: PoolContext, url: string, head: string): Promise<void> {
   if (ctx.codeHost.holdFromQueue === undefined) return;

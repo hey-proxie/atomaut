@@ -40,7 +40,7 @@ async function firstRun() {
     await pass();
   };
   const answer = (result: string) => sessionAnswerRoute({ stateDir: made.settings.stateDir, now: () => clock, queue: made.store.get }, { method: "POST", path: "/api/session-asks/NBF-1/answer", body: { ask: ASK, result } })!;
-  return { ...made, host, url, write, pass, answer, holds: () => host.queues.holds.splice(0) };
+  return { ...made, pool, host, url, write, pass, answer, holds: () => host.queues.holds.splice(0) };
 }
 
 test("HEY-404: a first run parked on an ask has its queued pull request taken out, and it is let back once the answer is in and the run has ended ready-pr", async () => {
@@ -59,6 +59,20 @@ test("HEY-404: a first run parked on an ask has its queued pull request taken ou
   await run.pass();
   assert.deepEqual(run.holds(), [{ url: run.url, on: false }]);
   assert.equal(askRefusal(run.settings.stateDir, run.url), null, "the arm bot may be asked again");
+});
+
+test("HEY-404: on a board with no reviewer too, a push after the answer lets the pull request back while the run goes on", async () => {
+  const run = await firstRun();
+  await run.write({ kind: "working", reason: "needs the proof", waitingOn: [{ session: ASK, escalation: "outward" }], until: "2026-12-25T18:00:00Z" });
+  await run.pool.startGreenReviewers();
+  assert.equal(run.answer("the same output")[0], 200);
+  await run.pool.startGreenReviewers();
+  assert.deepEqual(run.holds(), [{ url: run.url, on: true }], "held, and the answer alone lifts nothing");
+  run.host.pullAt(run.url)!.head = "h2";
+  await run.pool.startGreenReviewers();
+  await flush();
+  assert.deepEqual(run.holds(), [{ url: run.url, on: false }]);
+  assert.equal(run.entry("NBF-1").phase, "running");
 });
 
 test("HEY-404: an ask marked as not concerning the pull request does not hold it", async () => {
