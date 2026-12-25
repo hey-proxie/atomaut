@@ -35,10 +35,10 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { stateEntryPath } from "../host/host-config.ts";
 import { type Held, leaseTrace, type PutOff } from "./memory-share.ts";
 import { esc } from "./swimlane.ts";
-import { type Ask, conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./conditional-github-reads.ts";
+import { conditionalReader, GH_MAX_BUFFER, ghAsk, headReader, readValidators, saveValidators } from "./conditional-github-reads.ts";
 import { recentClosedRows, type WantedRow } from "./recent-closed-rows.ts";
 export { CLOSED_ROWS_MAX_PAGES, recentClosedRows, type WantedRow } from "./recent-closed-rows.ts";
-export { type Ask, type Validated, type Validators, VALIDATORS_FILE, conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators } from "./conditional-github-reads.ts";
+export { VALIDATORS_FILE, conditionalReader, ghAsk, headReader, parseReply, readValidators, saveValidators } from "./conditional-github-reads.ts";
 
 const MS_PER_MINUTE = 60 * 1000;
 const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;

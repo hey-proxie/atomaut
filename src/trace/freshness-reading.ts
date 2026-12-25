@@ -2,14 +2,10 @@
  * The freshness reading as a type and as the words it is told in: the one line `trace -- --freshness` prints, and the comment and order an incident sends, with the window the reading counts against.
  */
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import type { Deferral } from "./freshness-run.ts";
+import type { Deferral } from "./freshness-run.types.ts";
+import type { Freshness } from "./freshness-reading.types.ts";
 import { INCIDENT_ROW } from "./freshness-effects.ts";
 import { QUIET_MS } from "./store.ts";
-
-/** A message the ingest is owed a turn for: a turn-producing line of the transcript `transcript` (the key the store's turn carries) at `at`. */
-export type Owed = { transcript: string; at: number };
-
-export type Freshness = { newestTurnAt: number | null; ageMs: number | null; working: boolean; unmet: Owed[]; stale: boolean };
 
 /** The chairman's number: how old a message may be, and still be the one a `turn` is owed for, and how recent a transcript's newest message must be to count as working. */
 export const STALE_AFTER_MS = 10 * 60 * 1000;
@@ -52,7 +48,7 @@ export function freshnessLine(reading: Freshness): string {
   const newest = reading.newestTurnAt === null || reading.ageMs === null ? "the store holds no turn event" : `newest turn ${new Date(reading.newestTurnAt).toISOString()} (${howLong(reading.ageMs)} ago)`;
   const span = `written in the last ${minutesOf(STALE_AFTER_MS)} minutes and past the ${minutesOf(QUIET_MS)}-minute hold-back`;
   const who = reading.working ? `a session is working (a message ${span})` : `no session is working (no message ${span})`;
-  const oldest = reading.unmet.reduce((min, message) => Math.min(min, message.at), Infinity);
+  const oldest = Math.min(...reading.unmet.map((message) => message.at));
   const stale = reading.unmet.length === 0 ? "not stale" : `STALE (${reading.unmet.length} message${reading.unmet.length === 1 ? "" : "s"} owed a turn ${reading.unmet.length === 1 ? "has" : "have"} none; the oldest is from ${new Date(oldest).toISOString()})`;
   return `trace store: ${newest}; ${who}: ${stale}`;
 }

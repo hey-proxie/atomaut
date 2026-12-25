@@ -1,7 +1,7 @@
 /**
  * The shape of a store event, and the small types that the readers and writers of the store share.
  */
-import type { GithubKind } from "../github-events.ts";
+import type { GithubKind } from "../github-events.types.ts";
 import type { Tokens } from "../tokens.ts";
 
 /**

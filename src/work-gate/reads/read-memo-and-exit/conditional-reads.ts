@@ -1,5 +1,6 @@
 /** The gate's conditional (`ETag`) reads: the reader it makes for a repository, the REST pages it walks, and the count of the answers that were not modified. */
-import { type Ask, parseReply, readValidators, saveValidators } from "../../../trace/publish.ts";
+import { parseReply, readValidators, saveValidators } from "../../../trace/publish.ts";
+import type { Ask } from "../../../trace/conditional-github-reads.types.ts";
 import { conditionalGate, GATE_VALIDATORS_DIR, restConditionalOn } from "../../../gh/gh-conditional.ts";
 import { stateEntryPath } from "../../../host/host-config.ts";
 import { conditionalGetArgs } from "../../../ticket-port/conditional-reads.ts";

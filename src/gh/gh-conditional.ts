@@ -3,7 +3,8 @@
  */
 import { existsSync } from "node:fs";
 import { stateEntryPath } from "../host/host-config.ts";
-import { conditionalReader, type Ask, type Validators } from "../trace/publish.ts";
+import { conditionalReader } from "../trace/publish.ts";
+import type { Ask, Validators } from "../trace/conditional-github-reads.types.ts";
 
 export const REST_CONDITIONAL_MARKER = "gate-rest-conditional";
 /** Where the kept ETags live between ticks: a directory of its own, so the trace publisher's store is never read as the gate's. */

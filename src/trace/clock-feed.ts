@@ -1,12 +1,6 @@
 import { eventsForRow } from "./store.ts";
 import type { TraceEvent } from "./store.ts";
-
-/**
- * `bornAt` is when the row was FILED or the pull request OPENED; `since` is when the outcome clock starts (the same instant for a pull request, the newest claim for a
- * row) and `null` when the store holds nothing that dates it (an unknown, never an age); `stoppedAt` is when a merge or a close stopped it, `null` while it runs.
- */
-export type RowClock = { bornAt: number | null; since: number | null; stoppedAt: number | null };
-export type ClockSubject = { repo: string; kind: "pr" | "row"; number: number };
+import type { ClockSubject, RowClock } from "./clock-feed.types.ts";
 
 /**
  * When the row was filed or the pull request opened.
@@ -33,7 +27,7 @@ export function clockFeedOf(events: TraceEvent[], subject: ClockSubject): RowClo
  */
 function stopOf(records: TraceEvent[]): number | null {
   const merged = records.find((event) => event.kind === "merged");
-  return merged?.at ?? records.filter((event) => event.kind === "closed").at(-1)?.at ?? null;
+  return merged?.at ?? records.findLast((event) => event.kind === "closed")?.at ?? null;
 }
 
 /**
@@ -44,7 +38,7 @@ function stopOf(records: TraceEvent[]): number | null {
  */
 function startOf(records: TraceEvent[], kind: "pr" | "row"): number | null {
   if (kind === "pr") return bornOf(records);
-  const newest = records.filter((event) => event.kind === "claimed" || event.kind === "released").at(-1);
+  const newest = records.findLast((event) => event.kind === "claimed" || event.kind === "released");
   return newest?.kind === "claimed" ? newest.at : null;
 }
 

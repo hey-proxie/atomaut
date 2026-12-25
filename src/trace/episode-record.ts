@@ -3,12 +3,12 @@
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-
-export type Episode = { open: boolean; since: number | null; commented: boolean; ordered: boolean };
+import type { LogLine } from "./index.types.ts";
+import type { Episode, SendEffect } from "./episode-record.types.ts";
 
 export const NO_EPISODE: Episode = Object.freeze({ open: false, since: null, commented: false, ordered: false });
 
-const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 200);
+const firstLine = (cause: unknown): string => String((cause as Error)?.message ?? cause).split("\n", 1)[0].slice(0, 200);
 
 /**
  * The episode's file: beside the store, named for it, so a scratch store has a scratch episode.
@@ -28,23 +28,23 @@ export function writeEpisode(path: string, episode: Episode) {
   renameSync(partial, path);
 }
 
-export function readEpisode(path: string, log: (line: string) => void): Episode {
+export function readEpisode(path: string, log: LogLine): Episode {
   if (!existsSync(path)) return NO_EPISODE;
   return parseEpisodeFile(path, log);
 }
 
-function parseEpisodeFile(path: string, log: (line: string) => void): Episode {
+function parseEpisodeFile(path: string, log: LogLine): Episode {
   try {
     return episodeFrom(readFileSync(path, "utf8"));
-  } catch (cause) {
-    log(`trace freshness: ${path} could not be read (${firstLine(cause)}); the episode starts afresh, so an open one may be raised a second time`);
+  } catch (error) {
+    log(`trace freshness: ${path} could not be read (${firstLine(error)}); the episode starts afresh, so an open one may be raised a second time`);
     return NO_EPISODE;
   }
 }
 
 function episodeFrom(text: string): Episode {
   const parsed = JSON.parse(text);
-  if (typeof parsed?.open !== "boolean" || typeof parsed.commented !== "boolean" || typeof parsed.ordered !== "boolean") throw new Error("not an episode record");
+  if (typeof parsed?.open !== "boolean" || typeof parsed.commented !== "boolean" || typeof parsed.ordered !== "boolean") throw new TypeError("not an episode record");
   return parsed;
 }
 
@@ -54,12 +54,12 @@ function episodeFrom(text: string): Episode {
  * @param send the effect to send
  * @param log where a refusal is reported
  */
-export async function landed(what: string, send: () => void | Promise<void>, log: (line: string) => void): Promise<boolean> {
+export async function isLanded(what: string, send: SendEffect, log: LogLine): Promise<boolean> {
   try {
     await send();
     return true;
-  } catch (cause) {
-    log(`trace freshness: the ${what} was refused (${firstLine(cause)}); it is tried again next run`);
+  } catch (error) {
+    log(`trace freshness: the ${what} was refused (${firstLine(error)}); it is tried again next run`);
     return false;
   }
 }

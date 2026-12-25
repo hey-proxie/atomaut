@@ -7,7 +7,8 @@ import { TraceEvent } from "./store.ts";
 import { aggregate } from "./aggregate.ts";
 import { budgetedGh, githubEventsOfNamed, githubSummary, meteredGhApi } from "./trace.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { readValidators, saveValidators, type Validators } from "./publish.ts";
+import { readValidators, saveValidators } from "./publish.ts";
+import type { Validators } from "./conditional-github-reads.types.ts";
 import { at, linesPrintedBy } from "./trace-fixture.ts";
 
 /**
