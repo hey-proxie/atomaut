@@ -22,12 +22,12 @@ const placeWords = (read: PaneRead): string =>
   (read.workspace === null ? "no workspace" : `pane ${read.pane ?? "unknown"} in workspace ${read.workspace}`);
 
 /**
- * The pane tool, over `deps`. It types nothing, and a run never reaches it: the hook refuses this server's tools and the route to a run.
- * @param deps the board and the queue the tool reads
+ * The pane tool, over `dependencies`. It types nothing, and a run never reaches it: the hook refuses this server's tools and the route to a run.
+ * @param dependencies the board and the queue the tool reads
  */
-export function paneTools(deps: ReadDependencies): Tool[] {
+export function paneTools(dependencies: ReadDependencies): Tool[] {
   return [
-    readTool(deps, { name: "pane", title: "Pane", inputSchema: objectSchema({ key: KEY_SCHEMA,
+    readTool(dependencies, { name: "pane", title: "Pane", inputSchema: objectSchema({ key: KEY_SCHEMA,
       lines: { type: "integer", minimum: 1, maximum: MAX_PANE_LINES, description: `how many of the pane's last lines to read; ${DEFAULT_PANE_LINES} when not given` },
       detail: DETAIL_SCHEMA }, ["key"]),
     description: "The end of a run's terminal pane, newest last, with the run's status and any prompt it shows (a safety prompt, Claude Code's folder-trust prompt or another dialog), as the board reads it through herdr, "
@@ -38,26 +38,26 @@ export function paneTools(deps: ReadDependencies): Tool[] {
 
 /**
  * `pane(key, lines?, detail?)`: the last lines of the terminal of `key`'s run, with its status and the prompt it shows.
- * @param deps the board and the queue to read
- * @param args the tool arguments: key, lines and detail
+ * @param dependencies the board and the queue to read
+ * @param commandArguments the tool arguments: key, lines and detail
  */
-async function pane(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
-  const key = keyArgument(args);
-  const lines = linesArg(args);
-  const [read, queue] = await Promise.all([readPane(deps.board, key, lines), readQueue(deps.board)]);
+async function pane(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+  const key = keyArgument(commandArguments);
+  const lines = linesArgument(commandArguments);
+  const [read, queue] = await Promise.all([readPane(dependencies.board, key, lines), readQueue(dependencies.board)]);
   const status = statusOf(read, queue);
-  if (!isDetailWanted(args)) return { text: concisePane(read, status) };
+  if (!isDetailWanted(commandArguments)) return { text: concisePane(read, status) };
   const { text, ...rest } = read;
   const textLines: TrimmableList = { path: ["textLines"], drop: "front", get: () => `pane with key: "${key}" and fewer lines` };
   return { text: detailText({ ...rest, status, textLines: text === null ? null : paneLines(text) }, [textLines], `pane with key: "${key}" without detail: true`) };
 }
 
 /**
- * `args.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE.
- * @param args the tool arguments, whose `lines` is read
+ * `commandArguments.lines` as a line count from 1 to {@link MAX_PANE_LINES}, {@link DEFAULT_PANE_LINES} when not given. THROWS a sentence naming the range for anything else. PURE.
+ * @param commandArguments the tool arguments, whose `lines` is read
  */
-function linesArg(args: Args): number {
-  const lines = optionalPositive(args, "lines") ?? DEFAULT_PANE_LINES;
+function linesArgument(commandArguments: Args): number {
+  const lines = optionalPositive(commandArguments, "lines") ?? DEFAULT_PANE_LINES;
   if (lines > MAX_PANE_LINES) throw new Error(`lines must be a whole number from 1 to ${MAX_PANE_LINES}`);
   return lines;
 }

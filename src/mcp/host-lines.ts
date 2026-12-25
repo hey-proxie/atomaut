@@ -31,7 +31,7 @@ function compileCacheLines({ compileCache }: HostRead, now: number): string[] {
 
 /** What `read` says of the cache at `now`: not read before a run has finished. PURE. */
 function compileCacheWords(read: CompileCacheRead, now: number): string {
-  if (read.kind === "unreadable") return `unknown (${read.why.split("\n")[0].slice(0, 80)})`;
+  if (read.kind === "unreadable") return `unknown (${read.why.split("\n", 1)[0].slice(0, 80)})`;
   if (read.kind === "absent") return "not read yet";
   const run = finishedRun(read.status);
   if (run === null) return "not read yet";
@@ -57,8 +57,8 @@ type FinishedRun = CompileCacheStatus & Required<Pick<CompileCacheStatus, "ended
 /** `status` when a run has written its figures into it, else null: the first run dates the file before it has any. PURE. */
 function finishedRun(status: CompileCacheStatus): FinishedRun | null {
   const { endedAt, removed, left, waiting } = status;
-  const figured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
-  return figured ? (status as FinishedRun) : null;
+  const isFigured = [endedAt, removed, left, waiting].every((figure) => figure !== undefined);
+  return isFigured ? (status as FinishedRun) : null;
 }
 
 const grouped = (count: number): string => count.toLocaleString("en-US");
@@ -149,7 +149,7 @@ function oldVersionWords(status: UpdateStatus, now: number): string {
 }
 
 /** The services nobody is told to have: the voice listener is switched on on purpose (`atomaut start listener`), so a machine that never did is not missing it. */
-const OPTIONAL_SERVICES: readonly string[] = ["listener"];
+const OPTIONAL_SERVICES: ReadonlySet<string> = new Set(["listener"]);
 
 /**
  * The services line: those not running first, then the rest, each in `SERVICE_NAMES`' order. An optional service that is not registered is left out. PURE.
@@ -157,7 +157,7 @@ const OPTIONAL_SERVICES: readonly string[] = ["listener"];
  * @param all the services as the host read them
  */
 function servicesLine(all: readonly ServiceRow[]): string {
-  const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.includes(name) && state === "not-registered"));
+  const services = all.filter(({ name, state }) => !(OPTIONAL_SERVICES.has(name) && state === "not-registered"));
   const down = services.filter(({ state }) => state !== "running");
   const up = services.filter(({ state }) => state === "running");
   return `Services: ${[...down, ...up].map(serviceWords).join(", ")}`;
@@ -172,7 +172,7 @@ function servicesLine(all: readonly ServiceRow[]): string {
  */
 function serviceWords({ name, state, why }: ServiceRow): string {
   if (state === "running") return `${name} running`;
-  return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n")[0].slice(0, 80)})`}`;
+  return `${name.toUpperCase()} ${state.replace("-", " ")}${why === undefined ? "" : ` (${why.split("\n", 1)[0].slice(0, 80)})`}`;
 }
 
 /** Whether the load past the cores was set aside as the board's own (HEY-274), as `pressure` says. PURE. */

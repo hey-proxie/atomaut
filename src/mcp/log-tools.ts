@@ -34,12 +34,12 @@ const lineWords = (line: BoardLogLine, timeWords: TimeWords): string => `${timeW
 const LOG_LINES: TrimmableList = { path: ["lines"], drop: "front", get: () => "board_log with a later since, or with a kind" };
 
 /**
- * The log tool, over `deps`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
- * @param deps the board and clock the tool reads with
+ * The log tool, over `dependencies`. It reads the board's own journal, so this server reads nothing of the host. It is read only, and a run never reaches it: the hook refuses this server's tools and the route.
+ * @param dependencies the board and clock the tool reads with
  */
-export function logTools(deps: ReadDependencies): Tool[] {
+export function logTools(dependencies: ReadDependencies): Tool[] {
   return [
-    readTool(deps, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
+    readTool(dependencies, { name: "board_log", title: "Board log", inputSchema: objectSchema({ since: timeSchema("only lines after this; 1h when not given, and at most 7 days back"),
       kind: { type: "string", enum: [...LOG_KINDS], description: "only lines of this kind: fill (why the board starts nothing), watchdog, reviewer, start (a run started), error or operator (what the operator run routed, did and refused, A11-555, and what a person typed into a run's pane, HEY-5); every line when not given" },
       detail: DETAIL_SCHEMA }),
     description: "The board's own log lines, the instance's and the watchdog's, newest last: why fill starts nothing, the watchdog's restarts, reviewers, run starts and errors, as the user journal holds them, without ssh or journalctl. "
@@ -49,24 +49,24 @@ export function logTools(deps: ReadDependencies): Tool[] {
 
 /**
  * `board_log(since?, kind?, detail?)`: the board's own log lines since `since` (an hour when not given), of `kind` when named, newest last.
- * @param deps the board and clock the read uses
- * @param args the arguments the caller sent
+ * @param dependencies the board and clock the read uses
+ * @param commandArguments the arguments the caller sent
  */
-async function boardLog(deps: ReadDependencies, args: Args): Promise<ToolAnswer> {
-  const now = deps.now();
-  const since = timeArgument(args, "since", now) ?? now - HOUR_MS;
-  const kind = kindArg(args);
-  const read = await readBoardLog(deps.board, since, kind);
-  if (isDetailWanted(args)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
+async function boardLog(dependencies: ReadDependencies, commandArguments: Args): Promise<ToolAnswer> {
+  const now = dependencies.now();
+  const since = timeArgument(commandArguments, "since", now) ?? now - HOUR_MS;
+  const kind = kindArgument(commandArguments);
+  const read = await readBoardLog(dependencies.board, since, kind);
+  if (isDetailWanted(commandArguments)) return { text: detailText({ since: new Date(since).toISOString(), kind: kind ?? null, ...read }, [LOG_LINES], "board_log without detail: true") };
   return { text: conciseLog(read, kind, { since, now }) };
 }
 
 /**
- * `args.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
- * @param args the arguments the caller sent
+ * `commandArguments.kind` as a log kind, or undefined when not given. THROWS a sentence naming the kinds for anything else. PURE.
+ * @param commandArguments the arguments the caller sent
  */
-function kindArg(args: Args): LogKind | undefined {
-  const kind = optionalText(args, "kind");
+function kindArgument(commandArguments: Args): LogKind | undefined {
+  const kind = optionalText(commandArguments, "kind");
   if (kind === undefined || isLogKind(kind)) return kind;
   throw new Error(`kind must be one of ${LOG_KINDS.join(", ")}`);
 }

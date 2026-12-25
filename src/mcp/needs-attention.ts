@@ -293,7 +293,7 @@ function holdItems(runs: RunFigures, health: HealthRead | null): AttentionItem[]
 function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionItem[] {
   return entries.filter((entry) => entry.phase === "finished").flatMap((entry) => {
     const stuck = openPulls(entry).filter(({ url }) => isStuckPull(entry, url, now));
-    const outOfQueue = outOfQueuePulls(entry, now, STUCK_MINUTES).filter(({ url }) => !stuck.some((pull) => pull.url === url));
+    const outOfQueue = outOfQueuePulls(entry, now, STUCK_MINUTES).filter(({ url }) => stuck.every((pull) => pull.url !== url));
     if (stuck.length === 0 && outOfQueue.length === 0) return [];
     const key = entry.ticket.key;
     const note = entry.mergeNote ?? mergeNote(entry, now);
@@ -311,8 +311,8 @@ function notMergingItems(entries: readonly ViewEntry[], now: number): AttentionI
 function isStuckPull(entry: ViewEntry, url: string, now: number): boolean {
   const head = entry.pullHeads?.[url];
   if (head === undefined || !(head.review === "approved" || head.approved)) return false;
-  const unmergedLong = head.unmergedSince !== undefined && now - head.unmergedSince > STUCK_MINUTES * MINUTE_MS;
-  return unmergedLong || entry.cancelledRerunStopped?.[url] !== undefined;
+  const isUnmergedLong = head.unmergedSince !== undefined && now - head.unmergedSince > STUCK_MINUTES * MINUTE_MS;
+  return isUnmergedLong || entry.cancelledRerunStopped?.[url] !== undefined;
 }
 
 /**

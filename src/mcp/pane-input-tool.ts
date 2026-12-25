@@ -20,9 +20,9 @@ const INPUTS = ["text", "keys", "choice"] as const;
 /**
  * The pane_input tool.
  *
- * @param deps the board it types through
+ * @param dependencies the board it types through
  */
-export function paneInputTools(deps: ActionDependencies): Tool[] {
+export function paneInputTools(dependencies: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "pane_input", title: "Type into a pane", annotations: DESTROYS, inputSchema: objectSchema({ key: KEY_SCHEMA,
       text: { type: "string", maxLength: MAX_PANE_TEXT, description: "one line, typed into the agent's prompt and submitted, such as continue or an instruction" },
@@ -31,24 +31,24 @@ export function paneInputTools(deps: ActionDependencies): Tool[] {
       confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
     description: "For the person's own session only: type into the terminal of a run's agent, as they would in the run's terminal. Give exactly one of text, keys or choice. Use it to answer a dialog the pane shows (choice), "
       + "to message an agent idle at its prompt (text, such as \"continue\"; refused while the pane shows a dialog), or to interrupt one (keys: [\"esc\"]). Read the pane first with `pane`. The board records what was typed in its log and the run's, "
-      + "with matches of the instance's leak patterns redacted, and answers the screen two seconds later. If the board does not answer, read the pane before you type again: it may have been typed. Needs confirm: true." }, (args) => paneInput(deps, args)),
+      + "with matches of the instance's leak patterns redacted, and answers the screen two seconds later. If the board does not answer, read the pane before you type again: it may have been typed. Needs confirm: true." }, (commandArguments) => paneInput(dependencies, commandArguments)),
   ];
 }
 
 /**
  * `pane_input(key, text | keys | choice, confirm)`: the board types it into the pane of the run of `key`.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param commandArguments the call's arguments
  */
-async function paneInput(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
-  const key = keyArgument(args);
-  const given = INPUTS.filter((name) => args[name] !== undefined);
+async function paneInput(dependencies: ActionDependencies, commandArguments: Args): Promise<ToolAnswer> {
+  const key = keyArgument(commandArguments);
+  const given = INPUTS.filter((name) => commandArguments[name] !== undefined);
   if (given.length !== 1) return { text: `refused: give exactly one of ${INPUTS.join(", ")}`, isError: true };
-  const unconfirmed = confirmRefusal(args, `typing into ${key}'s pane`);
+  const unconfirmed = confirmRefusal(commandArguments, `typing into ${key}'s pane`);
   if (unconfirmed !== null) return unconfirmed;
   const [name] = given;
-  const typed = (await deps.board.send(`/api/queue/${encodeURIComponent(key)}/input`, { [name]: args[name] })) as PaneTyped;
+  const typed = (await dependencies.board.send(`/api/queue/${encodeURIComponent(key)}/input`, { [name]: commandArguments[name] })) as PaneTyped;
   return { text: answerOf(typed) };
 }
 

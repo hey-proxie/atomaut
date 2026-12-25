@@ -52,7 +52,7 @@ const toolOf = (name: string, board: BoardClient) => {
   assert.ok(tool, name);
   return tool;
 };
-const call = (name: string, args: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(name, fakeBoard(routes)).call(args);
+const call = (name: string, commandArguments: Record<string, unknown> = {}, routes: Routes = ROUTES) => toolOf(name, fakeBoard(routes)).call(commandArguments);
 
 test("board_status says the board is up, its version, slots, runs, why each queued run waits, the last hour and the last start", async () => {
   const { text, isError } = await call("board_status");
@@ -136,7 +136,7 @@ test("HEY-71: the voice listener is not listed on a host that never started it, 
 
 test("A11-478: the version and auto-update lines say the newest release, the main channel, and a status that is missing or unreadable", async () => {
   const update = (status: Partial<UpdateStatus> | "absent" | "unreadable"): HostRead["update"] =>
-    status === "absent" ? { kind: "absent" } : status === "unreadable" ? { kind: "unreadable", why: "it is not valid JSON" } : { kind: "status", status: { ...STATUS, ...status } };
+    status === "absent" ? { kind: "absent" } : (status === "unreadable" ? { kind: "unreadable", why: "it is not valid JSON" } : { kind: "status", status: { ...STATUS, ...status } });
   assert.deepEqual((await hostLinesOf({ ...HOST, update: update({ installed: "v0.365.0" }) })).slice(2), ["Version: v0.365.0 deployed, which is the newest release", "Auto-update: last checked 7 min ago (2026-12-04T17:53Z)"]);
   assert.deepEqual((await hostLinesOf({ ...HOST, update: update({ channel: "main", installed: "main-2f3f57e", latest: "main" }) }))[2], "Version: follows main at main-2f3f57e");
   assert.deepEqual((await hostLinesOf({ ...HOST, update: update("absent") })).slice(2), ["Version: unknown until auto-update has run", "Auto-update: has not run yet"]);
@@ -191,9 +191,9 @@ test("A11-533: needs_attention lists the board's signals, and says so when they 
   const signal = { kind: "tracker-full", key: null, reason: "the tracker holds 248 of its 250 issues", since: NOW - HOUR, act: "archive closed issues" };
   const quiet = { ...ROUTES, "GET /api/queue": queueOf([]), "GET /api/session-asks": { at: NOW, asks: [] } };
   const { text } = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": { at: NOW, signals: [signal] } });
-  assert.equal(text.split("\n")[0], "needs you: 0 · findings waiting: 0 · watching: 0 · health: 1");
-  assert.equal(text.split("\n")[1], "Health (1):");
-  assert.match(text.split("\n")[2], /^- \[tracker-full\] board: the tracker holds 248 of its 250 issues .*-> archive closed issues$/);
+  assert.equal(text.split("\n", 1)[0], "needs you: 0 · findings waiting: 0 · watching: 0 · health: 1");
+  assert.equal(text.split("\n", 2)[1], "Health (1):");
+  assert.match(text.split("\n", 3)[2], /^- \[tracker-full\] board: the tracker holds 248 of its 250 issues .*-> archive closed issues$/);
   const unread = await call("needs_attention", {}, { ...quiet, "GET /api/board-signals": undefined });
   assert.equal(unread.text, "needs you: 0 · findings waiting: 0 · watching: 0 · health: 0 (board signals unread: no route GET /api/board-signals)\nNothing needs attention.");
 });
@@ -228,9 +228,9 @@ test("search_tickets answers the board's search, narrowed by its filters, with w
 
 test("search_tickets reads open tickets only with no state, and with state: \"any\" reads closed ones too and keeps every state", async () => {
   const board = fakeBoard(ROUTES);
-  assert.equal((await toolOf("search_tickets", board).call({ query: "board" })).text.split("\n")[0], "3 tickets match \"board\":");
+  assert.equal((await toolOf("search_tickets", board).call({ query: "board" })).text.split("\n", 1)[0], "3 tickets match \"board\":");
   const any = await toolOf("search_tickets", board).call({ query: "board", state: "any" });
-  assert.equal(any.text.split("\n")[0], "4 tickets match \"board\":", "no state filter is applied");
+  assert.equal(any.text.split("\n", 1)[0], "4 tickets match \"board\":", "no state filter is applied");
   assert.match(any.text, /^- A11-300 \[Done\] The first board \(not on the board\)$/m);
   assert.deepEqual(board.calls.filter(({ path }) => path.startsWith("/api/search")).map(({ path }) => path), ["/api/search?q=board", "/api/search?q=board", "/api/search?q=board&closed=1"]);
 });
@@ -248,7 +248,7 @@ test("search_tickets with a named state reads closed tickets too, so a closed st
 test("run_log answers the events after since, newest last, for an ISO time and for a duration", async () => {
   const byTime = await call("run_log", { key: "A11-390", since: new Date(NOW - 3 * HOUR - MINUTE).toISOString() });
   assert.deepEqual(byTime.text.split("\n").slice(1).map((line) => /reason=(.*)$/.exec(line)?.[1]), ["round 11", "round 12", "round 13"]);
-  assert.match(byTime.text.split("\n")[0], /^A11-390: 3 events since 2026-12-04T14:59Z, newest last:$/);
+  assert.match(byTime.text.split("\n", 1)[0], /^A11-390: 3 events since 2026-12-04T14:59Z, newest last:$/);
   const byDuration = await call("run_log", { key: "A11-390", since: "2h" });
   assert.equal(byDuration.text.split("\n").length, 2, "an event exactly at since is not after it");
   assert.deepEqual(await call("run_log", { key: "A11-390", since: "yesterday-ish" }),
@@ -280,12 +280,12 @@ testEach("no read tool's default answer is over 2 KB, against a host-sized board
   { name: "ticket", args: { key: bigEntry.ticket.key }, full: "the end of the reason" },
   { name: "search_tickets", args: { query: "ticket" }, full: "A11-499" },
   { name: "run_log", args: { key: bigEntry.ticket.key }, full: "number 0" },
-], async ({ name, args, full }) => {
-  const concise = await call(name, args, BIG);
+], async ({ name, args: commandArguments, full }) => {
+  const concise = await call(name, commandArguments, BIG);
   assert.equal(concise.isError, undefined, concise.text);
   assert.ok(Buffer.byteLength(concise.text) <= CONCISE_BYTES, `${name}: ${Buffer.byteLength(concise.text)} bytes`);
   assert.ok(!concise.text.includes(full), `${name}'s concise answer leaves the rest to detail`);
-  const detailed = await call(name, { ...args, detail: true }, BIG);
+  const detailed = await call(name, { ...commandArguments, detail: true }, BIG);
   assert.ok(detailed.text.includes(full), `${name}'s detail answers the full record`);
 });
 
@@ -379,8 +379,8 @@ testEach("board_status refuses finished or page it cannot use, naming the argume
   { name: "page 1.5", args: { detail: true, finished: true, page: 1.5 }, refusal: "page must be a whole number of at least 1" },
   { name: "page as a string", args: { detail: true, finished: true, page: "2" }, refusal: "page must be a whole number of at least 1" },
   { name: "finished as a string", args: { detail: true, finished: "yes" }, refusal: "finished must be true or false" },
-], async ({ args, refusal }) => {
-  assert.deepEqual(await call("board_status", args), { text: refusal, isError: true });
+], async ({ args: commandArguments, refusal }) => {
+  assert.deepEqual(await call("board_status", commandArguments), { text: refusal, isError: true });
 });
 
 const hugeLog = Array.from({ length: 3000 }, (_, n) => ({ kind: "round", cause: "asked", reason: `${"a long reason ".repeat(10)}number ${n}`, at: NOW - (3000 - n) * MINUTE }));
@@ -396,8 +396,8 @@ testEach("every read tool's detail over the cap parses, fits, and says how many 
   { name: "run_log", args: { key: bigEntry.ticket.key }, list: "items", get: new RegExp(`^run_log with key: "${bigEntry.ticket.key}", detail: true and until: "`) },
   { name: "needs_attention", args: {}, list: "items", get: /^ticket with each key under keys/ },
   { name: "search_tickets", args: { query: "ticket" }, list: "items", get: /^search_tickets with a narrower query/ },
-], async ({ name, args, list, get }) => {
-  const answer = parsedDetail(await call(name, { ...args, detail: true }, HUGE));
+], async ({ name, args: commandArguments, list, get }) => {
+  const answer = parsedDetail(await call(name, { ...commandArguments, detail: true }, HUGE));
   const note = (answer.omitted as Omitted)[list];
   assert.ok(note.dropped > 0, JSON.stringify(note));
   assert.match(note.get, get);
@@ -414,7 +414,7 @@ test("run_log's note leads to the events it dropped: until reads back to the new
 
 test("run_log's until keeps the events at or before it, and says so in its head", async () => {
   const { text } = await call("run_log", { key: "A11-390", since: "4h", until: "2h" });
-  assert.equal(text.split("\n")[0], "A11-390: 2 events since 2026-12-04T14:00Z until 2026-12-04T16:00Z, newest last:");
+  assert.equal(text.split("\n", 1)[0], "A11-390: 2 events since 2026-12-04T14:00Z until 2026-12-04T16:00Z, newest last:");
   assert.deepEqual(text.split("\n").slice(1).map((line) => /reason=(.*)$/.exec(line)?.[1]), ["round 11", "round 12"]);
   assert.deepEqual(await call("run_log", { key: "A11-390", until: "soon" }),
     { text: "until must be an ISO time, such as 2026-12-04T18:00:00Z, or a duration back from now, such as 30m, 2h or 1d", isError: true });

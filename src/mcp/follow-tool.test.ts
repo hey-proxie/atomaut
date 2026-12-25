@@ -11,18 +11,18 @@ import { OWN_TOOL_NAMES } from "./tool-names.ts";
 
 const PULL = "https://github.com/acme/lab/pull/7";
 
-async function call(args: Record<string, unknown>, routes: Routes = {}) {
+async function call(commandArguments: Record<string, unknown>, routes: Routes = {}) {
   const board = fakeBoard(routes);
   const [tool] = followTools({ board });
-  const { text, isError } = await tool.call(args);
+  const { text, isError } = await tool.call(commandArguments);
   return { text, isError, calls: board.calls };
 }
 
 testEach("a confirmed call posts the pull request and answers the board's words", [
   { name: "a start", args: {}, body: {} },
   { name: "a stop", args: { stop: true }, body: { stop: true } },
-], async ({ args, body }) => {
-  const answer = await call({ pull: PULL, confirm: true, ...args }, { "POST /api/pulls/follow": { said: "the board's words" } });
+], async ({ args: commandArguments, body }) => {
+  const answer = await call({ pull: PULL, confirm: true, ...commandArguments }, { "POST /api/pulls/follow": { said: "the board's words" } });
   assert.deepEqual(answer, { text: "the board's words", isError: undefined, calls: [{ method: "POST", path: "/api/pulls/follow", body: { pull: PULL, ...body, confirm: true } }] });
 });
 
@@ -36,8 +36,8 @@ testEach("a call that is not confirmed, or a stop of nothing, sends the board no
   { name: "no confirm", args: { pull: PULL }, words: /^refused: following https:.+ needs confirm: true/ },
   { name: "a stop with no confirm", args: { pull: PULL, stop: true }, words: /^refused: ending the following of .+ needs confirm: true/ },
   { name: "a stop with no pull", args: { stop: true, confirm: true }, words: /^pull must name the pull request/ },
-], async ({ args, words }) => {
-  const answer = await call(args);
+], async ({ args: commandArguments, words }) => {
+  const answer = await call(commandArguments);
   assert.match(answer.text, words);
   assert.deepEqual([answer.isError, answer.calls], [true, []]);
 });

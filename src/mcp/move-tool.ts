@@ -23,34 +23,34 @@ type Moved = Readonly<{ key: string; filed: Readonly<{ key: string; url: string;
 /**
  * The move_ticket tool.
  *
- * @param deps the board it moves through
+ * @param dependencies the board it moves through
  */
-export function moveTools(deps: ActionDependencies): Tool[] {
+export function moveTools(dependencies: ActionDependencies): Tool[] {
   return [
     actionTool({ name: "move_ticket", title: "Move a ticket to the board that owns its repository", annotations: MOVES,
       inputSchema: objectSchema({ key: KEY_SCHEMA, repo: { type: "string", description: "the repository the ticket belongs to, as owner/name; when left out, where its run's repository moved, else the one listed repository its title or description names" }, state: { type: "string", description: "the state the ticket is left in here; Canceled when left out" },
         who: { type: "string", description: "the name the Decisions entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["key", "confirm"]),
       description: "Move a ticket whose repository belongs to another board (the connection in connections.json that lists the repository in repos): the ticket is filed there with its text, then commented on, recorded in its "
         + "Decisions and cancelled here, and its run, queued or finished (parked), is taken off the board. A ticket with no run is moved too. Refused for a starting or running run, one with an open pull request or merged plan steps, a closed ticket, "
-        + "and a text that names no listed repository or several (give repo). A ticket it blocked here is no longer blocked once cancelled. Needs confirm: true." }, (args) => moveTicket(deps, args)),
+        + "and a text that names no listed repository or several (give repo). A ticket it blocked here is no longer blocked once cancelled. Needs confirm: true." }, (commandArguments) => moveTicket(dependencies, commandArguments)),
   ];
 }
 
 /**
  * `move_ticket(key, repo?, state?, who?, confirm)`: the board's move, answered in one line. A move that filed the ticket and did not finish is an error that names the new ticket.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param commandArguments the call's arguments
  */
-async function moveTicket(deps: ActionDependencies, args: Args): Promise<ToolAnswer> {
-  const key = keyArgument(args);
-  const state = optionalText(args, "state");
-  const who = optionalText(args, "who");
-  const repo = optionalText(args, "repo");
-  const unconfirmed = confirmRefusal(args, `moving ${key} to another board`);
+async function moveTicket(dependencies: ActionDependencies, commandArguments: Args): Promise<ToolAnswer> {
+  const key = keyArgument(commandArguments);
+  const state = optionalText(commandArguments, "state");
+  const who = optionalText(commandArguments, "who");
+  const repository = optionalText(commandArguments, "repo");
+  const unconfirmed = confirmRefusal(commandArguments, `moving ${key} to another board`);
   if (unconfirmed !== null) return unconfirmed;
-  const body = { ...(repo === undefined ? {} : { repo }), ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
-  const moved = (await deps.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as Moved;
+  const body = { ...(repository === undefined ? {} : { repo: repository }), ...(state === undefined ? {} : { state }), ...(who === undefined ? {} : { who }), confirm: true };
+  const moved = (await dependencies.board.send(`/api/tracker/${encodeURIComponent(key)}/move`, body, { timeoutMs: MOVE_MS, accepts: true })) as Moved;
   return answerOf(key, moved);
 }
 

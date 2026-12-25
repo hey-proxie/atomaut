@@ -17,13 +17,12 @@ export type Tool = Readonly<{
   inputSchema: Readonly<Record<string, unknown>>;
   /** MCP's hints: a read tool is `readOnlyHint`, a tool that stops or removes work is `destructiveHint`. */
   annotations?: Readonly<Record<string, boolean>>;
-  call(args: Readonly<Record<string, unknown>>): Promise<ToolAnswer>;
+  call(commandArguments: Readonly<Record<string, unknown>>): Promise<ToolAnswer>;
 }>;
 
 /** The server's name and version, as `initialize` answers them. */
 export type ServerInfo = Readonly<{ name: string; version: string }>;
 
-type Message = Readonly<{ jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }>;
 type Reply = Readonly<Record<string, unknown>>;
 
 const PARSE_ERROR = -32700;
@@ -90,14 +89,15 @@ function parsedJson(line: string): Readonly<{ message: unknown }> | null {
  * @param info the name and version `initialize` reports
  */
 export async function replyTo(message: unknown, tools: readonly Tool[], info: ServerInfo): Promise<Reply | null> {
+  type Message = Readonly<{ jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }>;
   if (!isObject(message) || message.jsonrpc !== "2.0" || typeof message.method !== "string") return errorReply((message as Message)?.id, INVALID_REQUEST, "not a JSON-RPC 2.0 request");
   const { id, method } = message;
-  const params = isObject(message.params) ? message.params : {};
+  const parameters = isObject(message.params) ? message.params : {};
   if (id === undefined) return null;
-  if (method !== "tools/call") return replyWithoutToolCall({ id, method, params }, tools, info);
-  const tool = tools.find(({ name }) => name === params.name);
-  if (tool === undefined) return errorReply(id, INVALID_PARAMS, `no tool ${String(params.name)}: tools/list names them`);
-  return resultReply(id, await callTool(tool, isObject(params.arguments) ? params.arguments : {}));
+  if (method !== "tools/call") return replyWithoutToolCall({ id, method, params: parameters }, tools, info);
+  const tool = tools.find(({ name }) => name === parameters.name);
+  if (tool === undefined) return errorReply(id, INVALID_PARAMS, `no tool ${String(parameters.name)}: tools/list names them`);
+  return resultReply(id, await callTool(tool, isObject(parameters.arguments) ? parameters.arguments : {}));
 }
 
 function replyWithoutToolCall({ id, method, params }: Readonly<{ id: unknown; method: string; params: Readonly<Record<string, unknown>> }>, tools: readonly Tool[], info: ServerInfo): Reply {
@@ -110,17 +110,17 @@ function replyWithoutToolCall({ id, method, params }: Readonly<{ id: unknown; me
 /**
  * The answer to `tools/call`: the tool's text as MCP content.
  * @param tool the tool being called
- * @param args the arguments the caller sent
+ * @param commandArguments the arguments the caller sent
  */
-async function callTool(tool: Tool, args: Readonly<Record<string, unknown>>): Promise<Reply> {
-  const answer = unknownArgsRefusal(tool, args) ?? await answerOrRefusal(() => tool.call(args));
+async function callTool(tool: Tool, commandArguments: Readonly<Record<string, unknown>>): Promise<Reply> {
+  const answer = unknownArgumentsRefusal(tool, commandArguments) ?? await answerOrRefusal(() => tool.call(commandArguments));
   return { content: [{ type: "text", text: answer.text }], isError: answer.isError === true };
 }
 
-/** The refusal of a call whose `args` give `tool` an argument its schema does not name, so that none is dropped in silence (HEY-297), or null when it knows them all. PURE. */
-function unknownArgsRefusal(tool: Tool, args: Readonly<Record<string, unknown>>): ToolAnswer | null {
+/** The refusal of a call whose `commandArguments` give `tool` an argument its schema does not name, so that none is dropped in silence (HEY-297), or null when it knows them all. PURE. */
+function unknownArgumentsRefusal(tool: Tool, commandArguments: Readonly<Record<string, unknown>>): ToolAnswer | null {
   const known = Object.keys(tool.inputSchema.properties ?? {});
-  const unknown = Object.keys(args).filter((name) => !known.includes(name));
+  const unknown = Object.keys(commandArguments).filter((name) => !known.includes(name));
   if (unknown.length === 0) return null;
   const takes = known.length === 0 ? "no arguments" : known.join(", ");
   return { text: `refused: ${tool.name} does not know ${unknown.join(", ")}, so nothing was done. It takes ${takes}`, isError: true };

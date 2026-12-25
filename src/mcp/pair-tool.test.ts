@@ -22,16 +22,16 @@ const addressRoute = (address: PageAddress): Routes[string] => async () =>
 
 /**
  * `pair_code` over a board that names `address` and a page on a real socket that mints {@link MINTED} for the key, or answers `mint`; the calls each was sent.
- * @param args the arguments given to `pair_code`
+ * @param commandArguments the arguments given to `pair_code`
  * @param address the page address the board names
  * @param mint the page's answer to the pair-code route
  */
-async function call(args: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
+async function call(commandArguments: Record<string, unknown>, address: PageAddress, mint: Routes[string] = MINTED) {
   const board = fakeBoard({ "GET /api/page-address": addressRoute(address) });
   const page = await serveFakeBoard({ "POST /api/pair-code": mint }, KEY);
   try {
     const [tool] = pairTools({ board, page: boardClientOf(page.port, KEY, { service: PAGE_SERVICE }), now: () => NOW });
-    return { ...(await tool.call(args)), boardCalls: board.calls, pageCalls: page.calls };
+    return { ...(await tool.call(commandArguments)), boardCalls: board.calls, pageCalls: page.calls };
   } finally {
     await page.close();
   }
@@ -57,7 +57,7 @@ test("pair_code with detail answers the code, minutes, page, reach and when it e
 
 test("a board served only on loopback answers its loopback page, and says so", async () => {
   const { text } = await call({}, { page: "http://127.0.0.1:4748/", reach: "loopback" });
-  assert.equal(text.split("\n")[1], "Type it into the board's page, which is served only on this machine's loopback, http://127.0.0.1:4748/, within 10 minutes. It works once, on this board only.");
+  assert.equal(text.split("\n", 2)[1], "Type it into the board's page, which is served only on this machine's loopback, http://127.0.0.1:4748/, within 10 minutes. It works once, on this board only.");
 });
 
 test("a board that cannot name its page is refused with the board's why, and no code is minted", async () => {

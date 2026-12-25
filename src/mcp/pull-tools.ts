@@ -44,57 +44,57 @@ const RECORD_LISTS: readonly TrimmableList[] = [
 ];
 
 /**
- * The pull request tools, over `deps`.
+ * The pull request tools, over `dependencies`.
  * Every call goes to the board's `/api/pulls/` route, which reads and closes through the code host as the workers' GitHub App: the server runs no program and holds no token, and a refusal is the route's own sentence.
  * A run never reaches them: the server refuses to start under `ATOMAUT_TICKET`, and the hook refuses these tools (`tool-names.ts`) and the `/api/pulls/` routes.
  */
-export function pullTools(deps: PullToolDeps): Tool[] {
+export function pullTools(dependencies: PullToolDeps): Tool[] {
   return [
-    pullReadTool(deps),
-    reviewTool(deps),
-    closePullTool(deps),
+    pullReadTool(dependencies),
+    reviewTool(dependencies),
+    closePullTool(dependencies),
   ];
 }
 
-function pullReadTool(deps: PullToolDeps): Tool {
+function pullReadTool(dependencies: PullToolDeps): Tool {
   return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, failures: FAILURES_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
     description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
-      + "and the newest open pull requests of its repository that change the same files. failures: true says why the red checks failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
+      + "and the newest open pull requests of its repository that change the same files. failures: true says why the red checks failed. Concise by default; detail: true answers the whole record as JSON." }, (commandArguments) => readPull(dependencies, commandArguments));
 }
 
-function reviewTool(deps: PullToolDeps): Tool {
+function reviewTool(dependencies: PullToolDeps): Tool {
   return actionTool({ name: "review", title: "Review a pull request", annotations: DESTROYS_ON_HOST,
     inputSchema: objectSchema({ pull: PULL_SCHEMA, restart: { type: "boolean", description: "true retires the reviewer this pull request has, and starts another: for one that started and never posted its review, or for a head whose verdict is needs a decision, or changes requested with Decisions added or the body edited since, which is then reviewed again" }, confirm: CONFIRM_SCHEMA }, ["pull", "confirm"]),
     description: "Start the board's reviewer on a pull request's current head, as the board's own sweep does; the verdict posts as a review on the pull request. Nothing is started for a head that has a review, a reviewer already, "
       + "or checks that have not settled green: the answer says which. restart: true retires a reviewer that is stuck (on a dialog, say) and starts another; a reviewer that is working is not retired, unless the board found it stalled (retrying a provider error, or with no new output for 10 minutes; needs_attention's reviewer-stalled). "
       + "restart: true on a head whose verdict is needs a decision starts a re-review that reads the ticket's Decisions; so does restart: true on a changes-requested head when the ticket's Decisions changed after the reviewer was last briefed (or the board cannot tell). So does restart: true on a changes-requested head whose pull request body changed since its review was started. An approved head is left alone, and so is a changes-requested one with unchanged Decisions and body, unless its reviewer said it could give no verdict (review blocked). A call that times out goes on at the board: call again without restart to see. Needs confirm: true." },
-  (args) => startReview(deps, args));
+  (commandArguments) => startReview(dependencies, commandArguments));
 }
 
-function closePullTool(deps: PullToolDeps): Tool {
+function closePullTool(dependencies: PullToolDeps): Tool {
   return actionTool({ name: "close_pr", title: "Close a pull request", annotations: DESTROYS_ON_HOST,
     inputSchema: objectSchema({ pull: PULL_SCHEMA, key: { ...KEY_SCHEMA, description: "the ticket whose Decisions hold the decision to close, and receive the carry-over" },
       successor: { ...PULL_SCHEMA, description: "the pull request the work continues in, named in the closing comment; " + PULL_SCHEMA.description },
       who: { type: "string", description: "the name the carry-over entry is headed with; the tracker's name for the key's person when left out" }, confirm: CONFIRM_SCHEMA }, ["pull", "key", "confirm"]),
     description: "Close a pull request unmerged, salvaging it first, as the workers' GitHub identity. Refused unless the ticket's Decisions already hold a line that names the pull request and says to close it (record one with "
       + "add_decision). Lists the commits and files only its branch has, appends that carry-over to the ticket's Decisions, then closes it with a comment naming where the work went. The branch is left in place. Needs confirm: true." },
-  (args) => closePull(deps, args));
+  (commandArguments) => closePull(dependencies, commandArguments));
 }
 
 /**
  * `close_pr(pull, key, successor?, who?, confirm)`: the carry-over recorded in the ticket's Decisions, then the pull request closed with a comment that says where the work went.
  * The route refuses a close unless the ticket's Decisions already hold the person's decision to close, and checks `confirm` again.
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param commandArguments the call's arguments
  */
-async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArgument(args, "pull").trim();
-  const key = keyArgument(args);
-  const successor = optionalText(args, "successor");
-  const who = optionalText(args, "who");
-  const unconfirmed = confirmRefusal(args, `closing ${oneLine(pull, 80)}`);
+async function closePull(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+  const pull = textArgument(commandArguments, "pull").trim();
+  const key = keyArgument(commandArguments);
+  const successor = optionalText(commandArguments, "successor");
+  const who = optionalText(commandArguments, "who");
+  const unconfirmed = confirmRefusal(commandArguments, `closing ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const closed = (await deps.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Closed;
+  const closed = (await dependencies.board.send("/api/pulls/close", { pull, key, ...(successor === undefined ? {} : { successor }), ...(who === undefined ? {} : { who }), confirm: true }, { accepts: true })) as Closed;
   const part = closed.filesComplete ? "" : ", the host listed part of the files";
   return { text: `closed ${closed.url}; carry-over (${closed.commits} commits, ${closed.files} files${part}) recorded in ${closed.key}'s Decisions under "${closed.heading}"; branch ${closed.branch} left in place` };
 }
@@ -102,29 +102,29 @@ async function closePull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
 /**
  * `review(pull, restart?, confirm)`: the board starts the pull request's reviewer, retiring the one it has first with `restart`.
  *
- * @param deps the board
- * @param args the call's arguments
+ * @param dependencies the board
+ * @param commandArguments the call's arguments
  */
-async function startReview(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArgument(args, "pull").trim();
-  const restart = optionalFlag(args, "restart") === true;
-  const unconfirmed = confirmRefusal(args, `${restart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
+async function startReview(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+  const pull = textArgument(commandArguments, "pull").trim();
+  const isRestart = optionalFlag(commandArguments, "restart") === true;
+  const unconfirmed = confirmRefusal(commandArguments, `${isRestart ? "restarting the reviewer of" : "starting a review of"} ${oneLine(pull, 80)}`);
   if (unconfirmed !== null) return unconfirmed;
-  const { said } = (await deps.board.send("/api/pulls/review", { pull, ...(restart ? { restart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as { said: string };
+  const { said } = (await dependencies.board.send("/api/pulls/review", { pull, ...(isRestart ? { restart: isRestart } : {}), confirm: true }, { timeoutMs: REVIEW_CALL_MS })) as { said: string };
   return { text: said };
 }
 
 /**
  * `pr(pull, failures?, detail?)`: the pull request read in full through the board's code host, with why its red checks failed when asked.
- * @param deps the board the tools call
- * @param args the call's arguments
+ * @param dependencies the board the tools call
+ * @param commandArguments the call's arguments
  */
-async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
-  const pull = textArgument(args, "pull").trim();
-  const failures = optionalFlag(args, "failures") === true;
-  const record = await readRecord(deps.board, pull, failures ? (isDetailWanted(args) ? "all" : "1") : null);
-  if (isDetailWanted(args)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
-  return { text: failures ? [conciseRecord(record), ...failureLines(record)].join("\n") : conciseRecord(record) };
+async function readPull(dependencies: PullToolDeps, commandArguments: Args): Promise<ToolAnswer> {
+  const pull = textArgument(commandArguments, "pull").trim();
+  const isFailures = optionalFlag(commandArguments, "failures") === true;
+  const record = await readRecord(dependencies.board, pull, isFailures ? (isDetailWanted(commandArguments) ? "all" : "1") : null);
+  if (isDetailWanted(commandArguments)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
+  return { text: isFailures ? [conciseRecord(record), ...failureLines(record)].join("\n") : conciseRecord(record) };
 }
 
 /**

@@ -34,9 +34,9 @@ async function assertLinesRefusedUnread(lines: unknown): Promise<void> {
 
 /**
  * `pane` over a fake board whose pool reads `fixture`, and the paths it was sent.
- * @param args the arguments `pane` is called with
+ * @param commandArguments the arguments `pane` is called with
  */
-async function call(args: Record<string, unknown>, fixture: PaneFixture | null = "trust") {
+async function call(commandArguments: Record<string, unknown>, fixture: PaneFixture | null = "trust") {
   const routes = new Proxy({} as Routes, {
     get: (_target, name) => {
       const route = String(name);
@@ -47,7 +47,7 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
   });
   const board = fakeBoard(routes);
   const [tool] = paneTools({ board, now: () => NOW });
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 /**
@@ -55,7 +55,7 @@ async function call(args: Record<string, unknown>, fixture: PaneFixture | null =
  * @param path the request path, with its query string
  */
 async function paneAnswer(path: string, tail: (key: string, lines: number) => Promise<PaneTail | null>): Promise<readonly [number, unknown]> {
-  const [bare, query = ""] = path.split("?");
+  const [bare, query = ""] = path.split("?", 2);
   return (await mcpRoutes({ source: {} as never, now: () => NOW, codeHost: {} as never, repositories: async () => [], pane: tail }, { method: "GET", path: bare, body: {}, query: new URLSearchParams(query) }))
     ?? [404, { error: "no route" }];
 }
@@ -90,7 +90,7 @@ test("the concise answer keeps within 2 KB by dropping the oldest lines first, a
   const [tool] = paneTools({ board: fakeBoard(routes), now: () => NOW });
   const { text } = await tool.call({ key: "A11-467", lines: 200 });
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES, `${Buffer.byteLength(text, "utf8")} bytes`);
-  assert.match(text.split("\n")[1], /^and \d+ more: call again with detail: true for all of them$/);
+  assert.match(text.split("\n", 2)[1], /^and \d+ more: call again with detail: true for all of them$/);
   assert.match(text.split("\n").at(-1) ?? "", /^line 199 x+$/);
 });
 

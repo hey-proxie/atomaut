@@ -9,10 +9,10 @@ import { paneInputTools } from "./pane-input-tool.ts";
 const TYPED = { key: "HEY-2", pane: "w1:p1", sent: "text \"continue\"", screen: "● Carrying on.\n\n> \n" };
 const ROUTES: Routes = { "POST /api/queue/HEY-2/input": TYPED };
 
-async function call(args: Record<string, unknown>, routes: Routes = ROUTES) {
+async function call(commandArguments: Record<string, unknown>, routes: Routes = ROUTES) {
   const board = fakeBoard(routes);
   const [tool] = paneInputTools({ board });
-  return { tool, ...(await tool.call(args)), calls: board.calls };
+  return { tool, ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 testEach("a confirmed call posts its one input to the run's input action", [
@@ -39,7 +39,7 @@ test("a long screen keeps its newest lines within 2 KB, and sends the reader to 
   const screen = Array.from({ length: 200 }, (_, n) => `line ${n} ${"x".repeat(60)}`).join("\n");
   const { text } = await call({ key: "HEY-2", text: "continue", confirm: true }, { "POST /api/queue/HEY-2/input": { ...TYPED, screen } });
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES);
-  assert.match(text.split("\n")[1], /^\(\d+ older lines left out: read the pane with pane\)$/);
+  assert.match(text.split("\n", 2)[1], /^\(\d+ older lines left out: read the pane with pane\)$/);
   assert.match(text.split("\n").at(-1) ?? "", /^line 199 x+$/);
   assert.doesNotMatch(text, /call again/);
 });
@@ -50,8 +50,8 @@ testEach("without confirm: true, or with none or two inputs, the board is sent n
   { name: "no input", args: { key: "HEY-2", confirm: true }, text: "refused: give exactly one of text, keys, choice" },
   { name: "two inputs", args: { key: "HEY-2", text: "a", choice: "b", confirm: true }, text: "refused: give exactly one of text, keys, choice" },
   { name: "no key", args: { text: "a", confirm: true }, text: "key must be a ticket's key, such as A11-467" },
-], async ({ args, text }) => {
-  const answer = await call(args);
+], async ({ args: commandArguments, text }) => {
+  const answer = await call(commandArguments);
   assert.deepEqual({ text: answer.text, isError: answer.isError, calls: answer.calls }, { text, isError: true, calls: [] });
 });
 

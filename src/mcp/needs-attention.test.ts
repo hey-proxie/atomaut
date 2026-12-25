@@ -49,7 +49,8 @@ test("#2017: an approved, green pull request BLOCKED behind a cancelled gate run
 
 test("a stuck pull request the board has already put to a person (its mergeNote) names no board action", () => {
   const noted: ViewEntry = { ...PR_2017_RUN, mergeNote: "Escalation access: a11ign/agent-org #2017 has been approved for more than 60 minutes and is not merging: a person decides" };
-  const [item] = attentionItems({ asks: [], queue: queueOf([noted]), health: quiet }, NOW).filter(({ kind }) => kind === "not-merging");
+  const item = attentionItems({ asks: [], queue: queueOf([noted]), health: quiet }, NOW).find(({ kind }) => kind === "not-merging");
+  assert.ok(item);
   assert.match(item.act, /^no board action: Escalation access: .*a person decides$/);
 });
 

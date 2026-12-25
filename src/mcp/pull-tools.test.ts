@@ -36,16 +36,16 @@ const ROUTES: Routes = {
 };
 
 /**
- * The tool `name` over a fake board, called with `args`: its answer and the calls it sent.
+ * The tool `name` over a fake board, called with `commandArguments`: its answer and the calls it sent.
  * @param name the tool's name
- * @param args the arguments the tool is called with
+ * @param commandArguments the arguments the tool is called with
  * @param routes what the fake board answers
  */
-async function call(name: string, args: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
+async function call(name: string, commandArguments: Record<string, unknown>, routes: Routes = ROUTES): Promise<Readonly<{ text: string; isError?: boolean; calls: Call[] }>> {
   const board = fakeBoard(routes);
   const tool = pullTools({ board }).find((each) => each.name === name);
   assert.ok(tool, name);
-  return { ...(await tool.call(args)), calls: board.calls };
+  return { ...(await tool.call(commandArguments)), calls: board.calls };
 }
 
 test("A11-477: pr reads the record from the board's route and answers the head, merge state, checks, reviews, comments, files, overlap and body in a few lines", async () => {
@@ -110,8 +110,8 @@ testEach("close_pr refuses without confirm: true, or with a malformed argument, 
   { name: "confirm false", args: { pull: "lab#7", key: "A11-1", confirm: false }, said: /^refused: closing lab#7 needs confirm: true/ },
   { name: "no key", args: { pull: "lab#7", confirm: true }, said: /^key must be a ticket's key/ },
   { name: "no pull", args: { key: "A11-1", confirm: true }, said: /^pull must be a non-empty string$/ },
-], async ({ args, said }) => {
-  const answer = await call("close_pr", args);
+], async ({ args: commandArguments, said }) => {
+  const answer = await call("close_pr", commandArguments);
   assert.equal(answer.isError, true);
   assert.match(answer.text, said);
   assert.deepEqual(answer.calls, []);
@@ -132,10 +132,10 @@ test("A11-477: pr is a read-only open-world tool, and close_pr is destructive, o
 test("A11-477 done-when, before merge: close_pr goes MCP to HTTP to the board's route to the fake GitHub and the fake tracker: the carry-over is written, the pull request closed, the branch left", async () => {
   const tracker = createFakeTracker([fakeTicket("A11-9", { description: "Scratch.\n\n## Decisions (the chairman, 2026-12-04)\n\n* **Decision:** Close a11ign/lab#7: A11-477 close_pr check\n" })]);
   const host = hostWithScratchPull();
-  const deps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
+  const dependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"] };
   const route = async (method: string, path: string, body: Record<string, unknown>) => {
-    const [bare, query = ""] = path.split("?");
-    return (await mcpRoutes(deps, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
+    const [bare, query = ""] = path.split("?", 2);
+    return (await mcpRoutes(dependencies, { method, path: bare, body, query: new URLSearchParams(query) })) ?? [404, { error: "no route" }] as const;
   };
   const served = await serveFakeBoard({
     "GET /api/pulls/record?pull=lab%237": () => route("GET", "/api/pulls/record?pull=lab%237", {}),
@@ -165,7 +165,7 @@ async function assertReadThenClosed(port: number, { tracker, host }: Readonly<{ 
   assert.match((await tracker.read("A11-9"))?.description ?? "", /\* \*\*Decision:\*\* Closing https:\/\/github\.com\/a11ign\/lab\/pull\/7 unmerged\. Carry-over, the work only its branch `scratch\/a11-477-close-check` has over `main` at 2222222: 1 commits \(2222222 chore: scratch\) changing 1 files \(scratch\/a11-477\.md\)\./);
   assert.equal(host.pullAt(URL)?.state, "closed");
   assert.match(host.closes.closed[0]?.comment ?? "", /^Closed unmerged by atomaut, as decided in A11-9: "Close a11ign\/lab#7: A11-477 close_pr check"\. .* The branch `scratch\/a11-477-close-check` is left in place\.$/);
-  assert.ok(!host.calls.some((made) => /branch|ref/i.test(made)), "no call of the code host touches a branch");
+  assert.ok(host.calls.every((made) => !/branch|ref/i.test(made)), "no call of the code host touches a branch");
 }
 
 /** A fake code host with `a11ign/lab#7` open, its branch holding one commit of one scratch file. */
@@ -178,15 +178,15 @@ function hostWithScratchPull(): ReturnType<typeof createFakeCodeHost> {
 /**
  * The `review` tool over a fake board, called once: its answer, what it sent, and how long it said to wait.
  *
- * @param args the call's arguments
+ * @param commandArguments the call's arguments
  * @param routes what the fake board answers
  */
-async function reviewCall(args: Record<string, unknown>, routes: Routes = { "POST /api/pulls/review": { said: "started reviewer-7" } }) {
+async function reviewCall(commandArguments: Record<string, unknown>, routes: Routes = { "POST /api/pulls/review": { said: "started reviewer-7" } }) {
   const board = fakeBoard(routes);
   const waits: (number | undefined)[] = [];
   const tool = pullTools({ board: { read: board.read, send: (path, body, options) => { waits.push(options?.timeoutMs); return board.send(path, body); } } }).find(({ name }) => name === "review");
   assert.ok(tool);
-  return { ...(await tool.call(args)), calls: board.calls, waits };
+  return { ...(await tool.call(commandArguments)), calls: board.calls, waits };
 }
 
 testEach("HEY-5: review without confirm: true sends the board nothing", [{ name: "none", confirm: undefined }, { name: "false", confirm: false }, { name: "a string", confirm: "true" }], async ({ confirm }) => {
