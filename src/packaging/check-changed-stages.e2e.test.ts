@@ -2,18 +2,13 @@
 // no-token: none -- runs `node` children and `git` over temporary directories; nothing reaches `gh`, `herdr` or the network
 /**
  * `check:changed` RUNS ITS CHILD STAGES BESIDE EACH OTHER (HEY-232), shown with real processes: the run takes about as long as its slowest stage and not the sum, the output is in the order of the stages and not
- * of their ends, and a large output does not block the run while an inline stage holds this process's event loop. One run of the command's own acts goes end to end over a real repository.
+ * of their ends, and a large output does not block the run while an inline stage holds this process's event loop. The command's own acts over a real repository are in `check-changed-command.e2e.test.ts`.
  * What the run keeps and records is in `check-changed-stages.test.ts`, which starts no program.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
-import { main } from "../../scripts/check-changed.ts";
-import { CHECK_LOG, describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
-import { gitOutput } from "../lib/check-stamp.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { describeRun, failedStages, runStages, type Stage } from "../../scripts/check-stages.ts";
 import { capture } from "./check-stages-capture.test.support.ts";
 
 const SLEEP_MS = 1000;
@@ -106,36 +101,4 @@ test("what an inline stage prints through console goes to its own section, not a
   const { printed } = await capture(() => runStages([child("lint", 'console.log("LINT-MARKER")'), talks]));
   assert.ok(printed.indexOf("== tests ==") < printed.indexOf("INLINE-NOTE"), printed);
   assert.ok(printed.indexOf("== lint ==") < printed.indexOf("LINT-MARKER"), printed);
-});
-
-/**
- * A repository on `main` with one commit whose `typecheck` script ends with `typecheckExit`, and an uncommitted change.
- * @param typecheckExit the exit status of its `typecheck` script
- * @returns the repository's root
- */
-function repository(typecheckExit = 0): string {
-  const root = tmpDir("check-stages-repo-");
-  gitOutput(root, ["init", "-q", "-b", "main"]);
-  writeFileSync(join(root, "package.json"), JSON.stringify({ name: "fixture", scripts: { typecheck: `exit ${typecheckExit}` } }));
-  writeFileSync(join(root, ".gitignore"), "node_modules/\n");
-  writeFileSync(join(root, "NOTES.md"), "one\n");
-  gitOutput(root, ["add", "-A"]);
-  gitOutput(root, ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "-m", "c"]);
-  writeFileSync(join(root, "NOTES.md"), "two\n");
-  return root;
-}
-
-test("end to end: the command's own acts plan, run the typecheck script, pass and leave the run's line", async () => {
-  const slotDir = tmpDir("check-stages-slots-");
-  const root = repository();
-  const { printed, answer } = await capture(() => main([], root, { record: { dir: slotDir, label: "end to end" } }));
-  assert.equal(answer, 0, printed);
-  assert.match(printed, /check:changed: passed in \d+ s \(lint 0 s, typecheck \d+ s, changesets 0 s, tests 0 s\)/);
-  assert.equal(readFileSync(join(slotDir, CHECK_LOG), "utf8").trimEnd().split("\t").at(-1), "passed");
-});
-
-test("end to end: a typecheck script that fails fails the command", async () => {
-  const { printed, answer } = await capture(() => main([], repository(1)));
-  assert.equal(answer, 1);
-  assert.match(printed, /check:changed: FAILED: typecheck in /);
 });
