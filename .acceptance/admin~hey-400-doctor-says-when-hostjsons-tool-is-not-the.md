@@ -2,6 +2,10 @@
 
 `doctor` has a `host file tool` row that fails while `tool` is not the installed version's link, naming both versions and `atomaut tool:check --fix`. That command changes `tool` and the `gh` wrapper only. An update moves `tool` to the link as the host file's migration 3.
 
+`host-tool-cli.test.ts` imports the wrapper writer, whose import closure reads git history.
+
+History: full
+
 Acceptance:
 
 ```bash
