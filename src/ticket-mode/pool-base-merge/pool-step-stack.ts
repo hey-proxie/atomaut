@@ -2,7 +2,7 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { MergedStep, StepBase } from "../board-view/plan-steps.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { queueNextPass, passesDue, type PassDue } from "../queue/queue-next-pass.ts";
 import { nextPartRuns, nextStepRuns, queueContinuation, queueNextStep } from "../queue/queue-next-step.ts";

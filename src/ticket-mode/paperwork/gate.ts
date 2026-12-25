@@ -5,7 +5,7 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { attempt } from "../../lib/attempt.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/reviewer-port.ts";

@@ -3,7 +3,7 @@
  */
 import { rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, updateEach } from "../pool/pool-state.ts";
 
 /**

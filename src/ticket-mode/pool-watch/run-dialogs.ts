@@ -7,7 +7,7 @@ import { answerStartDialog } from "../pool-start/pool-start.ts";
 import { declineSafetyPrompt, readPane, type PaneRead } from "../pool-resume/pool-decline.ts";
 import { dialogGone, heldForPass, restartOnDialog } from "../pool-resume/pool-dialog-restart.ts";
 import type { PanePrompt } from "../pane-screen/safety-prompt.types.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";
 
 /** What a running run's pane read: the read itself or null, and the dialog in it or null. */

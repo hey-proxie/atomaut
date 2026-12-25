@@ -1,6 +1,6 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Hold, ReviewHold } from "./decide.types.ts";
 
 /** One review of a pull request, as the code host reports it. */

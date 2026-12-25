@@ -16,7 +16,7 @@ import { regionClaimsOf } from "../plan-claims/region-claims.ts";
 import { remoteHead } from "../stacked-pulls/stack-rebase.ts";
 import { DEFAULT_BRANCH_REFS, declaredPaths } from "../generated-files/read.ts";
 import { withinTime } from "../../install/time-limit.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { join } from "node:path";
 import { statusPaths } from "../../lib/status-paths.ts";

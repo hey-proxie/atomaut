@@ -5,7 +5,7 @@ import { coveredBy } from "../board-filing/covering.ts";
 import type { ClosedAt } from "../tracker-upkeep/state.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { LINK_MARK, UNLINK_MARK } from "../decisions/decisions-change.ts";
-import { badName, dateOf, nameOf } from "../pool/pool-answer.ts";
+import { isBadName, dateOf, nameOf } from "../pool/pool-answer.ts";
 import { type ElsewhereFiling, ownerWanted, type OwnerAnswer } from "../repo-holds/owning-board.ts";
 import { type FiledTicket, LINK_KINDS, type LinkKind, PRIORITIES, type Priority, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 
@@ -199,7 +199,7 @@ async function actedAnswer({ key, heading, act, refused }: Readonly<{ key: strin
  */
 export function commonRefusal(body: Body, what: string): string | null {
   if (body.confirm !== true) return `refused: ${what} needs confirm: true, so it is never done by a default or a guess`;
-  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
+  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || isBadName(body.who));
   if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   return null;
 }

@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

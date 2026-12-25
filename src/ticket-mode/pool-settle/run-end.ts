@@ -12,7 +12,7 @@ import { CONCLUDED, HANDED_BACK, RESULT_KINDS, pullsOf } from "../board-view/vie
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { reroute } from "../queue/queue-reroute.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { type StateMove } from "../../plugins/contracts/tracker-records.ts";

@@ -21,7 +21,7 @@ import type { RoundEnd } from "../outcomes/round-end.types.ts";
 import { type HostRepository } from "../../plugins/contracts/code-host.ts";
 import { cloneOnDemand, organisationOf } from "../pool-prepare/pool-org-repos.ts";
 import { namedIn } from "../worktree-ready/org-repos.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { roundEndsAt, recordedRound, reportedUnread, appendOutcomes } from "./round-records.ts";

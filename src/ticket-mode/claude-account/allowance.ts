@@ -4,7 +4,7 @@ import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentI
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { stillSpent } from "../queue-store/queue.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
 import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";

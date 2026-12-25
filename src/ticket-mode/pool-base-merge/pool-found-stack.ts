@@ -14,7 +14,7 @@
 import { mergesBase } from "../board-view/pull-status-and-notes.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

@@ -9,7 +9,7 @@
 import { firstErrorLine } from "../../lib/first-error-line.ts";
 import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/contracts/code-host.ts";
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 

@@ -9,7 +9,7 @@ import type { Move } from "./after-merge-move.ts";
 import { AFTER_MERGE_CHECKS_FORMAT, AFTER_MERGE_CHECKS_HEADING } from "../after-merge/plan-section.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 import { markOutcomeStale } from "../pool-settle/pool-outcome.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";
 import { notSeenWorking } from "../pool-settle/pool-outcome-send-back.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";

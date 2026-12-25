@@ -9,7 +9,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import { rebaseStacked, retargetStacked } from "../pool-tracker/pool-tracker.ts";
 import { retargetNote } from "../board-view/pull-status-and-notes.ts";
 

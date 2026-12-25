@@ -9,7 +9,7 @@ import { nextStepQueued } from "../pull-reading/kept-pulls-fixture.ts";
 import { recordOpenedPull } from "../pull-reading/opened-record.ts";
 import { BEHIND_LINE, KEY, linesOf, LONE, LONE_REPOSITORY, loneWorld, NOW, queuedWithNoPull } from "./pool-base-merge-unheld-fixture.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { wokenPassFinished } from "../pool-settle/pool-settled-fixture.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
 import { markRunning, markStarting } from "../queue/queue-transitions.ts";

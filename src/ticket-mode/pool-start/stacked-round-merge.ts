@@ -7,7 +7,7 @@ import { isCapPlanner } from "../queue/queue-cap.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";
 import { mergeCommand } from "../pool-settle/pool-outcome.ts";
 import { log, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, remoteHead, stackBaseIn } from "../stacked-pulls/stack-rebase.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";
 import { generatedOf } from "../generated-files/read.ts";

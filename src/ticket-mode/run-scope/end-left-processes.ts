@@ -15,7 +15,7 @@
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { RUN_SCOPE } from "../host-memory/reading.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { TICKET_UNIT } from "../ticket-process/record.ts";
 import { endLeftBrowsers } from "./end-left-browsers.ts";

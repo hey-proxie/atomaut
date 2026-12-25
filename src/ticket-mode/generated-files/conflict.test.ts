@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { conflictFeedback } from "../stacked-pulls/stack-rebase.ts";

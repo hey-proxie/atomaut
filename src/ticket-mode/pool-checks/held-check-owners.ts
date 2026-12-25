@@ -11,7 +11,7 @@ import type { FixOwner, FixReads } from "../main-red/fix-owners.types.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ownerOfRed } from "../ticket-source/ticket-references.ts";

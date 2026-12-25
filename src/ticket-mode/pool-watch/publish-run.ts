@@ -10,7 +10,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { publishResult } from "../pool-settle/pool-outcome.ts";
 import { type PublishRun } from "../queue/queue-entries-and-outcomes.ts";
 import { endPublish } from "../pool-tracker/pool-board-runs.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { dialogAnswered } from "./run-dialogs.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";
 

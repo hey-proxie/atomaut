@@ -10,7 +10,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { BoardSignal } from "../board-signals/store.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { takenState } from "../ticket-picking/pick-taken.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { claimantOf } from "../settings/settings.ts";
 import { READ_EVERY_MS } from "../unblocked/detect.ts";

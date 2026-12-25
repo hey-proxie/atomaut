@@ -20,6 +20,7 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import type { Attempt, PlanCall, PlanningOptions } from "./pool-attach-retry.types.ts";
 
 const fake = createFakeTracker();
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
@@ -31,8 +32,6 @@ const START = Date.now() + 3_600_000;
 const PLAN_FILE = "NBF-1-0001-plan-fit.md";
 const PLAN_TEXT = "# Fit\n\n## Paths\n\n- `atomaut:src/fit.ts`\n";
 
-/** What the tracker does with the nth attach (from 1): throws, or takes the plan. */
-type Attempt = (n: number, key: string) => void;
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 const answered = (status: number, message: string) => Object.assign(new Error(message), { status });
 
@@ -52,11 +51,11 @@ async function assertThreeTriesThenWait({ entry, calls, tick }: Awaited<ReturnTy
   assert.deepEqual([calls.length, entry("NBF-1").outcome], [3, undefined], "three failures are not yet a person's");
 }
 
-async function assertFourthTryEndsNeedsYou({ entry, calls, tick, dir }: Awaited<ReturnType<typeof planning>>, failure: Error): Promise<void> {
+async function assertFourthTryEndsNeedsYou({ entry, calls, tick, directory }: Awaited<ReturnType<typeof planning>>, failure: Error): Promise<void> {
   await tick(ATTACH_WAITS_MS[2]);
   assert.equal(calls.length, 4);
   assert.equal(entry("NBF-1").outcome?.kind, "needs-human");
-  assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached after 4 tries (${messageOf(failure)}): its files are in ${join(dir, "plan")}`);
+  assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached after 4 tries (${messageOf(failure)}): its files are in ${join(directory, "plan")}`);
   await tick(ATTACH_WAITS_MS[2]);
   assert.equal(calls.length, 4, "an ended run is not tried again");
 }
@@ -69,11 +68,11 @@ async function assertFourthTryEndsNeedsYou({ entry, calls, tick, dir }: Awaited<
  * @param options.batch whether the run plans its tickets as one batch
  * @param options.spent whether the tickets have used their fresh planners
  */
-async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spent = false }: { keys?: string[]; batch?: boolean; spent?: boolean } = {}) {
+async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spent = false }: PlanningOptions = {}) {
   const root = tmpDir("ticket-attach-retry-");
   const run = batch ? "Run the planner with: unattended: plan {keys} into {dir}" : "Run the planner with: unattended: plan {key} into {dir}";
-  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run, state: "Planned" } } });
-  const calls: { key: string; files: string[] }[] = [];
+  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
+  const calls: PlanCall[] = [];
   const source: TicketSource = { assigned: fake.assigned, read: fake.read, download: fake.download, keywords: fake.keywords,
     attachPlan: async (key, files) => { calls.push({ key, files: [...files] }); attempt(calls.length, key); return null; } };
   let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map(ticket), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
@@ -86,16 +85,16 @@ async function planning(attempt: Attempt, { keys = ["NBF-1"], batch = false, spe
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const entry = (key: string) => queue.entries.find((e) => e.ticket.key === key)!;
-  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, keys[0]);
-  const planFile = join(dir, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
-  for (const key of keys) writePlanFile(join(dir, "plan", ...(batch ? [key] : [])), key);
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  const entry = (key: string) => queue.entries.find((item) => item.ticket.key === key)!;
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, keys[0]);
+  const planFile = join(directory, "plan", ...(batch ? [keys[0]] : []), PLAN_FILE);
+  for (const key of keys) writePlanFile(join(directory, "plan", ...(batch ? [key] : [])), key);
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : keys[0]), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
-  const prompts = () => herdr.calls.filter((args) => args.includes("prompt"));
-  const starts = () => herdr.calls.filter((args) => args.includes("agent") && args.includes("start"));
-  return { entry, calls, tick, prompts, starts, planFile, dir, pool, status };
+  const prompts = () => herdr.calls.filter((arguments_) => arguments_.includes("prompt"));
+  const starts = () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("start"));
+  return { entry, calls, tick, prompts, starts, planFile, directory, pool, status };
 }
 
 function writePlanFile(folder: string, key: string): void {
@@ -131,10 +130,10 @@ test("four network failures end Needs you, naming the error and the plan folder,
 
 test("a 4xx ends Needs you at once, naming the refusal, with one call and no retry note", async () => {
   const refusal = answered(400, "Linear answered 400: Argument Validation Error");
-  const { entry, calls, tick, dir } = await planning(() => { throw refusal; }, { spent: true });
+  const { entry, calls, tick, directory } = await planning(() => { throw refusal; }, { spent: true });
   await tick();
   assert.equal(calls.length, 1);
-  assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached (${refusal.message}): its files are in ${join(dir, "plan")}`);
+  assert.equal(reasonOf(entry("NBF-1").outcome), `the plan could not be attached (${refusal.message}): its files are in ${join(directory, "plan")}`);
   assert.equal(entry("NBF-1").working, undefined, "no retry note");
   await tick(ATTACH_WAITS_MS[0]);
   assert.equal(calls.length, 1, "no retry");
@@ -168,13 +167,13 @@ test("a run waiting to try again is never marked stalled or prompted, however lo
 });
 
 test("a planner that writes working while an attach waits to be tried again drops the wait: its next planned is attached at once, from the first try", async () => {
-  const { entry, calls, tick, dir } = await planning((n) => { if (n === 1) throw networkBlip(); });
+  const { entry, calls, tick, directory } = await planning((n) => { if (n === 1) throw networkBlip(); });
   await tick();
   assert.equal(entry("NBF-1").working?.reason, "attaching the plan (retry 1)");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "working", reason: "rechecking the plan" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "working", reason: "rechecking the plan" }));
   await tick(1);
   assert.equal(calls.length, 1, "working attaches nothing");
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   await tick(1);
   assert.equal(calls.length, 2, "attached without waiting out the earlier wait");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").outcome], ["queued", undefined]);

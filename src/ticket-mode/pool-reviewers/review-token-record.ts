@@ -8,7 +8,7 @@ import { reviewerTurns } from "../outcomes/reviewer-tokens.ts";
 import type { TranscriptRead } from "../outcomes/index.types.ts";
 import { appendOutcomeSaying } from "../outcomes/append-record.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 
 /** The reviews whose sessions are being read, by pool: a look that comes meanwhile does not read them again. */

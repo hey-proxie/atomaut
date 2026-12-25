@@ -9,6 +9,7 @@ import { PLANNER } from "./standoff/pool-standoff-fixture.ts";
 import { stampedPlan } from "../plan-claims/plan-stamp.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { asksForReplan } from "../decisions/decisions-change.ts";
+import type { PlanStep } from "./pool-decision-keeps-plan.types.ts";
 
 const KEY = "NBF-1";
 const BODY = "Fit the view.\n\n## Done-when\n\n- it fits";
@@ -17,7 +18,7 @@ const withDecision = (description: string, line: string): string => `${descripti
 const MERGED = [{ step: 1, of: 3, prs: ["https://github.com/o/r/pull/1"] }];
 
 /** A queued run whose plan was stamped with `BODY`, over a tracker that now holds `now`; `steps` are the plan steps it has merged. Nothing is started. */
-async function queuedRun(now: string, steps: readonly { step: number; of: number; prs: readonly string[] }[]) {
+async function queuedRun(now: string, steps: readonly PlanStep[]) {
   const source = createFakeTracker([fakeTicket(KEY, { description: BODY })]);
   const stamp = { updatedAt: null, hash: descriptionHash(BODY), files: [PLAN_FILE], description: BODY };
   source.attach(KEY, PLAN_FILE, stampedPlan("# Fit\n\n## Approach\n\nFit it.\n\n## Paths\n\n- `nbl-ui-netbox:src/a.ts`\n", stamp));

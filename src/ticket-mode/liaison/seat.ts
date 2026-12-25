@@ -24,7 +24,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { agentStartArgs as agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { paneShellNotReady } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";

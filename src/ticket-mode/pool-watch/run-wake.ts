@@ -8,7 +8,7 @@ import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { type Judged } from "../wait-on/wait-verdict.ts";
 import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "../wait-on/wait-types.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */

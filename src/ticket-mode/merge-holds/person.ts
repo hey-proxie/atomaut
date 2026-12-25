@@ -8,7 +8,7 @@
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { personHoldLine, personHoldWords, type PersonHold } from "../../holds/person-hold.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

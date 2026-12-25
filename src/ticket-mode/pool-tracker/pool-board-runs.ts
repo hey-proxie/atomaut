@@ -15,7 +15,8 @@ import { writerEnded, writerFiled, writerWaiting } from "../queue-store/queue.ts
 import { QUESTION_CHARS } from "../pool-settle/pool-outcome.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { publishDone, publishFailed } from "../queue/queue-transitions.ts";
-import { type PoolContext, type PoolDeps } from "../pool/pool-context.ts";
+import { type PoolDeps } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hasPlan } from "../board-view/view-types-and-filters.ts";
 import { existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

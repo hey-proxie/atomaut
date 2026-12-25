@@ -3,7 +3,7 @@ import { attemptAsync } from "../../../lib/attempt.ts";
 import { withDecision } from "../../decisions/answer-decision.ts";
 import { contestedBlocks } from "../../board-view/stale-block.ts";
 import { recordDecision } from "../../decisions/decision-route.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { dateOf } from "../pool-answer.ts";
 import { log, update } from "../pool-state.ts";
 import { moveBriefing, recordAnswer } from "../../queue/queue-answer.ts";

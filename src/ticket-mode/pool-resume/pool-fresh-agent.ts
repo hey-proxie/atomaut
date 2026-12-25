@@ -11,7 +11,7 @@
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { herdrRefusal } from "../pool/pool-herdr.ts";
 import { recordReplacedRound } from "../pool-settle/pool-settle.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
 import { isFallbackLeft, requeueFresh } from "../outside-calls/fallback-once.ts";
 import type { FallbackSite } from "../outside-calls/fallback-once.types.ts";

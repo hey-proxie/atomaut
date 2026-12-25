@@ -11,7 +11,7 @@ import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { hintedReviewerWord, reviewerWordOn, type ReviewerWord } from "../pool-reviewers/pool-reviewers.ts";
 import { prepareStandoff } from "../pool/standoff/pool-deciding.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { settleQueuedRounds } from "../pool-settle/pool-round-pulls.ts";
 import { settleApprovedDecisionRounds } from "../decision-rounds/settled-by-approval.ts";

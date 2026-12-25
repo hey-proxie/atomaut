@@ -9,7 +9,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { CLOSED_PULLS_DIR, closedWorkMarkdown, commentOf, isClosedWorkRecord, recordName, recordOf, type ClosedWorkRecord } from "../brief-text/closed-work.ts";
 import type { ClosedWork } from "../../plugins/contracts/code-host.ts";
 import { SETTLED, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { PullState } from "../ticket-source/source.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";

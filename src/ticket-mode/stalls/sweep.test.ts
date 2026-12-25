@@ -8,7 +8,7 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { syncTicketlessPulls } from "../ticketless-pulls/sweep.ts";
 import { HOUR, MINUTE, NOW, pullState, queueOf, queuedEvent, run } from "./stall-cases.test.support.ts";

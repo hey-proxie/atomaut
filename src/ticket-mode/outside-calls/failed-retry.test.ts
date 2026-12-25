@@ -8,7 +8,7 @@ import { crashRetryAfter } from "./crash-retry.ts";
 import { isPublishRetryable, retryPublish, retryWriter, isWriterRetryable } from "./failed-retry.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { finishCrashed, retryClosedRun } from "../pool-resume/pool-crash-retry.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { herdrName } from "../pool/pool.ts";
 import { writerDir as writerDirectory } from "../ticket-source/ticket-paths.ts";
 import { publishDirectory as publishDirectory } from "../pool/pool-paths.ts";

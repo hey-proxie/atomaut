@@ -8,7 +8,7 @@ import { recordStart } from "../reviewer-port/reviewer-restarts.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { diffLines } from "../board-view/ticket-change.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { holdingClaim, type Wait, waitKept } from "../host-pressure/pool-fit.ts";

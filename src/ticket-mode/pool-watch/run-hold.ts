@@ -5,7 +5,7 @@ import { log, runMembers, runPlace, update, updateEach } from "../pool/pool-stat
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { holdAllowance, holdChanges, readAllowance, releaseAllowance, resumeAfterReset } from "../claude-account/allowance.ts";
 import { holdStarts, releaseStarts } from "../queue-store/queue.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { watchLogin } from "../claude-account/claude-login-hold.ts";
 import { type SpentAllowance } from "../../accounts/account-limit-message.ts";
 import { type RunWatch, stillRunning } from "./run-state.ts";

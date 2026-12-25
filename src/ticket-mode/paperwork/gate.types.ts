@@ -1,5 +1,5 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 /** What a gate look works from: the pool, the pull request, its state at the head, and how the pool writes its reviewer memory. */
 export type Look = Readonly<{ ctx: PoolContext; url: string; state: ReviewState; remember: () => void }>;

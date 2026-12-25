@@ -1,6 +1,6 @@
 /** The stack merge of a finished run's open pull requests: each one is read, the arm bot is asked to merge it when that is due, and the note it shows is decided (A11-238, HEY-305). */
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { StackMergeFacts } from "../../plugins/contracts/code-host.ts";
 import { isPullReadyToMerge } from "../board-view/pull-readiness.ts";
 import { askRefusal } from "../merge-holds/person.ts";

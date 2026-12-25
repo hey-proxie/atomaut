@@ -16,7 +16,7 @@ import { escalationItem } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import { copyRefusedPlan } from "./pool-replan-once.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import { sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { whileHolding, settleFailed } from "./run-end.ts";

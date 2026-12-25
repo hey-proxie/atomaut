@@ -8,7 +8,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { NO_FOREIGN_REDS, type ForeignReds, type ForeignRedsRead } from "./pool-foreign-checks.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerOverrun } from "../overrun/answer-overrun.ts";
 import type { WatchedPull } from "../overrun/answer-overrun.types.ts";
 import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../overrun/overrun-step.ts";

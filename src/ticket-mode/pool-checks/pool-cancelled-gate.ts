@@ -2,7 +2,7 @@
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { reviewAtHead } from "../pool-settle/pool-settle.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { doesHoldCancelledRuns, overrunAt } from "../overrun/overrun-step.ts";
 import { log, update } from "../pool/pool-state.ts";
 import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";

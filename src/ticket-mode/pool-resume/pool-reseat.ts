@@ -1,7 +1,7 @@
 // @ts-check
 import { readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { talkSession } from "../pool-prepare/pool-prepare.ts";
 import { resumePrompt, resumeRun } from "./pool-resume.ts";

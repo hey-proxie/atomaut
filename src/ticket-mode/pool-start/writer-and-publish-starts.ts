@@ -19,7 +19,7 @@ import { type TicketWriterMode } from "../queue/writer-modes.ts";
 import { TICKET_ENV } from "../worktree-command.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { type Ticket, type TicketSource, type TrackerWriting } from "../ticket-source/source.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { join } from "node:path";
 import { rmSync, writeFileSync } from "node:fs";
 import { settleStart } from "./start-dialogs.ts";

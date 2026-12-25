@@ -22,7 +22,7 @@ import { statSync } from "node:fs";
 import { readAgentsAsync, type ListedAgent } from "../../agents/herdr-agents.ts";
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { REVIEW_LEASE_MS } from "../../ticket-port/review-claim.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Restart } from "../pool-resume/pool-resume.ts";
 import { restartLostRereview, restartLostReviewer, type HandReview } from "../pool-reviewers/pool-review-by-hand.ts";
 import { adoptRememberedReviewers, keepUnseenBlock, isRefusedOverEarlier, oneLookAtATime } from "../pool-reviewers/pool-reviewers.ts";

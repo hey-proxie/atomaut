@@ -1,7 +1,7 @@
 // @ts-check
 import { repeatedSince, retryLater } from "../accepted-writes/scope.ts";
 import { holdsDecision, lastHeading, WHO_CHARS, withDecision } from "./answer-decision.ts";
-import { ANSWER_CHARS, badName, dateOf, nameOf } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS, isBadName, dateOf, nameOf } from "../pool/pool-answer.ts";
 import { DECISIONS_BUSY, holdDecisions, releaseDecisions } from "./decisions-lock.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { decisionEntryCount } from "./ticket-decisions.ts";
@@ -163,7 +163,7 @@ function requestRefusal(body: Readonly<Record<string, unknown>>): string | null 
   const { text, who } = body;
   if (typeof text !== "string" || text.trim() === "") return "text must be the decision, and it is empty";
   if (text.trim().length > ANSWER_CHARS) return `the decision is over ${ANSWER_CHARS} characters`;
-  const whoRefused = who !== undefined && (typeof who !== "string" || badName(who));
+  const whoRefused = who !== undefined && (typeof who !== "string" || isBadName(who));
   if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   return null;
 }

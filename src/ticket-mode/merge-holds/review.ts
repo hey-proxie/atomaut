@@ -8,7 +8,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { accountNameOf, isReviewerAuthor, reviewPostedAt, reviewVerdict } from "../reviewer-port/reviewer-port.ts";

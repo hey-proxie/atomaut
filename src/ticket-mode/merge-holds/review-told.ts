@@ -7,7 +7,7 @@ import { attemptAsync } from "../../lib/attempt.ts";
 import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { accountNameOf, earlierBlock, isReviewerAuthor, reviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { reviewHoldLine } from "./decide.ts";

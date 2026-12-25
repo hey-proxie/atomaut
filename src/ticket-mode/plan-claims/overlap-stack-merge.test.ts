@@ -6,7 +6,7 @@ import { createFakeCodeHost, fakePullUrl } from "../../plugins/fakes/code-host.t
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { FinishedOptions } from "./overlap-stack-fixtures.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { retargetStacked } from "../pool-tracker/pool-tracker.ts";
 
 const REPO = "agent-org";

@@ -10,6 +10,7 @@ import { herdrName } from "./pool.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BACKGROUND_GONE, BACKGROUND_GONE_MS } from "../queue/queue-entries-and-outcomes.ts";
 import { runStatus, workingNote } from "../board-view/pull-status-and-notes.ts";
+import type { Idle } from "./pool-background-over.types.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";
@@ -27,7 +28,7 @@ const call = (id: string, name: string, input: Record<string, unknown>) => JSON.
 /** A transcript line for the tool result of call `id`, whose text is `text`. */
 const result = (id: string, text: string) => JSON.stringify({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, content: text }] } });
 /** The notification that background task `id` completed, as a user message carries it. */
-const completed = (id: string) => JSON.stringify({ type: "user", message: { role: "user", content: `<task-notification>\n<task-id>${id}</task-id>\n<status>completed</status>\n</task-notification>` } });
+const completed = () => JSON.stringify({ type: "user", message: { role: "user", content: `<task-notification>\n<task-id>${SHELL}</task-id>\n<status>completed</status>\n</task-notification>` } });
 
 /** A background shell the worker started. */
 const shellStarted = [
@@ -40,20 +41,12 @@ const agentStarted = [
   result("a1", `Async agent launched successfully. (This tool result is internal metadata.)\nagentId: ${AGENT} (internal ID - do not mention to user.)\nThe agent is working in the background.`),
 ];
 
-type Idle = Readonly<{
-  /** What the worker's transcript holds, or null for a session whose transcript was never written. */
-  transcript: readonly string[] | null;
-  /** What the pane shows. */
-  screen: string;
-  /** What the note names it waits on (an undeclared wait), or nothing. */
-  waitingOn?: string;
-}>;
 
 /** What the worker's note names it waits on. */
 const WAITING_ON = `background shell ${SHELL} (npm run check:changed)`;
 
 test("HEY-94: an undeclared wait whose transcript shows its shell ended is stalled after BACKGROUND_GONE_MS", async () => {
-  const run = await idleWith({ transcript: [...shellStarted, completed(SHELL)], screen: pane(), waitingOn: WAITING_ON });
+  const run = await idleWith({ transcript: [...shellStarted, completed()], screen: pane(), waitingOn: WAITING_ON });
   assert.deepEqual([run.note()?.waiting, runStatus(run.entry(KEY))], [true, "waiting"], "the first read: Waiting, inside the grace");
   await run.advance(BACKGROUND_GONE_MS - 1);
   assert.deepEqual([run.note()?.waiting, run.note()?.stalled, run.gonePrompts().length], [true, undefined, 0], "one millisecond short of the grace: still Waiting, not prompted");
@@ -93,7 +86,7 @@ async function idleWith({ transcript, screen, waitingOn }: Idle) {
   run.status(KEY, "idle");
   await run.advance(0);
   const note = () => run.entry(KEY).working;
-  const gonePrompts = () => run.prompts().filter((args) => args.at(-1) === GONE_PROMPT);
+  const gonePrompts = () => run.prompts().filter((arguments_) => arguments_.at(-1) === GONE_PROMPT);
   return { ...run, note, gonePrompts };
 }
 
@@ -115,7 +108,7 @@ test("HEY-94: a pane that counts `2 background tasks` is background work for the
   const fallback = await idleWith({ transcript: null, screen: pane("2 background tasks") });
   await fallback.advance(BACKGROUND_GONE_MS * 3);
   assert.deepEqual([fallback.note()?.waiting, fallback.note()?.stalled, fallback.prompts().length], [true, undefined, 0], "POSITIVE: the pane's tasks read as live, not as nothing running");
-  const stale = await idleWith({ transcript: [...shellStarted, completed(SHELL)], screen: pane("2 background tasks") });
+  const stale = await idleWith({ transcript: [...shellStarted, completed()], screen: pane("2 background tasks") });
   await stale.advance(BACKGROUND_GONE_MS);
   assert.deepEqual([stale.note()?.stalled, stale.note()?.stallReason, stale.gonePrompts().length], [true, BACKGROUND_GONE, 1], "a transcript that shows the work ended is read before the pane");
 });

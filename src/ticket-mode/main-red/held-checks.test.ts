@@ -8,7 +8,7 @@ import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { answerChecks } from "../pool-checks/pool-checks.ts";
 import type { ForeignReds } from "../pool-checks/pool-foreign-checks.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { saveState, type Entry as DependencyEntry } from "../dependency-updates/filed.ts";

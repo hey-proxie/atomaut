@@ -21,7 +21,7 @@ import { cloneOrNull, movable, wrongRepoTarget } from "../pool-prepare/pool-org-
 import { mergedPullOf, openPullOf } from "../repo-holds/merged-pull.ts";
 import { checkoutsOf, checkPush, claimsLostPush, isPullQueuedRefusal, isWorkersOwnRun, pullSettledPrompt, reasonWithGitError, wakeWith, wakeWorker, type PullSettled, type PushCheck } from "./pool-push-check.ts";
 import { recordPushCheck } from "../repo-holds/push-hold.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { recordPlannerDecision, recordWorkerRoundEnded, settlePlannerRound } from "../pool/standoff/pool-standoff.ts";
 import { recordCapDecision, settleCapRound } from "../pool/standoff/pool-cap.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";

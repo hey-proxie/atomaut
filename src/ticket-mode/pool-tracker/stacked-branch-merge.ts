@@ -10,7 +10,7 @@ import { clearHandMerged, releaseSettledStack, stackBaseOf } from "../pool-base-
 import { settledRun } from "../pool-base-merge/pool-restack-close.ts";
 import { startStackConflictRound } from "../pool-watch/pool-watch.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { afterMerge, conflictFeedback, mergeBaseIn, mergeDue, mergeable, mergesMovedBlocker, protectStack, remoteHead, type MergeResult, stackBaseIn, stackRef } from "../stacked-pulls/stack-rebase.ts";
 import { generatedOf } from "../generated-files/read.ts";
 import { worktreePath } from "../worktree-ready/worktree.ts";

@@ -1,4 +1,4 @@
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 import { type Phase } from "../queue/queue-entries-and-outcomes.ts";

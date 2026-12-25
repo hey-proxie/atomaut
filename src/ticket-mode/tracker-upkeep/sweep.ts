@@ -16,7 +16,7 @@ import { WINDOW_MS } from "../board-filing/ledger.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { isCheckedRunSignal } from "../checked-runs/detect.ts";
 import { syncCheckedRuns } from "../checked-runs/sweep.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { unsettledKeys } from "../queue/queue-transitions.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";

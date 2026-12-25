@@ -2,7 +2,7 @@
 import { stepBaseKey } from "../board-view/step-stack.ts";
 import type { StackBaseRecord } from "../board-view/view-types-and-filters.ts";
 import { stackBlockersOf } from "../board-view/waits-on.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordStackBase } from "../queue/queue-transitions.ts";

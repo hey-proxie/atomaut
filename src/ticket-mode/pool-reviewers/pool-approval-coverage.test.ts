@@ -10,7 +10,7 @@ import type { ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals } from "../board-signals/store.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";
 import { approvalCoverageSignal, MAX_RERUN_REFUSALS, onlyApprovalRed, refusalReasonsOf, rerunCoveredRefusal, syncApprovalCoverage } from "./pool-approval-coverage.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { loadReviewerGate, REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";

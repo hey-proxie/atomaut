@@ -30,7 +30,7 @@ import { STUCK_MINUTES } from "../../mcp/needs-attention.ts";
 import type { Review, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { cancelledGateRuns } from "../pool-checks/pool-cancelled-gate.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log, messageOf } from "../pool/pool-state.ts";

@@ -13,7 +13,7 @@ import { AT_2328, HEAD, NEW_HEAD, PERSON_QUEUED, PERSON_READIED, push, review } 
 import type { HoldEvent } from "../../plugins/contracts/code-host-rows.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { finish } from "../queue/queue-transitions.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { answerQueue } from "../pool-merge-queue/pool-merge-queue.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";

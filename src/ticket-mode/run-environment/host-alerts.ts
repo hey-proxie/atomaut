@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { HANG_CONF_PATH, hangConfFindings, realHostReads, type HostReads } from "../../host/hang-settings.ts";
 import { DECLARATION_IN_SETTINGS, settingsRootsIn } from "../../lib/settings-root.ts";
 import { LEGACY_TMP_ROOT } from "./legacy-tmp.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { log } from "../pool/pool-state.ts";
 import { TmpHistory } from "./tmp-entry-readings.ts";

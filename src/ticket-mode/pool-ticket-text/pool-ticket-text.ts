@@ -26,7 +26,7 @@ import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { diffText, type Finding, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldRepoOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";

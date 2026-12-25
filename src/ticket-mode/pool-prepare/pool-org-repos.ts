@@ -4,7 +4,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";
 import { repoOf } from "../board-view/pull-status-and-notes.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { hostFilePath } from "../settings/settings.ts";
 import { isPlanning, log, messageOf } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";

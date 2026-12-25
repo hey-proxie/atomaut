@@ -5,7 +5,7 @@ import { batchDirectory, batchFolder, publishDirectory, publishFolder, type RunP
 import { herdrName } from "./pool-herdr.ts";
 import { ticketDir, ticketFolder, writerDir, writerFolder } from "../ticket-source/ticket-paths.ts";
 import { writerOf } from "../queue-store/queue.ts";
-import { type PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import { causeCodeOf } from "../outside-calls/crash-retry.ts";
 import { settleQueue } from "../queue-store/settle.ts";
 

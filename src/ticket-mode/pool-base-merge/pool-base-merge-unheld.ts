@@ -18,7 +18,7 @@ import { heldPullUrlsOf } from "../pull-reading/kept-pulls.ts";
 import { readOpenedPulls } from "../pull-reading/opened-record.ts";
 import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 

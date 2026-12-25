@@ -9,7 +9,7 @@ import { moveOutcomeHeads, recordOutcomeHeads, recordPullHeads } from "../queue/
 import { stampedBlocks } from "../board-view/stale-block.ts";
 import { type PullHead } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";
 import { keepQueueHeads, recordQueueHeads } from "../queue/queue-merge-queue.ts";

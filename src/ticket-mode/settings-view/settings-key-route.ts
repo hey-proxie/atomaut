@@ -1,7 +1,7 @@
 // @ts-check
 import type { Applies } from "../config-schema/config-schema.ts";
 import { type DecisionDeps, recordDecision } from "../decisions/decision-route.ts";
-import { badName } from "../pool/pool-answer.ts";
+import { isBadName } from "../pool/pool-answer.ts";
 import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { type ChangeShown, describedEntry, type EditFile, type EditOptions, type FileSystem, type Preview, previewEdit, saveEdit, SettingsEditRefusal } from "./settings-edit.ts";
 import type { Row, View } from "./settings-view.ts";
@@ -145,7 +145,7 @@ function setRefusal(body: Body): string | null {
   if (typeof body.ticket !== "string" || !TICKET_KEY.test(body.ticket)) return "ticket must be the key of the ticket whose Decisions record the change, such as A11-504";
   const reasonRefused = body.reason !== undefined && (typeof body.reason !== "string" || body.reason.length > REASON_CHARS);
   if (reasonRefused) return `reason must be text of at most ${REASON_CHARS} characters`;
-  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || badName(body.who));
+  const whoRefused = body.who !== undefined && (typeof body.who !== "string" || isBadName(body.who));
   if (whoRefused) return `who is one line of at most ${WHO_CHARS} characters`;
   if (PLUGIN_ONLY.test(body.key)) return `${body.key} is set by atomaut plugin, which takes the plugin's secret and tailnet steps: nothing was written, and no decision was recorded`;
   return null;

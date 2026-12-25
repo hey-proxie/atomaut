@@ -1,14 +1,14 @@
 /**
  * Opening a run's herdr workspace and starting Claude in its pane, and making sure the session's herdr server answers before a start.
  */
-import { closesOut, closesSettled } from "../pool/pool-close.ts";
+import { hasClosesOut, closesSettled } from "../pool/pool-close.ts";
 import { agentStartArgs, closedNoteAsync, openPaneAsync, readAgentsAsync } from "../../agents/herdr-agents.ts";
 import { defaultStartServer, herdrRefusal, herdrServiceOf } from "../pool/pool-herdr.ts";
 import { defaultServiceDeps } from "../../install/service.ts";
 import { refuseUnreadableHostFile } from "../run-environment/host-file-check.ts";
 import { capPane } from "../run-scope/cap-pane.ts";
 import { RUN_UNIT_ENV, runUnitName } from "../run-scope/scope.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 
@@ -41,7 +41,7 @@ const SHELL_TRIES = 30;
 export async function startAgent(ctx: PoolContext, place: RunPlace & Readonly<{ runId?: string }>, options: Readonly<{ env: Record<string, string>; tail: readonly string[]; what: string }>): Promise<{ workspace: string; pane: string }> {
   const { env, tail, what } = options;
   refuseDoomedStart(ctx, place, what);
-  if (closesOut(ctx)) await closesSettled(ctx);
+  if (hasClosesOut(ctx)) await closesSettled(ctx);
   const opened = await openCappedPane(ctx, place, { env, label: what });
   await launchClaude({ ctx, place, opened, tail, what });
   ctx.startedHere.add(place.name);

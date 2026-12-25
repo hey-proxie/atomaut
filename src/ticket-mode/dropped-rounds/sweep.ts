@@ -7,7 +7,7 @@
 import { isFiled, loadLedger, detectorId } from "../board-filing/ledger.ts";
 import { loadMarks } from "../board-filing/marks.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { droppedRoundSignals } from "./detect.ts";
 import { settledSignals } from "./settled.ts";
 

@@ -13,7 +13,7 @@ import { existsSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type OutcomeKind } from "../ticket-source/outcome.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
 import { isPlanning, log, runMembers, runPlace, sameRun, updateEach } from "../pool/pool-state.ts";

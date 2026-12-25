@@ -22,7 +22,7 @@
  */
 import type { ReviewBrief } from "../../plugins/contracts/reviewer.ts";
 import { checkVerdict } from "../pull-reading/check-verdict.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 import { carryEqualPatchApproval } from "./pool-equal-patch.ts";
 import { adoptRememberedReviewers, decisionsSinceReview, forgetPull, isReviewBlocked, namedCommitOf, oneLookAtATime, rememberReviewers, rereviewAgain, rereviewOnAsk, showStartRefusals, startFor, bodyChangedSinceReview } from "./pool-reviewers.ts";

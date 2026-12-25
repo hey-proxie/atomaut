@@ -8,7 +8,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { isFollowedPull } from "../followed-pulls/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { rerunFailed } from "../pull-routes/rerun-failed.ts";
 import { judge, type Judgement, MAX_TRIES, waitAfter } from "./judge.ts";

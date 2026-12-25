@@ -14,15 +14,15 @@ import { logOf } from "../queue/run-log.ts";
 import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { agentEnded, agentStarted, LONE_AGENT_PANE, ONE_SHELL_PANE, shellEnded, shellStarted } from "../background-work/background-transcript-fixture.ts";
+import type { Run, IdleOnNoteOptions } from "./pool-idle-transcript.types.ts";
 
 const KEY = "NBF-1";
 const PANE_ID = "w1:p1";
-type Run = Awaited<ReturnType<typeof liveRuns>>;
 
 const writeTranscript = (run: Run, lines: readonly string[]) => run.write(KEY, `${lines.join("\n")}\n`);
 
 /** The prompts of the board that resume `run`. */
-const resumes = (run: Run) => run.prompts().filter((args) => args[3] === "prompt" && String(args.at(-1)).startsWith(RESUME_PROMPT));
+const resumes = (run: Run) => run.prompts().filter((arguments_) => arguments_[3] === "prompt" && String(arguments_.at(-1)).startsWith(RESUME_PROMPT));
 
 /** Make `passes` passes of the board over `run`, a minute apart. */
 async function minutes(run: Run, passes: number) {
@@ -41,7 +41,7 @@ async function resumedOnce() {
 }
 
 /** NBF-1 wrote `working` with no declared wait, ending at `untilIn` from now when given, and went idle with `transcript` and `screen`; the board made its first pass. */
-async function idleOnNote(transcript: readonly string[], { screen = LONE_AGENT_PANE, untilIn }: Readonly<{ screen?: string; untilIn?: number }> = {}) {
+async function idleOnNote(transcript: readonly string[], { screen = LONE_AGENT_PANE, untilIn }: IdleOnNoteOptions = {}) {
   const run = await idleRunBeforeFirstPass(transcript, screen);
   const outcome = join(ticketDir(run.settings, KEY), "outcome.json");
   const until = untilIn === undefined ? {} : { until: new Date(run.now() + untilIn).toISOString() };
@@ -79,7 +79,7 @@ test("HEY-126: CONTROL: the same run whose agent has ended is sent the resume pr
   await run.advance(IDLE_RESUME_MS - 1);
   assert.equal(resumes(run).length, 0, "not before ten minutes");
   await run.advance(1);
-  assert.deepEqual(resumes(run).map((args) => args.at(-1)), [RESUME_PROMPT]);
+  assert.deepEqual(resumes(run).map((arguments_) => arguments_.at(-1)), [RESUME_PROMPT]);
 });
 
 test("HEY-126: a run already resumed that waits on a lone background agent is not given a fresh agent, which would kill it, nor handed to a person", async () => {
@@ -145,5 +145,5 @@ test("HEY-126: a transcript's live work counts until the note's `until`, else BA
   assert.equal(transcriptLiveUntil({ working: { ...note, until: 5_000 }, idleSince: 9 }), 5_000);
   assert.equal(transcriptLiveUntil({ working: note, idleSince: 9 }), at + BACKGROUND_WAIT_MS);
   assert.equal(transcriptLiveUntil({ idleSince: 2_000 }), 2_000 + BACKGROUND_WAIT_MS);
-  assert.equal(transcriptLiveUntil({}), Number.POSITIVE_INFINITY);
+  assert.equal(transcriptLiveUntil({}), Infinity);
 });

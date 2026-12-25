@@ -6,7 +6,7 @@
 import { CI_CLASS, errorLinesOfLog, LOG_TIMESTAMP, rateLimitOrLostRunner, READS_OUTSIDE, withoutColour } from "../../ci/ci-log-lines.ts";
 import { rerunOn5xx } from "../../ci/ci-rerun-on-5xx.ts";
 import type { FailingCheck } from "../../plugins/contracts/code-host.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { HostRepository } from "../../plugins/contracts/code-host.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { cloneOrganisationOf, hostFilePath, ticketsBlock } from "../settings/settings.ts";
 

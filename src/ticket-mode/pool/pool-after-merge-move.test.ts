@@ -24,6 +24,7 @@ import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import type { PlannedOptions, TicketTextUpdate, Tracking } from "./pool-after-merge-move.types.ts";
 
 const KEY = "NBF-1";
 const RELEASE_LINE = "A real macOS `atomaut update` installing the UI build is quoted.";
@@ -41,8 +42,6 @@ const TURNS = 5;
 const settled = async () => { for (let i = 0; i < TURNS; i += 1) await new Promise((resolve) => setImmediate(resolve)); };
 const networkBlip = () => new TypeError("fetch failed", { cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }) });
 
-/** How the tracker behaves: what it does with the nth attach (from 1) of ticket `key`, and whether it can edit a ticket's text. */
-type Tracking = Readonly<{ attempt?: (n: number, key: string) => void; writable?: boolean }>;
 
 /**
  * A pool over a planning run of NBF-1 that has written `plan` and `planned`, against a tracker that holds the ticket ({@link trackerOf}). With `batch`, the run plans NBF-1 and OTHER together, and OTHER's plan moves nothing.
@@ -51,10 +50,10 @@ type Tracking = Readonly<{ attempt?: (n: number, key: string) => void; writable?
  * @param given the options: `batch`, and the tracker's behaviour as the rest
  * @param given.batch whether the run plans NBF-1 and OTHER together
  */
-async function planned(plan: string, { batch = false, ...tracking }: Tracking & { batch?: boolean } = {}) {
+async function planned(plan: string, { batch = false, ...tracking }: PlannedOptions = {}) {
   const root = tmpDir("ticket-after-merge-move-");
   const run = batch ? "plan {keys} into {dir}" : "plan {key} into {dir}";
-  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: "-plan-[^/]*\\.md$", planner: { run, state: "Planned" } } });
+  const settings = parseTicketSettings({ clones: { "agent-org": "/repos/agent-org" }, stateDir: join(root, "state"), tickets: { plan: String.raw`-plan-[^/]*\.md$`, planner: { run, state: "Planned" } } });
   const { tracker, source, writes, attached, reads } = trackerOf(tracking);
   const keys = batch ? [KEY, OTHER] : [KEY];
   let queue: Queue = resumeQueue(enqueue(emptyQueue(2), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(keys), choice: { model: "opus", effort: "max" }, batch } }));
@@ -66,17 +65,17 @@ async function planned(plan: string, { batch = false, ...tracking }: Tracking & 
     transcriptsRoot: join(root, "transcripts"), wait: async () => {}, pluginRecord: join(root, "no-plugin-record.json"), codeHost: createFakeCodeHost() });
   await pool.tick();
   store.set(pauseQueue(store.get()));
-  const dir = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
-  const planOf = (key: string): string => join(dir, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
+  const directory = batch ? batchDirectory(settings, "b0-0") : ticketDir(settings, KEY);
+  const planOf = (key: string): string => join(directory, "plan", ...(batch ? [key] : []), `${key}-0001-plan-fit.md`);
   for (const key of keys) {
     mkdirSync(join(planOf(key), ".."), { recursive: true });
     writeFileSync(planOf(key), key === KEY ? plan : NO_MOVE_PLAN);
   }
-  writeFileSync(join(dir, "outcome.json"), JSON.stringify({ kind: "planned" }));
+  writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   status.set(herdrName(batch ? "b0-0" : KEY), "idle");
   const tick = async (after = 0) => { clock.now += after; await pool.tick(); await settled(); };
-  const entry = (key = KEY) => queue.entries.find((e) => e.ticket.key === key)!;
-  return { tick, entry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((args) => args.includes("agent") && args.includes("prompt")).map((args) => String(args.at(-1))) };
+  const entry = (key = KEY) => queue.entries.find((item) => item.ticket.key === key)!;
+  return { tick, entry, writes, attached, reads, planFile: planOf(KEY), held: () => tracker.ticketOf(KEY)!.description, prompts: () => herdr.calls.filter((arguments_) => arguments_.includes("agent") && arguments_.includes("prompt")).map((arguments_) => String(arguments_.at(-1))) };
 }
 
 /**
@@ -94,7 +93,7 @@ function trackerOf({ attempt = () => {}, writable = true }: Tracking) {
   const source: TicketSource = { ...(writable ? tracker : readOnly),
     attachPlan: async (key, files, state) => { attached.push([...files]); attempt(attached.length, key); return tracker.attachPlan!(key, files, state); },
     read: async (key) => { if (reads.refused) throw Object.assign(new Error("Linear answered 401: not signed in"), { status: 401 }); return tracker.read(key); },
-    ...(writable ? { updateTicketText: async (key: string, text: { description?: string }) => { writes.push(text.description ?? ""); return tracker.updateTicketText!(key, text); } } : {}) };
+    ...(writable ? { updateTicketText: async (key: string, text: TicketTextUpdate) => { writes.push(text.description ?? ""); return tracker.updateTicketText!(key, text); } } : {}) };
   return { tracker, source, writes, attached, reads };
 }
 
@@ -103,7 +102,7 @@ test("A11-275: a plan that moves a release-only line has the ticket rewritten be
   await made.tick();
   const held = made.held();
   assert.equal(made.writes.length, 1, "the board wrote the ticket once");
-  assert.ok(!held.split("### After merge")[0].includes(RELEASE_LINE), "the line has left Before merge");
+  assert.ok(!held.split("### After merge", 1)[0].includes(RELEASE_LINE), "the line has left Before merge");
   assert.deepEqual(afterMergeLines(held).map(({ owner }) => owner), ["Chairman session"], "the After-merge checks list holds it, with who runs it");
   assert.ok(held.includes(`## Decisions (the planner, ${dateOf(START)})\n\n* **${RELEASE_LINE}** is an After-merge check, run by Chairman session: it needs a published release. Reviewers do not block a pull request on it.`));
   assert.deepEqual([made.entry().phase, made.entry().planned, made.entry().outcome], ["queued", true, undefined], "the plan is attached and the ticket queued to be worked");

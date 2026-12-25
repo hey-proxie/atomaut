@@ -13,7 +13,7 @@
  * answer. The agent is replaced only when the watch finds such a dialog in the same workspace on the pass before too, with no dialog answered or declined between: a dialog the start path is about to answer is gone
  * by then. Its first line is not compared, since a dialog with a clock or a counter in it would never match.
  */
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isFallbackLeft } from "../outside-calls/fallback-once.ts";
 import { freshAgentOnce, replaceable } from "./pool-fresh-agent.ts";
 import { log, runPlace } from "../pool/pool-state.ts";

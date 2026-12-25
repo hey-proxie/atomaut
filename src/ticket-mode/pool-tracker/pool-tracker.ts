@@ -31,7 +31,7 @@ import { findStacks, sayUnplaced, type FoundMember } from "../pool-base-merge/po
 import { stackedBranchesOf } from "../pool-base-merge/pool-restack-members.ts";
 import { isRestackNote, isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isStackMergeNote } from "../stacked-pulls/stack-merge.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { syncAfterMergeChecks } from "../after-merge/sweep.ts";
 import { syncReliabilityWatches } from "../reliability/sweep.ts";
 import { syncBoardSignals } from "../board-signals/sweep.ts";

@@ -3,7 +3,7 @@
  * module: how long a check usually takes, as the board keeps it (HEY-278) -- asked of the code host only for a check that is late, and kept in memory for a day, since one answer takes the host some twenty calls
  */
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { usualOf } from "./overrun-step.ts";
 import type { Kept, AskedCheck } from "./usual-duration.types.ts";
 import type { IsTooShort } from "./usual-duration.types.ts";

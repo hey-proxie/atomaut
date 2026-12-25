@@ -13,7 +13,7 @@
  */
 import type { CodeHost, PullFeedback, ReviewState } from "../../plugins/contracts/code-host.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { parsePull } from "../board-view/pull-url.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";

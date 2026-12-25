@@ -5,7 +5,7 @@ import { type Entry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { recordPlannedAgainst } from "../queue/queue-ticket-text.ts";
 import { plannedAgainstIn, planFiles } from "../pool-ticket-text/pool-ticket-text.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { withinTime } from "../../install/time-limit.ts";
 import { type Blocker, type Ticket, type TicketSource } from "../ticket-source/source.ts";
 import { repositoryOfProject } from "../ticket-picking/project-repo.ts";

@@ -20,7 +20,7 @@ import { PLAN_FILE_BYTES } from "./pool-outcome.ts";
 import { type Ticket } from "../ticket-source/source.ts";
 import { closeWorkspaceLater } from "../pool/pool-close.ts";
 import type { RoundEnd } from "../outcomes/round-end.types.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reportedUnread, appendOutcomes } from "./round-records.ts";
 
 /** What a plan moves to After merge: ticket `key`, the moves its plan names, and the text the planner read (`briefed`), when the run recorded one. */

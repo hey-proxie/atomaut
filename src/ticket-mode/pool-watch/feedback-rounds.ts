@@ -17,7 +17,7 @@ import { blocksToAnswer, type StaleBlock } from "../board-view/stale-block.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { startStandoffRound } from "../pool/standoff/pool-standoff.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type CheckAnswer } from "../pool-checks/pool-checks.ts";
 import { type RoundOptions } from "../queue/queue-cap.ts";
 import { type QueueAnswer } from "../pool-merge-queue/pool-merge-queue.ts";

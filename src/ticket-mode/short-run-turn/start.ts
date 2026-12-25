@@ -6,7 +6,7 @@
 import { startsAfterLoginCheck } from "../claude-account/claude-login-hold.ts";
 import { fitGate, type Wait, waitKept } from "../host-pressure/pool-fit.ts";
 import { PUBLISH_KEYS, roleRunKeys } from "../host-pressure/run-keys.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { slotsHeld } from "../queue/queue-transitions.ts";
 import { keptSlots, writerOf } from "../queue-store/queue.ts";

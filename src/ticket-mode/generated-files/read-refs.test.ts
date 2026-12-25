@@ -1,7 +1,7 @@
 /** module: which ref of a clone the generated-files declaration is read from (A11-558). The git is the stand-in, so no program is started. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { gitStandIn } from "../pool/git-stand-in.test.support.ts";
 import { GENERATED_DECLARATION } from "./declared.ts";
 import { generatedOf, readGenerated } from "./read.ts";

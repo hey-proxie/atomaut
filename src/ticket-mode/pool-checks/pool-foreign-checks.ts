@@ -8,7 +8,7 @@ import { pathsOverlap } from "../board-view/overlap-hold.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { DefaultBranchRed, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 

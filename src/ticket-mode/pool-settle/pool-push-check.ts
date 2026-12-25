@@ -1,6 +1,6 @@
 // @ts-check
 import { type Git } from "../worktree-ready/worktree.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { isPlanning, runPlace } from "../pool/pool-state.ts";
 import { isCapPlanner } from "../queue/queue-cap.ts";

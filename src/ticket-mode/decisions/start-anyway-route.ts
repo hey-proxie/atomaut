@@ -3,7 +3,7 @@
 import { type DecisionDeps, type DecisionWritten, recordDecision } from "./decision-route.ts";
 import { START_ANYWAY_MARK } from "./decisions-change.ts";
 import { WHO_CHARS } from "./answer-decision.ts";
-import { ANSWER_CHARS, badName } from "../pool/pool-answer.ts";
+import { ANSWER_CHARS, isBadName } from "../pool/pool-answer.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { heldOverlap, startAnyway } from "../queue/queue-transitions.ts";
 
@@ -33,7 +33,7 @@ export async function startAnywayRoute(deps: StartAnywayDeps, key: string, body:
 }
 
 /** Whether `who` is left out, or is a name an entry may be headed with. PURE. */
-const isAbsentOrName = (who: unknown): who is string | undefined => who === undefined || (typeof who === "string" && !badName(who));
+const isAbsentOrName = (who: unknown): who is string | undefined => who === undefined || (typeof who === "string" && !isBadName(who));
 
 /** `reason` on one line, so that the entry it goes into is one bullet, or empty when it is not text. PURE. */
 const oneLine = (reason: unknown): string => (typeof reason === "string" ? reason.replace(/\s+/g, " ").trim() : "");

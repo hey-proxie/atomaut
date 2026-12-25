@@ -13,7 +13,7 @@ import { batchDirectory, herdrName, ticketDir, type QueueStore } from "../pool/p
 import { fakeHerdr, poolFixture } from "../pool/pool-fixture.ts";
 import { programStandIns } from "../pool/program-stand-ins.test.support.ts";
 import { cloneMissing, ORGANISATION_SWEEP_MS, REROUTE_LIMIT } from "./pool-org-repos.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { enqueue, type Outcome, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";

@@ -11,7 +11,7 @@ import type { CodeHost, QueueFailureJob, WorkflowStanding } from "../../plugins/
 import { type BoardSignal, setSignals } from "../board-signals/store.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { MAX_LINES } from "../dependency-updates/ticket-request.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import { UNREAD_LINE } from "../release-runs/sweep.ts";
 import type { DeclaredIn } from "../workflow-startups/detect.ts";

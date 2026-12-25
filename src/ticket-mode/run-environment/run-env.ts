@@ -1,6 +1,7 @@
 // @ts-check
 import { readFileSync } from "node:fs";
-import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { COMPILE_CACHE_ENV, runTmpDir, sessionTmpEnv, TMPDIR_ENV } from "../../test-host/session-tmp.ts";
 import { TICKET_ENV } from "../worktree-command.ts";

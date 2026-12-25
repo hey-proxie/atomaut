@@ -6,7 +6,7 @@
 import { DEFAULT_RECONCILE_MINUTES } from "../../lib/reconcile-minutes.ts";
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import type { ChangedTicket, TicketSource, TicketText } from "../../plugins/contracts/tracker.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log } from "../pool/pool-state.ts";
 import type { TextsRead } from "../start-order/follow-priority.ts";
 

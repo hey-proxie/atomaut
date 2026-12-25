@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { asksForWork, decisionsChange, recordsLinksOnly } from "../decisions/decisions-change.ts";
 import { DECISIONS_ROUND_FILE } from "../decisions/decisions-files.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { update } from "../pool/pool-state.ts";
 import { awaitsDecisionsPlace, clearDecisionsPending, decisionsRound, holdSessionDecision, isPlannersRound } from "../queue/queue-decisions.ts";
 import { SETTLED, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";

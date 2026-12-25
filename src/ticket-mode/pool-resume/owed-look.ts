@@ -1,7 +1,7 @@
 /**
  * The look at the reviewers a restart took, as a pass starts it, and made again when the instance before was replaced before its own ended (HEY-382).
  */
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { restartReviewersAfter } from "../reviewer-after-restart/restart-reviewers.ts";
 import { type OwedRun, type Restart } from "./owed-runs.ts";
 import { readRestartRecord, restartsPath, settleReviewerLook } from "./restart-reading.ts";

@@ -2,9 +2,10 @@
 /**
  * This module never changes a port another entry holds.
  */
-import { defaultServiceDeps, reapplyServes, runWithin, type ServeCheck } from "../../install/service.ts";
-import { type PoolContext } from "./pool-context.ts";
+import { defaultServiceDeps as defaultServiceDependencies, reapplyServes, runWithin, type ServeCheck } from "../../install/service.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import { log } from "./pool-state.ts";
+import type { ExposureState, ServeCheckRead } from "./pool-exposure.types.ts";
 
 /** The least time between two checks: the instance ticks every 30 s, and a request to the board wakes a tick sooner, so a check is not made for each. */
 export const EXPOSURE_EVERY_MS = 25_000;
@@ -15,38 +16,36 @@ const SERVE_CALL_MS = 5_000;
 /** How many checks apart the next is when the last one could not read or serve a port: a tailscaled that does not answer is not asked every time, since each call waits for it inside the tick. */
 const REFUSED_BACKOFF = 5;
 
-/** What the pool last read of its serves: when, and each service's check. Kept in memory: an instance that starts checks at once. */
-export type ExposureState = { at: number | null; checks: readonly ServeCheck[]; said: Map<string, string> };
 
 /** The machine's own check: the exposure the host file enables, asked about each registered service, with a time limit on every `tailscale` call. The instance passes it as `serveCheck`; no test does. */
-export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServes({ ...defaultServiceDeps(), run: (file, args) => runWithin(file, args, SERVE_CALL_MS) });
+export const liveServeCheck = (): Promise<readonly ServeCheck[]> => reapplyServes({ ...defaultServiceDependencies(), run: (file, arguments_) => runWithin(file, arguments_, SERVE_CALL_MS) });
 
 /**
  * Check the serves if none was checked in the last {@link EXPOSURE_EVERY_MS}, and keep the result. A check that throws is said, and tried again at the next. Null when no check is due (or the pool has none), so a pass
  * that has nothing to check gives up no turn of the event loop: a caller awaits only a promise. A pool made without `deps.serveCheck` checks nothing: every test omits it, and the instance passes the machine's. The first check runs on the instance's first pass, which starts after the host, tailscaled and herdr.
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-export function reconcileExposure(ctx: PoolContext): Promise<void> | null {
-  const { exposure } = ctx;
+export function reconcileExposure(context: PoolContext): Promise<void> | null {
+  const { exposure } = context;
   const every = exposure.checks.some(({ state }) => state === "refused") ? EXPOSURE_EVERY_MS * REFUSED_BACKOFF : EXPOSURE_EVERY_MS;
-  const due = exposure.at === null || ctx.now() - exposure.at >= every;
-  return ctx.deps.serveCheck === undefined || !due ? null : checkServes(ctx, ctx.deps.serveCheck);
+  const isDue = exposure.at === null || context.now() - exposure.at >= every;
+  return !isDue || context.deps.serveCheck === undefined ? null : checkServes(context, context.deps.serveCheck);
 }
 
-async function checkServes(ctx: PoolContext, check: () => Promise<readonly ServeCheck[]>): Promise<void> {
-  const { exposure } = ctx;
-  exposure.at = ctx.now();
+async function checkServes(context: PoolContext, check: ServeCheckRead): Promise<void> {
+  const { exposure } = context;
+  exposure.at = context.now();
   const checks = await readServeChecks(check);
   if (checks === null) return;
   exposure.checks = checks;
   say(exposure, checks);
 }
 
-async function readServeChecks(check: () => Promise<readonly ServeCheck[]>): Promise<readonly ServeCheck[] | null> {
+async function readServeChecks(check: ServeCheckRead): Promise<readonly ServeCheck[] | null> {
   try {
     return await check();
-  } catch (err) {
-    log(`the serves could not be checked: ${err instanceof Error ? err.message.split("\n")[0] : String(err)}`);
+  } catch (error) {
+    log(`the serves could not be checked: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}`);
     return null;
   }
 }

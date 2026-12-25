@@ -23,7 +23,7 @@ import { createBoard } from "../server.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/worktree.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { releaseSettledHolds, recordPushCheck } from "./push-hold.ts";
 
 const CLONE = "nbl-ui-netbox";

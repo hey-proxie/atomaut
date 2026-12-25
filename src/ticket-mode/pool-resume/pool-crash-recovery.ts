@@ -4,7 +4,7 @@ import { isNetworkUpSince } from "../outside-calls/call-outcomes.ts";
 import { RECOVERY_RESTARTS, recentRestarts, isRecoveryDue as crashRecoveryDue, restartFreeAt } from "../outside-calls/crash-retry.ts";
 import { type Entry, replace, retry, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import { retryRefusal } from "../queue/queue-retry-refusal.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 
 /**

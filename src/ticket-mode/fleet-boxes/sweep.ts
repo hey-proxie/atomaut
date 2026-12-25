@@ -5,7 +5,7 @@
  * lists is no longer listed. A read that fails writes nothing, so the last good list stands; reads that keep failing for {@link FAILING_FOR_MS} add one signal about the read itself, since a silent failed read is the silence this ends.
  */
 import { type BoardSignal, loadSignals, setSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type BoxAlert, boxRecordOf } from "./record.ts";
 import { FleetClientAbsent } from "./read.ts";

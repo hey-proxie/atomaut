@@ -5,7 +5,7 @@
  */
 import { levelLine } from "../../lib/level-line.ts";
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { paneIdsOf, raiseTree, scopeShell, shellPidOf, type ScopeSeams } from "./scope.ts";
 

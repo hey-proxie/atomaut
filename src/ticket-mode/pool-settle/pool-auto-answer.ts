@@ -3,7 +3,7 @@ import { statSync } from "node:fs";
 import { join } from "node:path";
 import { answerPrompt, askClaude, decide, messageOf, sourcesFor, UnreadableSource, type Decided, type Source } from "../decisions/auto-answer.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { markOutcomeStale } from "./pool-outcome.ts";
 import { type RunPlace } from "../pool/pool-paths.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";

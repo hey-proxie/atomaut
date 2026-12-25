@@ -13,7 +13,7 @@ import { poolFixture } from "../pool/pool-fixture.ts";
 import { DOOMED_PREFIX, isLegacy, LEGACY_EXAMINED_PER_PASS, LEGACY_MIN_AGE_MS, newLegacySweepState, openEntriesOf, sweepLegacyTmp, type LegacyTmp } from "./legacy-tmp.ts";
 import { MAX_REMOVALS_PER_PASS, sweepRunTmp } from "./run-isolation.ts";
 import { Budget } from "./bounded-removal.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 
 const NOW = Date.UTC(2026, 9, 26, 21, 0, 0);
 const OWN = process.getuid!();

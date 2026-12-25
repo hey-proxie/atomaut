@@ -14,7 +14,7 @@ import { readFileSync } from "node:fs";
 import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { reseatMoved, resumeAfterRestart, watchIdle } from "../pool-resume/pool-resume.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readoptCrashed } from "../pool-start/pool-readopt.ts";
 import { recordOpenedPulls, watchWaitedPulls } from "../pool/waiting/pool-wait-pulls.ts";
 import { freshAgentOnce } from "../pool-resume/pool-fresh-agent.ts";

@@ -1,5 +1,5 @@
 import { passOfRun } from "../board-view/plan-steps.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { readStates } from "./pool-round-pulls.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";

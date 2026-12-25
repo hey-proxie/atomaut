@@ -3,7 +3,7 @@
 import { attemptAsync } from "../../../lib/attempt.ts";
 import { isStandoffOf } from "../../board-view/stale-block.ts";
 import { type BlockedPull, stoppedRoundStop } from "../../round-limits/feedback-round-end.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { blockTextOf } from "./pool-deciding.ts";
 import { readEach } from "../../pool-settle/pool-reads.ts";
 import { reviewerLooksAgain } from "../../pool-reviewers/pool-reviewers.ts";

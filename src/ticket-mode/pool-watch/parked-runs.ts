@@ -12,7 +12,7 @@ import { existsSync, readFileSync, rmSync, statSync } from "node:fs";
 import { markOutcomeStale, parseOutcome } from "../pool-settle/pool-outcome.ts";
 import { isParked } from "../board-view/pull-status-and-notes.ts";
 import { type Entry, proposedEdit, type WrittenOutcome } from "../queue/queue-entries-and-outcomes.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Listed, stoppedWorking } from "./run-state.ts";
 
 /**

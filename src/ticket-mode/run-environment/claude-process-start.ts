@@ -4,7 +4,8 @@
  */
 import { readFile } from "node:fs/promises";
 import { parseStat } from "../host-pressure/run-processes.ts";
-import { HERDR_CALL_MS, type HerdrAsync } from "../pool/pool-herdr.ts";
+import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
+import type { HerdrAsync } from "../pool/pool-herdr.types.ts";
 import { claudePidOf } from "./run-env.ts";
 
 /** The epoch ms the Claude process in a pane started, or null when it cannot be read: a read that fails says nothing about the work. */

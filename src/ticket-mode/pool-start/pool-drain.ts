@@ -12,7 +12,7 @@ import { writerFailed } from "../queue-store/queue.ts";
 import { endPublish, endWriter, retryWriterOnce } from "../pool-tracker/pool-board-runs.ts";
 import { forgetRun, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { clockOf, type UpdateNote } from "../board-view/update-banner.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 
 /** Where the pool reads and writes the drain record: the agent-org home's file by default, and a test's own. */

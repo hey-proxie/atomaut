@@ -8,7 +8,7 @@
  */
 import { cloneKeyForRepository, warmOrigins } from "../../reviewer-port/reviewer-port.ts";
 import type { OpenedPull } from "../../pull-reading/opened-record.ts";
-import type { PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
 

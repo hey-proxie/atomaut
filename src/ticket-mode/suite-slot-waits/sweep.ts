@@ -12,7 +12,7 @@ import { SLOT_COUNT, slotDirectory } from "../../suite-slots/suite-slots.ts";
 import { waitsOnPerson } from "../board-view/person-wait.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 const MS_PER_MINUTE = 60_000;

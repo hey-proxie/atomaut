@@ -10,7 +10,7 @@ import { planFiles, planTexts } from "./pool-ticket-text.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { planStepsUnread, recordPlanSteps } from "../queue/queue-next-step.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 
 /**

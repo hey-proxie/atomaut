@@ -7,7 +7,7 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { HealthFigures, RunFigures } from "../instance-health/health-figures.types.ts";
 import { FillLog } from "../instance-health/fill-log.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { memoryDrain, poolFixture } from "../pool/pool-fixture.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
 import type { Blocker } from "../ticket-source/source.ts";

@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import type { PoolContext } from "./pool-context.ts";
+import type { PoolContext } from "./pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { briefOf } from "../pool-reviewers/pool-reviewers.ts";

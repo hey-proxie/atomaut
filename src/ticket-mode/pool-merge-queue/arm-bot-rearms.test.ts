@@ -9,7 +9,7 @@ import { type QueueHead } from "../board-view/queue-head.ts";
 import { registryCause } from "../pool-checks/pool-checks.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { answerQueue, MAX_REARMS } from "./pool-merge-queue.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { URL, HEAD, PUSHED, GROUPS, MIDDLEWARE, GATE, STEP, stamped, DRIFT, ETARGET, RUNNER_LOST, removal, failure, feedback, removedFrom, entryWith, NOW, PR, watching, seedQueue, readyPr, needsHuman, afterRound, ARMED, lost, watchedWithLog, finishedRun, noRound, world } from "./merge-queue-fixture.ts";
 

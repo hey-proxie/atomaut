@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { copyOf, queueOf, withFields } from "./queue-fixture.ts";
 import { update } from "../pool/pool-state.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { createQueueStore, JOIN_MS, onceSaved } from "./store.ts";
 
 const START: Queue = { ...queueOf("NBF-1", "NBF-2"), ciSpend: { "NBF-1": { runs: {}, readAt: 1 } } };

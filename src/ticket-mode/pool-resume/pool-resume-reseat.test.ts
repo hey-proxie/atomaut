@@ -3,7 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { herdrThroughClient, type ExecAsync } from "../pool/pool-herdr.ts";
+import { herdrThroughClient } from "../pool/pool-herdr.ts";
+import type { ExecAsync } from "../pool/pool-herdr.types.ts";
 import { createOutsideClient } from "../outside-calls/outside-client.ts";
 import { createCallLedger } from "../outside-calls/call-outcomes.ts";
 import { T0, createdWith, restartIdle, liveRuns } from "./pool-resume-fixture.ts";

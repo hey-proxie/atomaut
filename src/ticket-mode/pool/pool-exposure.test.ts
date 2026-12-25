@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import { poolFixture } from "./pool-fixture.ts";
 import { EXPOSURE_EVERY_MS } from "./pool-exposure.ts";
 import type { ServeCheck } from "../../install/service.ts";
+import type { AsyncBody } from "./pool-exposure.types.ts";
+import type { Release } from "./index.types.ts";
 
 const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
 
@@ -12,7 +14,7 @@ const T0 = Date.UTC(2026, 9, 25, 16, 0, 0);
  * The lines the board's log gets while `body` runs.
  * @param body the work whose log lines are collected
  */
-async function logged(body: () => Promise<void>): Promise<string[]> {
+async function logged(body: AsyncBody): Promise<string[]> {
   const lines: string[] = [];
   await writeCaptured(lines, body);
   return lines.filter((line) => line.startsWith("ticket:serve: "));
@@ -23,7 +25,7 @@ async function logged(body: () => Promise<void>): Promise<string[]> {
  * @param lines the array the written lines are pushed onto
  * @param body the work whose stderr writes are collected
  */
-async function writeCaptured(lines: string[], body: () => Promise<void>): Promise<void> {
+async function writeCaptured(lines: string[], body: AsyncBody): Promise<void> {
   const restore = captureStderr(lines);
   try {
     await body();
@@ -36,7 +38,7 @@ async function writeCaptured(lines: string[], body: () => Promise<void>): Promis
  * Replaces stderr's write so that each chunk is pushed onto `lines`, and returns the function that puts the original write back.
  * @param lines the array the written lines are pushed onto
  */
-function captureStderr(lines: string[]): () => void {
+function captureStderr(lines: string[]): Release {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk).trimEnd()); return true; }) as typeof process.stderr.write;
   return () => {
@@ -90,7 +92,8 @@ test("A11-279: a port another entry holds and a serve that could not be made are
   run.held.answer = [{ service: "ui", state: "present", port: 9443 }, { service: "terminal", state: "present", port: 9444 }];
   await run.advance(EXPOSURE_EVERY_MS * 5);
   run.held.answer = [refused];
-  assert.equal((await logged(() => run.advance(EXPOSURE_EVERY_MS))).length, 1, "a loss after the serve was back is said again");
+  const logLines = await logged(() => run.advance(EXPOSURE_EVERY_MS));
+  assert.equal(logLines.length, 1, "a loss after the serve was back is said again");
 });
 
 test("A11-279: the last result is kept for the board, and a check that throws is said and tried again", async () => {

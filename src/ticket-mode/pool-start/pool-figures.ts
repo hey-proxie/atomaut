@@ -2,7 +2,7 @@
 import { availableParallelism, loadavg } from "node:os";
 import { fillFiguresOf, runFiguresOf, sinceOrNull } from "../instance-health/health-figures.ts";
 import type { HeldRun, PoolFigures, RunFigures } from "../instance-health/health-figures.types.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { nextStarts } from "../queue-store/queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { repoHoldReason } from "../repo-holds/holds.ts";

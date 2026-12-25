@@ -16,7 +16,7 @@ const PANE_ID = "w1:p1";
 const HOUR = 3_600_000;
 
 /** The prompts of the board that resume `run`. */
-const resumes = (run: Awaited<ReturnType<typeof liveRuns>>) => run.prompts().filter((args) => args[3] === "prompt" && String(args.at(-1)).startsWith(RESUME_PROMPT));
+const resumes = (run: Awaited<ReturnType<typeof liveRuns>>) => run.prompts().filter((arguments_) => arguments_[3] === "prompt" && String(arguments_.at(-1)).startsWith(RESUME_PROMPT));
 
 /** NBF-1 idle with a shell launched an hour ago, its pane counting it, and its Claude process started `processAgo` ago (or unreadable), the board's first pass made. */
 async function idleWithShell(processAgo: number | null) {

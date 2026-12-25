@@ -8,7 +8,7 @@ import { waitersOn } from "../../board-view/waits-on.ts";
 import { log, messageOf } from "../pool-state.ts";
 import { find } from "../../queue/queue-entries-and-outcomes.ts";
 import { POLL_EVERY_MS } from "../../wait-on/wait-watch.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.types.ts";
 import { askPlanner, canAskPlanner } from "../standoff/pool-cycle.ts";
 import { attempt, attemptAsync } from "../../../lib/attempt.ts";
 

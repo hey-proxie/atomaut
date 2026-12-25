@@ -1,5 +1,5 @@
 // @ts-check
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import { attemptAsync } from "../../lib/attempt.ts";

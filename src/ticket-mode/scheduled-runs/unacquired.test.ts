@@ -6,7 +6,7 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { WorkflowRunBrief } from "../../plugins/contracts/code-host.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ciRun, ENDED, macJob, MINUTE, ranTests } from "../unacquired-jobs/fixture.ts";
 import { loadUnacquired } from "../unacquired-jobs/store.ts";
 import { scheduledFixRequests } from "./fix-request.ts";

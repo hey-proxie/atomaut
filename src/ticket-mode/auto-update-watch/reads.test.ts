@@ -13,7 +13,7 @@ import { readUpdateStatus, updatesOffPath, updateStatusPath } from "../../instal
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { oldEnvironmentOf, startAutoUpdate, updaterState, type UpdaterState } from "./reads.ts";
 import { syncAutoUpdate } from "./sweep.ts";
 

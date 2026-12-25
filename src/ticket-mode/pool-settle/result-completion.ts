@@ -11,7 +11,7 @@ import { isRetryableWrite, WRITE_GIVE_UP_MS, WRITE_RETRY_NOTE, writeWait } from 
 import { logEvent, shortReason, type TrackerWriteStep } from "../queue/run-log.ts";
 import { clearPartial } from "../queue/queue-next-step.ts";
 import { repeatingStepOf, stepNamed } from "../board-view/plan-steps.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type PullState } from "../ticket-source/source.ts";
 import { settleStep } from "../pr-state-machine/pr-state-machine.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";

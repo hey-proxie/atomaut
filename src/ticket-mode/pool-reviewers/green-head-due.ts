@@ -3,7 +3,7 @@
  *
  * @module
  */
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { reviewPostedAt, type ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { waitsOnlyForReview } from "./pool-approval-coverage.ts";
 

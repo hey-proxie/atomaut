@@ -6,7 +6,7 @@ import { dirname, join } from "node:path";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { HERDR_UNIT } from "../../install/herdr/herdr-place.ts";
 import { readBootId } from "../../install/update/reboot-hold.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, runMembers } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { attempt, messageOf } from "../../lib/attempt.ts";

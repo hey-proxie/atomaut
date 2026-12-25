@@ -9,7 +9,7 @@ import type { OverlongCheck } from "../board-view/check-rerun-record.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { repositoryOfPull } from "../main-red/fix-request.ts";
 import { headIsBusy } from "../pool-checks/pool-cancelled-gate.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { MAX_REFUSALS } from "../pr-state-machine/pr-state-machine.ts";
 import { keepCheckHeads } from "../queue/queue-transitions.ts";

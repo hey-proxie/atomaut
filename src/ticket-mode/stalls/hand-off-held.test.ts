@@ -4,7 +4,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { handOffId, saveHandOffs, seen, withKey } from "../ticketless-pulls/hand-off-ledger.ts";
 import { HOUR, NOW, pullState, queueOf, run } from "./stall-cases.test.support.ts";

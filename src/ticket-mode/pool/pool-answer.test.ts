@@ -9,11 +9,12 @@ import { WHO_CHARS } from "../decisions/answer-decision.ts";
 import { answerFixture } from "./pool-answer-fixture.ts";
 import { descriptionHash } from "../ticket-source/ticket-read.ts";
 import { logOf } from "../queue/run-log.ts";
+import type { AnswerEvent, RefusalCase } from "./pool-answer.types.ts";
 
 const QUESTION = "Which wording should the round cap use: keep the current one, or the shorter one?";
 const ASKED = { kind: "needs-human", reason: QUESTION, escalation: "reserved" };
 /** The question as the board holds it (A11-257): the card names the escalation-list item first, and the Decisions entry records the question as held. */
-const HELD = `reserved to the person \u2014 ${QUESTION}`;
+const HELD = `reserved to the person — ${QUESTION}`;
 const ENTRY = `## Decisions (the chairman, 2026-10-25)\n\n* **Question:** ${HELD}\n* **Answer:** Keep the current wording.\n`;
 
 test("A11-250: an answered Needs-you question lands in the ticket's Decisions, written before the run is told, and the run is told", async () => {
@@ -31,7 +32,7 @@ test("A11-250: an answered Needs-you question lands in the ticket's Decisions, w
   const [prompt] = made.prompts();
   assert.ok(made.prompts().length === 1 && prompt.includes("w1:p1"), "one message, to the run's agent at its pane (A11-279)");
   assert.ok(made.writes[0].herdrCallsBefore <= made.herdr.calls.indexOf(prompt), "the ticket was written before the run was told");
-  const message = prompt[prompt.length - 1];
+  const message = prompt.at(-1) ?? "";
   assert.match(message, /A person answered your question/);
   assert.ok(message.includes(`> ${HELD}`) && message.includes("> Keep the current wording."), "the message quotes both");
   assert.ok(message.includes("`## Decisions (the chairman, 2026-10-25)`") && message.includes("https://linear.app/x/NBF-1"), "and says where the ticket records them");
@@ -46,7 +47,7 @@ test("A11-250: the run's own copy of the ticket moves on with the write, so a re
   assert.equal(entry.ticket.description, made.held.description);
   assert.equal(entry.briefedAgainst?.hash, descriptionHash(made.held.description));
   assert.ok(decisionsOf(entry.ticket.description)?.includes("Keep the current wording."), "decisionsOf, which the reviewer's brief reads from this copy, holds the answer");
-  assert.deepEqual(logOf(made.store.get(), "NBF-1").filter((event) => event.kind === "answered").map((event) => (event as { by?: string }).by), ["answer"]);
+  assert.deepEqual(logOf(made.store.get(), "NBF-1").filter((event) => event.kind === "answered").map((event) => (event as AnswerEvent).by), ["answer"]);
 });
 
 test("A11-250: a second answer in the same section merges under the heading; the entry is headed with the tracker's name for the key's person when no name is given", async () => {
@@ -111,7 +112,7 @@ async function assertRefusedWhileNotWaiting(outcome: Record<string, unknown> | n
 }
 
 test("A11-250: a run that is not waiting on a person is refused, naming why, and nothing is written", async () => {
-  const cases: { outcome: Record<string, unknown> | null; message: RegExp }[] = [
+  const cases: RefusalCase[] = [
     { outcome: { kind: "checked", reason: "nothing to change" }, message: /NBF-1 is not waiting on a person: its run ended checked/ },
     { outcome: { kind: "ready-pr", prs: [{ repo: "a/b", url: "https://github.com/a/b/pull/1" }], reason: "done" }, message: /not waiting on a person: its run ended ready-pr/ },
   ];
@@ -132,7 +133,7 @@ test("A11-250: an outcome file the board could not read is no question, and a se
   await assert.rejects(unreadable.pool.answer("NBF-1", { answer: "Keep it." }), /NBF-1's outcome file could not be read, so there is no question to answer/);
   const settled = answerFixture();
   await settled.endsOn(ASKED);
-  settled.store.set({ ...settled.store.get(), entries: settled.store.get().entries.map((e) => ({ ...e, trackerState: "completed" })) });
+  settled.store.set({ ...settled.store.get(), entries: settled.store.get().entries.map((item) => ({ ...item, trackerState: "completed" })) });
   await assert.rejects(settled.pool.answer("NBF-1", { answer: "Keep it." }), /NBF-1's ticket is completed in the tracker, so nothing waits for an answer/);
   assert.equal(unreadable.writes.length + settled.writes.length, 0);
 });

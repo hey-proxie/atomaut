@@ -5,7 +5,7 @@
  */
 import { personHoldOf } from "../../holds/person-hold.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { PersonHoldRead } from "./person-read.types.ts";
 
 /** Read the person's hold on the pull request at `url` through `context`. */

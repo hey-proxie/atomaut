@@ -13,7 +13,7 @@ import { noteWorking } from "../queue/queue-transitions.ts";
 import { escalationReason } from "../decisions/escalation.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { replanOnce } from "./pool-replan-once.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { type Refused, sentBackRefusal, checksFor, planFiles } from "./plan-file-checks.ts";
 import { type Move } from "../pool-ticket-text/after-merge-move.ts";
 import { type TicketRead } from "../ticket-source/ticket-read.ts";

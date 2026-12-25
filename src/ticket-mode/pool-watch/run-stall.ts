@@ -13,7 +13,7 @@ import { FLEET_COMMAND_HINT, isSpawnFailure } from "../wait-on/wait-text.ts";
 import { readsFleetClient, subjectOf, type Wait, type Woke } from "../wait-on/wait-types.ts";
 import { paneShowsBackground } from "../background-work/background-work.ts";
 import { transcriptBackground } from "../background-work/transcript-background.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { stoppedWorking } from "./run-state.ts";
 import { promptBackgroundGone, wakeWorker } from "./run-wake.ts";
 import { HERDR_READ_MS } from "./herdr-listing.ts";

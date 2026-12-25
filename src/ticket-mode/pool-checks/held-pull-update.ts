@@ -8,7 +8,7 @@ import type { FailingCheck, PullFeedback, UpdateBranchResult } from "../../plugi
 import type { FixOwner } from "../main-red/fix-owners.types.ts";
 import { type CheckHead } from "../board-view/view-types-and-filters.ts";
 import { type ForeignRedsRead } from "./pool-foreign-checks.ts";
-import { type PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { updateRefusal } from "../merge-holds/person.ts";

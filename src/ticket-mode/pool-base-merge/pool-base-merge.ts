@@ -11,7 +11,7 @@ import { CONCLUDED, openPulls, type CheckHead } from "../board-view/view-types-a
 import { unwatchedPullsOf } from "../pull-reading/kept-pulls.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import type { PullFeedback, UpdateBranchResult } from "../../plugins/contracts/code-host.ts";
 import { find, reviewRound, SETTLED, type Entry, type PullRequest, type Queue } from "../queue/queue-entries-and-outcomes.ts";

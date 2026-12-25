@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.ts";
 import { boardSignalsPath, loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import { redactForLog } from "../pane-screen/pane-redact.ts";
-import type { PoolContext } from "../pool/pool-context.ts";
+import type { PoolContext } from "../pool/pool-context.types.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { log } from "../pool/pool-state.ts";
 import { splitHeadKey } from "../reviewer-port/reviewer-port.ts";
