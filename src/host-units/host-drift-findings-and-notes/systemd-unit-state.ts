@@ -199,17 +199,6 @@ function longRunningDrift(state: ReturnType<typeof unitState>): Finding[] {
 }
 
 /**
- * The finding for a socket that is not enabled. An install leaves a socket that listens alone, so for one the finding names the command.
- * @param state what systemd says of the socket
- */
-function socketNotEnabled(state: ReturnType<typeof unitState>): Finding {
-  const listening = state.active === "active";
-  const remedy = listening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
-  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(listening ? { manualFix: true } : {}),
-    detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. ${remedy}` };
-}
-
-/**
  * A SOCKET THAT DOES NOT HOLD ITS PORT (HEY-414). Its service still listens by itself, so nothing is down: what is lost is that the port stays open while that service restarts.
  * @param state what systemd says of the socket
  */
@@ -218,6 +207,17 @@ function socketDrift(state: ReturnType<typeof unitState>): Finding[] {
   if (state.active === "active") return [];
   return [{ unit: state.unit, problem: "SOCKET ENABLED BUT NOT LISTENING",
     detail: `systemd says \`${state.active}\` -- its port is not held, so a connection that arrives while its service restarts is refused. \`journalctl --user -u ${state.unit}\` says why.` }];
+}
+
+/**
+ * The finding for a socket that is not enabled. An install leaves a socket that listens alone, so for one the finding names the command.
+ * @param state what systemd says of the socket
+ */
+function socketNotEnabled(state: ReturnType<typeof unitState>): Finding {
+  const listening = state.active === "active";
+  const remedy = listening ? `\`systemctl --user enable ${state.unit}\` enables it: \`host:install\` leaves a socket that listens alone.` : "`host:install` enables it.";
+  return { unit: state.unit, problem: "SOCKET NOT ENABLED", ...(listening ? { manualFix: true } : {}),
+    detail: `systemd says \`${state.enabled}\` -- it will not hold its port after a reboot, so a connection that arrives while its service restarts is refused. ${remedy}` };
 }
 
 /**
