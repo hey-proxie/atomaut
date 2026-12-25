@@ -5,12 +5,11 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { assertAsGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
 import type { Remote } from "./claim-git-memory.test.support.ts";
 
-const run = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=o", "-c", "user.email=o@example.invalid", ...args], { cwd, stdio: "pipe" });
+const run = (cwd: string, ...args: string[]) => machineGit(cwd, "-c", "user.name=o", "-c", "user.email=o@example.invalid", ...args);
 
 /** Another clone pushes to `origin`'s `main`, and a branch on top of it, under `root` or through `memory`. */
 const pushedElsewhere = ({ root, memory }: Side): void => {

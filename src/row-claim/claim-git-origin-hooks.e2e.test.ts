@@ -5,9 +5,8 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
-import { assertAsGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
 
 const hooked = ({ root, memory }: Side): void => {
   if (memory) return memory.remote(join(root, "checkout")).refuse("refused by the test");
@@ -16,7 +15,7 @@ const hooked = ({ root, memory }: Side): void => {
 
 const developIsDefault = ({ root, memory }: Side): void => {
   if (memory) return memory.remote(join(root, "checkout")).setDefault("develop");
-  execFileSync("git", ["symbolic-ref", "HEAD", "refs/heads/develop"], { cwd: join(root, "checkout-origin.git") });
+  machineGit(join(root, "checkout-origin.git"), "symbolic-ref", "HEAD", "refs/heads/develop");
 };
 
 const STEPS: Step[] = [

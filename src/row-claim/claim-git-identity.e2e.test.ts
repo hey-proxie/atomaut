@@ -5,12 +5,11 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
-import { assertAsGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
 
 const forgetIdentity = ({ root, memory }: Side): void => {
   if (memory) return memory.remote(join(root, "checkout")).forgetIdentity();
-  for (const key of ["user.name", "user.email"]) execFileSync("git", ["config", "--unset", key], { cwd: join(root, "checkout") });
+  for (const key of ["user.name", "user.email"]) machineGit(join(root, "checkout"), "config", "--unset", key);
 };
 
 const STEPS: Step[] = [

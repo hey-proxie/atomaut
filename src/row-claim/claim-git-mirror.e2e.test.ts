@@ -5,15 +5,14 @@
  */
 import { join } from "node:path";
 import { test } from "node:test";
-import { execFileSync } from "node:child_process";
-import { assertAsGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
+import { assertAsGit, machineGit, type Side, type Step } from "./claim-git-contract.test.support.ts";
 
 const URL_ = "https://example.invalid/owner/repo.git";
 
 const mirrored = ({ root, memory }: Side): void => {
   if (memory) return memory.mirror(join(root, "checkout"), join(root, "repo.git"), URL_);
-  execFileSync("git", ["clone", "--quiet", "--bare", join(root, "checkout"), join(root, "repo.git")]);
-  execFileSync("git", ["config", "remote.origin.url", URL_], { cwd: join(root, "repo.git") });
+  machineGit(root, "clone", "--quiet", "--bare", join(root, "checkout"), join(root, "repo.git"));
+  machineGit(join(root, "repo.git"), "config", "remote.origin.url", URL_);
 };
 
 const inMirror = (...args: string[]): Step => ({ in: "repo.git", args });
