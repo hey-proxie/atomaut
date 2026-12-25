@@ -6,7 +6,7 @@ import type { InertOptionReading } from "../failures/inert-option-incident.types
 import type { MergedRowOpenIncident } from "../failures/merged-row-open-incident.types.ts";
 import type { SafetyCheckDenialReading } from "../failures/safety-check-denial-incident.types.ts";
 import type { readDora } from "../readings/dora.ts";
-import type { UnderspecifiedReading } from "../specs/spec-lint.ts";
+import type { UnderspecifiedReading } from "../spec-lint/underspecified-stops.types.ts";
 import type { untieredReadyRows } from "../untiered-ready-rows.ts";
 import type { unwaitedStockRows } from "../unwaited-stock-rows.ts";
 import type { readMerged } from "./retro-window-and-journal-patterns.ts";

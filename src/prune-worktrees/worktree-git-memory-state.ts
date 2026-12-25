@@ -4,18 +4,15 @@
 import { createHash } from "node:crypto";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { MemoryCommit, MemoryTree, MemoryState } from "./index.types.ts";
 
 export const MAIN = "refs/remotes/origin/main";
 
 export const BASE_FILES = { ".gitignore": "node_modules\n.a11y-owner\n", "app.txt": "one\n" };
 
-export type MemoryCommit = { parents: string[]; files: Record<string, string>; patch: string; };
 
-export type MemoryChange = { content: string; untracked: boolean; intentToAdd: boolean; staged?: boolean; };
 
-export type MemoryTree = { path: string; branch: string | null; detachedAt: string; gitDir: string; changes: Map<string, MemoryChange>; locked?: string; };
 
-export type MemoryState = { root: string; commits: Map<string, MemoryCommit>; refs: Map<string, string>; trees: Map<string, MemoryTree>; ignored: Set<string>; };
 
 export const digest = (text: string): string => createHash("sha1").update(text).digest("hex");
 
@@ -26,7 +23,7 @@ export function commitIn(state: MemoryState, commit: MemoryCommit): string {
   return sha;
 }
 
-export const filesAt = (state: MemoryState, commit: string | undefined): Record<string, string> => state.commits.get(commit ?? "")?.files ?? {};
+export const filesAt = (state: MemoryState, commit = ""): Record<string, string> => state.commits.get(commit)?.files ?? {};
 
 export const headOf = (state: MemoryState, tree: MemoryTree): string | undefined => (tree.branch === null ? tree.detachedAt : state.refs.get(`refs/heads/${tree.branch}`));
 
@@ -38,7 +35,7 @@ export function refSha(state: MemoryState, ref: string): string {
 }
 
 /** Whether git finds no worktree of `state` at `tree`'s path: its `.git` file is not there to be read. */
-export const unlinked = (state: MemoryState, tree: MemoryTree): boolean => tree.path !== state.root && !existsSync(join(tree.path, ".git"));
+export const isUnlinked = (state: MemoryState, tree: MemoryTree): boolean => tree.path !== state.root && !existsSync(join(tree.path, ".git"));
 
 /** The tree of `state` at `path` whose folder can be asked, as git run inside it would be; `undefined` for any other path. */
 export const standingTree = (state: MemoryState, path: string): MemoryTree | undefined => (existsSync(path) ? state.trees.get(path) : undefined);
@@ -50,7 +47,7 @@ export function treeAt(state: MemoryState, path: string): MemoryTree {
 }
 
 /** Whether the ignore rules of `state` match `path`: its first folder is one of the ignored names. */
-export const ignoredByRules = (state: MemoryState, path: string): boolean => state.ignored.has(path.split("/")[0]);
+export const isIgnoredByRules = (state: MemoryState, path: string): boolean => state.ignored.has(path.split("/", 1)[0]);
 
 /** Git was active in `tree` now: the files of its private git directory move. */
 export function touch(tree: MemoryTree): void {
@@ -74,4 +71,4 @@ export function trackedFiles(state: MemoryState, tree: MemoryTree): Record<strin
   return { ...filesAt(state, headOf(state, tree)), ...Object.fromEntries(changed) };
 }
 
-export const treeObject = (files: Record<string, string>): string => digest(JSON.stringify(Object.entries(files).sort(([a], [b]) => a.localeCompare(b))));
+export const treeObject = (files: Record<string, string>): string => digest(JSON.stringify(Object.entries(files).toSorted(([a], [b]) => a.localeCompare(b))));

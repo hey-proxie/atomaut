@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { conflictFields, conflictRoundFeedback, conflictRoundLeft } from "./queue/queue-conflict-rounds.ts";
 import type { Entry, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { MAX_FEEDBACK_ROUNDS, conflictRound, feedbackRound, roundsLeft } from "./queue/queue-transitions.ts";
+import type { ReasonedEntry } from "./conflict-rounds.types.ts";
 
 const URL_A = "https://github.com/a11ign/agent-org/pull/21";
 const URL_B = "https://github.com/a11ign/agent-org/pull/22";
@@ -29,7 +30,7 @@ const parked = (over: Record<string, unknown> = {}): Entry => run("A11-1", {
   phase: "finished", finishedAt: 5, outcome: { kind: "needs-human", reason: "which colour?" }, review: [PULL], pullStates: { [URL_A]: "open" }, ...over });
 
 const queueOf = (...entries: Entry[]): Queue => ({ entries, max: 4, paused: false }) as unknown as Queue;
-const at = (queue: Queue, key = "A11-1"): Entry => queue.entries.find((entry) => entry.ticket.key === key)!;
+const at = (queue: Queue): Entry => queue.entries.find((entry) => entry.ticket.key === "A11-1")!;
 const on = (base: string | null, url = URL_A) => ({ [url]: { base } });
 
 test("A11-374: a conflict round does not use up the cap: a run at its 3 rounds still gets one, and its rounds are as they were", () => {
@@ -67,8 +68,8 @@ test("A11-374: a conflict at the base the last conflict round was started at cou
 });
 
 function assertRoundNamed(queue: Queue, round: number): void {
-  assert.match(at(queue).feedback ?? "", new RegExp(`^Conflict ${round} on #21:\\nConflict\\.$`), `round ${round}`);
-  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as { reason?: string }).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
+  assert.match(at(queue).feedback ?? "", new RegExp(String.raw`^Conflict ${round} on #21:\nConflict\.$`), `round ${round}`);
+  assert.equal((queue.runLog?.["A11-1"]?.at(-1) as ReasonedEntry).reason, `Conflict ${round} on #21:`, "the run log's reason keeps the prefix");
 }
 
 test("A11-374: every conflict round's reason starts with its number on the pull request, and counts are per pull request", () => {

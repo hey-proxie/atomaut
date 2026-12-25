@@ -10,10 +10,11 @@ import { engineerBrief } from "../wake/session-endings.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { SPAWN_BRIEF_ROLES, engineerBriefSentence, briefRoleSentence } from "./spawn-role-brief.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
+import type { SpawnOverrides } from "./spawn-role-brief.types.ts";
 
 const ORDER = { session: "engineers", prompt: "claim row 1 as `<you>`", cause: "ready-row-unclaimed" };
 const SPAWNED = { row: 828, branch: "agent/a-spawned-seat-828", worktree: "/tmp/wt-828", launchDir: "/tmp/wt-828" };
-const spawn = (extra: { briefRole?: string; } = {}) => addressed(ORDER, "worker-9", { spawned: SPAWNED, ...extra });
+const spawn = (extra: SpawnOverrides = {}) => addressed(ORDER, "worker-9", { spawned: SPAWNED, ...extra });
 
 /**
  * The sentence the engineer's brief has, as a literal. The brief is named by its ABSOLUTE path under `root` (the home project's by default),

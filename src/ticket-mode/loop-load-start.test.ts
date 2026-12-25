@@ -21,7 +21,7 @@ async function deadPort(): Promise<number> {
 }
 
 test("an instance killed by a signal ends the wait at once, and the error names the signal and carries its stderr", async () => {
-  const child = spawn(process.execPath, ["-e", "process.stderr.write('port 41001 is taken\\n'); setTimeout(() => {}, 60000)"], { stdio: ["ignore", "pipe", "pipe"] });
+  const child = spawn(process.execPath, ["-e", String.raw`process.stderr.write('port 41001 is taken\n'); setTimeout(() => {}, 60000)`], { stdio: ["ignore", "pipe", "pipe"] });
   const output = new OutputTail();
   child.stderr.on("data", (chunk: Buffer) => { output.append("stderr", chunk.toString()); });
   await once(child.stderr, "data");
@@ -29,7 +29,7 @@ test("an instance killed by a signal ends the wait at once, and the error names 
   const started = Date.now();
   const waiting = awaitAnswerOrExit({ port: await deadPort(), uiPort: 1, instance: child, output, stop: async () => { stopped.push("stop"); } });
   child.kill("SIGKILL");
-  await assert.rejects(waiting, (err: Error) => err.message.includes("was killed by SIGKILL") && err.message.includes("port 41001 is taken"));
+  await assert.rejects(waiting, (error: Error) => error.message.includes("was killed by SIGKILL") && error.message.includes("port 41001 is taken"));
   assert.ok(Date.now() - started < 5_000, "the wait ended long before its 60 s");
   assert.deepEqual(stopped, ["stop"]);
 });
@@ -81,16 +81,21 @@ test("a read of a port nothing listens on reports the cause of the refusal", asy
   assert.equal(describeReadError(new Error("x")), "Error");
 });
 
+const startsBefore = async (failure: string, failures: number) => {
+  let starts = 0;
+  const started = onOtherPortsWhenTaken(async () => {
+    starts += 1;
+    if (starts <= failures) throw new Error(failure);
+    return "answering";
+  });
+  try {
+    return [await started, starts];
+  } catch (error) {
+    return [(error as Error).message, starts];
+  }
+};
+
 test("an instance whose port was taken before it listened is started again, and no other failure is", async () => {
-  const startsBefore = async (failure: string, failures: number) => {
-    let starts = 0;
-    const started = onOtherPortsWhenTaken(async () => {
-      starts += 1;
-      if (starts <= failures) throw new Error(failure);
-      return "answering";
-    });
-    return [await started.catch((cause: Error) => cause.message), starts];
-  };
   const taken = "the instance exited 2: [stderr] listen EADDRINUSE: address already in use 127.0.0.1:43261";
   assert.deepEqual(await startsBefore(taken, 1), ["answering", 2]);
   assert.deepEqual(await startsBefore(taken, 9), [taken, 3], "a port that is always taken is a failure, said as it was");

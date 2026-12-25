@@ -15,7 +15,7 @@ import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { type BudgetView } from "../board-routes/budget-route.ts";
 import { type PressureRead } from "../board-routes/host-route.ts";
 import { type Readiness, type ReadinessDeps } from "../readiness/readiness.ts";
-import { type ReadBoard } from "../read-routes.ts";
+import type { ReadBoard } from "../read-routes.types.ts";
 import type { Sweeping } from "./feedback-sweeps.ts";
 
 /** The pool a test hands the board, as much of one as the board calls. */

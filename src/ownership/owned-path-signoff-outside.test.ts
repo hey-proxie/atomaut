@@ -4,11 +4,12 @@
  * The verdict's kind over the fixture's owned path depends on the project's real facts file, which the tick reads, so the first shadow record asserts only its shape.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { OUTSIDE_OWNED_PATHS_FLAG, loadFacts, isOutsideOwnedPathsOn, ownedPathsJobOf, ownedPathsVerdict, shadowOwnedPathsVerdict } from "./owned-path-signoff.ts";
-import { orgSideAcceptanceEligibility, type OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import { orgSideAcceptanceEligibility } from "../specs/acceptance-commands.ts";
 import { gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
 import type { ShadowCase, VerdictSource } from "./owned-path-signoff.types.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
+import assert from "node:assert/strict";
 
 const HEAD = "2222222222222222222222222222222222222222";
 const BASE = "a11ign/a11ign";

@@ -1,5 +1,5 @@
 import type { ChildProcess } from "node:child_process";
-import type { HealthView, RequestHealthView } from "../src/ticket-mode/health-route.ts";
+import type { HealthView, RequestHealthView } from "../src/ticket-mode/health-route.types.ts";
 import type { OutputTail } from "./loop-load.ts";
 
 /** One read route's times and the statuses it answered with: the p50, p99 and max in ms. */

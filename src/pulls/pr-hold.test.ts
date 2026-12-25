@@ -9,9 +9,10 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
-  declarationExcusesHold, escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES,
-  type HolderDeclaration, type HolderMemory,
+  escalationSeatFor, holdHolderKey, holderOrdersOf, holderStep, HOLD_HOLDER_CAUSE, HOLDER_ESCALATE_MINUTES, HOLDER_IDLE_MINUTES, isDeclarationExcusingHold,
 } from "./pr-hold-state.ts";
+import type { HolderAgent, HolderDeclaration } from "./pr-hold-state.types.ts";
+import type { CycleShape, DeclaredPullRequest, HeldPrFixture, HeldPrOver, MemoryByHold, TickOver, TicksOver } from "./pr-hold.types.ts";
 import { WAIT_MARKER } from "../holds/wait-condition.ts";
 import { HOLD_HOLDERS_FILE, holdHolderOrdersNow } from "../work-gate/causes/pr-holds.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
@@ -22,7 +23,14 @@ const MINUTE = 60_000;
 const HELD_AT = Date.parse("2026-10-11T08:00:00Z");
 const HOLDER = "worker-9";
 const STANDING = [{ label: "ceo", status: "idle" }, { label: "orchestrator", status: "idle" }];
-const listing = (status: string | null, holder = HOLDER) => [...STANDING, ...(status === null ? [] : [{ label: holder, status }])];
+const listing = (status: string | null) => [...STANDING, ...(status === null ? [] : [{ label: HOLDER, status }])];
+
+/**
+ * A declared state of the test's holder, at one minute after the hold was taken.
+ * @param state the state the holder declared
+ * @param pr the pull request the declaration names, if it names one
+ */
+const declared = (state: string, pr?: DeclaredPullRequest) => new Map([[HOLDER, { state, at: HELD_AT + MINUTE, ...(pr ? { pr } : {}) }]]);
 
 /**
  * An open pull request carrying `hold:<holder>`, its marker comment dated `HELD_AT`, as the gate's list reads it.
@@ -32,15 +40,14 @@ const listing = (status: string | null, holder = HOLDER) => [...STANDING, ...(st
  * @param over.approved whether the pull request is approved
  * @param over.marked whether its marker comment is there
  */
-const heldPr = (over: { number?: number; holders?: string[]; approved?: boolean; marked?: boolean } = {}) => ({
+const heldPr = (over: HeldPrOver = {}): HeldPrFixture => ({
   number: over.number ?? 4971,
   labels: (over.holders ?? [HOLDER]).map((holder) => ({ name: `hold:${holder}` })),
   comments: over.marked === false ? [] : [{ body: `${WAIT_MARKER}\nWaiting-for: closed #2867`, createdAt: new Date(HELD_AT).toISOString() }],
   reviewDecision: over.approved === false ? "REVIEW_REQUIRED" : "APPROVED",
 });
 
-type Memory = Record<string, HolderMemory>;
-const tick = (over: { prs?: ReturnType<typeof heldPr>[]; agents?: { label: string; status: string }[] | null; declarations?: Map<string, HolderDeclaration>; memory?: Memory; at: number }) =>
+const tick = (over: TickOver) =>
   holderOrdersOf({ prs: over.prs ?? [heldPr()], agents: over.agents === undefined ? listing("idle") : over.agents, declarations: over.declarations ?? new Map(),
     memory: over.memory ?? {}, now: HELD_AT + over.at * MINUTE });
 
@@ -52,8 +59,8 @@ const tick = (over: { prs?: ReturnType<typeof heldPr>[]; agents?: { label: strin
  * @param over.declarations what each holder has declared it waits on
  * @param over.prs the pull requests the ticks read
  */
-function ticks(at: number[], over: { agents?: { label: string; status: string }[] | null; declarations?: Map<string, HolderDeclaration>; prs?: ReturnType<typeof heldPr>[] } = {}) {
-  let memory: Memory = {};
+function ticks(at: number[], over: TicksOver = {}) {
+  let memory: MemoryByHold = {};
   return at.map((minute) => {
     const result = tick({ ...over, memory, at: minute });
     memory = result.memory;
@@ -102,7 +109,7 @@ test("after the second 30 minutes `orchestrator` is asked to decide, once, and t
 
 test("the holder that works after its wake is not woken again, and is asked about only if it goes idle for the full window after the wake", () => {
   const woken = HOLDER_IDLE_MINUTES;
-  let memory: Memory = tick({ at: 0 }).memory;
+  let memory: MemoryByHold = tick({ at: 0 }).memory;
   memory = tick({ memory, at: woken }).memory;
   const working = tick({ memory, agents: listing("working"), at: woken + 5 });
   assert.deepEqual(working.orders, []);
@@ -128,7 +135,6 @@ test("a working holder is left alone however long it has held, and leaves no mem
 });
 
 test("a holder that declared what it waits on is left alone: `blocked`, and `waiting-ci` / `waiting-review` naming THIS pull request", () => {
-  const declared = (state: string, pr?: { number: number }) => new Map([[HOLDER, { state, at: HELD_AT + MINUTE, ...(pr ? { pr } : {}) }]]);
   for (const declarations of [declared("blocked"), declared("waiting-ci", { number: 4971 })]) {
     assert.deepEqual(ticks([0, 45, 120], { declarations }).flatMap((t) => t.orders), []);
   }
@@ -147,9 +153,9 @@ test("controls: a `done` declaration, one naming another pull request, and one o
 
 test("a declaration excuses by the pull request's repository when it names one", () => {
   const pr = { number: 7, repoKey: "agent-org", since: HELD_AT, approved: false };
-  assert.equal(declarationExcusesHold({ state: "waiting-ci", at: HELD_AT + MINUTE, pr: { number: 7, repoKey: "agent-org" } }, pr), true);
-  assert.equal(declarationExcusesHold({ state: "waiting-ci", at: HELD_AT + MINUTE, pr: { number: 7, repoKey: "other" } }, pr), false);
-  assert.equal(declarationExcusesHold(undefined, pr), false);
+  assert.equal(isDeclarationExcusingHold({ state: "waiting-ci", at: HELD_AT + MINUTE, pr: { number: 7, repoKey: "agent-org" } }, pr), true);
+  assert.equal(isDeclarationExcusingHold({ state: "waiting-ci", at: HELD_AT + MINUTE, pr: { number: 7, repoKey: "other" } }, pr), false);
+  assert.equal(isDeclarationExcusingHold(undefined, pr), false);
 });
 
 test("a GONE holder's single order falls back to `orchestrator`, carrying the decision text, and the later tick does not ask again", () => {
@@ -165,12 +171,12 @@ test("a GONE holder's single order falls back to `orchestrator`, carrying the de
 });
 
 test("a listing that is not the whole org, or no listing, is silence and the memory stays as it was", () => {
-  const memory: Memory = { [holdHolderKey({ pr: { number: 4971, since: HELD_AT, approved: true }, holder: HOLDER })]: { idleSince: HELD_AT } };
+  const memory: MemoryByHold = { [holdHolderKey({ pr: { number: 4971, since: HELD_AT, approved: true }, holder: HOLDER })]: { idleSince: HELD_AT } };
   for (const agents of [null, [{ label: HOLDER, status: "idle" }], [{ label: "ceo", status: "idle" }, { label: HOLDER, status: "idle" }]]) assertUnreadableListingIsSilent(agents, memory);
   assert.equal(tick({ agents: listing("idle"), memory, at: 600 }).orders.length, 1, "control: the complete listing over the same memory acts");
 });
 
-function assertUnreadableListingIsSilent(agents: { label: string; status: string }[] | null, memory: Memory): void {
+function assertUnreadableListingIsSilent(agents: HolderAgent[] | null, memory: MemoryByHold): void {
   const result = tick({ agents, memory, at: 600 });
   assert.deepEqual(result.orders, []);
   assert.deepEqual(result.memory, memory, "an unreadable org proves nothing about the holder");
@@ -197,40 +203,47 @@ test("a pull request nobody holds yields nothing, and is the positive control fo
   assert.equal(holderStep({ holder: HOLDER, pr: { number: 1, since: null, approved: true }, agents: listing("idle"), declaration: undefined }, { memory: { idleSince: 0 }, now: 31 * MINUTE }).step, "wake");
 });
 
-const dir = mkdtempSync(join(tmpdir(), "hold-holders-"));
-after(() => rmSync(dir, { recursive: true, force: true }));
-let nextStateNumber = 0;
-const freshState = () => { const path = join(dir, `state-${nextStateNumber++}`); mkdirSync(join(path, "worker-state"), { recursive: true }); return path; };
+const directory = mkdtempSync(join(tmpdir(), "hold-holders-"));
+after(() => rmSync(directory, { recursive: true, force: true }));
+const freshState = (() => {
+  let nextStateNumber = 0;
+  return () => { const path = join(directory, `state-${nextStateNumber++}`); mkdirSync(join(path, "worker-state"), { recursive: true }); return path; };
+})();
+/**
+ * The holds the state file keeps, as the file reads them.
+ * @param stateDirectory the state directory that holds the file
+ */
+const storedHolds = (stateDirectory: string): unknown => JSON.parse(readFileSync(join(stateDirectory, HOLD_HOLDERS_FILE), "utf8"));
 const quiet = () => {};
 
 test("`holdHolderOrdersNow` wakes on the tick that crosses 30 minutes, persists the clock, and a second call at the same time is silent", () => {
-  const stateDir = freshState();
-  const run = (minute: number) => holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + minute * MINUTE, stateDir, agents: () => listing("idle"), log: quiet });
+  const stateDirectory = freshState();
+  const run = (minute: number) => holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
   assert.deepEqual(run(0), []);
   assert.equal(run(HOLDER_IDLE_MINUTES).length, 1);
   assert.deepEqual(run(HOLDER_IDLE_MINUTES + 1), [], "the woken hold is remembered in the file and not woken again");
-  assert.ok(existsSync(join(stateDir, HOLD_HOLDERS_FILE)));
+  assert.ok(existsSync(join(stateDirectory, HOLD_HOLDERS_FILE)));
 });
 
 test("`holdHolderOrdersNow` reads declarations from the state directory, and is silent on a refused read", () => {
-  const stateDir = freshState();
-  writeFileSync(join(stateDir, "worker-state", `${HOLDER}.json`), JSON.stringify({ session: HOLDER, state: "blocked", at: HELD_AT + MINUTE, row: 4970, reason: "waiting on an answer" }));
-  const run = (minute: number, prs: unknown[] | null = [heldPr()]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir, agents: () => listing("idle"), log: quiet });
+  const stateDirectory = freshState();
+  writeFileSync(join(stateDirectory, "worker-state", `${HOLDER}.json`), JSON.stringify({ session: HOLDER, state: "blocked", at: HELD_AT + MINUTE, row: 4970, reason: "waiting on an answer" }));
+  const run = (minute: number, prs: unknown[] | null = [heldPr()]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
   assert.deepEqual([run(0), run(60), run(200)].flat(), [], "declared blocked: left alone");
   assert.deepEqual(run(200, null), [], "a refused pull-request list is silence");
   const lines: string[] = [];
-  const unreadable = holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + 60 * MINUTE, stateDir: freshState(), agents: () => { throw new Error("herdr refused"); }, log: (line) => lines.push(line) });
+  const unreadable = holdHolderOrdersNow({ prs: [heldPr()], now: HELD_AT + 60 * MINUTE, stateDir: freshState(), agents: () => { throw new Error("herdr refused"); }, log: (line) => { lines.push(line); } });
   assert.deepEqual(unreadable, [], "a listing that throws is no order, not a crashed tick");
   assert.match(lines.join(""), /hold-holders: could not run \(herdr refused\)/);
 });
 
 test("`holdHolderOrdersNow` forgets a released hold's memory in the file, and touches nothing else", () => {
-  const stateDir = freshState();
-  const at = (minute: number, prs: unknown[]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir, agents: () => listing("idle"), log: quiet });
+  const stateDirectory = freshState();
+  const at = (minute: number, prs: unknown[]) => holdHolderOrdersNow({ prs, now: HELD_AT + minute * MINUTE, stateDir: stateDirectory, agents: () => listing("idle"), log: quiet });
   at(0, [heldPr()]);
-  assert.notDeepEqual(JSON.parse(readFileSync(join(stateDir, HOLD_HOLDERS_FILE), "utf8")), {});
+  assert.notDeepEqual(storedHolds(stateDirectory), {});
   at(5, [{ ...heldPr(), labels: [] }]);
-  assert.deepEqual(JSON.parse(readFileSync(join(stateDir, HOLD_HOLDERS_FILE), "utf8")), {});
+  assert.deepEqual(storedHolds(stateDirectory), {});
 });
 
 test("the tick calls it: `main()` in work-gate.ts spreads `holdHolderOrdersNow` into the orders, over the pull requests it already read", () => {
@@ -257,7 +270,7 @@ const HELD_REF = `${REPO}#${HELD_PR}`;
  * @param shape.closer whether the closing pull request can be read
  * @param argv the arguments of the take, after the held pull request's number
  */
-function cycleTake(shape: { closerBody?: string, heldBody?: string, closer?: boolean }, ...argv: string[]) {
+function cycleTake(shape: CycleShape, ...argv: string[]) {
   const { closerBody = "", heldBody = "", closer = true } = shape;
   const pulls: Record<number, HoldPull> = { [HELD_PR]: { labels: ["ready"], body: heldBody, armed: true } };
   if (closer) pulls[CLOSER_PR] = { body: closerBody, closes: [TARGET_ROW] };

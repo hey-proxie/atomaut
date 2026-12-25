@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { PublishedAt } from "../../release-age/release-age.ts";
+import type { PublishedAt } from "../../release-age/release-age.types.ts";
 import { refreshClone, stampPath, type RefreshDeps } from "./refresh.ts";
 
 const NOW = Date.parse("2026-12-18T06:00:00Z");

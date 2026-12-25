@@ -16,31 +16,9 @@ import { toolVersionAt, versionNameOf } from "../install/tool-copy/tool-versions
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { findBuild, locate, movedFromNext, servedCandidates } from "./ui-server/ui-build.ts";
 import { noBuildOf } from "./ui-server.ts";
-
-/** The page a build's root page sends the browser to, and that page's `<title>`, or null when the build has no such page. */
-export type Landing = Readonly<{ path: string; title: string | null }>;
-
-/**
- * The build `/` serves: its folder, the release tag of the version folder that holds it (null for a checkout's `ui/dist/`), whether it is this version's own and not an older release's, its root page's `<title>`,
- * and the page that root page sends the browser to. The board's root page is a redirect (`Redirecting to /tickets`), so the title that says the build is Atomaut (`Atomaut: Tickets`) is the landing page's.
- */
-export type ServedBuild = Readonly<{ dir: string; version: string | null; own: boolean; title: string | null; landing: Landing | null }>;
-
-/** Which UI the board of the tool folder `root` serves at `/`. `build` is null when none was found, and `noBuild` then says which page the board shows instead. */
-export type UiServed = Readonly<{
-  version: string | null;
-  root: string;
-  build: ServedBuild | null;
-  noBuild: "updating" | "missing" | null;
-  looked: readonly string[];
-  /** Where `/next` leads. */
-  next: string;
-}>;
+import type { Landing, ServedBuild, UiServed, UiServedRender, UiServedResult } from "./ui-served-command.types.ts";
 
 const USAGE = "usage: atomaut ticket:ui-served [--json]";
-
-/** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
-export type UiServedResult = Readonly<{ code: number; out: string; refused?: true }>;
 
 /** Run the command on its arguments `argv`, for the tool folder `root`. A page of the build that cannot be read is said to be that (exit 1, on stderr): it is never reported as a page with no title. */
 export function main(argv: readonly string[], root: string = TOOL_ROOT): UiServedResult {
@@ -48,39 +26,46 @@ export function main(argv: readonly string[], root: string = TOOL_ROOT): UiServe
 }
 
 /** The answer for the tool folder `root`, printed with `render`, or the page of its build that could not be read. */
-function answer(render: (served: UiServed) => string, root: string): UiServedResult {
+function answer(render: UiServedRender, root: string): UiServedResult {
   try {
     const served = uiServedOf(root);
     return { code: served.build === null ? 1 : 0, out: render(served) };
-  } catch (err) {
-    return { code: 1, out: `ticket:ui-served: ${(err as Error).message}`, refused: true };
+  } catch (error) {
+    return { code: 1, out: `ticket:ui-served: ${(error as Error).message}`, refused: true };
   }
 }
 
 /** Which UI the board serves at `/` for the tool folder `root`, read from its files. It writes nothing and fetches nothing, and throws when a page of the build it serves cannot be read. */
 export function uiServedOf(root: string): UiServed {
   const looked = servedCandidates(root);
-  const dir = findBuild(looked);
+  const directory = findBuild(looked);
   return {
     version: toolVersionAt(root),
     root,
-    build: dir === null ? null : { dir, version: versionNameOf(dirname(dir)), own: dir.startsWith(root + sep), ...pagesOf(dir) },
-    noBuild: dir === null ? noBuildOf(root) : null,
+    build: directory === null ? null : { dir: directory, version: versionNameOf(dirname(directory)), own: directory.startsWith(root + sep), ...pagesOf(directory) },
+    noBuild: directory === null ? noBuildOf(root) : null,
     looked,
     next: movedFromNext("/next", "") ?? "/",
   };
 }
 
-/** The root page's title and landing page of the build in `dir`, each read as the board's own lookup (`locate`) finds it, so a link out of the build is not followed. */
-function pagesOf(dir: string): Pick<ServedBuild, "title" | "landing"> {
-  const root = pageText(dir, "/");
+/**
+ * The root page's title and landing page of the build in `directory`, each read as the board's own lookup (`locate`) finds it, so a link out of the build is not followed.
+ * @param directory the build's folder
+ */
+function pagesOf(directory: string): Pick<ServedBuild, "title" | "landing"> {
+  const root = pageText(directory, "/");
   const path = root === null ? null : redirectOf(root);
-  return { title: root === null ? null : titleOf(root), landing: path === null ? null : { path, title: titleOf(pageText(dir, path) ?? "") } };
+  return { title: root === null ? null : titleOf(root), landing: path === null ? null : { path, title: titleOf(pageText(directory, path) ?? "") } };
 }
 
-/** The text of the page the build in `dir` answers `path` with, or null when it answers none. A page it answers with but that cannot be read throws, naming the file. */
-function pageText(dir: string, path: string): string | null {
-  const found = locate(dir, path);
+/**
+ * The text of the page the build in `directory` answers `path` with, or null when it answers none. A page it answers with but that cannot be read throws, naming the file.
+ * @param directory the build's folder
+ * @param path the page's path on the board
+ */
+function pageText(directory: string, path: string): string | null {
+  const found = locate(directory, path);
   return found === null ? null : readFileSync(found.file, "utf8");
 }
 

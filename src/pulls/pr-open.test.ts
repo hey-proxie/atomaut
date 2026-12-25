@@ -18,6 +18,13 @@ import { REPO } from "../project/project-identity.ts";
 import { QUEUED_EXIT } from "../gh-ledger/retry-queue.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { AskedRun, AttachedQueued, OpenPullsOf, Pull, SendOver } from "./pr-open.types.ts";
+
+/**
+ * The body of a draft check, with one line of the Draft-because part.
+ * @param line the line to put in the body
+ */
+const draftBodyWith = (line: string) => `## Acceptance\n\ntrue\n\nCloses #1\n${line}\n`;
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -25,10 +32,10 @@ afterEach(() => forgetActivation());
 const HELD = { dir: "/q", id: "1790000000-42", resetAt: Date.parse("2026-10-10T23:15:07Z") / 1000 };
 const refusedWith = (status: number | undefined) => () => { throw Object.assign(new Error("gh refused"), { status }); };
 
-const send = (mode: string, rest: string[], over: Partial<Parameters<typeof sendToGitHub>[2]> & { status?: number } = {}) => {
+const send = (mode: string, rest: string[], over: SendOver = {}) => {
   const said: string[] = [];
   const ran: string[][] = [];
-  const attached: { entry: { dir: string; id: string; }; steps: string[][]; }[] = [];
+  const attached: AttachedQueued[] = [];
   const code = sendToGitHub(mode, rest, {
     run: (a) => { ran.push(a); refusedWith("status" in over ? over.status : QUEUED_EXIT)(); },
     git: (a) => (a.includes("--abbrev-ref") ? "agent/x" : "abc1234"), err: (line) => { said.push(line); },
@@ -67,7 +74,7 @@ test("#4898: the arm and the owner label are ATTACHED to the held entry, in orde
   const missing = send("create", ["--draft", "--head", "agent/x"], { labelExists: () => false });
   assert.deepEqual(missing.attached[0].steps.map((s) => s[0]), ["fake-label-create", "fake-label"], "a label the repository lacks is created first");
   assert.deepEqual(missing.attached[0].steps[0], ["fake-label-create", "session:ceo", "The session that owns the pull request (pr:open)", ""], "with the name, the description and no repository");
-  const aimed = send("create", ["--draft", "--head", "agent/x", "--repo", "a11ign/second-half"], { labelExists: (name, repo) => repo === undefined || name === "" });
+  const aimed = send("create", ["--draft", "--head", "agent/x", "--repo", "a11ign/second-half"], { labelExists: (name, repository) => repository === undefined || name === "" });
   assert.equal(aimed.attached[0].steps[0][3], "a11ign/second-half", "the repository is asked about and created in is the one the author named");
 
   const edit = send("edit", ["12", "--body", "b"]);
@@ -100,25 +107,25 @@ function assertOtherFailureSendsNothing(status: number | undefined): void {
 }
 
 test("#4898: the queued entry the wrapper leaves is read back; no file, or a torn one, is 'not held' and never a guess", () => {
-  const dir = tmpDir("pr-open-queued-");
-  const good = join(dir, "good");
+  const directory = tmpDir("pr-open-queued-");
+  const good = join(directory, "good");
   writeFileSync(good, "/home/agent/workers/gh/refused-queue\t1790000000-42\t1790003600\n");
   assert.deepEqual(readQueuedEntry(good), { dir: "/home/agent/workers/gh/refused-queue", id: "1790000000-42", resetAt: 1790003600 });
   assert.equal(existsSync(good), false, "reading consumes it, so the next call cannot read this one's entry");
   assert.equal(readQueuedEntry(good), null);
-  assert.equal(readQueuedEntry(join(dir, "absent")), null);
-  const torn = join(dir, "torn");
+  assert.equal(readQueuedEntry(join(directory, "absent")), null);
+  const torn = join(directory, "torn");
   writeFileSync(torn, "/home/agent/workers/gh/refused-queue\t1790000000-42\tsoon\n");
   assert.equal(readQueuedEntry(torn), null);
 });
 
 test("#4898 THROUGH THE DEFAULT `run`: the code host's runner is asked for the terminal and the two variables the wrapper reads, and a held call is reported held with the entry the wrapper left", () => {
-  const asked: { request: Parameters<NonNullable<ReturnType<typeof createFakeCodeHost>["rows"]>["runnerWith"]>[0]; args: readonly string[] }[] = [];
+  const asked: AskedRun[] = [];
   const base = createFakeCodeHost();
-  const dir = tmpDir("pr-open-queued-run-");
-  const host = { ...base, rows: { ...base.rows!, runnerWith: (request: any) => (args: readonly string[]) => {
-    asked.push({ request, args });
-    writeFileSync(request.env.A11Y_GH_QUEUED_TO, `${dir}\t9-9\t1790003600\n`);
+  const directory = tmpDir("pr-open-queued-run-");
+  const host = { ...base, rows: { ...base.rows!, runnerWith: (request: any) => (arguments_: readonly string[]) => {
+    asked.push({ request, args: arguments_ });
+    writeFileSync(request.env.A11Y_GH_QUEUED_TO, `${directory}\t9-9\t1790003600\n`);
     throw Object.assign(new Error("held"), { status: QUEUED_EXIT });
   } } };
   substituteCodeHost(host);
@@ -180,16 +187,15 @@ const regionRow = (paths: string[]) => `## What it is\n\nx\n\n## Region\n\n\`\`\
 const SPANS = regionRow(["agent-org:src/row-file.ts", "second:src/other.ts"]);
 const ONE_REPO = regionRow(["agent-org:src/row-file.ts"]);
 const ACCEPTANCE_FILE_923 = ".acceptance/agent~pr-open-refuses-a-agent-org-923.md";
-type Pull = { number: number; body: string; };
-const openIn = (repo: string, pulls: Pull[]) => (asked: string): Pull[] | null => (asked === repo ? pulls : []);
+const openIn = (pulls: Pull[]) => (asked: string): Pull[] | null => (asked === SECOND ? pulls : []);
 const SECOND_NAMES_ROW: Pull[] = [{ number: 4969, body: `Closes ${ROW}\n` }];
 
 /** A `git` that answers what the Region check and `main` ask: the diff (`changed`), the added Acceptance file, and the head reads. */
-const gitFor923 = (changed: string[]) => (args: string[]) => {
-  if (args[0] === "diff") return (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE_923] : changed).join("\0");
-  if (args[0] === "remote") return "deadbeef";
-  if (args.includes("--abbrev-ref")) return "agent/pr-open-refuses-a-agent-org-923";
-  if (args.includes("--short")) return "abc1234";
+const gitFor923 = (changed: string[]) => (arguments_: string[]) => {
+  if (arguments_[0] === "diff") return (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE_923] : changed).join("\0");
+  if (arguments_[0] === "remote") return "deadbeef";
+  if (arguments_.includes("--abbrev-ref")) return "agent/pr-open-refuses-a-agent-org-923";
+  if (arguments_.includes("--short")) return "abc1234";
   return "deadbeef";
 };
 
@@ -198,15 +204,14 @@ const gitFor923 = (changed: string[]) => (args: string[]) => {
  * @param openPulls lists a repository's open pull requests, or null when the list cannot be read
  * @param options the row's body and the files the diff changes
  * @param options.body the row's body as the check reads it
- * @param options.changed the files the diff changes
  * @returns the check's refusal, or null, and its note
  */
-const checkWith = (openPulls: (repo: string) => Pull[] | null, { body = SPANS, changed = ["src/row-file.ts"] } = {}) =>
-  checkRegion("Closes #923\n", ["--repo", REPO], { git: gitFor923(changed), rowBody: () => body, rootFiles: new Set(), code: CODE, openPulls });
+const checkWith = (openPulls: OpenPullsOf, { body = SPANS } = {}) =>
+  checkRegion("Closes #923\n", ["--repo", REPO], { git: gitFor923(["src/row-file.ts"]), rowBody: () => body, rootFiles: new Set(), code: CODE, openPulls });
 
 test("#923 done-when 1 (POSITIVE CONTROL): a Closes of a two-repository row, with an open pull request in the other repository naming the row, is REFUSED, "
   + "and the refusal names that pull request and the `Closes: none -- first half of` spelling", () => {
-  const outcome = checkWith(openIn(SECOND, SECOND_NAMES_ROW));
+  const outcome = checkWith(openIn(SECOND_NAMES_ROW));
   assert.ok(outcome.refusal !== null, "refused");
   assert.equal(outcome.note, null);
   assert.ok(outcome.refusal.includes(`${SECOND}#4969`), "the pull request that holds the other half is named");
@@ -214,23 +219,23 @@ test("#923 done-when 1 (POSITIVE CONTROL): a Closes of a two-repository row, wit
 });
 
 test("#923 POSITIVE CONTROL (Refs): a `Refs` line in the other half's open pull request names the row too, and refuses", () => {
-  const outcome = checkWith(openIn(SECOND, [{ number: 4970, body: `Refs ${ROW}\n` }]));
+  const outcome = checkWith(openIn([{ number: 4970, body: `Refs ${ROW}\n` }]));
   assert.ok(outcome.refusal !== null && outcome.refusal.includes(`${SECOND}#4970`));
 });
 
 test("#923 done-when 2 (NEGATIVE CONTROL): the same row with NO other open pull request passes", () => {
-  const outcome = checkWith(openIn(SECOND, []));
+  const outcome = checkWith(openIn([]));
   assert.equal(outcome.refusal, null, "nothing names the row, so the Closes stands");
   assert.notEqual(outcome.note, null, "and the pass says what it read");
 });
 
 test("#923 done-when 2 (NEGATIVE CONTROL): a single-repository row passes, even with an open pull request in the other repository naming it", () => {
-  const outcome = checkWith(openIn(SECOND, SECOND_NAMES_ROW), { body: ONE_REPO });
+  const outcome = checkWith(openIn(SECOND_NAMES_ROW), { body: ONE_REPO });
   assert.equal(outcome.refusal, null, "one repository's Region has no other half to be open");
 });
 
 test("#923 done-when 2 (NEGATIVE CONTROL): an open pull request that names ANOTHER row does not refuse", () => {
-  const outcome = checkWith(openIn(SECOND, [{ number: 4971, body: `Closes ${REPO}#924\n` }]));
+  const outcome = checkWith(openIn([{ number: 4971, body: `Closes ${REPO}#924\n` }]));
   assert.equal(outcome.refusal, null);
 });
 
@@ -245,10 +250,10 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
   const body = `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses #923\nMutation: none -- these tests drive the Region check\nDraft-because: the Region check is under test, not a review\n`;
   const argv = ["create", "--draft", "--repo", REPO, "--body", body];
   const sent: string[][] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   let acceptance = 0;
   const code = main(argv, {
-    run: (args: string[]) => { sent.push(args); },
+    run: (arguments_: string[]) => { sent.push(arguments_); },
     git: gitFor923(["src/row-file.ts"]),
     prHead: () => ({ ref: "agent/pr-open-refuses-a-agent-org-923", oid: "deadbeef" }),
     runAcceptance: () => { acceptance += 1; return 0; },
@@ -258,14 +263,14 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
     code: CODE,
     owner: () => "ceo",
     login: () => "a11ign-ai-workers",
-    openPulls: openIn(SECOND, SECOND_NAMES_ROW),
+    openPulls: openIn(SECOND_NAMES_ROW),
     out: () => {},
-    err: (line: string) => { err.push(line); },
+    err: (line: string) => { error.push(line); },
   });
   assert.equal(code, EXIT_NOTHING_SENT);
   assert.deepEqual(sent, [], "nothing was sent to GitHub");
   assert.equal(acceptance, 0, "refused before the Acceptance ran");
-  assert.ok(err.join("").includes(`Closes: none -- first half of ${ROW}`));
+  assert.ok(error.join("").includes(`Closes: none -- first half of ${ROW}`));
 });
 
 /**
@@ -275,13 +280,13 @@ test("#923 POSITIVE CONTROL (main): `create` of that Closes is refused by pr-ope
  */
 const draftMain = (argv: string[]) => {
   const sent: string[][] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   let acceptance = 0;
   const code = main(argv, {
-    run: (args: string[]) => { sent.push(args); }, git: () => "", runAcceptance: () => { acceptance += 1; return 0; },
-    readFile: () => "", owner: () => "ceo", login: () => "a11ign-ai-workers", out: () => {}, err: (line: string) => { err.push(line); },
+    run: (arguments_: string[]) => { sent.push(arguments_); }, git: () => "", runAcceptance: () => { acceptance += 1; return 0; },
+    readFile: () => "", owner: () => "ceo", login: () => "a11ign-ai-workers", out: () => {}, err: (line: string) => { error.push(line); },
   });
-  return { code, sent, acceptance, said: err.join("") };
+  return { code, sent, acceptance, said: error.join("") };
 };
 
 test("a11ign#5036: `--draft` with no Draft-because line is REFUSED before anything is sent or run, and the remedy is named", () => {
@@ -294,10 +299,9 @@ test("a11ign#5036: `--draft` with no Draft-because line is REFUSED before anythi
 });
 
 test("a11ign#5036: a Draft-because line with a reason lets `--draft` through, and an EMPTY one does not", () => {
-  const body = (line: string) => `## Acceptance\n\ntrue\n\nCloses #1\n${line}\n`;
-  assert.equal(draftRefusal("create", ["--draft"], body("Draft-because: work in progress, do not review")), null);
-  assert.equal(draftRefusal("create", ["--draft"], body("Draft-because:   ")) === null, false, "a label with no reason is not a reason");
-  assert.equal(draftRefusal("create", ["--draft"], body("not a Draft-because: line in prose")) === null, false, "the line starts the line");
+  assert.equal(draftRefusal("create", ["--draft"], draftBodyWith("Draft-because: work in progress, do not review")), null);
+  assert.equal(draftRefusal("create", ["--draft"], draftBodyWith("Draft-because:   ")) === null, false, "a label with no reason is not a reason");
+  assert.equal(draftRefusal("create", ["--draft"], draftBodyWith("not a Draft-because: line in prose")) === null, false, "the line starts the line");
 });
 
 test("a11ign#5036 (NEGATIVE CONTROL): a create without --draft, and an edit, are never refused for a missing reason", () => {

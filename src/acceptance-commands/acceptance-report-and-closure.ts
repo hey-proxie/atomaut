@@ -1,8 +1,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { defectClassReport } from "../failures/defect-class-line.ts";
-import { resolveAcceptanceSource, sectionsTextOf, sourceLine, type AcceptanceSource } from "../specs/acceptance-file.ts";
-import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken, testFileRequirements, type Classification, type ClosesListDeclaration, type ClosesReference, type Section } from "./command-classes-and-declarations.ts";
+import { resolveAcceptanceSource, sectionsTextOf, sourceLine } from "../specs/acceptance-file.ts";
+import { deriveClosureRequirements, handRunDeclaration, handRunEvidence, hasFullHistoryDeclaration, isFile, jobCapabilities, doesNeedToken, testFileRequirements } from "./command-classes-and-declarations.ts";
+import type { Classification, ClosesListDeclaration, ClosesReference, Section } from "./command-classes-and-declarations.ts";
 import { extractAcceptanceSection, extractSection, namedTestFiles, primaryCheckoutCdReason, runAcceptanceCommand, runsTheWholeSuite, stripTrailingCommentary, tsxAcceptanceReason } from "./suite-and-checkout-commands.ts";
 import { classifyCommand, testFileArgumentsResolve } from "./acceptance-report-and-closure/command-line-checks.ts";
 import { mutationRecordReport, measuredSectionReport, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";
@@ -11,6 +12,7 @@ import type { RecordVerdict } from "./acceptance-report-and-closure/mutation-mea
 import type { FileArgumentRefusal } from "./acceptance-report-and-closure/command-line-checks.types.ts";
 import { ciClosesReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 import { changedFilesOfThisPullRequest } from "./acceptance-report-and-closure/pull-request-changed-files.ts";
+import type { AcceptanceSource } from "../specs/acceptance-file.types.ts";
 export { testFileArgumentsResolve, classifyCommand, unmetCommandClosureRequirements } from "./acceptance-report-and-closure/command-line-checks.ts";
 export { ciClosesReport, closesDeclarationReport, extractClosesDeclaration } from "./acceptance-report-and-closure/closes-declaration-reading.ts";
 export { mutationRecordReport, testFilesAmong, extractMutationSection, measuredSectionReport, FIRST_FLOW_FILE, FIRST_FLOW_FILES, firstMergeFlowReport } from "./acceptance-report-and-closure/mutation-measured-and-first-flow-records.ts";

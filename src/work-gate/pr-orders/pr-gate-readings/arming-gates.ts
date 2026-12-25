@@ -2,7 +2,7 @@
  * The org-side verdicts that decide whether a pull request may be armed: the acceptance family withholds arming unless it passed at the head,
  * the tree-wide guards build their own verdict from a checkout, and `firstRefusalOf` folds the families into one.
  */
-import type { OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts";
 
 /**
  * agent-org#1502 (ADR 0045 cut c, plan a11ign#928 section 6 decision 1): THE ORG-SIDE ACCEPTANCE VERDICT GATES ARMING.

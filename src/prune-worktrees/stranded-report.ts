@@ -3,10 +3,11 @@
  */
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
 import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
-import type { StrandedWorktree } from "./prune-types.ts";
-import { folderIsGone } from "./gone-registrations.ts";
 import { cliWorktreeGit } from "./worktree-git-cli.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
+import { isFolderGone } from "./gone-registrations.ts";
+import type { StrandedWorktree, WorktreeGit } from "./index.types.ts";
+import type { StrandedScan, ChangeCounts, StrandedRecordRequest } from "./stranded-report.types.ts";
+import type { OptionalGit } from "./owner-holds.types.ts";
 
 /**
  * THE SESSION PREFIXES THAT NO LONGER RUN -- #933.
@@ -65,11 +66,11 @@ function strandedLines(worktree: StrandedWorktree): string[] {
 
 function strandedPlaceOf(worktree: StrandedWorktree): string {
   return worktree.commitsAhead === "unknown" ? "detached, no branch to place"
-    : worktree.commitsAhead === 0
+    : (worktree.commitsAhead === 0
       ? `its branch adds no commit origin/main lacks${worktree.onMain ? "" : " (and is not an ancestor of it)"}`
         + " -- the uncommitted change is ALL the work there is"
       : `its branch has ${worktree.commitsAhead} commit(s) origin/main lacks`
-        + (worktree.onMain ? ", though its tip is an ancestor" : " -- an unfinished unit");
+        + (worktree.onMain ? ", though its tip is an ancestor" : " -- an unfinished unit"));
 }
 
 /**
@@ -84,12 +85,12 @@ function strandedPlaceOf(worktree: StrandedWorktree): string {
  * delete.
  *
  * A worktree that cannot be read is counted apart and never as clean, because it needs a different action than a stranded change. The commit count sits beside the merge flag, because a merged flag cannot tell work in progress from a leftover, and an unreadable status stays unknown rather than becoming not merged.
- * @param repoRoot the string
+ * @param repositoryRoot the string
  * @param [deps]
  * @param deps.git what git says
  */
-export function strandedWork(repoRoot: string, { git = cliWorktreeGit(repoRoot) }: { git?: WorktreeGit; } = {}): { examined: number; stranded: StrandedWorktree[]; unreadable: string[]; } {
-  const linked = git.worktrees().filter((entry) => !isPrimaryWorktree(entry.path) && !folderIsGone(entry.path));
+export function strandedWork(repositoryRoot: string, { git = cliWorktreeGit(repositoryRoot) }: OptionalGit = {}): StrandedScan {
+  const linked = git.worktrees().filter((entry) => !isPrimaryWorktree(entry.path) && !isFolderGone(entry.path));
   const stranded: StrandedWorktree[] = [];
   const unreadable: string[] = [];
   for (const entry of linked) {
@@ -107,7 +108,7 @@ function strandedEntry(entry: WorktreeEntry, git: WorktreeGit): StrandedWorktree
   return strandedRecord({ entry, changes, git });
 }
 
-function strandedRecord({ entry, changes, git }: { entry: WorktreeEntry; changes: { files: number; insertions: number; deletions: number; }; git: WorktreeGit; }): StrandedWorktree {
+function strandedRecord({ entry, changes, git }: StrandedRecordRequest): StrandedWorktree {
   const { branch } = entry;
   return {
     path: entry.path,
@@ -138,7 +139,7 @@ function strandedRecord({ entry, changes, git }: { entry: WorktreeEntry; changes
  * @param [deps]
  * @param deps.git what git says
  */
-export function trackedChanges(worktreePath: string, { git = cliWorktreeGit(worktreePath) }: { git?: WorktreeGit; } = {}): { files: number; insertions: number; deletions: number; } | "unknown" {
+export function trackedChanges(worktreePath: string, { git = cliWorktreeGit(worktreePath) }: OptionalGit = {}): ChangeCounts | "unknown" {
   const files = git.changedFileCount(worktreePath);
   if (files === "unknown") return "unknown";
   if (files === 0) return { files: 0, insertions: 0, deletions: 0 };

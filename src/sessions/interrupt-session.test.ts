@@ -10,12 +10,13 @@ import { join } from "node:path";
 import { after, test } from "node:test";
 
 import { interruptSession, main } from "./interrupt-session.ts";
+import type { HostCommandRun, LiaisonCommandOptions } from "./interrupt-session.types.ts";
 
 const ESCAPE = ["--session", "org", "agent", "send-keys", "liaison", "esc"];
 
 /** A liaison that is `status` is sent nothing, and the command says `outcome` and exits 0. */
 function assertLeftAlone(status: string, outcome: string): void {
-  const result = command(["liaison"], status);
+  const result = command(["liaison"], { status });
   assert.equal(result.code, 0, status);
   assert.deepEqual(result.sent, [], status);
   assert.deepEqual(result.out, [`interrupt:session liaison: ${outcome}`]);
@@ -30,18 +31,18 @@ function assertRefused(argv: string[], why: RegExp): void {
 }
 
 /** Runs the command with `argv` against a roster where the liaison is `status` (`null` leaves it off), and a herdr that throws `fails`. */
-function command(argv: string[], status: string | null = "working", { fails }: { fails?: string; } = {}) {
+function command(argv: string[], { status = "working", fails }: LiaisonCommandOptions = {}) {
   const sent: string[][] = [];
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   const agents = () => [{ label: "ceo", status: "working" }, { label: "worker-1", status: "working" }, ...(status === null ? [] : [{ label: "liaison", status }])];
   const code = main(argv, {
     agents,
-    run: (args) => { if (fails !== undefined) throw new Error(fails); sent.push(args); return ""; },
-    out: (line) => out.push(line),
-    err: (line) => err.push(line),
+    run: (arguments_) => { if (fails !== undefined) throw new Error(fails); sent.push(arguments_); return ""; },
+    out: (line) => { out.push(line); },
+    err: (line) => { error.push(line); },
   });
-  return { code, sent, out, err };
+  return { code, sent, out, err: error };
 }
 
 test("a working liaison is sent exactly Escape, and the command exits 0", () => {
@@ -56,14 +57,14 @@ test("an idle, done or blocked liaison is sent nothing and the command exits 0",
 });
 
 test("a liaison herdr cannot classify is a failure, not nothing to interrupt", () => {
-  const result = command(["liaison"], "unknown");
+  const result = command(["liaison"], { status: "unknown" });
   assert.equal(result.code, 1);
   assert.deepEqual(result.sent, []);
   assert.match(result.err.join(""), /failed .*unknown/);
 });
 
 test("a liaison herdr does not list is refused with 2", () => {
-  const result = command(["liaison"], null);
+  const result = command(["liaison"], { status: null });
   assert.equal(result.code, 2);
   assert.deepEqual(result.sent, []);
   assert.match(result.err.join(""), /absent/);
@@ -78,7 +79,7 @@ test("no name, or a second argument, is the usage with 2", () => {
 });
 
 test("a herdr that throws is a failure with 1, and the error is said", () => {
-  const result = command(["liaison"], "working", { fails: "spawn herdr ENOENT" });
+  const result = command(["liaison"], { fails: "spawn herdr ENOENT" });
   assert.equal(result.code, 1);
   assert.match(result.err.join(""), /ENOENT/);
 });
@@ -90,9 +91,9 @@ test("a roster herdr will not give is `failed`, never `absent`", () => {
 /** A herdr that answers `workspace list` with a working liaison and records every call; `calls()` is what it was asked. */
 function recordingHerdr() {
   const calls: string[][] = [];
-  const run = (args: string[]) => {
-    calls.push(args);
-    return args.includes("list") ? JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "working" }], panes: [] } }) : "";
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    return arguments_.includes("list") ? JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "working" }], panes: [] } }) : "";
   };
   return { run, calls };
 }
@@ -114,15 +115,15 @@ const scratch = mkdtempSync(join(tmpdir(), "interrupt-session-"));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 
 /** Runs `interrupt:session liaison` as its own process, over a `herdr` on its PATH that records its argv, with `host` (a host file's JSON, or null for none) as `$ATOMAUT_HOST`. */
-function commandOnHost(host: unknown | null): { code: number | null; calls: string[]; stderr: string; } {
-  const dir = mkdtempSync(join(scratch, "run-"));
-  const log = join(dir, "calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *list*) echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"liaison","agent_status":"working"}],"panes":[]}}';; esac\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  const hostFile = join(dir, "host.json");
+function commandOnHost(host: unknown | null): HostCommandRun {
+  const directory = mkdtempSync(join(scratch, "run-"));
+  const log = join(directory, "calls");
+  writeFileSync(join(directory, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *list*) echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"liaison","agent_status":"working"}],"panes":[]}}';; esac\n`);
+  chmodSync(join(directory, "herdr"), 0o755);
+  const hostFile = join(directory, "host.json");
   if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
-  const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
-  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env, encoding: "utf8" });
+  const environment: Record<string, string> = { PATH: `${directory}:${process.env.PATH ?? ""}`, HOME: directory, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
+  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env: environment, encoding: "utf8" });
   const calls = linesOf(log);
   return { code: ran.status, calls, stderr: ran.stderr };
 }

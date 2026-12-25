@@ -6,11 +6,9 @@ import { execFileSync } from "node:child_process";
 import { loadavg } from "node:os";
 import { realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
-
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { behindByCount } from "./queue-stalled.ts";
 import { REPO } from "../project/project-identity.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../pulls/pr-hold-state.ts";
 import { brokenChecks } from "../pulls/red-pr.ts";
@@ -21,17 +19,26 @@ import type { OpenPullRow, PullQueueNode } from "../plugins/contracts/code-host-
 import { rows } from "../plugins/rows.ts";
 import { ask } from "../queue-table/read-or-null.ts";
 import { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";
-export { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";
 import { branchNamesOf, renderBranchPrefixes } from "../queue-table/branch-prefix-census.ts";
-export { renderBranchPrefixes, branchPrefixCensus } from "../queue-table/branch-prefix-census.ts";
 import { nonSuccessByName, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
-export { NOT_RED, isRed, nonSuccessByName, windowOf, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
 import { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
-export { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
 import { gitProcessCount, memoryReadings, renderHost, topConsumers } from "../queue-table/host-reading.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import type { SectionReading } from "../queue-table/index.types.ts";
+import type { BranchCensusReading } from "../queue-table/branch-prefix-census.types.ts";
+import type { CheckRunResult } from "../queue-table/merged-checks-section.types.ts";
+import type { ApiBudget } from "../queue-table/api-budget-reading.types.ts";
+import type { GitRunner, GitTextRunner } from "./index.types.ts";
+import type { ArmedState, BranchCensusOptions, MainLogOptions, MainMergeCommit, NamedLabel, PrFacts, RestPullNumber, TableReadings, TrunkState, WorkflowRunHead } from "./queue-table.types.ts";
+export { renderOpenPRs, renderStalled } from "../queue-table/open-pr-section.ts";
+export { renderBranchPrefixes, branchPrefixCensus } from "../queue-table/branch-prefix-census.ts";
+export { NOT_RED, isRed, nonSuccessByName, windowOf, renderMergedChecks } from "../queue-table/merged-checks-section.ts";
+export { apiBudget, renderBudget } from "../queue-table/api-budget-reading.ts";
 export { GIT_PROCESS_CEILING, LOAD_CEILING, hostContention, reliefFor, renderHost, topConsumers } from "../queue-table/host-reading.ts";
-export type { HostState } from "../queue-table/host-reading.ts";
-export type Pool = import("../gh/api-pool.types.ts").Pool;
+export { newestPerName } from "../ci/newest-check-run.ts";
+export type { HostState } from "../queue-table/host-reading.types.ts";
+export type { Pool } from "../gh/api-pool.ts";
+
 
 export const EXIT = { EXAMINED: 0, INCOMPLETE: 2 };
 
@@ -44,19 +51,19 @@ export const STALL_MINUTES = 90;
 /**
  * Every `gh` call this process has made. A budget level alone does not say whether this table spent it, so the table reports its own cost beside the level.
  */
-let ghCalls = 0;
+const ghMeter = { calls: 0 };
 
 /**
  * The code host's own runner, counted: every call the table's reads make goes through it, so the count is the table's cost. Its stderr is kept to the failure's message, because a refused read here is a `?`, never a journal line.
- * @param args the arguments for the `gh` call
+ * @param commandArguments the arguments for the `gh` call
  */
-const gh: RowsRun = (args) => {
-  ghCalls += 1;
-  return rows().runnerWith({ echo: false })(args);
+const gh: RowsRun = (commandArguments) => {
+  ghMeter.calls += 1;
+  return rows().runnerWith({ echo: false })(commandArguments);
 };
-const git = (args: string[]) => {
+const git: GitRunner = (commandArguments) => {
   try {
-    return { status: 0, stdout: execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() }) };
+    return { status: 0, stdout: execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() }) };
   } catch {
     return { status: 1, stdout: "" };
   }
@@ -64,15 +71,15 @@ const git = (args: string[]) => {
 
 /**
  * Throws on failure, unlike the local `git` above: a completeness statement that swallowed its own read would report "OK, 0 of 0 checked" having asked nothing.
- * @param args the arguments for `git`
+ * @param commandArguments the arguments for `git`
  */
-const defaultRunGit: (args: string[]) => string = (args): string => execFileSync("git", args, { encoding: "utf8", env: sandboxGitEnv() });
+const defaultRunGit: GitTextRunner = (commandArguments): string => execFileSync("git", commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /**
  * The live `run` that `collect()` hands `apiBudget`. It is not counted in `ghCalls`, so a meter does not report its own observation as consumption.
- * @param args the arguments for the `gh` call
+ * @param commandArguments the arguments for the `gh` call
  */
-export const ghHeaders: RowsRun = (args) => rows().runnerWith({ echo: false })(args);
+export const ghHeaders: RowsRun = (commandArguments) => rows().runnerWith({ echo: false })(commandArguments);
 
 function main() {
   refuseUnknownFlags(["--json"], { entry: import.meta.url, command: "node packages/agent-org/src/queue/queue-table.ts" });
@@ -86,11 +93,8 @@ function main() {
 }
 
 function printJsonTable(data: ReturnType<typeof collect>) {
-  process.stdout.write(`${JSON.stringify({
-    trunk: data.trunk, prs: data.prs,
-    merged: data.merged && [...nonSuccessByName(data.merged).byName.entries()]
-      .map(([name, prs]) => ({ name, prs })),
-  }, null, 2)}\n`);
+  const merged = data.merged && Array.from(nonSuccessByName(data.merged).byName, ([name, prs]) => ({ name, prs }));
+  process.stdout.write(`${JSON.stringify({ trunk: data.trunk, prs: data.prs, merged }, null, 2)}\n`);
   process.exit(data.prs && data.merged && data.trunk ? EXIT.EXAMINED : EXIT.INCOMPLETE);
 }
 
@@ -99,12 +103,12 @@ function printJsonTable(data: ReturnType<typeof collect>) {
  * @param now the moment the table is drawn
  */
 export function collect(now = new Date()) {
-  const fetched = fetchRefs(git);
+  const isFetched = fetchRefs(git);
   const trunk = trunkState();
   const raw = openPRs();
   const base = trunk?.sha ?? "origin/main";
   const prs = raw === null ? null : prRowsOf(raw, base, now);
-  const data = { trunk, prs, merged: recentlyMerged(), now, fetched, required: requiredContexts(),
+  const data = { trunk, prs, merged: recentlyMerged(), now, fetched: isFetched, required: requiredContexts(),
     host: hostState(), branchCensus: ask(() => fetchRemoteBranchesChecked()) };
   return { ...data, budget: apiBudget({ run: ghHeaders }), spent: ghCallsMade() };
 }
@@ -118,7 +122,7 @@ function prRowsOf(raw: NonNullable<ReturnType<typeof openPRs>>, base: string, no
   });
 }
 
-export function ghCallsMade(): number { return ghCalls; }
+export function ghCallsMade(): number { return ghMeter.calls; }
 
 /**
  * Lists the remote's branches by their short names, examined against an independent second read of the same remote. A `fetch` that ran a while ago can leave the local read stale without either command failing, so it throws on a mismatch rather than report a population that may have moved between the two reads.
@@ -126,7 +130,7 @@ export function ghCallsMade(): number { return ghCalls; }
  * @param given the options: the reader of git
  * @param given.run the reader of git, which may throw
  */
-export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: typeof defaultRunGit; } = {}): { branches: string[]; remoteCount: number; } {
+export function fetchRemoteBranchesChecked({ run = defaultRunGit }: BranchCensusOptions = {}): BranchCensusReading {
   const localRaw = readOrRefuse(run, ["for-each-ref", "--format=%(refname:short)%09%(symref)", "refs/remotes/origin"],
     "queue-table: could not list remote-tracking branches -- refusing to census. ");
   const branches = branchNamesOf(localRaw);
@@ -138,11 +142,11 @@ export function fetchRemoteBranchesChecked({ run = defaultRunGit }: { run?: type
   return { branches, remoteCount };
 }
 
-function readOrRefuse(run: typeof defaultRunGit, args: string[], refusal: string): string {
+function readOrRefuse(run: GitTextRunner, commandArguments: string[], refusal: string): string {
   try {
-    return run(args);
-  } catch (cause) {
-    throw new Error(`${refusal}${(cause as Error).message}`, { cause });
+    return run(commandArguments);
+  } catch (error) {
+    throw new Error(`${refusal}${(error as Error).message}`, { cause: error });
   }
 }
 
@@ -184,14 +188,8 @@ export function prRow(pr: PrFacts, behind: number | null, now: Date) {
   };
 }
 
-type PrFacts = {
-  number: number; headRefName: string; headRefOid: string;
-  armed: boolean | null; queue?: { state?: string; position?: number; } | null; holders?: string[];
-  updatedAt: string; redChecks: string[] | null; draft?: boolean | null;
-};
-
 function prIdentity(pr: PrFacts, behind: number | null) {
-  const owner = pr.headRefName.includes("/") ? pr.headRefName.split("/")[0] : "(no prefix)";
+  const owner = pr.headRefName.includes("/") ? pr.headRefName.split("/", 1)[0] : "(no prefix)";
   return { number: pr.number, owner, behind };
 }
 
@@ -206,12 +204,12 @@ function prStaleness(behind: number | null, idleMinutes: number, redChecks: stri
   };
 }
 
-export function trunkState(): { sha: string; runId: string; conclusion: string; status: string; } | null {
+export function trunkState(): TrunkState | null {
   const sha = ask(() => rows().mainShaOf({ repo: REPO, run: gh }));
   if (!sha) return null;
   const runs = ask(() => rows().checkoutWorkflowRunsOf({ workflow: "trunk.yml", limit: 20, run: gh }));
   if (!Array.isArray(runs)) return { sha, runId: "?", conclusion: "?", status: "?" };
-  const mine = runs.find((r: { headSha: string; }) => r.headSha === sha);
+  const mine = runs.find((r: WorkflowRunHead) => r.headSha === sha);
   return mine
     ? { sha, runId: String(mine.databaseId), conclusion: mine.conclusion || "(none yet)", status: mine.status }
     : { sha, runId: "(no run)", conclusion: "(none)", status: "(none)" };
@@ -270,7 +268,7 @@ export function queueEntries(): Map<number, PullQueueNode> | null {
  * @param pr.auto_merge the auto_merge
  * @param queue the queue readings by number, or null when the queue could not be asked
  */
-export function armedState(pr: { number: number; auto_merge?: unknown; }, queue: ReturnType<typeof queueEntries>): { armed: boolean | null; queue: { state?: string; position?: number; } | null; } {
+export function armedState(pr: RestPullNumber, queue: ReturnType<typeof queueEntries>): ArmedState {
   const node = queue?.get(pr.number);
   const view = { merged: false, autoMergeRequest: pr.auto_merge ?? node?.autoMergeRequest ?? null,
     mergeQueueEntry: node?.mergeQueueEntry ?? null };
@@ -284,7 +282,7 @@ export function armedState(pr: { number: number; auto_merge?: unknown; }, queue:
  * @param labels the PR's labels
  * @param checks the check runs on the PR's head, or null when they could not be read
  */
-export function brokenCheckNames(labels: { name?: string; }[] | undefined, checks: { name: string; conclusion: string; }[] | null): string[] | null {
+export function brokenCheckNames(labels: NamedLabel[] | undefined, checks: CheckRunResult[] | null): string[] | null {
   if (checks === null) return null;
   const statusCheckRollup = checks.map((c) => ({ name: c.name, conclusion: c.conclusion.toUpperCase() }));
   return brokenChecks({ labels, statusCheckRollup }).map((c) => c.name);
@@ -295,7 +293,7 @@ export function brokenCheckNames(labels: { name?: string; }[] | undefined, check
  * unreadable sha and a sha with no checks are different facts and the caller reports them differently.
  * @param sha the commit whose check runs are read
  */
-export function checksOnSha(sha: string): { name: string; conclusion: string; }[] | null {
+export function checksOnSha(sha: string): CheckRunResult[] | null {
   const runs = ask(() => rows().checkRunBriefsOf({ repo: REPO, sha, run: gh }));
   if (runs === null) return null;
   return newestPerName([...runs] as Parameters<typeof newestPerName>[0]).map((c) => ({ name: c.name, conclusion: c.conclusion ?? "" }));
@@ -324,20 +322,20 @@ export function recentlyMerged(limit = MERGED_HEADS_EXAMINED) {
  * @param given the options: the reader of the log
  * @param given.run reads the log of `limit` commits, `defaultGitLog` by default
  */
-export function mergeCommitsOnMain(limit: number, { run = defaultGitLog } = {}): { sha: string; pr: number | null; date: string | null; }[] | null {
+export function mergeCommitsOnMain(limit: number, { run = defaultGitLog }: MainLogOptions = {}): MainMergeCommit[] | null {
   const log = ask(() => run(limit));
   if (log === null) return null;
   return log.trim().split("\n").filter(Boolean).map((line) => {
-    const [sha, date, subject] = line.split("\t");
-    const named = /Merge pull request #(\d+)/.exec(subject ?? "");
-    return { sha, date: date ?? null, pr: named ? Number(named[1]) : null };
+    const [sha, date = null, subject = ""] = line.split("\t", 3);
+    const named = /Merge pull request #(\d+)/.exec(subject);
+    return { sha, date, pr: named ? Number(named[1]) : null };
   });
 }
 
 function defaultGitLog(limit: number) {
   return execFileSync("git",
     ["log", "--first-parent", "-n", String(limit), "--format=%H%x09%cI%x09%s", "origin/main"],
-    { encoding: "utf8", env: sandboxGitEnv() });
+    { encoding: "utf8", env: sandboxGitEnvironment() });
 }
 
 /**
@@ -369,7 +367,7 @@ export function hostState() {
 
 function worktreeCount(): number {
   return ask(() => execFileSync("git", ["worktree", "list"],
-    { encoding: "utf8", env: sandboxGitEnv() }).trim().split("\n").length) ?? 0;
+    { encoding: "utf8", env: sandboxGitEnvironment() }).trim().split("\n").length) ?? 0;
 }
 
 /**
@@ -377,7 +375,7 @@ function worktreeCount(): number {
  * @param runGit runs a git command and returns its status and output
  * @returns whether the fetch succeeded; a failed fetch is reported, never silently tolerated
  */
-export function fetchRefs(runGit: (args: string[]) => { status: number; stdout: string; }): boolean {
+export function fetchRefs(runGit: GitRunner): boolean {
   return runGit(["fetch", "--quiet", "origin", "+refs/heads/*:refs/remotes/origin/*"]).status === 0;
 }
 
@@ -405,13 +403,6 @@ export function render(readings: TableReadings) {
   const incomplete = !fetched || sections.some((s) => s.body.incomplete);
   return { text, code: incomplete ? EXIT.INCOMPLETE : EXIT.EXAMINED };
 }
-
-type TableReadings = {
-  trunk: any; prs: any[] | null; merged: any[] | null; now: Date; fetched?: boolean;
-  required?: string[] | null; host?: ReturnType<typeof hostState> | null;
-  branchCensus?: { branches: string[]; remoteCount: number; } | null;
-  budget?: ReturnType<typeof apiBudget>; spent?: number;
-};
 
 const STALLED_HEADING = `3. STALLED OR ABSORBED  (behind and untouched for ${STALL_MINUTES}+ minutes, OR behind`
   + " and red -- the train carries only green PRs, so a red one can never catch up however hard its"
@@ -442,7 +433,7 @@ function sectionsOf({ trunk, prs, merged, required = null, host = null, branchCe
  * @param trunk main's latest run, or null when it could not be read
  * @returns the section's lines, and whether it is incomplete
  */
-export function renderTrunk(trunk: any): { lines: string[]; incomplete: boolean; } {
+export function renderTrunk(trunk: any): SectionReading {
   if (!trunk) return { lines: ["   ? could not read main's tip"], incomplete: true };
   const lines = [`   main ${trunk.sha.slice(0, 8)}  run ${trunk.runId}  ${trunk.status}/${trunk.conclusion}`];
   if (trunk.status !== "completed") lines.push("   (still running -- not a verdict either way yet)");
@@ -459,11 +450,8 @@ export function renderTrunk(trunk: any): { lines: string[]; incomplete: boolean;
  * @param budget the API budget, or null when it could not be read
  * @param spent how many `gh` calls this table made
  */
-function withBudget(host: { lines: string[]; incomplete: boolean; }, budget: ReturnType<typeof apiBudget>, spent: number): { lines: string[]; incomplete: boolean; } {
+function withBudget(host: SectionReading, budget: ApiBudget | null, spent: number): SectionReading {
   return { lines: [...host.lines, renderBudget(budget, spent)], incomplete: host.incomplete };
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();
-
-/** Re-exported so `queue-table.test.ts` keeps its import; the definition lives in one place (#634). */
-export { newestPerName };

@@ -4,8 +4,8 @@
 import { cleanlinessFrom } from "../lib/worktree-git.ts";
 import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
 import { recentGitActivity } from "./git-activity.ts";
-import type { WorktreeGit } from "./worktree-git.ts";
-import type { WorktreeAssessment } from "./prune-types.ts";
+import type { WorktreeAssessment, WorktreeGit } from "./index.types.ts";
+import type { AssessmentOptions } from "./worktree-verdicts.types.ts";
 
 /**
 /**
@@ -119,14 +119,14 @@ import type { WorktreeAssessment } from "./prune-types.ts";
  * @param deps.now the time activity is measured back from
  * @param deps.ignoreAuthority the primary checkout whose ignore rules decide what is work
  */
-export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority = null }: { git: WorktreeGit; now: number; ignoreAuthority?: string | null; }): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
-  const merge = entry.branch !== null ? git.branchMergeStatus(entry.branch) : git.headMergeStatus(entry.path);
+export function assessWorktree(entry: WorktreeEntry, { git, now, ignoreAuthority = null }: AssessmentOptions): Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive" | "ignorable"> {
+  const merge = entry.branch === null ? git.headMergeStatus(entry.path) : git.branchMergeStatus(entry.branch);
   const { clean: workingTreeClean, ignorable } = cleanlinessIn(git, entry.path, ignoreAuthority);
-  const contentMerged = entry.branch !== null && merge === "not-merged" && isContentMerged(git, entry.branch);
+  const isBranchContentMerged = entry.branch !== null && merge === "not-merged" && isContentMerged(git, entry.branch);
   const recentlyActive = merge === "merged" && workingTreeClean === true
     ? recentGitActivity(entry.path, { git, now })
     : false;
-  return { merge, workingTreeClean, contentMerged, recentlyActive, ignorable };
+  return { merge, workingTreeClean, contentMerged: isBranchContentMerged, recentlyActive, ignorable };
 }
 
 /**
@@ -191,10 +191,10 @@ export function isContentMerged(git: WorktreeGit, branch: string): boolean {
  * @param given.contentMerged whether its commits are on main under other hashes
  * @param given.recentlyActive whether git was active in it inside the window
  */
-export function classify({ merge, workingTreeClean, contentMerged, recentlyActive }: Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive">): "remove" | "dirty" | "cherry-picked" | "inconclusive" | "active" {
+export function classify({ merge, workingTreeClean, contentMerged: isBranchContentMerged, recentlyActive }: Pick<WorktreeAssessment, "merge" | "workingTreeClean" | "contentMerged" | "recentlyActive">): "remove" | "dirty" | "cherry-picked" | "inconclusive" | "active" {
   if (merge === "unknown" || workingTreeClean === "unknown" || recentlyActive === "unknown") return "inconclusive";
   if (merge === "merged" && workingTreeClean) return recentlyActive ? "active" : "remove";
-  if (merge === "not-merged" && contentMerged) return "cherry-picked";
+  if (merge === "not-merged" && isBranchContentMerged) return "cherry-picked";
   return "dirty";
 }
 

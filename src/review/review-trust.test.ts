@@ -15,7 +15,6 @@
  * in `src/packaging/work-gate.test.ts`).
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -28,15 +27,13 @@ import { DEPENDENCY_BOT_LOGIN } from "../pulls/dependency-bot-login.ts";
 import { reviewerDoorPath } from "../reviewer/reviewer-door-path.ts";
 import { startedPanes } from "../packaging/started-pane.ts";
 import { testEach } from "../lib/test-each.ts";
-import {
-  AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewArgs,
-  outsideReviewerEnvironment,
-  outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, type DeclaredIdentities, type DoorRun, type ReviewTrust,
-} from "./review-trust.ts";
+import { AUTOMATION_WRITER_LOGIN, INSIDE, OUTSIDE, REVIEWER_GH_CONFIG_DIR, declaredIdentities, isDeclaredLogin, workersAppLogin, outsidePrompt, outsideReviewerEnvironment, outsideVerdictBlock, postOutsideVerdict, postOutsideVerdicts, reviewTrustOf, outsideReviewArguments } from "./review-trust.ts";
+import type { ReviewTrust } from "./review-trust.ts";
 import { moduleSource } from "../lib/source-text-reads.ts";
-
-type Order = Parameters<typeof deliver>[0][number];
-type Events = string[];
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { DeclaredIdentities, DoorCallRecord, DoorRun, Events, ForkAndLogin, MadeOrder, PathArgument, SeenDoorCall, TrustCarrier, TrustedPullRequest } from "./review-trust.types.ts";
+import type { Order } from "./review-trust.test.types.ts";
+import assert from "node:assert/strict";
 
 const HEAD = "7311face".repeat(5);
 const HEAD_SHORT = HEAD.slice(0, 8);
@@ -55,7 +52,7 @@ const DECLARED: DeclaredIdentities = { exact: ["worker-1"], pattern: [DEPENDENCY
  * @param options.crossRepository Whether the pull request comes from a fork.
  * @param options.login The login of the pull request's author.
  */
-const pullRequest = (number: number, { crossRepository, login }: { crossRepository: boolean; login: string; }) => ({
+const pullRequest = (number: number, { crossRepository, login }: ForkAndLogin) => ({
   number, headRefOid: HEAD, isDraft: false, statusCheckRollup: GREEN, updatedAt: "2026-10-13T09:50:00Z", mergeable: "MERGEABLE",
   mergeStateStatus: "CLEAN", headRefName: `agent/some-slug-${number}`, comments: [], closingIssuesReferences: [],
   author: { login }, reviewDecision: null, labels: [], reviews: [], isCrossRepository: crossRepository,
@@ -63,7 +60,7 @@ const pullRequest = (number: number, { crossRepository, login }: { crossReposito
 
 /** The draft order `perPullRequestOrders` makes for `pr`, with the host's identities passed in. */
 function reviewOrderFor(pr: ReturnType<typeof pullRequest>): Order {
-  const made = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as unknown as { cause: string; }[];
+  const made = perPullRequestOrders([pr] as never, null, { baseTip: null, now: { nowMs: NOW, identities: DECLARED } }) as unknown as MadeOrder[];
   const asked = made.find((o) => o.cause === "draft-awaiting-verdict");
   assert.ok(asked, `no reviewer order for #${pr.number}`);
   return asked as unknown as Order;
@@ -75,8 +72,8 @@ const agents = (spec: Record<string, string>) => Object.entries(spec).map(([labe
  * The variable NAMES a `workspace create` carries, in order: the environment a pane is started with.
  * @param create The arguments of the `workspace create` call.
  */
-const envNames = (create: string[]) => create.flatMap((arg, i) => (create[i - 1] === "--env" ? [arg.split("=")[0]] : []));
-const envValue = (create: string[], name: string) => create.find((arg, i) => create[i - 1] === "--env" && arg.startsWith(`${name}=`))?.slice(name.length + 1);
+const environmentNames = (create: string[]) => create.flatMap((argument, i) => (create[i - 1] === "--env" ? [argument.split("=", 1)[0]] : []));
+const environmentValue = (create: string[], name: string) => create.find((argument, i) => create[i - 1] === "--env" && argument.startsWith(`${name}=`))?.slice(name.length + 1);
 
 /**
  * A verdict block as an outside reviewer writes it at the end of a review, with `head` as the head it names.
@@ -90,7 +87,7 @@ function verdictPane(pr: number, head = HEAD, verdict = "convinced") {
 }
 
 test("#1311: INSIDE only when the pull request is not from a fork AND its author is declared; everything else is OUTSIDE", () => {
-  const cases: [string, unknown, { isCrossRepository?: unknown; author?: { login?: unknown; } | null; }, ReviewTrust][] = [
+  const cases: [string, unknown, TrustedPullRequest, ReviewTrust][] = [
     ["a same-repository pull request by a declared author", "a", { isCrossRepository: false, author: { login: "worker-1" } }, INSIDE],
     ["the same, with the login in another case", "a", { isCrossRepository: false, author: { login: "WORKER-1" } }, INSIDE],
     ["a same-repository pull request by a declared App", "a", { isCrossRepository: false, author: { login: "app/octo-sts" } }, INSIDE],
@@ -125,9 +122,9 @@ test("agent-org#2023: the Copilot coding agent's pull requests are the org's own
 });
 
 test("#1311: an outside reviewer's codex runs read-only: every sandbox pair is replaced by one read-only pair, last", () => {
-  assert.deepEqual(outsideReviewArgs(["exec", "-c", 'sandbox_mode="workspace-write"', "-m", "gpt-5.6-luna"]),
+  assert.deepEqual(outsideReviewArguments(["exec", "-c", 'sandbox_mode="workspace-write"', "-m", "gpt-5.6-luna"]),
     ["exec", "-m", "gpt-5.6-luna", "-c", 'sandbox_mode="read-only"']);
-  assert.deepEqual(outsideReviewArgs(["-c", 'sandbox_mode="danger-full-access"', "-c", "approval_policy=\"never\""]),
+  assert.deepEqual(outsideReviewArguments(["-c", 'sandbox_mode="danger-full-access"', "-c", "approval_policy=\"never\""]),
     ["-c", "approval_policy=\"never\"", "-c", 'sandbox_mode="read-only"'], "a second pair is dropped too; the read-only one is the one codex gets");
 });
 
@@ -142,8 +139,8 @@ test("#1311: an outside reviewer's prompt forbids running anything, forbids post
 });
 
 test("#1311: an outside reviewer's pane carries no account: no GH_CONFIG_DIR, no token, no reviewer role, no npm cache", () => {
-  const env = outsideReviewerEnvironment("reviewer-7000", null);
-  assert.deepEqual(env, { A11Y_REVIEWER_SESSION: "reviewer-7000" });
+  const environment = outsideReviewerEnvironment("reviewer-7000", null);
+  assert.deepEqual(environment, { A11Y_REVIEWER_SESSION: "reviewer-7000" });
   assert.deepEqual(outsideReviewerEnvironment("reviewer-7000", "a11ign/agent-org"), { A11Y_REVIEWER_SESSION: "reviewer-7000", GH_REPO: "a11ign/agent-org" });
 });
 
@@ -159,9 +156,9 @@ test("#1311: the order path carries the trust: a fork is OUTSIDE, a same-reposit
   const fork = reviewOrderFor(pullRequest(7100, { crossRepository: true, login: "worker-1" }));
   const undeclared = reviewOrderFor(pullRequest(7101, { crossRepository: false, login: "mallory-human" }));
   const inside = reviewOrderFor(pullRequest(7102, { crossRepository: false, login: "worker-1" }));
-  assert.equal((fork as { trust?: unknown }).trust, OUTSIDE);
-  assert.equal((undeclared as { trust?: unknown }).trust, OUTSIDE);
-  assert.equal((inside as { trust?: unknown }).trust, INSIDE);
+  assert.equal((fork as TrustCarrier).trust, OUTSIDE);
+  assert.equal((undeclared as TrustCarrier).trust, OUTSIDE);
+  assert.equal((inside as TrustCarrier).trust, INSIDE);
   assert.match(fork.prompt, /READ-ONLY sandbox/, "the outside order asks for the read-only review");
   assert.doesNotMatch(inside.prompt, /READ-ONLY sandbox/, "an inside order's prompt is the one it was");
 });
@@ -184,18 +181,18 @@ testEach("#1311 (fork): a fork pull request is started READ-ONLY: codex sandboxe
  */
 function assertOutsideStart(scene: ReturnType<typeof world>, session: string, pr: number) {
   const pane = callWith(scene.h, "workspace create");
-  assert.deepEqual(envNames(pane).sort(), ["A11Y_REVIEWER_SESSION", "DBUS_SESSION_BUS_ADDRESS"], `no account in the pane, got ${JSON.stringify(envNames(pane))}`);
-  assert.equal(envValue(pane, "A11Y_REVIEWER_SESSION"), session);
+  assert.deepEqual(environmentNames(pane).toSorted(compareCodeUnits), ["A11Y_REVIEWER_SESSION", "DBUS_SESSION_BUS_ADDRESS"], `no account in the pane, got ${JSON.stringify(environmentNames(pane))}`);
+  assert.equal(environmentValue(pane, "A11Y_REVIEWER_SESSION"), session);
   for (const name of ["GH_CONFIG_DIR", "GH_TOKEN", "ATOMAUT_GH_ROLE", "npm_config_cache"]) {
-    assert.ok(!envNames(pane).includes(name), `${name} must not reach a read-only reviewer`);
+    assert.ok(!environmentNames(pane).includes(name), `${name} must not reach a read-only reviewer`);
   }
   const start = callWith(scene.h, "agent start");
   const invocation = spawnInvocation({ cause: "draft-awaiting-verdict" }, session, { pane: "wB:p1", override: {} });
   assert.ok(!("refusal" in invocation));
-  assert.deepEqual(start, outsideReviewArgs(invocation.args), "started with the read-only args of the same invocation");
+  assert.deepEqual(start, outsideReviewArguments(invocation.args), "started with the read-only args of the same invocation");
   assert.ok(start.includes('sandbox_mode="read-only"'), start.join(" "));
   assert.ok(!start.includes('sandbox_mode="workspace-write"'), "the profile's writable sandbox is gone");
-  assert.equal(scene.events.filter((e) => e.startsWith("link ")).length, 0, "nothing is linked into an outside checkout: no dependency is installed or run");
+  assert.equal(scene.events.filter((event) => event.startsWith("link ")).length, 0, "nothing is linked into an outside checkout: no dependency is installed or run");
   assert.equal(scene.co.trees.size, 1, "the checkout exists to be read");
   const prompt = callWith(scene.h, "agent prompt").join(" ");
   assert.match(prompt, /READ-ONLY sandbox with NO network/);
@@ -222,12 +219,12 @@ function callWith(herdr: ReturnType<typeof recordingHerdr>, verb: string): strin
 function recordingHerdr(events: Events = []) {
   const calls: string[][] = [];
   const pane = startedPanes();
-  const run = (args: string[]) => {
-    calls.push(args);
-    events.push(`herdr ${args.join(" ")}`);
-    const answered = pane(args);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    events.push(`herdr ${arguments_.join(" ")}`);
+    const answered = pane(arguments_);
     if (answered !== null) return answered;
-    if (args.join(" ").includes("workspace create")) {
+    if (arguments_.join(" ").includes("workspace create")) {
       return JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } });
     }
     return "{}";
@@ -242,8 +239,8 @@ function world() {
   const herdr = recordingHerdr(events);
   const co = fakeCheckout(events);
   const registered: [string, ReviewTrust | undefined][] = [];
-  const deps = { run: herdr.run, checkout: co.seams, registerReviewer: (session: string, trust?: ReviewTrust) => { registered.push([session, trust]); } };
-  return { h: herdr, co, events, registered, deps };
+  const dependencies = { run: herdr.run, checkout: co.seams, registerReviewer: (session: string, trust?: ReviewTrust) => { registered.push([session, trust]); } };
+  return { h: herdr, co, events, registered, deps: dependencies };
 }
 
 /**
@@ -252,16 +249,16 @@ function world() {
  */
 function fakeCheckout(events: Events = []) {
   const trees = new Map<string, string>();
-  const git = (_cmd: string, args: string[]) => {
-    const line = args.join(" ");
+  const git = (_command: string, arguments_: string[]) => {
+    const line = arguments_.join(" ");
     events.push(`git ${line}`);
     if (line.includes(" fetch ")) return "";
     if (line.includes("rev-parse --verify")) return `${HEAD}\n`;
-    if (line.includes("worktree add")) { trees.set(args[args.length - 2], args[args.length - 1]); return ""; }
-    if (line.endsWith("rev-parse HEAD")) return `${trees.get(args[1])}\n`;
+    if (line.includes("worktree add")) { trees.set(arguments_.at(-2) ?? "", arguments_.at(-1) ?? ""); return ""; }
+    if (line.endsWith("rev-parse HEAD")) return `${trees.get(arguments_[1])}\n`;
     throw new Error(`unexpected git ${line}`);
   };
-  const link = ({ path }: { path: string; }) => {
+  const link = ({ path }: PathArgument) => {
     events.push(`link ${path}`);
     return null;
   };
@@ -273,15 +270,15 @@ test("#1311 (inside): a declared author in the org's own repository is started E
   const out = deliver([reviewOrderFor(pullRequest(7102, { crossRepository: false, login: "worker-1" }))], { agents: agents({}), roster: ROSTER }, scene.deps);
   assert.equal(out.sent.length, 1, `started; refused: ${JSON.stringify(out.refused)}`);
   const pane = callWith(scene.h, "workspace create");
-  assert.deepEqual(envNames(pane), ["DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "A11Y_REVIEWER_SESSION", "npm_config_cache", "A11Y_APP_TOKEN_DIR"],
+  assert.deepEqual(environmentNames(pane), ["DBUS_SESSION_BUS_ADDRESS", "GH_CONFIG_DIR", "ATOMAUT_GH_ROLE", "A11Y_REVIEWER_SESSION", "npm_config_cache", "A11Y_APP_TOKEN_DIR"],
     "the reviewer's own account and its two caches: npm's, and since agent-org#1342 the App token's");
-  assert.equal(envValue(pane, "GH_CONFIG_DIR"), REVIEWER_GH_CONFIG_DIR);
+  assert.equal(environmentValue(pane, "GH_CONFIG_DIR"), REVIEWER_GH_CONFIG_DIR);
   const expected = spawnInvocation({ cause: "draft-awaiting-verdict" }, "reviewer-7102", { pane: "wB:p1", override: {} });
   assert.ok(!("refusal" in expected));
   assert.deepEqual(callWith(scene.h, "agent start"), expected.args, "INSIDE spawn args are the invocation's own, unchanged");
   assert.ok(callWith(scene.h, "agent start").includes('sandbox_mode="workspace-write"'), "the inside profile keeps its own sandbox");
-  const link = scene.events.findIndex((e) => e.startsWith("link "));
-  const start = scene.events.findIndex((e) => e.includes("agent start"));
+  const link = scene.events.findIndex((event) => event.startsWith("link "));
+  const start = scene.events.findIndex((event) => event.includes("agent start"));
   assert.ok(link !== -1 && link < start, "the dependency link is made BEFORE the pane opens, as it always was");
   const prompt = callWith(scene.h, "agent prompt").join(" ");
   assert.match(prompt, /SIGN AS `reviewer-7102`/, "an inside reviewer is signed as before");
@@ -338,11 +335,11 @@ test("#1311: a block that never closes, names another pull request, or has no bo
 });
 
 test("#1311: the door is run with the verdict file, the pull request number and the word, with the reviewer's identity, and the file is removed", () => {
-  const seen: { file: string; args: string[]; env: Record<string, string>; body: string; }[] = [];
-  const door: DoorRun = (file, args, env) => { seen.push({ file, args, env, body: readFileSync(args[2], "utf8") }); };
+  const seen: SeenDoorCall[] = [];
+  const door: DoorRun = (file, arguments_, environment_) => { seen.push({ file, args: arguments_, env: environment_, body: readFileSync(arguments_[2], "utf8") }); };
   const verdict = outsideVerdictBlock(verdictPane(7030), 7030)!;
-  const env = reviewerEnvironment("reviewer-7030");
-  assert.deepEqual(postOutsideVerdict({ pr: 7030, verdict, env, door: "/door/pr-review-verdict", run: door }), { posted: true });
+  const environment = reviewerEnvironment("reviewer-7030");
+  assert.deepEqual(postOutsideVerdict({ pr: 7030, verdict, env: environment, door: "/door/pr-review-verdict", run: door }), { posted: true });
   assert.equal(seen.length, 1);
   assert.equal(seen[0].file, "/door/pr-review-verdict");
   assert.deepEqual(seen[0].args.slice(0, 2), ["7030", "convinced"]);
@@ -351,42 +348,48 @@ test("#1311: the door is run with the verdict file, the pull request number and 
   assert.equal(existsSync(seen[0].args[2]), false, "the verdict file is removed");
 });
 
+/** A door that refuses with exit 3: a verdict already stands at an equal patch. */
+const standingDoor: DoorRun = () => { throw Object.assign(new Error("standing"), { status: 3, stderr: "" }); };
+
+/** A door that refuses with exit 5: the head has moved on. */
+const staleDoor: DoorRun = () => { throw Object.assign(new Error("stale"), { status: 5, stderr: "head moved\nmore" }); };
+
+/** The environment a door is given for `session`, as the reviewer's own. */
+const environmentOf = (session: string) => reviewerEnvironment(session);
+
 test("#1311: the door's exit 3 is a verdict already standing, so it reads as posted; any other failure is a refusal that names the door's exit", () => {
   const verdict = outsideVerdictBlock(verdictPane(7031), 7031)!;
-  const standing: DoorRun = () => { throw Object.assign(new Error("standing"), { status: 3, stderr: "" }); };
-  assert.deepEqual(postOutsideVerdict({ pr: 7031, verdict, env: {}, door: "d", run: standing }), { posted: true });
-  const stale: DoorRun = () => { throw Object.assign(new Error("stale"), { status: 5, stderr: "head moved\nmore" }); };
-  const refused = postOutsideVerdict({ pr: 7031, verdict, env: {}, door: "d", run: stale });
+  assert.deepEqual(postOutsideVerdict({ pr: 7031, verdict, env: {}, door: "d", run: standingDoor }), { posted: true });
+  const refused = postOutsideVerdict({ pr: 7031, verdict, env: {}, door: "d", run: staleDoor });
   assert.ok("refusal" in refused);
   assert.match(refused.refusal, /not posted \(door exit 5: head moved\)/);
 });
 
 test("#1311: the gate posts each outside verdict ONCE per head, and an unreadable pane posts nothing", () => {
   const seen: string[][] = [];
-  const door: DoorRun = (_file, args) => { seen.push(args); };
-  const env = (session: string) => reviewerEnvironment(session);
+  const door: DoorRun = (_file, arguments_) => { seen.push(arguments_); };
   const pane = verdictPane(7040);
-  const first = postOutsideVerdicts({ outside: [{ session: "reviewer-7040", pr: 7040 }], read: () => pane, env, door: "d", run: door });
+  const first = postOutsideVerdicts({ outside: [{ session: "reviewer-7040", pr: 7040 }], read: () => pane, env: environmentOf, door: "d", run: door });
   assert.deepEqual(first, [`posted the convinced verdict for #7040 at ${HEAD_SHORT} from outside reviewer reviewer-7040`]);
-  const again = postOutsideVerdicts({ outside: [{ session: "reviewer-7040", pr: 7040 }], read: () => pane, env, door: "d", run: door });
+  const again = postOutsideVerdicts({ outside: [{ session: "reviewer-7040", pr: 7040 }], read: () => pane, env: environmentOf, door: "d", run: door });
   assert.deepEqual(again, [], "the same block in the scrollback is not posted again");
   assert.equal(seen.length, 1);
-  const unreadable = postOutsideVerdicts({ outside: [{ session: "reviewer-7041", pr: 7041 }], read: () => null, env, door: "d", run: door });
+  const unreadable = postOutsideVerdicts({ outside: [{ session: "reviewer-7041", pr: 7041 }], read: () => null, env: environmentOf, door: "d", run: door });
   assert.deepEqual(unreadable, []);
   assert.equal(seen.length, 1);
 });
 
 test("#1311: the gate reads ONLY the outside reviewers' panes, and posts their verdicts as the reviewer through the door", () => {
   const reads: string[] = [];
-  const doorCalls: { args: string[]; env: Record<string, string>; body: string; }[] = [];
-  const run = (args: string[]) => {
-    if (args.includes("read")) {
-      reads.push(args[args.indexOf("read") + 1]);
+  const doorCalls: DoorCallRecord[] = [];
+  const run = (arguments_: string[]) => {
+    if (arguments_.includes("read")) {
+      reads.push(arguments_[arguments_.indexOf("read") + 1]);
       return verdictPane(7002);
     }
     return "{}";
   };
-  const door: DoorRun = (_file, args, env) => { doorCalls.push({ args, env, body: readFileSync(args[2], "utf8") }); };
+  const door: DoorRun = (_file, arguments_, environment) => { doorCalls.push({ args: arguments_, env: environment, body: readFileSync(arguments_[2], "utf8") }); };
   const registry = {
     "reviewer-7002": { spawnedAt: 1, trust: OUTSIDE as ReviewTrust },
     "reviewer-2398": { spawnedAt: 1, trust: INSIDE as ReviewTrust },
@@ -406,9 +409,9 @@ test("#1311: the gate reads ONLY the outside reviewers' panes, and posts their v
  * @param root The folder the two directories are made in.
  */
 function declaredFromGhDirectories(root: string): DeclaredIdentities {
-  for (const [dir, login] of [["workers", "org-workers"], ["leads", "org-leads"]]) {
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    git_protocol: https\n`);
+  for (const [directory, login] of [["workers", "org-workers"], ["leads", "org-leads"]]) {
+    mkdirSync(join(root, directory, "gh"), { recursive: true });
+    writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    git_protocol: https\n`);
   }
   const host = { gh: { workers: join(root, "workers"), leads: join(root, "leads"), leadsHeader: [], leadsWorkspaces: [] } } as unknown as HostConfig;
   return declaredIdentities({ host });

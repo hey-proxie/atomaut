@@ -14,6 +14,7 @@ import { defaultCatalog } from "../plugins/registry.ts";
 import { readJson } from "./board-routes/local-http.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
+import type { AsyncWork, ChecksAnswer, ErrorAnswer, StderrCapture, StderrRestore } from "./secret-route.types.ts";
 
 const TOKEN = "lin_api_feedfacecafeROUTE";
 const LINEAR = defaultCatalog().plugins.find(({ name }) => name === "linear")!;
@@ -43,7 +44,7 @@ function board() {
 }
 
 /** What the instance writes on its stderr (its log) while `work` runs. */
-async function stderrOf<T>(work: () => Promise<T>): Promise<{ value: T; log: string }> {
+async function stderrOf<T>(work: AsyncWork<T>): Promise<StderrCapture<T>> {
   const written: string[] = [];
   const restore = captureStderrInto(written);
   try {
@@ -53,7 +54,7 @@ async function stderrOf<T>(work: () => Promise<T>): Promise<{ value: T; log: str
   }
 }
 
-function captureStderrInto(written: string[]): () => void {
+function captureStderrInto(written: string[]): StderrRestore {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => {
@@ -63,10 +64,11 @@ function captureStderrInto(written: string[]): () => void {
 
 test("A11-445: POST /api/plugins/secret stores the secret and answers the plugin's check, and neither the answer, the plugins read after it nor the instance's log carries it", async () => {
   const { made, keyFile } = board();
-  const { value: [status, answer], log } = await stderrOf(() => made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: TOKEN, base: "" } }));
+  const { value, log } = await stderrOf(() => made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: TOKEN, base: "" } }));
+  const [status, answer] = value;
   assert.equal(status, 200);
   assert.equal(readFileSync(keyFile, "utf8"), `${TOKEN}\n`);
-  assert.deepEqual((answer as { checks: unknown }).checks, [{ name: "tracker key", ok: true, detail: "a key is in the file" }]);
+  assert.deepEqual((answer as ChecksAnswer).checks, [{ name: "tracker key", ok: true, detail: "a key is in the file" }]);
   const [, read] = await made.api("GET", "/api/plugins", { body: {} });
   for (const [what, text] of [["the answer", JSON.stringify(answer)], ["the plugins read", JSON.stringify(read)], ["the log", log]]) assert.equal(text.includes(TOKEN), false, `${what} does not carry it`);
 });
@@ -75,7 +77,7 @@ test("A11-445: a refused secret is a 400 with the refusal, which names its shape
   const { made } = board();
   const [status, answer] = await made.api("POST", "/api/plugins/secret", { body: { name: "linear", setting: "key.path", value: `${TOKEN} extra` } });
   assert.equal(status, 400);
-  assert.match((answer as { error: string }).error, /one line with no space/);
+  assert.match((answer as ErrorAnswer).error, /one line with no space/);
   assert.equal(JSON.stringify(answer).includes(TOKEN), false);
 });
 

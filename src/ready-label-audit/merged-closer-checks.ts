@@ -3,14 +3,9 @@
  */
 import { rows as hostRows } from "../plugins/rows.ts";
 import { READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { codeRepo, fetchClosedCompletedIssues, fetchOpenIssuesChecked, ghRun, listUntilShort, pullPages, readRefusing, rowName, trackerRepo } from "./tracker-walk.ts";
-import type { ClosedIssue, LabelledIssue } from "./tracker-walk.ts";
-
-type ClosingPrRef = { number: number, state: string, mergedAt: string | null };
-
-type ReopenedRow = Extract<AlreadyMergedRow, { state: "REOPENED-AFTER-MERGE" }>;
-
-type AlreadyMergedRow = { number: number, title: string, state: "ALREADY-MERGED", closedBy: number, mergedAt: string } | { number: number, title: string, state: "REOPENED-AFTER-MERGE", closedBy: number, mergedAt: string, reopenedAt: string };
+import { codeRepository, fetchClosedCompletedIssues, fetchOpenIssuesChecked, ghRun, listUntilShort, pullPages, readRefusing, rowName, trackerRepository } from "./tracker-walk.ts";
+import type { ClosedIssue, LabelledIssue } from "./index.types.ts";
+import type { AlreadyMergedRow, ClosedPr, ClosingPrRef, CloserPair, ReopenedRow, SoleUnmergedCloserRow, SoleUnmergedRead } from "./merged-closer-checks.types.ts";
 
 /**
  * Reports open rows that a merged pull request already declares closed. Every row advertising a live state is checked, ready or claimed, since a check filtered to one label would miss the other.
@@ -18,7 +13,7 @@ type AlreadyMergedRow = { number: number, title: string, state: "ALREADY-MERGED"
  */
 export function reportAlreadyMerged() {
   const { issues, reportedCount } = fetchOpenIssuesChecked();
-  const flagged = flaggedLiveRowsOf(issues.filter((i) => livesStateLabels(i.labels)));
+  const flagged = flaggedLiveRowsOf(issues.filter((i) => hasLiveStateLabel(i.labels)));
   if (flagged.length === 0) return reportNoneAlreadyMerged(issues.length, reportedCount);
   return reportFlaggedRows(flagged);
 }
@@ -100,7 +95,7 @@ function reportShippedOnMain(count: number): void {
  *   the issue has never been reopened
  */
 function fetchLatestReopenedAt(issueNumbers: number[]): Map<number, string | null> {
-  return readRefusing(() => hostRows().latestReopenedAtOf({ repo: trackerRepo(), numbers: issueNumbers, run: ghRun() }),
+  return readRefusing(() => hostRows().latestReopenedAtOf({ repo: trackerRepository(), numbers: issueNumbers, run: ghRun() }),
     "could not resolve reopen history -- refusing to guess.").reopenedAt;
 }
 
@@ -110,7 +105,7 @@ function fetchLatestReopenedAt(issueNumbers: number[]): Map<number, string | nul
  * @param issueNumbers the issues to ask about
  */
 function fetchClosingPrRefs(issueNumbers: number[]): Map<number, ClosingPrRef[]> {
-  return readRefusing(() => hostRows().closingReferencesOf({ repo: trackerRepo(), numbers: issueNumbers, run: ghRun() }),
+  return readRefusing(() => hostRows().closingReferencesOf({ repo: trackerRepository(), numbers: issueNumbers, run: ghRun() }),
     "could not resolve closing PR references -- refusing to guess.").references;
 }
 
@@ -118,7 +113,7 @@ function fetchClosingPrRefs(issueNumbers: number[]): Map<number, ClosingPrRef[]>
  * A row that advertises a live state, pickable or claimed. Both are claims about the present, and both are falsified the same way: by the work already being on main.
  * @param labels the row's label names
  */
-function livesStateLabels(labels: string[]) {
+function hasLiveStateLabel(labels: string[]) {
   return labels.includes(READY_LABEL) || labels.includes(CLAIM_LABEL);
 }
 
@@ -165,14 +160,10 @@ function alreadyMergedRowOf(issue: LabelledIssue, closingRefsByIssue: Map<number
 function mostRecentMergeOf(refs: ClosingPrRef[]): ClosingPrRef | null {
   const merged = refs.filter((ref) => ref.state === "MERGED" && ref.mergedAt);
   if (merged.length === 0) return null;
-  return merged.reduce(
-    (a, b) => ((a.mergedAt as string) > (b.mergedAt as string) ? a : b),
-  );
+  let latest = merged[0];
+  for (const ref of merged.slice(1)) latest = (latest.mergedAt as string) > (ref.mergedAt as string) ? latest : ref;
+  return latest;
 }
-
-type ClosedPr = { number: number, mergedAt: string | null };
-
-type SoleUnmergedCloserRow = { number: number, title: string, closedAt: string, closedBy: number };
 
 /**
  * Reports closed rows that rest on a pull request that never merged, with nothing else closing them.
@@ -190,11 +181,11 @@ export function reportSoleUnmergedCloser() {
 /**
  * Reads the closed, unmerged pull requests and the closed rows they name, and which of those rows no merged pull request closes.
  */
-function readSoleUnmergedClosers(): { prCount: number; referencedIssues: number[]; flagged: SoleUnmergedCloserRow[]; } {
+function readSoleUnmergedClosers(): SoleUnmergedRead {
   const unmergedPrs = fetchClosedUnmergedPrs();
   const prNumbers = unmergedPrs.map((p) => p.number);
   const closingRefsByPr = fetchClosingIssueRefs(prNumbers);
-  const referencedIssues = [...new Set([...closingRefsByPr.values()].flat())];
+  const referencedIssues = [...new Set(closingRefsByPr.values().toArray().flat())];
   if (referencedIssues.length === 0) return { prCount: prNumbers.length, referencedIssues, flagged: [] };
   const closedIssues = fetchClosedCompletedIssues().filter((i) => referencedIssues.includes(i.number));
   const mergedRefsByIssue = fetchClosingPrRefs(referencedIssues);
@@ -287,7 +278,7 @@ function closersByIssueOf(unmergedClosingRefsByPr: Map<number, number[]>): Map<n
  * @param given.issue the issue number
  * @param given.pr the pull request number
  */
-function recordCloser(closersByIssue: Map<number, number[]>, { issue, pr }: { issue: number; pr: number; }): void {
+function recordCloser(closersByIssue: Map<number, number[]>, { issue, pr }: CloserPair): void {
   const list = closersByIssue.get(issue) ?? [];
   list.push(pr);
   closersByIssue.set(issue, list);
@@ -317,7 +308,7 @@ function soleUnmergedCloserRowOf(issue: ClosedIssue, closersByIssue: Map<number,
  * @returns PR number -> the issue numbers it would have closed
  */
 function fetchClosingIssueRefs(prNumbers: number[]): Map<number, number[]> {
-  return readRefusing(() => hostRows().closingIssueReferencesOf({ repo: codeRepo(), numbers: prNumbers, run: ghRun() }),
+  return readRefusing(() => hostRows().closingIssueReferencesOf({ repo: codeRepository(), numbers: prNumbers, run: ghRun() }),
     "could not resolve closing issue references -- refusing to guess.").references;
 }
 
@@ -326,7 +317,7 @@ function fetchClosingIssueRefs(prNumbers: number[]): Map<number, number[]> {
  * states and would make this list indistinguishable from "every closed PR".
  */
 function fetchClosedUnmergedPrs(): ClosedPr[] {
-  const parsed = listUntilShort({ what: "closed PRs", repo: codeRepo(), list: pullPages({ state: "closed", fields: ["number", "mergedAt"] }) });
+  const parsed = listUntilShort({ what: "closed PRs", repository: codeRepository(), list: pullPages({ state: "closed", fields: ["number", "mergedAt"] }) });
   return parsed
     .map((p) => ({ number: p.number as number, mergedAt: p.mergedAt ?? null }))
     .filter((p) => p.mergedAt === null);

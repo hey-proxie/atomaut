@@ -4,6 +4,7 @@
  */
 import { newestPerName } from "../ci/newest-check-run.ts";
 import { holdersOf } from "../holds/hold-label.ts";
+import type { BrokenChecksOptions, CheckedPr, LabelledPr, RedCheck, RollupPr, WaitingPr } from "./red-pr.types.ts";
 
 /** The conclusions that make a check red. A check still running, skipped or neutral is not red. */
 export const RED_CONCLUSIONS = new Set(["FAILURE", "TIMED_OUT", "STARTUP_FAILURE", "ACTION_REQUIRED"]);
@@ -19,7 +20,7 @@ export const HOLD_OWN_JOBS = Object.freeze(["deliberateRefusals", "gate"]);
  * @param pr @returns {boolean} the label alone: a `hold:*` is on it
  * @param pr.labels the list
  */
-const hasHolder = (pr: { labels?: any[]; }): boolean => holdersOf(labelNames(pr)).length > 0;
+const hasHolder = (pr: LabelledPr): boolean => holdersOf(labelNames(pr)).length > 0;
 
 /**
  * `gh --json labels` gives `{ name }` objects; the gate's own fixtures give strings.
@@ -37,7 +38,7 @@ function labelNames(pr: any): string[] {
  * @param pr.labels the labels on it
  * @param pr.statusCheckRollup the checks on its head
  */
-export function isHeldRed(pr: { labels?: any[]; statusCheckRollup?: any[]; }) {
+export function isHeldRed(pr: CheckedPr) {
   return redChecks(pr).length > 0 && !isBrokenRed(pr);
 }
 
@@ -48,7 +49,7 @@ export function isHeldRed(pr: { labels?: any[]; statusCheckRollup?: any[]; }) {
  * @param pr.statusCheckRollup the checks on its head
  * @returns `failedAt` is NaN when GitHub gave no completion time
  */
-export function redChecks(pr: { statusCheckRollup?: any[]; }): { name: string; failedAt: number; }[] {
+export function redChecks(pr: RollupPr): RedCheck[] {
   return newestPerName(pr?.statusCheckRollup ?? [])
     .filter((c: any) => RED_CONCLUSIONS.has(c.conclusion ?? ""))
     .map((c: any) => ({ name: nameOf(c), failedAt: Date.parse(c.completedAt ?? "") }));
@@ -68,7 +69,7 @@ function nameOf(check: any): string {
  *   index second, and a number has no `holdStands`: the default is the label, which is what that caller asked before.
  * @returns red for a reason a hold does not explain
  */
-export function isBrokenRed(pr: { labels?: any[]; statusCheckRollup?: any[]; }, options?: any): boolean {
+export function isBrokenRed(pr: CheckedPr, options?: any): boolean {
   return brokenChecks(pr, options?.holdStands ? options : undefined).length > 0;
 }
 
@@ -86,7 +87,7 @@ export function isBrokenRed(pr: { labels?: any[]; statusCheckRollup?: any[]; }, 
  * @param [options]
  * @param options.holdStands `holdStands` IS WHETHER THE HOLD STILL EXCUSES (#2996).
  */
-export function brokenChecks(pr: { labels?: any[]; statusCheckRollup?: any[]; }, { holdStands = hasHolder }: { holdStands?: (pr: any) => boolean; } = {}) {
+export function brokenChecks(pr: CheckedPr, { holdStands = hasHolder }: BrokenChecksOptions = {}) {
   const held = holdStands(pr);
   return redChecks(pr).filter((c) => !(held && HOLD_OWN_JOBS.includes(c.name)));
 }
@@ -104,7 +105,7 @@ export function brokenChecks(pr: { labels?: any[]; statusCheckRollup?: any[]; },
  * @param pr.waitingOn.edges the open edges the wait is on
  * @param pr.waitingOn.head the head the wait was recorded at
  */
-export function isWaitingRed(pr: { headRefOid?: string; waitingOn?: { edges?: number[]; head?: string; }; }): boolean {
+export function isWaitingRed(pr: WaitingPr): boolean {
   const { edges, head } = pr.waitingOn ?? {};
   return Array.isArray(edges) && edges.length > 0 && typeof head === "string" && head !== "" && head === pr.headRefOid;
 }
@@ -113,7 +114,7 @@ export function isWaitingRed(pr: { headRefOid?: string; waitingOn?: { edges?: nu
  * @param pr @returns {string[]} the `hold:<session>` labels, whole
  * @param pr.labels the list
  */
-export function holdsOn(pr: { labels?: any[]; }): string[] {
+export function holdsOn(pr: LabelledPr): string[] {
   return holdersOf(labelNames(pr));
 }
 
@@ -124,7 +125,7 @@ export function holdsOn(pr: { labels?: any[]; }): string[] {
  * @param pr.labels the labels on it
  * @param pr.statusCheckRollup the checks on its head
  */
-export function withoutHold(pr: { labels?: any[]; statusCheckRollup?: any[]; }) {
+export function withoutHold(pr: CheckedPr) {
   return { ...pr,
     labels: (pr.labels ?? []).filter((label: any) => holdersOf([String(label?.name ?? label)]).length === 0),
     statusCheckRollup: newestPerName(pr.statusCheckRollup ?? []).filter((c: any) => !HOLD_OWN_JOBS.includes(nameOf(c))) };

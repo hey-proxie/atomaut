@@ -25,7 +25,7 @@ const CONNECTION_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]*$/;
  * Where the last known answers live under the host's state directory.
  * @param stateDir the host's state directory
  */
-export function lastKnownDir(stateDir: string): string {
+export function lastKnownDirectory(stateDir: string): string {
   return join(stateDir, "tickets", "last-known");
 }
 

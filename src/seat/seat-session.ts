@@ -13,6 +13,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { hasTicketOnlyShape } from "../ticket-mode/settings/ticket-only-shape.ts";
+import type { SeatSessionSeams, HostFileReader, HostFileWithTickets, HostFileWithStateDirectory } from "./seat-session.types.ts";
 
 /** The herdr session a project host's seats run in: `herdr-agents.ts`'s `ORG_SESSION`, pinned equal by a test. */
 export const ORG_SESSION = "org";
@@ -31,10 +32,9 @@ export class SeatSessionRefusal extends Error {
   override name = "SeatSessionRefusal";
 }
 
-/** What {@link homeSeatSession} reads: the environment, and a file reader. A test gives both. */
-export type SeatSessionSeams = { env?: Record<string, string | undefined>; read?: (path: string) => string };
 
-let memo: string | undefined;
+/** The process's own answer, kept once: a process serves one host. */
+const processHome = { session: undefined as string | undefined };
 
 /**
  * The herdr session this machine's seats live in, from the host file `$ATOMAUT_HOST` names. Unset or empty answers {@link ORG_SESSION}, as the row-mode layouts
@@ -45,21 +45,21 @@ let memo: string | undefined;
  */
 export function homeSeatSession(seams?: SeatSessionSeams): string {
   if (seams !== undefined) return resolveHome(seams);
-  memo ??= resolveHome({});
-  return memo;
+  processHome.session ??= resolveHome({});
+  return processHome.session;
 }
 
-function resolveHome({ env = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams): string {
-  const path = env[HOST_ENV];
+function resolveHome({ env: environment = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams): string {
+  const path = environment[HOST_ENV];
   return path === undefined || path === "" ? ORG_SESSION : seatSessionOf(parsedHostFile(path, read));
 }
 
 /** The host file at `path` as `read` gives it, parsed; or a refusal naming `path`. */
-function parsedHostFile(path: string, read: (path: string) => string): unknown {
+function parsedHostFile(path: string, read: HostFileReader): unknown {
   try {
     return JSON.parse(read(path));
-  } catch (cause) {
-    throw new SeatSessionRefusal(`the host file ${path} (${HOST_ENV}) cannot be read, so the herdr session of the seats is not known: ${cause instanceof Error ? cause.message : String(cause)}`, { cause });
+  } catch (error) {
+    throw new SeatSessionRefusal(`the host file ${path} (${HOST_ENV}) cannot be read, so the herdr session of the seats is not known: ${Error.isError(error) ? error.message : String(error)}`, { cause: error });
   }
 }
 
@@ -71,7 +71,7 @@ function parsedHostFile(path: string, read: (path: string) => string): unknown {
  */
 export function seatSessionOf(host: unknown): string {
   if (!hasTicketOnlyShape(host)) return ORG_SESSION;
-  const named = (host as { tickets: Record<string, unknown> }).tickets.herdrSession;
+  const named = (host as HostFileWithTickets).tickets.herdrSession;
   if (named === undefined) return DEFAULT_HERDR_SESSION;
   if (typeof named !== "string" || !HERDR_SESSION_NAME.test(named)) throw new SeatSessionRefusal(BAD_SESSION_NAME);
   return named;
@@ -86,17 +86,17 @@ export function seatSessionOf(host: unknown): string {
  * @param seams.env where the host file, `HOME` and `CLAUDE_CONFIG_DIR` are read from
  * @param seams.read how the host file is read
  */
-export function liaisonTranscripts({ env = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams = {}): string | undefined {
-  const path = env[HOST_ENV];
+export function liaisonTranscripts({ env: environment = process.env, read = (path: string) => readFileSync(path, "utf8") }: SeatSessionSeams = {}): string | undefined {
+  const path = environment[HOST_ENV];
   if (path === undefined || path === "") return undefined;
-  const host = parsedHostFile(path, read) as { stateDir?: unknown };
+  const host = parsedHostFile(path, read) as HostFileWithStateDirectory;
   if (!hasTicketOnlyShape(host)) return undefined;
-  const home = env.HOME ?? "";
-  const stateDir = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "atomaut");
-  return join(env.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDir, "liaison")));
+  const home = environment.HOME ?? "";
+  const stateDirectory = typeof host.stateDir === "string" ? host.stateDir : join(home, ".local", "state", "atomaut");
+  return join(environment.CLAUDE_CONFIG_DIR ?? join(home, ".claude"), "projects", claudeProjectFolder(join(stateDirectory, "liaison")));
 }
 
 /** The name Claude Code gives the project folder of the working folder `cwd`: every character that is not a letter or a digit becomes `-`. */
 export function claudeProjectFolder(cwd: string): string {
-  return cwd.replace(/[^A-Za-z0-9]/g, "-");
+  return cwd.replaceAll(/[^A-Za-z0-9]/g, "-");
 }

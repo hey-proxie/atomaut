@@ -1,5 +1,5 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: row-file.ts -- this file calls only absentRegionTopDirReason; every read it makes is an injected seam or the recorded host fixture, and no gh-using function of row-file.ts (readBlocker, ~line 866) is reached; 10/10 pass with gh off PATH and no token
+// no-token: row-file.ts -- this file calls only absentRegionTopDirectoryReason; every read it makes is an injected seam or the recorded host fixture, and no gh-using function of row-file.ts (readBlocker, ~line 866) is reached; 10/10 pass with gh off PATH and no token
 /**
  * The check that refuses a `## Region` naming a top-level directory its repository lacks, tested on its own.
  * Every read is injected (`code`, `checkoutOf`, `hasTopLevel`, `trackerRepo`), so no test spawns git or reads a host declaration.
@@ -7,11 +7,11 @@
  * The host and the project are recorded fixtures, read only.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDirForFile } from "./lib/tmp-fixture.ts";
+import assert from "node:assert/strict";
 
 const SETUP = tmpDirForFile("ready-region-repo-855-");
 const FIXTURE = fileURLToPath(new URL("./packaging/fixtures/row-claim-file-overlap-rule/project", import.meta.url));
@@ -19,7 +19,7 @@ const HOST_FIXTURE = fileURLToPath(new URL("./packaging/fixtures/host-units/host
 const host = JSON.parse(readFileSync(HOST_FIXTURE, "utf8"));
 writeFileSync(join(SETUP, "host.json"), JSON.stringify({ ...host, projects: [{ id: "fixture", checkout: FIXTURE }] }));
 process.env.ATOMAUT_HOST ??= join(SETUP, "host.json");
-const { absentRegionTopDirReason } = await import("./row-file/issue-body-and-region-checks.ts");
+const { absentRegionTopDirectoryReason } = await import("./row-file/issue-body-and-region-checks.ts");
 
 const CODE = [
   { key: "", repo: "a11ign/agent-org" },
@@ -44,8 +44,8 @@ const hasTopLevel = (checkout: string, top: string): boolean | null =>
   TREES[checkout] === undefined ? null : TREES[checkout].includes(top);
 
 const body = (region: string) => `## Repository\n\nThe repository is \`a11ign/agent-org\`.\n\n## Region\n\n${region}\n\n## Acceptance\n\n\`\`\`\nx\n\`\`\`\n`;
-const check = (region: string, dependencies: Partial<Parameters<typeof absentRegionTopDirReason>[1]> = {}) =>
-  absentRegionTopDirReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, hasTopLevel, present: () => true, ...dependencies });
+const check = (region: string, dependencies: Partial<Parameters<typeof absentRegionTopDirectoryReason>[1]> = {}) =>
+  absentRegionTopDirectoryReason(body(region), { code: CODE, trackerRepo: "a11ign/agent-org", checkoutOf, hasTopLevel, present: () => true, ...dependencies });
 
 test("POSITIVE CONTROL: a bare Region path into a directory the repository lacks is refused, naming the path, the tracker and the holder", () => {
   const reason = check("`packages/guards/src/x.test.ts`");
@@ -99,5 +99,5 @@ test("a Region with no path-shaped token passes", () => {
 });
 
 test("a body without a Region section passes", () => {
-  assert.equal(absentRegionTopDirReason("## Acceptance\n\nx\n", { code: CODE, checkoutOf, hasTopLevel }), null);
+  assert.equal(absentRegionTopDirectoryReason("## Acceptance\n\nx\n", { code: CODE, checkoutOf, hasTopLevel }), null);
 });

@@ -4,13 +4,12 @@
 import { statSync } from "node:fs";
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
 import { pinDetachedHead, pinStagedIndex } from "./salvage-pins.ts";
-import type { PruneReport, ReportedWorktree } from "./prune-types.ts";
-import type { Registration, WorktreeGit } from "./worktree-git.ts";
+import type { Take, ErrorWithCode, Refusal, PinReading } from "./gone-registrations.types.ts";
+import type { ReportedWorktree, PruneReport, Registration, WorktreeGit } from "./index.types.ts";
 
 /** The reason a registration is locked with while git prunes the others. A lock that says it on a gone folder was left by a run that died, and holds nothing. */
 const SHIELD_REASON = "prune-worktrees: spared while git prunes the others";
 
-type Take = { git: WorktreeGit; now: number; dryRun: boolean; report: PruneReport; };
 
 /**
  * Takes away the registration of every worktree whose folder is gone, or says what would be in a dry run, and puts each in `report`: taken, held by its lock, or kept with the reason.
@@ -18,8 +17,8 @@ type Take = { git: WorktreeGit; now: number; dryRun: boolean; report: PruneRepor
  * @param take git, the clock, whether this is a listing, and the report
  */
 export function takeGoneRegistrations(take: Take): void {
-  const gone = take.git.registrations().filter(({ path }) => !isPrimaryWorktree(path) && folderIsGone(path));
-  const takeable = gone.filter((registration) => !heldByLock(registration, take.report));
+  const gone = take.git.registrations().filter(({ path }) => !isPrimaryWorktree(path) && isFolderGone(path));
+  const takeable = gone.filter((registration) => !isHeldByLock(registration, take.report));
   if (take.dryRun) { take.report.gone.push(...takeable.map(reportedAs)); return; }
   const pinned = pinnedBeforeTaking(takeable, take);
   if (pinned.length > 0) takeAway(pinned, takeable, take);
@@ -30,16 +29,16 @@ export function takeGoneRegistrations(take: Take): void {
  *
  * @param path a worktree's folder
  */
-export function folderIsGone(path: string): boolean {
+export function isFolderGone(path: string): boolean {
   try {
     statSync(path);
     return false;
   } catch (error) {
-    return (error as { code?: unknown }).code === "ENOENT";
+    return (error as ErrorWithCode).code === "ENOENT";
   }
 }
 
-function heldByLock({ path, branch, locked }: Registration, report: PruneReport): boolean {
+function isHeldByLock({ path, branch, locked }: Registration, report: PruneReport): boolean {
   if (locked === null || locked === SHIELD_REASON) return false;
   const why = locked === "" ? "no reason given" : locked;
   report.held.push({ path, branch, reason: `its folder is gone, and git keeps its registration because it is locked (${why})` });
@@ -58,7 +57,7 @@ function pinnedBeforeTaking(takeable: Registration[], take: Take): ReportedWorkt
   });
 }
 
-function withPins(registration: Registration, take: Take): ReportedWorktree | { reason: string; } {
+function withPins(registration: Registration, take: Take): ReportedWorktree | Refusal {
   const { path, branch } = registration;
   const commit = pinnedCommit(registration, take);
   if ("reason" in commit) return commit;
@@ -69,7 +68,7 @@ function withPins(registration: Registration, take: Take): ReportedWorktree | { 
 }
 
 /** The ref a detached commit is pinned at when `origin/main` is not known to hold it: the `head` of the tree at `path`, asked of `git` and named with `now`. `null` for that `branch`ed or merged tree, which needs none. */
-function pinnedCommit({ path, branch, head }: Registration, { git, now }: Take): { ref: string | null; } | { reason: string; } {
+function pinnedCommit({ path, branch, head }: Registration, { git, now }: Take): PinReading | Refusal {
   if (branch !== null || git.commitMergeStatus(head) === "merged") return { ref: null };
   return pinDetachedHead(path, head, { git, now });
 }
@@ -79,14 +78,15 @@ function takeAway(pinned: ReportedWorktree[], takeable: Registration[], { git, r
   try {
     unlockLeftovers(takeable, pinned, git);
     reportWhatWent(pinned, git, report);
-  } catch (cause) {
-    keep(report, pinned, onOneLine(cause));
+  } catch (error) {
+    keep(report, pinned, onOneLine(error));
   }
 }
 
 function unlockLeftovers(takeable: Registration[], pinned: ReportedWorktree[], git: WorktreeGit): void {
   const taking = new Set(pinned.map(({ path }) => path));
-  for (const { path } of takeable.filter((each) => each.locked === SHIELD_REASON && taking.has(each.path))) unlock(git, path);
+  const lockedHere = takeable.filter((each) => each.locked === SHIELD_REASON && taking.has(each.path));
+  for (const { path } of lockedHere) unlock(git, path);
 }
 
 function reportWhatWent(pinned: ReportedWorktree[], git: WorktreeGit, report: PruneReport): void {
@@ -96,7 +96,7 @@ function reportWhatWent(pinned: ReportedWorktree[], git: WorktreeGit, report: Pr
   keep(report, pinned.filter(({ path }) => left.has(path)), "git's prune left it");
 }
 
-const onOneLine = (cause: unknown): string => (cause instanceof Error ? cause.message : String(cause)).replace(/\s+/g, " ").trim();
+const onOneLine = (cause: unknown): string => (Error.isError(cause) ? cause.message : String(cause)).replaceAll(/\s+/g, " ").trim();
 
 /**
  * `git worktree prune` takes every prunable tree of `git`, so each one not in `taking` is locked while it runs: a folder that stands but has lost its `.git` file, one

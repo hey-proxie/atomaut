@@ -1,4 +1,5 @@
-import type { PullRequestRef, RefFact } from "../pulls/pr-hold-state.ts";
+import type { PullRequestRef } from "../pulls/pr-hold-state.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
 
 /**
  * The pull request a hold is about, with its repository (`owner/repo`) and the project's key for it: `""` is the first repository (#3479).

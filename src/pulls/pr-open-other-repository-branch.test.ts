@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { main, EXIT_NOTHING_SENT } from "./pr-open.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
+import type { Drive, DriveOptions } from "./pr-open-other-repository-branch.types.ts";
 
 beforeEach(() => substituteCodeHost(createFakeCodeHost()));
 afterEach(() => forgetActivation());
@@ -38,19 +39,17 @@ const body = `## Acceptance\n\nnode -e "process.exit(0)"\n\nCloses: ${TRACKER}#4
  * @param origin the tree's `origin` remote
  * @param trackingRef the commit `origin/<head>` names, or `null` when it was never fetched
  */
-const gitFor = (origin = `https://github.com/${TRACKER}`, trackingRef: string | null = null) => (args: string[]) => {
-  if (args[0] === "diff") return (args.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : CHANGED).join("\0");
-  if (args[0] === "remote") return origin;
-  if (args.includes("--abbrev-ref")) return BRANCH;
-  if (args.includes("--short")) return "293de90a";
-  if (args[0] === "rev-parse" && args[1] === `refs/remotes/origin/${BRANCH}`) {
+const gitFor = (origin = `https://github.com/${TRACKER}`, trackingRef: string | null = null) => (arguments_: string[]) => {
+  if (arguments_[0] === "diff") return (arguments_.includes("--diff-filter=A") ? [ACCEPTANCE_FILE] : CHANGED).join("\0");
+  if (arguments_[0] === "remote") return origin;
+  if (arguments_.includes("--abbrev-ref")) return BRANCH;
+  if (arguments_.includes("--short")) return "293de90a";
+  if (arguments_[0] === "rev-parse" && arguments_[1] === `refs/remotes/origin/${BRANCH}`) {
     if (trackingRef === null) throw new Error("fatal: bad revision");
     return trackingRef;
   }
   return LOCAL;
 };
-
-interface Drive { code: number; sent: string[][]; acceptance: number; asked: [string, string][]; out: string; err: string }
 
 /**
  * Runs `main` for a row with the given Region and records what it sent. The label step (`fake-label`) is not the create, so `sent` leaves it out.
@@ -61,17 +60,15 @@ interface Drive { code: number; sent: string[][]; acceptance: number; asked: [st
  * @param given.wired whether `branchHead` is passed to `main`
  * @param given.git the git runner the tree is read through
  */
-function drive({ region, head = LOCAL, rest = [], wired = true, git = gitFor() }: {
-  region: string[]; head?: string | null | Error; rest?: string[]; wired?: boolean; git?: (args: string[]) => string;
-}): Drive {
+function drive({ region, head = LOCAL, rest = [], wired = true, git = gitFor() }: DriveOptions): Drive {
   const sent: string[][] = [];
   const asked: [string, string][] = [];
   const out: string[] = [];
-  const err: string[] = [];
+  const error: string[] = [];
   let acceptance = 0;
   const argv = ["create", "--draft", "--head", BRANCH, ...rest, "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`];
   const code = main(argv, {
-    run: (args: string[]) => { if (args[0] !== "fake-label") sent.push(args); },
+    run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git,
     prHead: () => ({ ref: BRANCH, oid: LOCAL }),
     runAcceptance: () => { acceptance += 1; return 0; },
@@ -81,15 +78,15 @@ function drive({ region, head = LOCAL, rest = [], wired = true, git = gitFor() }
     code: CODE,
     owner: () => "ceo",
     login: () => "a11ign-ai-workers",
-    branchHead: wired ? (repo: string, branch: string) => {
-      asked.push([repo, branch]);
-      if (head instanceof Error) throw head;
+    branchHead: wired ? (repository: string, branch: string) => {
+      asked.push([repository, branch]);
+      if (Error.isError(head)) throw head;
       return head;
     } : undefined,
     out: (line: string) => { out.push(line); },
-    err: (line: string) => { err.push(line); },
+    err: (line: string) => { error.push(line); },
   });
-  return { code, sent, acceptance, asked, out: out.join(""), err: err.join("") };
+  return { code, sent, acceptance, asked, out: out.join(""), err: error.join("") };
 }
 
 const OTHER_REGION = ["agent-org:src/row-file.ts"];
@@ -109,10 +106,10 @@ test("agent-org#753 positive: a bare path of a row that STATES the other reposit
   const sent: string[][] = [];
   const asked: string[] = [];
   const code = main(["create", "--draft", "--head", BRANCH, "--body", `${body}\nDraft-because: a test of the wrapper, not a review\n`], {
-    run: (args: string[]) => { if (args[0] !== "fake-label") sent.push(args); },
+    run: (arguments_: string[]) => { if (arguments_[0] !== "fake-label") sent.push(arguments_); },
     git: gitFor(), prHead: () => null, runAcceptance: () => 0, readFile: () => body, rowBody: () => stated,
     rootFiles: new Set<string>(), code: CODE, owner: () => "ceo", login: () => "a11ign-ai-workers",
-    branchHead: (repo: string) => { asked.push(repo); return LOCAL; }, out: () => {}, err: () => {},
+    branchHead: (repository: string) => { asked.push(repository); return LOCAL; }, out: () => {}, err: () => {},
   });
   assert.equal(code, 0);
   assert.deepEqual(asked, [OTHER]);

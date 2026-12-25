@@ -25,9 +25,8 @@ const PROMPTED_COMMAND = /^\s*\$\s+\S/;
 export function openCheckTranscriptRefusal(body: string): string | null {
   const section = extractLabeledSection(body, "Open-check");
   if (section === null) return null;
-  const prose = section.replace(/```[\s\S]*?```/g, " ");
-  if (!ASSERTS_AN_OUTPUT.test(prose)) return null;
-  if (hasAdjacentTranscript(section)) return null;
+  const prose = section.replaceAll(/```[\s\S]*?```/g, " ");
+  if (!ASSERTS_AN_OUTPUT.test(prose) || hasAdjacentTranscript(section)) return null;
   return "REFUSING to file -- the `## Open-check` section ASSERTS what the command prints, and no "
     + "transcript in it shows a command with its output directly underneath. Paste the run: the command "
     + "on one line and what it printed on the next, in one fenced block. A transcript is only a "
@@ -40,8 +39,9 @@ export function openCheckTranscriptRefusal(body: string): string | null {
  * @param section the Open-check section's text
  */
 function hasAdjacentTranscript(section: string): boolean {
-  for (const fence of section.match(/```[\s\S]*?```/g) ?? []) {
-    if (fenceHasAdjacentPair(fence)) return true;
+  const fences = section.match(/```[\s\S]*?```/g) ?? [];
+  for (const fence of fences) {
+    if (hasFenceAdjacentPair(fence)) return true;
   }
   return false;
 }
@@ -50,7 +50,7 @@ function hasAdjacentTranscript(section: string): boolean {
  * Two commands in a row are two commands, and a command on a fence's last line printed nothing, so only a command followed by a non-command line counts.
  * @param fence the fence's text, its ticks included
  */
-function fenceHasAdjacentPair(fence: string): boolean {
+function hasFenceAdjacentPair(fence: string): boolean {
   const lines = fence.split("\n").slice(1, -1).filter((line) => line.trim() !== "");
   for (let lineIndex = 0; lineIndex < lines.length - 1; lineIndex += 1) {
     if (isCommandLine(lines[lineIndex]) && lines[lineIndex + 1] !== undefined && !isCommandLine(lines[lineIndex + 1])) return true;

@@ -42,12 +42,12 @@ import type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
 import { askedRun } from "../run-eval/asked-run.ts";
 import type { BarJudgement, BarPlace, BarSetup, CheckIn, CompareSetup, ComparePlace, Defaults, ErroredRun, EvalPlace, MainSetup, OutputWriter, PlaceFailure, PromptFields, ReviewIn, ReviewOutcome, RunEvalDependencies, RunOptions, SetResult, SetWork, Step, Worked, WorkerRun } from "./run-eval.types.ts";
 import type { TwoRuns } from "../run-eval/command-line.types.ts";
-
 export { parseArguments as parseArgs, USAGE } from "../run-eval/command-line.ts";
 export { SETS_DIR, setFile } from "../run-eval/asked-run.ts";
 export type { StoreOptions } from "../run-eval/asked-run.types.ts";
 export { report, stoppedLine } from "../run-eval/score-table.ts";
 export type { Scores, TicketResult } from "../run-eval/score-table.types.ts";
+
 
 /**
  * The repository's name without its owner, which is the clone's name in the brief, as the host's `clones` name it. PURE.

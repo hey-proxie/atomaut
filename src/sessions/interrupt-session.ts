@@ -17,17 +17,12 @@ import { attempt } from "../lib/attempt.ts";
 import { RECIPIENT } from "../messaging/converse.ts";
 import { describeError } from "../messaging/ledger/ledger.ts";
 import { homeSeatSession } from "../seat/seat-session.ts";
+import type { Roster, InterruptDependencies, Streams, InterruptLabel, EscapeSender } from "./interrupt-session.types.ts";
 
-export type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
-export type Interrupted = { outcome: InterruptOutcome; error?: string };
-
-type Roster = { label: string; status: string; }[] | null;
-type InterruptDeps = {
-  run?: (args: string[]) => string; agents?: () => Roster;
-  /** The herdr session the seat lives in: this host's ({@link homeSeatSession}) by default. */
-  session?: string;
-};
-type Streams = { out?: (line: string) => void; err?: (line: string) => void };
+/** What interrupting a seat came to. */
+type InterruptOutcome = "interrupted" | "not-working" | "blocked" | "absent" | "refused" | "failed";
+/** The outcome of one interrupt, with the reason when it failed or was refused. */
+type Interrupted = { outcome: InterruptOutcome; error?: string };
 
 /** The listener calls herdr synchronously inside the provider's loop, so it does not wait long for it. */
 const HERDR_TIMEOUT_MS = 5_000;
@@ -36,16 +31,16 @@ const EXIT_OF: Readonly<Record<InterruptOutcome, number>> = {
   interrupted: EXIT.ok, "not-working": EXIT.ok, blocked: EXIT.ok, absent: EXIT.refused, refused: EXIT.refused, failed: EXIT.failed,
 };
 
-/** The command: `argv` is one argument, the seat. Returns the exit code; `out` says a success, `err` anything else, and `deps` replace herdr. */
-export function main(argv: string[], { out = (line) => console.log(line), err = (line) => console.error(line), ...deps }: InterruptDeps & Streams = {}): number {
+/** The command: `argv` is one argument, the seat. Returns the exit code; `out` says a success, `error` anything else, and `dependencies` replace herdr. */
+export function main(argv: string[], { out = (line) => console.log(line), err: error = (line) => console.error(line), ...dependencies }: InterruptDependencies & Streams = {}): number {
   const [label, ...extra] = argv;
   if (label === undefined || extra.length > 0) {
-    err(`usage: pnpm run interrupt:session ${RECIPIENT}`);
+    error(`usage: pnpm run interrupt:session ${RECIPIENT}`);
     return EXIT.refused;
   }
-  const { outcome, error } = interruptSession({ label, ...deps });
+  const { outcome, error: failure } = interruptSession({ label, ...dependencies });
   const code = EXIT_OF[outcome];
-  (code === EXIT.ok ? out : err)(`interrupt:session ${label}: ${outcome}${error === undefined ? "" : ` (${error})`}`);
+  (code === EXIT.ok ? out : error)(`interrupt:session ${label}: ${outcome}${failure === undefined ? "" : ` (${failure})`}`);
   return code;
 }
 
@@ -53,7 +48,7 @@ export function main(argv: string[], { out = (line) => console.log(line), err = 
  * Sends Escape to the seat `label` when it is the liaison and working, asking the roster `agents` and typing through `run`, in the herdr `session` of this host's seats.
  * A host whose session cannot be told is a `failed` outcome with the reason. Never throws.
  */
-export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_TIMEOUT_MS), session, agents }: InterruptDeps & { label: string; }): Interrupted {
+export function interruptSession({ label, run = (arguments_) => herdrRun(arguments_, HERDR_TIMEOUT_MS), session, agents }: InterruptDependencies & InterruptLabel): Interrupted {
   if (label !== RECIPIENT) return { outcome: "refused", error: `only the ${RECIPIENT} can be interrupted, not "${label}"` };
   const asked = attempt(() => {
     const seatSession = session ?? homeSeatSession();
@@ -64,7 +59,7 @@ export function interruptSession({ label, run = (args) => herdrRun(args, HERDR_T
 }
 
 /** Does `sendEscape` when `roster` lists the seat `label` as working. */
-function escapeWorking(label: string, roster: Roster, sendEscape: () => void): Interrupted {
+function escapeWorking(label: string, roster: Roster, sendEscape: EscapeSender): Interrupted {
   if (roster === null) return { outcome: "failed", error: "herdr did not say which seats exist" };
   const seat = roster.find((agent) => agent.label === label);
   if (seat === undefined) return { outcome: "absent" };

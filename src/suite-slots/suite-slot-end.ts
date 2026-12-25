@@ -7,20 +7,22 @@
  */
 import type { ChildProcess } from "node:child_process";
 import { descendantsOf } from "./suite-slot-record.ts";
+import type { TextWriter } from "./index.types.ts";
 
 /** How long what a signalled run started has to end before it is sent `SIGKILL`: shorter than the ceiling's 30 s, because whoever sent the signal is waiting for the run to end. */
 export const SIGNAL_GRACE_MS = 5000;
 /** Send `signal` to each of `pids` that is still there; one that cannot be signalled is said on `write`, and the rest are still sent it. */
-export function signalEach(pids: number[], signal: NodeJS.Signals, write: (text: string) => void): void {
-  for (const pid of new Set(pids)) signalOne(pid, signal, write);
+export function signalEach(pids: number[], signal: NodeJS.Signals, write: TextWriter): void {
+  const uniquePids = new Set(pids);
+  for (const pid of uniquePids) signalOne(pid, signal, write);
 }
 
 /** Send `signal` to `pid`; a failure other than the process being gone is said on `write`. */
-function signalOne(pid: number, signal: NodeJS.Signals, write: (text: string) => void): void {
+function signalOne(pid: number, signal: NodeJS.Signals, write: TextWriter): void {
   try {
     process.kill(pid, signal);
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code !== "ESRCH") write(`suite-slots: could not send ${signal} to pid ${pid}: ${(cause as Error).message}\n`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") write(`suite-slots: could not send ${signal} to pid ${pid}: ${(error as Error).message}\n`);
   }
 }
 
@@ -33,10 +35,10 @@ export class EndOnSignal {
   private tree: number[] = [];
   private grace: NodeJS.Timeout | undefined;
   private readonly child: ChildProcess;
-  private readonly write: (text: string) => void;
+  private readonly write: TextWriter;
 
   /** Ends `child`, and says what it cannot signal on `write`. */
-  constructor(child: ChildProcess, write: (text: string) => void) {
+  constructor(child: ChildProcess, write: TextWriter) {
     this.child = child;
     this.write = write;
   }

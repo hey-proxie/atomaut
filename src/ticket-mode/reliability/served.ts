@@ -1,6 +1,7 @@
 // @ts-check
-import { figuresOf, type ThreadBoard } from "../board-thread.ts";
-import type { HealthView } from "../health-route.ts";
+import { figuresOf } from "../board-thread.ts";
+import type { ThreadBoard } from "../board-thread.types.ts";
+import type { HealthView } from "../health-route.types.ts";
 import type { HealthFigures } from "../instance-health/health-figures.ts";
 
 /** What the pool reads: the figures as they are now, or null before the reader is pointed at a board. */

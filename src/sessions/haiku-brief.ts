@@ -2,6 +2,8 @@
 import { readFileSync } from "node:fs";
 import { isHaiku } from "../routes/engineer-escalation.ts";
 import { hostConfigPath } from "../host/host-config.ts";
+import type { HostWorkersSection } from "./haiku-brief.types.ts";
+import type { HaikuBriefFileSeams, HaikuBriefSeams, DeclarationReader, LogLine, HostHaikuBriefSection } from "./haiku-brief.types.ts";
 
 /** The flag's key in the host declaration, as `workers.haikuBrief`. */
 export const HAIKU_BRIEF_FLAG = "workers.haikuBrief";
@@ -28,8 +30,9 @@ const said = new Set<string>();
  * @param options.enabled reads whether the brief is on, by default from the host declaration
  * @returns the tail to append to the first order, or an empty string
  */
-export function haikuBriefTail(model: string | null | undefined, { enabled = haikuBriefEnabled }: { enabled?: () => boolean } = {}): string {
-  if (!isHaiku(model ?? null) || !enabled()) return "";
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the positional model is the contract that wake-haiku-brief.test.ts (held) calls with
+export function haikuBriefTail(model: string | null | undefined = null, { enabled = haikuBriefEnabled }: HaikuBriefSeams = {}): string {
+  if (!isHaiku(model) || !enabled()) return "";
   return `\n\nTwo things Anthropic's guidance for Claude Haiku 5.5 says this model gets wrong, so they are said here once:\n\n${STOP_EARLY_TEXT}\n\n${VERIFY_TEXT}\n\n${QUOTE_LINE}`;
 }
 
@@ -45,29 +48,29 @@ export function haikuBriefTail(model: string | null | undefined, { enabled = hai
  * @returns true only when the flag is exactly `true`
  */
 export function haikuBriefEnabled({ path = hostConfigPath(), read = (file: string) => readFileSync(file, "utf8"), log = (line: string) => process.stderr.write(`${line}\n`) }:
-  { path?: string; read?: (path: string) => string; log?: (line: string) => void } = {}): boolean {
+  HaikuBriefFileSeams = {}): boolean {
   const declared = readHostDeclaration(path, read, log);
   const flag = haikuBriefFlagOf(declared);
   if (flag !== undefined && typeof flag !== "boolean") sayOnce(log, `haiku-brief: ${HAIKU_BRIEF_FLAG} in ${path} is ${JSON.stringify(flag)}, not true or false; it is off`);
   return flag === true;
 }
 
-function sayOnce(log: (line: string) => void, line: string): void {
+function sayOnce(log: LogLine, line: string): void {
   if (said.has(line)) return;
   said.add(line);
   log(line);
 }
 
-function readHostDeclaration(path: string, read: (path: string) => string, log: (line: string) => void): unknown {
+function readHostDeclaration(path: string, read: DeclarationReader, log: LogLine): unknown {
   try {
     return JSON.parse(read(path));
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException)?.code !== "ENOENT") sayOnce(log, `haiku-brief: ${path} could not be read (${String((cause as Error)?.message ?? cause).split("\n")[0].slice(0, 160)}); ${HAIKU_BRIEF_FLAG} is off`);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code !== "ENOENT") sayOnce(log, `haiku-brief: ${path} could not be read (${String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 160)}); ${HAIKU_BRIEF_FLAG} is off`);
     return undefined;
   }
 }
 
 function haikuBriefFlagOf(declared: unknown): unknown {
-  const workers = (declared as { workers?: unknown } | null)?.workers;
-  return typeof workers === "object" && workers !== null ? (workers as { haikuBrief?: unknown }).haikuBrief : undefined;
+  const workers = (declared as HostWorkersSection | null)?.workers;
+  return typeof workers === "object" && workers !== null ? (workers as HostHaikuBriefSection).haikuBrief : undefined;
 }

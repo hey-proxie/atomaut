@@ -5,7 +5,8 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { isPrimaryWorktree } from "../lib/primary-worktree.ts";
-import { contract, type Scene } from "./worktree-git-contract-fixture.ts";
+import { contract } from "./worktree-git-contract-fixture.ts";
+import type { Scene } from "./worktree-git-contract-fixture.types.ts";
 
 function arrange(scene: Scene) {
   const [merged, mergedSha] = committed(scene, "merged");
@@ -28,10 +29,10 @@ contract(arrange, [
   ["worktrees() names the primary first, then every tree with its branch or none", ({ git, root }, facts) => {
     const listed = git.worktrees();
     assert.equal(listed[0].path, root);
-    assert.deepEqual(listed.map(({ path, branch, detached }) => [path, branch, detached]).sort(), [
+    assert.deepEqual(listed.map(({ path, branch, detached }) => [path, branch, detached]).toSorted((a, b) => (String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0))), [
       [root, "main", false], [facts.merged, "agent/merged", false], [facts.ahead, "agent/ahead", false],
       [facts.picked, "agent/picked", false], [facts.detached, null, true],
-    ].sort());
+    ].toSorted((a, b) => (String(a) < String(b) ? -1 : (String(a) > String(b) ? 1 : 0))));
     assert.equal(isPrimaryWorktree(root), true);
     assert.equal(isPrimaryWorktree(facts.merged), false);
   }],

@@ -12,16 +12,10 @@
  */
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
+import type { Claim, OwnablePr, OwnerSourceOf, UnresolvedOwnerOptions } from "./pr-ownership.types.ts";
 
 /** The rungs, in the order they are tried; `ownsPr` returns the first that matched. */
 export const RUNGS = Object.freeze(["branch", "row-suffix", "title", "session-label"]);
-
-/**
- * `trackerRepo` is the home repository (`owner/repo`) the row lives in, which the title rung's reference names; without it that rung cannot match, and a rung that cannot be read is no match, never a guess. `soleHolder` is whether the session holds no other claimed row: only then does its label say WHICH row a pull request is for
- */
-export type Claim = { row: number, branch: string | null, session: string, trackerRepo?: string, soleHolder?: boolean };
-/** a `gh pr list --json` object, open or merged */
-export type OwnablePr = { headRefName?: string, title?: string, labels?: ({ name?: string } | string)[] };
 
 /** A character that can sit inside a repository reference, so `x/a11ign#3390` is not read as `a11ign#3390`. */
 const REFERENCE_CHAR = /[\w./-]/;
@@ -36,8 +30,8 @@ export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null
   const head = pr.headRefName;
   if (head !== undefined && claim.branch !== null && head === claim.branch) return "branch";
   if (head !== undefined && head.endsWith(`-${claim.row}`)) return "row-suffix";
-  if (claim.trackerRepo !== undefined && pr.title !== undefined && titleEndsWithReference(pr.title, `${claim.trackerRepo}#${claim.row}`)) return "title";
-  if (claim.soleHolder === true && carriesSessionLabel(pr, claim.session)) return "session-label";
+  if (claim.trackerRepo !== undefined && pr.title !== undefined && isTitleEndingWithReference(pr.title, `${claim.trackerRepo}#${claim.row}`)) return "title";
+  if (claim.soleHolder === true && hasSessionLabel(pr, claim.session)) return "session-label";
   return null;
 }
 
@@ -45,7 +39,7 @@ export function ownsPr(claim: Claim, pr: OwnablePr): typeof RUNGS[number] | null
  * @param pr the pull request whose labels are read
  * @param session the session whose label is looked for
  */
-function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
+function hasSessionLabel(pr: OwnablePr, session: string): boolean {
   return (pr.labels ?? []).some((label) => String(typeof label === "string" ? label : label?.name) === `${SESSION_PREFIX}${session}`);
 }
 
@@ -54,7 +48,7 @@ function carriesSessionLabel(pr: OwnablePr, session: string): boolean {
  * extend it (`x/a11ign/a11ign#3390` is another repository's), and "ends with" already refuses `#13390` for row 3390 because the reference carries its `#`.
  * @param title @param {string} reference @returns {boolean}
  */
-function titleEndsWithReference(title: string, reference: string): boolean {
+function isTitleEndingWithReference(title: string, reference: string): boolean {
   const bare = title.trimEnd().replace(/\)$/, "");
   if (!bare.endsWith(reference)) return false;
   const before = bare.slice(0, bare.length - reference.length).slice(-1);
@@ -72,8 +66,8 @@ function titleEndsWithReference(title: string, reference: string): boolean {
  * @param options.homeRepo the repository of a pull request that carries no `repo`
  * @param options.say where the count of the pull requests left out goes (stderr, like the other recorders)
  */
-export function unresolvedOwnerEvents(prs: any[], sourceOf: (pr: any) => { source: string }, options: { homeRepo: string; say?: (line: string) => void; }): FailureEvent[] {
-  const { homeRepo, say = (line: string) => process.stderr.write(`${line}\n`) } = options;
+export function unresolvedOwnerEvents(prs: any[], sourceOf: OwnerSourceOf, options: UnresolvedOwnerOptions): FailureEvent[] {
+  const { homeRepo, say = (line) => process.stderr.write(`${line}\n`) } = options;
   const unowned = prs.filter((pr) => sourceOf(pr).source === "ceo");
   const unread = unowned.filter((pr) => pr?.ownerRowsUnread === true).length;
   if (unread > 0) say(`owner-unresolved: ${unread} pull request(s) not recorded, the open rows were not read this tick`);

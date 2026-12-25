@@ -1,4 +1,4 @@
-import type { Label } from "../review/review-eval.ts";
+import type { Label } from "../review/review-eval.types.ts";
 import type { Git } from "../run-eval/sandbox.types.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.ts";
 import type { Ticket } from "../ticket-mode/ticket-source/source.ts";

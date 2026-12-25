@@ -4,6 +4,7 @@
 import { attributionFor, fetchClosedRowEvents, fetchClosingPullRequest, PROVENANCE_REQUIRED_FROM, reportableUnattributable, unattributableClosedRows } from "../claims/claim-provenance.ts";
 import type { ClosingPr } from "../claims/claim-provenance.types.ts";
 import { fetchOpenIssues } from "./tracker-walk.ts";
+import type { ClosedRowCounts, ClosingPrReader, ProvenanceDependencies, TextWriter, VerdictWriters } from "./provenance-checks.types.ts";
 
 /**
  * Reports closed rows whose claimant cannot be recovered. The label is removed when a row closes, but the event that applied it stays on the timeline, so a closed row can still name its claimant.
@@ -29,7 +30,7 @@ export function reportUnattributableClosedRows() {
  * @param given.historical how many rows carry no claim event at all
  * @param given.notPlanned how many rows closed NOT_PLANNED are left out of the count
  */
-function reportClosedRowCounts({ read, recovered, historical, notPlanned }: { read: number; recovered: number; historical: number; notPlanned: number; }): void {
+function reportClosedRowCounts({ read, recovered, historical, notPlanned }: ClosedRowCounts): void {
   process.stdout.write(`${read} closed row(s) read; ${recovered} name their claimant and the `
     + `window from the timeline, label or no label. ${historical} carry no claim event at all -- `
     + `rows claimed by hand before #673 closed that route, where no record was ever written and none can `
@@ -47,16 +48,13 @@ const PROVENANCE_MARK = { worker: "ATTRIBUTED", work: "WORK, NOT WORKER", undecl
  * @param deps the writers and the closing-pull-request reader, injected by a test
  * @param deps.closingPrFor reads a row's closing pull request, from the network by default
  * @param deps.out writes the per-row lines
- * @param deps.err writes the remedy summary
+ * @param deps.stderr writes the remedy summary
  */
 function reportProvenanceOf(gated: ReturnType<typeof reportableUnattributable>, { closingPrFor = fetchClosingPullRequest,
-  out = (text) => process.stdout.write(text), err = (text) => process.stderr.write(text) }: {
-        closingPrFor?: (number: number) => ReturnType<typeof fetchClosingPullRequest>;
-        out?: (text: string) => void; err?: (text: string) => void;
-    } = {}): number {
+  out = (text) => process.stdout.write(text), stderr = (text) => process.stderr.write(text) }: ProvenanceDependencies = {}): number {
   const verdicts = provenanceVerdicts(gated, closingPrFor);
   printVerdicts(verdicts, out);
-  return reportVerdictFindings(verdicts, { out, err });
+  return reportVerdictFindings(verdicts, { out, stderr });
 }
 
 /**
@@ -64,28 +62,28 @@ function reportProvenanceOf(gated: ReturnType<typeof reportableUnattributable>, 
  * @param verdicts the rows with their verdicts
  * @param out writes the per-row lines
  */
-function printVerdicts(verdicts: ProvenanceVerdict[], out: (text: string) => void): void {
+function printVerdicts(verdicts: ProvenanceVerdict[], out: TextWriter): void {
   for (const { number, title, closedAt, verdict, line } of verdicts) {
     out(`${PROVENANCE_MARK[verdict]}  #${number} "${title}" -- closed ${closedAt}, ${line}\n`);
   }
 }
 
 /**
- * The closing line when no row is a finding, or else the remedy summary on `err`.
+ * The closing line when no row is a finding, or else the remedy summary on `stderr`.
  * @param verdicts the rows with their verdicts
  * @param given the writers
  * @param given.out writes the closing line
- * @param given.err writes the remedy summary
+ * @param given.stderr writes the remedy summary
  * @returns the number of findings
  */
-function reportVerdictFindings(verdicts: ProvenanceVerdict[], { out, err }: { out: (text: string) => void; err: (text: string) => void; }): number {
+function reportVerdictFindings(verdicts: ProvenanceVerdict[], { out, stderr }: VerdictWriters): number {
   const undeclared = provenanceFindings(verdicts);
   if (undeclared.length === 0) {
     out(`OK  every row closed since ${PROVENANCE_REQUIRED_FROM} that was actually `
       + `worked names its claimant or the pull request that declared it\n`);
     return 0;
   }
-  err(provenanceRemedySummary(verdicts));
+  stderr(provenanceRemedySummary(verdicts));
   return undeclared.length;
 }
 
@@ -95,7 +93,7 @@ function reportVerdictFindings(verdicts: ProvenanceVerdict[], { out, err }: { ou
  * @param gated the rows that need a verdict
  * @param closingPrFor reads a row's closing pull request
  */
-function provenanceVerdicts(gated: ReturnType<typeof reportableUnattributable>, closingPrFor: (number: number) => ReturnType<typeof fetchClosingPullRequest>) {
+function provenanceVerdicts(gated: ReturnType<typeof reportableUnattributable>, closingPrFor: ClosingPrReader) {
   return gated.map(({ number, title, closedAt }) => {
     const closingPr = closingPrFor(number);
     return { number, title, closedAt, closingPr, ...attributionFor(closingPr) };

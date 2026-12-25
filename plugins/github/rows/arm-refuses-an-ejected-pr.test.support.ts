@@ -1,5 +1,5 @@
 /** The sweep over one open pull request (#3460): the fixtures and what `gh` answers, shared by the unit and end-to-end tests. */
-import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
 import { printed } from "./sweep-drive.test.support.ts";
 
 const COMMIT = { __typename: "PullRequestCommit" };

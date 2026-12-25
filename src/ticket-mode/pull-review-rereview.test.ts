@@ -17,32 +17,37 @@ test("HEY-325: once the re-review has ended, the block reads as already reviewed
   const run = await rereviewingBoard();
   run.reviewer.wrote(run.ref, null);
   await run.reviewer.close(run.ref);
-  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
+  const [, answer] = await run.ask();
+  assert.equal(answer.said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
 });
 
 test("HEY-325: a block being re-reviewed whose Decisions changed since names restart, which would start another", async () => {
   const run = await rereviewingBoard();
   await run.tracker.updateTicketText!("NBF-1", { description: RULED });
-  assert.equal((await run.ask())[1].said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another`);
+  const [, answer] = await run.ask();
+  assert.equal(answer.said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another`);
 });
 
 test("HEY-325: a re-review that has posted its verdict is not under way, though its reviewer is still there", async () => {
   const run = await rereviewingBoard();
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 200 }];
-  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
+  const [, answer] = await run.ask();
+  assert.equal(answer.said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
 });
 
 test("HEY-325: no restart is advised while the head's checks would refuse one", async () => {
   const run = await askedBoard();
   await run.ask({ restart: true });
   run.pull.settled = false;
-  assert.equal((await run.ask())[1].said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started`);
+  const [, answer] = await run.ask();
+  assert.equal(answer.said, `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started`);
 });
 
 test("HEY-325: a request for a decision being re-reviewed says so without restart", async () => {
   const run = await askedBoard();
   await run.ask({ restart: true });
-  assert.deepEqual((await run.ask())[1], { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another` });
+  const [, answer] = await run.ask();
+  assert.deepEqual(answer, { said: `a re-review of ${run.url} at ${HEAD} is under way, so nothing is started; if it is stuck, restart: true retires it and starts another` });
   assert.equal(run.reviewer.started.length, 2);
 });
 
@@ -50,7 +55,8 @@ test("HEY-325: a first reviewer still closing after its verdict is not called a 
   const run = await board();
   await run.ask();
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "CHANGES_REQUESTED", commit: HEAD, at: 50 }];
-  assert.equal((await run.ask())[1].said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
+  const [, answer] = await run.ask();
+  assert.equal(answer.said, `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}`);
 });
 
 /** A board whose block at {@link HEAD} was answered by editing the description, with the sweep's re-review of it live. */

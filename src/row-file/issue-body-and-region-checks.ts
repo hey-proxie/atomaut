@@ -7,15 +7,15 @@ import { DEFECT_LABEL } from "../failures/defect-class-line.ts";
 import { declaredRegionFiles, declaresNoCommit, regionPathTokens, splitRegionEntry } from "../specs/region-paths.ts";
 import { HOME_CHECKOUT, homeProjectDeclaration } from "../project/project-config.ts";
 import { cloneOfKey } from "../claim-stall/stall-causes-and-claim-readings.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { builtInCheckoutOf } from "../project/built-in-checkout.ts";
 import { readUnlessRefused } from "../ticket-port/rows-by-label.ts";
 import { rows } from "../plugins/rows.ts";
 import { DISTINCT_FROM_FLAG } from "../duplicate-row.ts";
-import { readSpecBlockFlag, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
+import { specBlockRefusal, isSpecBlockFlagSet } from "./issue-body-and-region-checks/spec-block-reading.ts";
 import { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-check-transcript.ts";
 import { unreadableWaitReason } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
-
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import type { AbsentRegionTopDirectoryDependencies, BareKeyedRegionDependencies, FileRefusalOptions, RowNumber, TopDirectoryEntry } from "./issue-body-and-region-checks.types.ts";
 export { SpecUnreadable } from "./issue-body-and-region-checks/spec-unreadable.ts";
 export { parseSpecYaml } from "./issue-body-and-region-checks/spec-yaml-reading.ts";
 export { specBlockFlagOf, specBlockRefusal } from "./issue-body-and-region-checks/spec-block-reading.ts";
@@ -23,7 +23,8 @@ export { openCheckTranscriptRefusal } from "./issue-body-and-region-checks/open-
 export { filingWarnings, malformedAcceptanceCommandWarning, quotedTestCountWarning, regionClosureWarning, unrecognisedRegionWarning, slashlessDirectoryWarning, directoryRegionWarning } from "./issue-body-and-region-checks/filing-warnings.ts";
 export { unreadableWaitReason, blockedByRefusal, blockedByNumbers, readBlocker } from "./issue-body-and-region-checks/waiting-and-blocked-by-checks.ts";
 
-export const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => execFileSync(cmd, args, { encoding: "utf8" });
+
+export const defaultRun = (command: string, arguments_: string[]): string => execFileSync(command, arguments_, { encoding: "utf8" });
 
 /** `gh issue create --help`'s complete flag surface, long and short forms, plus its two inherited flags. */
 export const KNOWN_GH_ISSUE_CREATE_FLAGS = [
@@ -59,20 +60,20 @@ export const KNOWN_GH_ISSUE_CREATE_FLAGS = [
  * @param argv the command's arguments, read the way `gh` reads them
  */
 export function bodyFromArgv(argv: string[]): string | null {
-  for (let argIndex = 0; argIndex < argv.length; argIndex++) {
-    const body = bodyFlagAt(argv, argIndex);
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
+    const body = bodyFlagAt(argv, argumentIndex);
     if (body !== undefined) return body;
   }
   return null;
 }
 
-function bodyFlagAt(argv: string[], argIndex: number): string | null | undefined {
-  const arg = argv[argIndex];
-  if (arg === "--body") return argv[argIndex + 1] ?? null;
-  if (arg.startsWith("--body=")) return arg.slice("--body=".length);
-  if (arg.startsWith("--body-file=")) return bodyFileText(arg.slice("--body-file=".length));
-  if (arg !== "--body-file") return undefined;
-  const path = argv[argIndex + 1];
+function bodyFlagAt(argv: string[], argumentIndex: number): string | null | undefined {
+  const argument = argv[argumentIndex];
+  if (argument === "--body") return argv[argumentIndex + 1] ?? null;
+  if (argument.startsWith("--body=")) return argument.slice("--body=".length);
+  if (argument.startsWith("--body-file=")) return bodyFileText(argument.slice("--body-file=".length));
+  if (argument !== "--body-file") return undefined;
+  const path = argv[argumentIndex + 1];
   return path ? bodyFileText(path) : null;
 }
 
@@ -102,51 +103,47 @@ export const statedRepository = (body: string): string | undefined => STATED_REP
  * @param deps.present whether a clone is on this disk
  * @param deps.act the command the refusal names: `promote` when a backlog row is promoted to Ready
  */
-export function absentRegionTopDirReason(body: string, { code = homeProjectDeclaration().code, trackerRepo = homeProjectDeclaration().repo,
-  checkoutOf = checkoutOfKey, hasTopLevel = repoHasTopLevelDir, present = existsSync, act = "file --ready" }: { code?: readonly { key: string; repo: string; }[]; trackerRepo?: string;
-  checkoutOf?: (key: string) => string | null; hasTopLevel?: (checkout: string, top: string) => boolean | null;
-  present?: (checkout: string) => boolean; act?: string; } = {}): string | null {
+export function absentRegionTopDirectoryReason(body: string, { code = homeProjectDeclaration().code, trackerRepo = homeProjectDeclaration().repo,
+  checkoutOf = checkoutOfKey, hasTopLevel = repositoryHasTopLevelDirectory, present = existsSync, act = "file --ready" }: AbsentRegionTopDirectoryDependencies = {}): string | null {
   const reads = { code, trackerRepo, checkoutOf, hasTopLevel, present, act };
   for (const token of regionPathTokens(body)) {
-    const reason = absentTopDirOfToken(token, reads);
+    const reason = absentTopDirectoryOfToken(token, reads);
     if (reason !== null) return reason;
   }
   return null;
 }
 
-type TopDirReads = Required<NonNullable<Parameters<typeof absentRegionTopDirReason>[1]>>;
+type TopDirectoryReads = Required<NonNullable<Parameters<typeof absentRegionTopDirectoryReason>[1]>>;
 
 /**
  * Reads one Region entry against its repository's clone. A clone that is not on this disk is skipped, as an undeclared one is, because the CI runner has no clone to read.
  * @param token the Region entry, keyed or bare
  * @param reads the readers the check is given
  */
-function absentTopDirOfToken(token: string, reads: TopDirReads): string | null {
+function absentTopDirectoryOfToken(token: string, reads: TopDirectoryReads): string | null {
   const { key, path } = splitRegionEntry(token);
-  const repo = reads.code.find((entry) => entry.key === key);
-  if (repo === undefined) return null;
+  const repository = reads.code.find((entry) => entry.key === key);
+  if (repository === undefined) return null;
   const checkout = reads.checkoutOf(key);
   if (checkout === null || !reads.present(checkout)) return null;
-  const top = path.split("/")[0];
+  const top = path.split("/", 1)[0];
   const has = reads.hasTopLevel(checkout, top);
-  if (has === null) return unreadableTopDirReason({ token, top, repo }, reads.act);
-  return has ? null : missingTopDirReason({ token, top, repo }, reads);
+  if (has === null) return unreadableTopDirectoryReason({ token, top, repo: repository }, reads.act);
+  return has ? null : missingTopDirectoryReason({ token, top, repo: repository }, reads);
 }
 
-type TopDirEntry = { token: string; top: string; repo: { key: string; repo: string } };
-
-function unreadableTopDirReason({ token, top, repo }: TopDirEntry, act: string): string {
+function unreadableTopDirectoryReason({ token, top, repo }: TopDirectoryEntry, act: string): string {
   return `REFUSING to ${act} -- could not read origin/main of ${repo.repo} to see whether it has \`${top}/\`, so \`${token}\` `
     + "cannot be checked (#855). Fetch origin, then file again.";
 }
 
-function missingTopDirReason({ token, top, repo }: TopDirEntry, reads: TopDirReads): string {
-  const where = whereTopDirIs({ top, repo }, reads);
+function missingTopDirectoryReason({ token, top, repo }: TopDirectoryEntry, reads: TopDirectoryReads): string {
+  const where = whereTopDirectoryIs({ top, repo }, reads);
   return `REFUSING to ${reads.act} -- the \`## Region\` names \`${token}\`, but ${repo.repo} (the repository this entry builds in) has no `
     + `top-level \`${top}/\`. The tracker is ${reads.trackerRepo}. ${where} (#855).`;
 }
 
-function whereTopDirIs({ top, repo }: Omit<TopDirEntry, "token">, { code, checkoutOf, hasTopLevel }: TopDirReads): string {
+function whereTopDirectoryIs({ top, repo }: Omit<TopDirectoryEntry, "token">, { code, checkoutOf, hasTopLevel }: TopDirectoryReads): string {
   const holders = code.filter((other) => other.key !== repo.key).filter((other) => {
     const found = checkoutOf(other.key);
     return found !== null && hasTopLevel(found, top) === true;
@@ -171,10 +168,10 @@ export function checkoutOfKey(key: string): string | null {
  * @param checkout the clone's path
  * @param top the top-level directory's name
  */
-export function repoHasTopLevelDir(checkout: string, top: string): boolean | null {
+export function repositoryHasTopLevelDirectory(checkout: string, top: string): boolean | null {
   try {
     return execFileSync("git", ["-C", checkout, "ls-tree", "--name-only", "origin/main", "--", top],
-      { encoding: "utf8", env: sandboxGitEnv() }).trim() !== "";
+      { encoding: "utf8", env: sandboxGitEnvironment() }).trim() !== "";
   } catch {
     return null;
   }
@@ -199,7 +196,7 @@ const NO_BODY_REFUSAL = "row-file: no --body or --body-file (or --body-file -) f
  * @param options the checks' switches
  * @param options.specBlock whether the spec-block rule is on; absent, the project's flag decides
  */
-export function fileRefusalReason(body: string | null, options: { specBlock?: boolean } = {}): string | null {
+export function fileRefusalReason(body: string | null, options: FileRefusalOptions = {}): string | null {
   if (body === null) return NO_BODY_REFUSAL;
   return shapeRefusal(body) ?? specAndCommandRefusal(body, options);
 }
@@ -219,8 +216,8 @@ function missingSectionsRefusal(missing: string[]): string {
     + "it, then file again -- whoever claims this row later has less context than you have right now.";
 }
 
-function specAndCommandRefusal(body: string, options: { specBlock?: boolean }): string | null {
-  const specBlock = (options.specBlock ?? readSpecBlockFlag()) ? specBlockRefusal(body) : null;
+function specAndCommandRefusal(body: string, options: FileRefusalOptions): string | null {
+  const specBlock = (options.specBlock ?? isSpecBlockFlagSet()) ? specBlockRefusal(body) : null;
   if (specBlock) return `row-file: ${specBlock}`;
   return commandRefusal(body);
 }
@@ -275,7 +272,7 @@ function duplicateAcceptanceRefusal(where: string, count: number): string {
  * @param [deps] the seams the check is read with; absent, the real ones
  * @param deps.code the project's code repositories, each with its key and repo
  */
-export function bareKeyedRegionReason(body: string, { code = homeProjectDeclaration().code }: { code?: readonly { key: string; repo: string; }[]; } = {}): string | null {
+export function bareKeyedRegionReason(body: string, { code = homeProjectDeclaration().code }: BareKeyedRegionDependencies = {}): string | null {
   const stated = statedRepository(body);
   const keyed = code.find((entry) => entry.key !== "" && entry.repo === stated);
   if (keyed === undefined) return null;
@@ -293,8 +290,7 @@ export function bareKeyedRegionReason(body: string, { code = homeProjectDeclarat
  * @param body the row's body
  */
 export function regionRefusalReason(body: string): string | null {
-  if ((declaredRegionFiles(body) ?? []).length > 0) return null;
-  if (declaresNoCommit(body)) return null;
+  if (((declaredRegionFiles(body) ?? []).length > 0) || declaresNoCommit(body)) return null;
   return "REFUSING to file -- the `## Region` section names no file, and nothing says that is deliberate. "
     + "A Region naming no path reserves nothing under B4, so a row that simply FORGOT its paths is "
     + "indistinguishable from one that has none, and nobody can route around it. Either name the files "
@@ -324,19 +320,19 @@ export function sessionFromArgv(argv: string[]): string | null {
  */
 export function withFiledBy(argv: string[], session: string, body: string): string[] {
   const kept = [];
-  for (let argIndex = 0; argIndex < argv.length; argIndex++) {
-    if (OWN_VALUE_FLAGS.includes(argv[argIndex])) argIndex += 1;
-    else if (!isOwnFlag(argv[argIndex])) kept.push(argv[argIndex]);
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
+    if (OWN_VALUE_FLAGS.has(argv[argumentIndex])) argumentIndex += 1;
+    else if (!isOwnFlag(argv[argumentIndex])) kept.push(argv[argumentIndex]);
   }
   kept.push("--body", appendFiledBy(body, session));
   return kept;
 }
 
-const OWN_VALUE_FLAGS: readonly string[] = ["--body", "--body-file", "--session"];
+const OWN_VALUE_FLAGS: ReadonlySet<string> = new Set(["--body", "--body-file", "--session"]);
 
-function isOwnFlag(arg: string): boolean {
+function isOwnFlag(argument: string): boolean {
   const prefixes = ["--body=", "--body-file=", "--session=", TRACKER_FLAG, ROADMAP_FLAG, DISTINCT_FROM_FLAG];
-  return prefixes.some((prefix) => arg.startsWith(prefix)) || arg === READY_FLAG || arg === ALLOW_SAME_TITLE_FLAG;
+  return prefixes.some((prefix) => argument.startsWith(prefix)) || argument === READY_FLAG || argument === ALLOW_SAME_TITLE_FLAG;
 }
 
 /**
@@ -386,12 +382,12 @@ export const ROADMAP_FIELD = "Roadmap";
  */
 export function titleFromArgv(argv: string[]): string | null {
   let title = null;
-  for (let argIndex = 0; argIndex < argv.length; argIndex++) {
-    const arg = argv[argIndex];
-    if (arg === "--title" || arg === "-t") title = argv[argIndex + 1] ?? title;
-    else if (arg.startsWith("--title=")) title = arg.slice("--title=".length);
-    else if (arg.startsWith("-t=")) title = arg.slice("-t=".length);
-    else if (/^-t[^-=]/.test(arg)) title = arg.slice("-t".length);
+  for (let argumentIndex = 0; argumentIndex < argv.length; argumentIndex++) {
+    const argument = argv[argumentIndex];
+    if (argument === "--title" || argument === "-t") title = argv[argumentIndex + 1] ?? title;
+    else if (argument.startsWith("--title=")) title = argument.slice("--title=".length);
+    else if (argument.startsWith("-t=")) title = argument.slice("-t=".length);
+    else if (/^-t[^-=]/.test(argument)) title = argument.slice("-t".length);
   }
   return title;
 }
@@ -400,39 +396,37 @@ export function titleFromArgv(argv: string[]): string | null {
  * The comparison form of a title: surrounding space trimmed, inner runs of space collapsed, case folded.
  * @param title the title as typed
  */
-const comparableTitle = (title: string): string => title.trim().replace(/\s+/g, " ").toLowerCase();
+const comparableTitle = (title: string): string => title.trim().replaceAll(/\s+/g, " ").toLowerCase();
 
 const OPEN_TITLE_READ_LIMIT = 200;
 
 /**
- * The open row in `repo` whose title equals `title` (trimmed, case-folded), as `{ number }`; `null` when there is none; `"unreadable"` when GitHub could not be asked.
+ * The open row in `repository` whose title equals `title` (trimmed, case-folded), as `{ number }`; `null` when there is none; `"unreadable"` when GitHub could not be asked.
  * It is one `gh issue list` call, not a search, because a search spends the installation's allowance. It reads the newest rows, since the check exists for the second copy of a run launched twice; the price is that a twin older than the window is not seen.
  * A closed row is never asked for, because a reopened-and-refiled row is legitimate. An outage is `CANNOT_ASK`, never "no duplicate".
  * @param title the title the row would be filed with
- * @param repo the repository the row is filed in
+ * @param repository the repository the row is filed in
  * @param run runs a `gh` command and returns its output
  */
-export function openRowTitled(title: string, repo: string, run: (cmd: string, args: string[]) => string): { number: number; } | null | "unreadable" {
+export function openRowTitled(title: string, repository: string, run: typeof defaultRun): RowNumber | null | "unreadable" {
   try {
-    return openRowAmongNewest(title, repo, run);
+    return openRowAmongNewest(title, repository, run);
   } catch {
     return "unreadable";
   }
 }
 
-function openRowAmongNewest(title: string, repo: string, run: (cmd: string, args: string[]) => string): { number: number; } | null | "unreadable" {
-  const open = newestOpenRows(repo, run);
+function openRowAmongNewest(title: string, repository: string, run: typeof defaultRun): RowNumber | null | "unreadable" {
+  const open = newestOpenRows(repository, run);
   if (!Array.isArray(open)) return "unreadable";
   const wanted = comparableTitle(title);
   const hit = open.find((row) => typeof row?.title === "string" && comparableTitle(row.title) === wanted);
   return hit ? { number: Number(hit.number) } : null;
 }
 
-function newestOpenRows(repo: string, run: (cmd: string, args: string[]) => string) {
+function newestOpenRows(repository: string, run: typeof defaultRun) {
   const { argumentsRunOf, newestOpenRowsText } = rows();
   const ask = argumentsRunOf(run);
-  return JSON.parse(readUnlessRefused({ what: `the ${OPEN_TITLE_READ_LIMIT} newest open rows of ${repo}`, run: ask,
-    read: () => newestOpenRowsText({ repo, limit: OPEN_TITLE_READ_LIMIT, run: ask }) }));
+  return JSON.parse(readUnlessRefused({ what: `the ${OPEN_TITLE_READ_LIMIT} newest open rows of ${repository}`, run: ask,
+    read: () => newestOpenRowsText({ repo: repository, limit: OPEN_TITLE_READ_LIMIT, run: ask }) }));
 }
-
-export type Tracker = import("../project/project-config.types.ts").Tracker;

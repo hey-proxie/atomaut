@@ -2,8 +2,9 @@
  * THE AUTO-ARM SWEEP OVER A STAND-IN `gh`, IN THIS PROCESS: the real GitHub plugin, with `deps.exec` answering from a table, and `runSweep` called. No program is started.
  * `src/pulls/auto-arm-sweep-process.test.support.ts` runs the same table as a process, so both ways of driving the sweep answer alike.
  */
-import { sweptFrom, type GhCases, type GhReply, type Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import { sweptFrom } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
 import type { GhAnswer, Heard, Restore, SaidOptions, StandInOptions, SweepHereOptions, SweepRecordOptions } from "./sweep-drive.test.support.types.ts";
+import type { GhCases, GhReply, Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
 
 export const printed = (text: string): GhReply => ({ out: `${text}\n` });
 

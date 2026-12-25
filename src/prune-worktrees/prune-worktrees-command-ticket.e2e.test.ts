@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { ageTree, buildPrimary, git, runCliAs } from "./prune-worktrees-e2e-fixture.ts";
 
 test("the command turns the hold on: its listing keeps an unsettled ticket's idle tree", () => {
@@ -17,15 +17,18 @@ test("the command turns the hold on: its listing keeps an unsettled ticket's idl
   git(primary, "worktree", "add", "--quiet", "-b", "ticket-branch", tree, "main");
   writeQueue(join(primary, "state", "tickets"));
   ageTree(tree, ["app.txt", ".gitignore"]);
-  const { status, stdout: out, stderr } = runCliAs({ ...sandboxGitEnv(), ATOMAUT_HOST: hostFileIn(primary, worktrees) }, primary);
+  const { status, stdout: out, stderr } = runCliAs({ ...sandboxGitEnvironment(), ATOMAUT_HOST: hostFileIn(primary, worktrees) }, primary);
   assert.equal(status, 0, stderr);
   assert.match(out, /is kept: ticket HEY-1 is on the board's queue/);
 });
 
-/** A queue in `dir` whose one ticket, HEY-1, is queued. */
-function writeQueue(dir: string) {
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "queue.json"), JSON.stringify({ entries: [{ ticket: { key: "HEY-1" }, phase: "queued" }] }));
+/**
+ * A queue in `directory` whose one ticket, HEY-1, is queued.
+ * @param directory the directory the queue file is written in
+ */
+function writeQueue(directory: string) {
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "queue.json"), JSON.stringify({ entries: [{ ticket: { key: "HEY-1" }, phase: "queued" }] }));
 }
 
 /** The runner's fixture host, with this case's state directory, `primary` clone and `worktreeRoot` laid over it, so the CLI reads this case's queue. */

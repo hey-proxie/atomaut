@@ -6,9 +6,10 @@ import { assertNoLeakInArgv } from "../lib/leak-patterns.ts";
 import type { RowsRun } from "../plugins/contracts/code-host-rows.ts";
 import type { HoldTargetRead } from "../plugins/contracts/code-host-rows-pullwork.types.ts";
 import { rows } from "../plugins/rows.ts";
-import type { RefFact } from "../pulls/pr-hold-state.ts";
 import { REPO } from "../project/project-identity.ts";
 import type { AimedRequest, AutoMergeReadout, HeldPr, RowTarget, TargetFacts } from "./host-reads.types.ts";
+import type { RefFact } from "../holds/wait-condition.types.ts";
+import type { PullRequestRef } from "../pulls/pr-hold-state.types.ts";
 
 /** @param pr @returns {string} how a message names it: `#7`, or `agent-org#7` */
 export const mention = (pr: HeldPr): string => (pr.key === "" ? `#${pr.number}` : `${pr.key}#${pr.number}`);

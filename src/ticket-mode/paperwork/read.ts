@@ -4,7 +4,7 @@
 import type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 import { treeRootOf } from "../../region-paths/tree-root.ts";
 import { ACCEPTANCE_DIR, isAcceptancePath } from "../../specs/acceptance-file.ts";
-import type { Sides } from "../../test-titles/test-titles-cli.ts";
+import type { Sides } from "../../test-titles/test-titles-cli.types.ts";
 import { repositorySlugOf } from "../board-view/pull-url.ts";
 import { paperworkOf, type Paperwork, type PaperworkFacts, type TicketFacts } from "./misses.ts";
 

@@ -19,29 +19,17 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { SeatMode, SeatModeDependencies, SeatsRead, ErrorWithCode } from "./seat-mode.types.ts";
 
-export type SeatMode = "seat" | "run";
 
 const SEATS_FILE = join(".agent-org", "seats.json");
 /**
  * The project's seats file, relative to the project root.
- * @param projectDir The project's root directory.
+ * @param projectDirectory The project's root directory.
  */
-export const seatsPath = (projectDir: string): string => join(projectDir, SEATS_FILE);
+export const seatsPath = (projectDirectory: string): string => join(projectDirectory, SEATS_FILE);
 
-/** Something that says whether a cause has a registered class: the `Map` `loadClasses` returns, or a `Set` of names. */
-export type KnownCauses = Readonly<{ has(cause: string): boolean }>;
 
-export type SeatModeDeps = Readonly<{
-  /** The seats file (see {@link seatsPath}). */
-  path: string;
-  /** The causes the registry holds: a cause outside it is `seat` whatever the file says. */
-  known: KnownCauses;
-  read?: typeof readFileSync;
-  diagnostic?: (line: string) => void;
-  /** What has been said already, so a line is said once per file and once per cause. Defaults to this process's. */
-  warned?: Set<string>;
-}>;
 
 const processWarned = new Set<string>();
 const printLine = (line: string): void => { process.stderr.write(`${line}\n`); };
@@ -51,51 +39,51 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
  * How `cause` is served: `run` only when the registry holds it AND the file says exactly `run`; every other state is `seat`. Only a property the file
  * names itself counts: `__proto__`, `constructor` and the rest of `Object.prototype` are not causes the file named.
  * @param cause The cause whose class is read.
- * @param deps The seats file, the registry and the diagnostic sink.
+ * @param dependencies The seats file, the registry and the diagnostic sink.
  */
-export function seatModeOf(cause: string, deps: SeatModeDeps): SeatMode {
-  if (!deps.known.has(cause)) return "seat";
-  const seats = readSeats(deps);
+export function seatModeOf(cause: string, dependencies: SeatModeDependencies): SeatMode {
+  if (!dependencies.known.has(cause)) return "seat";
+  const seats = readSeats(dependencies);
   if (seats === null || !Object.hasOwn(seats, cause)) return "seat";
   const value = seats[cause];
   if (value === "run") return "run";
   if (value !== "seat") {
-    say(deps, `${deps.path}\0${cause}`, `${deps.path} gives the cause ${JSON.stringify(cause)} a value that is not "seat" or "run", so it is served by its standing seat`);
+    say(dependencies, `${dependencies.path}\0${cause}`, `${dependencies.path} gives the cause ${JSON.stringify(cause)} a value that is not "seat" or "run", so it is served by its standing seat`);
   }
   return "seat";
 }
 
-function say(deps: SeatModeDeps, key: string, what: string): void {
-  const warned = deps.warned ?? processWarned;
+function say(dependencies: SeatModeDependencies, key: string, what: string): void {
+  const warned = dependencies.warned ?? processWarned;
   if (warned.has(key)) return;
   warned.add(key);
-  (deps.diagnostic ?? printLine)(`atomaut: seat-mode: ${what}`);
+  (dependencies.diagnostic ?? printLine)(`atomaut: seat-mode: ${what}`);
 }
 
 /**
  * The file's object, or `null` when it is absent or cannot be used (and ONE line says so, unless it is simply absent).
- * @param deps The seats file, the registry and the diagnostic sink.
+ * @param dependencies The seats file, the registry and the diagnostic sink.
  */
-function readSeats(deps: SeatModeDeps): Record<string, unknown> | null {
-  const read = parsedSeatsOf(deps);
-  if ("error" in read) return unusableSeats(read.error, deps);
+function readSeats(dependencies: SeatModeDependencies): Record<string, unknown> | null {
+  const read = parsedSeatsOf(dependencies);
+  if ("error" in read) return unusableSeats(read.error, dependencies);
   if (!isRecord(read.parsed)) {
-    say(deps, deps.path, `${deps.path} is not an object of "seat" and "run" values, so every wake class is served by its standing seat`);
+    say(dependencies, dependencies.path, `${dependencies.path} is not an object of "seat" and "run" values, so every wake class is served by its standing seat`);
     return null;
   }
   return read.parsed;
 }
 
-function parsedSeatsOf(deps: SeatModeDeps): { parsed: unknown } | { error: unknown } {
+function parsedSeatsOf(dependencies: SeatModeDependencies): SeatsRead {
   try {
-    return { parsed: JSON.parse(String((deps.read ?? readFileSync)(deps.path, "utf8"))) };
-  } catch (err) {
-    return { error: err };
+    return { parsed: JSON.parse(String((dependencies.read ?? readFileSync)(dependencies.path, "utf8"))) };
+  } catch (error) {
+    return { error: error };
   }
 }
 
-function unusableSeats(error: unknown, deps: SeatModeDeps): null {
-  if ((error as { code?: string })?.code === "ENOENT") return null;
-  say(deps, deps.path, `${deps.path} could not be read as JSON, so every wake class is served by its standing seat`);
+function unusableSeats(error: unknown, dependencies: SeatModeDependencies): null {
+  if ((error as ErrorWithCode)?.code === "ENOENT") return null;
+  say(dependencies, dependencies.path, `${dependencies.path} could not be read as JSON, so every wake class is served by its standing seat`);
   return null;
 }

@@ -10,7 +10,10 @@ import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
-import { main, type UiServed } from "./ui-served-command.ts";
+import { main } from "./ui-served-command.ts";
+import type { ReleaseOptions, ServedCheck, UiServed } from "./ui-served-command.types.ts";
+import type { ListeningPort } from "./ui-server.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createUi } from "./ui-server.ts";
 
 const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></head><body></body></html>";
@@ -55,9 +58,9 @@ test("HEY-17: a redirect off this board names no landing page, and one to a page
 });
 
 /** Whether this process is stopped from reading a file whose mode is 0: a superuser is not, so a test of an unreadable file cannot run as one. */
-const CANNOT_READ_MODE_ZERO = process.getuid?.() !== 0;
+const IS_NOT_ROOT = process.getuid?.() !== 0;
 
-test("HEY-17: a page of the build that cannot be read is said to be unreadable and exits 1, and is never reported as a page with no title", { skip: !CANNOT_READ_MODE_ZERO && "a superuser can read a file of mode 0" }, () => {
+test("HEY-17: a page of the build that cannot be read is said to be unreadable and exits 1, and is never reported as a page with no title", { skip: !IS_NOT_ROOT && "a superuser can read a file of mode 0" }, () => {
   assertUnreadable("ui-build/index.html");
   assertUnreadable("ui-build/tickets/index.html");
 });
@@ -66,12 +69,12 @@ test("HEY-17: a page of the build that cannot be read is said to be unreadable a
 function assertUnreadable(unreadable: string): void {
   const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": REDIRECT, "ui-build/tickets/index.html": ATOMAUT } });
   chmodSync(join(folder, unreadable), 0);
-  const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replace(/[./]/g, "\\$&")}`);
+  const named = new RegExp(`^ticket:ui-served: .*EACCES.*${unreadable.replaceAll(/[./]/g, String.raw`\$&`)}`);
   for (const answer of [main([], folder), main(["--json"], folder)]) assert.deepEqual({ code: answer.code, refused: answer.refused, named: named.test(answer.out) }, { code: 1, refused: true, named: true }, unreadable);
 }
 
 /** The release folder `versions/<tag>` of the tool folder `tool`, named by the release tag `tag`, made with `files` (path to text), and with the `package.json` of a release that ships a UI build when `ships` is true. */
-function release(tool: string, tag: string, { files = {}, ships = false }: { files?: Readonly<Record<string, string>>; ships?: boolean } = {}): string {
+function release(tool: string, tag: string, { files = {}, ships = false }: ReleaseOptions = {}): string {
   const folder = join(tool, "versions", tag);
   mkdirSync(folder, { recursive: true });
   if (ships) writeFileSync(join(folder, "package.json"), JSON.stringify({ name: "atomaut", atomaut: { shipsUiBuild: true } }));
@@ -129,9 +132,9 @@ test("HEY-17: a flag it does not read, or an argument, is refused with the usage
   }
 });
 
-/** Every file under `dir`, with its content and modification time, in order. */
-function snapshot(dir: string): readonly string[] {
-  return readdirSync(dir, { withFileTypes: true, recursive: true }).filter((each) => each.isFile()).map((each) => join(each.parentPath, each.name)).toSorted()
+/** Every file under `directory`, with its content and modification time, in order. */
+function snapshot(directory: string): readonly string[] {
+  return readdirSync(directory, { withFileTypes: true, recursive: true }).filter((each) => each.isFile()).map((each) => join(each.parentPath, each.name)).toSorted(compareCodeUnits)
     .map((file) => `${file} ${statSync(file).mtimeMs} ${readFileSync(file, "utf8")}`);
 }
 
@@ -152,20 +155,16 @@ test("HEY-17: asking changes nothing: the build folders, the queue, the answers 
 
 test("HEY-17: it is answered with no board key and no browser sessions file, and the running board still gives an unpaired request only the pairing page", async () => {
   const folder = release(tmpDir("ui-served-"), "v0.323.0", { files: { "ui-build/index.html": ATOMAUT } });
-  const stateDir = tmpDir("ui-served-state-");
+  const stateDirectory = tmpDir("ui-served-state-");
   assert.equal(main(["--json"], folder).code, 0);
-  assert.equal(existsSync(boardKeyPath(stateDir)), false, "asking made no key");
-  await whileServed(stateDir, [join(folder, "ui-build")], (base) => Promise.all(["/", "/next"].map((path) => assertPairingPage(base, path))));
+  assert.equal(existsSync(boardKeyPath(stateDirectory)), false, "asking made no key");
+  await whileServed(stateDirectory, [join(folder, "ui-build")], (base) => Promise.all(["/", "/next"].map((path) => assertPairingPage(base, path))));
 });
 
-/** Run `check` against the page of the board over `uiBuilds`, with the key at `stateDir`, and stop the board when it ends, however it ends. */
-async function whileServed(stateDir: string, uiBuilds: readonly string[], check: (base: string) => Promise<unknown>): Promise<void> {
-  const served = await board(stateDir, uiBuilds);
-  try {
-    await check(served.base);
-  } finally {
-    await served.close();
-  }
+/** Run `check` against the page of the board over `uiBuilds`, with the key at `stateDirectory`, and stop the board when it ends, however it ends. */
+async function whileServed(stateDirectory: string, uiBuilds: readonly string[], check: ServedCheck): Promise<void> {
+  await using served = await board(stateDirectory, uiBuilds);
+  await check(served.base);
 }
 
 /** Assert that an unpaired request for `path` of the page at `base` is answered with the pairing page, which does not say which build is served. */
@@ -177,18 +176,18 @@ async function assertPairingPage(base: string, path: string): Promise<void> {
   assert.doesNotMatch(page, /Atomaut/, `${path}: the pairing page does not say which build is served`);
 }
 
-/** The board's page over `uiBuilds`, with the key at `stateDir`, on a free port of 127.0.0.1 (the page answers only a `Host` that is its own). */
-async function board(stateDir: string, uiBuilds: readonly string[]) {
+/** The board's page over `uiBuilds`, with the key at `stateDirectory`, on a free port of 127.0.0.1 (the page answers only a `Host` that is its own). */
+async function board(stateDirectory: string, uiBuilds: readonly string[]) {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const { port } = probe.address() as { port: number };
+  const { port } = probe.address() as ListeningPort;
   await new Promise<void>((done) => probe.close(() => done()));
-  const key = boardKey(boardKeyPath(stateDir));
-  const sessions = browserSessions(browserSessionsPath(stateDir), () => 7);
+  const key = boardKey(boardKeyPath(stateDirectory));
+  const sessions = browserSessions(browserSessionsPath(stateDirectory), () => 7);
   const read: ConnectionsRead = { connections: [], refusal: null, migrated: null };
-  const connections = createConnections([], { local: { port: 4747, keyPath: boardKeyPath(stateDir) } });
+  const connections = createConnections([], { local: { port: 4747, keyPath: boardKeyPath(stateDirectory) } });
   const handler = createUi({ port, key, sessions, read, connections, uiBuilds, noBuild: "missing", healBuild: () => {} }).handle;
-  const server = createServer((req: IncomingMessage, res: ServerResponse) => { void handler(req, res); });
+  const server = createServer((request: IncomingMessage, response: ServerResponse) => { void handler(request, response); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
-  return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
+  return { base: `http://127.0.0.1:${port}`, [Symbol.asyncDispose]: () => new Promise<void>((done) => server.close(() => done())) };
 }

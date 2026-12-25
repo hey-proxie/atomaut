@@ -7,12 +7,15 @@ import { listingIsComplete } from "../agents/herdr-agents.ts";
 import { subjectMention, subjectRef } from "../review/review-attribution.ts";
 import { MANAGER_SEATS, decidedBy } from "../decisions/decided-by.ts";
 import { BOARD_HOLDER, HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
-
-export type Wait = import("../holds/wait-condition.ts").Wait;
-export type WaitFacts = import("../holds/wait-condition.types.ts").WaitFacts;
-export type RefFact = import("../holds/wait-condition.types.ts").RefFact;
-
+import type { RefFact } from "../holds/wait-condition.types.ts";
+import type { HeldPr, HoldExcusedGiven, HoldExcusedPr, HoldFacts, HoldReason, HoldReasonPr, HoldTarget, HolderDeclaration, HolderFallback, HolderIdleInput, HolderMemory, HolderMemoryClock, HolderOfPr, HolderOrder, HolderOrderGiven, HolderOrdersInput, HolderOrdersResult, HolderStep, HolderStepInput, IdleHoldCandidate, IdleHoldClock, IdleHoldIncident, IdleHoldSince, IdleMinutesAndReason, IdleMinutesGiven, LabelLike, ManagerDirection, OpenPr, OpenPullRequestsGiven, RawComment } from "./pr-hold-state.types.ts";
 export { HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
+export { armabilityOf, REARM_LABEL, armVerdict, disarmVerdict } from "../auto-arm/arm-verdicts.ts";
+export type { HoldTarget, PullRequestRef } from "./pr-hold-state.types.ts";
+
+
+
+/** A held test file imports these two types from this module; they stay here until that file is rewritten. */
 
 /**
  * IS THIS HELD PR STILL EXCUSED? The hold label alone does not say so: a hold is excused while a condition it names is
@@ -30,10 +33,10 @@ export { HOLD_PREFIX, holdersOf } from "../holds/hold-label.ts";
  * @param given.facts the wait facts the conditions are read from
  * @param given.now the current time, in milliseconds
  */
-export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[]; updatedAt?: string; }, { facts, now }: { facts: WaitFacts; now: number; }): boolean {
+export function holdExcused(pr: HoldExcusedPr, { facts, now }: HoldExcusedGiven): boolean {
   if (holdersOf((pr.labels ?? []).map((label) => String(label?.name ?? label))).length === 0) return false;
   const hold = holdReasonOf(pr);
-  if (hold.reason === "until") return !hold.waits.some((w) => conditionHolds(w, facts) === true);
+  if (hold.reason === "until") return hold.waits.every((w) => conditionHolds(w, facts) !== true);
   const quietSince = hold.reason === "manual" ? hold.since : waitItemOf(pr, "pr").updatedAt;
   return quietSince === null || hoursSince(quietSince, now) < MANUAL_WAIT_HOURS;
 }
@@ -48,7 +51,7 @@ export function holdExcused(pr: { body?: string; comments?: any[]; labels?: any[
  * @param pr.comments the pull request's comments, as the listing gives them
  * @param pr.labels the pull request's labels
  */
-export function holdReasonOf(pr: { body?: string; comments?: any[]; labels?: any[]; }): { reason: "until" | "manual" | "none"; waits: Wait[]; since: number | null; } {
+export function holdReasonOf(pr: HoldReasonPr): HoldReason {
   const { waits, markedAt } = declaredWaitsOf(waitItemOf(pr, "pr"));
   if (waits.some((w) => w.state === "manual")) return { reason: "manual", waits, since: markedAt };
   if (waits.some((w) => w.state !== "unreadable")) return { reason: "until", waits, since: markedAt };
@@ -62,18 +65,6 @@ export const IDLE_HOLD_CLASS = "hold-on-idle-row";
 export const IDLE_HOLD_MINUTES = 15;
 
 const MS_PER_MINUTE = 60_000;
-
-/** A pull request that closes the target: `repo` is `owner/repo`. */
-export type PullRequestRef = { number: number, repo: string };
-
-/**
- * WHAT A `closed #N` HOLD WAITS FOR, as the caller read it: the condition (its `repo` already resolved, a bare `#n` naming the held PR's own repository) and the
- * target's state, labels and last change. `fact` is `wait-condition.ts`'s own `RefFact`, so the gate's reading and the take-time reading are one shape.
- */
-export type HoldTarget = { wait: Wait, fact: RefFact };
-
-/** A hold already in force on a target nobody is working. `key` is stable for one hold, so a detector that sees it twice files it once. */
-export type IdleHoldIncident = { class: typeof IDLE_HOLD_CLASS, key: string, pr: PullRequestRef, target: string, minutes: number, reason: string };
 
 /**
  * IS THIS HOLD, ALREADY IN FORCE, AN INCIDENT? A held PR whose target has had no claim for more than
@@ -93,8 +84,8 @@ export type IdleHoldIncident = { class: typeof IDLE_HOLD_CLASS, key: string, pr:
  * @param given.now the current time, in milliseconds
  * @param given.openPullRequests the open pull requests that close the target
  */
-export function idleHoldIncident(hold: { pr: PullRequestRef; labels: string[]; since: number | null; }, target: HoldTarget,
-  { now, openPullRequests }: { now: number; openPullRequests: PullRequestRef[]; }): IdleHoldIncident | null {
+export function idleHoldIncident(hold: IdleHoldCandidate, target: HoldTarget,
+  { now, openPullRequests }: IdleHoldClock): IdleHoldIncident | null {
   if (holdersOf(hold.labels).length === 0 || hold.since === null) return null;
   const reason = holdTargetIdleReason(target, { openPullRequests });
   if (reason === null) return null;
@@ -108,8 +99,8 @@ function idleMinutesOf(since: number, target: HoldTarget, now: number): number {
   return (now - idleSince) / MS_PER_MINUTE;
 }
 
-function idleIncidentOf(hold: { pr: PullRequestRef; since: number | null }, target: HoldTarget,
-  { minutes, reason }: { minutes: number; reason: string; }): IdleHoldIncident {
+function idleIncidentOf(hold: IdleHoldSince, target: HoldTarget,
+  { minutes, reason }: IdleMinutesAndReason): IdleHoldIncident {
   const targetKey = "key" in target.wait ? target.wait.key : target.wait.text;
   return {
     class: IDLE_HOLD_CLASS,
@@ -131,13 +122,21 @@ function idleIncidentOf(hold: { pr: PullRequestRef; since: number | null }, targ
  * @param given what the caller read; this calls nothing
  * @param given.openPullRequests the pull requests that close the target: a row with one is in flight whoever claimed it
  */
-export function holdTargetIdleReason(target: HoldTarget, { openPullRequests }: { openPullRequests: PullRequestRef[]; }): string | null {
+export function holdTargetIdleReason(target: HoldTarget, { openPullRequests }: OpenPullRequestsGiven): string | null {
   const { wait, fact } = target;
   if (wait.state !== "closed" || fact.state !== "open") return null;
-  if (fact.labels.some((label) => label === CLAIM_LABEL || label.startsWith(SESSION_PREFIX))) return null;
-  if (openPullRequests.length > 0) return null;
+  const isInFlight = isClaimedRow(fact.labels) || openPullRequests.length > 0;
+  if (isInFlight) return null;
   return `${wait.key} is OPEN, nobody holds it (no \`${CLAIM_LABEL}\` and no \`${SESSION_PREFIX}*\` label) and no open pull request closes it, so the condition cannot come true `
     + "while it stays so: the held pull request would sit green until somebody happens to claim the row";
+}
+
+/**
+ * Whether a row's labels say somebody is working it: a claim, or a session that owns it.
+ * @param labels the row's labels
+ */
+function isClaimedRow(labels: RefFact["labels"]): boolean {
+  return labels.some((label) => label === CLAIM_LABEL || label.startsWith(SESSION_PREFIX));
 }
 
 /** The cause of both orders below: the wake to the holder and the decision asked of the escalation seat. Declared in `cause-declaration.ts`. */
@@ -158,22 +157,7 @@ const HOLD_ESCALATION_FALLBACK_SEAT = "ceo";
 /** Who is asked to decide about a hold of `holder`'s: never the holder itself. */
 export const escalationSeatFor = (holder: string): string => (holder === HOLD_ESCALATION_SEAT ? HOLD_ESCALATION_FALLBACK_SEAT : HOLD_ESCALATION_SEAT);
 
-/** What one hold remembers between ticks, keyed by {@link holdHolderKey}: when its holder was first read idle, when it was woken, when the decision was asked. */
-export type HolderMemory = { idleSince: number; wokenAt?: number; escalatedAt?: number };
-
-/** `worker-state.ts`'s declaration, narrowed to what a hold reads (a leaf cannot import it: it reads the file system). */
-export type HolderDeclaration = { state: string; at: number; pr?: { number: number; repoKey?: string } };
-
-/** A held pull request as the reading needs it: `since` is the hold marker's date (`holdReasonOf`'s), `approved` is GitHub's own `reviewDecision`. */
-export type HeldPr = { number: number; repoKey?: string; since: number | null; approved: boolean };
-
-export type HolderStep = { step: "none" | "wake" | "escalate"; gone: boolean; idleMinutes: number; memory: HolderMemory | null };
-
 const MS_PER_HOLDER_MINUTE = 60_000;
-
-/** One order of the gate: the shape `wake` reads. `fallback*` is `routeWithFallback`'s, for a recipient that no workspace carries. */
-export type HolderOrder = { session: string; cause: string; subject: string; discriminator: string; prompt: string; causeKey: string;
-  fallback?: string; fallbackOnlyIfAbsent?: boolean; fallbackPrompt?: string };
 
 /**
  * The managers App's logins and the leads' account: `ROLE_LOGIN.ceo` in `lane-ownership.ts`. Copied, not imported: that module loads the project's declaration
@@ -187,16 +171,8 @@ export const DIRECTIONS_QUOTED = 3;
 /** How much of one direction is quoted. A longer one is cut and the order says so: the pull request has the rest. */
 export const DIRECTION_CHARS = 1200;
 
-/** A manager's comment on a held pull request, posted after its hold was taken. */
-export type ManagerDirection = { seat: string; author: string; body: string; at: number };
-
-/** What is said about the hold itself: who, since when and why, in the words the hold recorded, and the manager directions posted on it since. */
-export type HoldFacts = { pr: HeldPr; holder: string; reason: string; directions: ManagerDirection[] };
-
-const releaseCommand = ({ pr, holder }: { pr: HeldPr; holder: string }): string =>
+const releaseCommand = ({ pr, holder }: HolderOfPr): string =>
   `atomaut pr:release ${pr.repoKey === undefined || pr.repoKey === "" ? "" : `--repo-key=${pr.repoKey} `}${pr.number} --session=${holder}`;
-
-type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: string; comments?: unknown[]; reviewDecision?: string | null };
 
 /**
  * EVERY HOLD'S STEP FOR ONE TICK, AS ORDERS AND AS THE MEMORY THE NEXT TICK STARTS FROM. `prs` is every open pull request the tick read (a refused list is the
@@ -210,8 +186,7 @@ type OpenPr = { number: number; repoKey?: string; labels?: unknown[]; body?: str
  * @param given.memory the memory of each hold, keyed by {@link holdHolderKey}
  * @param given.now the current time, in milliseconds
  */
-export function holderOrdersOf({ prs, agents, declarations, memory, now }: { prs: OpenPr[]; agents: { label: string; status: string }[] | null;
-  declarations: Map<string, HolderDeclaration>; memory: Record<string, HolderMemory>; now: number }): { orders: HolderOrder[]; memory: Record<string, HolderMemory> } {
+export function holderOrdersOf({ prs, agents, declarations, memory, now }: HolderOrdersInput): HolderOrdersResult {
   const orders: HolderOrder[] = [];
   const next: Record<string, HolderMemory> = {};
   for (const open of prs) {
@@ -235,7 +210,7 @@ function addHoldSteps(open: OpenPr, tick: HolderTick, orders: HolderOrder[]): Re
 }
 
 function heldHoldersOf(open: OpenPr): string[] {
-  const labels = (open.labels ?? []).map((label) => String((label as { name?: unknown } | null)?.name ?? label));
+  const labels = (open.labels ?? []).map((label) => String((label as LabelLike | null)?.name ?? label));
   return holdersOf(labels).map((label) => label.slice(HOLD_PREFIX.length)).filter((holder) => holder !== BOARD_HOLDER);
 }
 
@@ -243,7 +218,7 @@ function addHolderSteps(hold: HoldFacts, tick: HolderTick, orders: HolderOrder[]
   const key = holdHolderKey({ pr: hold.pr, holder: hold.holder });
   const step = holderStep({ holder: hold.holder, pr: hold.pr, agents: tick.agents, declaration: tick.declarations.get(hold.holder) }, { memory: tick.memory[key], now: tick.now });
   if (step.step === "wake") orders.push(holderWakeOrder(hold, step));
-  if (step.step === "escalate") orders.push(holderDecisionOrder(hold, step));
+  else if (step.step === "escalate") orders.push(holderDecisionOrder(hold, step));
   return step.memory === null ? [] : [[key, step.memory]];
 }
 
@@ -262,7 +237,7 @@ function holdReasonText(hold: ReturnType<typeof holdReasonOf>): string {
  * @param given what the order says about how long the holder has been idle
  * @param given.idleMinutes the minutes the holder has been idle
  */
-export function holderDecisionOrder(hold: HoldFacts, { idleMinutes }: { idleMinutes: number }): HolderOrder {
+export function holderDecisionOrder(hold: HoldFacts, { idleMinutes }: IdleMinutesGiven): HolderOrder {
   const { pr, holder } = hold;
   const ref = subjectRef(pr.repoKey, pr.number);
   const seat = escalationSeatFor(holder);
@@ -278,7 +253,7 @@ export function holderDecisionOrder(hold: HoldFacts, { idleMinutes }: { idleMinu
  * @param given.idleMinutes the minutes the holder has been idle
  * @param given.gone whether the holder no longer exists
  */
-function decisionPrompt(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: number; gone: boolean }): string {
+function decisionPrompt(hold: HoldFacts, { idleMinutes, gone }: HolderOrderGiven): string {
   const { pr, holder } = hold;
   const mention = subjectMention(pr);
   const state = gone
@@ -318,7 +293,7 @@ function directionsText(directions: ManagerDirection[]): string {
  * @param given.idleMinutes the minutes the holder has been idle
  * @param given.gone whether the holder no longer exists
  */
-export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMinutes: number; gone: boolean }): HolderOrder {
+export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: HolderOrderGiven): HolderOrder {
   const { pr, holder } = hold;
   const ref = subjectRef(pr.repoKey, pr.number);
   const stage = `wake-${pr.since ?? "undated"}`;
@@ -331,7 +306,7 @@ export function holderWakeOrder(hold: HoldFacts, { idleMinutes, gone }: { idleMi
   };
 }
 
-function goneWakeFallbackOf(hold: HoldFacts, idleMinutes: number): { fallback: string; fallbackOnlyIfAbsent: boolean; fallbackPrompt: string } {
+function goneWakeFallbackOf(hold: HoldFacts, idleMinutes: number): HolderFallback {
   return { fallback: escalationSeatFor(hold.holder), fallbackOnlyIfAbsent: true, fallbackPrompt: decisionPrompt(hold, { idleMinutes, gone: true }) };
 }
 
@@ -372,12 +347,12 @@ export function managerDirectionsAfter(comments: unknown[], since: number | null
     const direction = managerDirectionOf(raw, since);
     if (direction !== null) directions.push(direction);
   }
-  return directions.sort((a, b) => a.at - b.at);
+  return directions.toSorted((a, b) => a.at - b.at);
 }
 
 function managerDirectionOf(raw: unknown, since: number): ManagerDirection | null {
-  const { author, body, createdAt } = raw as { author?: { login?: unknown } | null; body?: unknown; createdAt?: unknown };
-  const at = Date.parse(String(createdAt ?? ""));
+  const { author, body, createdAt = "" } = raw as RawComment;
+  const at = Date.parse(String(createdAt));
   const seat = decidedBy(body);
   const login = String(author?.login ?? "");
   const isUnmanagedEntry = !(at > since) || seat === null || !MANAGER_SEATS.includes(seat) || !MANAGER_LOGINS.includes(login);
@@ -405,18 +380,18 @@ function managerDirectionOf(raw: unknown, since: number): ManagerDirection | nul
  * @param tick.memory the memory the previous tick kept for this hold, `undefined` for none
  * @param tick.now the current time, in milliseconds
  */
-export function holderStep({ holder, pr, agents, declaration }: { holder: string; pr: HeldPr; agents: { label: string; status: string }[] | null; declaration: HolderDeclaration | undefined },
-  { memory, now }: { memory: HolderMemory | undefined; now: number }): HolderStep {
+export function holderStep({ holder, pr, agents, declaration }: HolderStepInput,
+  { memory, now }: HolderMemoryClock): HolderStep {
   const unchanged = { step: "none" as const, gone: false, idleMinutes: 0, memory: memory ?? null };
   if (agents === null || !listingIsComplete(agents)) return unchanged;
-  if (declarationExcusesHold(declaration, pr)) return { ...unchanged, memory: null };
+  if (isDeclarationExcusingHold(declaration, pr)) return { ...unchanged, memory: null };
   const status = agents.find((agent) => agent.label === holder)?.status ?? null;
-  const gone = status === null;
-  if (!gone && !IDLE_STATUSES.includes(status)) return { ...unchanged, memory: memory?.wokenAt === undefined ? null : memory };
-  return holderIdle({ memory, now, gone });
+  const isGone = status === null;
+  if (!isGone && !IDLE_STATUSES.includes(status)) return { ...unchanged, memory: memory?.wokenAt === undefined ? null : memory };
+  return holderIdle({ memory, now, gone: isGone });
 }
 
-function holderIdle({ memory, now, gone }: { memory: HolderMemory | undefined; now: number; gone: boolean }): HolderStep {
+function holderIdle({ memory, now, gone }: HolderIdleInput): HolderStep {
   const idleSince = memory?.idleSince ?? now;
   const idleMinutes = Math.floor((now - idleSince) / MS_PER_HOLDER_MINUTE);
   const kept = { ...memory, idleSince };
@@ -439,13 +414,13 @@ function holderIdle({ memory, now, gone }: { memory: HolderMemory | undefined; n
  * @param declaration the holder's latest declaration, `undefined` when it has none
  * @param pr the held pull request
  */
-export function declarationExcusesHold(declaration: HolderDeclaration | undefined, pr: HeldPr): boolean {
+export function isDeclarationExcusingHold(declaration: HolderDeclaration | undefined, pr: HeldPr): boolean {
   if (declaration === undefined) return false;
   if (pr.since !== null && declaration.at < pr.since) return false;
   if (declaration.state === "blocked") return true;
   if (declaration.state === "done" || declaration.pr === undefined) return false;
-  const names = declaration.pr.number === pr.number && (declaration.pr.repoKey === undefined || declaration.pr.repoKey === pr.repoKey);
-  return names && !(declaration.state === "waiting-review" && pr.approved);
+  const isNames = declaration.pr.number === pr.number && (declaration.pr.repoKey === undefined || declaration.pr.repoKey === pr.repoKey);
+  return isNames && !(declaration.state === "waiting-review" && pr.approved);
 }
 
 /**
@@ -455,8 +430,7 @@ export function declarationExcusesHold(declaration: HolderDeclaration | undefine
  * @param given.pr the held pull request
  * @param given.holder who holds it
  */
-export function holdHolderKey({ pr, holder }: { pr: HeldPr; holder: string }): string {
+export function holdHolderKey({ pr, holder }: HolderOfPr): string {
   return `${subjectRef(pr.repoKey, pr.number)}:${holder}:${pr.since ?? "undated"}`;
 }
 
-export { armabilityOf, REARM_LABEL, armVerdict, disarmVerdict } from "../auto-arm/arm-verdicts.ts";

@@ -1,4 +1,4 @@
-import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import type { GhCases } from "../../../src/pulls/auto-arm-sweep-process.test.support.types.ts";
 /** What a sweep wrote while it ran: each line put to the console, and each argument list `gh` was asked. */
 export type Heard = { said: string[]; calls: string[] };
 

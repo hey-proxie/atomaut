@@ -7,10 +7,14 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { TOOL_DRIFT_KIND } from "../agents/agent-tool-update.ts";
 import { parseFailureLedger, repeatsIn } from "../failures/failure-ledger.ts";
-import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog, readRaised, writeRaised, type Memory } from "./pane-dialog.ts";
+import { dialogOrder, dialogOwner, dialogSignature, raisePaneDialogs, readDialog, readRaised, writeRaised } from "./pane-dialog.ts";
 import { STANCE, EXIT, failureLedgerPath, orderClass, promptOrQueue } from "./prompt-session.ts";
 import { isLimitMenu } from "../agents/worker-state.ts";
 import { testEach } from "../lib/test-each.ts";
+import type { Memory, OwnerOrder, StderrRestore, TickAccept } from "./pane-dialog.types.ts";
+
+/** The escape that starts a terminal colour code. */
+const ESC = "\u{1B}";
 
 /** The chairman's quoted question and three choices (a11ign/a11ign#4437, comment 6078759093), drawn the way Codex draws a selection: `› 1.` on the selected line and its key hint under. */
 const REVIEWER_LAB_45 = [
@@ -64,14 +68,14 @@ test("(1b) the same menu in the other shapes the org's TUIs draw: Claude's frame
   assert.deepEqual(readDialog("Update available! 0.162.1 -> 0.163.0\n\n  1. Update now\n  2. Skip\n\n  Press enter to continue"),
     { question: "Update available! 0.162.1 -> 0.163.0", choices: ["Update now", "Skip"] });
   assert.deepEqual(readDialog("Select a model\n\n❯ gpt-5-codex\n  gpt-5\n  o3\n\n  ↑/↓ to navigate · Enter to select"), { question: "Select a model", choices: ["gpt-5-codex", "gpt-5", "o3"] });
-  assert.deepEqual(readDialog(`\x1b[1mBackground server has incompatible feature settings.\x1b[0m\n\n\x1b[36m› 1. Run without daemon this time\x1b[0m\n  2. Cancel\n`),
+  assert.deepEqual(readDialog(`${ESC}[1mBackground server has incompatible feature settings.${ESC}[0m\n\n${ESC}[36m› 1. Run without daemon this time${ESC}[0m\n  2. Cancel\n`),
     { question: "Background server has incompatible feature settings.", choices: ["Run without daemon this time", "Cancel"] });
   assert.deepEqual(readDialog("Trust this folder?\n› 1. Yes, continue\n    and remember the choice\n  2. No, exit\n"),
     { question: "Trust this folder?", choices: ["Yes, continue and remember the choice", "No, exit"] }, "a wrapped option is one choice, not two");
 });
 
 test("(2) NEGATIVE CONTROLS: an idle prompt, a numbered list in ordinary output, a code block, a working pane and an answered dialog are none of them dialogs", () => {
-  for (const [name, text] of Object.entries({
+  const controls = {
     "an idle Codex prompt": CODEX_IDLE,
     "an idle Claude prompt box": CLAUDE_IDLE,
     "a numbered list above the idle prompt": ORDINARY_LIST_THEN_PROMPT,
@@ -82,7 +86,8 @@ test("(2) NEGATIVE CONTROLS: an idle prompt, a numbered list in ordinary output,
     "a dialog the output has moved past": ANSWERED,
     "an empty pane": "",
     "only blank lines": "\n\n   \n",
-  })) assert.equal(readDialog(text), null, `${name} must not read as a dialog`);
+  };
+  for (const [name, text] of Object.entries(controls)) assert.equal(readDialog(text), null, `${name} must not read as a dialog`);
   assert.equal(readDialog(null), null, "a pane that could not be read shows no dialog");
 });
 
@@ -106,7 +111,8 @@ test("(2c) a dialog scrolled above ordinary output is not live, however much it 
 test("(3) the signature is the question and the choices, not the pane: another line elsewhere is the same dialog and another choice is not", () => {
   const same = dialogSignature(readDialog(REVIEWER_LAB_45)!);
   assert.equal(dialogSignature(readDialog(`gpt-5 · 83% left · 12:01:05\n${REVIEWER_LAB_45}`)!), same);
-  assert.notEqual(dialogSignature(readDialog(REVIEWER_LAB_45.replace("3. Cancel", "3. Quit"))!), same);
+  const quit = REVIEWER_LAB_45.replace("3. Cancel", "3. Quit");
+  assert.notEqual(dialogSignature(readDialog(quit)!), same);
 });
 
 test("(4) the owner is chosen per session kind: a reviewer or a worker is the first reader's, a standing seat is its own", () => {
@@ -120,7 +126,7 @@ test("(4) the owner is chosen per session kind: a reviewer or a worker is the fi
 test("(4b) the order quotes the question and the choices, names the pane, and tells a seat that owns its pane so instead of to message itself", () => {
   const dialog = readDialog(REVIEWER_LAB_45)!;
   const text = dialogOrder({ label: "reviewer-lab-45", owner: "product-manager", dialog });
-  assert.match(text, new RegExp(`^Class: ${TOOL_DRIFT_KIND}\\n`));
+  assert.match(text, new RegExp(String.raw`^Class: ${TOOL_DRIFT_KIND}\n`));
   assert.ok(text.includes(`Question: ${REVIEWER_QUESTION}`));
   for (const [i, choice] of dialog.choices.entries()) assert.ok(text.includes(`  ${i + 1}. ${choice}`), choice);
   assert.ok(text.includes("agent read reviewer-lab-45"), "which pane");
@@ -137,10 +143,10 @@ test("(4b) the order quotes the question and the choices, names the pane, and te
  * @param given the owner's answer
  * @param given.accept whether the owner takes the order: a boolean, or a function of the owner's label
  */
-function tick(panes: Record<string, string | null>, memory: Memory, { accept = true }: { accept?: boolean | ((owner: string) => boolean) } = {}) {
-  const orders: { owner: string; text: string }[] = [];
+function tick(panes: Record<string, string | null>, memory: Memory, { accept = true }: TickAccept = {}) {
+  const orders: OwnerOrder[] = [];
   const said: string[] = [];
-  const result = raisePaneDialogs({ roster: Object.keys(panes).map((label) => ({ label })), memory, read: (label) => panes[label], report: (line) => said.push(line),
+  const result = raisePaneDialogs({ roster: Object.keys(panes).map((label) => ({ label })), memory, read: (label) => panes[label], report: (line) => { said.push(line); },
     order: (owner, text) => {
       orders.push({ owner, text });
       const taken = typeof accept === "function" ? accept(owner) : accept;
@@ -175,7 +181,7 @@ testEach("a dialog raises one order to its owner, and a raised one is not raised
     check: (first: Tick) => {
       assert.equal(isLimitMenu(LIMIT_MENU), true);
       assert.ok(readDialog(LIMIT_MENU) !== null, "the reader still reads it as a dialog: the exclusion is the raise's, not the reader's");
-      assert.ok(!first.orders.some((o) => o.text.includes("Switch to usage credits")), "no order offers usage credits to a manager");
+      assert.ok(first.orders.every((o) => !o.text.includes("Switch to usage credits")), "no order offers usage credits to a manager");
       assert.deepEqual(first.sent.map((s) => s.label), ["reviewer-lab-45"]);
       assert.deepEqual(first.refused, []);
       assert.deepEqual(Object.keys(first.raised), ["reviewer-lab-45"], "the limit-menu seat is remembered for nothing");
@@ -207,7 +213,7 @@ test("(5c) an order that was not accepted is not remembered, so the next tick as
   assert.equal(tick({ "reviewer-lab-45": REVIEWER_LAB_45 }, refused.raised).orders.length, 1);
 
   const said: string[] = [];
-  const thrown = raisePaneDialogs({ roster: [{ label: "worker-1" }], memory: {}, read: () => REVIEWER_LAB_45, order: () => { throw new Error("herdr said no\nsecond line"); }, report: (line) => said.push(line) });
+  const thrown = raisePaneDialogs({ roster: [{ label: "worker-1" }], memory: {}, read: () => REVIEWER_LAB_45, order: () => { throw new Error("herdr said no\nsecond line"); }, report: (line) => { said.push(line); } });
   assert.deepEqual(thrown.refused, ["worker-1"]);
   assert.deepEqual(thrown.raised, {});
   assert.equal(said.length, 1);
@@ -231,40 +237,40 @@ test("(5g) a seat that showed the usage-limit menu on one tick and a different d
 });
 
 test("(5e) the memory is a file:an absent or damaged one is `nothing raised`, and one that did not change is not rewritten", () => {
-  const dir = mkdtempSync(join(tmpdir(), "pane-dialog-"));
+  const directory = mkdtempSync(join(tmpdir(), "pane-dialog-"));
   try {
-    assertRaisedMemoryFile(dir);
+    assertRaisedMemoryFile(directory);
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function assertRaisedMemoryFile(dir: string) {
-  const path = join(dir, "state", "pane-dialog-raised.json");
+function assertRaisedMemoryFile(directory: string) {
+  const path = join(directory, "state", "pane-dialog-raised.json");
   assert.deepEqual(readRaised(path), {});
   writeRaised(path, {}, { "reviewer-lab-45": "abc123" });
   assert.deepEqual(readRaised(path), { "reviewer-lab-45": "abc123" });
   assert.equal(existsSync(`${path}.tmp`), false, "written by rename");
   writeRaised(path, { "reviewer-lab-45": "abc123" }, { "reviewer-lab-45": "abc123" });
   assert.equal(readFileSync(path, "utf8"), '{"reviewer-lab-45":"abc123"}\n');
-  assert.deepEqual(readRaised(join(dir, "missing.json"), () => "{not json"), {});
+  assert.deepEqual(readRaised(join(directory, "missing.json"), () => "{not json"), {});
   assert.deepEqual(readRaised(path, () => '["a"]'), {}, "an array is not a memory");
 }
 
 test("(6) an accepted order is recorded in the failure ledger under `tool-drift-interactive-prompt`, once per dialog, so a second dialog is a counted repeat and a quiet tick adds none", () => {
-  const dir = mkdtempSync(join(tmpdir(), "pane-dialog-"));
-  const fixture = dialogLedgerFixture(dir);
+  const directory = mkdtempSync(join(tmpdir(), "pane-dialog-"));
+  const fixture = dialogLedgerFixture(directory);
   const restoreStderr = silenceStderr();
   try {
     const memory = assertFirstTickRaisesOnce(fixture);
     assertSecondDialogRaisedAndCounted(fixture, memory);
   } finally {
     restoreStderr();
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 });
 
-function silenceStderr(): () => void {
+function silenceStderr(): StderrRestore {
   const stderr = process.stderr.write.bind(process.stderr);
   process.stderr.write = (() => true) as typeof process.stderr.write;
   return () => { process.stderr.write = stderr; };
@@ -283,7 +289,7 @@ function assertFirstTickRaisesOnce(fixture: ReturnType<typeof dialogLedgerFixtur
 function assertLedgerHoldsOneDialogLine(fixture: ReturnType<typeof dialogLedgerFixture>) {
   const { queue, ledger } = fixture;
   const entries = parseFailureLedger(readFileSync(ledger, "utf8"));
-  assert.deepEqual(entries.map((e) => e.classKey), [TOOL_DRIFT_KIND], "one line of the kind, and no `unclassified` order beside it");
+  assert.deepEqual(entries.map((event) => event.classKey), [TOOL_DRIFT_KIND], "one line of the kind, and no `unclassified` order beside it");
   assert.ok(entries[0].ref.startsWith("product-manager/"), entries[0].ref);
   assert.ok(readFileSync(queue, "utf8").includes(REVIEWER_QUESTION), "and the order is on the queue the gate delivers from");
   assert.deepEqual(repeatsIn(entries, { windowMs: DAY }), [], "one incident is not a repeat");
@@ -300,20 +306,20 @@ function assertSecondDialogRaisedAndCounted(fixture: ReturnType<typeof dialogLed
 function assertLedgerCountsTheRepeat(fixture: ReturnType<typeof dialogLedgerFixture>) {
   const { ledger, reported } = fixture;
   const after = parseFailureLedger(readFileSync(ledger, "utf8"));
-  assert.equal(after.filter((e) => e.classKey === TOOL_DRIFT_KIND).length, 2, "a second dialog is a second line of the kind");
-  assert.equal(after.filter((e) => e.classKey !== TOOL_DRIFT_KIND).length, 0);
+  assert.equal(after.filter((event) => event.classKey === TOOL_DRIFT_KIND).length, 2, "a second dialog is a second line of the kind");
+  assert.equal(after.filter((event) => event.classKey !== TOOL_DRIFT_KIND).length, 0);
   assert.deepEqual(repeatsIn(after, { windowMs: DAY }).map((r) => r.classKey), [TOOL_DRIFT_KIND], "and the kind now reads as a repeat");
   assert.deepEqual(reported, []);
 }
 
-function dialogLedgerFixture(dir: string) {
-  const queue = join(dir, "handoffs.jsonl");
+function dialogLedgerFixture(directory: string) {
+  const queue = join(directory, "handoffs.jsonl");
   const ledger = failureLedgerPath(queue);
   const reported: string[] = [];
   const roster = [{ label: "product-manager", status: "working" }, { label: "reviewer-lab-45", status: "blocked" }, { label: "worker-4202", status: "blocked" }];
   const order = (owner: string, text: string): boolean => {
     const code = promptOrQueue({ run: () => { throw new Error("nothing may be typed"); }, label: owner, text, agents: roster, path: queue, stance: STANCE.DECISION, sender: "work-tick",
-      ledger: { report: (line) => reported.push(line) } });
+      ledger: { report: (line) => { reported.push(line); } } });
     return code === EXIT.OK || code === EXIT.QUEUED;
   };
   const panes = { "reviewer-lab-45": REVIEWER_LAB_45, "worker-4202": WORKING };

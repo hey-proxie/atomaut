@@ -1,0 +1,14 @@
+/** A value the `spec` block reader reads: a scalar, a list or a mapping. */
+export type SpecValue = string | boolean | null | SpecValue[] | { [key: string]: SpecValue };
+
+/** A mapping the `spec` block reader reads, keyed by the field names the block writes. */
+export type SpecMap = { [key: string]: SpecValue };
+
+/** What the reader makes of a block: its value, or a refusal that names the line it cannot read. */
+export type ParseResult = { ok: true; value: SpecValue } | { ok: false; line: number; reason: string };
+
+/** One line of a block: its number counted from the block's first line, its indent and its text. */
+export type BlockLine = { no: number; indent: number; text: string };
+
+/** The error the reader throws for a line it cannot read, carrying that line's number when it has one. */
+export type SpecLineError = { specLine?: unknown };

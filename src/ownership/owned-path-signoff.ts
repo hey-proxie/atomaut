@@ -10,17 +10,16 @@
  * file would block every pull request touching these paths.
  * The acceptance-commands import is type-only, since a value import would load a cycle with the gate.
  */
-import { readFileSync } from "node:fs";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
-
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
 import { isAcceptancePath } from "../specs/acceptance-file.ts";
 import { isBrokenRed } from "../pulls/red-pr.ts";
-import type { OrgSideVerdict } from "../specs/acceptance-commands.ts";
 import type { ContradictedFact, FactDeclarations, FactEntry, FactFindings, OwnedPathFacts, OwnedPathsArguments, RollupCheck, ShadowArguments, ShadowOwnedPaths, SignoffArguments, SignoffVerdict } from "./owned-path-signoff.types.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
+
 
 const EXIT = { SIGNED: 0, REFUSED: 1, CANNOT_ASK: 2 };
 const REPO = HOME_CHECKOUT;

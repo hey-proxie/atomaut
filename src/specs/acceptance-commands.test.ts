@@ -4,7 +4,6 @@
  * The CLI test deletes `PR_AUTHOR` first, so the runner's own environment cannot set the author the unset case reads. The outside switches are handed in empty where a test pins the env switch alone, since the host's decisions file may carry `outside.acceptance`.
  */
 import { execFileSync, spawnSync } from "node:child_process";
-import type { SpawnSyncReturns } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +11,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { acceptanceSourceOf, acceptanceSourceOfThisPullRequest, ciInputOf, prAuthorFromEnv, runCiBodyReports, thisPullRequestInput } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import { checkoutPullRequestMerge, installPullRequestCheckout, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, outsideAcceptanceOn, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
+import { checkoutPullRequestMerge, installPullRequestCheckout, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, OUTSIDE_ACCEPTANCE_FLAG, isOutsideAcceptanceOn, shadowAcceptanceVerdict } from "./acceptance-commands.ts";
+import type { CliRun, HeadOnly, OkOnly, ReasonOnly, RowLabelsInput, MergeFixture } from "./acceptance-commands.types.ts";
 import { INSIDE, reviewTrustOf } from "../review/review-trust.ts";
 import { acceptanceGateOf, greenUnarmedOrders } from "../work-gate/pr-orders/pr-gate-readings.ts";
 import { ACCEPTANCE_GATE_SWITCH_ENV, gateUnarmedOnAcceptance } from "../work-gate/tick/tick-decisions-and-flags.ts";
@@ -82,21 +82,21 @@ test("(b) runCiBodyReports: the whole report is byte-for-byte the same with an a
 });
 
 test("(b) acceptanceSourceOfThisPullRequest takes the author as its third argument: a directory with no pull request is refused without it and read for Dependabot", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-author-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-author-"));
   try {
     for (const author of NOT_EXEMPT) {
-      const source = acceptanceSourceOfThisPullRequest(BODY, dir, { author });
+      const source = acceptanceSourceOfThisPullRequest(BODY, directory, { author });
       assert.equal(source.kind, "refused", `author ${JSON.stringify(author)}: a directory that is no checkout has no added file, and the body is not a source`);
     }
-    assert.equal(acceptanceSourceOfThisPullRequest(BODY, dir, { author: BOT }).kind, "body", "CONTROL: the same directory, the exempt author");
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assert.equal(acceptanceSourceOfThisPullRequest(BODY, directory, { author: BOT }).kind, "body", "CONTROL: the same directory, the exempt author");
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("(b) the CLI entry: PR_AUTHOR unset or empty is refused and exits 1; dependabot[bot] is read and passes; a person naming it in the body is refused", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-author-cli-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-author-cli-"));
   try {
-    assertCliAuthorRules(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertCliAuthorRules(directory);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 /** A reader that answers as the real one does and records the input it was handed. */
@@ -125,10 +125,10 @@ test("(c) runCiBodyReports reads the source once and the reader is handed the au
 });
 
 test("(c) acceptanceSourceOfThisPullRequest and the CLI's own input carry the author: from the third argument, from PR_AUTHOR alone", () => {
-  const dir = mkdtempSync(join(tmpdir(), "acceptance-author-input-"));
+  const directory = mkdtempSync(join(tmpdir(), "acceptance-author-input-"));
   try {
-    assertInputCarriesAuthor(dir);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertInputCarriesAuthor(directory);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 const BASE = "a11ign/a11ign";
@@ -138,7 +138,7 @@ const DECLARED = { exact: ["a11ign-worker[bot]"], pattern: [] as RegExp[] };
  * `review-trust.ts`'s decision with a fixed declaration: the one the gate injects.
  * @param pr the pull request as the gate read it
  */
-const byDeclaredIdentity = (pr: any) => reviewTrustOf(pr, DECLARED) === INSIDE;
+const isDeclaredAuthor = (pr: any) => reviewTrustOf(pr, DECLARED) === INSIDE;
 const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefName: "agent/some-row-1502", headRefOid: HEAD, isCrossRepository: false, body: BODY,
   headRepository: { name: "a11ign" }, author: { login: "a11ign-worker[bot]" }, ...over });
 /**
@@ -147,7 +147,7 @@ const agentPr = (over: Record<string, unknown> = {}) => ({ number: 7, headRefNam
 const guardedSeams = () => {
   const calls = { checkout: 0, report: 0, release: 0 };
   return { calls, seams: {
-    byDeclaredIdentity, baseRepo: BASE,
+    byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE,
     checkout: () => { calls.checkout++; return "/nonexistent-checkout"; },
     report: () => { calls.report++; return { ok: true, lines: ["ACCEPTANCE: RAN"] }; },
     release: () => { calls.release++; },
@@ -168,10 +168,10 @@ const INELIGIBLE: [string, Record<string, unknown>, RegExp][] = [
 ];
 
 test("(1502 a) eligibility: an agent branch of this repository by a declared identity is eligible; each rule broken alone makes it not, and says which", () => {
-  assert.deepEqual(orgSideAcceptanceEligibility(agentPr(), { byDeclaredIdentity, baseRepo: BASE }), { eligible: true }, "POSITIVE CONTROL");
-  assert.deepEqual(orgSideAcceptanceEligibility(agentPr({ headRepository: { nameWithOwner: BASE } }), { byDeclaredIdentity, baseRepo: BASE }), { eligible: true }, "CONTROL: the full name of the base");
+  assert.deepEqual(orgSideAcceptanceEligibility(agentPr(), { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE }), { eligible: true }, "POSITIVE CONTROL");
+  assert.deepEqual(orgSideAcceptanceEligibility(agentPr({ headRepository: { nameWithOwner: BASE } }), { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE }), { eligible: true }, "CONTROL: the full name of the base");
   for (const [name, over, why] of INELIGIBLE) assertIneligibleBecause(name, over, why);
-  assert.equal(orgSideAcceptanceEligibility(null, { byDeclaredIdentity, baseRepo: BASE }).eligible, false, "no pull request read");
+  assert.equal(orgSideAcceptanceEligibility(null, { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE }).eligible, false, "no pull request read");
 });
 
 test("(1502 b) an ineligible pull request has NOTHING executed: no checkout, no report, no release, and the verdict is not-run", () => {
@@ -182,7 +182,7 @@ test("(1502 b) an ineligible pull request has NOTHING executed: no checkout, no 
 });
 
 test("(1502 c) the verdict is the command's own, at the head named, and every unreadable state is not-run and never pass", () => {
-  const seams = ({ ok }: { ok: boolean }) => ({ ...guardedSeams().seams, report: () => ({ ok, lines: ["ACCEPTANCE: RAN node --test x", "ACCEPTANCE: FAIL exit 1"] }) });
+  const seams = ({ ok }: OkOnly) => ({ ...guardedSeams().seams, report: () => ({ ok, lines: ["ACCEPTANCE: RAN node --test x", "ACCEPTANCE: FAIL exit 1"] }) });
   const pass = orgSideAcceptanceVerdict(agentPr(), seams({ ok: true }));
   assert.deepEqual([pass.kind, pass.head], ["pass", HEAD]);
   const fail = orgSideAcceptanceVerdict(agentPr(), seams({ ok: false }));
@@ -225,48 +225,48 @@ test("(1502 c4) installPullRequestCheckout installs only where the checkout has 
 
 test("(1502 d) checkoutPullRequestMerge refuses a stale merge ref: its second parent must be the head the gate asked about", () => {
   const log: string[] = [];
-  const git = (merged: string, second: string) => (args: string[]) => {
-    log.push(args.join(" "));
-    if (args[0] === "rev-parse") return `${merged}\n`;
-    if (args[0] === "rev-list") return `${merged} basebase ${second}\n`;
+  const git = (second: string) => (commandArguments: string[]) => {
+    log.push(commandArguments.join(" "));
+    if (commandArguments[0] === "rev-parse") return "mmmm\n";
+    if (commandArguments[0] === "rev-list") return `mmmm basebase ${second}\n`;
     return "";
   };
-  const fresh = checkoutPullRequestMerge({ repoRoot: "/r", scratch: "/s", git: git("mmmm", HEAD) });
+  const fresh = checkoutPullRequestMerge({ repoRoot: "/r", scratch: "/s", git: git(HEAD) });
   assert.equal(fresh(HEAD, 7), `/s/pr-7-${HEAD.slice(0, 12)}`, "POSITIVE CONTROL");
   assert.ok(log.some((line) => line.startsWith("worktree add --detach")), log.join("\n"));
   log.length = 0;
-  const stale = checkoutPullRequestMerge({ repoRoot: "/r", scratch: "/s", git: git("mmmm", "2222222222222222222222222222222222222222") });
+  const stale = checkoutPullRequestMerge({ repoRoot: "/r", scratch: "/s", git: git("2222222222222222222222222222222222222222") });
   assert.throws(() => stale(HEAD, 7), /not 11111111/);
-  assert.ok(!log.some((line) => line.startsWith("worktree add")), "a stale merge ref adds no worktree");
+  assert.ok(log.every((line) => !line.startsWith("worktree add")), "a stale merge ref adds no worktree");
 });
 
-/** A real repository: `main`, then a branch adding `.acceptance/<name>.md`, then their `--no-ff` merge (what `refs/pull/N/merge` is). Returns the dir and the marker the command writes. */
-function mergeFixture(): { dir: string; marker: string; head: string; } {
-  const dir = mkdtempSync(join(tmpdir(), "org-side-acceptance-"));
-  const git = (...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd: dir, encoding: "utf8", env: sandboxGitEnv() }).trim();
-  const marker = join(dir, "COMMAND-RAN");
+/** A real repository: `main`, then a branch adding `.acceptance/<name>.md`, then their `--no-ff` merge (what `refs/pull/N/merge` is). Returns the directory and the marker the command writes. */
+function mergeFixture(): MergeFixture {
+  const directory = mkdtempSync(join(tmpdir(), "org-side-acceptance-"));
+  const git = (...commandArguments: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...commandArguments], { cwd: directory, encoding: "utf8", env: sandboxGitEnv() }).trim();
+  const marker = join(directory, "COMMAND-RAN");
   git("init", "-q", "-b", "main");
-  writeFileSync(join(dir, "README.md"), "base\n");
+  writeFileSync(join(directory, "README.md"), "base\n");
   git("add", "."); git("commit", "-q", "-m", "base");
   git("checkout", "-q", "-b", "agent/some-row-1502");
-  mkdirSync(join(dir, ".acceptance"));
-  writeFileSync(join(dir, ".acceptance", "agent~some-row-1502.md"), `## Acceptance\n\n\`\`\`bash\nnode -e "require('node:fs').writeFileSync('COMMAND-RAN', 'ran')"\n\`\`\`\n`);
+  mkdirSync(join(directory, ".acceptance"));
+  writeFileSync(join(directory, ".acceptance", "agent~some-row-1502.md"), `## Acceptance\n\n\`\`\`bash\nnode -e "require('node:fs').writeFileSync('COMMAND-RAN', 'ran')"\n\`\`\`\n`);
   git("add", "."); git("commit", "-q", "-m", "work");
   const head = git("rev-parse", "HEAD");
   git("checkout", "-q", "main");
   git("merge", "-q", "--no-ff", "-m", "merge", "agent/some-row-1502");
-  return { dir, marker, head };
+  return { directory, marker, head };
 }
 
 test("(1502 e) END TO END, a real process: an agent pull request's command RUNS in the checkout, and the same pull request from a fork executes nothing", () => {
-  const { dir, marker, head } = mergeFixture();
+  const { directory, marker, head } = mergeFixture();
   try {
-    assertAgentRunsAndForkDoesNot(dir, marker, head);
-  } finally { rmSync(dir, { recursive: true, force: true }); }
+    assertAgentRunsAndForkDoesNot(directory, marker, head);
+  } finally { rmSync(directory, { recursive: true, force: true }); }
 });
 
 test("(1502 f) acceptanceGateOf: arm only on a pass AT THIS HEAD; a fail, a not-run, another head's pass and an unread pull request are withheld; an unrun one passes through", () => {
-  const prs: Record<number, { headRefOid: string; }> = { 1: { headRefOid: "a" }, 2: { headRefOid: "b" }, 3: { headRefOid: "c" }, 4: { headRefOid: "d" }, 5: { headRefOid: "e" } };
+  const prs: Record<number, HeadOnly> = { 1: { headRefOid: "a" }, 2: { headRefOid: "b" }, 3: { headRefOid: "c" }, 4: { headRefOid: "d" }, 5: { headRefOid: "e" } };
   const verdicts: Record<number, ReturnType<typeof orgSideAcceptanceVerdict> | null> = {
     1: { kind: "pass", head: "a", lines: [], why: "ok" },
     2: { kind: "fail", head: "b", lines: ["ACCEPTANCE: RAN x", "ACCEPTANCE: FAIL exit 1"], why: "acceptance FAILED at b" },
@@ -281,7 +281,7 @@ test("(1502 f) acceptanceGateOf: arm only on a pass AT THIS HEAD; a fail, a not-
   assert.match(out.withheld[0].why, /FAILED at b: ACCEPTANCE: FAIL exit 1/);
   assert.match(out.withheld[2].why, /not at the head it is at now/);
   assert.match(out.withheld[3].why, /not in the list/);
-  assert.deepEqual([...out.armable, ...out.withheld.map((w) => w.number)].sort(), [1, 2, 3, 4, 5, 6], "a partition: nothing is dropped");
+  assert.deepEqual([...out.armable, ...out.withheld.map((w) => w.number)].toSorted((a, b) => a - b), [1, 2, 3, 4, 5, 6], "a partition: nothing is dropped");
 });
 
 test("(1502 g) the order names the withheld ones and says NOT to arm them by hand; with none withheld it is the order as it was", () => {
@@ -309,13 +309,13 @@ test("(1502 h) gateUnarmedOnAcceptance: OFF by default reads and runs nothing; O
 });
 
 const ON = { [OUTSIDE_ACCEPTANCE_FLAG]: true };
-const reportOf = ({ ok }: { ok: boolean }) => ({ report: () => ({ ok, lines: ["ACCEPTANCE: RAN node --test x"] }) });
+const reportOf = ({ ok }: OkOnly) => ({ report: () => ({ ok, lines: ["ACCEPTANCE: RAN node --test x"] }) });
 
 test("(1579 a) the flag is `outside.acceptance`, and only a literal true turns it on: absent, false and every other value are off", () => {
   assert.equal(OUTSIDE_ACCEPTANCE_FLAG, "outside.acceptance");
-  assert.equal(outsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
+  assert.equal(isOutsideAcceptanceOn({ "outside.acceptance": true }), true, "POSITIVE CONTROL");
   for (const off of [{}, { "outside.acceptance": false }, { "outside.acceptance": "true" }, { "outside.acceptance": 1 }, { "duplicate-row": true }, null, undefined]) {
-    assert.equal(outsideAcceptanceOn(off as never), false, JSON.stringify(off));
+    assert.equal(isOutsideAcceptanceOn(off as never), false, JSON.stringify(off));
   }
 });
 
@@ -335,37 +335,38 @@ test("(1579 d) a fork or an outside author runs NOTHING from its body even with 
   for (const [name, over] of INELIGIBLE) assertShadowRunsNothing(name, over);
 });
 
+const rowLabels = () => ["defect"];
+
 test("(1579 e) the rows' labels reach the report, as the job's class report needs them; none handed is none handed", () => {
   const seen: unknown[] = [];
-  const rowLabels = () => ["defect"];
-  const report = (input: { rowLabels?: unknown; }) => { seen.push(input.rowLabels); return { ok: true, lines: [] }; };
+  const report = (input: RowLabelsInput) => { seen.push(input.rowLabels); return { ok: true, lines: [] }; };
   orgSideAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, report, rowLabels });
   orgSideAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, report });
   assert.deepEqual(seen, [rowLabels, undefined]);
 });
 
-function assertAgentRunsAndForkDoesNot(dir: string, marker: string, head: string): void {
-const checkout = () => dir;
-const eligible = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n" }), { byDeclaredIdentity, baseRepo: BASE, checkout });
+function assertAgentRunsAndForkDoesNot(directory: string, marker: string, head: string): void {
+const checkout = () => directory;
+const eligible = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n" }), { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE, checkout });
 assert.ok(existsSync(marker), `POSITIVE CONTROL: the command ran in the checkout (${eligible.kind}: ${eligible.lines.join(" | ")})`);
-assert.ok(eligible.lines.some((line) => /^ACCEPTANCE: RAN/.test(line)), eligible.lines.join("\n"));
+assert.ok(eligible.lines.some((line) => line.startsWith("ACCEPTANCE: RAN")), eligible.lines.join("\n"));
 rmSync(marker);
 
 const fork = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, body: "Closes: none -- a fixture\n", isCrossRepository: true, headRepository: { name: "fork" } }),
-  { byDeclaredIdentity, baseRepo: BASE, checkout });
+  { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE, checkout });
 assert.equal(fork.kind, "not-run");
 assert.equal(existsSync(marker), false, "the fork's identical command was never executed");
 assert.deepEqual(fork.lines, [], "and no report of it exists");
 
-const stranger = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, author: { login: "a-stranger" } }), { byDeclaredIdentity, baseRepo: BASE, checkout });
+const stranger = orgSideAcceptanceVerdict(agentPr({ headRefOid: head, author: { login: "a-stranger" } }), { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE, checkout });
 assert.equal(stranger.kind, "not-run");
 assert.equal(existsSync(marker), false, "a same-repository agent branch by no org identity executes nothing either");
 }
 
 function assertIneligibleBecause(name: string, over: Record<string, unknown>, why: RegExp): void {
-const answer = orgSideAcceptanceEligibility(agentPr(over), { byDeclaredIdentity, baseRepo: BASE });
+const answer = orgSideAcceptanceEligibility(agentPr(over), { byDeclaredIdentity: isDeclaredAuthor, baseRepo: BASE });
 assert.equal(answer.eligible, false, name);
-assert.match((answer as { reason: string; }).reason, why, name);
+assert.match((answer as ReasonOnly).reason, why, name);
 }
 
 function assertIneligibleNotRun(name: string, over: Record<string, unknown>): void {
@@ -396,7 +397,7 @@ assert.deepEqual(shadowAcceptanceVerdict(agentPr(), { ...seams, switches }), { o
 assert.deepEqual(calls, { checkout: 0, report: 0, release: 0 });
 }
 
-function assertShadowOutcome(job: "pass" | "fail" | null, report: { ok: boolean }, agreement: string): void {
+function assertShadowOutcome(job: "pass" | "fail" | null, report: OkOnly, agreement: string): void {
   const { ok } = report;
 const shadow = shadowAcceptanceVerdict(agentPr(), { ...guardedSeams().seams, ...reportOf({ ok }), switches: ON, job });
 assert.ok(shadow.on);
@@ -404,25 +405,25 @@ assert.equal(shadow.blocks, false, "a shadow verdict holds nothing, even a fail"
 assert.equal(shadow.agreement, agreement, `${job} vs ${ok}`);
 }
 
-function assertInputCarriesAuthor(dir: string): void {
+function assertInputCarriesAuthor(directory: string): void {
 const viaArgument = spyReader();
-acceptanceSourceOfThisPullRequest(BODY, dir, { author: "dependabot[bot]", resolveSource: viaArgument.resolveSource });
+acceptanceSourceOfThisPullRequest(BODY, directory, { author: "dependabot[bot]", resolveSource: viaArgument.resolveSource });
 assert.deepEqual(viaArgument.seen.map((input) => input.author), ["dependabot[bot]"]);
-assert.equal(thisPullRequestInput(BODY, dir, { author: "a-person" }).author, "a-person");
+assert.equal(thisPullRequestInput(BODY, directory, { author: "a-person" }).author, "a-person");
 
-const fromEnv = ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "dependabot[bot]" }, dir);
-assert.equal(fromEnv.author, "dependabot[bot]");
-assert.equal(fromEnv.body, BODY, "CONTROL: it is the CLI's input, with the body from PR_BODY");
-assert.equal(ciInputOf({ PR_BODY: BODY }, dir).author, undefined, "unset reaches the reader as undefined");
-assert.equal(ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "" }, dir).author, undefined, "empty reaches the reader as undefined, not as \"\"");
-assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACTOR: "dependabot[bot]" }, dir).author, undefined, "never the body or the actor");
+const fromEnvironment = ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "dependabot[bot]" }, directory);
+assert.equal(fromEnvironment.author, "dependabot[bot]");
+assert.equal(fromEnvironment.body, BODY, "CONTROL: it is the CLI's input, with the body from PR_BODY");
+assert.equal(ciInputOf({ PR_BODY: BODY }, directory).author, undefined, "unset reaches the reader as undefined");
+assert.equal(ciInputOf({ PR_BODY: BODY, PR_AUTHOR: "" }, directory).author, undefined, "empty reaches the reader as undefined, not as \"\"");
+assert.equal(ciInputOf({ PR_BODY: `Author: dependabot[bot]\n${BODY}`, GITHUB_ACTOR: "dependabot[bot]" }, directory).author, undefined, "never the body or the actor");
 }
 
-function assertCliAuthorRules(dir: string): void {
+function assertCliAuthorRules(directory: string): void {
 delete process.env.PR_AUTHOR;
-const job = (env: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
-  { cwd: dir, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...env }) });
-for (const env of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, env);
+const job = (environment: Record<string, string>, body: string = BODY) => spawnSync("node", [new URL("./acceptance-commands.ts", import.meta.url).pathname],
+  { cwd: directory, encoding: "utf8", env: sandboxGitEnv({ PR_BODY: body, ...environment }) });
+for (const environment of [{}, { PR_AUTHOR: "" }, { PR_AUTHOR: "a-person" }] as Record<string, string>[]) assertRefusedCli(job, environment);
 const read = job({ PR_AUTHOR: BOT });
 assert.match(read.stdout, /ACCEPTANCE-SOURCE: body \(exempt author dependabot\[bot\]/, read.stdout + read.stderr);
 assert.doesNotMatch(read.stdout, /ACCEPTANCE: MISSING/);
@@ -432,9 +433,9 @@ assert.match(forged.stdout, /ACCEPTANCE-SOURCE: none \(/, forged.stdout);
 assert.notEqual(forged.status, 0);
 }
 
-function assertRefusedCli(job: (env: Record<string, string>) => SpawnSyncReturns<string>, env: Record<string, string>): void {
-  const refused = job(env);
-  assert.match(refused.stdout, /ACCEPTANCE-SOURCE: none \(/, `${JSON.stringify(env)}: ${refused.stdout}${refused.stderr}`);
+function assertRefusedCli(job: CliRun, environment: Record<string, string>): void {
+  const refused = job(environment);
+  assert.match(refused.stdout, /ACCEPTANCE-SOURCE: none \(/, `${JSON.stringify(environment)}: ${refused.stdout}${refused.stderr}`);
   assert.match(refused.stdout, /ACCEPTANCE: MISSING/);
-  assert.notEqual(refused.status, 0, `${JSON.stringify(env)}: a refused source is a red job`);
+  assert.notEqual(refused.status, 0, `${JSON.stringify(environment)}: a refused source is a red job`);
 }

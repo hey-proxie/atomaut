@@ -20,6 +20,11 @@ import { hostSettingsOf, TICKET_ENV } from "./worktree-command.ts";
 const BIG_BUFFER = 256 * 1024 * 1024;
 const runAsync = promisify(execFile);
 
+const git = async (arguments_: string[]): Promise<string> => {
+  const { stdout } = await runAsync("git", arguments_, { env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER });
+  return stdout;
+};
+
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   await reviewLocalFromShell();
 }
@@ -27,7 +32,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.arg
 async function reviewLocalFromShell(): Promise<void> {
   refuseUnknownFlags(["--base"], { entry: import.meta.url, command: "atomaut ticket:review-local [--base <branch>]" });
   const key = requireTicketKey();
-  const git = async (args: string[]): Promise<string> => (await runAsync("git", args, { env: sandboxGitEnv(), encoding: "utf8", maxBuffer: BIG_BUFFER })).stdout;
   const { values } = parseArgs({ options: { base: { type: "string" } } });
   const { code, out } = await runLocalReview({
     git, review: codexReview, verdictOf, model: REVIEWER_MODEL, effort: REVIEWER_EFFORT, skill: `${SKILL_SOURCE}SKILL.md`,

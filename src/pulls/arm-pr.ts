@@ -7,22 +7,20 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags, flagValue } from "../lib/cli-flags.ts";
 import { armabilityOf } from "./pr-hold-state.ts";
 import { authorshipVerdict } from "../ownership/lane-ownership.ts";
-import { deliberateRefusalVerdict } from "../decisions/deliberate-refusal.ts";
 import { trimmedRunOrOwn } from "../plugins/rows.ts";
 import { EXIT } from "../arm-pr/exit-codes.ts";
-import type { Run } from "../arm-pr/code-host-reads.types.ts";
 import { outsideArmOn } from "../arm-pr/outside-arm.ts";
 import { readPr, settledReason } from "../arm-pr/pr-reads.ts";
 import { refusalScopeFor } from "../arm-pr/refusal-scope.ts";
 import { labelArmedPr, labelsWanted } from "../arm-pr/session-labels.ts";
 import { armOrJump, defaultSleep } from "../arm-pr/arm-merge.ts";
 import { refusalGatesBeforeArm } from "../arm-pr/refusal-gates.ts";
-
+import type { ArmDecision, ArmSeams, ArmTarget, ArmOutcome, AuthorshipRefusal, FinishArmingInput, LabelAfterArmInput, LabelFailureInput, LineSink } from "./arm-pr.types.ts";
 export { EXIT } from "../arm-pr/exit-codes.ts";
 export { OUTSIDE_ARM_FLAG, outsideArmOn } from "../arm-pr/outside-arm.ts";
 export { closedRowNumbers } from "../arm-pr/closed-rows.ts";
 export { openBlockersOf } from "../arm-pr/code-host-reads.ts";
-export { deliberateMarker } from "../arm-pr/announce.ts";
+export { deliberateMarker, announceBlocked } from "../arm-pr/announce.ts";
 export { LIVE_SESSIONS, SPARE_FAMILIES, familyNumber, familyMember, undeclaredFamilyKey, RETIRED_SESSIONS, isLiveSession } from "../arm-pr/session-roster.ts";
 export type { SpareFamily } from "../arm-pr/session-roster.types.ts";
 export { unknownSessionLabels, labelArmedPr, labelsWanted, sessionLabelsForArm, sessionLabelsOf } from "../arm-pr/session-labels.ts";
@@ -33,8 +31,8 @@ export { enqueueAtFront, isAtFrontOfQueue } from "../arm-pr/trunk-fix-jump.ts";
 export { armMerge } from "../arm-pr/arm-merge.ts";
 export { refusalScope, looksPoolRefused } from "../arm-pr/refusal-scope.ts";
 export { disarmRedLeg } from "../arm-pr/disarm.ts";
-export { announceBlocked } from "../arm-pr/announce.ts";
 export { blockerVerdict } from "../arm-pr/blocker-verdict.ts";
+
 
 /**
  * This is a Node script, not bash: a predicate written in a `run:` step can only be checked by asserting on the text of a shell script, and a guard whose expectations are scraped out of the source it tests is a recorded defect of this repository.
@@ -69,12 +67,12 @@ function main() {
 export function runArmPr(seams: ArmSeams): number {
   const { argv, env, run, sleep = defaultSleep, log = console.log, error = console.error, lanes, deliberate } = seams;
   const number = flagValue(argv, "pr");
-  const repo = flagValue(argv, "repo") ?? env.GITHUB_REPOSITORY;
-  if (!number || !repo) return refuseNoTarget(error);
-  const read = readPr({ number, repo, run, error });
-  return armAfterRead({ number, repo, read, run, sleep, log, error, lanes, deliberate });
+  const repository = flagValue(argv, "repo") ?? env.GITHUB_REPOSITORY;
+  if (!number || !repository) return refuseNoTarget(error);
+  const read = readPr({ number, repo: repository, run, error });
+  return armAfterRead({ number, repo: repository, read, run, sleep, log, error, lanes, deliberate });
 }
-function refuseNoTarget(error: (line: string) => void): number {
+function refuseNoTarget(error: LineSink): number {
   error("arm-pr: --pr=<n> is required, and --repo or GITHUB_REPOSITORY must name the repo.\n"
     + "  REFUSING rather than guessing: arming the wrong PR is not recoverable by re-running.");
   return EXIT.CANNOT_ASK;
@@ -114,7 +112,7 @@ function authorizeAndArm(target: ArmTarget, reason: string): number {
   return armAndLabel(target, reason);
 }
 
-function refuseAuthorship(target: ArmTarget, authorship: { kind: string; why: string; }): number {
+function refuseAuthorship(target: ArmTarget, authorship: AuthorshipRefusal): number {
   target.error(`arm-pr: NOT arming #${target.number} -- ${authorship.why}`);
   return authorship.kind === "refused" ? EXIT.REFUSED : EXIT.CANNOT_ASK;
 }
@@ -133,19 +131,13 @@ function armAndLabel(target: ArmTarget, reason: string): number {
  * @param args.number the PR's number
  * @param args.repo the repository
  * @param args.prBody the PR's body, or null
- * @param args.outcome the arm's outcome
- * @param args.outcome.armed whether the arm was granted
- * @param args.outcome.reason why the arm was granted or was not needed
+ * @param args.outcome the arm's outcome, whether it was granted and why
  * @param args.jumpFailure the granted jump's own failure, or null
  * @param args.run the run seam, or undefined
  * @param args.error the seam a line is said through
  * @returns the exit code, one of `EXIT`
  */
-function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }: {
-  number: string; repo: string; prBody: string | null;
-  outcome: { armed: boolean; reason: string; }; jumpFailure: string | null;
-  run?: Run; error: (line: string) => void;
-}): number {
+function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }: FinishArmingInput): number {
   const code = labelAfterArm({ number, repo, prBody, run, error }, outcome);
   if (jumpFailure === null) return code;
   error(`arm-pr: ${jumpFailure}`);
@@ -166,7 +158,7 @@ function finishArming({ number, repo, prBody, outcome, jumpFailure, run, error }
  * The hold predicate lives once, in `pr-hold-state.ts`, and is read here rather than copied: a second copy, even a correct one, is the same defect with a longer fuse.
  * @param labels the PR's label names, or null when the read failed
  */
-export function armDecision(labels: string[] | null): { arm: boolean; reason: string; } {
+export function armDecision(labels: string[] | null): ArmDecision {
   if (labels === null) {
     return { arm: false, reason: "could not read this PR's labels -- REFUSING to arm. Unreadable is not unheld" };
   }
@@ -188,19 +180,16 @@ export function armDecision(labels: string[] | null): { arm: boolean; reason: st
  * @param outcome.armed whether the arm was granted
  * @param outcome.reason why the arm was granted or was not needed
  */
-function labelAfterArm({ number, repo, prBody, run, error }: {
-        number: string; repo: string; prBody: string | null; run?: Run;
-        error: (line: string) => void;
-    }, outcome: { armed: boolean; reason: string; }): number {
+function labelAfterArm({ number, repo, prBody, run, error }: LabelAfterArmInput, outcome: ArmOutcome): number {
   try {
     return labelArmedPr({ number, repo, prBody, run }).refused ? EXIT.REFUSED : EXIT.DONE;
-  } catch (cause) {
-    error(labelFailureText({ number, repo, prBody, run, outcome }, cause));
+  } catch (error_) {
+    error(labelFailureText({ number, repo, prBody, run, outcome }, error_));
     return EXIT.ARMED_THEN_LABEL_FAILED;
   }
 }
 
-function labelFailureText({ number, repo, prBody, run, outcome }: { number: string; repo: string; prBody: string | null; run?: Run; outcome: { armed: boolean; reason: string; }; }, cause: unknown): string {
+function labelFailureText({ number, repo, prBody, run, outcome }: LabelFailureInput, cause: unknown): string {
   const landed = outcome.armed
     ? `#${number} IS ARMED: auto-merge was enabled before this step`
     : `#${number} needed no arm (${outcome.reason})`;
@@ -211,18 +200,5 @@ function labelFailureText({ number, repo, prBody, run, outcome }: { number: stri
   return `arm-pr: labelling failed AFTER the arm step. ${landed}. NOT applied: ${wanted.text}. `
     + `The failure: ${(cause as Error).message}.${finish}`;
 }
-
-export type ArmSeams = {
-  argv: string[]; env: Record<string, string | undefined>; run?: Run;
-  sleep?: typeof defaultSleep; log?: (line: string) => void; error?: (line: string) => void;
-  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null;
-  deliberate?: typeof deliberateRefusalVerdict;
-};
-
-type ArmTarget = {
-  number: string; repo: string; read: ReturnType<typeof readPr>; run?: Run;
-  sleep: typeof defaultSleep; log: (line: string) => void; error: (line: string) => void;
-  lanes?: ArmSeams["lanes"]; deliberate?: ArmSeams["deliberate"];
-};
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) main();

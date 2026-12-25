@@ -14,30 +14,41 @@ import { TOOL_ROOT } from "../install/paths.ts";
 import { toolVersionAt } from "../install/tool-copy/tool-versions.ts";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import type { PageReport, ReportedUpdate } from "./page-reports/page-reports.ts";
+import type { AnswerRenderer, PageReportsAnswer, PageReportsResult } from "./page-reports-command.types.ts";
 import { pageReportsPath, readPageReports } from "./page-reports/page-reports-file.ts";
 import { hostSettingsOf } from "./worktree-command.ts";
 
-/** What the command answers: the version this host runs (null when unreadable), the last update with the pages that reported it (null when none did), and every update the file holds, the newest last. */
-export type PageReportsAnswer = Readonly<{ running: string | null; last: ReportedUpdate | null; updates: readonly ReportedUpdate[] }>;
-
 const USAGE = "usage: atomaut ticket:page-reports [--json]";
 
-/** The command's exit code, and what it prints: on stderr when it could not answer (`refused`), else on stdout. */
-export type PageReportsResult = Readonly<{ code: number; out: string; refused?: true }>;
-
-/** Run the command on its arguments `argv`, for the board `env` names and the tool folder `root`. */
-export function main(argv: readonly string[], env: NodeJS.ProcessEnv = process.env, root: string = TOOL_ROOT): PageReportsResult {
-  return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answered(argv.includes("--json") ? JSON.stringify : asText, env, root);
+/**
+ * Run the command on its arguments `argv`, for the board `environment` names and the tool folder `root`.
+ * @param argv the command's arguments
+ * @param environment the variables the board's state folder is read from
+ * @param root the tool folder whose version is read
+ */
+export function main(argv: readonly string[], environment: NodeJS.ProcessEnv = process.env, root: string = TOOL_ROOT): PageReportsResult {
+  return argv.some((argument) => argument !== "--json") ? { code: 2, out: USAGE, refused: true } : answered(argv.includes("--json") ? JSON.stringify : asText, environment, root);
 }
 
-/** The answer of the board `env` names for the tool folder `root`, printed with `render`. A file that cannot be read is said to be that (exit 1, on stderr), and is never read as no page having reported. */
-function answered(render: (answer: PageReportsAnswer) => string, env: NodeJS.ProcessEnv, root: string): PageReportsResult {
+/**
+ * The answer of the board `environment` names for the tool folder `root`, printed with `render`. A file that cannot be read is said to be that (exit 1, on stderr), and is never read as no page having reported.
+ * @param render prints the answer
+ * @param environment the variables the board's state folder is read from
+ * @param root the tool folder whose version is read
+ */
+function answered(render: AnswerRenderer, environment: NodeJS.ProcessEnv, root: string): PageReportsResult {
   try {
-    const answer = answerOf(readPageReports(pageReportsPath(hostSettingsOf(env).stateDir)).updates, toolVersionAt(root));
+    const answer = answerFrom(environment, root);
     return { code: answer.last === null ? 1 : 0, out: render(answer) };
-  } catch (err) {
-    return { code: 1, out: `ticket:page-reports: ${(err as Error).message}`, refused: true };
+  } catch (error) {
+    return { code: 1, out: `ticket:page-reports: ${(error as Error).message}`, refused: true };
   }
+}
+
+/** The answer the board `environment` names gives for the tool folder `root`, read from its page reports file. */
+function answerFrom(environment: NodeJS.ProcessEnv, root: string): PageReportsAnswer {
+  const stateDirectory = hostSettingsOf(environment).stateDir;
+  return answerOf(readPageReports(pageReportsPath(stateDirectory)).updates, toolVersionAt(root));
 }
 
 /** The answer for the `updates` the file holds when this host runs `running`: the newest update to that version, or the newest update when the version is unknown. PURE. */
@@ -47,6 +58,7 @@ export function answerOf(updates: readonly ReportedUpdate[], running: string | n
 
 /** The lines a run reads for `answer`: a line for each page of the last update, or that none reported it, then a line for each other update the file holds, the newest first. PURE. */
 function asText(answer: PageReportsAnswer): string {
+  // eslint-disable-next-line unicorn/prefer-default-parameters -- running is null, not undefined, when the version cannot be read, which a default would not take
   const { running, last, updates } = answer;
   const head = last === null ? [`no page reported the update to ${running ?? "a newer version"}`] : last.pages.map(pageLine);
   const earlier = updates.filter((update) => update !== last).toReversed().map(earlierLine);
@@ -56,7 +68,7 @@ function asText(answer: PageReportsAnswer): string {
 /** The line for `page`: its name and connection, then the screens it showed with their times, then the versions. PURE. */
 function pageLine(page: PageReport): string {
   const shown = [["Updating", page.updatingAt], ["Slow", page.slowAt], ["Back", page.backAt]] as const;
-  const times = shown.flatMap(([view, at]) => (at === null ? [] : [`${view} ${isoOf(at)}`]));
+  const times = shown.flatMap(([view, at]) => (at === null ? [] : `${view} ${isoOf(at)}`));
   const moved = page.from === null ? `to ${page.to}` : `${page.from} -> ${page.to}`;
   return `${page.page} (connection ${page.connection}): ${page.updatingAt === null ? "Back only (Updating not shown), " : ""}${times.join(", ")}, ${moved}`;
 }

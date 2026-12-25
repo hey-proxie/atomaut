@@ -8,15 +8,16 @@ import assert from "node:assert/strict";
 import { existsSync, rmSync } from "node:fs";
 import { after, test } from "node:test";
 import { BASE, NOBODY_CLAIMS, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree } from "./prune-worktrees-fixture.ts";
+import type { PathAskOrFailed, PathAsk } from "./unanswered-questions.types.ts";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 
-/** `ask` for its first answer, and `failed` from the second asking on. */
-function onceThen<F, T>(ask: (path: string) => T, failed: F): (path: string) => T | F {
+/** `ask` for its first answer, and `"unknown"` from the second asking on. */
+function onceThen<T>(ask: PathAsk<T>): PathAskOrFailed<T, "unknown"> {
   let asked = 0;
   return (path) => {
     asked += 1;
-    return asked === 1 ? ask(path) : failed;
+    return asked === 1 ? ask(path) : "unknown";
   };
 }
 
@@ -41,7 +42,7 @@ test("a dirty tree whose activity could not be read is inconclusive, not active 
 test("a recoverable tree whose second status read fails is inconclusive, never taken to hold nothing", () => {
   const primary = buildPrimary();
   const path = committedTree(primary, "wt-unread-twice");
-  const git = { ...primary.repo.git, statusOf: onceThen(primary.repo.git.statusOf, "unknown" as const) };
+  const git = { ...primary.repo.git, statusOf: onceThen(primary.repo.git.statusOf) };
   const report = pruneWorktrees(primary, { now: QUIET(), ...REMOVE_BY_REF, git });
   assert.deepEqual(report.removed, []);
   assert.deepEqual(report.inconclusive.map((r) => r.path), [path]);
@@ -52,7 +53,7 @@ test("a stamped tree whose quiet could not be read stays held, and a closed row 
   const primary = buildPrimary();
   const path = tree(primary, "wt-unread-quiet");
   stampWorktree(path, "worker-gone");
-  const git = { ...primary.repo.git, gitDirOf: onceThen(primary.repo.git.gitDirOf, "unknown" as const) };
+  const git = { ...primary.repo.git, gitDirOf: onceThen(primary.repo.git.gitDirOf) };
   const report = pruneWorktrees(primary, { now: QUIET(), claim: NOBODY_CLAIMS, rowsClosed: () => ({ closed: true }), git });
   assert.deepEqual(report.removed, []);
   assert.deepEqual(report.held.map((r) => r.path), [path]);

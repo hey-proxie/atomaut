@@ -11,7 +11,7 @@ import { defaultTakenStates } from "../ticket-picking/pick-taken.ts";
 import { isActive, PROVIDER_BLOCKS, resolveProviders, type BlockReport, type Providers } from "../providers/providers.ts";
 import { TicketSettingsRefusal } from "./settings-refusal.ts";
 import { hasTicketOnlyShape } from "./ticket-only-shape.ts";
-import { defaultBinDir } from "../worker-files/worker-files.ts";
+import { defaultBinDirectory } from "../worker-files/worker-files.ts";
 import { instanceOf } from "./instance-identity.ts";
 import { designToolsOf, autoAnswerOf, captureOf, draftsOf, fixRedMainOf, lessonsOf, localReviewOf, prReviewOf, pickOf, readinessOf } from "./feature-readers.ts";
 import { portsOf, refuseUnservablePorts } from "./ports.ts";
@@ -109,7 +109,7 @@ function machineOf({ repos, tickets, session, instance }: Head, { ports }: Parts
 
 function pathsOf({ host, home, tickets, stateDir }: Head) {
   return {
-    binDir: host.binDir === undefined ? defaultBinDir(home) : absolutePath(host.binDir, "binDir"),
+    binDir: host.binDir === undefined ? defaultBinDirectory(home) : absolutePath(host.binDir, "binDir"),
     worktreeRoot: tickets.worktreeRoot === undefined ? join(stateDir, "tickets", "worktrees") : absolutePath(tickets.worktreeRoot, "tickets.worktreeRoot"),
     stateDir,
     brief: tickets.brief === undefined ? null : absolutePath(tickets.brief, "tickets.brief"),

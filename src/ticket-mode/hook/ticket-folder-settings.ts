@@ -5,7 +5,7 @@ import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { DenyRule } from "../settings/settings.ts";
-import { CONNECTORS_FILE, DENY_FILE, PROTECTED_FILE, PUBLISH_FILE, REVIEW_FILE, defaultBinDir, protectedPaths } from "../worker-files/worker-files.ts";
+import { CONNECTORS_FILE, DENY_FILE, PROTECTED_FILE, PUBLISH_FILE, REVIEW_FILE, defaultBinDirectory, protectedPaths } from "../worker-files/worker-files.ts";
 import type { Refusal } from "./refusal.ts";
 
 /**
@@ -52,7 +52,7 @@ function readApprovedPulls(file: string): string[] {
  */
 export function protectedFiles(ticketDir: string): { paths: string[]; note?: string } {
   const file = join(ticketDir, PROTECTED_FILE);
-  const fallback = protectedPaths(defaultBinDir(homedir()));
+  const fallback = protectedPaths(defaultBinDirectory(homedir()));
   try {
     return protectedFromCopy(JSON.parse(readFileSync(file, "utf8")) as unknown, file, fallback);
   } catch (err) {

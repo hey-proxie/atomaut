@@ -27,10 +27,9 @@ const KEY = "NBF-1";
 /**
  * A pool over `made` whose synchronous herdr throws and whose asynchronous seam answers as the fixture's fake does.
  * @param made the fixture pool whose fake herdr answers the asynchronous seam
- * @param over the pool options that replace the ones given here
  */
-function asyncOnly(made: ReturnType<typeof poolFixture>, over: Parameters<ReturnType<typeof poolFixture>["restart"]>[0] = {}) {
-  return made.restart({ herdr: synchronous, herdrAsync: async (args) => made.herdr.run(args), ...over });
+function asyncOnly(made: ReturnType<typeof poolFixture>) {
+  return made.restart({ herdr: synchronous, herdrAsync: async (commandArguments) => made.herdr.run(commandArguments) });
 }
 
 test("A11-282: a pass over a running, then idle run, and the sweep of the run directories ask herdr only through the asynchronous seam", async () => {
@@ -48,7 +47,7 @@ test("A11-282: a pass over a running, then idle run, and the sweep of the run di
   made.status.set(herdrName(KEY), "idle");
   made.herdr.calls.length = 0;
   await pool.tick();
-  assert.ok(made.herdr.calls.some((args) => args.includes("pane") && args.includes("read")), "the pane of the idle run was read, asynchronously");
+  assert.ok(made.herdr.calls.some((commandArguments) => commandArguments.includes("pane") && commandArguments.includes("read")), "the pane of the idle run was read, asynchronously");
   assert.equal(existsSync(stray), false, "the sweep listed herdr's sessions asynchronously and found the stray directory's session gone");
   assert.equal(made.entry(KEY).phase, "running");
 });
@@ -63,30 +62,30 @@ test("A11-282: the start of an instance, reconcile with herdr and the check that
 
 test("A11-282: closing a workspace to stop a run (closedOrGone) waits for herdr without holding the loop, and a workspace that is gone is closed enough", async () => {
   const made = poolFixture({ keys: [KEY], max: 1 });
-  const ctx = contextOver(made);
+  const context = contextOver(made);
   const entry = { ticket: { key: KEY }, workspace: "w9" } as unknown as Entry;
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), true);
+  assert.equal(await closedOrGone(context, entry, "for the update"), true);
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["workspace", "close", "w9"]);
   made.herdr.closing.refusal = "workspace_not_found";
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), true, "a workspace herdr no longer has is gone");
+  assert.equal(await closedOrGone(context, entry, "for the update"), true, "a workspace herdr no longer has is gone");
   made.herdr.closing.refusal = "the pane is busy";
-  assert.equal(await closedOrGone(ctx, entry, "for the update"), false, "any other refusal leaves the run running");
+  assert.equal(await closedOrGone(context, entry, "for the update"), false, "any other refusal leaves the run running");
 });
 
 /** A run just started whose pane shows the trust dialog of its folder. */
 function dialogOnScreen() {
   const made = poolFixture({ keys: [KEY], max: 1 });
-  const ctx = contextOver(made);
+  const context = contextOver(made);
   const place = { name: herdrName(KEY), pane: "w1:p1", folder: "/work/x", dir: "/work/x", repos: [] } as never;
   made.herdr.screens.set("w1:p1", "Is this a project you created or one you trust?\n/work/x\n❯ 1. Yes, I trust this folder\n");
-  ctx.startedHere.add(herdrName(KEY));
-  return { made, ctx, place };
+  context.startedHere.add(herdrName(KEY));
+  return { made, ctx: context, place };
 }
 
 /** The context of a pool built over `made`, with the same deps `asyncOnly` gives. */
 function contextOver(made: ReturnType<typeof poolFixture>): PoolContext {
   return newPoolContext(made.store, { settings: made.settings, source: createFakeTracker([fakeTicket(KEY)]), codeHost: {} as never, ...programStandIns(), hook: { node: "/node", bin: "/tool/versions/v0.273.0/src/bin.ts" }, herdr: synchronous,
-    herdrAsync: async (args) => made.herdr.run(args), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, now: () => 100, wait: async () => {} });
+    herdrAsync: async (commandArguments) => made.herdr.run(commandArguments), restartReads: { bootId: () => "boot-1", herdrStart: () => "1" }, now: () => 100, wait: async () => {} });
 }
 
 test("A11-282: a pane is read for a start dialog, a safety prompt and its screen without holding the loop", async () => {
@@ -100,19 +99,19 @@ test("A11-282: a pane is read for a start dialog, a safety prompt and its screen
 test("A11-282: a start dialog both the settling after a start and the watch have read is answered once", async () => {
   const { made, ctx, place } = dialogOnScreen();
   const answered = await Promise.all([answerStartDialog(ctx, place), answerStartDialog(ctx, place)]);
-  assert.deepEqual(answered.toSorted(), [false, true]);
-  assert.equal(made.herdr.calls.filter((args) => args.includes("send-keys")).length, 1, "the keys went once");
+  assert.deepEqual(answered.toSorted((left, right) => Number(left) - Number(right)), [false, true]);
+  assert.equal(made.herdr.calls.filter((commandArguments) => commandArguments.includes("send-keys")).length, 1, "the keys went once");
 });
 
 test("A11-282: two closes of one parked run asked together close it once, and the second, refused because the workspace is gone, is no error", async () => {
   const made = poolFixture({ keys: [KEY], max: 1 });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((entry) => ({ ...entry, phase: "finished" as const, workspace: "w9", outcome: { kind: "needs-human" as const, reason: "r" } })) });
   let closes = 0;
-  const pool = made.restart({ herdr: synchronous, herdrAsync: async (args) => {
-    if (!args.includes("close")) return made.herdr.run(args);
+  const pool = made.restart({ herdr: synchronous, herdrAsync: async (commandArguments) => {
+    if (!commandArguments.includes("close")) return made.herdr.run(commandArguments);
     closes += 1;
     if (closes > 1) throw Object.assign(new Error("herdr exited 1"), { stdout: JSON.stringify({ error: { message: "workspace_not_found" } }) });
-    return made.herdr.run(args);
+    return made.herdr.run(commandArguments);
   } });
   await Promise.all([pool.close(KEY), pool.close(KEY)]);
   assert.equal(closes, 2, "both were asked");

@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./ticket-source/source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
+import type { Finished, RefusalMessage } from "./partial-merge-reopen.types.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
@@ -21,7 +22,7 @@ const PARTIAL = "step 1 of 3: the board puts a ticket back; steps 2 (lab) and 3 
 function world(over: Partial<TicketSource> = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const undone: string[] = [];
-  const refusal: { message: string | null } = { message: null };
+  const refusal: RefusalMessage = { message: null };
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState,
     undoAutomaticCompletion: async (key, text) => {
@@ -36,7 +37,6 @@ function world(over: Partial<TicketSource> = {}) {
 
 type World = ReturnType<typeof world>;
 
-type Finished = Readonly<{ url?: string; partial?: string | null; state?: PullState; by?: "integration" | "person"; fields?: Partial<Entry> }>;
 
 /**
  * NBF-1's run, finished on a ready pull request at `url` (step 1's) that says `partial` (a pull request that completes the ticket for `partial: null`), whose state is `state`, over a ticket completed by `by`

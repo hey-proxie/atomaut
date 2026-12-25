@@ -21,7 +21,7 @@ const QUANTILES = 200;
 /** The loop's delay over a stretch longer than one window: p50, p99 and max in ms, and how long the stretch is, in ms. */
 export type LoopSpan = Readonly<{ p50Ms: number; p99Ms: number; maxMs: number; windowMs: number }>;
 
-export type LoopMonitorDeps = Readonly<{
+export type LoopMonitorDependencies = Readonly<{
   histogram?: () => DelayHistogram;
   now?: () => number;
   /** Calls `run` every `ms`, and answers how to stop it: an unref'd `setInterval` unless a test drives the windows itself. */
@@ -81,7 +81,7 @@ const unrefInterval = (run: () => void, ms: number): (() => void) => {
  * @param deps.onWindow is told each window's reading as it ends
  */
 export function startLoopMonitor({ histogram = () => monitorEventLoopDelay({ resolution: RESOLUTION_MS }), now = Date.now, every = unrefInterval, keepHour = false, merged = createHistogram,
-  merge = mergeHistogram, onWindow }: LoopMonitorDeps = {}): LoopMonitor {
+  merge = mergeHistogram, onWindow }: LoopMonitorDependencies = {}): LoopMonitor {
   const samples = histogram();
   samples.enable();
   const windows = new LoopWindows({ samples, now, merged, merge, keepHour, onWindow });

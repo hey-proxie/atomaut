@@ -14,12 +14,12 @@ import { newestPerName } from "../../../ci/newest-check-run.ts";
 import { decisionSwitchesPath, readSwitches } from "../../../decisions/decision-provider.ts";
 import { HOME_SETTINGS } from "../../../project/project-config.ts";
 import { printDiagnostic, processState } from "../../../routes/triage-provider.ts";
-import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, outsideAcceptanceOn, shadowAcceptanceVerdict } from "../../../specs/acceptance-commands.ts";
-import type { OrgSideVerdict } from "../../../specs/acceptance-commands.ts";
+import { checkoutPullRequestMerge, orgSideAcceptanceEligibility, orgSideAcceptanceVerdict, installPullRequestCheckout, releasePullRequestCheckout, shadowAcceptanceVerdict, isOutsideAcceptanceOn } from "../../../specs/acceptance-commands.ts";
 import { INSIDE, declaredIdentities, reviewTrustOf } from "../../../review/review-trust.ts";
-import type { DeclaredIdentities } from "../../../review/review-trust.ts";
 import { REVIEWER_STATE_DIR } from "../../vocabulary.ts";
 import { attempt } from "../../../lib/attempt.ts";
+import type { OrgSideVerdict } from "../../../specs/acceptance-commands.types.ts";
+import type { DeclaredIdentities } from "../../../review/review-trust.types.ts";
 
 /** agent-org#1580: the switches of the project this tool serves; absent or unusable is `{}`, which is every flag off. */
 const outsideSwitchesOfHome = () => readSwitches(decisionSwitchesPath(HOME_SETTINGS), { diagnostic: printDiagnostic, state: processState, read: readFileSync });
@@ -100,7 +100,7 @@ function familiesOf(env: Record<string, string | undefined>, outsideSwitches: ()
   return {
     acceptanceOn, guardsOn, switches,
     shadowGuards: !guardsOn && isOutsideGuardsOn(switches),
-    shadowAcceptance: !acceptanceOn && outsideAcceptanceOn(switches),
+    shadowAcceptance: !acceptanceOn && isOutsideAcceptanceOn(switches),
     shadowOwned: isOutsideOwnedPathsOn(switches),
   };
 }

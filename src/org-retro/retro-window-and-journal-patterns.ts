@@ -18,7 +18,6 @@ import { newestPerName } from "../ci/newest-check-run.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readDora } from "../readings/dora.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import type { UnderspecifiedReading } from "../specs/spec-lint.ts";
 import { underspecifiedReading, underspecifiedStops } from "../specs/spec-lint.ts";
 import { commentsSince } from "../ticket-port/comments-since.ts";
 import { readRowsByLabel } from "../ticket-port/rows-by-label.ts";
@@ -30,6 +29,7 @@ import type { TrackerRow } from "./merged-and-open-row-reads.types.ts";
 import type { TimeWindow } from "./index.types.ts";
 import type { QueuePull } from "../plugins/contracts/code-host-rows.ts";
 import type { ClaimedTrackerRow, CommentsConnection, IdleClaimedHours, IdleClaimedHoursArguments, IdleClaimsArguments, MergedPullRequestTimes, MergedStats, ParsedPauseLine, PauseEvent, PauseReading, PausedInterval, SafetyCheckDenialsArguments, StallEntry, UnderspecifiedArguments } from "./retro-window-and-journal-patterns.types.ts";
+import type { UnderspecifiedReading } from "../spec-lint/underspecified-stops.types.ts";
 export { WINDOW_MS, RETRO_TALLY, ghJson, attemptDora, freshRetroReads } from "./retro-read-seams.ts";
 export { MERGED_READ_LIMIT, MERGED_LIMIT_HIT, readMerged, mergedPopulation, readMergedSince, MERGED_ROW_OPEN_LOOKBACK_MS, readMergedRowOpen, readInertOptions } from "./merged-and-open-row-reads.ts";
 

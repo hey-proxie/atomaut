@@ -12,7 +12,7 @@ import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { tellBlocked, BLOCKED_TOLD_FILE } from "./agents/worker-state.ts";
 import { stateEntryPath } from "./host/host-config.ts";
 import { defaultRun, promptOrQueue, STANCE, EXIT as PROMPT_EXIT } from "./sessions/prompt-session.ts";
-import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised, type Memory } from "./sessions/pane-dialog.ts";
+import { PANE_DIALOG_RAISED_FILE, raisePaneDialogs, readRaised, writeRaised } from "./sessions/pane-dialog.ts";
 import { completionPath, writeCompletion } from "./lib/tick-completion.ts";
 import { toolVersionLine } from "./lib/tool-version.ts";
 import { clearOwnMarker, deliverTickOrders, killedTickOrders, phaseMarker, readKilledTick, tickMarkerPath, writeStartMarker } from "./ticks/work-tick-health.ts";
@@ -32,6 +32,7 @@ import { recordCost, reportIfSlow, tickCostPath } from "./work-tick/tick-cost-li
 import { writeHeartbeat } from "./work-tick/completion-heartbeat.ts";
 import { refreshSnapshotOrSay } from "./work-tick/snapshot-refresh.ts";
 import { whatGhSaid } from "./work-tick/tick-error-text.ts";
+import type { Memory } from "./sessions/pane-dialog.types.ts";
 
 export { EXIT, GATE, afterGate, githubStatusWallMs, wholeOrderLines } from "./work-tick/gate-outcome.ts";
 export { createMeter } from "./work-tick/tick-meter.ts";

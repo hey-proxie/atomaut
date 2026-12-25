@@ -8,14 +8,14 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_WINDOW_MS } from "./prune-limits.ts";
 import { copiedRepository } from "../lib/copied-repository-fixture.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
 import { fixtureGit as git } from "../lib/git-fixture.ts";
+export { fixtureGit as git } from "../lib/git-fixture.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 
 process.env[REMOVAL_LOG_ENV] = join(tmpDirForFile("prune-e2e-removal-log-"), "worktree-removals");
 
-export { git };
 
 export const PRUNE_CLI = fileURLToPath(new URL("../prune-worktrees.ts", import.meta.url));
 
@@ -93,6 +93,8 @@ function sharedNodeModules(root: string, trees: string[]): string {
   return linkTarget;
 }
 
+const ago = (windows: number) => new Date(Date.now() - windows * ACTIVITY_WINDOW_MS);
+
 /**
  * Makes `tree` read as idle to a run of the command, which takes no clock and whose own `git status` rewrites an index it finds racily clean: age the tracked
  * files first, let one `git status` record them, then age the git directory to a time still newer than them.
@@ -101,29 +103,28 @@ function sharedNodeModules(root: string, trees: string[]): string {
  * @param tracked tracked files of it
  */
 export function ageTree(tree: string, tracked: string[]): void {
-  const ago = (windows: number) => new Date(Date.now() - windows * ACTIVITY_WINDOW_MS);
-  const gitDir = git(tree, "rev-parse", "--absolute-git-dir").trim();
+  const gitDirectory = git(tree, "rev-parse", "--absolute-git-dir").trim();
   for (const file of tracked) utimesSync(join(tree, file), ago(3), ago(3));
   git(tree, "status", "--short");
-  for (const file of ["index", "HEAD", "logs/HEAD"]) utimesSync(join(gitDir, file), ago(2), ago(2));
+  for (const file of ["index", "HEAD", "logs/HEAD"]) utimesSync(join(gitDirectory, file), ago(2), ago(2));
 }
 
 /**
- * Runs the command in `repoRoot`, on it, as a person or the hourly unit does, and returns how it ended.
+ * Runs the command in `repositoryRoot`, on it, as a person or the hourly unit does, and returns how it ended.
  *
- * @param repoRoot the directory the command is pointed at
- * @param args the command-line flags, such as `--apply`
+ * @param repositoryRoot the directory the command is pointed at
+ * @param commandArguments the command-line flags, such as `--apply`
  */
-export const runCli = (repoRoot: string, ...args: string[]) => runCliAs(sandboxGitEnv(), repoRoot, ...args);
+export const runCli = (repositoryRoot: string, ...commandArguments: string[]) => runCliAs(sandboxGitEnvironment(), repositoryRoot, ...commandArguments);
 
 /**
  * `runCli` under an environment of the caller's.
  *
- * @param env the command's environment
- * @param repoRoot the directory the command is pointed at
- * @param args the command-line flags
+ * @param environment the command's environment
+ * @param repositoryRoot the directory the command is pointed at
+ * @param commandArguments the command-line flags
  */
-export function runCliAs(env: Record<string, string | undefined>, repoRoot: string, ...args: string[]) {
-  const { status, stdout, stderr } = spawnSync(process.execPath, [PRUNE_CLI, ...args, repoRoot], { cwd: repoRoot, env, encoding: "utf8" });
+export function runCliAs(environment: Record<string, string | undefined>, repositoryRoot: string, ...commandArguments: string[]) {
+  const { status, stdout, stderr } = spawnSync(process.execPath, [PRUNE_CLI, ...commandArguments, repositoryRoot], { cwd: repositoryRoot, env: environment, encoding: "utf8" });
   return { status, stdout, stderr };
 }

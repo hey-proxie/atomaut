@@ -1,4 +1,4 @@
-import type { Claim } from "../../pulls/pr-ownership.ts";
+import type { Claim } from "../../pulls/pr-ownership.types.ts";
 import type { ClaimRecord } from "../../claims/claim-record.types.ts";
 import type { Run } from "../../ci-failure-class/shared-failure-groups.types.ts";
 import type { HostReads } from "./git-reads.types.ts";

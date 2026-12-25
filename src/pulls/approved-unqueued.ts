@@ -6,17 +6,19 @@ import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.
 import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { flagValue, refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { holdersOf } from "./pr-hold-state.ts";
-import { armedFromApi, armedQueryArgs } from "./pr-armed-state.ts";
+import { armedFromApi, armedQueryArgs as armedQueryArguments } from "./pr-armed-state.ts";
 import { UNQUEUED_MINUTES } from "../org-health.ts";
+export {UNQUEUED_MINUTES} from "../org-health.ts";
 import { isBrokenRed } from "./red-pr.ts";
 import { editComment, keyedCommentsOf, mergedWindowOf, openPullsOf, postRowComment, reviewsOf } from "../ticket-port/approved-unqueued-reads.ts";
+export type { MergedPr, OpenPr, ReviewRead } from "./approved-unqueued.types.ts";
+import type { Run, OpenPr, ReviewRead, Unqueued, Unread, RepositoryP90, Reading, MergedPr, PostResult, PullRef, ApprovedUnqueuedInput, PostApprovedUnqueuedInput, CountsOfRowInput, RecordIncidentsInput, PostReadingInput, WriteRowCommentInput, EndBudgetRefusedDayInput, ReadingInput, ReadOnePr, ArmedReadInput, ApprovedSinceOptions, MergedNodesInput, ListingInput, ParsedKey, IncidentInput } from "./approved-unqueued.types.ts";
 
 const MINUTE_MS = 60_000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
 const P90 = 0.9;
 
 /** How long an approved pull request may stand unarmed before it is listed. THE ROW'S FIGURE, the one `org-health.ts`'s `approved-unqueued` canary signal already counts by; a pull request at exactly this age is not listed. */
-export { UNQUEUED_MINUTES };
 /** The target for approval-to-queue (#4970): the p90 is over it when it is MORE than this. */
 export const P90_TARGET_MINUTES = 5;
 /** How many merged pull requests per repository the p90 is over. */
@@ -35,21 +37,10 @@ const MARKER = "<!-- approved-unqueued: ";
 const DAY_LENGTH = 10;
 /** A budget refusal INSIDE a day's text (#1674). `BUDGET_REFUSAL` (`unpark-satisfied.ts`) is anchored to a whole message; this one sits in a table cell of the comment, so it is the same words unanchored. */
 const BUDGET_IN_TEXT = /gate-budget: refused /;
-const budgetRefusedIn = (text: string): boolean => BUDGET_IN_TEXT.test(text);
+const isBudgetRefusedIn = (text: string): boolean => BUDGET_IN_TEXT.test(text);
 
 export const REASONS = Object.freeze(["draft", "hold", "failing check", "not armed"] as const);
 export type Reason = (typeof REASONS)[number];
-
-/** One approved pull request as the tick's list reads it (`gh pr list --json`), with `repo` stamped on it. Only the fields named here are read. */
-export type OpenPr = {
-  repo: string; number: number; title?: string; isDraft?: boolean; reviewDecision?: string | null;
-  labels?: ({ name?: string } | string)[]; statusCheckRollup?: any[]; reviews?: ReviewRead[];
-};
-export type ReviewRead = { state?: string; submittedAt?: string | null; submitted_at?: string | null };
-export type Unqueued = { repo: string; number: number; title: string; reason: Reason; holders: string[]; approvedAt: number; waitingMinutes: number };
-export type Unread = { repo: string; number: number; why: string };
-export type RepositoryP90 = { repo: string; measured: number; of: number; p90Minutes: number | null; overTarget: boolean | null; why?: string };
-export type Reading = { day: string; listed: Unqueued[]; unread: Unread[]; p90: RepositoryP90[] };
 
 const utcDay = (at: number): string => new Date(at).toISOString().slice(0, DAY_LENGTH);
 const labelNames = (pr: OpenPr): string[] => (pr.labels ?? []).map((label) => (typeof label === "string" ? label : String(label?.name ?? "")));
@@ -60,12 +51,7 @@ const submittedOf = (review: ReviewRead): number => Date.parse(String(review?.su
  * superseded failed run is not a failure. Pending and skipped are not red.
  * @param pr the open pull request whose checks are read
  */
-export const failingCheck = (pr: Pick<OpenPr, "labels" | "statusCheckRollup">): boolean => isBrokenRed(pr);
-
-/** A merged pull request as the daily read returns it. */
-export type MergedPr = { number: number; mergedAt?: string | null; reviews?: ReviewRead[]; queuedAt?: (string | null)[] };
-
-type Run = (args: string[]) => string;
+export const isFailingCheck = (pr: Pick<OpenPr, "labels" | "statusCheckRollup">): boolean => isBrokenRed(pr);
 
 /**
  * The day's count as the first line carries it: a number, or `unread` for a day with nothing listed that could not be fully read.
@@ -74,14 +60,10 @@ type Run = (args: string[]) => string;
 export const countOf = (reading: Reading): number | "unread" => (reading.listed.length === 0 && reading.unread.length > 0 ? "unread" : reading.listed.length);
 
 const minutesText = (minutes: number): string => (minutes < 10 ? minutes.toFixed(1) : String(Math.round(minutes)));
-const cell = (text: string): string => text.replaceAll("|", "\\|").replaceAll("\n", " ");
-const link = (row: { repo: string; number: number }): string => `${row.repo}#${row.number}`;
+const cell = (text: string): string => text.replaceAll("|", String.raw`\|`).replaceAll("\n", " ");
+const link = (row: PullRef): string => `${row.repo}#${row.number}`;
 
 const dayBefore = (day: string, days: number): string => utcDay(Date.parse(`${day}T00:00:00Z`) - days * DAY_MS);
-
-export type PostResult =
-  | { posted: true; how: "created" | "edited"; day: string; count: number | "unread"; incidents: number }
-  | { posted: false; why: "already-posted" | "unchanged" | "unread"; day: string; incidents: number; detail?: string };
 
 /**
  * THE TICK'S ONE LINE: `approvedUnqueuedNow({ prs, repos, repo, stateDir })`. NEVER THROWS and returns nothing, so it cannot stop a tick or add an order: a failure is said on
@@ -95,13 +77,12 @@ export type PostResult =
  * @param input.run the seam that runs one gh command
  * @param input.refresh whether to re-read and edit a day already posted
  */
-export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now(), run, refresh = false }:
-  { prs: any[] | null; repos: string[]; repo: string; stateDir: string; now?: number; run: Run; refresh?: boolean }): PostResult | null {
+export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now(), run, refresh = false }: ApprovedUnqueuedInput): PostResult | null {
   try {
     const logPath = `${stateDir}/${FAILURE_LEDGER_FILE}`;
     return postApprovedUnqueued({ prs: prs === null ? null : prs.map((pr) => ({ ...pr, repo: pr.repo ?? repo })), repos, repo, now, run, logPath, refresh });
   } catch (error) {
-    process.stderr.write(`approved-unqueued: the day's reading was not posted (${String((error as Error)?.message ?? error).split("\n")[0]}); the next tick asks again\n`);
+    process.stderr.write(`approved-unqueued: the day's reading was not posted (${String((error as Error)?.message ?? error).split("\n", 1)[0]}); the next tick asks again\n`);
     return null;
   }
 }
@@ -122,42 +103,36 @@ export function approvedUnqueuedNow({ prs, repos, repo, stateDir, now = Date.now
  * @param input.logPath the failure ledger file the incidents are written to
  * @param input.refresh whether to re-read and edit a day already posted
  */
-export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refresh = false }:
-  { prs: OpenPr[] | null; repos: string[]; repo: string; now: number; run: Run; logPath: string; refresh?: boolean }): PostResult {
+export function postApprovedUnqueued({ prs, repos, repo, now, run, logPath, refresh = false }: PostApprovedUnqueuedInput): PostResult {
   const day = utcDay(now);
   const keyed = keyedCommentsOf({ repo, row: READING_ROW, marker: MARKER, since: `${dayBefore(day, PERSIST_DAYS)}T00:00:00Z`, run });
   const counts = countsOfRow({ keyed, day, repo, run });
   const today = keyed.find(({ body }) => parseKey(body)?.day === day);
-  if (today !== undefined && !refresh && !budgetRefusedIn(today.body)) return { posted: false, why: "already-posted", day, incidents: recordIncidents({ logPath, day, counts, repo, now }) };
+  if (today !== undefined && !refresh && !isBudgetRefusedIn(today.body)) return { posted: false, why: "already-posted", day, incidents: recordIncidents({ logPath, day, counts, repo, now }) };
   if (prs === null) return { posted: false, why: "unread", day, incidents: 0, detail: "the open pull-request list was refused" };
   return postReading({ reading: readReading({ prs, repos, now, run }), today, counts, repo, run, logPath, now });
 }
 
-function countsOfRow({ keyed, day, repo, run }: { keyed: ReturnType<typeof keyedCommentsOf>; day: string; repo: string; run: Run }): Map<string, number | null> {
+function countsOfRow({ keyed, day, repo, run }: CountsOfRowInput): Map<string, number | null> {
   const counts = new Map<string, number | null>();
   for (const { body } of keyed) { const key = parseKey(body); if (key !== null) counts.set(key.day, key.count); }
   endBudgetRefusedDay({ keyed, yesterday: dayBefore(day, 1), repo, run, counts });
   return counts;
 }
 
-function recordIncidents({ logPath, day, counts, repo, now }: { logPath: string; day: string; counts: ReadonlyMap<string, number | null>; repo: string; now: number }): number {
+function recordIncidents({ logPath, day, counts, repo, now }: RecordIncidentsInput): number {
   const events = incidentEvents({ day, counts, repo });
   return recordFailures({ logPath, events, now }).appended;
 }
 
-function postReading({ reading, today, counts, repo, run, logPath, now }: {
-  reading: Reading; today: ReturnType<typeof keyedCommentsOf>[number] | undefined; counts: Map<string, number | null>;
-  repo: string; run: Run; logPath: string; now: number;
-}): PostResult {
+function postReading({ reading, today, counts, repo, run, logPath, now }: PostReadingInput): PostResult {
   const text = renderReading(reading);
   counts.set(reading.day, parseKey(text)?.count ?? null);
   const incidents = recordIncidents({ logPath, day: reading.day, counts, repo, now });
   return writeRowComment({ reading, text, today, incidents, repo, run });
 }
 
-function writeRowComment({ reading, text, today, incidents, repo, run }: {
-  reading: Reading; text: string; today: ReturnType<typeof keyedCommentsOf>[number] | undefined; incidents: number; repo: string; run: Run;
-}): PostResult {
+function writeRowComment({ reading, text, today, incidents, repo, run }: WriteRowCommentInput): PostResult {
   if (today === undefined) {
     postRowComment({ repo, row: READING_ROW, body: text, run });
     return { posted: true, how: "created", day: reading.day, count: countOf(reading), incidents };
@@ -176,9 +151,9 @@ function writeRowComment({ reading, text, today, incidents, repo, run }: {
  * @param day.run the seam that runs one gh command
  * @param day.counts the day-to-count map, stamped `unread` for `yesterday` here
  */
-function endBudgetRefusedDay({ keyed, yesterday, repo, run, counts }: { keyed: ReturnType<typeof keyedCommentsOf>; yesterday: string; repo: string; run: Run; counts: Map<string, number | null>; }): void {
+function endBudgetRefusedDay({ keyed, yesterday, repo, run, counts }: EndBudgetRefusedDayInput): void {
   const ended = keyed.find(({ body }) => parseKey(body)?.day === yesterday);
-  if (ended === undefined || !budgetRefusedIn(ended.body) || parseKey(ended.body)?.count === null) return;
+  if (ended === undefined || !isBudgetRefusedIn(ended.body) || parseKey(ended.body)?.count === null) return;
   editComment({ repo, id: ended.id, body: ended.body.replace(/^(<!-- approved-unqueued: \S+) count=\d+ -->/, "$1 count=unread -->"), run });
   counts.set(yesterday, null);
 }
@@ -193,17 +168,16 @@ function endBudgetRefusedDay({ keyed, yesterday, repo, run, counts }: { keyed: R
  * @param input.now the current time in milliseconds
  * @param input.run the seam that runs one gh command
  */
-export function readReading({ prs, repos, now, run }: { prs: OpenPr[]; repos: string[]; now: number; run: Run }): Reading {
+export function readReading({ prs, repos, now, run }: ReadingInput): Reading {
   const listed: Unqueued[] = [];
   const unread: Unread[] = [];
-  for (const pr of prs.filter((candidate) => repos.includes(candidate.repo) && candidate.reviewDecision === "APPROVED")) {
+  const approved = prs.filter((candidate) => repos.includes(candidate.repo) && candidate.reviewDecision === "APPROVED");
+  for (const pr of approved) {
     readOnePr({ pr, now, run, listed, unread });
   }
   listed.sort((a, b) => b.waitingMinutes - a.waitingMinutes);
-  return { day: utcDay(now), listed, unread, p90: repos.map((repo) => readRepositoryP90(repo, run)) };
+  return { day: utcDay(now), listed, unread, p90: repos.map((repository) => readRepositoryP90(repository, run)) };
 }
-
-type ReadOnePr = Readonly<{ pr: OpenPr; now: number; run: Run; listed: Unqueued[]; unread: Unread[]; }>;
 
 /**
  * A draft is not read for arming, since `gh pr merge --auto` refuses a draft. A candidate whose reads fail is named as unread and not counted, because a read nobody could make is not a zero.
@@ -218,7 +192,7 @@ function readOnePr({ pr, now, run, listed, unread }: ReadOnePr): void {
   try {
     readCandidate({ pr, now, run, listed, unread });
   } catch (error) {
-    unread.push({ repo: pr.repo, number: pr.number, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) });
+    unread.push({ repo: pr.repo, number: pr.number, why: String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 120) });
   }
 }
 
@@ -227,8 +201,8 @@ function readCandidate({ pr, now, run, listed, unread }: ReadOnePr): void {
   const approvedAt = approvedSince(reviews);
   if (approvedAt === null) { unread.push({ repo: pr.repo, number: pr.number, why: "no approving review in what was read" }); return; }
   if (!(now - approvedAt > UNQUEUED_MINUTES * MINUTE_MS)) return;
-  const armed = pr.isDraft !== true ? armedRead({ pr, run }) : false;
-  const row = listingOf({ pr, approvedAt, armed, now }); if (row !== null) listed.push(row);
+  const isArmed = pr.isDraft !== true && isArmedRead({ pr, run });
+  const row = listingOf({ pr, approvedAt, armed: isArmed, now }); if (row !== null) listed.push(row);
 }
 
 /**
@@ -237,8 +211,8 @@ function readCandidate({ pr, now, run, listed, unread }: ReadOnePr): void {
  * @param input.pr the open pull request to read
  * @param input.run the seam that runs one gh command
  */
-function armedRead({ pr, run }: { pr: OpenPr; run: Run }): boolean {
-  const node = JSON.parse(run(armedQueryArgs({ number: pr.number, repo: pr.repo })));
+function isArmedRead({ pr, run }: ArmedReadInput): boolean {
+  const node = JSON.parse(run(armedQueryArguments({ number: pr.number, repo: pr.repo })));
   if (node === null || typeof node !== "object") throw new Error("the arming read returned no pull request");
   return armedFromApi(node);
 }
@@ -251,10 +225,10 @@ function armedRead({ pr, run }: { pr: OpenPr; run: Run }): boolean {
  * @param options the optional end of the walk
  * @param options.until the time in milliseconds after which a review is not read
  */
-export function approvedSince(reviews: ReviewRead[] | null | undefined, { until = Infinity }: { until?: number } = {}): number | null {
-  const dated = (reviews ?? []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
+export function approvedSince(reviews: ReviewRead[] | null | undefined, { until = Infinity }: ApprovedSinceOptions = {}): number | null {
+  const dated = (Array.isArray(reviews) ? reviews : []).map((review) => ({ state: String(review?.state ?? "").toUpperCase(), at: submittedOf(review) }))
     .filter(({ at }) => Number.isFinite(at) && at <= until)
-    .sort((a, b) => a.at - b.at);
+    .toSorted((a, b) => a.at - b.at);
   let since: number | null = null;
   for (const { state, at } of dated) {
     if (state === "APPROVED") since ??= at;
@@ -265,34 +239,34 @@ export function approvedSince(reviews: ReviewRead[] | null | undefined, { until 
 
 /**
  * One repository's p90, `null`-valued with the reason when the read was refused: an unreadable window is unread and never a 0.
- * @param repo the repository whose merged pull requests are read
+ * @param repository the repository whose merged pull requests are read
  * @param run the seam that runs one gh command
  */
-export function readRepositoryP90(repo: string, run: Run): RepositoryP90 {
+export function readRepositoryP90(repository: string, run: Run): RepositoryP90 {
   try {
-    return repositoryP90(repo, mergedNodesOf({ repo, run }));
+    return repositoryP90(repository, mergedNodesOf({ repo: repository, run }));
   } catch (error) {
-    return { repo, measured: 0, of: 0, p90Minutes: null, overTarget: null, why: String((error as Error)?.message ?? error).split("\n")[0].slice(0, 120) };
+    return { repo: repository, measured: 0, of: 0, p90Minutes: null, overTarget: null, why: String((error as Error)?.message ?? error).split("\n", 1)[0].slice(0, 120) };
   }
 }
 
-function mergedNodesOf({ repo, run }: { repo: string; run: Run }): MergedPr[] {
+function mergedNodesOf({ repo, run }: MergedNodesInput): MergedPr[] {
   const nodes = mergedWindowOf({ repo, window: MERGED_READ, run });
-  if (!Array.isArray(nodes)) throw new Error("the merged list is not a list");
+  if (!Array.isArray(nodes)) throw new TypeError("the merged list is not a list");
   return nodes;
 }
 
 /**
  * PURE. The p90 of the newest {@link MERGED_WINDOW} merged pull requests of one repository, with how many of them could be measured.
- * @param repo the repository the pull requests belong to
+ * @param repository the repository the pull requests belong to
  * @param merged the merged pull requests read for it, in any order
  */
-export function repositoryP90(repo: string, merged: MergedPr[]): RepositoryP90 {
+export function repositoryP90(repository: string, merged: MergedPr[]): RepositoryP90 {
   const newest = [...merged].filter((pr) => Number.isFinite(Date.parse(String(pr.mergedAt ?? ""))))
-    .sort((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt))).slice(0, MERGED_WINDOW);
+    .toSorted((a, b) => Date.parse(String(b.mergedAt)) - Date.parse(String(a.mergedAt))).slice(0, MERGED_WINDOW);
   const minutes = newest.map(approvalToQueueMinutes).filter((value): value is number => value !== null);
   const p90Minutes = p90Of(minutes);
-  return { repo, measured: minutes.length, of: newest.length, p90Minutes, overTarget: p90Minutes === null ? null : p90Minutes > P90_TARGET_MINUTES };
+  return { repo: repository, measured: minutes.length, of: newest.length, p90Minutes, overTarget: p90Minutes === null ? null : p90Minutes > P90_TARGET_MINUTES };
 }
 
 /**
@@ -302,7 +276,7 @@ export function repositoryP90(repo: string, merged: MergedPr[]): RepositoryP90 {
  * @param pr the merged pull request
  */
 export function approvalToQueueMinutes(pr: MergedPr): number | null {
-  const entries = (pr.queuedAt ?? []).map((at) => Date.parse(String(at ?? ""))).filter(Number.isFinite);
+  const entries = (pr.queuedAt ?? []).map((at) => Date.parse(String(at))).filter(Number.isFinite);
   if (entries.length === 0) return null;
   const queued = Math.min(...entries);
   const approved = approvedSince(pr.reviews, { until: queued });
@@ -315,7 +289,7 @@ export function approvalToQueueMinutes(pr: MergedPr): number | null {
  */
 export function p90Of(values: number[]): number | null {
   if (values.length === 0) return null;
-  const sorted = [...values].sort((a, b) => a - b);
+  const sorted = values.toSorted((a, b) => a - b);
   return sorted[Math.max(0, Math.ceil(sorted.length * P90) - 1)];
 }
 
@@ -328,12 +302,23 @@ export function p90Of(values: number[]): number | null {
  * @param input.armed whether it is armed
  * @param input.now the current time in milliseconds
  */
-export function listingOf({ pr, approvedAt, armed, now }: { pr: OpenPr; approvedAt: number; armed: boolean; now: number }): Unqueued | null {
+export function listingOf({ pr, approvedAt, armed, now }: ListingInput): Unqueued | null {
   const waitingMs = now - approvedAt;
-  if (!(waitingMs > UNQUEUED_MINUTES * MINUTE_MS) || armed) return null;
+  if (armed || !(waitingMs > UNQUEUED_MINUTES * MINUTE_MS)) return null;
   const holders = holdersOf(labelNames(pr)).map((label) => label.slice("hold:".length));
-  const reason: Reason = pr.isDraft === true ? "draft" : holders.length > 0 ? "hold" : failingCheck(pr) ? "failing check" : "not armed";
+  const reason = reasonOf(pr, holders);
   return { repo: pr.repo, number: pr.number, title: pr.title ?? "", reason, holders, approvedAt, waitingMinutes: Math.floor(waitingMs / MINUTE_MS) };
+}
+
+/**
+ * Why an approved, unarmed pull request is listed: it is a draft, it is held, its check failed, or it is simply not armed.
+ * @param pr the approved open pull request
+ * @param holders the holders named by its hold labels
+ */
+function reasonOf(pr: OpenPr, holders: string[]): Reason {
+  if (pr.isDraft === true) return "draft";
+  if (holders.length > 0) return "hold";
+  return isFailingCheck(pr) ? "failing check" : "not armed";
 }
 
 /**
@@ -347,8 +332,7 @@ export function renderReading(reading: Reading): string {
     `**${count === "unread" ? "Not known" : count} approved pull request${count === 1 ? "" : "s"} unarmed more than ${UNQUEUED_MINUTES} minutes after approval.**`];
   if (reading.listed.length > 0) lines.push(...listedRowLines(reading.listed));
   if (reading.unread.length > 0) lines.push("", `Not read, so not counted: ${reading.unread.map((row) => `${link(row)} (${cell(row.why)})`).join("; ")}.`);
-  lines.push(...p90SectionLines(reading.p90));
-  lines.push("", "_The clock runs from the approval to the first queue entry, so a check still running at the approval is in it. A merged pull request with no queue entry is not measured._",
+  lines.push(...p90SectionLines(reading.p90), "", "_The clock runs from the approval to the first queue entry, so a check still running at the approval is in it. A merged pull request with no queue entry is not measured._",
     "_Read once a day by the work-gate tick (a11ign/agent-org#893); read-only, and a re-run edits this comment._");
   return lines.join("\n");
 }
@@ -362,14 +346,14 @@ function p90SectionLines(p90: RepositoryP90[]): string[] {
   return ["", `**p90 approval-to-queue, last ${MERGED_WINDOW} merged pull requests per repository, against a target of ${P90_TARGET_MINUTES} minutes or less:**`, "",
     "| Repository | p90 (min) | Measured | Against target |", "| --- | --- | --- | --- |",
     ...p90.map((row) => `| ${row.repo} | ${row.p90Minutes === null ? "unknown" : minutesText(row.p90Minutes)} | ${row.measured} of ${row.of} | ${
-      row.overTarget === null ? `not read${row.why === undefined ? "" : ` (${cell(row.why)})`}` : row.overTarget ? "OVER" : "within"} |`)];
+      row.overTarget === null ? `not read${row.why === undefined ? "" : ` (${cell(row.why)})`}` : (row.overTarget ? "OVER" : "within")} |`)];
 }
 
 /**
  * `{ day, count }` of a comment body's first line, or `null` when it is not one of these. `count` is `null` for `unread`.
  * @param body the comment's text, whose first line is the key
  */
-export function parseKey(body: string): { day: string; count: number | null } | null {
+export function parseKey(body: string): ParsedKey | null {
   const match = /^<!-- approved-unqueued: (\d{4}-\d{2}-\d{2}) count=(\d+|unread) -->/.exec(body);
   return match === null ? null : { day: match[1], count: match[2] === "unread" ? null : Number(match[2]) };
 }
@@ -382,7 +366,7 @@ export function parseKey(body: string): { day: string; count: number | null } | 
  * @param input.counts the day-to-count map the row holds
  * @param input.repo the home repository
  */
-export function incidentEvents({ day, counts, repo }: { day: string; counts: ReadonlyMap<string, number | null>; repo: string }): FailureEvent[] {
+export function incidentEvents({ day, counts, repo }: IncidentInput): FailureEvent[] {
   if (streakEnding(day, counts) !== PERSIST_DAYS) return [];
   const cited = Array.from({ length: PERSIST_DAYS }, (_unused, at) => dayBefore(day, PERSIST_DAYS - 1 - at))
     .map((each) => `${repo}#${READING_ROW}@${each}=${counts.get(each)}`);
@@ -404,11 +388,21 @@ export function streakEnding(day: string, counts: ReadonlyMap<string, number | n
 }
 
 function isStreakDay(count: number | null | undefined): boolean {
-  return count !== undefined && count !== null && count !== 0;
+  return ![undefined, null, 0].includes(count);
 }
 
 /** The fields of an open pull request the reading classifies on: review state for the approval clock, the labels for a hold, the rollup for a failing check. */
 const OPEN_FIELDS = "number,title,isDraft,labels,reviewDecision,reviews,statusCheckRollup";
+
+/** Runs the manual reading; a failure is said on stderr and sets the exit code, so the entry point never rejects. */
+async function runAsEntry(): Promise<void> {
+  try {
+    await main();
+  } catch (error) {
+    process.stderr.write(`approved-unqueued: ${Error.isError(error) ? error.message : String(error)}\n`);
+    process.exitCode = 1;
+  }
+}
 
 /**
  * The manual run, `node src/pulls/approved-unqueued.ts [--refresh] [--dry-run]`: it reads the open list itself and goes through the gate's own runner, `defaultRun`, for the host's cache and the pool's accounting.
@@ -421,8 +415,8 @@ async function main(): Promise<void> {
   const now = Date.now();
   const prs = openPullsAcross(repos, defaultRun);
   if (process.argv.includes("--dry-run")) return printDryRun({ prs, repos, now, run: defaultRun });
-  const repo = flagValue(process.argv, "repo") ?? declaration.repo;
-  const result = postApprovedUnqueued({ prs, repos, repo, now, run: defaultRun, logPath: stateEntryPath(FAILURE_LEDGER_FILE), refresh: process.argv.includes("--refresh") });
+  const repository = flagValue(process.argv, "repo") ?? declaration.repo;
+  const result = postApprovedUnqueued({ prs, repos, repo: repository, now, run: defaultRun, logPath: stateEntryPath(FAILURE_LEDGER_FILE), refresh: process.argv.includes("--refresh") });
   process.stdout.write(`${JSON.stringify(result)}\n`);
 }
 
@@ -437,13 +431,10 @@ function openPullsAcross(repos: string[], run: Run): OpenPr[] {
   return repos.flatMap((each) => (openPullsOf({ repo: each, fields: OPEN_FIELDS, run }) as any[]).map((pr) => ({ ...pr, repo: each })));
 }
 
-function printDryRun({ prs, repos, now, run }: { prs: OpenPr[]; repos: string[]; now: number; run: Run }): void {
+function printDryRun({ prs, repos, now, run }: ReadingInput): void {
   process.stdout.write(`${renderReading(readReading({ prs, repos, now, run }))}\n`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main().catch((error) => {
-    process.stderr.write(`approved-unqueued: ${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
-  });
+  void runAsEntry();
 }

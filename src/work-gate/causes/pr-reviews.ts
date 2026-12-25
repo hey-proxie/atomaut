@@ -1,4 +1,4 @@
-import { patchIdOfDiff, evidenceHeads, refusalHeads, refusalLiftedAt } from "../../review/review-verdict.ts";
+import { patchIdOfDiff, evidenceHeads, refusalHeads, isRefusalLiftedAt } from "../../review/review-verdict.ts";
 import { newestPerName } from "../../ci/newest-check-run.ts";
 import { subjectIdentity } from "../../review/review-attribution.ts";
 import { holdersOf } from "../../pulls/pr-hold-state.ts";
@@ -36,7 +36,7 @@ export { CODEOWNER_REVIEW_APPROVED_ONLY_ENV, pipelineCodeownerReviewMissing, pip
  * either patch was not read -- unread is not changed, and is not unchanged either.
  *
  * `refusalLifted` (a11ign#3199) is whether the refusal was posted for a check that failed at that commit and fails at none now, at an equal
- * patch (`refusalLiftedAt`, the decider the door asks): a refusal that only a fresh review can lift and that no rework could.
+ * patch (`isRefusalLiftedAt`, the decider the door asks): a refusal that only a fresh review can lift and that no rework could.
  *
  * A refusal recorded at an older head is nobody's order, once `withStaleRefusals` has stamped it.
  *
@@ -68,7 +68,7 @@ function blockedRowOf(pr: any) {
   const refusedAt = refusalCommitOf(pr);
   return { number: Number(pr.number), ...subjectIdentity(pr), ...reviewStateOf(pr), session: sessionOf(pr),
     head: String(pr.headRefOid ?? ""), refusedAt, patchUnchanged: patchUnchangedSince(pr, refusedAt),
-    refusalLifted: refusalLiftedAt(pr, refusedAt) };
+    refusalLifted: isRefusalLiftedAt(pr, refusedAt) };
 }
 
 /**

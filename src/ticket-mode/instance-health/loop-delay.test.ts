@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import { type RecordableHistogram } from "node:perf_hooks";
 import assert from "node:assert/strict";
-import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, type LoopMonitorDeps, type LoopReading } from "./loop-delay.ts";
+import { HOUR_WINDOWS, LOOP_WINDOW_MS, startLoopMonitor, type DelayHistogram, type LoopMonitorDependencies, type LoopReading } from "./loop-delay.ts";
 
 const MS = 1e6;
 
@@ -12,7 +12,7 @@ const MS = 1e6;
  * @param delaysMs the delays the stand-in histogram answers, in ms
  * @param over any of the monitor's dependencies, to replace the stand-ins
  */
-function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDeps> = {}) {
+function monitorOver(delaysMs: number[], over: Partial<LoopMonitorDependencies> = {}) {
   const { histogram, asked } = histogramOf(delaysMs);
   let clock = 1_000;
   let endWindow = (): void => { throw new Error("no window timer was started"); };

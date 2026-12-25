@@ -5,6 +5,7 @@ import { delegate, delegates } from "../plugins/rows.ts";
 import { boardAccounts } from "../board/board-accounts.ts";
 import { personHoldOf, personHoldWords } from "../holds/person-hold.ts";
 import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
+import type { ArmedAsk, ArmRefusal, ArmVerdict, EjectionRead } from "./pr-armed-state.types.ts";
 
 /**
  * The rule for whether a pull request is armed lives in `plugins/github/rows/pulls/armed-state.ts`, behind the code host's `rows`, because it is GitHub's language. These names are kept so `arm-pr.ts`, `auto-arm-sweep.ts`, `approved-unqueued.ts` and `queue-table.ts` ask one definition; `auto-arm-sweep.ts` re-exports `armedFromApi` because `work-gate.ts` reads it from there.
@@ -12,9 +13,6 @@ import type { QueueEjection } from "../plugins/contracts/code-host-rows.ts";
 export const { armedQueryArgs, armedFromApi, armedReason, ejectionQueryArgs, queueEjectionOf } = delegates("armedQueryArgs", "armedFromApi", "armedReason", "ejectionQueryArgs", "queueEjectionOf");
 
 const readQueueEjection = delegate("readQueueEjection");
-
-type Ask = { number: string | number; repo: string; run?: (ghArgs: string[]) => string };
-type Refusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
 
 /**
  * THE ONE PLACE THE ARMING PATHS ASK "WAS THIS PR EJECTED, AND IS ITS HEAD UNMOVED?" -- `arm-pr` and the `auto-arm-sweep` both call it, so neither can queue what the other refuses. The code host's
@@ -28,7 +26,7 @@ type Refusal = { kind: "ejected" | "held" | "cannot-ask"; why: string };
  * `ask` names the pull request. Its `run` is the caller's own executor while the caller has not moved (the sweep's, the gate's), or absent: the code host runs it.
  * @param ask the pull request, with the caller's own `run` when it has one
  */
-export function ejectionVerdict(ask: Ask): { kind: "clear" } | Refusal {
+export function ejectionVerdict(ask: ArmedAsk): ArmVerdict {
   const read = readEjectionOr(ask);
   if ("kind" in read) return read;
   const held = heldVerdict(ask.number, read.ejection);
@@ -44,7 +42,7 @@ export function ejectionVerdict(ask: Ask): { kind: "clear" } | Refusal {
  * Whether a person holds the pull request `ask` names, for a write that readies it without arming it. `cannot-ask` is a refusal, as for {@link ejectionVerdict}.
  * @param ask the pull request, with the caller's own `run` when it has one
  */
-export function personHoldVerdict(ask: Ask): { kind: "clear" } | Refusal {
+export function personHoldVerdict(ask: ArmedAsk): ArmVerdict {
   const read = readEjectionOr(ask);
   return "kind" in read ? read : heldVerdict(ask.number, read.ejection);
 }
@@ -56,21 +54,21 @@ export function personHoldVerdict(ask: Ask): { kind: "clear" } | Refusal {
  * @param ask.repo the repository it belongs to
  * @param ask.run the caller's own executor for the read, or none
  */
-function readEjectionOr({ number, repo, run }: Ask): { ejection: QueueEjection } | Refusal {
+function readEjectionOr({ number, repo, run }: ArmedAsk): EjectionRead | ArmRefusal {
   const read = readQueueEjectionOrRefusal({ number, repo, run });
   if (read === null) return { kind: "cannot-ask", why: `the API did not return #${number}'s merge-queue history` };
   return "kind" in read ? read : { ejection: read };
 }
 
-function readQueueEjectionOrRefusal({ number, repo, run }: Ask): QueueEjection | null | Refusal {
+function readQueueEjectionOrRefusal({ number, repo, run }: ArmedAsk): QueueEjection | null | ArmRefusal {
   try {
     return readQueueEjection({ number, repo, run });
-  } catch (cause) {
-    return { kind: "cannot-ask", why: `could not read #${number}'s merge-queue history: ${(cause as Error).message}` };
+  } catch (error) {
+    return { kind: "cannot-ask", why: `could not read #${number}'s merge-queue history: ${(error as Error).message}` };
   }
 }
 
-function heldVerdict(number: string | number, { holdEvents }: QueueEjection): { kind: "clear" } | Refusal {
+function heldVerdict(number: string | number, { holdEvents }: QueueEjection): ArmVerdict {
   const hold = holdEvents === undefined ? null : personHoldOf({ ...holdEvents, own: boardAccounts() });
   return hold === null ? { kind: "clear" }
     : { kind: "held", why: `#${number} is ${personHoldWords(hold)}; it stays until a person marks it ready or a new commit is reviewed` };

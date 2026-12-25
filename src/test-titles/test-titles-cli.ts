@@ -13,65 +13,42 @@
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
-import { parseSource, readTitles, relativeImportsOf, wrappersOf, type Title } from "./read-titles.ts";
+import { parseSource, readTitles, relativeImportsOf, wrappersOf } from "./read-titles.ts";
+import type { Title } from "./read-titles.types.ts";
 import { verdictOf } from "./test-titles.ts";
+import type { BlobRecord, CheckArguments, CliDependencies, Git, Sides, TitlesGit, Tree, TreeEntry } from "./test-titles-cli.types.ts";
+export type { TitlesGit, TreeEntry } from "./test-titles-cli.types.ts";
 
 const USAGE = "usage: test-titles-cli.ts --base <rev> --head <rev> [--checkout <dir>]";
-const FLAGS: readonly string[] = ["--base", "--head", "--checkout"];
+const FLAGS: ReadonlySet<string> = new Set(["--base", "--head", "--checkout"]);
 const EXIT = { green: 0, red: 1, unreadable: 2, usage: 64 } as const;
 const SOURCE_FILE = /\.(?:ts|tsx|mts|mjs|js)$/;
 const MAX_OUTPUT = 512 * 1024 * 1024;
 
-type Args = Readonly<{ base: string; head: string; checkout: string }>;
-
-type Git = (argv: readonly string[], input?: string) => Buffer;
-
-/** One entry of a revision's tree: its mode, the object it names and its path. */
-export type TreeEntry = Readonly<{ mode: string; sha: string; path: string }>;
-
-/** What the check asks git. Each throws when git cannot answer. */
-export type TitlesGit = Readonly<{
-  /** The commit `base` and `head` both come from. */
-  mergeBase: (base: string, head: string) => string;
-  /** Every file of the revision `rev`. */
-  filesOf: (rev: string) => readonly TreeEntry[];
-  /** The text of each blob of `shas`, by sha. */
-  textsOfBlobs: (shas: readonly string[]) => ReadonlyMap<string, string>;
-}>;
-
-/** The source files of one revision: each file's blob, by path. */
-type Tree = ReadonlyMap<string, string>;
-
-/** The titles of the files that differ, on each side. */
-export type Sides = Readonly<{ base: readonly Title[]; head: readonly Title[] }>;
-
-/** What the CLI reads and where a line goes. */
-export type CliDeps = Readonly<{ argv: readonly string[]; body: string; read: (args: Args) => Sides; say: (line: string) => void }>;
-
 /**
  * One run: prints the verdict's lines and gives the exit code.
- * @param deps the arguments (`argv`), the pull request's `body`, the reader and the output
+ * @param dependencies the arguments (`argv`), the pull request's `body`, the reader and the output
  * @returns the exit code
  */
-export function runCli(deps: CliDeps): number {
-  const args = parseArgs(deps.argv);
-  if (args !== null) return compare(deps, args);
-  deps.say(USAGE);
+export function runCli(dependencies: CliDependencies): number {
+  const arguments_ = parseArguments(dependencies.argv);
+  if (arguments_ !== null) return compare(dependencies, arguments_);
+  dependencies.say(USAGE);
   return EXIT.usage;
 }
 
-function compare(deps: CliDeps, args: Args): number {
+function compare(dependencies: CliDependencies, arguments_: CheckArguments): number {
   try {
-    return report(deps, args);
+    return report(dependencies, arguments_);
   } catch (error) {
-    deps.say(`could not compare ${args.base} with ${args.head}: ${error instanceof Error ? error.message : String(error)}`);
+    dependencies.say(`could not compare ${arguments_.base} with ${arguments_.head}: ${Error.isError(error) ? error.message : String(error)}`);
     return EXIT.unreadable;
   }
 }
 
-function report({ body, read, say }: CliDeps, args: Args): number {
-  const { ok, lines } = verdictOf({ ...read(args), body });
-  lines.forEach(say);
+function report({ body, read, say }: CliDependencies, arguments_: CheckArguments): number {
+  const { ok, lines } = verdictOf({ ...read(arguments_), body });
+  for (const line of lines) say(line);
   return ok ? EXIT.green : EXIT.red;
 }
 
@@ -80,13 +57,13 @@ function report({ body, read, say }: CliDeps, args: Args): number {
  * @param argv the arguments after the program's name, as flag and value pairs
  * @returns the revisions and the checkout
  */
-function parseArgs(argv: readonly string[]): Args | null {
+function parseArguments(argv: readonly string[]): CheckArguments | null {
   const pairs = Array.from({ length: Math.ceil(argv.length / 2) }, (_, at): [string, string | undefined] => [argv[2 * at] ?? "", argv[2 * at + 1]]);
   const values = new Map(pairs);
   const base = values.get("--base");
   const head = values.get("--head");
-  const known = pairs.every(([flag, value]) => value !== undefined && FLAGS.includes(flag));
-  return !known || base === undefined || head === undefined ? null : { base, head, checkout: values.get("--checkout") ?? "." };
+  const isKnown = pairs.every(([flag, value]) => value !== undefined && FLAGS.has(flag));
+  return !isKnown || base === undefined || head === undefined ? null : { base, head, checkout: values.get("--checkout") ?? "." };
 }
 
 /**
@@ -98,12 +75,16 @@ function parseArgs(argv: readonly string[]): Args | null {
  * @param git answers what is asked of the checkout
  * @returns each side's titles
  */
-export function readSides({ base, head, checkout }: Args, git: TitlesGit = titlesGitOf(checkout)): Sides {
+export function readSides({ base, head, checkout }: CheckArguments, git: TitlesGit = titlesGitOf(checkout)): Sides {
   const mergeBase = git.mergeBase(base, head);
   const before = sourceBlobsOf(git.filesOf(mergeBase));
   const after = sourceBlobsOf(git.filesOf(head));
-  const differing = (tree: Tree, other: Tree): string[] => [...tree].filter(([path, sha]) => other.get(path) !== sha).map(([path]) => path);
   return { base: titlesOfFiles(git, before, differing(before, after)), head: titlesOfFiles(git, after, differing(after, before)) };
+}
+
+/** The paths of `tree` whose blob is not the same in `other`. */
+function differing(tree: Tree, other: Tree): string[] {
+  return [...tree].filter(([path, sha]) => other.get(path) !== sha).map(([path]) => path);
 }
 
 /**
@@ -162,7 +143,7 @@ function sourceBlobsOf(entries: readonly TreeEntry[]): Map<string, string> {
 function entriesOf(listing: Buffer): TreeEntry[] {
   return listing.toString().split("\0").filter(Boolean).map((record) => {
     const tab = record.indexOf("\t");
-    const [mode = "", , sha = ""] = record.slice(0, tab).split(" ");
+    const [mode = "", , sha = ""] = record.slice(0, tab).split(" ", 3);
     return { mode, sha, path: record.slice(tab + 1) };
   });
 }
@@ -190,10 +171,10 @@ function blobTexts(git: Git, shas: readonly string[]): Map<string, string> {
  * @param sha the blob it answers for
  * @returns the blob's text, and where the next record starts
  */
-function recordAt(output: Buffer, at: number, sha: string): { text: string; next: number } {
+function recordAt(output: Buffer, at: number, sha: string): BlobRecord {
   const end = output.indexOf("\n", at);
-  const size = Number(output.subarray(at, end).toString().split(" ")[2]);
-  if (!Number.isInteger(size)) throw new Error(`git has no blob ${sha}`);
+  const size = Number(output.subarray(at, end).toString().split(" ", 3)[2]);
+  if (!Number.isSafeInteger(size)) throw new TypeError(`git has no blob ${sha}`);
   return { text: output.subarray(end + 1, end + 1 + size).toString(), next: end + size + 2 };
 }
 

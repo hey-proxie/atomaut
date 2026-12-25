@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { signalEach } from "./suite-slot-end.ts";
 import { OVERRUNS_LOG, descendantsOf, recordOverrun } from "./suite-slot-record.ts";
 import { span } from "./suite-slot-wait-report.ts";
+import type { TextWriter } from "./index.types.ts";
+import type { CeilingEnd, CeilingOptions, KillStep, Watched } from "./hold-ceiling.types.ts";
 
 const MS_PER_SECOND = 1000;
 
@@ -54,9 +56,6 @@ while alive "$caller"; do
   pause
 done`;
 
-/** A run that holds slot `slot` in `slotDir` and is to be ended at `maxHoldMs`, with `graceMs` between `SIGTERM` and `SIGKILL`. */
-export interface Watched { pid: number; slot: number; slotDir: string; label: string; since: number; maxHoldMs: number; graceMs: number }
-
 /**
  * End the command of `run`, and everything it started, when it has held its slot too long, saying so with `write`. The answer is called once the command has closed: it ends what is
  * left of the tree, and says whether the run was ended.
@@ -64,9 +63,9 @@ export interface Watched { pid: number; slot: number; slotDir: string; label: st
  * A {@link WATCH_SCRIPT} of its own stands behind this timer, writing to `output`, because the command keeps the lock when this process is killed, and the timer goes with this process.
  * It is ended with the command: it holds this process's stderr, so a reader of that would otherwise wait for its next look.
  */
-export function endAtCeiling(run: Watched, { output, write }: { output: "inherit" | "ignore"; write: (text: string) => void }): () => boolean {
+export function endAtCeiling(run: Watched, { output, write }: CeilingOptions): CeilingEnd {
   const backstop = startBackstop(run, output);
-  let killRest: (() => void) | null = null;
+  let killRest: KillStep | null = null;
   const ceiling = setTimeout(() => { killRest = endTree(run, write); }, run.maxHoldMs);
   return () => {
     clearTimeout(ceiling);
@@ -85,7 +84,7 @@ function startBackstop(run: Watched, output: "inherit" | "ignore"): ChildProcess
 }
 
 /** Record that `run` is being ended, say so on `write`, and send its tree `SIGTERM`, then `SIGKILL` after the grace period. The answer sends that `SIGKILL` now. */
-function endTree(run: Watched, write: (text: string) => void): () => void {
+function endTree(run: Watched, write: TextWriter): KillStep {
   const tree = [run.pid, ...descendantsOf(run.pid)];
   recordOverrun({ ...run, heldMs: Date.now() - run.since, at: Date.now(), write });
   write(`${overrunMessage(run)}\n`);

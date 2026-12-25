@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { poolFixture } from "./pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "./ticket-source/source.ts";
+import type { TicketSource } from "./ticket-source/source.ts";
 import type { Entry, Outcome, Queue } from "./queue/queue-entries-and-outcomes.ts";
 import { finish } from "./queue/queue-transitions.ts";
 import { declare, declarationsDue, recordDeclared, type ReadDeclaration } from "./queue/queue-declarations.ts";
@@ -18,6 +18,8 @@ import { DEFAULT_KEYWORDS } from "./ticket-source/source.ts";
 import { runStatus } from "./board-view/pull-status-and-notes.ts";
 import { reasonOf } from "./board-view/run-reason.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
+import type { AsyncAction, Finished, Restore } from "./pull-declaration.types.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 
 const PR = "https://github.com/a11ign/announcement-emulator/pull/2";
 const LAB_PR = "https://github.com/a11ign/lab/pull/150";
@@ -27,9 +29,8 @@ const STEP_ONE = "step 1 of 3: the board reads a body; steps 2 and 3 remain";
 /**
  * NBF-1 over the in-memory tracker, in progress, and a code host that holds the merged pull requests a test seeds.
  *
- * @param over the tracker functions to replace
  */
-function world(over: Partial<TicketSource> = {}) {
+function world() {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const undone: string[] = [];
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
@@ -37,7 +38,7 @@ function world(over: Partial<TicketSource> = {}) {
     undoAutomaticCompletion: async (key, text) => {
       undone.push(key);
       return tracker.undoAutomaticCompletion!(key, text);
-    }, ...over };
+    } };
   const made = poolFixture({ keys: ["NBF-1"] });
   const codeHost = createFakeCodeHost();
   return { ...made, tracker, codeHost, undone, source, pool: made.restart({ source, codeHost }) };
@@ -56,8 +57,6 @@ function seed(codeHost: World["codeHost"], url: string, body: string): void {
   codeHost.seedPull(repository, Number(number), { state: "merged", findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
 }
 
-type Finished = Readonly<{ urls?: readonly string[]; partial?: string; state?: PullState; by?: "integration" | "person" }>;
-
 /**
  * NBF-1's run, finished on ready pull requests at `urls`, with the outcome's `partial` (none when undefined), the pull requests in `state`, and the ticket completed by `by` (not at all when none).
  *
@@ -67,25 +66,24 @@ type Finished = Readonly<{ urls?: readonly string[]; partial?: string; state?: P
  * @param options how the run finished
  * @param options.urls the addresses of the ready pull requests
  * @param options.partial the outcome's partial, or none
- * @param options.state the state of the pull requests
  * @param options.by who completed the ticket, or none
  */
-function finishedOn({ store, tracker }: World, { urls = [PR], partial, state = "merged", by }: Finished = {}): void {
+function finishedOn({ store, tracker }: World, { urls = [PR], partial, by }: Finished = {}): void {
   const [entry] = store.get().entries;
   const outcome = { kind: "ready-pr" as const, prs: urls.map((url) => ({ repo: "announcement-emulator", url })), ...(partial === undefined ? {} : { partial }) };
   store.set({ ...store.get(), entries: [{ ...entry, phase: "finished", outcome, finishedAt: 100, ...(partial === undefined ? {} : { partial }) }] });
-  for (const url of urls) tracker.linkPull("NBF-1", url, state);
+  for (const url of urls) tracker.linkPull("NBF-1", url, "merged");
   if (by !== undefined) tracker.completeAs("NBF-1", by);
 }
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function captureStderr(act: () => Promise<void>): Promise<string[]> {
+async function captureStderr(act: AsyncAction): Promise<string[]> {
   const written: string[] = [];
   await runThenRestore(act, redirectStderr(written));
   return written;
 }
 
-async function runThenRestore(act: () => Promise<void>, restore: () => void): Promise<void> {
+async function runThenRestore(act: AsyncAction, restore: Restore): Promise<void> {
   try {
     await act();
   } finally {
@@ -93,9 +91,9 @@ async function runThenRestore(act: () => Promise<void>, restore: () => void): Pr
   }
 }
 
-function redirectStderr(written: string[]): () => void {
+function redirectStderr(written: string[]): Restore {
   const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };
 }
 
@@ -224,14 +222,14 @@ test("A11-181: a merged pull request the code host cannot read, under an outcome
 
 test("A11-181: a code host that throws on the read is asked again on the next sweep, as one that answers null is", async () => {
   const made = world();
-  let refusing = true;
-  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (refusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
+  let isRefusing = true;
+  const flaky = { ...made.codeHost, readMergedFindings: async (url: string) => { if (isRefusing) throw new Error("gh exploded"); return made.codeHost.readMergedFindings!(url); } };
   const pool = made.restart({ source: made.source, codeHost: flaky });
   seed(made.codeHost, PR, "Closes NBF-1\n");
   finishedOn(made, { partial: DONE_LIST, by: "integration" });
   await pool.refreshTracker();
   assert.deepEqual([run(made).declared, made.undone], [undefined, []]);
-  refusing = false;
+  isRefusing = false;
   await pool.refreshTracker();
   assert.deepEqual([run(made).declared?.kind, runStatus(run(made)), made.undone], ["closes", "completed", []]);
 });
@@ -259,25 +257,35 @@ const closes = { kind: "closes" } as const;
 const partial = (remains: string) => ({ kind: "partial", remains }) as const;
 
 test("A11-181: a run's declaration: one pull request's Partial line counts, a sibling's free words do not, and a named step always does", () => {
-  assert.deepEqual(declare([read(PR, closes)], 1), { kind: "closes", urls: [PR] });
-  assert.deepEqual(declare([read(PR, partial("the docs"))], 1), { kind: "partial", remains: "the docs", urls: [PR] }, "a run of one pull request");
-  assert.deepEqual(declare([read(PR, partial("the lab half is lab#150")), read(LAB_PR, partial("the emulator half"))], 2), { kind: "none", urls: [PR, LAB_PR] }, "siblings that finish the ticket together");
-  assert.deepEqual(declare([read(PR, partial("step 1 of 3: x")), read(LAB_PR, partial("step 2 of 3: y"))], 2), { kind: "partial", remains: "step 1 of 3: x", urls: [PR, LAB_PR] }, "a named step; the first body wins");
-  assert.deepEqual(declare([read(PR, partial("the emulator half")), read(LAB_PR, partial("step 2 of 3: y"))], 2), { kind: "partial", remains: "step 2 of 3: y", urls: [PR, LAB_PR] }, "the body that names a step wins over free words");
-  assert.deepEqual(declare([read(PR, closes), read(LAB_PR, null)], 2), { kind: "closes", urls: [PR, LAB_PR] }, "any body that closes it");
-  assert.deepEqual(declare([read(PR, null), read(LAB_PR, null)], 2), { kind: "none", urls: [PR, LAB_PR] });
-  assert.deepEqual(declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2), { kind: "closes", urls: [PR, LAB_PR] }, "a merged Closes was reviewed against the whole ticket and the tracker has already completed it, so a sibling's Partial line only says what that sibling delivered (HEY-202)");
+  const loneCloses = declare([read(PR, closes)], 1);
+  assert.deepEqual(loneCloses, { kind: "closes", urls: [PR] });
+  const lonePartial = declare([read(PR, partial("the docs"))], 1);
+  assert.deepEqual(lonePartial, { kind: "partial", remains: "the docs", urls: [PR] }, "a run of one pull request");
+  const siblingsFree = declare([read(PR, partial("the lab half is lab#150")), read(LAB_PR, partial("the emulator half"))], 2);
+  assert.deepEqual(siblingsFree, { kind: "none", urls: [PR, LAB_PR] }, "siblings that finish the ticket together");
+  const namedFirst = declare([read(PR, partial("step 1 of 3: x")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
+  assert.deepEqual(namedFirst, { kind: "partial", remains: "step 1 of 3: x", urls: [PR, LAB_PR] }, "a named step; the first body wins");
+  const namedSecond = declare([read(PR, partial("the emulator half")), read(LAB_PR, partial("step 2 of 3: y"))], 2);
+  assert.deepEqual(namedSecond, { kind: "partial", remains: "step 2 of 3: y", urls: [PR, LAB_PR] }, "the body that names a step wins over free words");
+  const closesWins = declare([read(PR, closes), read(LAB_PR, null)], 2);
+  assert.deepEqual(closesWins, { kind: "closes", urls: [PR, LAB_PR] }, "any body that closes it");
+  const nothingWritten = declare([read(PR, null), read(LAB_PR, null)], 2);
+  assert.deepEqual(nothingWritten, { kind: "none", urls: [PR, LAB_PR] });
+  const mergedCloses = declare([read(PR, closes), read(LAB_PR, partial("step 1 of 3: x"))], 2);
+  assert.deepEqual(mergedCloses, { kind: "closes", urls: [PR, LAB_PR] }, "a merged Closes was reviewed against the whole ticket and the tracker has already completed it, so a sibling's Partial line only says what that sibling delivered (HEY-202)");
   const both = declarationOf("Closes NBF-1\n\nPartial: step 1 of 2: x\n", "NBF-1", DEFAULT_KEYWORDS);
-  assert.deepEqual(declare([read(PR, both)], 1), { kind: "partial", remains: "step 1 of 2: x", urls: [PR] }, "within one body a step-naming Partial line still wins over Closes");
+  const withinOneBody = declare([read(PR, both)], 1);
+  assert.deepEqual(withinOneBody, { kind: "partial", remains: "step 1 of 2: x", urls: [PR] }, "within one body a step-naming Partial line still wins over Closes");
 });
 
 test("HEY-202: A11-628's three bodies: two siblings say Partial: step 1 of 2 and the last says Closes, in any order, so the run closes the ticket", () => {
   const [firstStep, secondStep, closing] = [91, 92, 94].map((n) => `https://github.com/a11ign/announcement-emulator/pull/${n}`);
   const stepWords = "step 1 of 2: the first half";
   const expected = { kind: "closes", urls: [firstStep, secondStep, closing] };
-  assert.deepEqual(declare([read(firstStep, partial(stepWords)), read(secondStep, partial(stepWords)), read(closing, closes)], 3), expected);
+  const declared10 = declare([read(firstStep, partial(stepWords)), read(secondStep, partial(stepWords)), read(closing, closes)], 3);
+  assert.deepEqual(declared10, expected);
   const first = declare([read(closing, closes), read(firstStep, partial(stepWords)), read(secondStep, partial(stepWords))], 3);
-  assert.deepEqual([first.kind, [...first.urls].sort()], ["closes", expected.urls]);
+  assert.deepEqual([first.kind, [...first.urls].toSorted(compareCodeUnits)], ["closes", expected.urls]);
 });
 
 const queueOf = (fields: Partial<Entry>): Queue => ({ ...emptyQueue(1), entries: [{ ticket: { key: "NBF-1" }, repos: [], model: "m", effort: "e", phase: "finished", ...fields } as Entry] });

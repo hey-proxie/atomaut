@@ -1,4 +1,4 @@
-import type { OrgSideVerdict } from "../specs/acceptance-commands.ts";
+import type { OrgSideVerdict } from "../specs/acceptance-commands.types.ts";
 
 /** A fact the sign-off checks: its id as a body names it, and the states it can be in. */
 export type FactEntry = { id: string; states: string[]; };

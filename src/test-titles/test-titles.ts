@@ -4,13 +4,8 @@
  * Titles are COUNTED over the whole tree, so one that moved to another file is matched there, and one of two copies removed is one title gone.
  * A title that is not a plain string is matched by its source text. A change to such a title, like a rewording of a plain one, reads as gone: the check cannot tell it from a removal.
  */
-import type { Title } from "./read-titles.ts";
-
-/** A file that holds fewer titles that are not plain strings than it did. */
-export type Fall = Readonly<{ path: string; before: number; after: number }>;
-
-/** What the check found, and whether it passes. */
-export type Verdict = Readonly<{ ok: boolean; lines: readonly string[] }>;
+import type { Title } from "./read-titles.types.ts";
+import type { Fall, Scan, Shown, TitleKey, Verdict, VerdictChange } from "./test-titles.types.ts";
 
 const DECLARATION = "Tests-removed:";
 const WHY_PLACEHOLDER = "<why>";
@@ -25,7 +20,7 @@ const FENCE = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
  * @param change.body the pull request's body, empty when there is none
  * @returns every missing title, a note for each fall, and last the line that says why it is green or red
  */
-export function verdictOf(change: { base: readonly Title[]; head: readonly Title[]; body: string }): Verdict {
+export function verdictOf(change: VerdictChange): Verdict {
   const { base, head, body } = change;
   const gone = goneTitles(base, head);
   const found = [
@@ -36,7 +31,7 @@ export function verdictOf(change: { base: readonly Title[]; head: readonly Title
   return { ok, lines: [...found, ...lines] };
 }
 
-const oneLine = (text: string): string => text.replace(/\r?\n/g, "\\n");
+const oneLine = (text: string): string => text.replaceAll(/\r?\n/g, String.raw`\n`);
 
 const keyOf = (title: Title): string => JSON.stringify([title.plain, title.text]);
 
@@ -62,7 +57,7 @@ export function goneTitles(base: readonly Title[], head: readonly Title[]): Titl
  * @param key what two entries share to match
  * @returns the unmatched entries, in their order
  */
-function unmatched(titles: readonly Title[], others: readonly Title[], key: (title: Title) => string): Title[] {
+function unmatched(titles: readonly Title[], others: readonly Title[], key: TitleKey): Title[] {
   const unused = countBy(others, key);
   return titles.filter((title) => {
     const copies = unused.get(key(title)) ?? 0;
@@ -77,7 +72,7 @@ function unmatched(titles: readonly Title[], others: readonly Title[], key: (tit
  * @param key what one entry is counted under
  * @returns the counts
  */
-function countBy(titles: readonly Title[], key: (title: Title) => string): Map<string, number> {
+function countBy(titles: readonly Title[], key: TitleKey): Map<string, number> {
   const counts = new Map<string, number>();
   for (const title of titles) counts.set(key(title), (counts.get(key(title)) ?? 0) + 1);
   return counts;
@@ -98,19 +93,15 @@ export function fallenFiles(base: readonly Title[], head: readonly Title[]): Fal
     .toSorted((a, b) => a.path.localeCompare(b.path));
 }
 
-/** Where the reading of a body stands after a line: the open code fence, whether an HTML comment is open, and the declarations seen. */
-type Scan = Readonly<{ fence: string; inComment: boolean; found: readonly string[] }>;
-
-/** A line's shown text, and whether an HTML comment is open where the line ends. */
-type Shown = Readonly<{ text: string; inComment: boolean }>;
-
 /**
  * The body's lines that start with `Tests-removed:`, outside code fences and HTML comments.
  * @param body the pull request's body
  * @returns the lines, trimmed at their end
  */
 export function declarationLines(body: string): readonly string[] {
-  return body.split(/\r?\n/).reduce(scanLine, { fence: "", inComment: false, found: [] }).found;
+  let scan: Scan = { fence: "", inComment: false, found: [] };
+  for (const line of body.split(/\r?\n/)) scan = scanLine(scan, line);
+  return scan.found;
 }
 
 function scanLine(scan: Scan, line: string): Scan {
@@ -131,7 +122,7 @@ function scanProse(scan: Scan, line: string): Scan {
  * @returns the shown text
  */
 function outsideComment(line: string): Shown {
-  const opener = [...line.matchAll(/`[^`]*`|<!--/g)].find((match) => match[0] === "<!--");
+  const opener = line.matchAll(/`[^`]*`|<!--/g).find((match) => match[0] === "<!--");
   if (opener === undefined) return { text: line, inComment: false };
   const rest = insideComment(line.slice(opener.index + 2));
   return { text: line.slice(0, opener.index) + rest.text, inComment: rest.inComment };

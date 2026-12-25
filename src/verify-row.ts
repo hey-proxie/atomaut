@@ -3,8 +3,9 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
 import { BACKLOG_LABEL, LANE_PREFIX, OUT_OF_RELEASE_LABEL } from "./project/project-vocabulary.ts";
-import { doneWhenItems, liveCheckItems, unfinishableItems, type UnfinishableItem } from "./specs/unsplit-done-when.ts";
+import { doneWhenItems, liveCheckItems, unfinishableItems } from "./specs/unsplit-done-when.ts";
 import type { BuildRow, TimeOf, CreateOptions, CreateResult, DeclinedItem, FilePlanOptions, FindExistingOptions, FindExistingResult, LeftoverBodyOptions, LeftoverContext, LeftoverItem, LinkOptions, LinkStep, MergeContext, PlanContext, ReadingItem, StampedWait, VerifyBodyOptions, VerifyEffects, VerifyOutcome, VerifyPlan } from "./verify-row.types.ts";
+import type { UnfinishableItem } from "./specs/unsplit-done-when.types.ts";
 
 const MS = { minute: 60_000, hour: 3_600_000, day: 86_400_000, week: 604_800_000, month: 30 * 86_400_000 } as const;
 const WORD_COUNT: Record<string, number> = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7 };

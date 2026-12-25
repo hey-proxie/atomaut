@@ -5,11 +5,13 @@ import { REPO } from "../project/project-identity.ts";
 import { SESSION_PREFIX } from "../project/project-vocabulary.ts";
 import { readOpenPullHeads } from "../ticket-port/open-pull-heads.ts";
 import { worktreeOwner } from "../worktree/worktree-owner.ts";
-import { defaultGh, type Gh } from "../worktree/worktree-removal.ts";
+import { defaultGh } from "../worktree/worktree-removal.ts";
 import type { WorktreeEntry } from "../lib/worktree-git.types.ts";
 import { PULL_LIST_LIMIT } from "./prune-limits.ts";
 import type { OpenPullHead } from "../ticket-port/open-pull-heads.ts";
-import type { OpenPulls } from "./prune-types.ts";
+import type { ListOpenPullsOptions } from "./open-pr-holds.types.ts";
+import type { OpenPulls } from "./index.types.ts";
+import type { Gh } from "../worktree/worktree-removal.ts";
 
 /**
  * Every open PR of the repo, or the reason they could not be read. The read is `readOpenPullHeads` (ticket-port); the runner is
@@ -17,7 +19,7 @@ import type { OpenPulls } from "./prune-types.ts";
  * @param [deps]
  * @param deps.gh the Gh
  */
-export function listOpenPulls({ gh = defaultGh }: { gh?: Gh; } = {}): OpenPulls {
+export function listOpenPulls({ gh = defaultGh }: ListOpenPullsOptions = {}): OpenPulls {
   return readOpenPullHeads(REPO, gh, PULL_LIST_LIMIT);
 }
 
@@ -40,9 +42,9 @@ export function openPrHold(entry: WorktreeEntry, listing: OpenPulls): string | n
 }
 
 function pullHoldOf(entry: WorktreeEntry, label: string | null, pull: OpenPullHead): string | null {
-  const onBranch = entry.branch !== null && pull.headRefName === entry.branch;
+  const isOnBranch = entry.branch !== null && pull.headRefName === entry.branch;
   const onLabel = label !== null && pull.labels.includes(label);
-  if (onBranch) return `${entry.path} is kept: open pull request #${pull.number} (${pull.url}) has head branch ${entry.branch}`;
+  if (isOnBranch) return `${entry.path} is kept: open pull request #${pull.number} (${pull.url}) has head branch ${entry.branch}`;
   if (onLabel) return `${entry.path} is kept: open pull request #${pull.number} (${pull.url}) carries ${label}`;
   return null;
 }

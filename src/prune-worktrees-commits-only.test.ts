@@ -13,13 +13,14 @@
  * A `git stash create` that succeeds still omits intent-to-add entries, so pinning its commit would keep the tracked edit and lose their content.
  */
 import { test, after } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { testEach } from "./lib/test-each.ts";
 import type { PruneReport } from "./prune-worktrees.ts";
 import type { TreeLocation } from "./prune-worktrees-commits-only.types.ts";
-import { BASE, OPEN, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, intentToAddTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree, type Primary } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import { BASE, OPEN, QUIET, REMOVE_BY_REF, UNWRITABLE_LOG, buildPrimary, committedTree, editedTree, formatDryRunReport, intentToAddTree, pruneWorktrees, salvageRefs, sha, stampWorktree, tree } from "./prune-worktrees/prune-worktrees-fixture.ts";
+import type { Primary } from "./prune-worktrees/prune-worktrees-fixture.types.ts";
+import assert from "node:assert/strict";
 
 after(() => { rmSync(BASE, { recursive: true, force: true }); });
 

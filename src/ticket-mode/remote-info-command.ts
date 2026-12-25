@@ -9,6 +9,7 @@ import { boardKeyPath, readBoardKey } from "./remote-access/board-key.ts";
 import type { RemoteInfo } from "./remote-access/remote.ts";
 import type { TicketSettings } from "./settings/settings.ts";
 import { readTicketSettings } from "./settings/settings.ts";
+import type { KeyReader, RemoteInfoOptions } from "./remote-info-command.types.ts";
 
 /**
  * What this machine's board answers as, for another board to reach it. REFUSES when stdout is a terminal, and when the board has no key yet.
@@ -18,7 +19,7 @@ import { readTicketSettings } from "./settings/settings.ts";
  * @param options.toTerminal whether stdout is a terminal
  * @param readKey reads the board key from the given file path
  */
-export function remoteInfo(settings: TicketSettings, { toTerminal }: { toTerminal: boolean; }, readKey: (path: string) => string = readBoardKey): RemoteInfo {
+export function remoteInfo(settings: TicketSettings, { toTerminal }: RemoteInfoOptions, readKey: KeyReader = readBoardKey): RemoteInfo {
   if (toTerminal) throw new Error("this prints the board's key for another machine's board to read over ssh, so it refuses to print it to a terminal");
   return { port: settings.port, key: readKey(boardKeyPath(settings.stateDir)), terminal: settings.terminal };
 }
@@ -26,9 +27,10 @@ export function remoteInfo(settings: TicketSettings, { toTerminal }: { toTermina
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
   refuseUnknownFlags([], { entry: import.meta.url, command: "atomaut ticket:remote-info" });
   try {
-    process.stdout.write(`${JSON.stringify(remoteInfo(readTicketSettings(), { toTerminal: process.stdout.isTTY === true }))}\n`);
-  } catch (err) {
-    process.stderr.write(`ticket:remote-info: ${String((err as Error)?.message ?? err)}\n`);
+    const info = remoteInfo(readTicketSettings(), { toTerminal: process.stdout.isTTY === true });
+    process.stdout.write(`${JSON.stringify(info)}\n`);
+  } catch (error) {
+    process.stderr.write(`ticket:remote-info: ${String((error as Error)?.message ?? error)}\n`);
     process.exit(1);
   }
 }

@@ -1,26 +1,29 @@
 // @ts-check
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-import { reviewVerdict as readVerdict, type Verdict } from "../../../review/review-verdict.ts";
+import { reviewVerdict as readVerdict } from "../../../review/review-verdict.ts";
 import type { Reply } from "../../../plugins/contracts/code-host.types.ts";
 import { samePull } from "../../board-view/pull-url.ts";
 import { samePullMoved } from "../../repo-moves/moves.ts";
 import { pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { blockTextOf, REPLIES_KEPT, settleDecision } from "./pool-deciding.ts";
-import { type PoolContext } from "../pool-context.ts";
+import type { PoolContext } from "../pool-context.ts";
 import { log, messageOf, runPlace, update } from "../pool-state.ts";
 import { planDecisions } from "../../pool-ticket-text/pool-ticket-text.ts";
-import { type Entry, type Queue } from "../../queue/queue-entries-and-outcomes.ts";
-import { type PlannerDecision } from "../../queue/standoff-types.ts";
-import { type Decided, decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
+import type { Entry, Queue } from "../../queue/queue-entries-and-outcomes.ts";
+import type { PlannerDecision } from "../../queue/standoff-types.ts";
+import type { Decided } from "../../queue/queue-standoff.ts";
+import { decisionUnrecorded, plannerDecided, recordRereview, standoffRound, workerRoundEnded } from "../../queue/queue-standoff.ts";
 import { logHas } from "../../queue/run-log.ts";
-import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock, type Look, type ReviewerPort, type ReviewState } from "../../reviewer-port/reviewer-port.ts";
+import { decisionVerdict, earlierBlock, reviewVerdict, standingBlock } from "../../reviewer-port/reviewer-port.ts";
+import type { Look, ReviewerPort, ReviewState } from "../../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../../decisions/ticket-decisions.ts";
 import { STANDOFF_DECISION_FILE } from "../../round-limits/standoff-files.ts";
 import { parseStandoffDecision } from "../../round-limits/standoff-decision.ts";
 import { disputedDecision } from "../../round-limits/standoff-dispute.ts";
 import { isRereviewComment, rereviewComment, standoffPlannerFeedback, standoffWorkerFeedback } from "../../round-limits/standoff-words.ts";
 import { attemptAsync } from "../../../lib/attempt.ts";
+import type { Verdict } from "../../../review/review-verdict.types.ts";
 
 /**
  * The run of the queue that holds the pull request at `url`, under the name it was recorded with or the one its repository has since moved to (HEY-152), or undefined when none does (one a person opened, or a run since removed).

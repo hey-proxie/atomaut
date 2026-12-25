@@ -6,6 +6,7 @@ import { extractAcceptanceSection } from "../../acceptance-commands/suite-and-ch
 import { classifyCommand } from "../../acceptance-commands/acceptance-report-and-closure.ts";
 import { jobCapabilities, unmetClosureRequirements, type JobCapabilities } from "../../acceptance-commands/command-classes-and-declarations.ts";
 import { waitingLanguageWarning } from "../../row-claim/waiting-language-rule.ts";
+import type { MalformedAcceptanceSeams, RegionClosureSeams } from "./filing-warnings.types.ts";
 import { declaredRegionFiles, directoryReservations, extractLabeledSection, slashlessDirectoryEntries, unrecognisedRegionPaths } from "../../specs/region-paths.ts";
 import { ACCEPTANCE_FIELD } from "../../project/project-vocabulary.ts";
 
@@ -56,15 +57,15 @@ export function filingWarnings(body: string, argv: string[]): string[] {
  * @param [deps] the seams the check is read with; absent, the real ones
  * @param deps.classify the decider of what is a command, the one CI uses
  */
-export function malformedAcceptanceCommandWarning(body: string, { classify = classifyCommand }: { classify?: typeof classifyCommand; } = {}): string | null {
+export function malformedAcceptanceCommandWarning(body: string, { classify = classifyCommand }: MalformedAcceptanceSeams = {}): string | null {
   const section = extractAcceptanceSection(body);
   if (section.kind !== "commands") return null;
   const capabilities = jobCapabilities(body);
-  const prose = section.commands.filter((command) => !namesAPath(command)
+  const prose = section.commands.filter((command) => !doesNameAPath(command)
     && classify(command, { capabilities }).verdict === "prose");
   if (prose.length === 0) return null;
   const raw = extractLabeledSection(body, ACCEPTANCE_FIELD) ?? "";
-  return proseCommandWarning(prose, prose.filter((line) => gluedToClosingFence(raw, line)));
+  return proseCommandWarning(prose, prose.filter((line) => isGluedToClosingFence(raw, line)));
 }
 
 function proseCommandWarning(prose: string[], glued: string[]): string {
@@ -82,7 +83,7 @@ function proseCommandWarning(prose: string[], glued: string[]): string {
  * @param section the Acceptance section's text
  * @param line the paragraph line being looked for
  */
-function gluedToClosingFence(section: string, line: string): boolean {
+function isGluedToClosingFence(section: string, line: string): boolean {
   const lines = section.split(/\r\n|\r|\n/);
   const at = lines.findIndex((candidate) => candidate.trim() === line);
   if (at < 1 || !lines[at - 1].trimStart().startsWith("```")) return false;
@@ -94,7 +95,7 @@ function gluedToClosingFence(section: string, line: string): boolean {
  * A command whose first real token is a path (`.venv/bin/pytest`, `./scripts/x.sh`). `classifyCommand` calls one `prose` when the file is not executable in this checkout, and a venv or a script a CI job creates is absent from the filer's.
  * @param command the command line
  */
-function namesAPath(command: string): boolean {
+function doesNameAPath(command: string): boolean {
   const first = command.trim().split(/\s+/).find((token) => !/^[A-Za-z_]\w*=/.test(token));
   return first !== undefined && first.includes("/");
 }
@@ -124,11 +125,8 @@ export function quotedTestCountWarning(body: string): string | null {
  * @param deps.exists whether a Region file is in this checkout
  * @param deps.walk the closure walk, which reports what a file's imports need
  */
-export function regionClosureWarning(body: string, { exists = isReadable, walk = unmetClosureRequirements }: {
-    exists?: (path: string) => boolean;
-    walk?: typeof unmetClosureRequirements;
-} = {}): string | null {
-  if (!acceptanceRunsATest(body)) return null;
+export function regionClosureWarning(body: string, { exists = isReadable, walk = unmetClosureRequirements }: RegionClosureSeams = {}): string | null {
+  if (!doesAcceptanceRunATest(body)) return null;
   const files = (declaredRegionFiles(body) ?? []).filter((file) => WALKABLE_SOURCE.test(file));
   const capabilities = jobCapabilities(body);
   const unread = files.filter((file) => !exists(file));
@@ -137,7 +135,7 @@ export function regionClosureWarning(body: string, { exists = isReadable, walk =
   return [chargeWarning(charges), unreadWarning(unread)].filter((text) => text !== "").join(" ");
 }
 
-function acceptanceRunsATest(body: string): boolean {
+function doesAcceptanceRunATest(body: string): boolean {
   const section = extractAcceptanceSection(body);
   return section.kind === "commands" && section.commands.some((command) => TEST_COMMAND.test(command));
 }
@@ -207,10 +205,10 @@ export function slashlessDirectoryWarning(body: string): string | null {
  * @param body the row's body
  */
 export function directoryRegionWarning(body: string): string | null {
-  const dirs = directoryReservations(body);
-  if (dirs.length === 0) return null;
-  const named = dirs.map(({ entry, files }) => `${entry} (${files} file(s))`).join(", ");
-  return `WARNING -- the \`## Region\` section declares ${dirs.length} DIRECTORY entr(ies): ${named}. `
+  const directories = directoryReservations(body);
+  if (directories.length === 0) return null;
+  const named = directories.map(({ entry, files }) => `${entry} (${files} file(s))`).join(", ");
+  return `WARNING -- the \`## Region\` section declares ${directories.length} DIRECTORY entr(ies): ${named}. `
     + "Each reserves EVERY file beneath it against every other row until this one closes -- a one-line "
     + "Region that reserves a thousand files looks exactly like one that reserves one. If that is what "
     + "you mean, nothing to do; otherwise name the files, or say the exclusion in words.";

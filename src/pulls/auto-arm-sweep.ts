@@ -21,15 +21,17 @@ import { delegates, trimmedRunOrOwn } from "../plugins/rows.ts";
 import { readyPullRequest } from "../ticket-port/outside-arm-calls.ts";
 import { attempt } from "../lib/attempt.ts";
 import { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
-import type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
+import type { OutsideArmPr } from "../auto-arm/outside-arm-verdict.types.ts";
 import { armedMeanwhileLine, mergedMeanwhileLine, hasReadSaidTrue, sleepSync } from "../auto-arm/sweep-read-retries.ts";
-
-const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
-
-export { armedFromApi };
+import type { OutsideArmResult, OutsideArmLists, OutsidePassInput, ArmOneBound, ArmPassBound, ReadOutsideArmListsInput, OutsideArmListsOrThrowInput, PullNumber, SweepCandidatesInput, SweepCandidateInput, ClearRefusal, ReadFactsInput, SkipForkHeadInput, ArmAndReportInput, ReportConfirmationInput, ReportArmFailureInput, SweepReadDependencies, ArmFailureInput, ArmFailureDependencies, ArmFailureVerdict, CandidateNode } from "./auto-arm-sweep.types.ts";
+import type { LineSink } from "./arm-pr.types.ts";
 export { decideAndWarn, holdLookalikes, refusalBeforeArming, sweepDecision } from "../auto-arm/sweep-decision.ts";
 export { outsideArmVerdict } from "../auto-arm/outside-arm-verdict.ts";
 export type { OutsideArmPr, OutsideArmVerdict } from "../auto-arm/outside-arm-verdict.types.ts";
+export { armedFromApi } from "./pr-armed-state.ts";
+
+const reads = delegates("openPullRequestsQueryArgs", "readOpenPullNodes", "isMergedPull", "isArmedPull", "readSweepFacts", "isCrossRepositoryPull", "readOutsideArmListed", "armedNodeOf", "armPullAuto");
+
 
 /**
  * The exit codes are the contract: 0 means the queue is drained, with every skip reported; 1 means at least one PR could not be armed, and it is named; 2 means a lookup failed, which is inconclusive and never fine.
@@ -59,11 +61,6 @@ const CANDIDATE_LIMIT = 100;
  */
 export const { openPullRequestsQueryArgs } = reads;
 
-/** What one pass did, by pull request number. `failed` is a pull request the home tried to arm and could not: it is named, never counted. `cannotAsk` is a list that could not be read, which is INCONCLUSIVE and never "nothing to do". */
-export type OutsideArmResult = { armed: number[]; readied: number[]; left: Array<{ number: number; why: string; }>; failed: number[]; cannotAsk: boolean; };
-
-type OutsideArmLists = { listed: OutsideArmPr[]; armedBy: Map<number, boolean>; };
-
 /**
  * One pass of the outside home over the open pull requests of `repo`, behind the flag. Off or unreadable reads nothing and writes nothing. `prs` may be handed in by a caller that already holds the policy fields (the gate does); `armed` is read once, with the sweep's own query. A pull request the armed read did not return is `null`, which {@link outsideArmVerdict} refuses. Each pull request is armed through `arm-pr`'s own command (`runArmPr`: the hold, authorship, ejection, blocker and red-leg checks and the session label are all its), and `armed` is read back by the next pass, not trusted from an exit code.
  * @param given the pass's inputs
@@ -88,16 +85,6 @@ export function outsideArmPass({ repo, switchesPath, on = outsideArmOn(switchesP
   return result;
 }
 
-type OutsidePassInput = {
-  repo: string; switchesPath: string; on?: boolean; prs?: OutsideArmPr[]; run?: (ghArgs: string[]) => string; log?: (line: string) => void;
-  lanes?: { lanes: import("../ownership/lane-ownership.types.ts").Lane[]; } | null;
-  arm?: (number: number, say: (line: string) => void) => number;
-};
-
-type ArmOneBound = Readonly<{ repo: string; run: ((ghArgs: string[]) => string) | undefined; log: (line: string) => void; arm: (number: number, say: (line: string) => void) => number; result: OutsideArmResult; pr: OutsideArmPr; verdict: OutsideArmVerdict; }>;
-
-type ArmPassBound = Omit<ArmOneBound, "pr" | "verdict">;
-
 function armOrLeaveEach(pass: ArmPassBound, { listed, armedBy }: OutsideArmLists): void {
   for (const pr of listed) {
     const verdict = outsideArmVerdict(pr, armedBy.get(Number(pr.number)) ?? null);
@@ -107,11 +94,11 @@ function armOrLeaveEach(pass: ArmPassBound, { listed, armedBy }: OutsideArmLists
 }
 
 function armThroughArmPr({ repo, run, lanes }: Pick<OutsidePassInput, "repo" | "run" | "lanes">) {
-  return (number: number, say: (line: string) => void) => runArmPr({ argv: [`--pr=${number}`, `--repo=${repo}`], env: {}, run, sleep: () => "ok", log: say, error: say, lanes });
+  return (number: number, say: LineSink) => runArmPr({ argv: [`--pr=${number}`, `--repo=${repo}`], env: {}, run, sleep: () => "ok", log: say, error: say, lanes });
 }
 
 function armOnePull(bound: ArmOneBound): void {
-  if (leaveHeldDraft(bound)) return;
+  if (shouldLeaveHeldDraft(bound)) return;
   const said: string[] = [];
   const sayArm = (line: string) => { said.push(line); bound.log(line); };
   const code = armAndRead(bound, sayArm);
@@ -123,7 +110,7 @@ function armOnePull(bound: ArmOneBound): void {
  * It is asked before the ready write, which `arm-pr` comes after. A draft a person made is left a draft, with no ready or arm call.
  * @param bound the pull request being armed, with its verdict
  */
-function leaveHeldDraft(bound: ArmOneBound): boolean {
+function shouldLeaveHeldDraft(bound: ArmOneBound): boolean {
   if (bound.verdict.act !== "ready-and-arm") return false;
   const hold = personHoldVerdict({ number: bound.pr.number, repo: bound.repo, run: bound.run });
   if (hold.kind === "clear") return false;
@@ -135,13 +122,13 @@ function leaveHeldDraft(bound: ArmOneBound): boolean {
   return true;
 }
 
-function armAndRead(bound: ArmOneBound, sayArm: (line: string) => void): number | null {
+function armAndRead(bound: ArmOneBound, sayArm: LineSink): number | null {
   try {
     if (bound.verdict.act === "ready-and-arm") { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run }); bound.result.readied.push(bound.pr.number); }
     return bound.arm(bound.pr.number, sayArm);
-  } catch (cause) {
+  } catch (error) {
     restoreReady(bound);
-    return failArm(bound, cause instanceof Error ? cause.message : String(cause));
+    return failArm(bound, Error.isError(error) ? error.message : String(error));
   }
 }
 
@@ -152,7 +139,7 @@ function armAndRead(bound: ArmOneBound, sayArm: (line: string) => void): number 
 function restoreReady(bound: ArmOneBound): void {
   if (!bound.result.readied.includes(bound.pr.number)) return;
   const put = attempt(() => { readyPullRequest({ number: bound.pr.number, repo: bound.repo, run: bound.run, undo: true }); const at = bound.result.readied.indexOf(bound.pr.number); if (at !== -1) bound.result.readied.splice(at, 1); bound.log(`OUTSIDE-ARM: #${bound.pr.number} put back to a draft -- it was readied for an arm that did not happen`); });
-  if (!put.ok) bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT PUT BACK TO A DRAFT -- it stays ready and unarmed: ${put.error instanceof Error ? put.error.message : put.error}`);
+  if (!put.ok) bound.log(`OUTSIDE-ARM: #${bound.pr.number} COULD NOT PUT BACK TO A DRAFT -- it stays ready and unarmed: ${Error.isError(put.error) ? put.error.message : put.error}`);
 }
 
 /**
@@ -163,9 +150,9 @@ function restoreReady(bound: ArmOneBound): void {
  * @param code the exit code `arm-pr` returned
  */
 function settleArm(bound: ArmOneBound, said: string[], code: number): void {
-  const exited = code === ARM_EXIT.DONE ? "" : `arm-pr exited ${code}${said.length > 0 ? ` (${said[said.length - 1]})` : ""}`;
+  const exited = code === ARM_EXIT.DONE ? "" : `arm-pr exited ${code}${said.length > 0 ? ` (${said.at(-1)})` : ""}`;
   const node = readBackNode(bound, exited); if (node === null) return;
-  if (armedHereOf(node, said, bound.pr.number)) {
+  if (isArmedHere(node, said, bound.pr.number)) {
     recordArmed(bound, node, exited);
     return;
   }
@@ -187,8 +174,8 @@ function recordArmed(bound: ArmOneBound, node: Parameters<typeof armedFromApi>[0
 function readBackNode(bound: ArmOneBound, exited: string): Parameters<typeof armedFromApi>[0] | null {
   try {
     return reads.armedNodeOf({ number: bound.pr.number, repo: bound.repo, run: bound.run });
-  } catch (cause) {
-    failArm(bound, `${exited || `arm-pr exited ${ARM_EXIT.DONE}`}, and the read-back could not say whether it took: ${cause instanceof Error ? cause.message : cause}`);
+  } catch (error) {
+    failArm(bound, `${exited || `arm-pr exited ${ARM_EXIT.DONE}`}, and the read-back could not say whether it took: ${Error.isError(error) ? error.message : error}`);
     return null;
   }
 }
@@ -199,7 +186,7 @@ function readBackNode(bound: ArmOneBound, exited: string): Parameters<typeof arm
  * @param said the lines `arm-pr` wrote
  * @param number the pull request's number
  */
-function armedHereOf(node: Parameters<typeof armedFromApi>[0], said: string[], number: number): boolean {
+function isArmedHere(node: Parameters<typeof armedFromApi>[0], said: string[], number: number): boolean {
   return armedFromApi(node) && (node?.merged !== true || said.some((line) => line.startsWith(`arm-pr: armed #${number} -- `)));
 }
 
@@ -232,20 +219,20 @@ function failArm(bound: ArmOneBound, why: string): null {
  * @param given.log writes the line that names a failed read
  * @returns both, or `null` when either read failed, which is logged: nothing is armed by a pass that cannot ask.
  */
-function readOutsideArmLists({ repo, prs, run, log }: { repo: string; prs: OutsideArmPr[] | undefined; run?: (ghArgs: string[]) => string; log: (line: string) => void; }): OutsideArmLists | null {
+function readOutsideArmLists({ repo, prs, run, log }: ReadOutsideArmListsInput): OutsideArmLists | null {
   try {
     return readOutsideArmListsOrThrow({ repo, prs, run });
-  } catch (cause) {
-    log(`OUTSIDE-ARM: COULD NOT ASK -- ${cause instanceof Error ? cause.message : cause}. Nothing was armed this pass.`);
+  } catch (error) {
+    log(`OUTSIDE-ARM: COULD NOT ASK -- ${Error.isError(error) ? error.message : error}. Nothing was armed this pass.`);
     return null;
   }
 }
 
-function readOutsideArmListsOrThrow({ repo, prs, run }: { repo: string; prs: OutsideArmPr[] | undefined; run?: (ghArgs: string[]) => string; }): OutsideArmLists {
+function readOutsideArmListsOrThrow({ repo, prs, run }: OutsideArmListsOrThrowInput): OutsideArmLists {
   const listed = (prs ?? reads.readOutsideArmListed({ repo, limit: CANDIDATE_LIMIT, run })) as OutsideArmPr[];
   const nodes = reads.readOpenPullNodes({ repo, run });
-  if (!Array.isArray(listed) || !Array.isArray(nodes)) throw new Error("a read did not return a list");
-  const armedBy = new Map(nodes.map((node: { number: number | string; }) => [Number(node?.number), armedFromApi(node as Parameters<typeof armedFromApi>[0])]));
+  if (!Array.isArray(listed) || !Array.isArray(nodes)) throw new TypeError("a read did not return a list");
+  const armedBy = new Map(nodes.map((node: PullNumber) => [Number(node?.number), armedFromApi(node as Parameters<typeof armedFromApi>[0])]));
   return { listed, armedBy };
 }
 
@@ -262,13 +249,13 @@ function main() {
  * @param argv the program's arguments, `--outside-switches=` among them
  */
 export function runSweep(argv: string[] = process.argv): number {
-  const repo = process.env.GITHUB_REPOSITORY;
-  if (!repo) return cannotAsk("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
+  const repository = process.env.GITHUB_REPOSITORY;
+  if (!repository) return cannotAsk("CANNOT ASK: GITHUB_REPOSITORY is unset, so there is no repo to sweep.");
   const switchesPath = flagValue(argv, "outside-switches");
-  if (isOutsideSwitchOff(repo, switchesPath)) return EXIT.DRAINED;
-  const candidates = readCandidates(repo);
+  if (isOutsideSwitchOff(repository, switchesPath)) return EXIT.DRAINED;
+  const candidates = readCandidates(repository);
   if (candidates === null) return EXIT.CANNOT_ASK;
-  return sweepCandidates({ repo, outside: switchesPath !== undefined, candidates });
+  return sweepCandidates({ repo: repository, outside: switchesPath !== undefined, candidates });
 }
 
 function cannotAsk(line: string): number {
@@ -276,23 +263,26 @@ function cannotAsk(line: string): number {
   return EXIT.CANNOT_ASK;
 }
 
-function isOutsideSwitchOff(repo: string, switchesPath: string | undefined): boolean {
+function isOutsideSwitchOff(repository: string, switchesPath: string | undefined): boolean {
   if (switchesPath === undefined || outsideArmOn(switchesPath)) return false;
-  console.log(`SWEEP: outside.arm is off for ${repo} (${switchesPath}), so the outside home does nothing. The project's own sweep is unaffected.`);
+  console.log(`SWEEP: outside.arm is off for ${repository} (${switchesPath}), so the outside home does nothing. The project's own sweep is unaffected.`);
   return true;
 }
 
-/** The unarmed pull requests of `repo`, or `null` when they could not be listed, which is said. */
-function readCandidates(repo: string): string[] | null {
+/**
+ * The unarmed pull requests of `repository`, or `null` when they could not be listed, which is said.
+ * @param repository the repository whose open pull requests are listed
+ */
+function readCandidates(repository: string): string[] | null {
   try {
-    return unarmedCandidates(readOpenPullRequests(repo));
-  } catch (cause) {
-    console.error(`CANNOT ASK: listing open PRs failed -- ${cause instanceof Error ? cause.message : cause}`);
+    return unarmedCandidates(readOpenPullRequests(repository));
+  } catch (error) {
+    console.error(`CANNOT ASK: listing open PRs failed -- ${Error.isError(error) ? error.message : error}`);
     return null;
   }
 }
 
-function sweepCandidates({ repo, outside, candidates }: { repo: string; outside: boolean; candidates: string[]; }): number {
+function sweepCandidates({ repo, outside, candidates }: SweepCandidatesInput): number {
   if (candidates.length === 0) {
     console.log("SWEEP: every open non-draft PR against main is already armed.");
     return EXIT.DRAINED;
@@ -301,7 +291,7 @@ function sweepCandidates({ repo, outside, candidates }: { repo: string; outside:
   return exitStatusAfter(sweepEachCandidate({ repo, outside, candidates }));
 }
 
-function sweepEachCandidate({ repo, outside, candidates }: { repo: string; outside: boolean; candidates: string[]; }): string[] {
+function sweepEachCandidate({ repo, outside, candidates }: SweepCandidatesInput): string[] {
   const failed: string[] = [];
   for (const number of candidates) {
     sweepCandidate(number, { repo, outside, failed });
@@ -324,42 +314,42 @@ function exitStatusAfter(failed: string[]): number {
  * @param given.outside whether the outside home is in charge, which also refuses a fork's head
  * @param given.failed the numbers that could not be asked about or armed, which this adds to
  */
-function sweepCandidate(number: string, { repo, outside, failed }: { repo: string; outside: boolean; failed: string[]; }): void {
+function sweepCandidate(number: string, { repo, outside, failed }: SweepCandidateInput): void {
   const facts = readFactsOrReport({ number, repo, failed });
-  if (facts === null || skipsForkHead({ number, repo, outside })) return;
+  if (facts === null || isForkHeadSkipped({ number, repo, outside })) return;
   const { arm, reason } = decideAndWarn({ number, labels: facts.labels, checkRunCount: facts.checkRunCount });
-  const refusal = arm ? refusalBeforeArming({ number, repo, author: facts.author, prBody: facts.prBody, run: trimmedRunOrOwn() }) : ({ kind: "clear" } as { kind: "clear" });
+  const refusal = arm ? refusalBeforeArming({ number, repo, author: facts.author, prBody: facts.prBody, run: trimmedRunOrOwn() }) : ({ kind: "clear" } as ClearRefusal);
   if (shouldSkipIfHeld({ number, repo, arm, reason, refusal, failed })) return;
   armAndReport({ number, repo, reason, failed });
 }
 
-function readFactsOrReport({ number, repo, failed }: { number: string; repo: string; failed: string[]; }) {
+function readFactsOrReport({ number, repo, failed }: ReadFactsInput) {
   const facts = attempt(() => {
     const { labels, author, prBody, checkRunCount } = reads.readSweepFacts({ repo, number });
     return { labels, author, prBody, checkRunCount };
   });
   if (facts.ok) return facts.value;
-  console.log(`SWEEP: #${number} COULD NOT ASK -- ${facts.error instanceof Error ? facts.error.message : facts.error}`);
+  console.log(`SWEEP: #${number} COULD NOT ASK -- ${Error.isError(facts.error) ? facts.error.message : facts.error}`);
   failed.push(number);
   return null;
 }
 
-function skipsForkHead({ number, repo, outside }: { number: string; repo: string; outside: boolean; }): boolean {
+function isForkHeadSkipped({ number, repo, outside }: SkipForkHeadInput): boolean {
   if (!outside || reads.isCrossRepositoryPull({ repo, number }) === false) return false;
   console.log(`SWEEP: #${number} SKIPPED -- its head is in a fork, or whether it is was not read`);
   return true;
 }
 
-function armAndReport({ number, repo, reason, failed }: { number: string; repo: string; reason: string; failed: string[]; }): void {
+function armAndReport({ number, repo, reason, failed }: ArmAndReportInput): void {
   const armed = attempt(() => {
     reads.armPullAuto({ repo, number });
     return confirmArmed(number, repo);
   });
-  if (!armed.ok) reportArmFailure({ number, repo, cause: armed.error, failed });
-  else reportConfirmation({ number, reason, confirmed: armed.value, failed });
+  if (armed.ok) {reportConfirmation({ number, reason, confirmed: armed.value, failed });}
+  else {reportArmFailure({ number, repo, cause: armed.error, failed });}
 }
 
-function reportConfirmation({ number, reason, confirmed, failed }: { number: string; reason: string; confirmed: boolean; failed: string[]; }): void {
+function reportConfirmation({ number, reason, confirmed, failed }: ReportConfirmationInput): void {
   if (confirmed) {
     console.log(`SWEEP: #${number} ARMED -- ${reason}`);
     return;
@@ -369,7 +359,7 @@ function reportConfirmation({ number, reason, confirmed, failed }: { number: str
   failed.push(number);
 }
 
-function reportArmFailure({ number, repo, cause, failed }: { number: string; repo: string; cause: unknown; failed: string[]; }): void {
+function reportArmFailure({ number, repo, cause, failed }: ReportArmFailureInput): void {
   const verdict = armFailureVerdict({ number, repo, cause });
   console.log(verdict.line);
   if (verdict.failed) failed.push(number);
@@ -379,38 +369,35 @@ function reportArmFailure({ number, repo, cause, failed }: { number: string; rep
  * Did the arm actually take? Asked of the API, never inferred from `gh pr merge --auto` not throwing: `gh` can print "already queued to merge" to stderr and exit 0 without the mutation landing. The shell call not throwing is evidence the command was accepted, not that the mutation landed.
  * It is read as `auto_merge != null` or already merged. A fast main can land the pull request between the arm call and this read, the same race `mergedMeanwhile` answers for the mirror case, so a landed pull request counts as confirmed rather than forcing a read of a field a merged pull request may no longer carry.
  * @param number the pull request's number
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param deps the reads and waits, which a test replaces
  * @param deps.read reads whether the arm took, from the API
  * @param deps.sleep blocks between two reads
  * @param deps.log writes a line for each read that failed
  * @returns whether the arm took, as the API reports it
  */
-export function confirmArmed(number: string, repo: string, { read = readArmed, sleep = sleepSync, log = console.log }: {
-    read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
-    log?: (line: string) => void;
-} = {}): boolean {
-  return hasReadSaidTrue({ number, repo, label: "confirm-armed", reads: CONFIRM_ARMED_READS,
+export function confirmArmed(number: string, repository: string, { read = readArmed, sleep = sleepSync, log = console.log }: SweepReadDependencies = {}): boolean {
+  return hasReadSaidTrue({ number, repo: repository, label: "confirm-armed", reads: CONFIRM_ARMED_READS,
     waitMs: CONFIRM_ARMED_WAIT_MS, waitFor: waitBetweenReads, read, sleep, log });
 }
 
 /**
  * The wait a test may shorten, and nothing else may. The tests of the whole sweep run it against a fake `gh` that never changes its answer, so no injected `sleep` reaches them, and each read would otherwise exhaust its retries in real time; they set this variable to `0` for the sweep they run. Production leaves it unset, and no shipped unit, workflow or script sets it (`sweep-wait-override.test.ts` reads them), so an unset or unreadable value is the real wait. A value that is not a whole number of milliseconds is ignored rather than guessed at, because a typo must not turn the race window into zero.
  * @param realMs the real wait, in milliseconds, used unless the variable is a whole number
- * @param env the environment the variable is read from
+ * @param environment the environment the variable is read from
  */
-export function waitBetweenReads(realMs: number, env: NodeJS.ProcessEnv = process.env) {
-  const given = env[SWEEP_WAIT_ENV];
+export function waitBetweenReads(realMs: number, environment: NodeJS.ProcessEnv = process.env) {
+  const given = environment[SWEEP_WAIT_ENV];
   return given !== undefined && /^\d+$/.test(given) ? Number(given) : realMs;
 }
 
 /**
  * One read of whether the arm took, from the API.
  * @param number the pull request's number
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  */
-function readArmed(number: string, repo: string) {
-  return reads.isArmedPull({ repo, number });
+function readArmed(number: string, repository: string) {
+  return reads.isArmedPull({ repo: repository, number });
 }
 
 /**
@@ -427,10 +414,10 @@ function readArmed(number: string, repo: string) {
  * @param deps.armed reads whether it is armed or queued meanwhile
  * @returns the line to print, and whether the arm failed
  */
-export function armFailureVerdict({ number, repo, cause }: { number: string; repo: string; cause: unknown; }, { merged = mergedMeanwhile, armed = confirmArmed }: { merged?: (n: string, r: string) => boolean; armed?: (n: string, r: string) => boolean; } = {}): { failed: boolean; line: string; } {
+export function armFailureVerdict({ number, repo, cause }: ArmFailureInput, { merged = mergedMeanwhile, armed = confirmArmed }: ArmFailureDependencies = {}): ArmFailureVerdict {
   if (merged(number, repo)) return { failed: false, line: mergedMeanwhileLine(number) };
   if (armed(number, repo)) return { failed: false, line: armedMeanwhileLine(number) };
-  return { failed: true, line: `SWEEP: #${number} FAILED TO ARM -- ${cause instanceof Error ? cause.message : cause}` };
+  return { failed: true, line: `SWEEP: #${number} FAILED TO ARM -- ${Error.isError(cause) ? cause.message : cause}` };
 }
 
 /**
@@ -438,36 +425,33 @@ export function armFailureVerdict({ number, repo, cause }: { number: string; rep
  * It is asked more than once. The race is the `arm` job merging the very pull request this sweep listed, and one read at that instant can get the pre-merge answer. So a `false` is re-read, a bounded number of times with a named wait between, before it is believed.
  * Unreadable is not merged. A lookup that fails counts as `false`, so the caller reports FAILED TO ARM, which is the honest answer: not knowing why an arm failed is not the same as knowing it was harmless. The failure is printed with its cause, because a bare `catch` made "the lookup failed" and "not merged yet" the same line.
  * @param number the pull request's number
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  * @param deps the reads and waits, which a test replaces
  * @param deps.read reads whether the pull request merged, from the API
  * @param deps.sleep blocks between two reads
  * @param deps.log writes a line for each read that failed
  * @returns whether it merged
  */
-export function mergedMeanwhile(number: string, repo: string, { read = readMerged, sleep = sleepSync, log = console.log }: {
-    read?: (number: string, repo: string) => boolean; sleep?: (ms: number) => void;
-    log?: (line: string) => void;
-} = {}): boolean {
-  return hasReadSaidTrue({ number, repo, label: "merged-meanwhile", reads: MERGED_MEANWHILE_READS,
+export function mergedMeanwhile(number: string, repository: string, { read = readMerged, sleep = sleepSync, log = console.log }: SweepReadDependencies = {}): boolean {
+  return hasReadSaidTrue({ number, repo: repository, label: "merged-meanwhile", reads: MERGED_MEANWHILE_READS,
     waitMs: MERGED_MEANWHILE_WAIT_MS, waitFor: waitBetweenReads, read, sleep, log });
 }
 
 /**
  * One read of whether the pull request merged, from the API.
  * @param number the pull request's number
- * @param repo the repository the pull request is in
+ * @param repository the repository the pull request is in
  */
-function readMerged(number: string, repo: string) {
-  return reads.isMergedPull({ repo, number });
+function readMerged(number: string, repository: string) {
+  return reads.isMergedPull({ repo: repository, number });
 }
 
 /**
  * One read of the open pull requests against main, with every field `armedFromApi` decides on.
- * @param repo the repository, as `owner/name`
+ * @param repository the repository, as `owner/name`
  */
-function readOpenPullRequests(repo: string) {
-  return reads.readOpenPullNodes({ repo });
+function readOpenPullRequests(repository: string) {
+  return reads.readOpenPullNodes({ repo: repository });
 }
 
 /**
@@ -481,8 +465,8 @@ function readOpenPullRequests(repo: string) {
  * @param nodes the open pull requests as the read gives them, or `null`
  * @returns PR numbers as strings, in the order the API returned them
  */
-export function unarmedCandidates(nodes: Array<{ number: number | string; isDraft?: boolean; } & Parameters<typeof armedFromApi>[0]> | null): string[] {
-  return (nodes ?? [])
+export function unarmedCandidates(nodes: Array<CandidateNode & Parameters<typeof armedFromApi>[0]> | null): string[] {
+  return (Array.isArray(nodes) ? nodes : [])
     .filter((pr) => pr && pr.isDraft !== true && !armedFromApi(pr))
     .map((pr) => String(pr.number));
 }

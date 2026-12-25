@@ -11,45 +11,42 @@
 import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { checkReleaseAge, excludeListOf, registryPublishedAt, verdictLines, type PublishedAt } from "./release-age.ts";
-
-/** What the CLI reads: the arguments, a lockfile's text at a revision (`null` when absent), the registry, the clock, and where a line goes. */
-export type CliDeps = Readonly<{ argv: readonly string[]; show: (rev: string, path: string, checkout: string) => string | null; published: PublishedAt; now: () => number; say: (line: string) => void }>;
-
-type Args = Readonly<{ base: string; head: string; lockfiles: readonly string[]; checkout: string }>;
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { checkReleaseAge, excludeListOf, registryPublishedAt, verdictLines } from "./release-age.ts";
+import type { CliArguments, CliDependencies } from "./release-age-cli.types.ts";
 
 const USAGE = "usage: release-age-cli.ts --base <rev> --head <rev> --lockfile <path> [--lockfile <path> ...] [--checkout <dir>]";
 const EXIT = { clear: 0, held: 1, unreadable: 2 } as const;
 
 /**
  * The exit code of one run: the worst of the lockfiles' verdicts, or 64 for arguments it does not know.
- * @param deps the arguments, the readers, the clock and the output
+ * @param dependencies the arguments, the readers, the clock and the output
  * @returns the exit code
  */
-export async function runCli(deps: CliDeps): Promise<number> {
-  const args = parseArgs(deps.argv);
-  if (typeof args === "string") {
-    deps.say(args);
+export async function runCli(dependencies: CliDependencies): Promise<number> {
+  const arguments_ = parseArguments(dependencies.argv);
+  if (typeof arguments_ === "string") {
+    dependencies.say(arguments_);
     return 64;
   }
-  const codes = await Promise.all(args.lockfiles.map((path) => exitOf(deps, args, path)));
+  const codes = await Promise.all(arguments_.lockfiles.map((path) => exitOf(dependencies, arguments_, path)));
   return Math.max(0, ...codes);
 }
 
 /**
  * The exit code for the lockfile at `path`, after saying its lines.
- * @param deps the readers (`show`, `published`, `now`) and where a line goes (`say`)
- * @param args the `base` and `head` revisions and the `checkout` they are read in
+ * @param dependencies the readers (`show`, `published`, `now`) and where a line goes (`say`)
+ * @param arguments_ the `base` and `head` revisions and the `checkout` they are read in
  * @param path the lockfile's path
  * @returns 0, 1 or 2
  */
-async function exitOf(deps: CliDeps, args: Args, path: string): Promise<number> {
-  const { show, published, now, say } = deps;
-  const { base, head, checkout } = args;
-  const exclude = excludeListOf(show(base, join(dirname(path), "pnpm-workspace.yaml"), checkout));
+async function exitOf(dependencies: CliDependencies, arguments_: CliArguments, path: string): Promise<number> {
+  const { show, published, now, say } = dependencies;
+  const { base, head, checkout } = arguments_;
+  const workspacePath = join(dirname(path), "pnpm-workspace.yaml");
+  const exclude = excludeListOf(show(base, workspacePath, checkout));
   const verdict = await checkReleaseAge({ base: show(base, path, checkout) ?? "", head: show(head, path, checkout) ?? "", published, now: now(), exclude });
-  verdictLines(verdict).forEach((line) => say(`${path}: ${line}`));
+  for (const line of verdictLines(verdict)) say(`${path}: ${line}`);
   return EXIT[verdict.kind];
 }
 
@@ -58,15 +55,15 @@ async function exitOf(deps: CliDeps, args: Args, path: string): Promise<number> 
  * @param argv the arguments after the program's name, as flag and value pairs
  * @returns the revisions and lockfile paths, or what is wrong
  */
-function parseArgs(argv: readonly string[]): Args | string {
+function parseArguments(argv: readonly string[]): CliArguments | string {
   const pairs = Array.from({ length: Math.ceil(argv.length / 2) }, (_, at): [string, string | undefined] => [argv[2 * at], argv[2 * at + 1]]);
   const valuesOf = (flag: string): string[] => pairs.filter(([each]) => each === flag).flatMap(([, value]) => (value === undefined ? [] : [value]));
-  const unknown = pairs.some(([flag, value]) => value === undefined || !["--base", "--head", "--lockfile", "--checkout"].includes(flag));
+  const isUnknown = pairs.some(([flag, value]) => value === undefined || !["--base", "--head", "--lockfile", "--checkout"].includes(flag));
   const [base] = valuesOf("--base");
   const [head] = valuesOf("--head");
   const lockfiles = valuesOf("--lockfile");
-  const complete = base !== undefined && head !== undefined && lockfiles.length > 0;
-  return unknown || !complete ? USAGE : { base, head, lockfiles, checkout: valuesOf("--checkout")[0] ?? "." };
+  const isComplete = base !== undefined && head !== undefined && lockfiles.length > 0;
+  return isUnknown || !isComplete ? USAGE : { base, head, lockfiles, checkout: valuesOf("--checkout")[0] ?? "." };
 }
 
 /**
@@ -78,7 +75,7 @@ function parseArgs(argv: readonly string[]): Args | string {
  */
 function gitShow(rev: string, path: string, checkout: string): string | null {
   try {
-    return execFileSync("git", ["show", `${rev}:${path}`], { cwd: checkout, env: sandboxGitEnv(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
+    return execFileSync("git", ["show", `${rev}:${path}`], { cwd: checkout, env: sandboxGitEnvironment(), encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] });
   } catch {
     return null;
   }

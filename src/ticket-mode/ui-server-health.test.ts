@@ -2,7 +2,7 @@
 // no-token: gh -- the page's service and the instance are real handlers on 127.0.0.1, with the tracker, the code host, the pool and the loop readings injected; nothing is spawned
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
@@ -11,12 +11,14 @@ import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
-import type { HealthView } from "./health-route.ts";
+import type { HealthView } from "./health-route.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.ts";
 import { passedOn } from "./remote-access/remote-proxy.ts";
 import { createBoard } from "./server.ts";
 import { parseTicketSettings } from "./settings/settings.ts";
 import { createUi } from "./ui-server.ts";
+import type { ListeningPort } from "./ui-server.types.ts";
+import type { ListenHandler, LoopReader } from "./ui-server-health.types.ts";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };
 const BOARD_LOOP: LoopReading = { ...PAGE, p99Ms: 2_013 };
@@ -32,23 +34,23 @@ async function assertPageServesBoardHealth(): Promise<void> {
 }
 
 /** This machine's instance, answering `BOARD` on its `/api/health`, and the page's service in front of it, with `loop` as its own reading when one is given. */
-async function services(loop?: () => LoopReading) {
-  const stateDir = tmpDir("ticket-ui-health-");
-  const key = boardKey(boardKeyPath(stateDir));
+async function services(loop?: LoopReader) {
+  const stateDirectory = tmpDir("ticket-ui-health-");
+  const key = boardKey(boardKeyPath(stateDirectory));
   const pool = { tick: async () => {}, reviewNewHeads: () => {}, stopWriterRun: () => {}, stop: () => {}, close: async () => {}, dismiss: async () => {}, remove: async () => {}, reconcile: async () => {}, ensureSession: async () => {}, refreshTracker: async () => {}, watchFeedback: () => {}, releaseReviewers: () => {}, retargetStacked: () => {}, rebaseStacked: async () => {}, applyEdit: async () => {}, discardEdit: () => {}, respond: async () => {} };
   let instancePort = 0;
   const instance = await listen((port) => {
     instancePort = port;
-    const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir, tickets: { port } });
-    return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key, queuePath: join(stateDir, "queue.json"), choicePath: join(stateDir, "choice.json"), pool, version: null, next: () => null, health: () => BOARD }).handle;
+    const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/r/netbox" }, stateDir: stateDirectory, tickets: { port } });
+    return createBoard({ settings, source: createFakeTracker([]), codeHost: createFakeCodeHost(), key, queuePath: join(stateDirectory, "queue.json"), choicePath: join(stateDirectory, "choice.json"), pool, version: null, next: () => null, health: () => BOARD }).handle;
   });
-  const sessions = browserSessions(browserSessionsPath(stateDir));
+  const sessions = browserSessions(browserSessionsPath(stateDirectory));
   const read: ConnectionsRead = { connections: [{ name: "local", kind: "local" }], refusal: null, migrated: null };
-  const connections = createConnections(read.connections, { local: { port: instancePort, keyPath: boardKeyPath(stateDir) } });
+  const connections = createConnections(read.connections, { local: { port: instancePort, keyPath: boardKeyPath(stateDirectory) } });
   const page = await listen((port) => createUi({ port, key, sessions, read, connections, ...(loop === undefined ? {} : { loop }) }).handle);
   const cookie = `ticket_session=${sessions.open()}`;
-  const get = async (path: string, headers: Record<string, string> = { cookie }) => {
-    const response = await fetch(`${page.base}${path}`, { headers });
+  const get = async (path: string, headers?: Record<string, string>) => {
+    const response = await fetch(`${page.base}${path}`, { headers: headers ?? { cookie } });
     return [response.status, await response.json()] as const;
   };
   return { get, key, close: async () => { await page.close(); await instance.close(); connections.close(); } };
@@ -57,13 +59,13 @@ async function services(loop?: () => LoopReading) {
 type Served = Awaited<ReturnType<typeof services>>;
 
 /** A server for `handle` on a free port on 127.0.0.1: its base address, and what closes it. */
-async function listen(handle: (port: number) => (req: IncomingMessage, res: ServerResponse) => Promise<void>) {
+async function listen(handle: ListenHandler) {
   const probe = createServer();
   await new Promise<void>((done) => probe.listen(0, "127.0.0.1", done));
-  const port = (probe.address() as { port: number }).port;
+  const port = (probe.address() as ListeningPort).port;
   await new Promise<void>((done) => probe.close(() => done()));
   const handler = handle(port);
-  const server = createServer((req, res) => { void handler(req, res); });
+  const server = createServer((request, response) => { void handler(request, response); });
   await new Promise<void>((done) => server.listen(port, "127.0.0.1", done));
   return { base: `http://127.0.0.1:${port}`, close: () => new Promise<void>((done) => server.close(() => done())) };
 }

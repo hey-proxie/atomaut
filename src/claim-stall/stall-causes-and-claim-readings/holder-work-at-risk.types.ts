@@ -1,4 +1,4 @@
-import type { Claim } from "../../pulls/pr-ownership.ts";
+import type { Claim } from "../../pulls/pr-ownership.types.ts";
 
 /** The answer of a read of work the holder holds: `none` when nothing is at risk, `at-risk` when work exists nowhere else, `unknown` when git would not say. */
 export type WorkAtRisk = { state: "none" | "at-risk" | "unknown"; dirty: number; unpushed: number; why?: string; trees?: string[]; };

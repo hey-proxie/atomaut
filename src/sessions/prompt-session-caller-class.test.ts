@@ -14,11 +14,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promptOrQueue, orderClass, failureLedgerPath, STANCE, EXIT } from "./prompt-session.ts";
 import { parseFailureLedger } from "../failures/failure-ledger.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
+import type { ClassKeyed, SendOptions } from "./prompt-session-caller-class.types.ts";
 
 const NOW = Date.UTC(2026, 9, 9, 12);
 const agents = (status: string) => [{ label: "worker-4452", status }];
-type SendOptions = { sender?: string | null; status?: string; append?: (path: string, data: string) => void };
-const keys = (entries: { classKey: string }[]) => entries.map((e) => e.classKey).sort();
+const keys = (entries: ClassKeyed[]) => entries.map((event) => event.classKey).toSorted(compareCodeUnits);
 function assertNotChairmanCorrection(text: string) {
   const { entries } = send(text);
   assert.ok(!keys(entries).includes("chairman-correction"), JSON.stringify(text));
@@ -34,35 +35,35 @@ function assertNotChairmanCorrection(text: string) {
  * @param options.append replaces the ledger write, so a test can make it fail
  */
 function send(text: string, options: SendOptions = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "caller-class-"));
-  try { return sendInto(dir, text, options); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const directory = mkdtempSync(join(tmpdir(), "caller-class-"));
+  try { return sendInto(directory, text, options); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
-function sendInto(dir: string, text: string, { sender = null, status = "working", append }: SendOptions) {
+function sendInto(directory: string, text: string, { sender = null, status = "working", append }: SendOptions) {
   const reported: string[] = [];
-  const path = join(dir, "queue");
+  const path = join(directory, "queue");
   const code = promptOrQueue({ run: () => "{}", label: "worker-4452", text, agents: agents(status), path, stance: STANCE.ORDER, sender, sleep: () => {}, now: NOW,
-    ledger: { report: (line) => reported.push(line), ...(append ? { append: append as never } : {}) } });
+    ledger: { report: (line) => { reported.push(line); }, ...(append ? { append: append as never } : {}) } });
   const entries = ledgerEntriesAt(path);
   const queued = (() => { try { return readFileSync(path, "utf8").trim().length > 0; } catch { return false; } })();
   return { code, entries, reported, queued };
 }
 function ledgerEntriesAt(path: string): ReturnType<typeof parseFailureLedger> {
-  try { return parseFailureLedger(readFileSync(failureLedgerPath(path), "utf8")); } catch (cause) { assert.equal((cause as NodeJS.ErrnoException).code, "ENOENT"); return []; }
+  try { return parseFailureLedger(readFileSync(failureLedgerPath(path), "utf8")); } catch (error) { assert.equal((error as NodeJS.ErrnoException).code, "ENOENT"); return []; }
 }
 function assertRefusedOrderLeavesNoLedger() {
-  const dir = mkdtempSync(join(tmpdir(), "caller-class-"));
-  try { assertRefusedWithoutLedger(dir); } finally { rmSync(dir, { recursive: true, force: true }); }
+  const directory = mkdtempSync(join(tmpdir(), "caller-class-"));
+  try { assertRefusedWithoutLedger(directory); } finally { rmSync(directory, { recursive: true, force: true }); }
 }
-function assertRefusedWithoutLedger(dir: string) {
-  const refused = promptOrQueue({ run: () => "{}", label: "no-such-session", text: "x", agents: [], path: join(dir, "queue"), stance: STANCE.ORDER, sender: null, sleep: () => {}, now: NOW });
+function assertRefusedWithoutLedger(directory: string) {
+  const refused = promptOrQueue({ run: () => "{}", label: "no-such-session", text: "x", agents: [], path: join(directory, "queue"), stance: STANCE.ORDER, sender: null, sleep: () => {}, now: NOW });
   assert.equal(refused, EXIT.REFUSED);
-  assert.throws(() => readFileSync(failureLedgerPath(join(dir, "queue")), "utf8"), /ENOENT/);
+  assert.throws(() => readFileSync(failureLedgerPath(join(directory, "queue")), "utf8"), /ENOENT/);
 }
 
 test("an order from an unidentified caller is recorded as `unidentified-caller-order`, with the time and a ref naming the addressee", () => {
   const { code, entries } = send("Please fix the thing.");
   assert.equal(code, EXIT.QUEUED);
-  const proxy = entries.find((e) => e.classKey === "unidentified-caller-order");
+  const proxy = entries.find((event) => event.classKey === "unidentified-caller-order");
   assert.ok(proxy, `recorded: ${JSON.stringify(entries)}`);
   assert.equal(proxy.at, NOW);
   assert.match(proxy.ref, /^worker-4452\/\d+-[0-9a-f]{8}$/);

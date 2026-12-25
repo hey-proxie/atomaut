@@ -1,7 +1,7 @@
 import type { claimRefusal, recordRemoval, rowsClosed } from "./worktree/worktree-removal.ts";
 import type { TicketHold } from "./ticket-mode/worktree-ready/worktree-hold.types.ts";
-import type { PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/prune-types.ts";
-import type { OpenPulls } from "./prune-worktrees/prune-types.ts";
+import type { PruneReport, Recovery, ReportedWorktree } from "./prune-worktrees/index.types.ts";
+import type { OpenPulls } from "./prune-worktrees/index.types.ts";
 import type { WorktreeGit } from "./prune-worktrees/worktree-git.ts";
 
 /** The run's seams: git, the removal, the clock and the policies that decide what a dirty tree, an open PR or a ticket may hold. */

@@ -11,20 +11,20 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { seatModeOf, seatsPath } from "./seat-mode.ts";
-import type { SeatModeDeps } from "./seat-mode.ts";
+import type { SeatModeDependencies, ReadFailure, RiggedSeats } from "./seat-mode.types.ts";
 
 const PATH = "/project/.agent-org/seats.json";
 const KNOWN = new Set(["answer-owed", "review-requested"]);
 
 function assertNotAnObjectIsSeat(text: string): void {
-  const rigged = deps(text);
+  const rigged = dependencies(text);
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", text);
   assert.equal(rigged.lines.length, 1, text);
   assert.ok(rigged.lines[0].includes(PATH), text);
 }
 
 function assertOtherValueKeepsItsOwn(value: unknown): void {
-  const rigged = deps(JSON.stringify({ "answer-owed": value, "review-requested": "run" }));
+  const rigged = dependencies(JSON.stringify({ "answer-owed": value, "review-requested": "run" }));
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat", JSON.stringify(value));
   assert.equal(seatModeOf("review-requested", rigged.deps), "run", JSON.stringify(value));
   assert.equal(rigged.lines.length, 1, JSON.stringify(value));
@@ -38,7 +38,7 @@ function assertOtherValueKeepsItsOwn(value: unknown): void {
  * @param text the file's text, null when the file is absent, or an error code to fail the read with
  * @param over the deps to replace in the default
  */
-function deps(text: string | null | { code: string }, over: Partial<SeatModeDeps> = {}): { deps: SeatModeDeps; lines: string[]; reads: string[] } {
+function dependencies(text: string | null | ReadFailure, over: Partial<SeatModeDependencies> = {}): RiggedSeats {
   const lines: string[] = [];
   const reads: string[] = [];
   const read = ((path: string) => {
@@ -46,43 +46,43 @@ function deps(text: string | null | { code: string }, over: Partial<SeatModeDeps
     if (text === null) throw Object.assign(new Error("no such file"), { code: "ENOENT" });
     if (typeof text !== "string") throw Object.assign(new Error("denied"), { code: text.code });
     return text;
-  }) as unknown as SeatModeDeps["read"];
-  return { deps: { path: PATH, known: KNOWN, read, diagnostic: (line) => lines.push(line), warned: new Set(), ...over }, lines, reads };
+  }) as unknown as SeatModeDependencies["read"];
+  return { deps: { path: PATH, known: KNOWN, read, diagnostic: (line) => { lines.push(line); }, warned: new Set(), ...over }, lines, reads };
 }
 
 test("POSITIVE CONTROL: the file says run, the registry holds the cause: run", () => {
-  const rigged = deps(JSON.stringify({ "answer-owed": "run" }));
+  const rigged = dependencies(JSON.stringify({ "answer-owed": "run" }));
   assert.equal(seatModeOf("answer-owed", rigged.deps), "run");
   assert.deepEqual(rigged.lines, []);
   assert.deepEqual(rigged.reads, [PATH]);
 });
 
 test("POSITIVE CONTROL: the choice is per cause, so a second cause is its own answer", () => {
-  const rigged = deps(JSON.stringify({ "answer-owed": "run", "review-requested": "seat" }));
+  const rigged = dependencies(JSON.stringify({ "answer-owed": "run", "review-requested": "seat" }));
   assert.equal(seatModeOf("answer-owed", rigged.deps), "run");
   assert.equal(seatModeOf("review-requested", rigged.deps), "seat");
 });
 
 test("NEGATIVE CONTROL: no file is seat, and quietly", () => {
-  const rigged = deps(null);
+  const rigged = dependencies(null);
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
   assert.deepEqual(rigged.lines, []);
 });
 
 test("NEGATIVE CONTROL: an empty file is seat", () => {
-  const rigged = deps("");
+  const rigged = dependencies("");
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
 });
 
 test("NEGATIVE CONTROL: `{}` is seat, and quietly: the project has not chosen", () => {
-  const rigged = deps("{}");
+  const rigged = dependencies("{}");
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
   assert.deepEqual(rigged.lines, []);
 });
 
 test("NEGATIVE CONTROL: malformed JSON turns EVERY class to seat, and the line names the file and not what it held", () => {
   const secret = "{ \"answer-owed\": \"run\", TOKEN-hunter2";
-  const rigged = deps(secret);
+  const rigged = dependencies(secret);
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
   assert.equal(seatModeOf("review-requested", rigged.deps), "seat");
   assert.equal(rigged.lines.length, 1, "said once per file, not once per call");
@@ -97,7 +97,7 @@ test("NEGATIVE CONTROL: JSON that is not an object (array, string, null, number)
 });
 
 test("NEGATIVE CONTROL: a file that exists and cannot be read is seat and says which file", () => {
-  const rigged = deps({ code: "EACCES" });
+  const rigged = dependencies({ code: "EACCES" });
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
   assert.equal(rigged.lines.length, 1);
   assert.ok(rigged.lines[0].includes(PATH));
@@ -110,26 +110,26 @@ test("NEGATIVE CONTROL: a value other than seat/run is seat for that cause, and 
 });
 
 test("NEGATIVE CONTROL: a cause the file does not name is seat", () => {
-  const rigged = deps(JSON.stringify({ "review-requested": "run" }));
+  const rigged = dependencies(JSON.stringify({ "review-requested": "run" }));
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
 });
 
 test("NEGATIVE CONTROL: `run` for a cause the registry does not hold is seat, and the file is not even read", () => {
-  const rigged = deps(JSON.stringify({ "no-such-cause": "run" }));
+  const rigged = dependencies(JSON.stringify({ "no-such-cause": "run" }));
   assert.equal(seatModeOf("no-such-cause", rigged.deps), "seat");
   assert.deepEqual(rigged.reads, []);
 });
 
 test("NEGATIVE CONTROL: an empty registry makes every cause seat, which is the state of the tree today", () => {
-  const rigged = deps(JSON.stringify({ "answer-owed": "run" }), { known: new Map() });
+  const rigged = dependencies(JSON.stringify({ "answer-owed": "run" }), { known: new Map() });
   assert.equal(seatModeOf("answer-owed", rigged.deps), "seat");
 });
 
 test("NEGATIVE CONTROL: names that live on Object.prototype are not causes the file named", () => {
   const known = new Set(["constructor", "__proto__", "toString"]);
-  const rigged = deps("{}", { known });
+  const rigged = dependencies("{}", { known });
   for (const cause of known) assert.equal(seatModeOf(cause, rigged.deps), "seat", cause);
-  const named = deps("{\"constructor\": \"run\"}", { known });
+  const named = dependencies("{\"constructor\": \"run\"}", { known });
   assert.equal(seatModeOf("constructor", named.deps), "run");
 });
 

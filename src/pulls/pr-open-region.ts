@@ -5,6 +5,7 @@ import { splitRegionEntry } from "../specs/region-paths.ts";
 import { ACCEPTANCE_DIR } from "../specs/acceptance-file.ts";
 import { CHANGESET_SCAFFOLD } from "../host/scaffold-directories.ts";
 import { regionCovers, regionCoversIn } from "../specs/region-paths.ts";
+import type { OutsideRegionDeclaration, OutsideRegionDeclarations, RegionPassInput, RegionRefusalInput, RegionStandingInput } from "./pr-open-region.types.ts";
 
 /**
  * WHAT NOBODY CHOOSES, EXEMPT FROM THE REGION, AND NAMED SO THE REFUSAL CAN PRINT IT. A row's Region is the
@@ -52,14 +53,14 @@ export function regionScopeOf(tree: string, declared: readonly string[], body: s
  * name the escape and miss its shape (a hyphen, no reason), so the refusal can say why one did not clear.
  * @param body the pull request body, whose lines are read for the escape
  */
-export function outsideRegionDeclarations(body: string):{ declared: { path: string; reason: string; }[]; malformed: string[]; } {
-  const declared: { path: string; reason: string; }[] = [];
+export function outsideRegionDeclarations(body: string): OutsideRegionDeclarations {
+  const declared: OutsideRegionDeclaration[] = [];
   const malformed: string[] = [];
   for (const line of body.split(/\r\n|\r|\n/)) recordEscapeLine(line, declared, malformed);
   return { declared, malformed };
 }
 
-function recordEscapeLine(line: string, declared: { path: string; reason: string; }[], malformed: string[]): void {
+function recordEscapeLine(line: string, declared: OutsideRegionDeclaration[], malformed: string[]): void {
   const named = OUTSIDE_REGION_LINE.exec(line);
   if (!named) return;
   const shape = OUTSIDE_REGION_SHAPE.exec(named[1].trim());
@@ -78,7 +79,7 @@ function recordEscapeLine(line: string, declared: { path: string; reason: string
  * @param options.declared the paths cleared by an `Outside-Region:` line
  * @param options.treeKey the declared key of the repository this tree is
  */
-export function standingAgainstRegion(file: string, { region, declared, treeKey = "" }: { region: readonly string[]; declared: readonly { path: string; }[]; treeKey?: string; }): "inside" | "exempt" | "declared" | "outside" {
+export function standingAgainstRegion(file: string, { region, declared, treeKey = "" }: RegionStandingInput): "inside" | "exempt" | "declared" | "outside" {
   if (region.some((entry) => regionCoversIn(entry, treeKey, file))) return "inside";
   if (REGION_EXEMPT.some(({ entry }) => regionCovers(entry, file))) return "exempt";
   if (declared.some(({ path }) => regionCovers(path, file))) return "declared";
@@ -94,7 +95,7 @@ export function standingAgainstRegion(file: string, { region, declared, treeKey 
  * @param options.base the ref the diff is read from
  * @param options.malformed the lines that name the escape and miss its shape
  */
-export function regionRefusalText({ rows, outside, region, base, malformed }: { rows: string; outside: string[]; region: readonly string[]; base: string; malformed: string[]; }): string {
+export function regionRefusalText({ rows, outside, region, base, malformed }: RegionRefusalInput): string {
   const ignored = malformed.map((line) => `\n  IGNORED, not the declared shape (an em dash and a reason are required): ${line}`);
   return `pr-open: REFUSED -- ${outside.length} path(s) changed outside ${rows}'s Region (the diff read is `
     + `${base}...HEAD; \`git fetch origin\` first if that ref is stale):\n`
@@ -115,7 +116,7 @@ export function regionRefusalText({ rows, outside, region, base, malformed }: { 
  * @param options.standing each changed path's standing, in the same order
  * @param options.base the ref the diff is read from
  */
-export function regionPassLine({ rows, changed, standing, base }: { rows: string; changed: string[]; standing: string[]; base: string; }): string {
+export function regionPassLine({ rows, changed, standing, base }: RegionPassInput): string {
   const count = (kind: string) => standing.filter((s) => s === kind).length;
   return `REGION: ${changed.length} changed path(s) against ${rows}'s Region (${base}...HEAD): ${count("inside")} inside, `
     + `${count("exempt")} exempt, ${count("declared")} cleared by an Outside-Region line.`;

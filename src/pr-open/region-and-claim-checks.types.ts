@@ -1,7 +1,7 @@
 import type { ClosesReference } from "../acceptance-commands/command-classes-and-declarations.ts";
 import type { ClaimedRow, ClaimedRows } from "../closes-mismatch-check.ts";
 import type { CodeRepository } from "../project/project-config.types.ts";
-import type { TreeRoot } from "../region-paths/tree-root.ts";
+import type { TreeRoot } from "../region-paths/tree-root.types.ts";
 import type { CommandRead } from "./index.types.ts";
 
 /** Prints one line of a note or a refusal. */

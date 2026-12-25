@@ -3,7 +3,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { holdsKey } from "../server.ts";
+import { hasKey } from "../server.ts";
 import { KEY, board, overHttp, keyed } from "./board-fixture.ts";
 
 async function assertRefusedWithoutKey(base: string, path: string) {
@@ -35,10 +35,10 @@ test("over HTTP: a browser's session cookie opens nothing on the instance", asyn
 });
 
 test("the instance is paired by its key in the header alone, compared whole", () => {
-  assert.equal(holdsKey({ headers: { "x-ticket-token": KEY } }, KEY), true);
-  assert.equal(holdsKey({ headers: { "x-ticket-token": "wrong" } }, KEY), false);
-  assert.equal(holdsKey({ headers: { "x-ticket-token": `${"a".repeat(47)}\u00e9` } }, KEY), false, "a header of the key's length but more bytes is refused, not thrown");
-  assert.equal(holdsKey({ headers: {} }, KEY), false);
+  assert.equal(hasKey({ headers: { "x-ticket-token": KEY } }, KEY), true);
+  assert.equal(hasKey({ headers: { "x-ticket-token": "wrong" } }, KEY), false);
+  assert.equal(hasKey({ headers: { "x-ticket-token": `${"a".repeat(47)}\u00e9` } }, KEY), false, "a header of the key's length but more bytes is refused, not thrown");
+  assert.equal(hasKey({ headers: {} }, KEY), false);
 });
 
 test("A11-257: over HTTP, recording a fix needs the board's key as every other POST does", async () => {

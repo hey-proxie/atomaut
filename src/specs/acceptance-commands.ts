@@ -12,6 +12,10 @@
  * Read `headerIndices` before adding a fourth section reader.
  * The names re-exported at the foot of this file are the package's public interface, which public-interface.test.ts checks.
  */
+import type {
+  CheckoutDirectory, CheckoutMergeOf, CheckoutMergeSeams, CheckoutRun, CheckoutSeam, CwdAction, EligibilitySeams, EligibilityVerdict, InstallSeams,
+  OrgSidePullRequest, OrgSideSeams, OrgSideVerdict, OutsideSwitches, ReleaseSeams, ReportOutcome, ReportRun, RowLabelsPart, ShadowAcceptance, ShadowAcceptanceOptions,
+} from "./acceptance-commands.types.ts";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { pnpmCliInvocation } from "../lib/npm-cli-executable.ts";
@@ -40,14 +44,8 @@ import { runAcceptanceCommand } from "../acceptance-commands/suite-and-checkout-
  *
  * `reason` is the sentence a person reads, so each refusal names the first rule that failed.
  */
-export type OrgSidePullRequest = {
-  number?: unknown; headRefName?: unknown; headRefOid?: unknown; isCrossRepository?: unknown; body?: unknown;
-  headRepository?: { name?: unknown; nameWithOwner?: unknown; } | null; author?: { login?: unknown; } | null;
-};
 export const ORG_SIDE_BRANCH_PREFIX = "agent/";
 
-/** `pass` and `fail` are the command's own verdict at `head`; `not-run` is every other state, which ARMS NOTHING (an unread verdict is not a pass). */
-export type OrgSideVerdict = { kind: "pass" | "fail" | "not-run"; head: string | null; lines: string[]; why: string; };
 
 /**
  * agent-org#1579 (the epic "agent-org stands alone", a11ign#928): THE OUTSIDE HOME OF a11ign's `acceptance` JOB, SHIPPED OFF, AND SHADOW WHEN ON.
@@ -62,12 +60,7 @@ export type OrgSideVerdict = { kind: "pass" | "fail" | "not-run"; head: string |
  * Not built here, said so: the job's Dependabot wait for a body is moot (only `agent/*` by a declared identity is eligible) and its `History: full` deepen is moot in the host's full clone.
  */
 export const OUTSIDE_ACCEPTANCE_FLAG = "outside.acceptance";
-export const outsideAcceptanceOn = (switches: Readonly<Record<string, unknown>> | null | undefined): boolean => switches?.[OUTSIDE_ACCEPTANCE_FLAG] === true;
-
-/** `agree`: the same pass or fail as the job. `disagree`: the two differ, which the canary counts. `not-compared`: the home did not run, or the job's verdict was not read. */
-export type ShadowAcceptance =
-  | { on: false; }
-  | { on: true; blocks: false; verdict: OrgSideVerdict; job: "pass" | "fail" | null; agreement: "agree" | "disagree" | "not-compared"; };
+export const isOutsideAcceptanceOn = (switches: OutsideSwitches): boolean => switches?.[OUTSIDE_ACCEPTANCE_FLAG] === true;
 
 /**
  * A caller that remembers verdicts by head hands its own `verdictOf`, and then the seams are not used.
@@ -77,13 +70,10 @@ export type ShadowAcceptance =
  * @param given.job the job's own verdict, or null when it was not read
  * @param given.verdictOf the caller's verdict for a pull request, when it has one
  */
-export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { switches, job = null, verdictOf, ...seams }: {
-  switches: Readonly<Record<string, unknown>> | null | undefined; job?: "pass" | "fail" | null;
-  verdictOf?: (pr: OrgSidePullRequest | null | undefined) => OrgSideVerdict;
-} & Parameters<typeof orgSideAcceptanceVerdict>[1]): ShadowAcceptance {
-  if (!outsideAcceptanceOn(switches)) return { on: false };
+export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { switches, job = null, verdictOf, ...seams }: ShadowAcceptanceOptions): ShadowAcceptance {
+  if (!isOutsideAcceptanceOn(switches)) return { on: false };
   const verdict = verdictOf === undefined ? orgSideAcceptanceVerdict(pr, seams) : verdictOf(pr);
-  const agreement = verdict.kind === "not-run" || job === null ? "not-compared" : verdict.kind === job ? "agree" : "disagree";
+  const agreement = job === null || verdict.kind === "not-run" ? "not-compared" : (verdict.kind === job ? "agree" : "disagree");
   return { on: true, blocks: false, verdict, job, agreement };
 }
 
@@ -104,42 +94,23 @@ export function shadowAcceptanceVerdict(pr: OrgSidePullRequest | null | undefine
  * @param seams.release frees the checkout directory after the run, whatever the verdict
  * @param seams.rowLabels the labels of the rows the pull request closes, handed to the report input; absent, the input carries none
  */
-export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo, checkout, prepare = () => {}, report = defaultOrgSideReport, release = () => {}, rowLabels }: {
-  byDeclaredIdentity: (pr: OrgSidePullRequest) => boolean; baseRepo: string; checkout: (head: string, number: number) => string; prepare?: (cwd: string) => void;
-  report?: (input: BodyReportInput, cwd: string) => { ok: boolean; lines: string[]; }; release?: (cwd: string) => void; rowLabels?: BodyReportInput["rowLabels"];
-}): OrgSideVerdict {
+export function orgSideAcceptanceVerdict(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo, checkout, prepare = () => {}, report = defaultOrgSideReport, release = () => {}, rowLabels }: OrgSideSeams): OrgSideVerdict {
   const eligibility = orgSideAcceptanceEligibility(pr, { byDeclaredIdentity, baseRepo });
   if (!eligibility.eligible) return { kind: "not-run", head: null, lines: [], why: `not run on the org side: ${eligibility.reason}` };
   const head = headOf(pr);
   const number = Number(pr?.number);
-  if (head === null || !Number.isInteger(number)) return { kind: "not-run", head, lines: [], why: "not run: the pull request's head or number was not read" };
+  if (head === null || !Number.isSafeInteger(number)) return { kind: "not-run", head, lines: [], why: "not run: the pull request's head or number was not read" };
   if (typeof pr?.body !== "string") return { kind: "not-run", head, lines: [], why: "not run: the pull request's body was not read" };
   return checkedOutVerdict({ checkout, number, head, body: pr.body, author: String(pr.author?.login), prepare, report, release, rowLabels });
 }
 
-interface ReportRun {
-  body: string;
-  author: string;
-  head: string;
-  cwd: string;
-  prepare: (cwd: string) => void;
-  report: (input: BodyReportInput, cwd: string) => { ok: boolean; lines: string[]; };
-  release: (cwd: string) => void;
-  rowLabels: BodyReportInput["rowLabels"];
-}
-
-interface CheckoutRun extends Omit<ReportRun, "cwd"> {
-  checkout: (head: string, number: number) => string;
-  number: number;
-}
-
 function checkedOutVerdict({ checkout, number, head, ...rest }: CheckoutRun): OrgSideVerdict {
-  const dir = checkoutDir(checkout, head, number);
-  if ("failure" in dir) return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${dir.failure})` };
-  return reportInCheckout({ ...rest, head, cwd: dir.cwd });
+  const directory = checkoutDirectory(checkout, head, number);
+  if ("failure" in directory) return { kind: "not-run", head, lines: [], why: `not run: no checkout at ${head.slice(0, 8)} (${directory.failure})` };
+  return reportInCheckout({ ...rest, head, cwd: directory.cwd });
 }
 
-function checkoutDir(checkout: CheckoutRun["checkout"], head: string, number: number): { cwd: string; } | { failure: string; } {
+function checkoutDirectory(checkout: CheckoutRun["checkout"], head: string, number: number): CheckoutDirectory {
   try {
     return { cwd: checkout(head, number) };
   } catch (error) {
@@ -186,7 +157,7 @@ function headOf(pr: OrgSidePullRequest | null | undefined): string | null {
  * @returns the first line of its message
  */
 function firstLine(error: unknown): string {
-  return String((error as Error).message ?? error).split("\n")[0].slice(0, 160);
+  return String((error as Error).message ?? error).split("\n", 1)[0].slice(0, 160);
 }
 
 /**
@@ -197,7 +168,7 @@ function firstLine(error: unknown): string {
  * @param head the head the run was made at
  * @returns the verdict
  */
-function runVerdict(result: { ok: boolean; lines: string[]; }, head: string): OrgSideVerdict {
+function runVerdict(result: ReportOutcome, head: string): OrgSideVerdict {
   return { kind: result.ok ? "pass" : "fail", head, lines: result.lines, why: result.ok ? `acceptance passed at ${head.slice(0, 8)}` : `acceptance FAILED at ${head.slice(0, 8)}` };
 }
 
@@ -206,20 +177,20 @@ function runVerdict(result: { ok: boolean; lines: string[]; }, head: string): Or
  * @param rowLabels the labels of the rows the pull request closes, when it names any
  * @returns the input's `rowLabels` field, or an empty object
  */
-function rowLabelsPart(rowLabels: BodyReportInput["rowLabels"]): { rowLabels?: BodyReportInput["rowLabels"] } {
+function rowLabelsPart(rowLabels: BodyReportInput["rowLabels"]): RowLabelsPart {
   return rowLabels === undefined ? {} : { rowLabels };
 }
 
-export function orgSideAcceptanceEligibility(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo }: { byDeclaredIdentity: (pr: OrgSidePullRequest) => boolean; baseRepo: string; }):
-  { eligible: true; } | { eligible: false; reason: string; } {
-  const no = (reason: string) => ({ eligible: false as const, reason });
-  if (pr === null || pr === undefined) return no("no pull request was read");
+const notEligible = (reason: string) => ({ eligible: false as const, reason });
+
+export function orgSideAcceptanceEligibility(pr: OrgSidePullRequest | null | undefined, { byDeclaredIdentity, baseRepo }: EligibilitySeams): EligibilityVerdict {
+  if (pr === null || pr === undefined) return notEligible("no pull request was read");
   const fork = forkRefusal(pr);
-  if (fork !== null) return no(fork);
+  if (fork !== null) return notEligible(fork);
   const headMismatch = headRepositoryRefusal(pr, baseRepo);
-  if (headMismatch !== null) return no(headMismatch);
-  if (typeof pr.headRefName !== "string" || !pr.headRefName.startsWith(ORG_SIDE_BRANCH_PREFIX)) return no(`its branch is not \`${ORG_SIDE_BRANCH_PREFIX}*\``);
-  if (!byDeclaredIdentity(pr)) return no(`its author \`${String(pr.author?.login ?? "")}\` is not an identity the host declares`);
+  if (headMismatch !== null) return notEligible(headMismatch);
+  if (typeof pr.headRefName !== "string" || !pr.headRefName.startsWith(ORG_SIDE_BRANCH_PREFIX)) return notEligible(`its branch is not \`${ORG_SIDE_BRANCH_PREFIX}*\``);
+  if (!byDeclaredIdentity(pr)) return notEligible(`its author \`${String(pr.author?.login ?? "")}\` is not an identity the host declares`);
   return { eligible: true };
 }
 
@@ -238,14 +209,14 @@ function forkRefusal(pr: OrgSidePullRequest): string | null {
  * Why `pr`'s head repository is not `baseRepo`'s, or null when it is that repository or the head names none: the head's name, compared case-insensitively
  * against the base and its repository half.
  * @param pr the pull request that was read
- * @param baseRepo the repository the head must belong to
+ * @param baseRepository the repository the head must belong to
  * @returns the refusal's words, or `null`
  */
-function headRepositoryRefusal(pr: OrgSidePullRequest, baseRepo: string): string | null {
+function headRepositoryRefusal(pr: OrgSidePullRequest, baseRepository: string): string | null {
   const head = pr.headRepository;
-  const named = typeof head?.nameWithOwner === "string" ? head.nameWithOwner : typeof head?.name === "string" ? head.name : null;
-  if (named !== null && named.toLowerCase() !== baseRepo.toLowerCase() && named.toLowerCase() !== baseRepo.split("/").at(-1)?.toLowerCase()) {
-    return `its head repository is \`${named}\`, not \`${baseRepo}\``;
+  const named = typeof head?.nameWithOwner === "string" ? head.nameWithOwner : (typeof head?.name === "string" ? head.name : null);
+  if (named !== null && named.toLowerCase() !== baseRepository.toLowerCase() && named.toLowerCase() !== baseRepository.split("/").at(-1)?.toLowerCase()) {
+    return `its head repository is \`${named}\`, not \`${baseRepository}\``;
   }
   return null;
 }
@@ -261,20 +232,18 @@ const defaultOrgSideReport = (input: BodyReportInput) => runCiBodyReports(input)
  * @param given.scratch the directory the checkouts are created under
  * @param given.git runs `git` with the arguments and directory it is given
  */
-export function checkoutPullRequestMerge({ repoRoot, scratch, git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: {
-  repoRoot: string; scratch: string; git?: (args: string[], cwd: string) => string;
-}): (head: string, number: number) => string {
+export function checkoutPullRequestMerge({ repoRoot, scratch, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: CheckoutMergeSeams): CheckoutSeam {
   return (head, number) => checkoutMergeOf({ repoRoot, scratch, git, head, number });
 }
 
-function checkoutMergeOf({ repoRoot, scratch, git, head, number }: { repoRoot: string; scratch: string; git: (args: string[], cwd: string) => string; head: string; number: number; }): string {
+function checkoutMergeOf({ repoRoot, scratch, git, head, number }: CheckoutMergeOf): string {
   git(["fetch", "--quiet", "origin", `refs/pull/${number}/merge`], repoRoot);
   const merged = git(["rev-parse", "FETCH_HEAD"], repoRoot).trim();
   const parents = git(["rev-list", "--parents", "-n", "1", merged], repoRoot).trim().split(/\s+/).slice(1);
   if (parents[1] !== head) throw new Error(`the merge ref's head is ${String(parents[1]).slice(0, 8)}, not ${head.slice(0, 8)}`);
-  const dir = join(scratch, `pr-${number}-${head.slice(0, 12)}`);
-  git(["worktree", "add", "--detach", "--force", dir, merged], repoRoot);
-  return dir;
+  const directory = join(scratch, `pr-${number}-${head.slice(0, 12)}`);
+  git(["worktree", "add", "--detach", "--force", directory, merged], repoRoot);
+  return directory;
 }
 
 /**
@@ -288,9 +257,7 @@ function checkoutMergeOf({ repoRoot, scratch, git, head, number }: { repoRoot: s
 export function installPullRequestCheckout({ run = (cwd: string) => {
   const pnpm = pnpmCliInvocation(["install", "--frozen-lockfile", "--offline", "--ignore-scripts"]);
   execFileSync(pnpm.command, pnpm.args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
-}, exists = existsSync }: {
-  run?: (cwd: string) => void; exists?: (path: string) => boolean;
-} = {}): (cwd: string) => void {
+}, exists = existsSync }: InstallSeams = {}): CwdAction {
   return (cwd) => { if (exists(join(cwd, "pnpm-lock.yaml"))) run(cwd); };
 }
 
@@ -300,9 +267,7 @@ export function installPullRequestCheckout({ run = (cwd: string) => {
  * @param given.repoRoot the repository the worktree was added to
  * @param given.git runs `git` with the arguments and directory it is given
  */
-export function releasePullRequestCheckout({ repoRoot, git = (args, cwd) => execFileSync("git", args, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: {
-  repoRoot: string; git?: (args: string[], cwd: string) => string;
-}): (cwd: string) => void {
+export function releasePullRequestCheckout({ repoRoot, git = (commandArguments, cwd) => execFileSync("git", commandArguments, { cwd, encoding: "utf8", env: sandboxGitEnv() }) }: ReleaseSeams): CwdAction {
   return (cwd) => { git(["worktree", "remove", "--force", cwd], repoRoot); };
 }
 

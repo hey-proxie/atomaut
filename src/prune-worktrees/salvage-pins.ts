@@ -3,8 +3,8 @@
  */
 import { createHash } from "node:crypto";
 import { basename } from "node:path";
-import type { Recovery } from "./prune-types.ts";
-import type { PinnedRef, WorktreeGit } from "./worktree-git.ts";
+import type { Recovery, PinnedRef, WorktreeGit, PinContext, ErrorWithStderr } from "./index.types.ts";
+import type { SalvageRequest, SalvageResult, SalvageContext, HeadPinOutcome, StagedPinOutcome, SalvageNames, SameTreeQuery, PinRequest } from "./salvage-pins.types.ts";
 
 /**
  * #4620: WHERE A DIRTY TREE'S WORK IS PINNED BEFORE THE TREE IS REMOVED, and the one place this tool writes a ref. `refs/salvage/*` is
@@ -33,16 +33,15 @@ export const SALVAGE_REF_PREFIX = "refs/salvage/";
  * @returns the refs and the commit holding the edits (the one the tree is
  *   then held to, see `discardPinnedEdits`), or why none could be trusted -- the tree then stands, DIRTY
  */
-export function salvageTracked(worktreePath: string, { recovery, git, now }: { recovery: Recovery; git: WorktreeGit; now: number; }): { refs: string[]; edits: string; } | { reason: string; } {
+export function salvageTracked(worktreePath: string, { recovery, git, now }: SalvageContext): SalvageResult {
   try {
     return pinSalvage({ worktreePath, recovery, git, ...namedFor(worktreePath, now) });
-  } catch (cause) {
+  } catch (error) {
     const holds = recovery.intentToAdd.length > 0 ? `${intentToAddNote(recovery.intentToAdd)}; ` : "";
-    return { reason: `${holds}its work could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
+    return { reason: `${holds}its work could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(error)})` };
   }
 }
 
-type SalvageRequest = { worktreePath: string; recovery: Recovery; git: WorktreeGit; epoch: number; name: string; mine: RegExp; };
 
 /**
  * Pins the commit a detached tree was at, under the name `salvageTracked` gives a detached head, and reads it back. The folder is not asked: this is for a registration whose folder is gone.
@@ -54,12 +53,12 @@ type SalvageRequest = { worktreePath: string; recovery: Recovery; git: WorktreeG
  * @param deps.now the time the ref is named with, in milliseconds
  * @returns the ref, or why it could not be trusted
  */
-export function pinDetachedHead(worktreePath: string, head: string, { git, now }: { git: WorktreeGit; now: number; }): { ref: string; } | { reason: string; } {
+export function pinDetachedHead(worktreePath: string, head: string, { git, now }: PinContext): HeadPinOutcome {
   const named = namedFor(worktreePath, now);
   try {
     return { ref: headPinOf({ ...named, git }, listSalvageRefs({ ...named, git }), head) };
-  } catch (cause) {
-    return { reason: `its commit could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
+  } catch (error) {
+    return { reason: `its commit could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(error)})` };
   }
 }
 
@@ -73,28 +72,29 @@ export function pinDetachedHead(worktreePath: string, head: string, { git, now }
  * @param deps.now the time the ref is named with, in milliseconds
  * @returns the ref, `null` when nothing is staged, or why it could not be trusted
  */
-export function pinStagedIndex(worktreePath: string, head: string, { git, now }: { git: WorktreeGit; now: number; }): { ref: string | null; } | { reason: string; } {
+export function pinStagedIndex(worktreePath: string, head: string, { git, now }: PinContext): StagedPinOutcome {
   try {
     const staged = git.indexCommit(worktreePath, head);
     return { ref: staged === "" ? null : editsPinOf({ ...namedFor(worktreePath, now), git }, staged, head) };
-  } catch (cause) {
-    return { reason: `what it has staged could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(cause)})` };
+  } catch (error) {
+    return { reason: `what it has staged could not be pinned under ${SALVAGE_REF_PREFIX} and read back (${failureDetail(error)})` };
   }
 }
 
 /** The ref already holding the tree of `commit` on `head`, or a new one at `commit`, named as `named` says. */
 function editsPinOf(named: Pick<SalvageRequest, "git" | "name" | "mine" | "epoch">, commit: string, head: string): string {
   const same = sameTreeOf(named.git, listSalvageRefs(named), { commit, head });
-  return same !== undefined ? same.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${named.name}-${named.epoch}`, sha: commit, git: named.git });
+  return same === undefined ? pinRef({ ref: `${SALVAGE_REF_PREFIX}${named.name}-${named.epoch}`, sha: commit, git: named.git }) : same.ref;
 }
 
 /** What the salvage refs of the tree at `worktreePath` are named with: its key, the time `now`, and the pattern that finds its own. */
-function namedFor(worktreePath: string, now: number): { epoch: number; name: string; mine: RegExp; } {
+function namedFor(worktreePath: string, now: number): SalvageNames {
   const name = salvageTreeKey(worktreePath);
-  return { epoch: Math.floor(now / 1000), name, mine: new RegExp(`^${SALVAGE_REF_PREFIX}${name.replace(/[.]/g, "\\.")}-(head-)?\\d+$`) };
+  const escapedName = name.replaceAll(".", String.raw`\.`);
+  return { epoch: Math.floor(now / 1000), name, mine: new RegExp(String.raw`^${SALVAGE_REF_PREFIX}${escapedName}-(head-)?\d+$`) };
 }
 
-function pinSalvage(request: SalvageRequest): { refs: string[]; edits: string; } | { reason: string; } {
+function pinSalvage(request: SalvageRequest): SalvageResult {
   const { worktreePath, recovery, git } = request;
   const listed = listSalvageRefs(request);
   const created = git.stashCreate(worktreePath);
@@ -103,8 +103,8 @@ function pinSalvage(request: SalvageRequest): { refs: string[]; edits: string; }
   const refs: string[] = [];
   if (recovery.branch === null) refs.push(headPinOf(request, listed, recovery.head));
   const same = sameTreeOf(git, listed, { commit: created, head: recovery.head });
-  refs.push(same !== undefined ? same.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-${request.epoch}`, sha: created, git }));
-  return { refs, edits: same !== undefined ? git.commitOfRef(same.ref) : created };
+  refs.push(same === undefined ? pinRef({ ref: `${SALVAGE_REF_PREFIX}${request.name}-${request.epoch}`, sha: created, git }) : same.ref);
+  return { refs, edits: same === undefined ? created : git.commitOfRef(same.ref) };
 }
 
 function listSalvageRefs({ name, mine, git }: Pick<SalvageRequest, "name" | "mine" | "git">): PinnedRef[] {
@@ -119,10 +119,10 @@ function unpinnableReason(recovery: Recovery, created: string): string | null {
 
 function headPinOf({ git, name, epoch }: Pick<SalvageRequest, "git" | "name" | "epoch">, listed: PinnedRef[], head: string): string {
   const pinned = listed.find(({ ref, commit }) => /-head-\d+$/.test(ref) && commit === head);
-  return pinned !== undefined ? pinned.ref : pinRef({ ref: `${SALVAGE_REF_PREFIX}${name}-head-${epoch}`, sha: head, git });
+  return pinned === undefined ? pinRef({ ref: `${SALVAGE_REF_PREFIX}${name}-head-${epoch}`, sha: head, git }) : pinned.ref;
 }
 
-function sameTreeOf(git: WorktreeGit, listed: PinnedRef[], { commit, head }: { commit: string; head: string; }): PinnedRef | undefined {
+function sameTreeOf(git: WorktreeGit, listed: PinnedRef[], { commit, head }: SameTreeQuery): PinnedRef | undefined {
   const wanted = git.treeOf(commit);
   return listed.find(({ ref, tree, parent }) => !/-head-\d+$/.test(ref) && tree === wanted && parent === head);
 }
@@ -135,7 +135,7 @@ function sameTreeOf(git: WorktreeGit, listed: PinnedRef[], { commit, head }: { c
  * @param request.sha the commit the ref must point at
  * @param request.git git
  */
-function pinRef({ ref, sha, git }: { ref: string; sha: string; git: WorktreeGit; }): string {
+function pinRef({ ref, sha, git }: PinRequest): string {
   git.createRef(ref, sha);
   const back = git.commitOfRef(ref);
   if (back !== sha) throw new Error(`${ref} reads back as ${back === "" ? "nothing" : back}, not ${sha}`);
@@ -150,10 +150,10 @@ function pinRef({ ref, sha, git }: { ref: string; sha: string; git: WorktreeGit;
  * @param cause the error the failed command threw
  */
 function failureDetail(cause: unknown): string {
-  const stderr = (cause as { stderr?: unknown }).stderr;
-  const said = typeof stderr === "string" ? stderr : Buffer.isBuffer(stderr) ? stderr.toString("utf8") : "";
-  const words = said.trim() !== "" ? said : cause instanceof Error ? cause.message : String(cause);
-  return words.replace(/\s+/g, " ").trim().slice(0, 200);
+  const stderr = (cause as ErrorWithStderr).stderr;
+  const said = typeof stderr === "string" ? stderr : (Buffer.isBuffer(stderr) ? stderr.toString("utf8") : "");
+  const words = said.trim() === "" ? (Error.isError(cause) ? cause.message : String(cause)) : said;
+  return words.replaceAll(/\s+/g, " ").trim().slice(0, 200);
 }
 
 /**
@@ -173,7 +173,7 @@ function salvageTreeKey(worktreePath: string): string {
  * @param worktreePath the tree's absolute path
  */
 function salvageTreeName(worktreePath: string): string {
-  const name = basename(worktreePath).replace(/[^A-Za-z0-9._-]+/g, "-").replace(/\.{2,}/g, ".").replace(/^[.-]+/, "");
+  const name = basename(worktreePath).replaceAll(/[^A-Za-z0-9._-]+/g, "-").replaceAll(/\.{2,}/g, ".").replace(/^[.-]+/, "");
   return name === "" ? "tree" : name;
 }
 

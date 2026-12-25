@@ -1,4 +1,4 @@
-import type { Label } from "../review/review-eval.ts";
+import type { Label } from "../review/review-eval.types.ts";
 import type { KeySetting } from "./key.types.ts";
 import type { LocalReviews } from "./local-review.types.ts";
 import type { EvalEntry } from "./set.types.ts";

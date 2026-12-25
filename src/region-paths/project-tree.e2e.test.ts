@@ -7,16 +7,18 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sandboxGitEnv } from "../lib/git-env.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { rootFilesOnMain } from "./root-file-reading.ts";
-import { trackedTopLevelDirs } from "../specs/region-paths.ts";
-import { standInProjectTree, type ProjectTree } from "./project-tree.test.support.ts";
+import { trackedTopLevelDirs as trackedTopLevelDirectories } from "../specs/region-paths.ts";
+import { standInProjectTree } from "./project-tree.test.support.ts";
+import type { ProjectTree } from "./project-tree.test.support.types.ts";
 
 const TRACKED = ["README.md", "package.json", "docs/a.md", "src/deep/b.ts"];
 const SCRATCH = mkdtempSync(join(tmpdir(), "project-tree-contract-"));
 after(() => rmSync(SCRATCH, { recursive: true, force: true }));
 
-const git = (cwd: string, ...args: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...args], { cwd, env: sandboxGitEnv(), stdio: "pipe" });
+const git = (cwd: string, ...arguments_: string[]) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...arguments_], { cwd, env: sandboxGitEnvironment(), stdio: "pipe" });
 
 function realRepository(name: string, { committed }: ProjectTree): string {
   const root = join(SCRATCH, name);
@@ -36,7 +38,7 @@ function realRepository(name: string, { committed }: ProjectTree): string {
  */
 const answers = (checkout: string) => {
   const root = rootFilesOnMain({ repoRoot: checkout });
-  return { files: [...root.files].sort(), source: root.source, dirs: trackedTopLevelDirs({ checkout }) };
+  return { files: [...root.files].toSorted(compareCodeUnits), source: root.source, dirs: trackedTopLevelDirectories({ checkout }) };
 };
 
 const CASES = [

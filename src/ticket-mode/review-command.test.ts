@@ -7,6 +7,7 @@ import { resolveProviders } from "./providers/providers.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
 import { createFakeReviewer } from "../plugins/fakes/reviewer.ts";
 import type { ReviewerPort, ReviewState } from "./reviewer-port/reviewer-port.ts";
+import type { PortOptions } from "./review-command.types.ts";
 
 const URL = "https://github.com/a11ign/control/pull/119";
 const HEAD = "3aeaba9bd".padEnd(40, "0");
@@ -17,7 +18,7 @@ const HEAD = "3aeaba9bd".padEnd(40, "0");
  * @param options how the port answers a live check
  * @param options.live whether a reviewer is already live for the head
  */
-const port = (answer: Awaited<ReturnType<ReviewerPort["start"]>>, { live = false }: { live?: boolean } = {}) => {
+const port = (answer: Awaited<ReturnType<ReviewerPort["start"]>>, { live = false }: PortOptions = {}) => {
   const calls: string[] = [];
   const fakePort: ReviewerPort = {
     live: async ({ pr, head }) => { calls.push(`live ${pr}@${head}`); return live; },
@@ -29,11 +30,10 @@ const port = (answer: Awaited<ReturnType<ReviewerPort["start"]>>, { live = false
 };
 
 /**
- * The pull request as `readState` reads it at `head`, with `reviews` on it.
- * @param head the head the state is read at
+ * The pull request as `readState` reads it at the head `HEAD`, with `reviews` on it.
  * @param reviews the reviews on the pull request
  */
-const stateAt = (head: string, reviews: ReviewState["reviews"] = []) => ({ head, reviews, settled: true, trust: "INSIDE", view: {} }) as unknown as ReviewState;
+const stateAt = (reviews: ReviewState["reviews"] = []) => ({ head: HEAD, reviews, settled: true, trust: "INSIDE", view: {} }) as unknown as ReviewState;
 
 /**
  * The reviewer's review on `head`, as GitHub lists it.
@@ -53,7 +53,7 @@ const asked = (state: ReviewState | null, extra: Partial<Parameters<typeof revie
 test("starts the reviewer at the pull request's current head, names the seat it started, and records it for the pool", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
   const recorded: string[][] = [];
-  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), record: (label, key, { head }) => { recorded.push([label, key, head]); } });
+  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(), started: new Set(), record: (label, key, { head }) => { recorded.push([label, key, head]); } });
   assert.equal(answer.code, 0);
   assert.match(answer.out, /started reviewer-control-119 for .*pull\/119 at 3aeaba9b/);
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`, `start ${URL}@${HEAD}`]);
@@ -63,17 +63,17 @@ test("starts the reviewer at the pull request's current head, names the seat it 
 test("A11-235: a start is recorded with its look: the time of the start and the pull request body it saw, so the pool can tell when the body changes", async () => {
   const { fakePort } = port({ label: "reviewer-control-119" });
   const looks: unknown[] = [];
-  const withBody = { ...stateAt(HEAD), view: { body: "Closes A11-1\n" } } as unknown as ReviewState;
+  const withBody = { ...stateAt(), view: { body: "Closes A11-1\n" } } as unknown as ReviewState;
   await reviewOnDemand({ url: URL, port: fakePort, readState: () => withBody, started: new Set(), now: () => 1234, record: (_label, _key, { look }) => { looks.push(look); } });
   assert.deepEqual(looks, [{ at: 1234, body: "Closes A11-1\n", seat: "reviewer-control-119" }], "HEY-341: and the seat, so the review is counted once the seat is given up");
   const bare: unknown[] = [];
-  await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), now: () => 5, record: (_label, _key, { look }) => { bare.push(look); } });
+  await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(), started: new Set(), now: () => 5, record: (_label, _key, { look }) => { bare.push(look); } });
   assert.deepEqual(bare, [{ at: 5, body: "", seat: "reviewer-control-119" }], "a host that gives no body has an empty one; a start with no brief has no decisions on its look, so none are compared (A11-250)");
 });
 
 test("a --head given is the head reviewed, and its posted review is what is checked at that head", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
-  const answer = await reviewOnDemand({ url: URL, head: "abc1234", port: fakePort, readState: () => stateAt(HEAD, [reviewOn("APPROVED", "abc1234")]), started: new Set(), record: () => {} });
+  const answer = await reviewOnDemand({ url: URL, head: "abc1234", port: fakePort, readState: () => stateAt([reviewOn("APPROVED", "abc1234")]), started: new Set(), record: () => {} });
   assert.equal(answer.code, 0);
   assert.match(answer.out, /already reviewed at abc1234/);
   assert.deepEqual(calls, [], "a head with a posted review starts nothing");
@@ -81,13 +81,13 @@ test("a --head given is the head reviewed, and its posted review is what is chec
 
 test("a head given that has no review is started at that head", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
-  await reviewOnDemand(asked(stateAt(HEAD), { port: fakePort, head: "abc1234" }));
+  await reviewOnDemand(asked(stateAt(), { port: fakePort, head: "abc1234" }));
   assert.deepEqual(calls, [`live ${URL}@abc1234`, `start ${URL}@abc1234`]);
 });
 
 test("a reviewer already live for that head is not started twice", async () => {
   const { fakePort, calls } = port({ label: "never" }, { live: true });
-  const answer = await reviewOnDemand(asked(stateAt(HEAD), { port: fakePort }));
+  const answer = await reviewOnDemand(asked(stateAt(), { port: fakePort }));
   assert.equal(answer.code, 0);
   assert.match(answer.out, /already working/);
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`]);
@@ -95,7 +95,7 @@ test("a reviewer already live for that head is not started twice", async () => {
 
 test("a head the pool already started a reviewer for is not started again, even when no reviewer is listed now", async () => {
   const { fakePort, calls } = port({ label: "never" });
-  const answer = await reviewOnDemand(asked(stateAt(HEAD), { port: fakePort, started: new Set([`${URL}@${HEAD}`]) }));
+  const answer = await reviewOnDemand(asked(stateAt(), { port: fakePort, started: new Set([`${URL}@${HEAD}`]) }));
   assert.equal(answer.code, 0);
   assert.match(answer.out, /already started for .* at 3aeaba9b, so none is started again/);
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`], "the start is not asked for");
@@ -103,7 +103,8 @@ test("a head the pool already started a reviewer for is not started again, even 
 
 async function assertPostedReviewSaid(state: string, word: string): Promise<void> {
   const { fakePort, calls } = port({ label: "never" });
-  const answer = await reviewOnDemand(asked(stateAt(HEAD, [reviewOn(state, HEAD)]), { port: fakePort }));
+  const reviewed = stateAt([reviewOn(state, HEAD)]);
+  const answer = await reviewOnDemand(asked(reviewed, { port: fakePort }));
   assert.equal(answer.code, 0);
   assert.match(answer.out, new RegExp(`already reviewed at 3aeaba9b: ${word}`));
   assert.deepEqual(calls, []);
@@ -115,21 +116,24 @@ test("a head with a posted approval or requested changes says which, and starts 
 
 test("a head that changed after requested changes is not reviewed yet, so it is started", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
-  await reviewOnDemand(asked(stateAt(HEAD, [reviewOn("CHANGES_REQUESTED", "68bd2e8d00000000000000000000000000000000")]), { port: fakePort }));
+  const changed = stateAt([reviewOn("CHANGES_REQUESTED", "68bd2e8d00000000000000000000000000000000")]);
+  await reviewOnDemand(asked(changed, { port: fakePort }));
   assert.deepEqual(calls, [`live ${URL}@${HEAD}`, `start ${URL}@${HEAD}`], "the new head is started");
 });
 
 test("the port's refusal is passed on with a non-zero code, and nothing is recorded: an outside author, checks not settled, a moved head", async () => {
   const { fakePort } = port({ refusal: "no reviewer for x: its checks at y have not settled green" });
-  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(HEAD), started: new Set(), record: () => { throw new Error("nothing is recorded"); } });
+  const answer = await reviewOnDemand({ url: URL, port: fakePort, readState: () => stateAt(), started: new Set(), record: () => { throw new Error("nothing is recorded"); } });
   assert.equal(answer.code, 1);
   assert.match(answer.out, /have not settled green/);
 });
 
 test("an address that is not a pull request is refused before anything is asked, and an unreadable one has no head", async () => {
   const { fakePort, calls } = port({ label: "never" });
-  assert.equal((await reviewOnDemand(asked(stateAt(HEAD), { port: fakePort, url: "a11ign/control#119" }))).code, 2);
-  assert.equal((await reviewOnDemand(asked(null, { port: fakePort }))).code, 1);
+  const notPull = await reviewOnDemand(asked(stateAt(), { port: fakePort, url: "a11ign/control#119" }));
+  assert.equal(notPull.code, 2);
+  const unreadable = await reviewOnDemand(asked(null, { port: fakePort }));
+  assert.equal(unreadable.code, 1);
   assert.deepEqual(calls, []);
 });
 
@@ -155,7 +159,7 @@ test("A11-161: ticket:review loads the enabled reviewer and starts it, and a rev
 
 test("A11-175: ticket:review starts a reviewer past a red unrequired check: the state names it, and nothing is refused for it", async () => {
   const { fakePort, calls } = port({ label: "reviewer-control-119" });
-  const state = { ...stateAt(HEAD), unrequiredRed: ["checks (cross-repo)"] } as ReviewState;
+  const state = { ...stateAt(), unrequiredRed: ["checks (cross-repo)"] } as ReviewState;
   const answer = await reviewOnDemand(asked(state, { port: fakePort }));
   assert.equal(answer.code, 0, answer.out);
   assert.match(answer.out, /started reviewer-control-119 for .*pull\/119 at 3aeaba9b/);

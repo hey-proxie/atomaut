@@ -17,7 +17,7 @@ export const PROTECTED_PROGRAMS = ["gh", "atomaut"] as const;
  * The bin directory the installer uses when `host.json` names none.
  * @param home the user's home directory, which the default bin directory is under
  */
-export const defaultBinDir = (home: string): string => join(home, ".local", "bin");
+export const defaultBinDirectory = (home: string): string => join(home, ".local", "bin");
 /** The paths of the host's protected programs in `binDir`. */
 export const protectedPaths = (binDir: string): string[] => PROTECTED_PROGRAMS.map((name) => join(binDir, name));
 

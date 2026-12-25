@@ -7,7 +7,7 @@
  * Every GitHub read goes through the code host's operations, never a direct `gh` call.
  * Labels and vocabulary come from the module that owns them and are never restated here, because two copies of one fact drifted.
  * `labelsToStrip` is imported for its pure decision only, and `close-rows-for-merged-pr.ts` must never import this file back, or the two form a cycle.
- * `READY_LABEL` and `WAS_READY_LABEL` are imported and then exported in two statements, because a bare re-export would not create the local names this file's code uses.
+ * `READY_LABEL` and `WAS_READY_LABEL` are re-exported from their owner, because this file never uses them locally.
  * This file reports label debris and never strips it: the tracker's labels are `product-manager`'s to change, by hand.
  */
 import { execFileSync } from "node:child_process";
@@ -15,28 +15,44 @@ import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { homeProjectDeclaration } from "../project/project-config.ts";
-import { sandboxGitEnv } from "../lib/git-env.ts";
-import { READY_LABEL, WAS_READY_LABEL, CLAIM_LABEL } from "../claims/claim-labels.ts";
-import { inScope, fetchOpenIssuesChecked, fetchReadyRowsWithBodies, fetchReportedOpenIssueNumbers } from "../ready-label-audit/tracker-walk.ts";
-import type { AuditScope } from "../ready-label-audit/tracker-walk.ts";
+import { sandboxGitEnv as sandboxGitEnvironment } from "../lib/git-env.ts";
+import {   CLAIM_LABEL } from "../claims/claim-labels.ts";
+export {WAS_READY_LABEL} from "../claims/claim-labels.ts";
+export {READY_LABEL} from "../claims/claim-labels.ts";
+import { inScope, fetchOpenIssuesChecked,   } from "../ready-label-audit/tracker-walk.ts";
+export {fetchOpenIssuesChecked} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReportedOpenIssueNumbers} from "../ready-label-audit/tracker-walk.ts";
+export {fetchReadyRowsWithBodies} from "../ready-label-audit/tracker-walk.ts";
+import type { AuditScope } from "../ready-label-audit/tracker-walk.types.ts";
 import { claimsNobodyIsWorking, fetchClaimActivity, formatDeadClaimLine } from "../ready-label-audit/dead-claims.ts";
-import type { StaleClaim } from "../ready-label-audit/dead-claims.ts";
-import { MUTEX_LABELS, reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
-import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard, openRowsAbsentFromBoard } from "../ready-label-audit/board-and-template-checks.ts";
-import { reportInvisibleRows, reportLabelless, reportClosedDebris, invisibleRows, labellessRows } from "../ready-label-audit/reachability-and-debris.ts";
+import type { StaleClaim } from "../ready-label-audit/dead-claims.types.ts";
+import type {
+  AuditCheck, AuditCheckInput, AuditResult, AuditTrackerInput, BranchAgeLine, CommandRunner, CredentialGapInput, FailedCheck,
+  AuditOptions, PartialAudit, RefusalInput, RunCheckInput, SkippedCheckInput, TrackerDeclaration, CheckGaps,
+} from "./ready-label-audit.types.ts";
+import {  reportMutexViolations, reportHandClaims, reportBothBoardLabels, reportStrandedByIncompleteDecline, reportStateLabels } from "../ready-label-audit/label-contradictions.ts";
+export {reportStateLabels} from "../ready-label-audit/label-contradictions.ts";
+export {MUTEX_LABELS} from "../ready-label-audit/label-contradictions.ts";
+import { reportStatusLabelDisagreements, reportUnclaimableReadyRows, reportAbsentFromBoard,  } from "../ready-label-audit/board-and-template-checks.ts";
+export {openRowsAbsentFromBoard} from "../ready-label-audit/board-and-template-checks.ts";
+import { reportInvisibleRows, reportLabelless, reportClosedDebris } from "../ready-label-audit/reachability-and-debris.ts";
+export {labellessRows} from "../ready-label-audit/reachability-and-debris.ts";
+export {invisibleRows} from "../ready-label-audit/reachability-and-debris.ts";
 import { reportAlreadyMerged, reportSoleUnmergedCloser } from "../ready-label-audit/merged-closer-checks.ts";
 import { reportUnattributableClosedRows } from "../ready-label-audit/provenance-checks.ts";
-import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift, readRowFilingDoc } from "../ready-label-audit/coverage-and-filing-checks.ts";
-import { reportProseBlockers, reportNewUmbrellaEdges, newUmbrellaEdges, UMBRELLA_EDGE_REFUSED_FROM } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+import { reportCoverageTrackerDisagreement, reportReleaseDrift, reportGuidanceDrift } from "../ready-label-audit/coverage-and-filing-checks.ts";
+export {readRowFilingDoc} from "../ready-label-audit/coverage-and-filing-checks.ts";
+import { reportProseBlockers, reportNewUmbrellaEdges } from "../ready-label-audit/waits-and-umbrella-edges.ts";
+export {newUmbrellaEdges} from "../ready-label-audit/waits-and-umbrella-edges.ts";
+export {UMBRELLA_EDGE_REFUSED_FROM} from "../ready-label-audit/waits-and-umbrella-edges.ts";
 
-export { READY_LABEL, WAS_READY_LABEL, MUTEX_LABELS, fetchOpenIssuesChecked, fetchReportedOpenIssueNumbers, fetchReadyRowsWithBodies, invisibleRows, labellessRows, reportStateLabels, openRowsAbsentFromBoard, readRowFilingDoc, UMBRELLA_EDGE_REFUSED_FROM, newUmbrellaEdges };
 
 /**
  * Runs `git`, and only git (`branchAges`); the GitHub reads go through the code host, with `ghRun`.
- * @param cmd the program to run
- * @param args its arguments
+ * @param command the program to run
+ * @param commandArguments its arguments
  */
-const defaultRun: (cmd: string, args: string[]) => string = (cmd, args): string => execFileSync(cmd, args, { encoding: "utf8", env: sandboxGitEnv() });
+const defaultRun: CommandRunner = (command, commandArguments): string => execFileSync(command, commandArguments, { encoding: "utf8", env: sandboxGitEnvironment() });
 
 /** Reports the claims nobody is working. Returns the count, so the caller decides severity. */
 function reportDeadClaims() {
@@ -98,15 +114,15 @@ function branchAges(numbers: number[], run: typeof defaultRun): Map<number, numb
  * @param given.now the current time, in unix seconds
  * @param given.numbers the row numbers to look for
  */
-function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: { line: string; now: number; numbers: number[]; }): void {
-  const [name, when] = line.trim().split(/\s+/);
+function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: BranchAgeLine): void {
+  const [name, when] = line.trim().split(/\s+/, 2);
   if (!name || !when) return;
   const match = /-(\d+)$/.exec(name);
   if (!match || !numbers.includes(Number(match[1]))) return;
   const rowNumber = Number(match[1]);
   const minutes = Math.floor((now - Number(when)) / 60);
-  const prev = ages.get(rowNumber);
-  if (prev === undefined || minutes < prev) ages.set(rowNumber, minutes);
+  const previous = ages.get(rowNumber);
+  if (previous === undefined || minutes < previous) ages.set(rowNumber, minutes);
 }
 
 /**
@@ -115,7 +131,7 @@ function recordBranchAge(ages: Map<number, number>, { line, now, numbers }: { li
  * `state labels` exists because a row can carry other labels and still have no state; `half-promoted rows` is the opposite defect to `rows no cause can reach`.
  * `unclaimable ready rows` catches a ready row whose template a claim would refuse, and `status vs ready label` is the only check that compares a label with the board Status.
  */
-export const CHECKS: [string, () => number][] = [
+export const CHECKS: AuditCheck[] = [
   ["open issues", reportMutexViolations],
   ["hand claims", reportHandClaims],
   ["labelless rows", reportLabelless],
@@ -174,7 +190,7 @@ function main() {
  * @param given.notRun the checks that could not run for the named credential gap
  * @param given.total how many checks were asked
  */
-function reportPartialAudit({ refused, notRun, total }: { refused: string[]; notRun: string[]; total: number; }): void {
+function reportPartialAudit({ refused, notRun, total }: PartialAudit): void {
   const partial = refused.length + notRun.length;
   if (partial > 0) {
     process.stderr.write(`\n${partial} of ${total} check(s) did not answer -- ${partialClauses({ refused, notRun }).join("; ")}. `
@@ -189,7 +205,7 @@ function reportPartialAudit({ refused, notRun, total }: { refused: string[]; not
  * @param given.refused the checks that refused for an unexplained reason
  * @param given.notRun the checks that could not run for the named credential gap
  */
-function partialClauses({ refused, notRun }: { refused: string[]; notRun: string[]; }): string[] {
+function partialClauses({ refused, notRun }: CheckGaps): string[] {
   const clauses: string[] = [];
   if (notRun.length > 0) {
     clauses.push(`${notRun.length} could not run for #546's one named, ungrantable credential gap: `
@@ -219,16 +235,14 @@ function reportSkippedChecks(skipped: string[]): void {
  * @param options the checks to run
  * @param options.checks the checks to run, `CHECKS` by default
  */
-export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: { checks?: [string, () => number][]; } = {}): { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; } {
-  const several = scopes.length > 1;
+export function auditTrackers(scopes: AuditScope[], { checks = CHECKS }: AuditOptions = {}): AuditResult {
+  const isSeveral = scopes.length > 1;
   const result: AuditResult = { findings: 0, refused: [], notRun: [], skipped: [], total: checks.length * scopes.length };
   for (const [position, scope] of scopes.entries()) {
-    result.findings += auditTracker({ position, scope, several, checks, result });
+    result.findings += auditTracker({ position, scope, several: isSeveral, checks, result });
   }
   return result;
 }
-
-type AuditResult = { findings: number; refused: string[]; notRun: string[]; skipped: string[]; total: number; };
 
 /**
  * Runs every check of one tracker, under its heading when the run has several trackers.
@@ -239,13 +253,13 @@ type AuditResult = { findings: number; refused: string[]; notRun: string[]; skip
  * @param given.checks the checks to run
  * @param given.result the run's outcome, updated in place
  */
-function auditTracker({ position, scope, several, checks, result }: { position: number; scope: AuditScope; several: boolean; checks: [string, () => number][]; result: AuditResult; }): number {
+function auditTracker({ position, scope, several, checks, result }: AuditTrackerInput): number {
   const suffix = several || scope.key !== "" ? ` (${scope.key === "" ? scope.repo : scope.key})` : "";
   if (several) process.stdout.write(`${position > 0 ? "\n" : ""}== tracker ${scope.key === "" ? "(primary)" : scope.key} -- ${scope.repo} ==\n`);
   let findings = 0;
-  checks.forEach(([what, check], index) => {
+  for (const [index, [what, check]] of checks.entries()) {
     findings += auditCheck({ what, check, index, scope, suffix, result });
-  });
+  }
   return findings;
 }
 
@@ -260,7 +274,7 @@ function auditTracker({ position, scope, several, checks, result }: { position: 
  * @param given.result the run's outcome, whose lists are updated in place
  * @returns the findings this check reported
  */
-function auditCheck({ what, check, index, scope, suffix, result }: { what: string; check: () => number; index: number; scope: AuditScope; suffix: string; result: AuditResult; }): number {
+function auditCheck({ what, check, index, scope, suffix, result }: AuditCheckInput): number {
   if (index > 0) process.stdout.write("\n");
   const reason = scope.key === "" ? undefined : PRIMARY_ONLY.get(what);
   if (reason !== undefined) {
@@ -277,7 +291,7 @@ function auditCheck({ what, check, index, scope, suffix, result }: { what: strin
  * @param given.reason why the check is not run
  * @param given.result the run's outcome, updated in place
  */
-function skipCheck({ label, reason, result }: { label: string; reason: string; result: AuditResult; }): void {
+function skipCheck({ label, reason, result }: SkippedCheckInput): void {
   process.stdout.write(`NOT RUN  ${label}: ${reason}\n`);
   result.skipped.push(label);
 }
@@ -291,7 +305,7 @@ function skipCheck({ label, reason, result }: { label: string; reason: string; r
  * @param given.refused the list that unexplained failures join
  * @param given.notRun the list that the named credential gap joins
  */
-function runCheck({ what, check, refused, notRun = [] }: { what: string; check: () => number; refused: string[]; notRun?: string[]; }): number {
+function runCheck({ what, check, refused, notRun = [] }: RunCheckInput): number {
   try {
     return check();
   } catch (error) {
@@ -308,7 +322,7 @@ function runCheck({ what, check, refused, notRun = [] }: { what: string; check: 
  * @param given.refused the list that unexplained failures join
  * @param given.notRun the list that the named credential gap joins
  */
-function recordFailure({ what, message, refused, notRun }: { what: string; message: string; refused: string[]; notRun: string[]; }): void {
+function recordFailure({ what, message, refused, notRun }: FailedCheck): void {
   if (isProjectsCredentialGap(message)) {
     noteCredentialGap({ what, message, notRun });
   } else {
@@ -323,7 +337,7 @@ function recordFailure({ what, message, refused, notRun }: { what: string; messa
  * @param given.message the error's message
  * @param given.notRun the list that the named credential gap joins
  */
-function noteCredentialGap({ what, message, notRun }: { what: string; message: string; notRun: string[]; }): void {
+function noteCredentialGap({ what, message, notRun }: CredentialGapInput): void {
   process.stderr.write(`NOT RUN ${what}: ${message} -- a named credential is absent (#546); only a `
     + "human can widen it, so this is counted apart from a genuine refusal.\n");
   notRun.push(what);
@@ -336,7 +350,7 @@ function noteCredentialGap({ what, message, notRun }: { what: string; message: s
  * @param given.message the error's message
  * @param given.refused the list that unexplained failures join
  */
-function noteRefusal({ what, message, refused }: { what: string; message: string; refused: string[]; }): void {
+function noteRefusal({ what, message, refused }: RefusalInput): void {
   process.stderr.write(`COULD NOT AUDIT ${what}: ${message}\n`);
   refused.push(what);
 }
@@ -357,7 +371,7 @@ function isProjectsCredentialGap(message: string): boolean {
  * @param declaration.tracker the trackers, each with `key` and `repo`
  * @param declaration.code the code repositories, each with `key` and `repo`
  */
-export function trackersOf(declaration: { tracker: readonly { key: string; repo: string; }[]; code: readonly { key: string; repo: string; }[]; } = homeProjectDeclaration()): AuditScope[] {
+export function trackersOf(declaration: TrackerDeclaration = homeProjectDeclaration()): AuditScope[] {
   return declaration.tracker.map(({ key, repo }) => ({ key, repo, codeRepo: declaration.code.find((code) => code.key === key)?.repo ?? repo }));
 }
 

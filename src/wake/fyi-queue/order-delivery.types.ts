@@ -1,7 +1,7 @@
 import type { ServedRecord } from "../../readings/serve-by-run.types.ts";
 import type { AccountLimit } from "../../accounts/account-limit.ts";
-import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.ts";
-import type { CeoOneShot } from "../../sessions/ceo-one-shot.ts";
+import type { OrchestratorOneShot } from "../../sessions/orchestrator-one-shot.types.ts";
+import type { CeoOneShot } from "../../sessions/ceo-one-shot.types.ts";
 import type { ReviewTrust } from "../../review/review-trust.ts";
 import type { LaunchFacts, OrderClock } from "../fyi-delivery-and-limits.ts";
 import type { ClaimOrders, HostLoad } from "../fyi-delivery-and-limits.types.ts";

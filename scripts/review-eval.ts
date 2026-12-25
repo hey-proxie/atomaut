@@ -5,7 +5,8 @@
 import { execFileSync } from "node:child_process";
 import type { RowsRun } from "../src/plugins/contracts/code-host-rows.ts";
 import { rows } from "../src/plugins/rows.ts";
-import { main, type EvalDeps as EvalDependencies } from "../src/review/review-eval.ts";
+import { main } from "../src/review/review-eval.ts";
+import type { EvalDependencies } from "../src/review/review-eval.types.ts";
 import { codexReview } from "../src/run-eval/codex-reviewer.ts";
 
 const BIG_BUFFER = 256 * 1024 * 1024;

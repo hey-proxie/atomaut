@@ -11,7 +11,7 @@ import type { DecisionClass, DecisionOrder } from "../decision-run/registry.type
 import type { DecisionRunDependencies, DecisionRunResult, ExecOptions, ExecResult } from "../decision-run/run.types.ts";
 import type { AccountLimit } from "../accounts/account-limit.ts";
 import type { ItemRef, TicketPort } from "../ticket-port/port.ts";
-import type { RowPlan } from "../serve-by-run/row-plans.ts";
+import type { RowPlan } from "../serve-by-run/row-plans.types.ts";
 import type { claudeExec } from "./serve-by-run.ts";
 
 /** The part of an order {@link serveByRun} reads: a {@link DecisionOrder} that always names its seat and its prompt. */

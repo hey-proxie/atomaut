@@ -5,10 +5,11 @@
  */
 import { join } from "node:path";
 import { declaredGhAccount } from "../gh/gh-identity.ts";
-import { GITHUB_ROLES, homeHostConfig, roleIdentity, type GithubRole } from "../host/host-config.ts";
+import { GITHUB_ROLES, homeHostConfig, roleIdentity } from "../host/host-config.ts";
+import type { GithubRole } from "../host/host-config.ts";
 import type { HostConfig } from "../host/host-config.types.ts";
-import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-dir.ts";
 import type { AccountDirectoryOf } from "./board-accounts.types.ts";
+import { REVIEWER_GH_CONFIG_DIR } from "../reviewer/reviewer-gh-config-directory.ts";
 
 /** The `gh` config directory each role's login is held in on a host with user accounts. */
 const ACCOUNT_DIRS: Partial<Record<GithubRole, AccountDirectoryOf>> = {
