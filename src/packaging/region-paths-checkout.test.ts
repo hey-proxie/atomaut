@@ -10,42 +10,12 @@
  *       directory is recognised from A. The positive control that the census marker notices the remedy is in
  *       `git-reads-name-their-checkout.test.ts`.
  */
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
-import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
+import { realpathSync } from "node:fs";
 import { HOME_CHECKOUT } from "../project/project-config.ts";
-import { regionPathsFromBody, trackedTopLevelDirs } from "../specs/region-paths.ts";
-
-/**
- * #1400: this file's git sandboxes are made in a directory of its own, and the `after` removes it. The run's private TMPDIR (`private-tmp.ts`) is
- * then never asked to remove anything this file made: a sandbox left behind here (CI named one, `region-paths-checkout.test.ts left 1 in its
- * TMPDIR`, on 2026-10-11 and 2026-10-13) is removed by this file's own cleanup. The run's TMPDIR is put back first; nothing outside `ownTmp` is touched.
- */
-let runTmp: string | undefined;
-let ownTmp = "";
-before(() => {
-  runTmp = process.env.TMPDIR;
-  ownTmp = mkdtempSync(join(tmpdir(), "region-paths-checkout-"));
-  process.env.TMPDIR = ownTmp;
-});
-after(() => {
-  if (runTmp === undefined) delete process.env.TMPDIR;
-  else process.env.TMPDIR = runTmp;
-  rmSync(ownTmp, { recursive: true, force: true });
-});
-
-/** Commit `files` (paths with a directory) into `box`. */
-function seed(box: GitSandbox, files: string[]): void {
-  for (const file of files) {
-    mkdirSync(dirname(join(box.dir, file)), { recursive: true });
-    writeFileSync(join(box.dir, file), "x\n");
-  }
-  box.run(["add", "."]);
-  box.commit("seed");
-}
+import { regionPathsFromBody, standInTrackedListing, trackedTopLevelDirs } from "../specs/region-paths.ts";
+import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 
 /** Run `body` with the process working directory in `dir`, restored after. */
 function inDirectory<T>(dir: string, body: () => T): T {
@@ -62,48 +32,47 @@ function enterDirectory(dir: string): string {
 const TOOL_FILES = ["src/a.mjs", "host/b.json", "onlyTool/c.txt"];
 const PROJECT_FILES = ["packages/lab/d.ts", "scripts/e.mjs", "onlyProject/f.txt"];
 
+/** What `git ls-files` prints in each checkout the stand-in knows. It throws for any other, so a question about an unexpected directory is never answered. */
+const listings = new Map<string, readonly string[]>([[HOME_CHECKOUT, PROJECT_FILES]]);
+standInTrackedListing((checkout) => {
+  const files = listings.get(checkout);
+  if (files === undefined) throw new Error(`fatal: not a git repository: ${checkout}`);
+  return files.map((file) => `${file}\n`).join("");
+});
+
+/** A directory of its own that the stand-in lists as holding `files`. */
+function checkoutHolding(files: readonly string[]): { dir: string } {
+  const dir = realpathSync(tmpDirForFile("region-paths-unit-"));
+  listings.set(dir, files);
+  return { dir };
+}
+
 test("#3366 (1) BEHAVIOUR: the process is in the TOOL's repository and `trackedTopLevelDirs` lists the PROJECT's directories", () => {
-  withGitSandbox((tool) => withGitSandbox((project) => {
-    seed(tool, TOOL_FILES);
-    seed(project, PROJECT_FILES);
-    const dirs = inDirectory(tool.dir, () => trackedTopLevelDirs({ checkout: project.dir }));
-    assert.deepEqual(dirs, ["onlyProject", "packages", "scripts"]);
-    assert.deepEqual(dirs.filter((d) => ["src", "host", "onlyTool"].includes(d)), [], "no directory only the tool has");
-  }));
+  const [tool, project] = [checkoutHolding(TOOL_FILES), checkoutHolding(PROJECT_FILES)];
+  const dirs = inDirectory(tool.dir, () => trackedTopLevelDirs({ checkout: project.dir }));
+  assert.deepEqual(dirs, ["onlyProject", "packages", "scripts"]);
+  assert.deepEqual(dirs.filter((d) => ["src", "host", "onlyTool"].includes(d)), [], "no directory only the tool has");
 });
 
 test("#3366 (3) CONTROL: the answer is per checkout -- asking about the tool afterwards is not served from the project's cache", () => {
-  withGitSandbox((tool) => withGitSandbox((project) => {
-    seed(tool, TOOL_FILES);
-    seed(project, PROJECT_FILES);
-    assert.deepEqual(trackedTopLevelDirs({ checkout: project.dir }), ["onlyProject", "packages", "scripts"]);
-    assert.deepEqual(trackedTopLevelDirs({ checkout: tool.dir }), ["host", "onlyTool", "src"]);
-    assert.equal(trackedTopLevelDirs({ checkout: project.dir }), trackedTopLevelDirs({ checkout: project.dir }), "memoised: the same array twice");
-  }));
+  const [tool, project] = [checkoutHolding(TOOL_FILES), checkoutHolding(PROJECT_FILES)];
+  assert.deepEqual(trackedTopLevelDirs({ checkout: project.dir }), ["onlyProject", "packages", "scripts"]);
+  assert.deepEqual(trackedTopLevelDirs({ checkout: tool.dir }), ["host", "onlyTool", "src"]);
+  assert.equal(trackedTopLevelDirs({ checkout: project.dir }), trackedTopLevelDirs({ checkout: project.dir }), "memoised: the same array twice");
 });
 
 test("#3366 (2) THE DEFAULT is `HOME_CHECKOUT`, from whichever directory the process is in", () => {
-  withGitSandbox((elsewhere) => {
-    seed(elsewhere, TOOL_FILES);
-    const fromElsewhere = inDirectory(elsewhere.dir, () => trackedTopLevelDirs());
-    assert.deepEqual(fromElsewhere, trackedTopLevelDirs({ checkout: HOME_CHECKOUT }));
-    assert.deepEqual(fromElsewhere.filter((d) => d === "onlyTool"), [], "not the directory the process stood in");
-    assert.ok(fromElsewhere.length > 0, "positive control: the project has tracked directories, so the comparison above compared something");
-  });
+  const elsewhere = checkoutHolding(TOOL_FILES);
+  const fromElsewhere = inDirectory(elsewhere.dir, () => trackedTopLevelDirs());
+  assert.deepEqual(fromElsewhere, trackedTopLevelDirs({ checkout: HOME_CHECKOUT }));
+  assert.deepEqual(fromElsewhere.filter((d) => d === "onlyTool"), [], "not the directory the process stood in");
+  assert.ok(fromElsewhere.length > 0, "positive control: the project has tracked directories, so the comparison above compared something");
 });
 
 test("#3366 (3) CONTROL: a Region path in a directory only the project has is recognised from the tool's directory", () => {
-  withGitSandbox((tool) => {
-    seed(tool, TOOL_FILES);
-    const dir = trackedTopLevelDirs({ checkout: HOME_CHECKOUT })[0];
-    assert.ok(dir, "the project has a top-level directory to name");
-    const found = inDirectory(tool.dir, () => regionPathsFromBody(`Region: \`${dir}/x.mjs\``));
-    assert.deepEqual(found, [`${dir}/x.mjs`]);
-  });
-});
-
-test("#1400 CONTROL: this file's git sandboxes are made in the directory the file owns, so its `after` removes them", () => {
-  withGitSandbox((box) => {
-    assert.equal(dirname(box.dir), realpathSync(ownTmp), "the sandbox sits in the file's own directory, not the run's private TMPDIR");
-  });
+  const tool = checkoutHolding(TOOL_FILES);
+  const dir = trackedTopLevelDirs({ checkout: HOME_CHECKOUT })[0];
+  assert.ok(dir, "the project has a top-level directory to name");
+  const found = inDirectory(tool.dir, () => regionPathsFromBody(`Region: \`${dir}/x.mjs\``));
+  assert.deepEqual(found, [`${dir}/x.mjs`]);
 });

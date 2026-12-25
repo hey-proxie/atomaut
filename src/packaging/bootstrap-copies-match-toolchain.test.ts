@@ -19,6 +19,8 @@
  *   - `compare` is fed a copy of the real source with a comment appended (no difference) and with an extra export (reported);
  *   - `compare` is fed the real toolchain module with each export replaced in turn, and each replacement must be reported by that export's OWN
  *     probe, which is what proves the probe table calls the thing it names.
+ * The `changed-files` stem runs git, so its comparisons are in `bootstrap-copies-match-toolchain.e2e.test.ts`.
+ *
  * The observable test below it checks the comparisons are not two silent answers (a refusal that exits, a fixture that resolves).
  *
  * NOT PROBED, and why: `changed-files`' and `cli-flags`' command-line entry is behind an `import.meta.url` guard against `process.argv[1]`, so
@@ -26,15 +28,17 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, realpathSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import {
   INSTALLED, LIB, ROOT, STEMS, TICK_ENTRIES, TOOLCHAIN, VERSION, call, closureOf, copiedStemsIn, declaredRange, fixtures, inProcess, put, satisfies, scratch,
   type Context, type Module,
 } from "./bootstrap-copies/copy-check-fixture.ts";
-type Outcome = { value: unknown } | { threw: string };
-type Probes = Record<string, Array<(module: Module, ctx: Context) => unknown>>;
+import { alteredCopy, assertReplacementReported, changedFilesProbes, compare, copyModule, toolchainModule, type Probes } from "./bootstrap-copies/compare-copies.test.support.ts";
+
+/** The stems whose probes run git, compared in `bootstrap-copies-match-toolchain.e2e.test.ts`. */
+const RUNS_GIT = ["changed-files"];
 
 /**
  * `refuseUnknownFlags` exits the process on refusal: capture the exit code and stderr instead of dying.
@@ -157,16 +161,7 @@ const PROBE_TABLES: Record<string, () => Probes> = {
       ],
     };
   },
-  "changed-files": () => {
-    const run = (range: string[], options: Record<string, unknown> = {}) => (m: Module, ctx: Context) => call(m, "changedFiles", range, { repoRoot: ctx.repo, ...options });
-    return {
-      changedFiles: [
-        run(["origin/main...HEAD"]), run(["origin/main", "HEAD"]), run(["HEAD~1", "HEAD"]), run(["HEAD~1", "HEAD"], { pathspec: ["packages"] }),
-        run(["HEAD~1", "HEAD"], { pathspec: ["scripts", "tools"] }), run(["HEAD", "HEAD"]), run(["HEAD~1", "HEAD"], { pathspec: [] }),
-        (m, ctx) => call(m, "changedFiles", ["HEAD~1", "HEAD"], { repoRoot: join(ctx.dir, "no-such-repository") }),
-      ],
-    };
-  },
+  "changed-files": changedFilesProbes,
   "local-import-closure": () => {
     const at = (ctx: Context, file: string) => join(ctx.imports, file);
     return {
@@ -235,69 +230,6 @@ const PROBE_TABLES: Record<string, () => Probes> = {
   },
 };
 
-function assertReplacementReported({ stem, name, reference, probes }: { stem: string; name: string; reference: Module; probes: Probes }): void {
-  const drifted = { ...reference, [name]: typeof reference[name] === "function" ? () => "drifted" : { drifted: true } };
-  const reported = compare({ reference, copy: drifted, probes, ctx: fixtures() });
-  assert.ok(reported.some((line) => line.startsWith(`${name} probe `)), `replacing ${stem}.${name} was not reported by a probe of ${name}: ${JSON.stringify(reported)}`);
-}
-
-/**
- * Every way `copy` differs from `reference`: the exported names, then each probe's outcome. Empty means no drift.
- * @param options the modules and probes compared
- * @param options.reference the toolchain's module, the answer the copy must match
- * @param options.copy the copy under test
- * @param options.probes the probes run on both modules
- * @param options.ctx the fixtures the probes read
- */
-function compare({ reference, copy, probes, ctx }: { reference: Module; copy: Module; probes: Probes; ctx: Context }): string[] {
-  const differences: string[] = [];
-  const left = Object.keys(reference).sort();
-  const right = Object.keys(copy).sort();
-  if (JSON.stringify(left) !== JSON.stringify(right)) differences.push(`exports differ: toolchain [${left}] vs copy [${right}]`);
-  for (const name of new Set([...left, ...right])) {
-    if (!(name in probes)) differences.push(`${name} is exported and has no probe`);
-  }
-  for (const [name, runs] of Object.entries(probes)) {
-    runs.forEach((run, index) => {
-      const want = outcomeOf(() => run(reference, ctx));
-      const got = outcomeOf(() => run(copy, ctx));
-      try {
-        assert.deepEqual(got, want);
-      } catch {
-        differences.push(`${name} probe ${index}: toolchain ${JSON.stringify(want)} vs copy ${JSON.stringify(got)}`);
-      }
-    });
-  }
-  return differences;
-}
-
-function outcomeOf(run: () => unknown): Outcome {
-  try {
-    return { value: run() };
-  } catch (error) {
-    return { threw: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-const importFile = async (path: string): Promise<Module> => import(pathToFileURL(path).href);
-const toolchainModule = async (stem: string): Promise<Module> => import(`${TOOLCHAIN}/lib/${stem}`);
-const copyModule = async (stem: string): Promise<Module> => importFile(join(LIB, `${stem}.ts`));
-
-/** A copy of the real `stem` source and the files it imports, laid out as in `src/lib`, with `edit` applied to the stem's own text. */
-async function alteredCopy(stem: string, edit: (text: string) => string): Promise<Module> {
-  const root = scratch("altered");
-  put(join(root, "package.json"), '{ "type": "module" }\n');
-  for (const file of closureOf([join(LIB, `${stem}.ts`)])) assertAndLayOut({ root, stem, file, edit });
-  return importFile(join(root, "lib", `${stem}.ts`));
-}
-
-function assertAndLayOut({ root, stem, file, edit }: { root: string; stem: string; file: string; edit: (text: string) => string }): void {
-  assert.ok(!relative(LIB, file).startsWith(".."), `${stem} imports ${file}, outside src/lib: the altered copy cannot be laid out beside it`);
-  const text = readFileSync(file, "utf8");
-  put(join(root, "lib", relative(LIB, file)), file === join(LIB, `${stem}.ts`) ? edit(text) : text);
-}
-
-
 test(`the installed ${TOOLCHAIN} (${VERSION}) satisfies the version package.json declares (${declaredRange()})`, () => {
   assert.ok(INSTALLED, `${TOOLCHAIN} is not installed under any node_modules above ${ROOT}: run the install first, this comparison is for after it`);
   assert.ok(satisfies(INSTALLED.version, declaredRange()),
@@ -340,7 +272,7 @@ test("the stems and the toolchain version this run compares are named, and each 
   assert.ok(STEMS.every((stem) => stem in PROBE_TABLES), `no probe table for [${STEMS.filter((stem) => !(stem in PROBE_TABLES))}]: add one to PROBE_TABLES, the stem is compared by its exported names only until then`);
 });
 
-for (const stem of STEMS) {
+for (const stem of STEMS.filter((name) => !RUNS_GIT.includes(name))) {
   test(`src/lib/${stem}.ts behaves like ${TOOLCHAIN}/lib/${stem} at ${VERSION}`, async () => {
     const probes = PROBE_TABLES[stem]?.() ?? {};
     const reference = await toolchainModule(stem);
@@ -353,7 +285,7 @@ for (const stem of STEMS) {
   });
 }
 
-for (const stem of STEMS.filter((name) => name in PROBE_TABLES)) {
+for (const stem of STEMS.filter((name) => name in PROBE_TABLES && !RUNS_GIT.includes(name))) {
   test(`positive control: the comparison for ${stem} passes a copy altered only in a comment and reports an extra export`, async () => {
     const probes = PROBE_TABLES[stem]();
     const reference = await toolchainModule(stem);
@@ -389,10 +321,6 @@ test("the fixtures are observable: the comparisons do not pass on two silent or 
   const candidates = inProcess({ env: { PATH: ctx.bin } }, () => call(npm, "npmCliScriptCandidates", "npm") as string[]);
   assert.equal(candidates.at(-1), join(ctx.bin, "npm-cli.js"), "the PATH-derived candidate must be the fixture's, or the PATH probes compare the node install's alone");
   assert.equal((inProcess({ env: { PATH: ctx.cmdWithScript } }, () => call(npm, "pnpmCliInvocation", ["x"]) as { args: string[] })).args.length, 2);
-
-  const changed = await toolchainModule("changed-files");
-  assert.deepEqual((call(changed, "changedFiles", ["origin/main...HEAD"], { repoRoot: ctx.repo }) as string[]).sort(),
-    ["docs/guide.md", "packages/evidence/src/new.ts", "packages/judge/src/a.ts", "scripts/move-me.mjs", "tools/move-me.mjs"]);
 
   const closure = await toolchainModule("local-import-closure");
   assert.deepEqual((call(closure, "localImports", join(ctx.imports, "a.ts")) as string[]).map((file) => relative(ctx.imports, file)),

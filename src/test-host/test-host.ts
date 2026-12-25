@@ -33,7 +33,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { browsersPath, namedFolder } from "../lib/playwright-browsers-path.ts";
 import { DECLARATION_IN_SETTINGS, SETTINGS_FOLDER, settingsRootsIn } from "../lib/settings-root.ts";
 import { TEST_RUN_HOME_ENV, TEST_STATE_DIR_ENV } from "../lib/test-run-state.ts";
-import { cloneProjectTree, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
+import { cloneProjectTree, type Git, namedTreeIn, PROJECT_TREE_ENV, ProjectTreeRefusal } from "./test-host-project-tree.ts";
 
 /** The host file the run laid. A process whose `ATOMAUT_HOST` is this one already has its fixture, so it lays nothing and watches nothing of it. */
 export const TEST_HOST_LAID_ENV = "ATOMAUT_TEST_HOST_LAID";
@@ -53,7 +53,7 @@ const GH_ROUTING_ENV = ["HERDR_WORKSPACE_ID", "ATOMAUT_GH_ROLE"] as const;
 /**
  * WHAT A RUN READS FROM THE MACHINE'S HOME THAT IS NOT THE MACHINE'S STATE (A11-587): variable -> the path under the machine's home that it names when the
  * caller names none. They are caches the run reads, and a `HOME` of the run's own would hide them: `pnpm --offline` finds neither its corepack copy nor its
- * store, which fails `installed-layout.test.ts` and `release-dry-run.test.ts`. pnpm 12 reads `pnpm_config_*` and ignores `npm_config_*` (HEY-111), so both are named. PLAYWRIGHT'S BROWSERS (HEY-111) are the same: it looks for them under `HOME`, so
+ * store, which fails `installed-layout.test.ts` and `release-dry-run.e2e.test.ts`. pnpm 12 reads `pnpm_config_*` and ignores `npm_config_*` (HEY-111), so both are named. PLAYWRIGHT'S BROWSERS (HEY-111) are the same: it looks for them under `HOME`, so
  * the `ui` page tests found no Chromium in the run's empty home (`Executable doesn't exist at .../user-home/.cache/ms-playwright`). `giveRunHome` names where
  * they are under the machine's home, from `browsersPath`, as the one answer to where that is. `A11Y_PRIVATE_TMP_BASE` is where `private-tmp.ts` makes the run's
  * temporary directories, which #3849's tmpfiles rule ages out from there only.
@@ -179,12 +179,12 @@ function fingerprintOf(path: string): string {
 
 /**
  * Point `env` at a fixture host laid in a new temporary directory, and away from the live one. When `env` names a checkout, the host's project is a
- * clone of it. Returns what removes the directory.
+ * clone of it. `git` commits the fixture and clones, the machine's when absent. Returns what removes the directory.
  */
-export function layTestHost(env: NodeJS.ProcessEnv): () => void {
+export function layTestHost(env: NodeJS.ProcessEnv, git?: Git): () => void {
   const scratch = mkdtempSync(join(tmpdir(), "agent-org-test-host-"));
   const remove = () => rmSync(scratch, { recursive: true, force: true });
-  removingOnThrow(remove, () => layTestHostIn(scratch, env));
+  removingOnThrow(remove, () => layTestHostIn(scratch, env, git));
   return remove;
 }
 
@@ -198,10 +198,10 @@ function removingOnThrow(remove: () => void, lay: () => void): void {
   }
 }
 
-/** Lay the run's host and home under `scratch`, and name them in `env`. */
-function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv): void {
-  const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"));
-  serveNamedTree(env, hostFile, join(scratch, "project-tree"));
+/** Lay the run's host and home under `scratch` with `git`, and name them in `env`. */
+function layTestHostIn(scratch: string, env: NodeJS.ProcessEnv, git: Git | undefined): void {
+  const hostFile = layFixtureProject(TOOL_ROOT, join(scratch, "project"), git);
+  serveNamedTree(env, { hostFile, into: join(scratch, "project-tree") }, git);
   const home = join(scratch, "home");
   mkdirSync(home);
   writeFileSync(join(home, "host-file"), `${hostFile}\n`);
@@ -240,12 +240,12 @@ function browsersUnderMachineHome(env: NodeJS.ProcessEnv, machine: string): { PL
 
 /**
  * When `env` names a checkout, make the project of `hostFile` a clone of it, laid `into`. `env` then names the clone, so that no test is told where the
- * checkout is, and a child of the run that starts in another directory still finds what it was named.
+ * checkout is, and a child of the run that starts in another directory still finds what it was named. `git` clones it.
  */
-function serveNamedTree(env: NodeJS.ProcessEnv, hostFile: string, into: string): void {
+function serveNamedTree(env: NodeJS.ProcessEnv, { hostFile, into }: { hostFile: string; into: string }, git: Git | undefined): void {
   const tree = namedTreeIn(env);
   if (tree === null) return;
-  nameCheckout(hostFile, cloneProjectTree(tree, into));
+  nameCheckout(hostFile, cloneProjectTree(tree, into, git));
   Object.assign(env, { [PROJECT_TREE_ENV]: into });
 }
 
@@ -270,10 +270,10 @@ function amendHost(hostFile: string, amend: (host: LaidHost) => LaidHost): void 
 /**
  * The project CI's `suite` job runs the suite against: the committed fixture of the tool at `root`, copied `into` a directory, `git init`ed and
  * committed, its host declaration naming the copy. Returns the host file's path. The machine's own git settings stay out of the commit: a signing key
- * or a commit hook that fails would fail every test run. The copy never maintains itself: the commit would otherwise start a DETACHED `git maintenance`,
+ * or a commit hook that fails would fail every test run. `git` runs those commands. The copy never maintains itself: the commit would otherwise start a DETACHED `git maintenance`,
  * which nothing awaits and which can write into the copy while its caller removes it (as in `lib/git-sandbox.ts`).
  */
-export function layFixtureProject(root: string, into: string): string {
+export function layFixtureProject(root: string, into: string, git: Git = machineGit): string {
   cpSync(join(root, FIXTURE_PROJECT), into, { recursive: true });
   const hostFile = join(into, ".agent-org", "host.json");
   writeFileSync(hostFile, readFileSync(hostFile, "utf8").replaceAll("@@PROJECT@@", into));
@@ -287,9 +287,10 @@ export function layFixtureProject(root: string, into: string): string {
 }
 
 /** Run `git` with `args` in `root`, and throw what it said when it fails. */
-function git(root: string, args: readonly string[]): void {
+function machineGit(root: string, args: readonly string[]): string {
   const result = spawnSync("git", args, { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
   if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr.trim()}`);
+  return result.stdout;
 }
 
 /** What the run says of a watched file at `path` that changed. It does not say the run wrote it: the board, an update and a person write these files too. */

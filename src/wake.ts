@@ -81,6 +81,7 @@ type HandoffsTick = ReturnType<typeof deliverHandoffsNow>;
 type RoutedTick = Awaited<ReturnType<typeof routeTick>>;
 type ReadyTick = Awaited<ReturnType<typeof readyOrders>>;
 type ReviewerTick = ReturnType<typeof reviewerTokensOf>;
+type EscalationSeams = { run: (args: string[]) => string; ask: NonNullable<Parameters<typeof escalateStuck>[2]>["ask"]; };
 type DeliverOptions = NonNullable<Parameters<typeof deliver>[2]>;
 type TickWiring = { paths: TickPaths; gate: GateTick; handoffs: HandoffsTick; routed: RoutedTick; ready: ReadyTick; reviewer: ReviewerTick; };
 
@@ -191,7 +192,9 @@ function deliveryTools(wiring: TickWiring): Partial<DeliverOptions> {
   };
 }
 
-function deliverySpawning(wiring: TickWiring): Partial<DeliverOptions> {
+export function deliverySpawning(wiring: {
+  paths: Pick<TickPaths, "ledgerPath">; ready: Pick<ReadyTick, "spares" | "drained">; handoffs: Pick<HandoffsTick, "unavailable">;
+}): Partial<DeliverOptions> {
   return {
     claimOrders: claimOrdersIn(claimOrdersPath(wiring.paths.ledgerPath)), counts: deliveryCounts(wiring.paths.ledgerPath),
     ineligibleReason: poolEngineerReason(poolEligibility(wiring.ready.spares, wiring.ready.drained), wiring.handoffs.unavailable),
@@ -328,13 +331,14 @@ function readRoleBrief(session: string): string | null {
  * @param tick.ledgerPath the delivery ledger's path
  * @param tick.unavailable the reason a label cannot take an order, or null
  * @param tick.settled the orders settled as their seat ended
+ * @param tick.seams how an escalation reaches `gh` and asks the session; the real ones when not given
  */
-export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [] }: {
+export function finishTick({ handed, sent, gateRefused, stuck, outaged, ledgerPath, unavailable, settled = [], seams }: {
         handed: ReturnType<typeof deliverHandoffs>; sent: string[]; gateRefused: string[]; stuck: string[];
-        outaged: string[]; ledgerPath: string; unavailable: (label: string) => string | null; settled?: string[];
+        outaged: string[]; ledgerPath: string; unavailable: (label: string) => string | null; settled?: string[]; seams?: EscalationSeams;
     }): never {
   reportWoken(handed, sent, settled);
-  escalateStuckCauses(stuck, ledgerPath, unavailable);
+  escalateStuckCauses(stuck, { ledgerPath, unavailable, seams });
   exitIfStuck(stuck);
   exitIfOutaged(outaged);
   exitWithRefusals([...handed.refused, ...gateRefused], ledgerPath);
@@ -345,9 +349,9 @@ function reportWoken(handed: ReturnType<typeof deliverHandoffs>, sent: string[],
   for (const line of [...(handed.settled ?? []), ...settled]) process.stderr.write(`${line}\n`);
 }
 
-function escalateStuckCauses(stuck: string[], ledgerPath: string, unavailable: (label: string) => string | null): void {
+function escalateStuckCauses(stuck: string[], { ledgerPath, unavailable, seams }: { ledgerPath: string; unavailable: (label: string) => string | null; seams?: EscalationSeams }): void {
   for (const line of stuck) process.stderr.write(`STUCK ${line}\n`);
-  escalateStuck(stuck, undefined, { ...escalationMemory(ledgerPath, unavailable) });
+  escalateStuck(stuck, seams?.run, { ...escalationMemory(ledgerPath, unavailable), ...(seams && { ask: seams.ask }) });
 }
 
 function exitIfStuck(stuck: string[]): void {
@@ -408,10 +412,11 @@ export function relaneFacts(ledgerPath: string, log: (line: string) => void = (l
  * @param given.ledgerPath the delivery ledger's path
  * @param given.hostLayout where the host keeps its worktrees and checkout
  * @param given.routes the route each row starts on
+ * @param given.exec how the claim runs `git` and `row-claim`; the real one when not given
  */
-function claimerFor({ spares, ledgerPath, hostLayout, routes }: { spares: ReturnType<typeof sparePathsFrom>; ledgerPath: string; hostLayout: TickPaths["hostLayout"]; routes: ReadonlyMap<RouteKey, Routed>; }) {
+export function claimerFor({ spares, ledgerPath, hostLayout, routes, exec }: { spares: ReturnType<typeof sparePathsFrom>; ledgerPath: string; hostLayout: TickPaths["hostLayout"]; routes: ReadonlyMap<RouteKey, Routed>; exec?: NonNullable<Parameters<typeof spawnClaimer>[0]>["exec"]; }) {
   const keptPath = keptClaimsPath(ledgerPath);
-  return spawnClaimer({ ...hostLayout, routes, settle: (role) => { settleAbsentInstance(spares, role); },
+  return spawnClaimer({ ...hostLayout, routes, ...(exec && { exec }), settle: (role) => { settleAbsentInstance(spares, role); },
     kept: (row) => readKeptClaims(keptPath)[row] ?? null,
     forget: (row) => { const all = readKeptClaims(keptPath); delete all[row]; writeKeptClaims(keptPath, all); } });
 }

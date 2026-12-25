@@ -1,25 +1,41 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh
+/**
+ * What a tick does with the spans its gate wrote, in this process. The real `endGateSpan` in a real gate process is `gate-spans.e2e.test.ts`'s.
+ */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { GATE_SPANS_ENV, endGateSpan, largestSpans, readGateSpans } from "../lib/spawn-census.ts";
 import { workGateSource } from "../lib/work-gate-source.ts";
 import { EXIT, gateSpansOf } from "../work-tick.ts";
-import { burnCpu, runTick, withTempDir } from "./tick-run-fixture.ts";
+import { withTempDir } from "./tick-run-fixture.ts";
+import { tickHere, type TickAnswers } from "./tick-in-process.test.support.ts";
 
 const span = (name: string, wallMs: number, cpuMs: number | null = 0) => ({ name, wallMs, cpuMs, ghCalls: null });
 
 /**
- * A gate stub that ends the given spans through the real `endGateSpan`, each after `ms` of real wall, and then exits `code`.
- * @param steps the spans to end, as [name, ms] pairs in order
- * @param code the exit code the stub ends with
- * @param before the source that runs before the first span
+ * A gate that left these lines in the file the tick named for its spans.
+ * @param lines the lines, as written
  */
-const spanningGate = (steps: [string, number][], code = 0, before = ""): string =>
-  `import { endGateSpan } from "./lib/spawn-census.ts";\n${before}`
-  + steps.map(([name, ms]) => `await new Promise((resolve) => setTimeout(resolve, ${ms})); endGateSpan(${JSON.stringify(name)}, 0);\n`).join("")
-  + `process.exit(${code});\n`;
+const writing = (lines: string[]) => (path: string) => {
+  appendFileSync(path, `${lines.join("\n")}\n`);
+  return {};
+};
+/**
+ * A gate that reported these spans.
+ * @param steps the spans, as [name, ms] pairs in the order they ended
+ */
+const reporting = (steps: [string, number][]) => writing(steps.map(([name, ms]) => JSON.stringify(span(name, ms))));
+
+function runTick(answers: TickAnswers = {}, prepare: (dir: string) => void = () => undefined) {
+  return withTempDir("gate-spans-tick-", (dir) => {
+    prepare(dir);
+    const { status, stdout, stderr, lines, delivered } = tickHere(dir, answers);
+    return { ran: { status, stdout, stderr }, lines, delivered };
+  });
+}
 
 test("#1050 POSITIVE: the five largest spans come out largest wall first, CPU breaking a tie and the gate's order the next", () => {
   const spans = [span("a", 10), span("b", 500), span("c", 70, 5), span("d", 70, 9), span("e", 3), span("f", 200), span("g", 70, 9), span("h", 40)];
@@ -28,8 +44,8 @@ test("#1050 POSITIVE: the five largest spans come out largest wall first, CPU br
 });
 
 test("#1050: a tick whose gate ended spans carries `gateSpans`: at most five, largest first, each with name, wallMs and cpuMs", () => {
-  const steps: [string, number][] = [["tiny", 0], ["slow", 250], ["mid", 120], ["small", 30], ["smaller", 10], ["quick", 1], ["last", 60]];
-  const { ran, lines } = runTick({ gate: spanningGate(steps) });
+  const steps: [string, number][] = [["tiny", 200], ["slow", 250], ["mid", 120], ["small", 30], ["smaller", 10], ["quick", 1], ["last", 60]];
+  const { ran, lines } = runTick({ gate: reporting(steps) });
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   const { gateSpans } = lines[0];
   assert.equal(gateSpans.length, 5);
@@ -41,54 +57,37 @@ test("#1050: a tick whose gate ended spans carries `gateSpans`: at most five, la
   assert.ok(gateSpans[0].wallMs >= 250 && typeof gateSpans[0].cpuMs === "number", JSON.stringify(gateSpans[0]));
 });
 
-test("#1050: the spans partition the gate's wall, so they sum to the call (the first begins at the process's start, not at the first step)", () => {
-  const { lines } = runTick({ gate: spanningGate([["one", 100], ["two", 100]]) });
-  const [line] = lines;
-  const sum = line.gateSpans.reduce((total: number, entry: { wallMs: number }) => total + entry.wallMs, 0);
-  assert.ok(sum >= 200 && sum <= line.phases.gate.wallMs, `spans ${sum} ms within the gate phase's ${line.phases.gate.wallMs} ms`);
-  assert.ok(line.gateSpans.find((entry: { name: string }) => entry.name === "one").wallMs >= 100);
-});
-
 test("#1050 NEGATIVE CONTROL: a gate that reported no span carries `gateSpans: null`, never `[]`, and the tick is otherwise unchanged", () => {
-  const { ran, lines } = runTick({ gate: "process.exit(0);" });
+  const { ran, lines } = runTick();
   assert.equal(ran.status, EXIT.QUIET, ran.stderr);
   assert.ok("gateSpans" in lines[0], "the key is on every line");
   assert.equal(lines[0].gateSpans, null);
 });
 
 test("#1050: output the tick does not recognise as spans is ignored -- the file's other lines never become a span and never fail the tick", () => {
-  const before = `import { appendFileSync } from "node:fs";\nfor (const junk of ["not json", "null", '"text"', '{"name":7,"wallMs":1}', '{"name":"x"}', '{"name":"y","wallMs":"3"}', ""]) appendFileSync(process.env.${GATE_SPANS_ENV}, junk + "\\n");\n`;
-  const junkOnly = runTick({ gate: `${before}process.exit(0);\n` });
+  const junk = ["not json", "null", '"text"', '{"name":7,"wallMs":1}', '{"name":"x"}', '{"name":"y","wallMs":"3"}', ""];
+  const junkOnly = runTick({ gate: writing(junk) });
   assert.equal(junkOnly.ran.status, EXIT.QUIET, junkOnly.ran.stderr);
   assert.equal(junkOnly.lines[0].gateSpans, null, "a file of nothing but junk is a gate that did not report");
-  const mixed = runTick({ gate: spanningGate([["real", 20]], 0, before) });
+  const mixed = runTick({ gate: writing([...junk, JSON.stringify(span("real", 20))]) });
   assert.deepEqual(mixed.lines[0].gateSpans.map((entry: { name: string }) => entry.name), ["real"]);
 });
 
 test("#1050: the gate's orders reach `wake` byte-identical with and without the reporting", () => {
-  const order = JSON.stringify({ to: "ceo", text: "an order", n: 1 });
-  const wake = `process.stdout.write("IN:" + (await import("node:fs")).readFileSync(0, "utf8"));`;
-  const printing = `process.stdout.write(${JSON.stringify(`${order}\n`)});\n`;
-  const without = runTick({ gate: `${printing}process.exit(1);\n`, wake });
-  const withSpans = runTick({ gate: spanningGate([["a", 5], ["b", 5]], 1, printing), wake });
+  const order = `${JSON.stringify({ to: "ceo", text: "an order", n: 1 })}\n`;
+  const printing = { status: 1, stdout: order };
+  const without = runTick({ gate: () => printing });
+  const withSpans = runTick({ gate: (path) => ({ ...reporting([["a", 5], ["b", 5]])(path), ...printing }) });
   assert.equal(without.ran.status, withSpans.ran.status);
   assert.equal(withSpans.ran.stdout, without.ran.stdout);
-  assert.ok(withSpans.ran.stdout.endsWith(`IN:${order}\n`), withSpans.ran.stdout);
+  assert.deepEqual(withSpans.delivered, [order]);
+  assert.deepEqual(without.delivered, [order]);
   assert.equal(withSpans.ran.stderr.replace(/\d+ ms/g, "N ms"), without.ran.stderr.replace(/\d+ ms/g, "N ms"), "nothing is added to the gate's stderr either");
 });
 
-test("#1050: a span counts the `gh` calls that started inside it and not the tick's earlier ones, and its CPU is the gate's own plus its children's", () => {
-  const before = `import { execFileSync } from "node:child_process";\n`
-    + `const reads = () => { for (let i = 0; i < 3; i += 1) { try { execFileSync("/nowhere/gh", ["pr", "list"]); } catch {} } };\n`
-    + `endGateSpan("startup", 0);\nreads();\nendGateSpan("reads", 0);\n`;
-  const gate = `import { endGateSpan } from "./lib/spawn-census.ts";\n${before}`
-    + `import { execFileSync as run } from "node:child_process";\nrun(process.execPath, ["-e", ${JSON.stringify(burnCpu(150))}]);\nendGateSpan("burn", 0);\nendGateSpan("empty", 0);\nprocess.exit(0);\n`;
-  const { lines } = runTick({ gate });
-  const byName = Object.fromEntries(lines[0].gateSpans.map((entry: { name: string }) => [entry.name, entry]));
-  assert.equal(byName.reads.ghCalls, 3);
-  assert.equal(byName.startup.ghCalls, 0, "the first span begins at the gate's start, after the tick's own phases");
-  assert.equal(byName.empty.ghCalls, 0);
-  assert.ok(byName.burn.cpuMs >= 100, `a child that burned 150 ms of CPU is in the span's CPU: ${JSON.stringify(byName.burn)}`);
+test("#1050: spans a killed tick of the same pid left are removed before the gate runs, so they are not read as this tick's", () => {
+  const { lines } = runTick({}, (dir) => writeFileSync(join(dir, `tick-gate-spans.${process.pid}.jsonl`), `${JSON.stringify(span("stale", 9000))}\n`));
+  assert.equal(lines[0].gateSpans, null);
 });
 
 test("#1050: a span is written only when the tick names a file, writes nothing to stdout, and hands back what it was given", () => {

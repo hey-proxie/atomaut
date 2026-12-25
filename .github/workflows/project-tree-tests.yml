@@ -24,6 +24,7 @@ on:
       - src/test-host/test-host-setup.ts
       - src/test-host/test-host-project-tree.ts
       - src/test-host/test-host-project-tree.test.ts
+      - src/test-host/test-host-project-tree.e2e.test.ts
       - src/lib/settings-root.ts
       - .github/workflows/project-tree-tests.yml
 

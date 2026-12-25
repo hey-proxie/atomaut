@@ -193,21 +193,19 @@ async function written(path: string): Promise<void> {
 }
 
 /**
- * A started request thread on a free port whose board thread sent `figures`, its minutes ended by hand. The server warms the plugins' checks in child processes as it starts, so their `PATH` holds nothing: they run no `gh` of the machine's.
+ * A started request thread on a free port whose board thread sent `figures`, its minutes ended by hand. Its Plugins section is a stand-in's: the plugins'
+ * own checks run programs, and more of them the longer the server lives.
  */
 async function startedThread(figures: unknown = null) {
   const port = await freePort();
   const data = requestData(port, figures);
   const board = standInBoard();
   const minutes: (() => void)[] = [];
-  const machinePath = process.env.PATH;
-  process.env.PATH = tmpDir("request-minutes-path-");
-  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; } });
+  const server = await serveRequests(data, board.port, { every: (run) => { minutes.push(run); return () => undefined; }, plugins: { read: async () => ({}) as never } });
   await board.listening;
   const stop = () => {
     server.closeAllConnections();
     server.close();
-    process.env.PATH = machinePath;
   };
   return { port, path: loopMinutesPath(data.settings.stateDir), endMinute: () => minutes[0](), stop };
 }

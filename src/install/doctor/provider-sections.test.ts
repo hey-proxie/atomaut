@@ -5,6 +5,7 @@
 import { test } from "node:test";
 import { byName, deps, execOf, assertRow, hostWithProviders, linesOf } from "./fake-machine-fixture.ts";
 import { diagnose } from "./diagnose.ts";
+import { pluginHealthOf } from "./provider-sections.ts";
 import assert from "node:assert/strict";
 import { fakeAgentOrgPlugins } from "../../plugins/fakes/doctor-seam.ts";
 import type { CatalogPlugin, Catalog } from "../../plugins/manifest.ts";
@@ -205,4 +206,9 @@ test("A11-163: a concern no plugin runs keeps its row when another plugin of it 
   const checks = byName(await diagnose(deps({ agentOrgPlugins: fakeAgentOrgPlugins({ catalog: () => catalogWith([unread]) }) })));
   assertRow(checks, "plugin fake-reviewer", { ok: false });
   assertRow(checks, "reviewer (none)", { ok: true });
+});
+
+test("the plugins' account says the release the doctor was given, not the one read off this install", async () => {
+  const { version } = await pluginHealthOf(null, deps({ toolVersion: () => "v98.7.6" }), { kind: "no-project" });
+  assert.equal(version, "v98.7.6");
 });

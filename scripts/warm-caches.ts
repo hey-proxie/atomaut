@@ -84,11 +84,26 @@ function movedTo(root: string, seed: string): string {
   return seed.slice(end + 1).replaceAll(quotedStart(seed.slice(0, end)), () => quotedStart(root));
 }
 
+/** The git directory every checkout of `root`'s repository shares, or null when git cannot name it. */
+export function gitCommonDirectory(root: string): string | null {
+  const result = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
+  return result.status === 0 ? result.stdout.trim() : null;
+}
+
+let commonDirectoryOf = gitCommonDirectory;
+
+/**
+ * A test's stand-in for {@link gitCommonDirectory}, so a unit test starts no program.
+ * @param ask what git would answer for a checkout
+ */
+export function standInGitCommonDirectory(ask: (root: string) => string | null): void {
+  commonDirectoryOf = ask;
+}
+
 /** The seed folder of the main clone that `root` is a checkout of. */
 function seedDirectory(root: string): string {
-  const result = spawnSync("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: root, env: sandboxGitEnv(), encoding: "utf8" });
-  const common = result.stdout?.trim() ?? "";
-  if (result.status !== 0 || basename(common) !== ".git") throw new Error("this checkout has no main clone");
+  const common = commonDirectoryOf(root) ?? "";
+  if (basename(common) !== ".git") throw new Error("this checkout has no main clone");
   return join(dirname(common), SEED_DIRECTORY);
 }
 

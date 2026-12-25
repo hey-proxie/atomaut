@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { sandboxGitEnv } from "../lib/git-env.ts";
 import type { GitSandbox } from "../lib/git-sandbox.ts";
+import { pinGitCli, type PinGit } from "../lib/pin-git.ts";
 import { resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 
@@ -21,19 +22,41 @@ const REPORT_BUFFER_BYTES = 16 * 1024 * 1024;
 export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: tmpDir("shrinking-list-jiti-") });
 
 /**
+ * The text of `file` at `ref` in `repo`, null where that commit has no such file.
+ * @param repo the checkout the commit is in
+ * @param ref the commit
+ * @param file the path from the root
+ */
+function textAt(repo: string, ref: string, file: string): string | null {
+  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
+  if (git(["ls-tree", "--name-only", ref, "--", file]).trim() === "") return null;
+  return git(["show", `${ref}:${file}`]);
+}
+
+/** What reading a base asks of git. A question git cannot answer throws, but for naming the base, which `resolveBase` answers as unreadable. */
+export type BaseReads = Readonly<{ pin: PinGit; textAt: (repo: string, ref: string, file: string) => string | null }>;
+
+export const gitBaseReads: BaseReads = { pin: pinGitCli, textAt };
+
+/**
  * The text of `file` at the base that `repo`'s change merges into: `null` where the base has no such file yet, or why the base cannot be read.
  * A base with no such file is "none yet"; any other git failure throws, so a broken read is never judged as the weaker form.
  * @param repo the checkout whose change is judged
  * @param file the committed list's path from the root
  * @param env the environment the base is resolved under
  */
-export function textAtBase(repo: string, file: string, env: NodeJS.ProcessEnv = process.env): { text: string | null; ref: string } | { unreadable: string } {
-  const base = resolveBase(repo, env);
-  if ("unreadable" in base) return base;
-  const git = (args: string[]): string => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] });
-  if (git(["ls-tree", "--name-only", base.ref, "--", file]).trim() === "") return { text: null, ref: base.ref };
-  return { text: git(["show", `${base.ref}:${file}`]), ref: base.ref };
-}
+export const textAtBase = (repo: string, file: string, env: NodeJS.ProcessEnv = process.env): TextAtBase => textAtBaseFrom(gitBaseReads)(repo, file, env);
+
+type TextAtBase = { text: string | null; ref: string } | { unreadable: string };
+
+/**
+ * {@link textAtBase} over what `reads` answers.
+ * @param reads what answers for git
+ */
+export const textAtBaseFrom = (reads: BaseReads) => (repo: string, file: string, env: NodeJS.ProcessEnv): TextAtBase => {
+  const base = resolveBase(repo, env, reads.pin);
+  return "unreadable" in base ? base : { text: reads.textAt(repo, base.ref, file), ref: base.ref };
+};
 
 /**
  * `main` holds `file` with `text` and is `origin/main`; `branch` is checked out off it. Returns what rewrites the file on that branch.

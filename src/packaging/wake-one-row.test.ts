@@ -1,36 +1,34 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` here is a stub on PATH or an injected seam; nothing imported reaches the real one
+// no-token: gh -- every `gh` here is the fake code host or an injected seam; nothing imported reaches the real one
 /**
  * #2407: ONE INSTANCE, ONE ROW -- the router's half and the ledger's (`ceo`, on the chairman's direction of 2026-09-24).
  * Its own file for #2280's reason (`wake.test.ts` reaches `gh`, so the token-less acceptance job refused it): the
  * roster, the registry, `herdr` and every `gh` call are injected or stubbed on PATH. `row-claim`'s half is
  * `row-claim-one-row.test.ts`.
  *
- * Driven through `route`/`deliver` and the `wake.ts` entry, with `sessions.json` ITSELF as the source of "spare": a
+ * Driven through `route`/`deliver` and the options `wake.ts` builds for a spawn (`wake-one-row.e2e.test.ts` runs the entry once), with `sessions.json` ITSELF as the source of "spare": a
  * test that handed the router a literal list would pass with the mark deleted from the file. Every refusal has the
  * same fixture with ONE thing changed as its control, so what flipped the outcome is named by the test.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync, chmodSync } from "node:fs";
-import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { existsSync, mkdtempSync, mkdirSync, rmSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import { route, withSpareInstances, engineerEligibility, spentSeen } from "../wake/exit-and-limits.ts";
-import { deliver, PRIMARY_CHECKOUT } from "../wake/fyi-queue.ts";
+import { deliver } from "../wake/fyi-queue.ts";
 import { engineerRoles } from "../wake/pull-request-spawn-orders.ts";
 import { spawnClaimer, consecutiveClean, cyclesReport, drainInForce } from "../wake/release-line-and-seats.ts";
 import { isSpareRole, cycleVerdict, spareInstances } from "../wake/merge-queue-wait.ts";
 import { endFinishedSpares } from "../wake/ci-class-and-spares.ts";
 import { readSpareCycles, sparePathsFrom } from "../wake/session-endings.ts";
 import { registerSpawn, settleAbsentInstance } from "../wake/fyi-delivery-and-limits.ts";
-import { startedPanes, STUB_STARTED_PANE } from "./started-pane.ts";
-import { hostFileWithoutStateDir } from "../lib/undeclared-host-fixture.ts";
+import { startedPanes } from "./started-pane.ts";
+import { claimerFor, deliverySpawning } from "../wake.ts";
+import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
+import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 
 const T0 = Date.UTC(2026, 8, 25, 0, 0, 0);
-const STUB_MODE = 0o755;
-const WAKE_ENTRY = fileURLToPath(new URL("../wake.ts", import.meta.url));
 const agents = (spec: Record<string, string>) => Object.entries(spec).map(([label, status]) => ({ label, status }));
 const STANDING = ["worker-capture", "worker-judge", "worker-tooling"];
 const POOL = "engineers";
@@ -244,64 +242,93 @@ test("#2407: the spawner settles the role BEFORE its claim runs, and a claimer w
   assert.ok(!("refusal" in spawnClaimer({ exec, exists: () => true }).claim(order, "worker-4", {})), "the seam defaults to none");
 });
 
-/**
- * Runs the wake entry as a process, with stubs on PATH answering herdr, gh, git and the claim (as #2323/#2405's do).
- * It runs as a process because an injected seam is exactly what a deleted call goes around.
- * The claim runs before the pane exists, so a leftover registry entry under its address would refuse the first claim of the next instance.
- * The lowest free address is chosen every tick, so nothing would ever spawn again.
- * @param registry the registry file to write before the tick, or null to write none
- * @param listed the herdr workspace entries, as JSON text, that the workspace list returns
- */
-function tickWith(registry: Record<string, unknown> | null, listed: string) {
-  const dir = mkdtempSync(join(tmpdir(), "wake-one-row-"));
-  try {
-    return runTickIn(dir, registry, listed);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
-
-function runTickIn(dir: string, registry: Record<string, unknown> | null, listed: string) {
-  const ledger = join(dir, "wake-ledger");
-  mkdirSync(join(dir, "repos", basename(PRIMARY_CHECKOUT)), { recursive: true });
-  const seen = join(dir, "registry-at-claim");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\ncase "$*" in\n  *'workspace list') printf '%s' '{"result":{"workspaces":[${listed}]}}' ;;\n`
-    + "  *'workspace create'*) printf '%s' '{\"result\":{\"root_pane\":{\"pane_id\":\"wB:p1\"},\"workspace\":{\"workspace_id\":\"wB\"}}}' ;;\n"
-    + STUB_STARTED_PANE
-    + "  *) : ;;\nesac\n");
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\nprintf '%s' '[]'\n");
-  writeFileSync(join(dir, "git"), "#!/bin/sh\ncase \"$1\" in\n  worktree) mkdir -p \"$4\" ;;\n  *) : ;;\nesac\n");
-  writeFileSync(join(dir, "node"), `#!/bin/sh\ncat '${sparePathsFrom(ledger).registry}' >> '${seen}' 2>/dev/null\nmkdir -p ../wt-2407\necho 'STARTED -- #2407 fixture'\n`);
-  for (const name of ["herdr", "gh", "git", "node"]) chmodSync(join(dir, name), STUB_MODE);
-  if (registry !== null) writeFileSync(sparePathsFrom(ledger).registry, `${JSON.stringify(registry)}\n`);
-  const ran = spawnSync(process.execPath, [WAKE_ENTRY, `--ledger=${ledger}`, `--worktrees-dir=${join(dir, "repos")}`], {
-    input: `${JSON.stringify(ROW_ORDER)}\n`, encoding: "utf8",
-    env: { ...process.env, HOME: dir, ATOMAUT_HOST: hostFileWithoutStateDir(), PATH: `${dir}:${process.env.PATH ?? ""}`, A11Y_HOST_LOAD: "0" } });
-  const read = (path: string) => { try { return readFileSync(path, "utf8"); } catch { return ""; } };
-  return { ran, atClaim: read(seen), cycles: readSpareCycles(sparePathsFrom(ledger).cycles),
-    registry: JSON.parse(read(sparePathsFrom(ledger).registry) || "{}") as Record<string, { rows: number[] }> };
-}
-const IDLE_SPARE_WORKER_4 = '{"label":"worker-4","workspace_id":"wD","agent_status":"idle"}';
-const IDLE_ROW_SPARE = '{"label":"worker-2407","workspace_id":"wD","agent_status":"idle"}';
+const IDLE_SPARE_WORKER_4 = [{ label: "worker-4", status: "idle" }];
+const IDLE_ROW_SPARE = [{ label: "worker-2407", status: "idle" }];
 
 test("#2407 THE WAKE ENTRY (router): an idle spare with a recorded row is skipped and the row's own address is started", () => {
   const spent = tickWith({ "worker-4": { spawnedAt: 1, rows: [2378] } }, IDLE_SPARE_WORKER_4);
-  assert.match(spent.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, spent.ran.stderr);
-  assert.ok(!/WOKE worker-4/.test(spent.ran.stdout), "the spent instance is not woken for a new row");
+  assert.match(spent.sent, /worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, spent.why);
+  assert.ok(!/^worker-4/m.test(spent.sent), "the spent instance is not woken for a new row");
   const control = tickWith({ "worker-2407": { spawnedAt: 1, rows: [] } }, IDLE_ROW_SPARE);
-  assert.match(control.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(no clear\)\n/,
-    `the control: nothing recorded and nothing held, so the idle spare takes the row; got ${control.ran.stderr}`);
+  assert.match(control.sent, /^worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(no clear\)$/,
+    `the control: nothing recorded and nothing held, so the idle spare takes the row; got ${control.why}`);
   const other = tickWith({ "worker-4": { spawnedAt: 1, rows: [] } }, IDLE_SPARE_WORKER_4);
-  assert.match(other.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, other.ran.stderr);
-  assert.ok(!/WOKE worker-4 /.test(other.ran.stdout), "the idle spare that is for no row is not typed the row");
+  assert.match(other.sent, /worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, other.why);
+  assert.ok(!/^worker-4 /m.test(other.sent), "the idle spare that is for no row is not typed the row");
 });
 
 test("#2407 THE WAKE ENTRY (settle): a leftover entry is gone before the next instance's claim, and its failure is recorded", () => {
-  const stale = tickWith({ "worker-2407": { spawnedAt: 1, rows: [2378] } }, "");
-  assert.match(stale.ran.stdout, /WOKE worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, stale.ran.stderr);
+  const stale = tickWith({ "worker-2407": { spawnedAt: 1, rows: [2378] } }, []);
+  assert.match(stale.sent, /worker-2407 <- engineers\/ready-row-unclaimed\/2407 \(STARTED/, stale.why);
   assert.ok(!stale.atClaim.includes("2378"), `the claim saw a registry still naming the dead instance's row: ${stale.atClaim}`);
   const [line] = stale.cycles;
   assert.deepEqual([line?.role, line?.rows, line?.clean], ["worker-2407", [2378], false]);
   assert.equal(stale.cycles.length, 1, "one failed line for the one missing teardown, not two");
   assert.deepEqual(stale.registry["worker-2407"].rows, [], "and the new instance is registered fresh");
 });
+
+test("#2407 THE WAKE ENTRY (spent row spare): an idle instance under the row's own address that already holds a row is not typed it", () => {
+  const got = tickWith({ "worker-2407": { spawnedAt: 1, rows: [2378] } }, IDLE_ROW_SPARE);
+  assert.ok(!got.sent.includes("(no clear)"), got.why);
+});
+
+/**
+ * One delivery of the pool's row order with the spawn options `wake.ts` builds: the registry and ledger are real files, and `herdr`, the claim and the code host are answered in process.
+ * The claim runs before the pane exists, so a leftover registry entry under its address would refuse the first claim of the next instance.
+ * The lowest free address is chosen every tick, so nothing would ever spawn again.
+ * @param registry the registry file to write before the delivery, or null to write none
+ * @param listed the live agents
+ */
+function tickWith(registry: Record<string, unknown> | null, listed: { label: string; status: string }[]) {
+  const dir = mkdtempSync(join(tmpdir(), "wake-one-row-"));
+  try {
+    substituteCodeHost(createFakeCodeHost());
+    return deliveredIn(dir, registry, listed);
+  } finally {
+    forgetActivation();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function deliveredIn(dir: string, registry: Record<string, unknown> | null, listed: { label: string; status: string }[]) {
+  const ledger = join(dir, "wake-ledger");
+  const spares = sparePathsFrom(ledger);
+  if (registry !== null) writeFileSync(spares.registry, `${JSON.stringify(registry)}\n`);
+  const seen: string[] = [];
+  const claimer = claimerFor({ spares, ledgerPath: ledger, hostLayout: layoutIn(dir), routes: new Map(), exec: claimingExec(spares.registry, seen) });
+  const spawning = deliverySpawning({ paths: { ledgerPath: ledger }, ready: { spares, drained: [] }, handoffs: { unavailable: () => null } });
+  const got = deliver([ROW_ORDER], { agents: listed, roster: withSpareInstances(engineerRoles(), listed) },
+    { ...spawning, claimer, claimable: () => null, run: herdrRun(), record: () => undefined });
+  const read = (path: string) => (existsSync(path) ? readFileSync(path, "utf8") : "");
+  return { sent: got.sent.join("\n"), why: JSON.stringify(got), atClaim: seen.join(""), cycles: readSpareCycles(spares.cycles),
+    registry: JSON.parse(read(spares.registry) || "{}") as Record<string, { rows: number[] }> };
+}
+
+function layoutIn(dir: string) {
+  const worktreesDir = join(dir, "repos");
+  const primary = join(worktreesDir, "primary");
+  mkdirSync(primary, { recursive: true });
+  return { worktreesDir, primary, cloneOf: () => ({ clone: primary }) };
+}
+
+/**
+ * Answers the claim's `git worktree add` and `row-claim`, noting the registry as the claim finds it.
+ * @param registry the registry file
+ * @param seen where each reading of it goes
+ */
+function claimingExec(registry: string, seen: string[]) {
+  return (command: string, args: string[], options?: { cwd?: string }) => {
+    if (command === "git" && args[0] === "worktree") mkdirSync(args[3]!, { recursive: true });
+    if (command !== "node") return { status: 0, output: "" };
+    seen.push(existsSync(registry) ? readFileSync(registry, "utf8") : "");
+    mkdirSync(join(options!.cwd!, "..", "wt-2407"), { recursive: true });
+    return { status: 0, output: "STARTED -- #2407 fixture\n" };
+  };
+}
+
+function herdrRun() {
+  const pane = startedPanes();
+  return (args: string[]) => pane(args) ?? (args.join(" ").includes("workspace create")
+    ? JSON.stringify({ result: { root_pane: { pane_id: "wB:p1" }, workspace: { workspace_id: "wB" } } })
+    : "{}");
+}
