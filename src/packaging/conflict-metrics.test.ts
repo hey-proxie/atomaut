@@ -200,7 +200,9 @@ test("wiring: conflictMetrics is the live entry and hands in gh; the composition
   assert.doesNotMatch(body("composeConflictMetrics"), /\bgh\(|execFileSync/);
 });
 
-const wrongCollapse = (v: boolean | null) => v === true;
+function wrongCollapse(v: boolean | null) {
+  return v === true;
+}
 
 test("MUTATION TARGET: folding an uninspectable PR into 'no conflict' is exactly the defect this row ends", () => {
   assert.equal(wrongCollapse(null), false,

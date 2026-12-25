@@ -30,7 +30,7 @@ function installed({ unit = true, receive = false }: InstalledOptions = {}) {
 
 function assertQuiet(place: Place): void {
   const { ran, said, seams } = standIn(place.dir);
-  refreshRules(place, seams);
+  refreshRules({ place, seams });
   assert.deepEqual([ran, said], [[], []]);
 }
 
@@ -55,7 +55,7 @@ test("old rules are replaced, validated first and kept as a copy, then the runni
   const { place, current, old, read } = installed();
   assert.ok(current.includes(STATED_INFO) && !old.includes(STATED_INFO));
   const { ran, said, seams } = standIn(place.dir);
-  refreshRules(place, seams);
+  refreshRules({ place, seams });
   assert.deepEqual(ran.map(({ words }) => words), [VALIDATE, ACTIVE, TRY_RESTART, "settle", ACTIVE]);
   assert.deepEqual([ran[0]?.running, ran[2]?.running], [old, current]);
   assert.deepEqual([read(), read("vector.yaml.bak")], [current, old]);
@@ -66,7 +66,7 @@ test("old rules are replaced, validated first and kept as a copy, then the runni
 test("a stopped collector gets the new files and is not asked whether it runs", () => {
   const { place, current, read } = installed();
   const { ran, seams } = standIn(place.dir, (words) => words === ACTIVE);
-  refreshRules(place, seams);
+  refreshRules({ place, seams });
   assert.deepEqual(ran.map(({ words }) => words), [VALIDATE, ACTIVE, TRY_RESTART]);
   assert.equal(read(), current);
 });
@@ -76,7 +76,7 @@ test("an update cut off before the restart restarts the collector the next time"
   writeFileSync(join(place.dir, "vector.yaml"), current);
   writeFileSync(join(place.dir, "restart.owed"), "");
   const { ran, seams } = standIn(place.dir);
-  refreshRules(place, seams);
+  refreshRules({ place, seams });
   assert.deepEqual(ran.map(({ words }) => words), [ACTIVE, TRY_RESTART, "settle", ACTIVE]);
   assert.equal(existsSync(join(place.dir, "restart.owed")), false);
 });
@@ -88,25 +88,25 @@ test("rules that are current, a host with no collector and an uninstalled one wi
   const bare = defaultPlace(temporaryDirectory("monitoring-none-"));
   for (const place of [current.place, uninstalled.place]) assertQuiet(place);
   assert.equal(uninstalled.read(), uninstalled.old);
-  refreshRules(bare, standIn(bare.dir).seams);
+  refreshRules({ place: bare, seams: standIn(bare.dir).seams });
   assert.equal(existsSync(bare.dir), false);
 });
 
 test("the door for a shipping host is written and validated only where the unit names it", () => {
   const store = installed({ receive: true });
   const { ran, seams } = standIn(store.place.dir);
-  refreshRules(store.place, seams);
+  refreshRules({ place: store.place, seams });
   assert.equal(ran[0]?.words, `${VALIDATE} DIR/receive.refresh.yaml`);
   assert.equal(store.read("receive.yaml"), receiveConfig());
   const shipper = installed();
-  refreshRules(shipper.place, standIn(shipper.place.dir).seams);
+  refreshRules({ place: shipper.place, seams: standIn(shipper.place.dir).seams });
   assert.equal(existsSync(join(shipper.place.dir, "receive.yaml")), false);
 });
 
 test("rules Vector refuses leave the running ones, and nothing is restarted", () => {
   const { place, old, read } = installed({ receive: true });
   const { ran, said, seams } = standIn(place.dir, (words) => words === `${VALIDATE} DIR/receive.refresh.yaml`);
-  assert.throws(() => refreshRules(place, seams), /validate .*: refused/);
+  assert.throws(() => refreshRules({ place, seams }), /validate .*: refused/);
   assert.equal(ran.length, 1);
   assert.deepEqual([read(), said, readdirSync(place.dir)], [old, [], ["vector.yaml"]]);
 });
@@ -120,10 +120,10 @@ for (const [name, fails] of Object.entries(FAILED_RESTARTS)) {
   test(`${name} puts the old files back and starts them, so that the next update tries again`, () => {
     const { place, current, old, read } = installed({ receive: true });
     const { ran, said, seams } = standIn(place.dir, fails);
-    assert.throws(() => refreshRules(place, seams), /refused/);
+    assert.throws(() => refreshRules({ place, seams }), /refused/);
     assert.deepEqual([ran.at(-1)?.words, ran.at(-1)?.running, said], [RESTART, old, []]);
     assert.equal(existsSync(join(place.dir, "restart.owed")), false);
-    refreshRules(place, standIn(place.dir).seams);
+    refreshRules({ place, seams: standIn(place.dir).seams });
     assert.equal(read(), current);
   });
 }

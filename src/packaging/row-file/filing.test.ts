@@ -38,7 +38,7 @@ test("#844 ACCEPTANCE, MUTATION TARGET: the board label is added via a SEPARATE 
   + "shape #747's board-safety floor refuses, on its own snapshot, every time", { skip: SKIP_NO_PACKAGES }, () => {
   const argv = ["--title", "a real row", "--body", COMPLETE_BODY, "--session=worker-contracts", ...RELEASE, "--ready"];
   const dependencies = happyDependencies("worker-contracts", "ready");
-  const order = filed.log.order;
+  const order = filed.current.log.order;
   const code = createIssue(argv, {
     ...dependencies,
     moveStatus: (n: number, s: string) => { order.push(`status:${s}`); return { moved: true as const }; },
@@ -57,7 +57,7 @@ test("ACCEPTANCE: the issue is added to Project 2 and its Status is moved to mat
     moveStatus: (n: number, s: string) => { moveCalls.push([n, s]); return { moved: true }; },
   });
   assert.equal(code, 0);
-  assert.deepEqual(filed.log.itemAdds, [{ owner: "a11ign", number: 1, url: FILED_URL }], "added once, to Project 1 of the tracker's owner, by the issue's own URL");
+  assert.deepEqual(filed.current.log.itemAdds, [{ owner: "a11ign", number: 1, url: FILED_URL }], "added once, to Project 1 of the tracker's owner, by the issue's own URL");
   assert.deepEqual(moveCalls, [[900, "Backlog"]]);
 });
 
@@ -86,9 +86,9 @@ test("#883 ACCEPTANCE: a MULTI-LANE Region derives and applies BOTH lane labels 
   });
   assert.equal(code, 0);
   assert.deepEqual(ensured[0]?.toSorted(compareCodeUnits), ["backlog", "lane:worker-a", "lane:worker-b"].toSorted(compareCodeUnits));
-  const [edit] = filed.log.edits;
+  const [edit] = filed.current.log.edits;
   assert.ok(edit, "expected an edit of the row's labels");
-  assert.deepEqual(filed.log.edits.length, 1, "in the SAME edit as the board label");
+  assert.deepEqual(filed.current.log.edits.length, 1, "in the SAME edit as the board label");
   assert.ok(edit.includes("lane:worker-a") && edit.includes("lane:worker-b"), `expected both lane labels in the edit; got: ${JSON.stringify(edit)}`);
 });
 

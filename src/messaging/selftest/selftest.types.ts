@@ -1,4 +1,4 @@
-import type { QueuePort } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import type { createRecorder, selftestDue, sendSelftest } from "./selftest.ts";
 import type { readState } from "./selftest-state.ts";
 import type { SelftestPaths } from "./selftest-state.types.ts";

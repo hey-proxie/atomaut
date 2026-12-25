@@ -1,4 +1,5 @@
-import type { QueuePort, createConverse } from "../converse.ts";
+import type { createConverse } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import type { Handled } from "../inbound.types.ts";
 import type { createFakeProvider } from "../providers/fake-provider.ts";
 import type { createLedger, readLedgerLines } from "../ledger/ledger.ts";

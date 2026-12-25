@@ -58,8 +58,6 @@ afterEach(() => forgetActivation());
 const NO_READINGS = { code: (prs: unknown[]) => ({ prs, required: null, baseTip: null, unarmed: null }),
   tracker: () => ({ claimedComments: [], epics: [], closedRows: [], closings: null }) } as unknown as Readings;
 
-const offered =(orders: unknown[], row: number) => (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
-
 /**
  * What the CLAIM says of the row: `fileOverlapReason` over every declared repository's pull requests, as `row-claim` reads them.
  * @param row the Ready row, whose Region names the files it changes
@@ -99,6 +97,10 @@ function assertOverlapShelved({ tick, row, code, index }: OverlapShelvedArgument
   const expected = fileOverlapReason([entryOf(code, index)], [{ number: PR_BASE + index, files: [fileOf(index)], changedFiles: 1,
     ...(code.key === "" ? {} : { repo: code.repo, repoKey: code.key }) }], { rowNumber: row.number }).reason;
   assert.equal(shelved.reason, expected, `the gate's reason is the rule's own, naming ${code.key === "" ? "#N" : `#N in ${code.repo}`}`);
+}
+
+function offered(orders: unknown[], row: number) {
+  return (orders as Order[]).some((o) => o.cause === "ready-row-unclaimed" && o.discriminator === String(row));
 }
 
 /**

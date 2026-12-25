@@ -163,7 +163,7 @@ function lanesAppliedBy(cell: (typeof LANE_CELLS)[number], typed: string[]) {
     }),
     spawnGh: (a: string[]) => { created = a; return FILED_URL; },
   }));
-  return { code, applied: lanesIn([...labelValuesFromArgv(created), ...filed.log.edits.flat()]).toSorted(compareCodeUnits) };
+  return { code, applied: lanesIn([...labelValuesFromArgv(created), ...filed.current.log.edits.flat()]).toSorted(compareCodeUnits) };
 }
 
 /**

@@ -255,7 +255,7 @@ async function watchArguments({ refuses, reader, provider, root, config, github,
     refusesAskingAnnouncements: refuses, failureLogPath: refuses ? stateEntryPath(FAILURE_LEDGER_FILE) : null,
     github: reader, provider, repo: trackerRepository(root), summary: config.summary, releaseRepos: github === undefined ? declaredCodeRepos(root) : [], milestonesPath: config.milestones,
     readers: readers ?? (github === undefined ? hostReaders({ root, home, err, github: reader }) : undefined),
-    watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepository(root), now, await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) })) : undefined),
+    watchReaders: watchReaders ?? (github === undefined ? createWatchReaders(trackerRepository(root), { now, files: await hostFiles({ root, err: (line) => err(`messaging:watch: ${line}`) }) }) : undefined),
     ledger: createLedger({ path: defaultLedgerPath(home), now }), now, log: err,
   };
 }

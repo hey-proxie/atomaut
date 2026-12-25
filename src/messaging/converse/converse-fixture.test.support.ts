@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { after, test as skippableTest } from "node:test";
 
 import { createConverse, RECIPIENT, FALLBACK_RECIPIENT } from "../converse.ts";
-import type { QueuePort } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import { createFakeProvider } from "../providers/fake-provider.ts";
 import { createInbound } from "../inbound.ts";
 import type { Handled } from "../inbound.types.ts";

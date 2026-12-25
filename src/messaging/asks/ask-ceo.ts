@@ -74,8 +74,8 @@ export function createAsker({ ledger, parseWaits, run, cwd, env }: AskerDependen
       if (!checked.ok) return { outcome: "refused", say: checked.why };
       if (text.trim() === "") return { outcome: "refused", say: "no question was given on stdin; nothing was sent" };
       if (!isWhatClearsItNamed(text, parseWaits)) return namesNothingThatClears(row);
-      const args = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
-      return outcomeOf(run({ args, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
+      const commandArguments = ["run", "prompt:session", "--", RECIPIENT, DECISION_FLAG];
+      return outcomeOf(run({ args: commandArguments, input: orderText({ ref, row, text, from: checked.from }), cwd, env }));
     },
   };
 }

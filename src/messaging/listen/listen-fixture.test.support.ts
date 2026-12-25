@@ -9,7 +9,7 @@ import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after } from "node:test";
-import type { QueuePort } from "../converse.ts";
+import type { QueuePort } from "../converse.types.ts";
 import type { Handled } from "../inbound.types.ts";
 import type { Accepted } from "./listen-fixture.test.support.types.ts";
 

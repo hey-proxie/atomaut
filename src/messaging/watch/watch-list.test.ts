@@ -16,7 +16,7 @@ import { defaultLedgerPath } from "../ledger/state.ts";
 import { WATCHED, runWatch } from "../watch.ts";
 import { createWatchList, createWatchReaders, foldWatches, hostFiles, main } from "./watch-list.ts";
 import { temporaryDirectory } from "../../lib/temporary-fixture.ts";
-import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchThing, WatchThingRef } from "./watch-list.types.ts";
+import type { CliPlace, LedgerOptions, PlaceholderReading, RunOptions, RunStatus, WatchReadersOptions, WatchThing, WatchThingRef } from "./watch-list.types.ts";
 
 const TRACKER = "a11ign/a11ign";
 /** The ref of a message the ledger took in from the chairman. */
@@ -310,8 +310,8 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
     return { statePath, capturesPath };
   }
 
-  async function read(files: Parameters<typeof createWatchReaders>[2]): Promise<PlaceholderReading> {
-    return readPlaceholders(parsePlaceholders(FACTS).placeholders, { readers: createWatchReaders(TRACKER, () => NOW, files), now: () => NOW });
+  async function read(files: WatchReadersOptions["files"]): Promise<PlaceholderReading> {
+    return readPlaceholders(parsePlaceholders(FACTS).placeholders, { readers: createWatchReaders(TRACKER, { now: () => NOW, files }), now: () => NOW });
   }
 
   function gateRecord(): string {
@@ -342,7 +342,7 @@ describe("(#3646) the listener's readers name the fleet-watch files and the gate
   });
 
   test("a fleet whose watcher stopped is refused and not read as 'everything is down' or 'nothing is'", async () => {
-    const readers = createWatchReaders(TRACKER, () => NOW + 3 * 60 * MINUTE, { fleet: fleetFiles() });
+    const readers = createWatchReaders(TRACKER, { now: () => NOW + 3 * 60 * MINUTE, files: { fleet: fleetFiles() } });
     await assert.rejects(() => readers.fleet(), /that is not a reading of the fleet/);
   });
 

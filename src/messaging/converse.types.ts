@@ -1,4 +1,4 @@
-import type { QueuePort, REROUTED } from "./converse.ts";
+import type { REROUTED } from "./converse.ts";
 import type { Chairman } from "./answers.types.ts";
 
 /** Where the queue file is, herdr's roster, and the recipients typed into while working: what every attempt at a recipient reads. */
@@ -99,3 +99,19 @@ export type OrderPrompt<Order, Answer> = (order: Order) => Answer;
 
 /** The body of a converse test: a function that may run asynchronously. */
 export type TestBody = () => void | Promise<void>;
+
+/**
+ * The prompt queue a chat message is typed into or queued on: `promptOrQueue` and the constants it reports, with the seams a test replaces.
+ */
+export type QueuePort = {
+  /** Types the order into a seat that is between tasks (`run` is herdr), and queues it for one that is not. */
+  promptOrQueue: typeof import("../sessions/prompt-session.ts").promptOrQueue; run: (arguments_: string[]) => string;
+  /** The seams `promptOrQueue` takes (`sleep`, `checkout`, `contextRoot`, `clock`), for a test. */
+  delivery?: Partial<Parameters<typeof import("../sessions/prompt-session.ts").promptOrQueue>[0]>;
+  /** Starts every refusal of the queue, which is how a refusal is told from an order that WENT and came back with a caution (a refused `/clear`). */
+  NOT_QUEUED_PREFIX: string; attributed: (text: string, sender: string | null) => string;
+  handoffId: (session: string, prompt: string) => string; readHandoffs: (path: string) => { id: string; session: string; prompt: string }[];
+  EXIT: { OK: number; REFUSED: number; QUEUED: number }; STANCE: typeof import("../sessions/prompt-session.ts").STANCE; defaultQueuePath?: () => string;
+  /** Deliver what `queuePath` holds for `recipient` as soon as its seat is free. It returns at once and reports on the listener's log; an aborted `until` ends the wait. */
+  drainWhenFree?: (recipient: string, queuePath: string, until?: AbortSignal) => void;
+};

@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { defaultPlace } from "./install.ts";
 import type { Place, Spawner } from "./install.types.ts";
-import type { ConfigFile, ProcessFailure, RecoverInput, RefreshSeams, Validation, ValidationTarget } from "./refresh.types.ts";
+import type { ConfigFile, ProcessFailure, RecoverInput, RefreshRulesOptions, RefreshSeams, Validation, ValidationTarget } from "./refresh.types.ts";
 import { secretPatterns } from "./journal.ts";
 import { receiveConfig, vectorConfig } from "./render.ts";
 import { hasOldReleaseScript, installReleaseScript, RELEASE_SCRIPT } from "./tunnel.ts";
@@ -29,7 +29,7 @@ const liveSeams: RefreshSeams = {
 /**
  * Replaces the rules of the collector installed in `place`, when they are not this release's, and restarts it if it runs, running and saying through `seams`. It does nothing on a host with no collector: an uninstall leaves the folder behind, so the unit counts too.
  */
-export function refreshRules(place: Place = defaultPlace(), seams: RefreshSeams = liveSeams): void {
+export function refreshRules({ place = defaultPlace(), seams = liveSeams }: RefreshRulesOptions = {}): void {
   const unit = join(place.unitDir, UNIT);
   if (!existsSync(unit) || !existsSync(join(place.dir, "vector.yaml"))) return;
   const configs = configsOf(place.dir, readFileSync(unit, "utf8"));
