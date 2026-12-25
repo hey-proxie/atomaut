@@ -5,7 +5,7 @@ import type { FollowedProblem } from "../followed-pulls/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { rememberReviewers } from "../pool-reviewers/reviewer-start-attempts.ts";
 import { isHeld } from "./holds.ts";
-import { missList } from "./list.ts";
+import { missList, piecesWords } from "./list.ts";
 
 /** How long a followed pull request is held for paperwork before a person is told: 5 minutes, time to mend what `pr:open` or the person's own session is about to. */
 export const FOLLOWED_HOLD_MS = 5 * 60_000;
@@ -36,18 +36,18 @@ export function forgetEarlierHolds(ctx: PoolContext, url: string, head: string):
  * @param hold what holds one head back
  * @param hold.misses each miss
  */
-export const holdLine = ({ misses }: Hold): string => `held for paperwork: ${misses.length} piece${misses.length === 1 ? "" : "s"} missing`;
+export const holdLine = ({ misses }: Hold): string => `held for paperwork: ${piecesWords(misses.length)} missing`;
 
 /**
- * The problem a `hold` of `url` makes once it is old enough at `now`, with the `others` beside it, or null while it is young or there is none. PURE.
+ * The problem a `hold` of `url` makes once it is old enough at `now`, with the `others` beside it, or null while it is young. PURE.
  * @param url the pull request's address
  * @param read the hold at the head, what else waits on a person, and the time
- * @param read.hold the hold at the head, or null
+ * @param read.hold the hold at the head
  * @param read.others what else waits on a person
  * @param read.now the time, in ms
  */
-export function holdProblem(url: string, { hold, others, now }: Readonly<{ hold: Hold | null; others: Others; now: number }>): FollowedProblem | null {
-  if (hold === null || now - hold.since < FOLLOWED_HOLD_MS) return null;
+export function holdProblem(url: string, { hold, others, now }: Readonly<{ hold: Hold; others: Others; now: number }>): FollowedProblem | null {
+  if (now - hold.since < FOLLOWED_HOLD_MS) return null;
   const said = `gets no reviewer until its paperwork is complete. ${missList(url, hold.misses)}`;
   if (others.causes === null) return { words: said, since: hold.since, act: HOLD_ACT };
   return { words: `${others.causes}; ${said}`, since: hold.since, act: `${HOLD_ACT}; and for the rest: ${others.act}` };

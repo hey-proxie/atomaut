@@ -11,7 +11,7 @@ import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { isReviewerAuthor, type Blocked, type Repost } from "../reviewer-port/reviewer-port.ts";
 import type { PaperworkAnswer, PaperworkReader } from "./command-read.ts";
 import { isHeld } from "./holds.ts";
-import { missEntries, missList } from "./list.ts";
+import { missEntries, missList, piecesWords } from "./list.ts";
 import { appendSendBack, kindOfReview, loadSendBacks, sendBackKey, type SendBack } from "./send-backs.ts";
 
 /** What a gate look works from. */
@@ -101,7 +101,7 @@ function hold(look: Look, key: string, misses: string[]): string {
 function blockOf({ ctx, state }: Look, misses: string[], repost: Repost): Blocked {
   const asked = repost.blocked?.asked ?? repost.asked;
   const since = isHeld(repost) ? repost.blocked!.at : ctx.now();
-  const reason = `${misses.length} piece${misses.length === 1 ? "" : "s"} of paperwork missing`;
+  const reason = `${piecesWords(misses.length)} of paperwork missing`;
   return { fault: "acceptance", command: "ticket:paperwork", reason, at: since, misses, body: digestOf(state), ...(asked === undefined ? {} : { asked }) };
 }
 

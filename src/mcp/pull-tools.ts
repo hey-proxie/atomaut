@@ -7,7 +7,7 @@ import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { isPending, isRed } from "./check-state.ts";
-import { CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
+import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
 
 /** What the pull request tools need: the board. */
@@ -172,7 +172,7 @@ function holdLines({ url, paperworkHold }: BoardPullRecord): string[] {
   if (paperworkHold === undefined) return [];
   const { misses, since, edited } = paperworkHold;
   const unread = edited ? ["the description was edited since, and the board has yet to read the edit"] : [];
-  return [`held for paperwork since ${new Date(since).toISOString().slice(11, 16)}Z, so no reviewer starts:`, ...missList(url, misses).split("\n"), ...unread];
+  return [`held for paperwork since ${clockOf(since)}, so no reviewer starts:`, ...missList(url, misses).split("\n"), ...unread];
 }
 
 /** The concise answer's lines after its head, for `record`, with the lines of its paperwork hold (`held`). PURE. */

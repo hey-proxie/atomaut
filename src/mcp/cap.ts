@@ -78,6 +78,12 @@ export function oneLine(text: string, chars = 160): string {
   return line.length > chars ? `${line.slice(0, chars - 1)}…` : line;
 }
 
+/**
+ * The clock time of `at` in UTC, as `03:05Z`. PURE.
+ * @param at the time, in ms since the epoch
+ */
+export const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
+
 export { agoWords } from "../lib/ago-words.ts";
 
 /**

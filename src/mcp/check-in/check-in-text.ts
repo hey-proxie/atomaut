@@ -1,10 +1,11 @@
 // @ts-check
 /** The concise words of `check_in`: its parts in order, each left out when it holds nothing, save the lanes. PURE. */
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
+import { piecesWords } from "../../ticket-mode/paperwork/list.ts";
 import type { HostRead, PressureRead } from "../../ticket-mode/board-routes/host-route.ts";
 import { amountWords } from "../../ticket-mode/host-memory/words.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
-import { agoWords, fitLines, oneLine } from "../cap.ts";
+import { agoWords, clockOf, fitLines, oneLine } from "../cap.ts";
 import { loadLine, versionLine } from "../host-lines.ts";
 import type { LanedItem } from "../needs-attention.ts";
 import { unreadWords } from "../read-tools.ts";
@@ -18,8 +19,6 @@ const MINUTE_MS = 60_000;
 
 /** What the words are made from. */
 export type Said = Readonly<{ record: CheckIn; reads: CheckInReads; now: number }>;
-
-const clockOf = (at: number): string => `${new Date(at).toISOString().slice(11, 16)}Z`;
 
 /** The line saying the part `name` could not be read, with its `failure`, or nothing when it was. PURE. */
 const unread = (name: string, { failure }: Part<unknown>): string[] => (failure === null ? [] : [`${name}: not read (${oneLine(failure, 160)})`]);
@@ -71,7 +70,7 @@ function holdsPart({ record, now }: Said): string[] {
   const holds = record.paperworkHolds;
   if (holds === null) return ["Held for paperwork: could not be read"];
   if (holds === undefined || holds.length === 0) return [];
-  const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${misses.length} piece${misses.length === 1 ? "" : "s"} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
+  const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${piecesWords(misses.length)} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
   return [`Held for paperwork now (${holds.length}), pr names what is missing:`, ...lines];
 }
 
