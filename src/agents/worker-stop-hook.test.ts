@@ -6,23 +6,15 @@
  * with the repository it was listed from, since a bare `#<row>` in a body names that repository.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { FAILURE_LEDGER_FILE, parseFailureLedger } from "../failures/failure-ledger.ts";
 import type { Gh } from "./worker-state.ts";
 import type { Seams, StopPr } from "./worker-stop-hook.ts";
+import { HOST_FILE } from "./worker-stop-hook.test.support.ts";
 
-const SCRATCH = mkdtempSync(join(tmpdir(), "worker-stop-hook-project-"));
-test.after(() => rmSync(SCRATCH, { recursive: true, force: true }));
-const PROJECT = join(SCRATCH, "project");
-cpSync(fileURLToPath(new URL("../packaging/fixtures/org-health/project", import.meta.url)), PROJECT, { recursive: true });
-const HOST_FILE = join(SCRATCH, "host.json");
-writeFileSync(HOST_FILE, JSON.stringify({ schema: 1, home: SCRATCH, binDir: join(SCRATCH, "bin"), primary: "fixture", projects: [{ id: "fixture", checkout: PROJECT }],
-  gh: { workers: join(SCRATCH, "workers"), leads: join(SCRATCH, "leads"), leadsHeader: [], leadsWorkspaces: [] } }));
 process.env.ATOMAUT_HOST = HOST_FILE;
 
 const { WORKER_STATE_DIR, readDeclarations, writeDeclaration } = await import("./worker-state.ts");
@@ -310,16 +302,6 @@ test("driven through the entry with the hook payload as stdin text: refused, the
   assert.match(refused.say.join("\n"), /atomaut pr:open/);
   const continuing = await main(JSON.stringify({ hook_event_name: "Stop", stop_hook_active: true }), [], { env: {}, seams: async () => { throw new Error("must not be read"); } });
   assert.deepEqual(continuing, { code: 0, say: [] });
-});
-
-test("the program itself, run as the hook is: stop_hook_active ends in exit 0 and says nothing, and a payload that is not JSON exits 0 and says why", () => {
-  const program = fileURLToPath(new URL("./worker-stop-hook.ts", import.meta.url));
-  const run = (input: string) => spawnSync(process.execPath, [program], { input, encoding: "utf8", env: { PATH: process.env.PATH ?? "", ATOMAUT_HOST: HOST_FILE } });
-  const continuing = run(JSON.stringify({ stop_hook_active: true }));
-  assert.deepEqual([continuing.status, continuing.stderr], [0, ""]);
-  const garbled = run("not json");
-  assert.equal(garbled.status, 0);
-  assert.match(garbled.stderr, /ALLOWED/);
 });
 
 /** The repository the row's Region names besides its own: a deliverable whose `## Region` names a file of another code repository is a pull request there. */

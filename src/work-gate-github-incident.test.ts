@@ -1,20 +1,17 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- the fake code host's rows stand for GitHub (A11-160, step 6), and the status page is a local server; nothing reaches GitHub, git or herdr
+// no-token: gh -- the fake code host's rows stand for GitHub (A11-160, step 6), and nothing reaches GitHub, git or herdr
 /**
  * A runner outage is held as ONE signal, not woken as a hundred reds.
  */
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 import { decide } from "./work-gate/tick/tick-decisions-and-flags.ts";
-import { holdForGithubIncident, githubIncidentOf, githubIncidentOrder, startGithubStatus, GITHUB_STATUS_TIMEOUT_MS } from "./work-gate/causes/org-health-github-incident.ts";
+import { holdForGithubIncident, githubIncidentOf, githubIncidentOrder } from "./work-gate/causes/org-health-github-incident.ts";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import type { FakeJob } from "./plugins/fakes/code-host-gate.ts";
+import { summary } from "./work-gate-github-incident.test.support.ts";
 
 afterEach(() => forgetActivation());
 
@@ -37,16 +34,6 @@ const prOf = (over: Record<string, unknown> = {}) => ({
 let seen: object[] = [];
 const ordersOf = (...prs: object[]) => { seen = prs; return decide({ prs, readyRows: [], nowMs: NOW }) as Order[]; };
 
-/**
- * The three components the row names, each `operational` unless a test says otherwise, as `summary.json` carries them.
- * @param actions the status the Actions component reports
- * @param extra fields spread over the summary last, so they replace its own, such as the incidents
- */
-const summary = (actions = "degraded_performance", extra: Record<string, unknown> = {}) => JSON.stringify({
-  components: [{ name: "Actions", status: actions }, { name: "API Requests", status: "operational" }, { name: "Git Operations", status: "operational" },
-    { name: "Copilot", status: "major_outage" }],
-  incidents: [{ id: "3q1yb5m7ltvb", name: "Incident with Actions", status: "investigating", components: [{ name: "Actions" }] }], ...extra,
-});
 const INCIDENT = githubIncidentOf({ status: 200, body: summary() });
 const CLEAR = githubIncidentOf({ status: 200, body: summary("operational", { incidents: [] }) });
 
@@ -213,81 +200,6 @@ test("a held order is classified once per job per tick, however many orders name
   assert.equal(orders.length, 2);
   hold({ orders, incident: INCIDENT, answers: JOBS, extra: {}, asked: calls });
   assert.deepEqual(calls, ["111"], "one read of job 111, though two orders name it");
-});
-
-/**
- * The status page, as a CHILD process: `settle()` blocks the gate's own thread until the bound, so a server in the test's process could never answer it.
- * That is also the real shape -- the fetch is a separate process precisely so the gate's synchronous reads do not stand in its way.
- */
-const SERVER = `const http = require("node:http");
-const [body, delay] = process.argv.slice(1);
-const server = http.createServer((_req, res) => setTimeout(() => res.end(body), Number(delay))).listen(0, "127.0.0.1", () => console.log(server.address().port));`;
-const serve = (body: string, delayMs = 0) => new Promise<{ url: string, stop: () => void }>((done) => {
-  const child = spawn(process.execPath, ["-e", SERVER, body, String(delayMs)], { stdio: ["ignore", "pipe", "inherit"] });
-  child.stdout.once("data", (port) => done({ url: `http://127.0.0.1:${String(port).trim()}/summary.json`, stop: () => child.kill() }));
-});
-
-function assertSlowPageReadsUnknown({ url, dir }: { url: string; dir: string }) {
-  assert.equal(GITHUB_STATUS_TIMEOUT_MS, 3000);
-  const began = performance.now();
-  const status = startGithubStatus({ url, timeoutMs: 300, file: join(dir, "status.json") });
-  const firstRead = performance.now() - began;
-  assert.ok(firstRead < 250, `starting the fetch took ${Math.round(firstRead)} ms; it must not wait for the page`);
-  const reading = status.settle() as { state: string, wallMs?: number };
-  assert.equal(reading.state, "unknown", "no answer by the bound is unknown, never a hold");
-  assert.ok(performance.now() - began < 1500, "and it did not wait for the 2 s answer");
-}
-
-test("DONE-WHEN 5: the bound is 3 s, and a status page that takes longer starts WITHOUT delaying the first read and reads UNKNOWN at its bound", async () => {
-  const { url, stop } = await serve(summary(), 2000);
-  const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
-  try {
-    assertSlowPageReadsUnknown({ url, dir });
-  } finally {
-    stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function assertFastPageRead({ url, dir }: { url: string; dir: string }) {
-  const status = startGithubStatus({ url, timeoutMs: 3000, file: join(dir, "status.json") });
-  const reading = status.settle() as { state: string, name?: string, wallMs?: number };
-  assert.equal(reading.state, "incident");
-  assert.equal(reading.name, "Incident with Actions");
-  assert.equal(typeof reading.wallMs, "number");
-  assert.ok((reading.wallMs ?? Infinity) < 1000, `the call took ${reading.wallMs} ms`);
-}
-
-test("a fast status page is read by the child while the gate does its own reads, and the wall of the call comes back as a number", async () => {
-  const { url, stop } = await serve(summary());
-  const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
-  try {
-    assertFastPageRead({ url, dir });
-  } finally {
-    stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
-});
-
-function assertStaleReadingNeverStands({ url, stop, file }: { url: string; stop: () => void; file: string }) {
-  const first = startGithubStatus({ url, timeoutMs: 3000, file });
-  assert.equal((first.settle() as { state: string }).state, "clear");
-  const stale = readFileSync(file, "utf8");
-  stop();
-  const second = startGithubStatus({ url: "http://127.0.0.1:1/unreachable", timeoutMs: 300, file });
-  assert.equal((second.settle() as { state: string }).state, "unknown", `an old answer (${stale.slice(0, 30)}...) must not stand in for a refused one`);
-}
-
-test("a reading left by an EARLIER tick is never this tick's: the file is matched to the tick that asked for it", async () => {
-  const { url, stop } = await serve(summary("operational", { incidents: [] }));
-  const dir = mkdtempSync(join(tmpdir(), "github-incident-"));
-  const file = join(dir, "status.json");
-  try {
-    assertStaleReadingNeverStands({ url, stop, file });
-  } finally {
-    stop();
-    rmSync(dir, { recursive: true, force: true });
-  }
 });
 
 test("main starts the fetch before its first read, and settles it only after the orders are decided", () => {

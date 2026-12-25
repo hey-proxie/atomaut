@@ -1,34 +1,32 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- starts `atomaut mcp` as a child process against a fake board on 127.0.0.1; no real instance, key or network is reached
+// no-token: none -- runs `atomaut mcp` in this process against a fake board on 127.0.0.1; no real instance, key or network is reached
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { Readable } from "node:stream";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { tmpDir } from "../lib/tmp-fixture.ts";
-import { withoutKeys } from "../lib/without-keys.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 import { COMMANDS } from "../commands.ts";
 import { boardKey, boardKeyPath } from "../ticket-mode/remote-access/board-key.ts";
-import { A11_256_ASK, healthOf, NOW, queueOf, REAL_CASES } from "./board-cases.test.support.ts";
+import { NOW } from "./board-cases.test.support.ts";
 import { serveFakeBoard } from "./fake-board.test.support.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { repoPathKey } from "../plugins/fakes/code-host-repo-path.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import { replyTo } from "./protocol.ts";
-import { boardTools, startRefusal } from "./server.ts";
+import { boardTools, serveFromCommandLine, startRefusal } from "./server.ts";
+import { closingAfter, hostFileOn, rpc } from "./server.test.support.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { MCP_TOOL_NAMES, OWN_TOOL_NAMES } from "./tool-names.ts";
 
-const BIN = fileURLToPath(new URL("../bin.ts", import.meta.url));
+const SERVER = new URL("./server.ts", import.meta.url);
 
 /** A host file naming a board on `port`, with its key made in the state directory as the instance makes it. */
 function hostOn(port: number): Readonly<{ host: string; key: string }> {
   const stateDir = tmpDir("mcp-server-");
   return { host: hostFileOn(port, stateDir), key: boardKey(boardKeyPath(stateDir)) };
 }
-
-const rpc = (id: number, method: string, params: Record<string, unknown> = {}) => ({ jsonrpc: "2.0", id, method, params });
 
 /**
  * One tool called through `atomaut mcp` against the board `host` names: its result, from a server that exited 0.
@@ -37,60 +35,23 @@ const rpc = (id: number, method: string, params: Record<string, unknown> = {}) =
  * @param args the tool arguments
  */
 async function callTool(host: string, name: string, args: Record<string, unknown> = {}): Promise<Readonly<{ isError: boolean; content: readonly { text: string }[] }>> {
-  const { code, stdout, stderr } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
-  assert.equal(code, 0, stderr);
+  const { status, stdout, stderr } = await runMcp(serverEnv(host), [rpc(1, "tools/call", { name, arguments: args })]);
+  assert.equal(status, 0, stderr);
   return (JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } }).result;
 }
 
 /**
- * Run `atomaut mcp`, write `lines` to it, close its stdin, and answer what it printed and how it ended.
- * @param env the environment the server starts with
- * @param lines the JSON-RPC messages written to its stdin, one per line
+ * `atomaut mcp` in this process: `lines` as its stdin, and what it printed and how it ended. The real program is started once, in `server.e2e.test.ts`.
+ * @param env the variables the server runs with, laid over this process's
+ * @param lines the JSON-RPC messages it reads, one per line
  */
-function runMcp(env: NodeJS.ProcessEnv, lines: readonly unknown[]): Promise<Readonly<{ code: number | null; stdout: string; stderr: string }>> {
-  return new Promise((done, fail) => {
-    const child = spawn(process.execPath, [BIN, "mcp"], { env, stdio: ["pipe", "pipe", "pipe"] });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
-    child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
-    child.on("error", fail);
-    child.on("close", (code) => done({ code, stdout, stderr }));
-    child.stdin.end(lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-  });
+function runMcp(env: Record<string, string | undefined>, lines: readonly unknown[]) {
+  const input = Readable.from(lines.map((line) => `${JSON.stringify(line)}\n`));
+  return inProcess(asProgram(SERVER, [], () => serveFromCommandLine(input)), env);
 }
 
-/** The environment the child runs in: the test's own, without a ticket run's mark unless `ticket` names one, and with `ATOMAUT_HOST` naming `host`. */
-function childEnv(host: string, ticket?: string): NodeJS.ProcessEnv {
-  const env = withoutKeys(process.env, "ATOMAUT_TICKET");
-  return { ...env, ATOMAUT_HOST: host, ...(ticket === undefined ? {} : { ATOMAUT_TICKET: ticket }) };
-}
-
-test("atomaut mcp starts, lists its tools, and answers board_status and needs_attention from the board, sending the key", async () => {
-  const routes = { "GET /api/queue": queueOf(REAL_CASES), "GET /api/config": { choice: { model: "sonnet", effort: "high" }, version: "v0.360.0" },
-    "GET /api/health": healthOf(), "GET /api/session-asks": { at: NOW, asks: [A11_256_ASK] }, "GET /api/board-signals": { at: NOW, signals: [] },
-    "GET /api/filings?state=held": { at: NOW, state: "held", groups: [] } };
-  const stateDir = tmpDir("mcp-key-");
-  const key = boardKey(boardKeyPath(stateDir));
-  const board = await serveFakeBoard(routes, key);
-  const { code, stdout, stderr } = await closingAfter(board, () => runMcp(childEnv(hostFileOn(board.port, stateDir)), [
-    rpc(1, "initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "test", version: "1" } }),
-    { jsonrpc: "2.0", method: "notifications/initialized" },
-    rpc(2, "tools/list"),
-    rpc(3, "tools/call", { name: "board_status", arguments: {} }),
-    rpc(4, "tools/call", { name: "needs_attention", arguments: {} }),
-  ]));
-  assert.equal(code, 0, stderr);
-  const replies = new Map(stdout.trim().split("\n").map((line) => JSON.parse(line) as { id: number; result: Record<string, unknown> }).map((reply) => [reply.id, reply.result]));
-  assert.equal(replies.size, 4, "one reply per request, none for the notification");
-  assert.equal(replies.get(1)?.protocolVersion, "2025-06-18");
-  assert.deepEqual((replies.get(1)?.serverInfo as { name: string }).name, "atomaut");
-  assert.deepEqual((replies.get(2)?.tools as { name: string }[]).map(({ name }) => name), [...MCP_TOOL_NAMES]);
-  const textOf = (id: number) => ((replies.get(id)?.content as { text: string }[])[0]).text;
-  assert.match(textOf(3), /^Board: active, version v0.360.0, not paused\n/);
-  assert.match(textOf(4), /^needs you: 1 · findings waiting: 0 · watching: 2 · health: 0\nNeeds you \(1\):\n- \[session-ask\] A11-256/);
-  assert.ok(board.calls.length > 0 && board.calls.every(({ path }) => path.startsWith("/api/")), "every answer came from the board's API");
-});
+/** The variables the server runs with: no ticket run's mark unless `ticket` names one, and `ATOMAUT_HOST` naming `host`. */
+const serverEnv = (host: string, ticket?: string): Record<string, string | undefined> => ({ ATOMAUT_HOST: host, ATOMAUT_TICKET: ticket });
 
 test("A11-480: atomaut mcp's pair_code reads the page's address from the board and mints the code on the page's own port, both with the key", async () => {
   const stateDir = tmpDir("mcp-pair-");
@@ -107,8 +68,8 @@ test("A11-480: atomaut mcp's pair_code reads the page's address from the board a
 
 test("atomaut mcp refuses to start in a ticket run, saying why, and answers nothing", async () => {
   const { host } = hostOn(1);
-  const { code, stdout, stderr } = await runMcp(childEnv(host, "A11-467"), [rpc(1, "initialize")]);
-  assert.equal(code, 1);
+  const { status, stdout, stderr } = await runMcp(serverEnv(host, "A11-467"), [rpc(1, "initialize")]);
+  assert.equal(status, 1);
   assert.equal(stdout, "");
   assert.match(stderr, /^atomaut mcp: refused: atomaut mcp acts with the person's board key, and this is the run of ticket A11-467 \(ATOMAUT_TICKET is set\): a run never drives the board\n$/);
 });
@@ -117,14 +78,14 @@ test("atomaut mcp refuses to start without a board key, with the key reader's ow
   const stateDir = tmpDir("mcp-nokey-");
   const host = join(stateDir, "host.json");
   writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir, tickets: { port: 1 } }));
-  const { code, stderr } = await runMcp(childEnv(host), []);
-  assert.equal(code, 1);
+  const { status, stderr } = await runMcp(serverEnv(host), []);
+  assert.equal(status, 1);
   assert.match(stderr, /does not exist: start the instance once with atomaut ticket:serve, which makes it/);
 });
 
 test("a tool called on a board that is not running answers why, through the server", async () => {
   const { host } = hostOn(1);
-  const { stdout } = await runMcp(childEnv(host), [rpc(1, "tools/call", { name: "needs_attention", arguments: {} })]);
+  const { stdout } = await runMcp(serverEnv(host), [rpc(1, "tools/call", { name: "needs_attention", arguments: {} })]);
   const reply = JSON.parse(stdout.trim()) as { result: { isError: boolean; content: { text: string }[] } };
   assert.equal(reply.result.isError, true);
   assert.match(reply.result.content[0].text, /^the board at http:\/\/127\.0\.0\.1:1 is not answering \(.+\): is atomaut ticket:serve running\?$/);
@@ -238,22 +199,6 @@ test("A11-505: the Done-when's call, repo_file {repo: \"agent-org\", path: \"doc
   assert.equal(result.content[0].text, `a11ign/agent-org:docs/human-waits.md at the default branch (fffffff): lines 1-3 of 3, ${Buffer.byteLength(text)} bytes\n# Human waits\n\nA11-462's follow-ups.`);
   assert.deepEqual(codeHost.repoPaths.asked, [{ repository: "a11ign/agent-org", path: "docs/human-waits.md", ref: undefined }]);
 });
-
-/** What `run` answers, with the served `board` closed after it, however it ended. */
-async function closingAfter<T>(board: Readonly<{ close: () => Promise<void> }>, run: () => Promise<T>): Promise<T> {
-  try {
-    return await run();
-  } finally {
-    await board.close();
-  }
-}
-
-/** A host file in `stateDir` that names the board on `port`, and its page on `uiPort` when given. */
-function hostFileOn(port: number, stateDir: string, uiPort?: number): string {
-  const host = join(stateDir, "host.json");
-  writeFileSync(host, JSON.stringify({ clones: { "agent-org": "/r/agent-org" }, stateDir, tickets: { port, uiPort } }));
-  return host;
-}
 
 test("HEY-161: write_tickets is offered after the tracker's tools, needs confirm, is listed, and is refused to a run under any server name", () => {
   const tools = boardTools(fakeBoard({}));

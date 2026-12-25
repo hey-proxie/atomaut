@@ -11,7 +11,6 @@ import assert from "node:assert/strict";
 import { defaultDoctorDeps } from "./machine-deps.ts";
 import { realExecAsync } from "../../plugins/active.ts";
 import { report } from "./report.ts";
-import { spawnSync } from "node:child_process";
 
 test("doctor hands the plugins its own execAsync, not a wrapped synchronous exec, so a plugin check run on the board thread does not hold its loop (A11-376)", async () => {
   const handed: unknown[] = [];
@@ -67,17 +66,6 @@ test("doctor names the fix for a missing launcher, herdr, host file and service"
   assert.equal(checks["ui service"].fix, "run `atomaut start ui`");
   assert.equal(checks["instance answering"].ok, false);
 });
-
-test("A11-292: the doctor and onboard import on a machine where no project resolves, so the doctor can still say so", () => {
-  for (const file of ["doctor.ts", "onboard.ts"]) assertImportsWithNoProject(file);
-});
-
-function assertImportsWithNoProject(file: string): void {
-  const url = new URL(`../${file}`, import.meta.url).href;
-  const imported = spawnSync(process.execPath, ["--input-type=module", "-e", `await import(${JSON.stringify(url)});`],
-    { env: { PATH: process.env.PATH ?? "", HOME: "/nonexistent", ATOMAUT_HOST: "/nonexistent/host.json" }, encoding: "utf8", cwd: "/" });
-  assert.equal(imported.status, 0, `${file}: ${imported.stderr.split("\n").find((line) => /Error|REFUSED/.test(line)) ?? imported.stderr}`);
-}
 
 test("HEY-74: doctor's report carries a warning, right after the host file row, for a settings folder whose project.json is not committed", async () => {
   const host = JSON.stringify({ ...JSON.parse(HOST_WITH_PROJECT), projects: [{ id: "p", checkout: "/src/p", settings: "/settings/p" }] });

@@ -1,36 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: none -- runs `atomaut start herdr` in a child against a HOME and a host file that do not exist, so it refuses before it reaches herdr or a service manager
+// no-token: none -- runs `stop` and `status` of herdr in this process against a HOME and a host file that do not exist, so each refuses before it reaches herdr or a service manager
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import { crashingAsNode, inProcess } from "../../lib/in-process-command.test.support.ts";
+import { runCommand } from "../shell-command/command-exit.ts";
+import { main } from "../service.ts";
 
-const BIN = new URL("../../bin.ts", import.meta.url).pathname;
-
+/** What `service-cli.ts` does with `args`, in this process. That it runs as a program is shown in `service-cli.e2e.test.ts`. */
 function agentOrg(args: string[]) {
   const home = tmpDir("service-cli-");
-  const missingHost = join(home, "no-such-host.json");
-  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home, ATOMAUT_HOST: missingHost }, timeout: 60_000 });
-  return { ...result, missingHost };
+  const env = { HOME: home, ATOMAUT_HOST: join(home, "no-such-host.json") };
+  return inProcess(crashingAsNode(() => runCommand(args.join(" "), () => main(args))), env);
 }
 
-test("atomaut start herdr, run through the real bin, refuses by name and does not end on an unsettled await", () => {
-  const { status, stderr, missingHost } = agentOrg(["start", "herdr"]);
-  assert.doesNotMatch(stderr, /unsettled/);
-  assert.equal(status, 2, stderr);
-  assert.ok(stderr.includes(missingHost), stderr);
-});
-
-test("atomaut start herdr --move reaches the same refusal, because the import of the move no longer waits on its own entry", () => {
-  const { status, stderr, missingHost } = agentOrg(["start", "herdr", "--move"]);
-  assert.doesNotMatch(stderr, /unsettled/);
-  assert.equal(status, 2, stderr);
-  assert.ok(stderr.includes(missingHost), stderr);
-});
-
-test("stop and status of herdr run through the same entry and refuse or answer, never end silently", () => {
-  for (const verb of ["stop", "status"]) assertRefusedOrAnswered(verb, agentOrg([verb, "herdr"]));
+test("stop and status of herdr run through the same entry and refuse or answer, never end silently", async () => {
+  for (const verb of ["stop", "status"]) assertRefusedOrAnswered(verb, await agentOrg([verb, "herdr"]));
 });
 
 function assertRefusedOrAnswered(verb: string, { status, stderr }: { status: number | null; stderr: string }) {

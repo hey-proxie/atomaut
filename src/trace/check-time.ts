@@ -28,9 +28,10 @@ export type Window = { since?: number; until?: number };
  * HEY-134: how long a run spent in local checks. A turn's `toolMs` says how long its tool call took and `toolCall.commands` says what ran, and this sums the one by the other.
  * `node src/trace/check-time.ts [--store <events.ndjson>] [--since <ISO>] [--until <ISO>] [--json]` reads the store as it stands (it ingests nothing) and prints, for each kind of
  * check and for all four together, the runs that spent any time in it and the median, p90 and total time per measured run.
+ * @param argv the words after the program name
  */
-function main() {
-  const { values } = parseArgs({ options: { store: { type: "string" }, since: { type: "string" }, until: { type: "string" }, json: { type: "boolean" } } });
+export function main(argv: string[] = process.argv.slice(2)) {
+  const { values } = parseArgs({ args: argv, options: { store: { type: "string" }, since: { type: "string" }, until: { type: "string" }, json: { type: "boolean" } } });
   const storePath = values.store ?? defaultStore();
   if (!existsSync(storePath)) throw new Error(`check-time: no trace store at ${storePath}`);
   const window = { since: timeFlag("since", values.since), until: timeFlag("until", values.until) };

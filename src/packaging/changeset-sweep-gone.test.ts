@@ -4,16 +4,11 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { sweepProblems, sweptPaths } from "../../scripts/changeset-sweep-gone.ts";
-
-const SCRIPT = resolve(fileURLToPath(import.meta.url), "..", "..", "..", "scripts", "changeset-sweep-gone.ts");
-const roots: string[] = [];
-after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+import { join } from "node:path";
+import { sweepProblems, sweptPaths, main } from "../../scripts/changeset-sweep-gone.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 
 const acceptance = (swept: string) => `## What\n\nDeletes changesets.\n\n## Swept\n\n${swept}\n\n## Acceptance\n\n\`\`\`bash\nnode scripts/changeset-sweep-gone.ts --file=x\n\`\`\`\n`;
 
@@ -41,20 +36,25 @@ test("a list of changesets that are all gone passes", () => {
   assert.deepEqual(sweepProblems([".changeset/a.md", ".changeset/b.md"], () => false), []);
 });
 
-test("run as a command from a repository root it exits 1 for a file that is still there and 0 once it is gone, and 1 without a readable `--file`", () => {
+
+const SCRIPT = new URL("../../scripts/changeset-sweep-gone.ts", import.meta.url);
+const roots: string[] = [];
+after(() => { for (const root of roots) rmSync(root, { recursive: true, force: true }); });
+
+test("run as a command from a repository root it exits 1 for a file that is still there and 0 once it is gone, and 1 without a readable `--file`", async () => {
   const root = mkdtempSync(join(tmpdir(), "changeset-sweep-gone-"));
   roots.push(root);
   mkdirSync(join(root, ".changeset"));
   writeFileSync(join(root, ".changeset", "a.md"), "---\n---\n");
   writeFileSync(join(root, "acceptance.md"), acceptance("- `.changeset/a.md`"));
-  const run = (...args: string[]) => spawnSync(process.execPath, [SCRIPT, ...args], { cwd: root, encoding: "utf8" });
-  const still = run("--file=acceptance.md");
+  const run = (...args: string[]) => inProcess(asProgram(SCRIPT, args, main), {}, root);
+  const still = await run("--file=acceptance.md");
   assert.equal(still.status, 1);
   assert.match(still.stdout, /'\.changeset\/a\.md' still exists/);
   rmSync(join(root, ".changeset", "a.md"));
-  const gone = run("--file=acceptance.md");
+  const gone = await run("--file=acceptance.md");
   assert.equal(gone.status, 0);
   assert.match(gone.stdout, /all 1 swept changesets are gone/);
-  assert.equal(run().status, 1);
-  assert.equal(run("--file=missing.md").status, 1);
+  assert.equal((await run()).status, 1);
+  assert.equal((await run("--file=missing.md")).status, 1);
 });

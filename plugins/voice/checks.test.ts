@@ -1,5 +1,4 @@
 // @ts-check
-import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -99,12 +98,8 @@ test("a recording with one sample of sound is a microphone that hears, and an em
   assert.deepEqual(await failing({ microphone: false }), ["the microphone input :default could not be opened"], "no output is not silence: it is a microphone that did not open");
 });
 
-/** The pid of a process that has ended: no pid a test makes up is certain to be free. */
-function endedPid(): number {
-  const child = spawnSync(process.execPath, ["-e", ""]);
-  assert.ok(child.pid !== undefined);
-  return child.pid;
-}
+/** The pid of no process: it is above the largest pid Linux or macOS gives, so no test run can find it alive. */
+const ENDED_PID = 2 ** 30;
 
 test("a listener that hears only silence, and is still running, fails the doctor row naming its node and the grant", async () => {
   const [row] = (await doctorChecks({}, deps({ listener: stateFile("silent", process.pid) }).deps)).filter(({ name }) => name === "voice listener microphone");
@@ -117,9 +112,9 @@ test("a listener that hears passes, one that heard only silence and is gone pass
   const listenerRow = async (listener?: MicrophoneState) => (await doctorChecks({}, deps({ listener }).deps)).find(({ name }) => name === "voice listener microphone");
   const hearing = await listenerRow(stateFile("hearing", process.pid));
   assert.deepEqual([hearing?.ok, hearing?.detail], [true, `the listener (${LISTENER}) hears the microphone`]);
-  const gone = await listenerRow(stateFile("silent", endedPid()));
+  const gone = await listenerRow(stateFile("silent", ENDED_PID));
   assert.deepEqual([gone?.ok, gone?.detail], [true, "the last listener heard only silence; it is not running"]);
-  assert.equal((await listenerRow(stateFile("hearing", endedPid())))?.detail, `the last listener (${LISTENER}) heard the microphone; it is not running`);
+  assert.equal((await listenerRow(stateFile("hearing", ENDED_PID)))?.detail, `the last listener (${LISTENER}) heard the microphone; it is not running`);
   const none = await listenerRow();
   assert.deepEqual([none?.ok, none?.detail, none?.fix], [true, "the listener service has not opened the microphone yet", null]);
 });

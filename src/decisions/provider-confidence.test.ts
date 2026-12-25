@@ -4,12 +4,12 @@
  * The fixture reads no network, no live log and no `gh`: the lines are written here, in the shape `decision-provider.ts`'s `logged` and `settle` write them. The CLI runs with `HOME` set to the temporary directory, so the host declaration it reads is not the live one's.
  */
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, type ConfidenceReading } from "./provider-confidence.ts";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { confidenceReading, formatConfidenceReading, MAX_WINDOW_MS, parseWindow, type ConfidenceReading, main } from "./provider-confidence.ts";
+import { asProgram, inProcess } from "../lib/in-process-command.test.support.ts";
 
 const HOUR = 3_600_000;
 const NOW = Date.parse("2026-10-10T08:00:00Z");
@@ -173,25 +173,26 @@ test("a window that is not a positive number is a programming error, not an empt
   for (const windowMs of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, MAX_WINDOW_MS + 1e3]) assert.throws(() => readingOf([], { windowMs }), RangeError);
 });
 
-test("the CLI prints the reading of a log file, takes `--since 24h` as the row spells it, and refuses a window it cannot read", () => {
+
+test("the CLI prints the reading of a log file, takes `--since 24h` as the row spells it, and refuses a window it cannot read", async () => {
   const dir = tmpDirForFile("provider-confidence-");
   const log = join(dir, "decisions");
   const recent = decision("model-routing", { score: underFloor(0.61) }, { at: Date.now() - HOUR });
   const old = decision("model-routing", { score: given(3, 0.99) }, { at: Date.now() - 3 * DAY });
   writeFileSync(log, `${[recent, old].map((entry) => JSON.stringify(entry)).join("\n")}\n`);
-  const run = (...args: string[]) => spawnSync(process.execPath, [join(import.meta.dirname, "provider-confidence.ts"), ...args], { encoding: "utf8", env: { ...process.env, HOME: dir } });
-  const day = run("--since", "24h", `--log=${log}`);
+  const run = (...args: string[]) => inProcess(asProgram(new URL("./provider-confidence.ts", import.meta.url), args, () => main()), { HOME: dir });
+  const day = await run("--since", "24h", `--log=${log}`);
   assert.equal(day.status, 0, day.stderr);
   assert.match(day.stdout, /model-routing\s+score\s+1\s+1\s+100%/);
-  const week = run("--since=7d", `--log=${log}`);
+  const week = await run("--since=7d", `--log=${log}`);
   assert.match(week.stdout, /model-routing\s+score\s+2\s+1\s+50%/);
-  assert.equal(run(`--log=${join(dir, "absent")}`).stdout.includes("no provider decisions in the window"), true, "an absent log is the provider never asked");
-  const bad = run("--since", "yesterday", `--log=${log}`);
+  assert.equal((await run(`--log=${join(dir, "absent")}`)).stdout.includes("no provider decisions in the window"), true, "an absent log is the provider never asked");
+  const bad = await run("--since", "yesterday", `--log=${log}`);
   assert.equal(bad.status, 2);
   assert.match(bad.stderr, /CANNOT ASK: --since takes a number and m, h or d/);
-  const overflow = run(`--since=${"9".repeat(60)}d`, `--log=${log}`);
+  const overflow = await run(`--since=${"9".repeat(60)}d`, `--log=${log}`);
   assert.equal(overflow.status, 2, `an overflowing window is refused like any other bad one: ${overflow.stderr}`);
   assert.match(overflow.stderr, /CANNOT ASK: --since takes a number/);
-  assert.equal(run("--since=100000000d", `--log=${log}`).status, 0, "the widest window the CLI takes still runs");
-  assert.equal(run("--sinse", "24h", `--log=${log}`).status, 2, "an unknown flag is refused, not run on the default");
+  assert.equal((await run("--since=100000000d", `--log=${log}`)).status, 0, "the widest window the CLI takes still runs");
+  assert.equal((await run("--sinse", "24h", `--log=${log}`)).status, 2, "an unknown flag is refused, not run on the default");
 });

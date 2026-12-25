@@ -22,7 +22,7 @@ const FORWARDED_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
  * Runs `atomaut` with `argv`. Under launchd a refusal exits 0, because this is the process a tool daemon's plist runs, so the rule of `install/refused-exit.ts` is applied here once for every daemon.
  * @param argv what follows `atomaut`
  */
-async function main(argv: readonly string[]) {
+export async function main(argv: readonly string[]) {
   const { code, line } = launchdExit(argv[0] ?? "", await runCommand(argv), process.env);
   if (line !== null) console.error(line);
   process.exitCode = code;

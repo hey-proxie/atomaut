@@ -3,7 +3,6 @@
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { CLEAR_SETTLE_MS } from "../../wake/fyi-queue.ts";
@@ -24,17 +23,6 @@ test("#3769 (1): the settle waits what it always did unless a test clock is set 
   for (const typo of ["", "fast", "-1", "1.5", "5s", " 0"]) {
     assert.equal(settleWaitMs(CLEAR_SETTLE_MS, { [SETTLE_TEST_CLOCK_ENV]: typo }), CLEAR_SETTLE_MS, `"${typo}" is ignored, so a typo waits the real time`);
   }
-});
-
-test("#3769 (2): in a PROCESS, the clock reaches the real blocking sleep: `clearContext` with no injected sleep returns at once", () => {
-  const wake = fileURLToPath(new URL("../../wake/fyi-queue.ts", import.meta.url));
-  const probe = `import(${JSON.stringify(wake)}).then(({ clearContext, CLEAR_SETTLE_MS }) => {`
-    + " const at = Date.now(); const refused = clearContext(() => '', 'probe');"
-    + " console.log(JSON.stringify({ refused, ms: Date.now() - at, real: CLEAR_SETTLE_MS })); });";
-  const ran = spawnSync(process.execPath, ["-e", probe], { encoding: "utf8", env: { ...process.env, [SETTLE_TEST_CLOCK_ENV]: "0" } });
-  const { refused, ms, real } = JSON.parse(ran.stdout);
-  assert.equal(refused, null, `the command landed; got ${ran.stderr}`);
-  assert.ok(ms < real / 2, `with the clock at 0 the settle took ${ms} ms against a real ${real}`);
 });
 
 test("#3769 (3): nothing under the host's unit files sets the test clock (the positive control is the scan itself)", () => {

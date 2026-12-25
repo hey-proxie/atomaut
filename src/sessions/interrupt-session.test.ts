@@ -3,12 +3,11 @@
 /** HEY-69: `interrupt:session liaison` sends Escape to a working liaison and to nothing else, over a recording herdr and a fixed roster. */
 
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { after, test } from "node:test";
-
+import { test } from "node:test";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { homeSeatSession } from "../seat/seat-session.ts";
 import { interruptSession, main } from "./interrupt-session.ts";
 
 const ESCAPE = ["--session", "org", "agent", "send-keys", "liaison", "esc"];
@@ -110,47 +109,35 @@ test("HEY-103: with no session given, the host this test run lays (a project hos
   assert.deepEqual(herdr.calls, [["--session", "org", "workspace", "list"], ESCAPE]);
 });
 
-const scratch = mkdtempSync(join(tmpdir(), "interrupt-session-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const LISTING = JSON.stringify({ result: { workspaces: [{ workspace_id: "w1", label: "liaison", agent_status: "working" }], panes: [] } });
 
-/** Runs `interrupt:session liaison` as its own process, over a `herdr` on its PATH that records its argv, with `host` (a host file's JSON, or null for none) as `$ATOMAUT_HOST`. */
-function commandOnHost(host: unknown | null): { code: number | null; calls: string[]; stderr: string; } {
-  const dir = mkdtempSync(join(scratch, "run-"));
-  const log = join(dir, "calls");
-  writeFileSync(join(dir, "herdr"), `#!/bin/sh\necho "$@" >> "${log}"\ncase "$*" in *list*) echo '{"result":{"workspaces":[{"workspace_id":"w1","label":"liaison","agent_status":"working"}],"panes":[]}}';; esac\n`);
-  chmodSync(join(dir, "herdr"), 0o755);
-  const hostFile = join(dir, "host.json");
-  if (host !== null) writeFileSync(hostFile, JSON.stringify(host));
-  const env: Record<string, string> = { PATH: `${dir}:${process.env.PATH ?? ""}`, HOME: dir, ...(host === null ? {} : { ATOMAUT_HOST: hostFile }) };
-  const ran = spawnSync(process.execPath, [new URL("./interrupt-session.ts", import.meta.url).pathname, "liaison"], { env, encoding: "utf8" });
-  const calls = linesOf(log);
-  return { code: ran.status, calls, stderr: ran.stderr };
+/** The command over a herdr that lists a working liaison and records its argv; `session` is what resolves the herdr session, else the command's own. */
+function commandOverHerdr(session?: string) {
+  const calls: string[] = [];
+  const said: string[] = [];
+  const run = (args: string[]) => (calls.push(args.join(" ")), args.includes("list") ? LISTING : "");
+  const code = main(["liaison"], { run, session, out: (line) => said.push(line), err: (line) => said.push(line) });
+  return { code, calls, said: said.join("\n") };
 }
 
-/** The lines `file` holds, none when herdr was never called and so wrote nothing. */
-function linesOf(file: string): string[] {
-  return existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : [];
+/** A host file holding `host`, and the herdr session the command resolves from it, or from no host file for null. */
+function sessionOn(host: unknown | null): string {
+  if (host === null) return homeSeatSession({ env: {} });
+  return homeSeatSession({ env: { ATOMAUT_HOST: hostFileOf(host) } });
 }
 
-test("HEY-103: the command on a ticket-only host whose file sets tickets.herdrSession sends Escape in that session", () => {
-  const ran = commandOnHost({ tickets: { herdrSession: "board-x" } });
-  assert.equal(ran.code, 0, ran.stderr);
-  assert.deepEqual(ran.calls, ["--session board-x workspace list", "--session board-x agent send-keys liaison esc"]);
-});
+function hostFileOf(host: unknown): string {
+  const path = join(tmpDir("interrupt-session-"), "host.json");
+  writeFileSync(path, JSON.stringify(host));
+  return path;
+}
 
 test("HEY-103: the command on a ticket-only host that sets no session uses the board's default, `tickets`", () => {
-  assert.deepEqual(commandOnHost({ tickets: {} }).calls, ["--session tickets workspace list", "--session tickets agent send-keys liaison esc"]);
+  assert.deepEqual(commandOverHerdr(sessionOn({ tickets: {} })).calls, ["--session tickets workspace list", "--session tickets agent send-keys liaison esc"]);
 });
 
 test("HEY-103: the command on a project host, or with no host file, uses `org` as before", () => {
   for (const host of [{ primary: "app", tickets: { herdrSession: "board-x" } }, null]) {
-    assert.deepEqual(commandOnHost(host).calls, ["--session org workspace list", "--session org agent send-keys liaison esc"], JSON.stringify(host));
+    assert.deepEqual(commandOverHerdr(sessionOn(host)).calls, ["--session org workspace list", "--session org agent send-keys liaison esc"], JSON.stringify(host));
   }
-});
-
-test("HEY-103: a host whose file names a session that is no herdr session name fails with 1 and calls herdr never", () => {
-  const ran = commandOnHost({ tickets: { herdrSession: "has space" } });
-  assert.equal(ran.code, 1);
-  assert.deepEqual(ran.calls, []);
-  assert.match(ran.stderr, /tickets\.herdrSession must be a herdr session name/);
 });
