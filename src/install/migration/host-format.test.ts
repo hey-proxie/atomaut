@@ -6,6 +6,7 @@ import { readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { FORMAT_VERSION, formatOf, migrateHostFormat, type HostFormatMove, type HostMigration } from "./host-format.ts";
+import { planHostFix } from "./migrate-host.ts";
 import { WORK_HOST } from "./host-shapes.test.support.ts";
 
 const NOW = new Date("2026-12-25T10:00:00.000Z");
@@ -126,6 +127,7 @@ test("leaves a root `gh` of a file with no `tickets` block where it is, so a bar
   await host.run();
   assert.deepEqual(JSON.parse(host.read()), { ...bare, formatVersion: FORMAT_VERSION });
   assert.deepEqual(host.warned, []);
+  assert.equal((await planHostFix(JSON.stringify(bare))).kind, "nothing");
 });
 
 test("a setting this version does not know does not hold back a file with nothing to move", async () => {
