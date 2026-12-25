@@ -1,6 +1,7 @@
 import type { Review, ReviewState } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import { flowGateOf, rollupOf, type PullNode, type PullRead, type PullSnapshots, type RepoFlow } from "../pulls/pull-snapshot.ts";
+import { labelsOf } from "../pulls/pull-record.ts";
 
 /** The fields of `gh pr view --json` that {@link ghViewOf} supplies: the policy may name no other (a field it names that is not here THROWS the read, which a test of the real policy holds to). */
 export const VIEW_FIELDS: readonly string[] = ["headRefOid", "reviews", "author", "isCrossRepository", "isDraft", "statusCheckRollup", "body", "state", "number", "baseRefName", "headRefName", "title", "url", "updatedAt", "checkEvents"];
@@ -149,9 +150,10 @@ async function judgedStateOf(ask: StateAsk, pr: Record<string, any>): Promise<Re
   return { head: pr.headRefOid, trust: judge.trustOf(pr), reviews, settled, ...(unrequiredRed.length === 0 ? {} : { unrequiredRed }), view };
 }
 
-/** What the view says the judgement of `node` was made from, for the words that explain it (HEY-329): why its check list is cut (absent when whole), and the checks it was `required` to wait on (absent when every check counts). */
-function judgedFrom(node: PullNode, required: readonly string[] | undefined): { checksCut?: string; requiredChecks?: readonly string[] } {
+/** What the view says the judgement of `node` was made from, for the words that explain it (HEY-329): why its check list is cut (absent when whole), and the checks it was `required` to wait on (absent when every check counts). And its `labels` (HEY-391), absent when GitHub cut the list short. */
+function judgedFrom(node: PullNode, required: readonly string[] | undefined): { checksCut?: string; requiredChecks?: readonly string[]; labels?: string[] } {
   return {
+    ...labelsOf(node),
     ...(rollupOf(node).cut ? { checksCut: String(node.rollupCut ?? "the check list could not be read whole: another page of it was not read") } : {}),
     ...(required === undefined || required.length === 0 ? {} : { requiredChecks: required }),
   };

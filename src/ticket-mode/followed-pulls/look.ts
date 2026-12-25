@@ -21,7 +21,7 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import { samePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import { onlyApprovalRed } from "../pool-reviewers/pool-approval-coverage.ts";
+import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
@@ -88,11 +88,11 @@ async function lookAt(ctx: PoolContext, pull: FollowedPull): Promise<void> {
   await lookAtHead(ctx, pull, await readOf(ctx, pull.url, { state, feedback }));
 }
 
-/** The look's reads of the pull request at `url` on `ctx`: the `state` and `feedback` read already, whether it is red only for want of an approval, and else what its red checks are to its description. */
+/** The look's reads of the pull request at `url` on `ctx`: the `state` and `feedback` read already, whether it waits only for its review, and else what its red checks are to its description. */
 async function readOf(ctx: PoolContext, url: string, { state, feedback }: Pick<FollowedRead, "state" | "feedback">): Promise<FollowedRead> {
-  const isApprovalRed = await onlyApprovalRed(ctx, state);
-  const body = feedback.failing.length === 0 || isApprovalRed ? OTHER_RED : await readBodyRed(ctx, url, feedback);
-  return { state, feedback, isApprovalRed, body };
+  const isWaitingForReview = await waitsOnlyForReview(ctx, url, state);
+  const body = feedback.failing.length === 0 || isWaitingForReview ? OTHER_RED : await readBodyRed(ctx, url, feedback);
+  return { state, feedback, isWaitingForReview, body };
 }
 
 /** Ask for the review the head of `read` owes, and record how the followed `pull` stands on `ctx`. */
@@ -139,9 +139,9 @@ function askedBefore({ look }: FollowedPull, head: string): Asked {
   return { asked: look?.asked ?? null, ...(askedBody === undefined ? {} : { askedBody }), refused: look?.refused ?? null };
 }
 
-/** Whether the head of `pull`, read as `state`, is one to ask a review for on `ctx`: its checks are green, or red only for want of an approval (`isApprovalRed`), no review is on it, and it was not asked for before, nor refused less than {@link RETRY_MS} ago. */
-function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): boolean {
-  if (!(state.settled || isApprovalRed) || reviewPostedAt(state.reviews, state.head)) return false;
+/** Whether the head of `pull`, read as `state`, is one to ask a review for on `ctx`: its checks are green, or wait only for that review (`isWaitingForReview`), no review is on it, and it was not asked for before, nor refused less than {@link RETRY_MS} ago. */
+function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isWaitingForReview }: FollowedRead): boolean {
+  if (!(state.settled || isWaitingForReview) || reviewPostedAt(state.reviews, state.head)) return false;
   const { asked, refused } = askedBefore(pull, state.head);
   const edited = refused?.body !== undefined && refused.body !== bodyDigest(bodyOf(state));
   return asked !== state.head && !(refused?.head === state.head && ctx.now() < refused.retryAt && !edited);
@@ -153,10 +153,10 @@ function owesReview(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed
  * @param pull the followed pull request
  * @param read the look's reads
  * @param read.state what the code host says of it
- * @param read.isApprovalRed whether it is red only for want of an approval
+ * @param read.isWaitingForReview whether it waits only for its review
  */
-function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isApprovalRed }: FollowedRead): string | null {
-  const isBlocked = (state.settled || isApprovalRed) && reviewVerdict(state.reviews, state.head) === "not-convinced";
+function owedBody(ctx: PoolContext, pull: FollowedPull, { state, isWaitingForReview }: FollowedRead): string | null {
+  const isBlocked = (state.settled || isWaitingForReview) && reviewVerdict(state.reviews, state.head) === "not-convinced";
   if (!isBlocked || stillBlockedAt(ctx, pull.url, state) || !bodyChangedSinceReview(ctx, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(ctx, pull, { head: state.head, body }) ? null : body;
