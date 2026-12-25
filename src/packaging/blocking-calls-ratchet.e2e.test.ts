@@ -14,9 +14,11 @@ import { eslintEntryOf } from "../../scripts/lint-cache.ts";
 import { withGitSandbox } from "../lib/git-sandbox.ts";
 import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
 import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
+import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
 import { BASELINE_FILE, FIRST_BASELINE, baselineIn, baselineText, growthAgainstBase } from "./blocking-calls-growth-fixture.ts";
-import { branchOffList, eslintEnv, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
+import { branchOffList, eslintEnvironment, restrictedSyntaxReports, ROOT, textAtBase, textAtBaseFrom } from "./shrinking-list-fixture.ts";
+import type { EslintFailure } from "./blocking-calls-ratchet.e2e.types.ts";
 
 /** ESLint loads the whole config (TypeScript, Astro, the Clean Code plugin) once per process: a few seconds on a loaded runner. */
 const ESLINT_TIMEOUT_MS = 120_000;
@@ -39,12 +41,12 @@ const FORMS: Readonly<Record<string, string>> = {
   "a renamed herdr import": 'import { readAgentSessions as sessions } from "../agents/herdr-agents.ts";\nexport const list = () => sessions();\n',
 };
 
-function eslintFailureOnPoolStart(): { status: number; stdout: string } | undefined {
+function eslintFailureOnPoolStart(): EslintFailure | undefined {
   try {
-    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start/pool-start.ts"], { cwd: ROOT, env: eslintEnv(), input: IMPORTED_CALL, encoding: "utf8" });
+    execFileSync(process.execPath, [eslintEntryOf(ROOT), "--stdin", "--stdin-filename", "src/ticket-mode/pool-start/pool-start.ts"], { cwd: ROOT, env: eslintEnvironment(), input: IMPORTED_CALL, encoding: "utf8" });
     return undefined;
   } catch (error) {
-    return error as { status: number; stdout: string };
+    return error as EslintFailure;
   }
 }
 
@@ -76,16 +78,16 @@ test("the baseline says only what is true: every listed file and every named com
   const baseline = baselineIn(ROOT);
   const listed = [...baseline.files, ...Object.keys(baseline.commands)];
   const reports = restrictedSyntaxReports(listed.map((file) => ({ filePath: join(dirname(file), "blocking-calls-probe.ts"), text: readFileSync(join(ROOT, file), "utf8") })));
-  const clean = listed.filter((_, index) => !reports[index]!.some((message) => BAN.test(message)));
+  const clean = listed.filter((_, index) => reports[index]!.every((message) => !BAN.test(message)));
   assert.deepEqual(clean, [], `these files make no synchronous spawn or herdr call any more: take them out of ${BASELINE_FILE}`);
-  assert.deepEqual(baseline.files, baseline.files.toSorted(), "the files are sorted, so two pull requests that each drop one merge without a conflict");
+  assert.deepEqual(baseline.files, baseline.files.toSorted(compareCodeUnits),"the files are sorted, so two pull requests that each drop one merge without a conflict");
 });
 
 test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the first baseline did not", (context) => {
   const { grown, judged } = growthAgainstBase(ROOT);
   context.diagnostic(`${BASELINE_FILE} judged ${judged}`);
   assert.deepEqual(grown, [], `${BASELINE_FILE} grew: make the call asynchronous instead of listing the file`);
-  const strangers = baselineIn(ROOT).files.filter((file) => !FIRST_BASELINE.some((first) => basename(first) === basename(file)));
+  const strangers = baselineIn(ROOT).files.filter((file) => FIRST_BASELINE.every((first) => basename(first) !== basename(file)));
   assert.deepEqual(strangers, [], "a file the first baseline did not list, wherever it has moved, is refused where no base can be read too");
   if (process.env.GITHUB_ACTIONS === "true") assert.equal(judged, "against the base");
 });
@@ -93,13 +95,13 @@ test("ACCEPTANCE: the baseline only shrinks: it lists no file its base or the fi
 test("contract: git and the repository in memory read the same base, a file it holds and one it does not", () => {
   withGitSandbox((box) => {
     branchOffList(box, { file: BASELINE_FILE, text: baselineText(FIRST_BASELINE) });
-    const dir = temporaryDirectory("blocking-calls-contract-");
-    const repository = new MemoryRepository(dir);
-    writeFileSync(join(dir, BASELINE_FILE), baselineText(FIRST_BASELINE));
+    const directory = temporaryDirectory("blocking-calls-contract-");
+    const repository = new MemoryRepository(directory);
+    writeFileSync(join(directory, BASELINE_FILE), baselineText(FIRST_BASELINE));
     repository.commit("the list");
     repository.branch("origin/main");
     const memory = textAtBaseFrom({ pin: memoryPinGit(repository), textAt: (_, ref, file) => repository.files(ref).get(file) ?? null });
-    for (const file of [BASELINE_FILE, "README"]) assert.equal(readText(memory(dir, file, {})), readText(textAtBase(box.dir, file, {})), file);
+    for (const file of [BASELINE_FILE, "README"]) assert.equal(readText(memory(directory, file, {})), readText(textAtBase(box.dir, file, {})), file);
   });
 });
 

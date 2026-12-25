@@ -5,22 +5,23 @@ import assert from "node:assert/strict";
 import { fetchBoardItems } from "../../board/board-snapshot.ts";
 import { forgetActivation } from "../../plugins/active.ts";
 import { board, onBoard } from "./board-snapshot-fixture.ts";
+import type { Restore, Step, ChunkListener } from "./drift-report.types.ts";
 
 afterEach(() => forgetActivation());
 
 /**
  * Captures `process.stderr` for the duration of `fn`, restoring it even when `fn` throws.
- * @param fn the code whose stderr is captured
+ * @param function_ the code whose stderr is captured
  */
-function stderrDuring(fn: () => void): string {
+function stderrDuring(function_: Step): string {
   let captured = "";
-  runRestoringStderr(fn, redirectStderrTo((chunk) => {
+  runRestoringStderr(function_, redirectStderrTo((chunk) => {
     captured += chunk;
   }));
   return captured;
 }
 
-function redirectStderrTo(onChunk: (chunk: string) => void): () => void {
+function redirectStderrTo(onChunk: ChunkListener): Restore {
   const original = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => {
     onChunk(String(chunk));
@@ -31,9 +32,9 @@ function redirectStderrTo(onChunk: (chunk: string) => void): () => void {
   };
 }
 
-function runRestoringStderr(fn: () => void, restore: () => void) {
+function runRestoringStderr(function_: Step, restore: Restore) {
   try {
-    fn();
+    function_();
   } finally {
     restore();
   }

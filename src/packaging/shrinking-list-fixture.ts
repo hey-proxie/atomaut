@@ -20,7 +20,7 @@ export const ROOT = process.env[TOOL_REPO_ENV] || fileURLToPath(new URL("../../"
 const REPORT_BUFFER_BYTES = 16 * 1024 * 1024;
 
 /** ESLint loads `eslint.config.ts` through jiti, which caches the compiled config under TMPDIR: each run gets a directory the test removes. */
-export const eslintEnv = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: temporaryDirectory("shrinking-list-jiti-") });
+export const eslintEnvironment = (): NodeJS.ProcessEnv => ({ ...process.env, TMPDIR: temporaryDirectory("shrinking-list-jiti-") });
 
 /**
  * The text of `file` at `ref` in `repo`, null where that commit has no such file.
@@ -98,6 +98,6 @@ const runnerModule = (api: string): string => [
  */
 export function restrictedSyntaxReports(cases: readonly LintCase[]): string[][] {
   const api = pathToFileURL(createRequire(join(ROOT, "package.json")).resolve("eslint")).href;
-  const options = { cwd: ROOT, env: eslintEnv(), input: JSON.stringify(cases), encoding: "utf8" as const, maxBuffer: REPORT_BUFFER_BYTES };
+  const options = { cwd: ROOT, env: eslintEnvironment(), input: JSON.stringify(cases), encoding: "utf8" as const, maxBuffer: REPORT_BUFFER_BYTES };
   return JSON.parse(execFileSync(process.execPath, ["--input-type=module", "-e", runnerModule(api)], options)) as string[][];
 }

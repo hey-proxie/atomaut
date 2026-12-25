@@ -6,6 +6,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { render, flowReadings, filedAndClosedPerDay, mergeFlowRows } from "../board/board-report.ts";
+import type { FixtureRow, IssueLabelEvent, LabelEventAt } from "./board-report-smoke.types.ts";
 
 const MINIMAL_FACTS = {
   since: "2026-09-05T00:00:00.000Z",
@@ -55,9 +56,9 @@ test("#1442 POSITIVE CONTROL: at 07:13Z both zones agree, and in GMT 23:30Z is s
 });
 
 const NOW = Date.parse("2026-09-24T12:00:00Z");
-const row = (number: number, createdAt: string, { state, labels, closedAt }: { state: "OPEN" | "CLOSED"; labels?: string[]; closedAt?: string; }) =>
-  ({ number, createdAt, state, closedAt: closedAt ?? null, labels: (labels ?? []).map((name) => ({ name })) });
-const ev = (number: number, event: "labeled" | "unlabeled", { label, at }: { label: string; at: string; }) => ({ number, event, label, at });
+const row = (number: number, createdAt: string, { state, labels = [], closedAt = null }: FixtureRow) =>
+  ({ number, createdAt, state, closedAt, labels: labels.map((name) => ({ name })) });
+const event = (number: number, event: "labeled" | "unlabeled", { label, at }: LabelEventAt) => ({ number, event, label, at });
 
 const ROWS = [
   row(1, "2026-09-23T10:00:00Z", { state: "CLOSED", closedAt: "2026-09-24T09:00:00Z" }),
@@ -72,19 +73,19 @@ const ROWS = [
 ];
 /** Claim events; #900 is a pull request, which is not in the issue listing, so its session label is no claim. */
 const CLAIMS = [
-  ev(1, "labeled", { label: "session:worker-a", at: "2026-09-23T10:35:00Z" }),
-  ev(2, "labeled", { label: "session:worker-b", at: "2026-09-23T14:00:00Z" }),
-  ev(8, "labeled", { label: "session:worker-c", at: "2026-09-23T15:00:00Z" }),
-  ev(9, "labeled", { label: "session:worker-d", at: "2026-09-01T09:00:00Z" }),
-  ev(900, "labeled", { label: "session:reviewer", at: "2026-09-23T16:00:00Z" }),
+  event(1, "labeled", { label: "session:worker-a", at: "2026-09-23T10:35:00Z" }),
+  event(2, "labeled", { label: "session:worker-b", at: "2026-09-23T14:00:00Z" }),
+  event(8, "labeled", { label: "session:worker-c", at: "2026-09-23T15:00:00Z" }),
+  event(9, "labeled", { label: "session:worker-d", at: "2026-09-01T09:00:00Z" }),
+  event(900, "labeled", { label: "session:reviewer", at: "2026-09-23T16:00:00Z" }),
 ];
 const READY = [
-  ev(1, "labeled", { label: "ready", at: "2026-09-23T10:05:00Z" }),
-  ev(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
-  ev(9, "labeled", { label: "ready", at: "2026-09-01T08:30:00Z" }),
+  event(1, "labeled", { label: "ready", at: "2026-09-23T10:05:00Z" }),
+  event(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
+  event(9, "labeled", { label: "ready", at: "2026-09-01T08:30:00Z" }),
 ];
-const eventMap = (events: ReturnType<typeof ev>[]) => {
-  const byNumber = new Map<number, { event: string; label: string; at: string }[]>();
+const eventMap = (events: ReturnType<typeof event>[]) => {
+  const byNumber = new Map<number, IssueLabelEvent[]>();
   for (const { number, ...rest } of events) byNumber.set(number, [...(byNumber.get(number) ?? []), rest]);
   return byNumber;
 };
@@ -117,10 +118,10 @@ test("#2282 POSITIVE CONTROL: the same history with the `session:` events remove
 
 test("#2282: a claim after a release is timed from the release, not from the row's first ready", () => {
   const reclaimed = [
-    ev(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
-    ev(2, "labeled", { label: "session:worker-b", at: "2026-09-23T11:10:00Z" }),
-    ev(2, "unlabeled", { label: "session:worker-b", at: "2026-09-23T12:00:00Z" }),
-    ev(2, "labeled", { label: "session:worker-e", at: "2026-09-23T16:00:00Z" }),
+    event(2, "labeled", { label: "ready", at: "2026-09-23T11:00:00Z" }),
+    event(2, "labeled", { label: "session:worker-b", at: "2026-09-23T11:10:00Z" }),
+    event(2, "unlabeled", { label: "session:worker-b", at: "2026-09-23T12:00:00Z" }),
+    event(2, "labeled", { label: "session:worker-e", at: "2026-09-23T16:00:00Z" }),
   ];
   const out = flowSection({ rows: ROWS, events: eventMap(reclaimed), now: NOW });
   assert.match(out, /\*\*2\*\* claims: median \*\*10 min\*\*, worst \*\*4\.0 h\*\*/);
@@ -174,7 +175,7 @@ test("#2282: the open rows and the window's rows merge to one entry per issue, t
   const open = [{ number: 1, state: "OPEN", tag: "open" }, { number: 2, state: "OPEN", tag: "open" }];
   const window = [{ number: 2, state: "OPEN", tag: "window" }, { number: 3, state: "CLOSED", tag: "window" }];
   const merged = mergeFlowRows(open, window);
-  assert.deepEqual(merged.map((r) => r.number).sort(), [1, 2, 3], "every issue once, none twice");
+  assert.deepEqual(merged.map((r) => r.number).toSorted((a, b) => a - b), [1, 2, 3], "every issue once, none twice");
   assert.equal(merged.find((r) => r.number === 2)?.tag, "open", "the open listing is the fresher read of an open row");
 });
 

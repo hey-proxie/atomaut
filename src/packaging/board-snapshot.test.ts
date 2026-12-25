@@ -9,32 +9,52 @@ import assert from "node:assert/strict";
 import { fetchBoardItems, PROJECT_NUMBER, PROJECT_OWNER, SNAPSHOT_DIR, snapshotStamp, withBoardSnapshot, writeBoardSnapshot } from "../board/board-snapshot.ts";
 import { forgetActivation } from "../plugins/active.ts";
 import { board, boardOfPages, failedProcess, onBoard } from "./board-snapshot/board-snapshot-fixture.ts";
+import type { SeamPageOptions, WrittenFile } from "./board-snapshot.types.ts";
 
 afterEach(() => forgetActivation());
 
+const EMPTY_ITEMS = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] };
 /**
  * One page of a GraphQL response of the items query at the seam: the items node only, for a case that hands the snapshot a text no row renders.
  * A token that can count items but not read them gets `errors` beside `data`, with null nodes where the items belong, and the errors are the only place that says why.
- * @param extra top-level fields to set beside `data`, such as `errors`
- * @param items the items node of the page
+ * @param options the page's parts
+ * @param options.extra top-level fields to set beside `data`, such as `errors`
+ * @param options.items the items node of the page
  */
-const seamPage = (extra: Record<string, unknown> = {}, items: unknown = { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }) =>
+const seamPage = ({ extra = {}, items = EMPTY_ITEMS }: SeamPageOptions = {}) =>
   JSON.stringify({ data: { organization: { projectV2: { items } } }, ...extra });
 
+/** A response whose project is null: the shape the code host gives when the token cannot see the Project. */
+const nullProjectRun = () => JSON.stringify({ data: { organization: { projectV2: null } } });
+
+/** A page whose three nodes are each refused with FORBIDDEN beside their null data. */
+const forbiddenBothRun = () => seamPage({
+  extra: {
+    errors: [
+      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 0], message: "Resource not accessible by personal access token" },
+      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 1], message: "Resource not accessible by personal access token" },
+      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 2], message: "Resource not accessible by personal access token" },
+    ],
+  },
+  items: { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [null, null, null] },
+});
+
+/** A page that carries an error of a type this file does not name. */
+const otherErrorRun = () => seamPage({ extra: { errors: [{ type: "SOME_OTHER_TYPE", message: "a different failure entirely" }] } });
+
 /**
- * The items read off a board of the one row `number`, at `status`, with the ready list left out.
+ * The items read off a board of the one row `number`, in the Ready column, with the ready list left out.
  * @param number the issue number of the row
  * @param title the row's title
- * @param status the row's Status on the board
  */
-function itemsOfOneRow(number: number, title: string, status: string) {
+function itemsOfOneRow(number: number, title: string) {
   const { world } = board();
-  onBoard(world, number, { title, status });
+  onBoard(world, number, { title, status: "Ready" });
   return fetchBoardItems({ fetchReady: () => [] });
 }
 
 test("fetchBoardItems reads number, title and Status off a single page", () => {
-  assert.deepEqual(itemsOfOneRow(42, "the row", "Ready"), [{ itemId: "PVTI_42", number: 42, title: "the row", status: "Ready", state: "OPEN" }]);
+  assert.deepEqual(itemsOfOneRow(42, "the row"), [{ itemId: "PVTI_42", number: 42, title: "the row", status: "Ready", state: "OPEN" }]);
 });
 
 test("a draft item (no linked issue) is recorded with number/title null, never dropped", () => {
@@ -64,8 +84,7 @@ test("fetchBoardItems throws rather than returning a partial list when gh fails"
 });
 
 test("fetchBoardItems throws on a response missing the expected shape, rather than guessing", () => {
-  const run = () => JSON.stringify({ data: { organization: { projectV2: null } } });
-  assert.throws(() => fetchBoardItems({ run, fetchReady: () => [] }), /did not have the shape/);
+  assert.throws(() => fetchBoardItems({ run: nullProjectRun, fetchReady: () => [] }), /did not have the shape/);
 });
 
 test("fetchBoardItems throws on a response that is not JSON, quoting what it was, rather than guessing", () => {
@@ -92,25 +111,17 @@ test("#555: a non-zero exit with no parseable GraphQL error falls back to the pl
 
 test("#555 MUTATION TARGET: a 200 response carrying `data` AND `errors` together is REFUSED, never read "
   + "as a complete board -- the exact shape the real probe returned: totalCount correct, every node null", () => {
-  const run = () => seamPage({
-    errors: [
-      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 0], message: "Resource not accessible by personal access token" },
-      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 1], message: "Resource not accessible by personal access token" },
-      { type: "FORBIDDEN", path: ["organization", "projectV2", "items", "nodes", 2], message: "Resource not accessible by personal access token" },
-    ],
-  }, { pageInfo: { hasNextPage: false, endCursor: null }, nodes: [null, null, null] });
-  assert.throws(() => fetchBoardItems({ run, fetchReady: () => [] }), /FORBIDDEN/);
-  assert.throws(() => fetchBoardItems({ run, fetchReady: () => [] }), /Resource not accessible by personal access token/);
+  assert.throws(() => fetchBoardItems({ run: forbiddenBothRun, fetchReady: () => [] }), /FORBIDDEN/);
+  assert.throws(() => fetchBoardItems({ run: forbiddenBothRun, fetchReady: () => [] }), /Resource not accessible by personal access token/);
 });
 
 test("#555 CONTROL: an ordinary clean response (no errors array at all) is unaffected", () => {
-  assert.deepEqual(itemsOfOneRow(1, "fine", "Ready"), [{ itemId: "PVTI_1", number: 1, title: "fine", status: "Ready", state: "OPEN" }]);
+  assert.deepEqual(itemsOfOneRow(1, "fine"), [{ itemId: "PVTI_1", number: 1, title: "fine", status: "Ready", state: "OPEN" }]);
 });
 
 test("#555: an `errors` array with data still present is refused BEFORE the shape check would even run "
   + "-- so a caller never sees \"did not have the shape\" for a response that actually named its own cause", () => {
-  const run = () => seamPage({ errors: [{ type: "SOME_OTHER_TYPE", message: "a different failure entirely" }] });
-  assert.throws(() => fetchBoardItems({ run, fetchReady: () => [] }), /SOME_OTHER_TYPE: a different failure entirely/);
+  assert.throws(() => fetchBoardItems({ run: otherErrorRun, fetchReady: () => [] }), /SOME_OTHER_TYPE: a different failure entirely/);
 });
 
 test("PROJECT_OWNER and PROJECT_NUMBER match the real board (a11y-witness -- what is open, Project 2)", () => {
@@ -128,12 +139,12 @@ test("snapshotStamp is filesystem-safe -- no colons, and two calls a second apar
 test("writeBoardSnapshot fetches, then writes JSON to runs/board-snapshots/<stamp>.json, and returns the path", () => {
   const { world } = board();
   onBoard(world, 42, { title: "row", status: "Ready" });
-  const written: Array<{ path: string; data: string }> = [];
+  const written: WrittenFile[] = [];
   const mkdirs: string[] = [];
   const path = writeBoardSnapshot({
     fetchReady: () => [],
-    mkdir: (p) => mkdirs.push(p),
-    writeFile: (p, data) => written.push({ path: p, data }),
+    mkdir: (p) => { mkdirs.push(p); },
+    writeFile: (p, data) => { written.push({ path: p, data }); },
     now: () => new Date("2026-09-08T00:01:02.000Z"),
   });
   assert.equal(path, `${SNAPSHOT_DIR}/2026-09-08T00-01-02-000Z.json`);
@@ -156,33 +167,33 @@ test("writeBoardSnapshot throws, never swallows, when the fetch fails", () => {
 test("MUTATION: a failing snapshot write means the mutation never runs", () => {
   const { world } = board();
   onBoard(world, 1, { title: "row" });
-  let mutateCalled = false;
-  assert.throws(() => withBoardSnapshot(() => { mutateCalled = true; return "ok"; }, {
+  let isMutateCalled = false;
+  assert.throws(() => withBoardSnapshot(() => { isMutateCalled = true; return "ok"; }, {
     fetchReady: () => [],
     mkdir: () => {},
     writeFile: () => { throw new Error("disk full"); },
   }), /could not write the snapshot/);
-  assert.equal(mutateCalled, false, "the mutation must never run when the snapshot did not write");
+  assert.equal(isMutateCalled, false, "the mutation must never run when the snapshot did not write");
 });
 
 test("withBoardSnapshot calls the mutation, and only after logging the snapshot path, when the snapshot succeeds", () => {
   const { world } = board();
   onBoard(world, 1, { title: "row" });
   const log: string[] = [];
-  let mutateCalled = false;
+  let isMutateCalled = false;
   const result = withBoardSnapshot(() => {
-    mutateCalled = true;
+    isMutateCalled = true;
     return "mutation result";
   }, {
     fetchReady: () => [],
     mkdir: () => {},
     writeFile: () => {},
     now: () => new Date("2026-09-08T00:00:00.000Z"),
-    log: (line) => log.push(line),
+    log: (line) => { log.push(line); },
   });
-  assert.equal(mutateCalled, true);
+  assert.equal(isMutateCalled, true);
   assert.equal(result, "mutation result");
   assert.equal(log.length, 1);
-  const escaped = SNAPSHOT_DIR.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  assert.match(log[0], new RegExp(`wrote ${escaped}/2026-09-08T00-00-00-000Z\\.json before mutating`));
+  const escaped = RegExp.escape(SNAPSHOT_DIR);
+  assert.match(log[0], new RegExp(String.raw`wrote ${escaped}/2026-09-08T00-00-00-000Z\.json before mutating`));
 });
