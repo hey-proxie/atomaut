@@ -1,13 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
-// no-token: gh -- every `gh` is a fake, and the one real `gh` case runs a stub named `gh` first on PATH; no network is reached
+// no-token: gh -- every `gh` is a fake, and the one case that starts `gh` is answered in this process; no network is reached
 /**
  * A refused claim write stays a refusal while another instance is in sight (`claimHead`'s `otherSeen`), and is `alone` only once none has been seen within the lease. A verdict that lands on the read after a refused write settles the claim as finished, and a read that fails there leaves the refusal standing, since nobody then knows who holds the head.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync, chmodSync } from "node:fs";
-import { join } from "node:path";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { answeringProgramsSync, type StandIn } from "../lib/stand-in-programs.test.support.ts";
 import { READBACK_LIMIT_MS, READBACK_WAITS_MS, REVIEW_CLAIM_CONTEXT, REVIEW_LEASE_MINUTES, claimDescriptionOf, claimHead, describedClaimOf, finishedDescriptionOf, othersSeenIn, reasonOf, releasedDescriptionOf, type ClaimEntry } from "./review-claim.ts";
 import { ghWith } from "../lib/tool-version-agreement.ts";
 
@@ -169,21 +167,9 @@ test("the descriptions read back as what they say, and a claim fits GitHub's 140
 });
 
 test("a gh run with the reviewer's environment sees it laid over this process's own", () => {
-  const dir = tmpDir("review-claim-gh-");
-  writeFileSync(join(dir, "gh"), "#!/bin/sh\necho \"$ATOMAUT_GH_ROLE $*\"\n");
-  chmodSync(join(dir, "gh"), 0o755);
-  withFirstOnPath(dir, () => assert.equal(ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"]), "reviewer api x\n"));
+  const gh: StandIn = ({ file, args, env }) => (file === "gh" ? { stdout: `${env.ATOMAUT_GH_ROLE} ${env.PATH === process.env.PATH} ${args.join(" ")}\n` } : undefined);
+  assert.equal(answeringProgramsSync(gh, () => ghWith({ ATOMAUT_GH_ROLE: "reviewer" })(["api", "x"])), "reviewer true api x\n");
 });
-
-function withFirstOnPath(dir: string, work: () => void): void {
-  const saved = process.env.PATH;
-  try {
-    process.env.PATH = `${dir}:${saved}`;
-    work();
-  } finally {
-    process.env.PATH = saved;
-  }
-}
 
 test("A11-149: a release cancels its instance's own claim, so the head is free for the next instance at once", async () => {
   const released = { id: 2, description: releasedDescriptionOf({ instance: "work", now: NOW }), created: NOW };
