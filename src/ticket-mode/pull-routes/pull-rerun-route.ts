@@ -19,6 +19,7 @@ import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import { DEPENDENCY_BOT_LOGIN } from "../../pulls/dependency-bot-login.ts";
 import { firstLine } from "../decisions/decision-route.ts";
 import { type PullRef, resolved, type PullRouteDeps } from "./pull-route.ts";
+import { rerunFailed } from "./rerun-failed.ts";
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
@@ -87,10 +88,9 @@ function planFrom(pull: PullRef, feedback: Feedback): Plan | Answer {
 
 /** The rerun of `plan` on `pull` through `codeHost`, unless a run is going at its head or the host refuses. */
 async function rerunPlan(codeHost: CodeHost, pull: PullRef, plan: Plan): Promise<Answer> {
-  const going = await goingAt(codeHost, plan);
-  if (going !== null) return refuse(409, `${going(pull.short)}: nothing was rerun`);
-  const refused = await rerunAddresses(codeHost, plan.addresses);
-  if (refused !== null) return refuse(502, `the code host would not rerun ${pull.short}'s failed checks: ${refused}`);
+  const made = await rerunFailed(codeHost, plan);
+  if (made.kind === "going") return refuse(409, `${made.why(pull.short)}: nothing was rerun`);
+  if (made.kind === "refused") return refuse(502, `the code host would not rerun ${pull.short}'s failed checks: ${made.why}`);
   return [200, { url: pull.url, head: plan.head, checks: plan.names } satisfies Rerun];
 }
 
@@ -100,32 +100,6 @@ async function readFeedback(codeHost: CodeHost, pull: PullRef): ReturnType<CodeH
     return await codeHost.readPullFeedback(pull.url, NO_ACCOUNT);
   } catch {
     return null;
-  }
-}
-
-/** The sentence that says why a rerun of `plan` through `codeHost` would cancel a sibling or cannot be ruled out, given the pull request's name; null when the host says none is going or has no read for it. */
-async function goingAt(codeHost: CodeHost, plan: Plan): Promise<((pull: string) => string) | null> {
-  const answer = await runsGoingAt(codeHost, plan);
-  if (answer === undefined) return null;
-  if (answer === null) return (pull) => `the code host could not say whether a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it`;
-  return answer ? (pull) => `a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it` : null;
-}
-
-/** Whether `codeHost` says a run behind `plan`'s addresses is still going at its head: undefined when the host has no such read, null when it cannot say or throws. */
-async function runsGoingAt(codeHost: CodeHost, plan: Plan): Promise<boolean | null | undefined> {
-  try {
-    return await codeHost.runsInProgress?.(plan.addresses, plan.head);
-  } catch {
-    return null;
-  }
-}
-
-/** Why `codeHost` would not rerun the runs behind `addresses` (its own first line), or null once they are rerun. A throw is a refusal with its first line. */
-async function rerunAddresses(codeHost: CodeHost, addresses: readonly string[]): Promise<string | null> {
-  try {
-    return await codeHost.rerunFailedChecks(addresses);
-  } catch (err) {
-    return firstLine(err);
   }
 }
 

@@ -13,6 +13,7 @@ import { openPulls, pullsOf } from "../../board-view/view-types-and-filters.ts";
 import { listedOpenPulls } from "../../board-view/listed-pulls.ts";
 import { requeuesOnLoss } from "../../queue/queue-readopt.ts";
 import { BRIEF_FILE, OPENED_FILE, READY_FILE } from "../../worker-files/worker-files.ts";
+import { ciRun, gateJob, HEAD, macJob, redFeedback, RUN_ID } from "../../unacquired-jobs/fixture.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
 import { logOf } from "../../queue/run-log.ts";
 import type { PullFeedback } from "../../../plugins/contracts/code-host.ts";
@@ -366,4 +367,13 @@ test("A11-282: a run started again while herdr answers the prompt is not ended n
   const { run, meanwhile } = await promptHeldWithTheRunDue();
   await meanwhile((entry) => ({ ...entry, workspace: "w9", startedAt: (entry.startedAt ?? 0) + 1 }));
   assert.deepEqual([run.run().phase, run.run().outcome], ["running", undefined], "the run that started again is left running");
+});
+
+test("HEY-394: a waiting worker is not told the red of a job no runner took on a pull request it opened", async () => {
+  const run = await waitingRun();
+  run.host.ciRuns.runs.set(`${TOOLCHAIN}#${RUN_ID}`, ciRun([macJob(TOOLCHAIN), gateJob(TOOLCHAIN)]));
+  run.store.set({ ...run.store.get(), entries: run.store.get().entries.map((entry) => ({ ...entry, opened: [{ repo: "toolchain", url: run.url }] })) });
+  Object.assign(run.pull, { head: HEAD, feedback: redFeedback(TOOLCHAIN) });
+  await run.passes(3);
+  assert.deepEqual(run.prompts(), []);
 });

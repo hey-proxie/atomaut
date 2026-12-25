@@ -217,3 +217,9 @@ test("HEY-393: pr prints each paperwork miss straight after the review gate, say
   assert.match(await answer({ edited: true }), /2\. two is missing\nthe description was edited since, and the board has yet to read the edit\nreviews: /);
   assert.doesNotMatch((await call("pr", { pull: "lab#7" })).text, /paperwork/);
 });
+
+test("HEY-394: pr says on a line after the checks what the pull request waits for from GitHub", async () => {
+  const waitsForRunner = "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z";
+  const { text } = await call("pr", { pull: "lab#7" }, { "GET /api/pulls/record?pull=lab%237": { ...RECORD, waitsForRunner } });
+  assert.match(text, /\nchecks[^\n]*\nwaits for a Mac from GitHub, try 3 of 8, next at 05:20Z\n/);
+});
