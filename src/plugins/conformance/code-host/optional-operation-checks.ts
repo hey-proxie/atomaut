@@ -217,6 +217,26 @@ export const OPTIONAL_OPERATION_CHECKS: Readonly<Record<string, Conditional<Subj
       if (probe.repoDirectory !== undefined) await expectRepoDirectory(host, probe.repoDirectory);
     },
   },
+  "readApprovedUnqueued answers each repository on its own, and says one it cannot read, never an empty list": {
+    applies: ({ host }) => typeof host.readApprovedUnqueued === "function",
+    reason: "the code host has no readApprovedUnqueued, which is optional (contract 5.6)",
+    run: async ({ host, probe }) => {
+      const answered = await host.readApprovedUnqueued!([probe.repository, "not a repository"]);
+      if (answered === null) return;
+      expect(answered.map(({ repository }) => repository).join() === `${probe.repository},not a repository`, "readApprovedUnqueued must answer each repository asked, in order");
+      expect(answered[1].pulls === null, "readApprovedUnqueued must answer pulls: null for a repository it cannot read: never an empty list");
+      expect(answered[0].pulls === null || answered[0].pulls.every((pull) => isString(pull.url) && Number.isInteger(pull.number) && isString(pull.title) && isString(pull.author) && typeof pull.draft === "boolean" && Array.isArray(pull.holds)),
+        `readApprovedUnqueued(${probe.repository}) must read { url, repository, number, title, author, draft, holds, removal }`);
+    },
+  },
+  "readQueuedHead answers null for a pull request and a merge group it cannot read": {
+    applies: ({ host }) => typeof host.readQueuedHead === "function",
+    reason: "the code host has no readQueuedHead, which is optional (contract 5.6)",
+    run: async ({ host, probe }) => {
+      expect(await host.readQueuedHead!(probe.missing, "0".repeat(40)) === null, "readQueuedHead must answer null for what it cannot read");
+      expect(await host.readQueuedHead!(probe.pull, "0".repeat(40)) === null, "readQueuedHead must answer null for a merge group it does not hold");
+    },
+  },
   "readOpenWork answers null for what it cannot read and for a pull request that is not open, and reads what an open one holds": {
     applies: ({ host }) => typeof host.readOpenWork === "function",
     reason: "the code host has no readOpenWork, which is optional (contract 4.4)",

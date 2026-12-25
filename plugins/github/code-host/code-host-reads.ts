@@ -9,9 +9,10 @@ import { readOwnLoginAsync, readPullFeedback } from "../pulls/pull-feedback.ts";
 import { readClosedWorkAsync, readOpenWorkAsync } from "../closed-work.ts";
 import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
+import { readApprovedUnqueued } from "../pulls/unqueued/unqueued.ts";
 import { readRepoPathAsync } from "../repository/repo-file.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
-import { readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
+import { readQueuedHead, readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
 import { readMergedFindings } from "../pulls/merged-findings.ts";
 import { runsInProgressAsync } from "../workflow-runs/rerun-runs.ts";
 import { readReplies } from "../reviews/replies.ts";
@@ -64,6 +65,7 @@ export function workReadsOf({ deps, ghAsync, restAsync, snapshots }: HostSeams) 
     readClosedWork: (url) => readClosedWorkAsync(url, ghAsync),
     readOpenWork: (url) => readOpenWorkAsync(url, ghAsync),
     openPullUrlsOf: (repository) => openPullUrlsOf(repository, snapshots),
+    readApprovedUnqueued: (repositories) => readApprovedUnqueued(repositories, ghAsync),
     pullsNaming: (key, repositories) => pullsNamingAsync(key, repositories, ghAsync),
     openDependencyPulls: (repository) => openDependencyPulls(repository, snapshots),
     readEqualPatchApproval: (url, head, reviewer) => readEqualPatchApproval(url, head, { reviewer, run: ghAsync, patchIdOf: gitPatchId((input) => deps.execAsync("git", ["patch-id", "--stable"], { input, timeoutMs: PATCH_ID_TIMEOUT_MS })) }),
@@ -116,6 +118,7 @@ export function runReadsOf({ ghAsync, restAsync }: HostSeams) {
  */
 export function checkReadsOf({ deps, ghAsync }: HostSeams) {
   return {
+    readQueuedHead: (url, groupCommit) => readQueuedHead(url, groupCommit, ghAsync),
     readCheckLog: (detailsUrl) => readCheckLogAsync(detailsUrl, ghAsync, deps.log),
     runsInProgress: (detailsUrls, head) => runsInProgressAsync(detailsUrls, head, ghAsync),
     readUsualDurations: (detailsUrl) => readUsualDurations(detailsUrl, ghAsync),

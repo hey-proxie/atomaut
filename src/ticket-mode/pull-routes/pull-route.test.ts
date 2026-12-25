@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
-import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost, type FakePull, queueFailureKey } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { holdDecisions, releaseDecisions } from "../decisions/decisions-lock.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
@@ -22,6 +23,16 @@ const SUCCESSOR = `https://github.com/${REPOSITORY}/pull/9`;
 const DECIDED = "## Problem\n\nSuperseded.\n\n## Decisions (the chairman, 2026-12-04)\n\n* **Decision:** Close a11ign/lab#7: superseded by a11ign/lab#9\n";
 const SHA = (digit: string) => digit.repeat(40);
 const WORK = { branch: "scratch/a11-477-close-check", commits: [{ sha: SHA("1"), subject: "feat: one" }, { sha: SHA("2"), subject: "test: two" }], files: ["scratch/a11-477.md", "src/a.ts"] };
+
+/** A board whose pull request 7 the queue removed for `reason`, and the record read with `query`; `readable` is whether the host can read the queue run. */
+async function ejected(query: Record<string, string>, { reason = "failed_checks", readable = true } = {}) {
+  const queueRemoval = { at: "2026-12-25T06:12:23Z", reason, by: null, headMoved: false, groupCommit: GROUP };
+  const { host, deps } = board(DECIDED, {}, { record: { queueRemoval } });
+  if (readable) host.queues.failures.set(queueFailureKey(URL, GROUP), { runId: 9, runUrl: RUN_URL, jobs: [jobOf("lint", 1), jobOf("gate", 2)] });
+  host.checksAndClaims.logs.set(`${RUN_URL}/job/1`, LINT_LOG);
+  const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", ...query }) }))!;
+  return { answer: answer as { queueRun?: { jobs: string[]; failures?: { excerpt: string }[] } | null }, host };
+}
 
 /**
  * A fake tracker holding A11-1 with `description`, a fake code host holding pull request 7 of `a11ign/lab` open with `WORK` (with `pull` laid over it), and the route over them.
@@ -220,4 +231,55 @@ test("HEY-394: the record says what a run of its head waits for from GitHub, and
   assert.equal(await read(), "waits for a Mac from GitHub, try 3 of 8, next at 05:20Z");
   host.pullAt(url)!.head = "h2";
   assert.equal(await read(), undefined);
+});
+
+const GROUP = SHA("3");
+const RUN_URL = `https://github.com/${REPOSITORY}/actions/runs/9`;
+const jobOf = (name: string, id: number) => ({ name, step: null, detailsUrl: `${RUN_URL}/job/${id}` });
+/** The first lines of #2777's `lint` job, as recorded. */
+const LINT_LOG = readFileSync(new globalThis.URL("../../../plugins/github/pulls/unqueued/recorded-2777-lint.log", import.meta.url), "utf8");
+
+test("HEY-396: queue=1 names the queue run's failed jobs, without the roll-up gate, and reads no log", async () => {
+  const { answer } = await ejected({ queue: "1" });
+  assert.deepEqual(answer.queueRun, { runUrl: RUN_URL, jobs: ["lint"], builtHead: null });
+});
+
+test("HEY-396: queue=1 with failures=1 adds the first error lines of the queue run's job", async () => {
+  const { answer } = await ejected({ queue: "1", failures: "1" });
+  assert.match(answer.queueRun!.failures![0]!.excerpt, /Missing the separator argument/);
+});
+
+test("HEY-396: a queue run that cannot be read is null, never an empty list", async () => {
+  assert.equal((await ejected({ queue: "1" }, { readable: false })).answer.queueRun, null);
+});
+
+test("HEY-396: the queue run is not read without queue=1, as arm polls the record, nor for a removal that was no failed check", async () => {
+  for (const { answer, host } of [await ejected({}), await ejected({ queue: "1" }, { reason: "manual" })]) {
+    assert.ok(!("queueRun" in answer));
+    assert.ok(!host.calls.some((call) => call.startsWith("readQueueFailure")));
+  }
+});
+
+/** #2777 at 06:31Z, recorded. */
+const LATER = JSON.parse(readFileSync(new globalThis.URL("../../../plugins/github/pulls/unqueued/recorded-2777-0631.json", import.meta.url), "utf8")) as { headCommit: { oid: string }; removal: { beforeCommit: { oid: string; parents: { nodes: { oid: string }[] } } } };
+
+test("HEY-396 (b): queue=1 says which head the queue run built, which is not the head pushed since", async () => {
+  const { oid: group, parents } = LATER.removal.beforeCommit;
+  const queueRemoval = { at: "2026-12-25T06:31:50Z", reason: "failed_checks", by: null, headMoved: false, groupCommit: group };
+  const { host, deps } = board(DECIDED, {}, { head: LATER.headCommit.oid, record: { queueRemoval } });
+  host.queues.failures.set(queueFailureKey(URL, group), { runId: 51739234079, runUrl: RUN_URL, jobs: [jobOf("lint", 1)] });
+  host.queuedHeads.set(`${URL} ${group}`, parents.nodes[1]!.oid);
+  const [, answer] = (await pullRoute(deps, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: "lab#7", queue: "1" }) }))!;
+  const { head, queueRun } = answer as { head: string; queueRun: { builtHead: string } };
+  assert.deepEqual([queueRun.builtHead.slice(0, 7), head.slice(0, 7)], ["9e91300", "5790189"]);
+});
+
+test("HEY-396 (a): the record says a head has had no check run only once that is over 5 minutes old", async () => {
+  const read = async (uncheckedSince: string) => {
+    const { read } = board(DECIDED, {}, { record: { uncheckedSince } });
+    return ((await read("lab#7"))[1] as { uncheckedSince: string | null }).uncheckedSince;
+  };
+  const before = (minutes: number) => new Date(NOW - minutes * 60_000).toISOString();
+  assert.equal(await read(before(6)), before(6));
+  assert.equal(await read(before(4)), null);
 });

@@ -49,7 +49,8 @@ const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: 
     ... on ConvertToDraftEvent { createdAt actor { login } }
     ... on ReadyForReviewEvent { createdAt actor { login } }
     ... on AddedToMergeQueueEvent { createdAt actor { login } }
-    ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } }
+    ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }
+    ... on HeadRefForcePushedEvent { createdAt }
     ... on PullRequestReview { state commit { oid } }
   } }`;
 

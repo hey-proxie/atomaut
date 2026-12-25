@@ -3,12 +3,14 @@ import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.t
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
 import { missList } from "../ticket-mode/paperwork/list.ts";
 import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
+import type { QueueRun } from "../ticket-mode/pull-routes/queue-run.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
 import { isPending, isRed } from "./check-state.ts";
 import { clockOf, CONCISE_BYTES, detailText, fitLines, oneLine, type TrimmableList } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.ts";
+import { movedWords, reasonWords, startChecksWords } from "./queue-words.ts";
 
 /** What the pull request tools need: the board. */
 export type PullToolDeps = Readonly<{ board: BoardClient }>;
@@ -57,7 +59,7 @@ export function pullTools(deps: PullToolDeps): Tool[] {
 function pullReadTool(deps: PullToolDeps): Tool {
   return actionTool({ name: "pr", title: "Pull request", annotations: READS_HOST, inputSchema: objectSchema({ pull: PULL_SCHEMA, failures: FAILURES_SCHEMA, detail: DETAIL_SCHEMA }, ["pull"]),
     description: "Read one pull request through the board's code host, as the workers' GitHub identity: its body, reviews, inline comments (and whether each thread is resolved), changed files, checks, merge state, "
-      + "and the newest open pull requests of its repository that change the same files. failures: true says why the red checks failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
+      + "when the merge queue last removed it and why, with the jobs that failed in that queue run, and the newest open pull requests of its repository that change the same files. failures: true says why the red checks and the queue run failed. Concise by default; detail: true answers the whole record as JSON." }, (args) => readPull(deps, args));
 }
 
 function reviewTool(deps: PullToolDeps): Tool {
@@ -122,7 +124,7 @@ async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
   const failures = optionalFlag(args, "failures") === true;
   const record = await readRecord(deps.board, pull, failures ? (wantsDetail(args) ? "all" : "1") : null);
   if (wantsDetail(args)) return { text: detailText(record, RECORD_LISTS, "pr without detail: true") };
-  return { text: failures ? [conciseRecord(record), ...failureLines(record)].join("\n") : conciseRecord(record) };
+  return { text: failures ? [conciseRecord(record), ...failureLines(record), ...queueFailureLines(record)].join("\n") : conciseRecord(record) };
 }
 
 /**
@@ -132,7 +134,7 @@ async function readPull(deps: PullToolDeps, args: Args): Promise<ToolAnswer> {
  * @param failures the route's `failures` value, or null to leave it out
  */
 async function readRecord(board: BoardClient, pull: string, failures: string | null): Promise<BoardPullRecord> {
-  const path = `/api/pulls/record?pull=${encodeURIComponent(pull)}`;
+  const path = `/api/pulls/record?pull=${encodeURIComponent(pull)}&queue=1`;
   if (failures === null) return (await board.read(path)) as BoardPullRecord;
   return (await board.read(`${path}&failures=${failures}`, { timeoutMs: FAILURES_CALL_MS })) as BoardPullRecord;
 }
@@ -146,11 +148,19 @@ async function readRecord(board: BoardClient, pull: string, failures: string | n
 function failureLines({ failures, head }: BoardPullRecord): string[] {
   if (failures === undefined) return ["why the checks are red: the board did not say; it is older than failures: true, so restart_board"];
   if (failures.length === 0) return ["why the checks are red: no check is red"];
-  return [`why the red checks failed, at ${short(head)}:`, ...failures.map(({ name, conclusion, excerpt, note }) => `== ${name} (${conclusion})\n${excerpt ?? note}`)];
+  return [`why the red checks failed, at ${short(head)}:`, ...failures.map(failureBlock)];
+}
+
+const failureBlock = ({ name, conclusion, excerpt, note }: CheckFailure): string => `== ${name} (${conclusion})\n${excerpt ?? note}`;
+
+/** The lines `failures: true` adds for the merge queue run (`queueRun`) that removed the pull request, none when there is no such run to explain. PURE. */
+function queueFailureLines({ queueRun }: BoardPullRecord): string[] {
+  const failures = queueRun?.failures ?? [];
+  return failures.length === 0 ? [] : ["why the queue run failed:", ...failures.map(failureBlock)];
 }
 
 /** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
-type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; waitsForRunner?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[] }>;
+type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; waitsForRunner?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[]; queueRun?: QueueRun | null }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
@@ -190,6 +200,8 @@ function recordLines(record: BoardPullRecord, held: readonly string[]): string[]
 function standingLines(record: BoardPullRecord, held: readonly string[]): string[] {
   return [
     mergeLine(record.merge),
+    ...queueRemovalLines(record),
+    ...uncheckedLines(record),
     checksLine(record.checks),
     ...(record.waitsForRunner === undefined ? [] : [record.waitsForRunner]),
     ...(record.reviewGate === undefined ? [] : [`review gate: ${record.reviewGate}`]),
@@ -200,6 +212,32 @@ function standingLines(record: BoardPullRecord, held: readonly string[]): string
 
 function mergeLine(merge: BoardPullRecord["merge"]): string {
   return `merge: ${merge.mergeable}, ${merge.mergeState ?? "no merge state"}, review ${merge.reviewDecision ?? "not required"}, ${merge.armed ? "armed" : "not armed"}, ${merge.queued ? "queued" : "not queued"}`;
+}
+
+/** The line that says when and why (`queueRemoval`, with its `queueRun`) the merge queue last removed a pull request whose `state` is open and whose head is `head`, none when it never did or the host does not say. PURE. */
+function queueRemovalLines({ state, head, queueRemoval, queueRun }: BoardPullRecord): string[] {
+  if (state !== "open" || !queueRemoval) return [];
+  const when = `${queueRemoval.at.slice(0, 16).replace("T", " ")}Z`;
+  return [`merge queue: last taken out ${when}: ${reasonWords(queueRemoval)}${queueRunWords(queueRun)}${builtHeadWords(queueRun, head)}${movedWords(queueRemoval)}`];
+}
+
+/** What failed in the `queueRun`: nothing when the board read none, and that it could not be read when it says null. PURE. */
+function queueRunWords(queueRun: QueueRun | null | undefined): string {
+  if (queueRun === undefined) return "";
+  if (queueRun === null) return "; the queue run's failed jobs could not be read";
+  return queueRun.jobs.length === 0 ? "; the queue run names no failed job" : `; failed in the queue run: ${queueRun.jobs.join(", ")}`;
+}
+
+/** That the `queueRun` built an older head than the `head` the pull request has now, so its failure is not this head's; or that which it built could not be read. PURE. */
+function builtHeadWords(queueRun: QueueRun | null | undefined, head: string): string {
+  if (!queueRun || queueRun.builtHead === head) return "";
+  if (queueRun.builtHead === null) return "; which head that run built could not be read";
+  return `; that run built ${short(queueRun.builtHead)}, not the head ${short(head)}, so the failure is not the head's`;
+}
+
+/** The line for the `head` of pull request `number` of `repository` that has had no check run since `uncheckedSince`, with what starts the checks. PURE. */
+function uncheckedLines({ repository, number, head, uncheckedSince }: BoardPullRecord): string[] {
+  return uncheckedSince ? [`no check run on the head ${short(head)} since ${clockOf(Date.parse(uncheckedSince))}: ${startChecksWords(repository, number)}`] : [];
 }
 
 function inlineCommentsLine(comments: BoardPullRecord["inlineComments"]): string {
