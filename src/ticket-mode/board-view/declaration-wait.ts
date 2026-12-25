@@ -3,8 +3,7 @@
  */
 import { settledByPulls } from "./pull-settled.ts";
 import { HANDED_BACK, type ViewEntry } from "./view-types-and-filters.ts";
-
-const SETTLED_TRACKER_STATES: ReadonlySet<string> = new Set(["completed", "canceled", "duplicate"]);
+import { waitEndsIn } from "./waits-on.ts";
 
 /**
  * Whether the run only waits for the board to read what its merged pull requests declared: the read has not failed and is not overdue. PURE.
@@ -17,7 +16,7 @@ export const awaitsDeclaration = (entry: ViewEntry): boolean => isDeclarationUnr
  * @param entry the run
  */
 export function isDeclarationUnread(entry: ViewEntry): boolean {
-  if (entry.phase !== "finished" || entry.completedBy === "person" || SETTLED_TRACKER_STATES.has(entry.trackerState ?? "")) return false;
+  if (entry.phase !== "finished" || entry.completedBy === "person" || waitEndsIn(entry.trackerState ?? "")) return false;
   return entry.partial !== undefined && entry.declared === undefined && settledByPulls(entry) === "completed";
 }
 
