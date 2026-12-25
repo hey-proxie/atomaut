@@ -452,6 +452,8 @@ test("HEY-75: a mint GitHub refuses for a rate limit says when to ask again, at 
   assert.equal(refusalKind((await refusedMint(403, {}, "You have exceeded a secondary rate limit")).message), "secondary");
   assert.equal((await refusedMint(403, { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1800000000" }, "forbidden")).until, 1_800_000_000_000);
   assert.equal((await refusedMint(429, {}, "slow down")).message.startsWith("app token: token: rate limited, retry after "), true);
+  assert.equal((await refusedMint(500, { "x-ratelimit-reset": "1800000000" }, "Rate Limit hit")).until, 1_800_000_000_000, "any status that says so");
+  assert.match((await refusedMint(500, {}, "Server Error")).message, /^app token: token: POST \S+ answered 500: /);
   assert.match((await refusedMint(403, {}, "Resource not accessible by integration")).message, /answered 403: Resource not accessible/, "a refusal that is no rate limit stays as it was");
 });
 

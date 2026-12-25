@@ -8,7 +8,7 @@ import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, warned } from "./check-row.ts";
 
 /**
- * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row. There is no automatic repair: whether this board works the repository is a person's to say.
+ * One warning for each clone whose origin names a repository the code host now calls something else. A name that could not be read gives no row, but for a rate limit, which its row says (HEY-75). There is no automatic repair: whether this board works the repository is a person's to say.
  *
  * @param settings the host file's ticket settings, or null when there are none
  * @param deps the reader of the clones' origins and of a repository's current name
@@ -31,6 +31,7 @@ async function originCheck(clone: Readonly<{ key: string; path: string; origin: 
   const configured = origin === undefined ? undefined : repositoryOfRemoteUrl(origin);
   if (origin === undefined || configured === undefined) return null;
   const current = await deps.currentRepositoryName?.(configured).catch(() => null);
+  if (typeof current === "object" && current !== null) return warned(`origin of ${key}`, `could not check: rate limited, retry after ${current.rateLimitedUntil}`, "run `atomaut doctor` again after that time");
   if (typeof current !== "string" || current.toLowerCase() === configured.toLowerCase()) return null;
   return warned(`origin of ${key}`, `the origin of ${path} names ${configured}, which is now ${current}`,
     `if this board works that repository, run \`git -C ${path} remote set-url origin ${origin.replace(configured, current)}\`; else remove the clone from the host file`);

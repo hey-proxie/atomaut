@@ -160,6 +160,9 @@ export type RepositoryOwner = Readonly<{ login: string; kind: "account" | "organ
 /** A repository on the code host (contract 1.14): its name, which is the clone's name in the host file, and `owner/name`. */
 export type HostRepository = Readonly<{ name: string; fullName: string }>;
 
+/** What `readRepositoryName` answers: the name, when a rate limit lets it be asked for again (ISO 8601, UTC), or null for any other "could not ask". */
+export type CurrentName = string | Readonly<{ rateLimitedUntil: string }> | null;
+
 /** What `listRepositories` answers: the repositories, when a rate limit lets them be asked for again (ISO 8601, UTC), or why they could not be listed. */
 export type RepositoryListing = readonly HostRepository[] | Readonly<{ rateLimitedUntil: string }> | Readonly<{ unreadable: string }>;
 
@@ -321,6 +324,12 @@ export interface CodeHost extends CodeHostPort {
    * without it is read as one that cannot be asked, and the board then notices no transfer (contract 4.10).
    */
   currentRepositoryName?(repository: string): Promise<string | null>;
+  /**
+   * {@link CodeHost.currentRepositoryName} saying when a rate limit stopped it (contract 5.7), OPTIONAL: the doctor reads a name with it, so its row says when to ask again. It may run as another account than
+   * `currentRepositoryName` does: the one the board works as.
+   * @param repository the `owner/name` asked about
+   */
+  readRepositoryName?(repository: string): Promise<CurrentName>;
   /**
    * Whether the board's workers can push to `repository` (`owner/name`, as {@link currentRepositoryName} answers it), asked `from` a checkout on this host (`from.checkout`), whose `origin` says the form of the address: true, false for a refusal that
    * was positive, or null for "could not ask". Null is never "no". It creates nothing. The board holds a repository answered false (HEY-392). A host without it is read as one that cannot be asked (contract 5.4).

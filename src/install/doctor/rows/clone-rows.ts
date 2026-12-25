@@ -3,6 +3,7 @@
  * CHECK AND REPAIR THE REPOSITORY CLONES.
  */
 
+import type { CurrentName } from "../../../plugins/contracts/code-host.ts";
 import type { TicketSettings } from "../../../ticket-mode/settings/settings.ts";
 import type { DoctorDeps } from "../doctor-deps.ts";
 import { type Check, withRepair, warned, ok, failed } from "./check-row.ts";
@@ -155,7 +156,7 @@ async function missingCloneCheck(missing: Readonly<{ repo: string; tried: readon
   const answer = await deps.currentRepositoryName?.(repo).catch(() => null);
   const why = answer === undefined ? null : notClonedBecause(repo, answer);
   if (why === null) return plain;
-  const fix = answer === null ? plain.fix : `remove or rename ${repo} in \`code\` of project.json (it is ${answer} now)`;
+  const fix = typeof answer !== "string" ? plain.fix : `remove or rename ${repo} in \`code\` of project.json (it is ${answer} now)`;
   return withRepair({ ...plain, detail: `${plain.detail}; ${why}`, fix }, repairs === undefined ? undefined : refusedClone(repo, why));
 }
 
@@ -173,10 +174,11 @@ function missingCloneRow(missing: Readonly<{ repo: string; tried: readonly strin
 /**
  * Why `repo` is not cloned when the code host names it `answer`, or `null` when it is to be: the same name in other letters is the transfer check's own comparison.
  * @param repo the declared repository
- * @param answer what the code host calls it now, or `null` when it did not answer
+ * @param answer what the code host calls it now, when a rate limit lets it be asked, or `null` when it did not answer
  * @returns the reason, or `null`
  */
-function notClonedBecause(repo: string, answer: string | null): string | null {
+function notClonedBecause(repo: string, answer: CurrentName): string | null {
+  if (answer !== null && typeof answer !== "string") return `could not check what ${repo} is called now: rate limited, retry after ${answer.rateLimitedUntil}, so it is not cloned on this pass and the next pass asks again`;
   if (answer === null) return `the code host did not answer about ${repo} (it may be unreachable, or closed to this account), so it is not cloned on this pass and the next pass asks again`;
   return answer.toLowerCase() === repo.toLowerCase() ? null : `${repo} is now ${answer}, so it is not cloned from its old name (the transfer check would hold it again)`;
 }

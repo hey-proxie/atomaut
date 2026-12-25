@@ -290,9 +290,9 @@ async function callGithub(fetch: Fetch, request: GithubRequest) {
   return parseJson(body, request);
 }
 
-/** Whether the refused `reply` of `body` is a rate limit: a 429, or a 403 that says so or has nothing left. The failure keeps GitHub's own words beside the time, since the wrapper's retry queue reads them. */
+/** Whether the refused `reply` of `body` is a rate limit: a 429, any status that says so, or a 403 with nothing left. The failure keeps GitHub's own words beside the time, since the wrapper's retry queue reads them. */
 const isRateLimited = (reply: Reply, body: string): boolean =>
-  reply.status === HTTP_TOO_MANY || (reply.status === HTTP_FORBIDDEN && (/rate limit/i.test(body) || reply.headers?.get("x-ratelimit-remaining") === "0"));
+  reply.status === HTTP_TOO_MANY || /rate limit/i.test(body) || (reply.status === HTTP_FORBIDDEN && reply.headers?.get("x-ratelimit-remaining") === "0");
 
 /** When a rate-limited `reply` says to ask again, in epoch ms: after its `retry-after` seconds, else at its `x-ratelimit-reset`, else in {@link UNTIMED_WAIT_MS}. */
 function retryTime(reply: Reply): number {

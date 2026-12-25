@@ -93,10 +93,25 @@ test("HEY-75: the name a repository has now is not asked with no token, and is a
     return args[0] === "auth" ? { status: token === "" ? 1 : 0, stdout: token, stderr: "" } : { status: 0, stdout: "acme/web\n", stderr: "" };
   };
   const host = create({}, fakePluginDeps({ execAsync }));
-  assert.equal(await host.currentRepositoryName!("acme/web"), null);
+  assert.equal(await host.readRepositoryName!("acme/web"), null);
   assert.deepEqual(asked, ["auth token"]);
   token = "ghs_token";
-  assert.equal(await host.currentRepositoryName!("acme/web"), "acme/web");
-  assert.equal(await host.currentRepositoryName!("acme/web"), "acme/web");
+  assert.equal(await host.readRepositoryName!("acme/web"), "acme/web");
+  assert.equal(await host.readRepositoryName!("acme/web"), "acme/web");
   assert.deepEqual(asked.slice(1), ["auth token", "api repos/acme/web", "auth token", "api repos/acme/web"], "each read asks, so an account signed out since the last one is seen");
+});
+
+test("HEY-75: a name read that a rate limit refuses says when to ask again, and the board's read of the name is as it was", async () => {
+  const asked: string[] = [];
+  const execAsync = async (_file: string, args: readonly string[]) => {
+    asked.push(args.slice(0, 2).join(" "));
+    if (args[0] === "auth") return { status: 0, stdout: "ghs_token", stderr: "" };
+    if (args[1] === "rate_limit") return { status: 0, stdout: JSON.stringify({ resources: { core: { remaining: 0, reset: 1_800_000_000 } } }), stderr: "" };
+    return { status: 1, stdout: "", stderr: "gh: API rate limit exceeded (HTTP 403)" };
+  };
+  const host = create({}, fakePluginDeps({ execAsync }));
+  assert.deepEqual(await host.readRepositoryName!("acme/web"), { rateLimitedUntil: "2027-01-15T08:00:00Z" });
+  asked.length = 0;
+  assert.equal(await host.currentRepositoryName!("acme/web"), null);
+  assert.deepEqual(asked, ["api repos/acme/web"]);
 });

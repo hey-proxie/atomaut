@@ -392,11 +392,13 @@ function mergeFlowsOf(flows: Map<string, MergeFlow>, calls: string[]): Pick<Code
  * @param names the names the test seeded, by the name asked about
  * @param calls the calls the fake records
  */
-function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: string[]): Pick<CodeHost, "currentRepositoryName"> {
+function repositoryNamesOf(names: ReadonlyMap<string, string | null>, calls: string[]): Pick<CodeHost, "currentRepositoryName" | "readRepositoryName"> {
+  const named = (call: string, repository: string): string | null => {
+    calls.push(`${call} ${repository}`);
+    return names.get(repository) ?? null;
+  };
   return {
-    async currentRepositoryName(repository) {
-      calls.push(`currentRepositoryName ${repository}`);
-      return names.get(repository) ?? null;
-    },
+    currentRepositoryName: async (repository) => named("currentRepositoryName", repository),
+    readRepositoryName: async (repository) => named("readRepositoryName", repository),
   };
 }
