@@ -71,3 +71,10 @@ test("#3567: a gate that ended with the crash status leaves no marker behind", (
   assert.equal(ran.status, 70, ran.stderr);
   assert.equal(ran.markerLeft, false);
 }));
+
+test("#3567: what the gate and `wake` said is on the tick's own streams, and `wake`'s count is on the cost line", () => inDir((dir) => {
+  const ran = tickHere(dir, { gate: () => ({ status: 1, stderr: "the gate said\n" }), wake: () => ({ stdout: "WOKE a\nWOKE b\n" }) });
+  assert.match(ran.stderr, /^the gate said$/m);
+  assert.match(ran.stdout, /^WOKE a$/m);
+  assert.equal(ran.lines[0].wakes, 2);
+}));
