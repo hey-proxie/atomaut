@@ -2,7 +2,9 @@
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
-import { type PullNode, type PullSnapshots, type RepoSnapshot, rollupOf } from "./pull-snapshot.ts";
+import { HOLD_WINDOW, type PullNode, type PullSnapshots, type RepoSnapshot, rollupOf } from "./pull-snapshot.ts";
+import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
+import { lastRemovalOf } from "./unqueued/removal.ts";
 
 /** The contract's cap on `overlapping` (`MAX_OVERLAPPING` in `code-host-pull-record.ts`), held here because a plugin imports core's types only. */
 const MAX_OVERLAPPING = 10;
@@ -71,11 +73,11 @@ async function recordFromSnapshot(read: PullRead): Promise<PullRecord | null> {
   const files = await changedFiles(pull, node.files, snapshots);
   const open = await snapshots.snapshot(repository);
   return { ...fieldsOf(read, node), files: files.paths, filesComplete: files.complete,
-    overlapping: open === null ? [] : overlappingOf(open, pull.number, files.paths), overlapComplete: open?.complete === true, ...labelsOf(node), ...holdEventsOf(node) };
+    overlapping: open === null ? [] : overlappingOf(open, pull.number, files.paths), overlapComplete: open?.complete === true, ...labelsOf(node), ...holdEventsOf(node), ...queueRemovalOf(node), ...uncheckedOf(node) };
 }
 
 /** The fields of the record of the pull request `read` names that `node` gives field by field: all but its files, its overlap and its labels. PURE apart from asking the policy. */
-function fieldsOf(read: PullRead, node: PullNode): Omit<PullRecord, "files" | "filesComplete" | "overlapping" | "overlapComplete" | "labels" | "holdEvents"> {
+function fieldsOf(read: PullRead, node: PullNode): Omit<PullRecord, "files" | "filesComplete" | "overlapping" | "overlapComplete" | "labels" | "holdEvents" | "queueRemoval" | "uncheckedSince"> {
   const { url, pull, policy } = read;
   return {
     url, repository: `${pull.owner}/${pull.repo}`, number: pull.number, title: text(node.title), body: text(node.body), author: loginOf(node.author),
@@ -179,6 +181,31 @@ export function labelsOf(node: PullNode): Readonly<{ labels?: string[] }> {
 /** The events of `node` a person's hold is read from (contract 4.15), as the host gave them, or none at all when it gave no list: an absent list is not "nobody holds it". PURE. */
 function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
   return Array.isArray((node.holdEvents as { nodes?: unknown } | null | undefined)?.nodes) ? { holdEvents: nodesOf(node.holdEvents) as unknown as PullRecord["holdEvents"] } : {};
+}
+
+/** The merge queue's last removal of `node` (contract 5.6), read from the hold events: null when they hold none, and no field when the host gave no list of them or a full window of them holds none (an older removal may lie before it). PURE. */
+function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
+  const { holdEvents } = holdEventsOf(node);
+  if (holdEvents === undefined) return {};
+  const last = lastRemovalOf(holdEvents as unknown as Record<string, any>[]);
+  if (last !== null) return { queueRemoval: { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
+  return holdEvents.length < HOLD_WINDOW ? { queueRemoval: null } : {};
+}
+
+/** Since when the head of `node` has had no check run (contract 5.6), for an approved pull request outside the merge queue; no field otherwise. PURE. */
+function uncheckedOf(node: PullNode): Pick<PullRecord, "uncheckedSince"> {
+  if (node.state !== "OPEN" || node.mergeQueueEntry !== null || !isApproved(node.reviewDecision, node.headRefOid, latestVerdictsOf(node))) return {};
+  const forcePush = nodesOf(node.holdEvents).findLast((event) => event.__typename === "HeadRefForcePushedEvent");
+  const since = uncheckedSinceOf(node.headRefOid, (node.commits as { nodes?: { commit?: Record<string, any> }[] } | undefined)?.nodes?.[0]?.commit, forcePush?.createdAt);
+  return since === null ? {} : { uncheckedSince: since };
+}
+
+/** Each reviewer's latest approval or request for changes of `node`. PURE. */
+function latestVerdictsOf(node: PullNode): Record<string, any>[] {
+  const latest = new Map<string, Record<string, any>>();
+  const verdicts = nodesOf(node.reviews).filter((review) => review.state === "APPROVED" || review.state === "CHANGES_REQUESTED" || review.state === "DISMISSED");
+  for (const review of verdicts.sort((a, b) => text(a.submittedAt).localeCompare(text(b.submittedAt)))) latest.set(loginOf(review.author), review);
+  return [...latest.values()];
 }
 
 /**

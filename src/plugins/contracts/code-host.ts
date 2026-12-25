@@ -5,6 +5,7 @@ import type { CodeHostRows } from "./code-host-rows.ts";
 import type { ReviewCommentMatcher } from "./review-comments.ts";
 import type { EqualPatchApproval } from "./equal-patch.ts";
 import type { PullRecord } from "./code-host-pull-record.ts";
+import type { UnqueuedRepository } from "./code-host-unqueued.ts";
 import type { RepoPathRead } from "./code-host-repo-path.ts";
 import type { CodeHostWrapper } from "./code-host-wrapper.ts";
 import type { PullFeedback } from "./code-host-pull-feedback.ts";
@@ -385,6 +386,16 @@ export interface CodeHost extends CodeHostPort {
    * a refused read and an answer it cannot read are all null. Null is never "it has none of these". A host without it is read as one that cannot be asked.
    */
   readPullRecord?(url: string): Promise<PullRecord | null>;
+  /**
+   * Contract 5.6 (HEY-396): the head of the pull request at `url` that the merge group at `groupCommit` was built from, which may be older than its head now. Null for "could not ask", and for a group commit that does not say
+   * (a squashed or rebased group has one parent).
+   */
+  readQueuedHead?(url: string, groupCommit: string): Promise<string | null>;
+  /**
+   * Contract 5.6 (HEY-396): the open pull requests of each of `repositories` that are approved, not in the merge queue, and either not armed or with no check run on their head, each repository answered on its own, in one call to the host whatever their number.
+   * Null for "could not ask" at all; a repository that could not be read says so with `pulls: null`, never an empty list.
+   */
+  readApprovedUnqueued?(repositories: readonly string[]): Promise<readonly UnqueuedRepository[] | null>;
   /**
    * What the OPEN pull request at `url` holds that its base does not (contract 4.4), read as {@link CodeHost.readClosedWork} reads a closed one: the commits on its head that are not on its base and the files they change, as the host's compare of the base with the head COMMIT reads them. Null for "could not ask":
    * a pull request that is not open, an address that is no pull request of the host, a refused read, an answer it cannot read and a compare cut short of its commits are all null. A pull request whose commits are all on its base answers a {@link ClosedWork} with no commits. A host without it is read as one that cannot be asked.

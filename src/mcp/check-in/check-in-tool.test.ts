@@ -41,6 +41,7 @@ const ROUTES: Routes = {
   [`GET /api/run-changes?since=${SINCE}`]: CHANGES,
   [`GET /api/monitoring/errors?since=${SINCE}`]: ERRORS,
   "GET /api/budget": { runs: 1, leases: [] },
+  "GET /api/pulls/unqueued": { repositories: [] },
 };
 
 const toolOf = (board: BoardClient) => checkInTools({ board, now: () => NOW })[0]!;

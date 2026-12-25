@@ -30,12 +30,23 @@ export async function checkFailuresOf(codeHost: CodeHost, checks: readonly PullR
 }
 
 /**
+ * The failures of `jobs` already known to have failed, such as those of a merge queue run, in their order.
+ * @param codeHost the host the logs are read through
+ * @param jobs the failed jobs, each with the address of its page
+ * @param chars the most characters of one excerpt
+ */
+export async function jobFailuresOf(codeHost: CodeHost, jobs: readonly Readonly<{ name: string; detailsUrl: string }>[], chars: number): Promise<CheckFailure[]> {
+  const limits = { chars, patterns: await instanceLeakPatterns() };
+  return Promise.all(jobs.map((job, at) => failureOf({ ...job, conclusion: "failed" }, at < MAX_LOGS ? codeHost : null, limits)));
+}
+
+/**
  * One red check's failure.
  * @param check the red check
  * @param codeHost the host its log is read through, or null when its log is not to be read
  * @param limits how its excerpt is cut and redacted
  */
-async function failureOf(check: PullRecordCheck, codeHost: CodeHost | null, limits: ExcerptLimits): Promise<CheckFailure> {
+async function failureOf(check: Pick<PullRecordCheck, "name" | "conclusion" | "detailsUrl">, codeHost: CodeHost | null, limits: ExcerptLimits): Promise<CheckFailure> {
   const said = { name: check.name, conclusion: check.conclusion ?? "" };
   const none = (note: string): CheckFailure => ({ ...said, excerpt: null, note });
   if (check.conclusion === "CANCELLED") return none("cancelled, so its log names no failure");

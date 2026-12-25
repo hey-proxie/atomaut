@@ -219,3 +219,21 @@ test("HEY-188: a queued run held by its repository's hold, past the stall timeou
   const held = { ...base, repoHolds: { atomaut: { kind: "push" as const, reason: "remote: denied", since: NOW - 5 * HOUR } } };
   assert.equal(signalOf(held, "A11-H"), null);
 });
+
+test("HEY-398: a waiting run whose idle clock the watch cleared last did something when it went idle, not now", () => {
+  const queue = queueOf([run("A11-8", "running", { startedAt: NOW - 6 * HOUR, working: { reason: "shell", at: NOW - 5 * HOUR, idleSince: NOW - 4 * HOUR, waiting: true } })]);
+  assert.deepEqual(runLastEvent(queue.entries[0], readsOf(queue)), { at: NOW - 4 * HOUR, what: "pane active" });
+});
+
+test("HEY-398: a run at a dialog last did something when it stopped there", () => {
+  const queue = queueOf([run("A11-8", "running", { startedAt: NOW - 6 * HOUR, waiting: true })], { "A11-8": [{ kind: "needs-you", reason: "a menu", at: NOW - 2 * HOUR }] });
+  assert.equal(runLastEvent(queue.entries[0], readsOf(queue))?.at, NOW - 2 * HOUR);
+});
+
+test("HEY-398: a waiting run with no until, inside the board's deadline for it, is not a stall", () => {
+  const working = { reason: "shell", at: NOW - HOUR, idleSince: NOW - 4 * HOUR, waiting: true };
+  const waiting = (over: object) => queueOf([run("A11-8", "running", { startedAt: NOW - 6 * HOUR, working: { ...working, ...over } })]);
+  const timeouts = { run: 0.5, pull: 3 };
+  assert.equal(signalOf(waiting({}), "A11-8", { timeouts }), null);
+  assert.notEqual(signalOf(waiting({ at: NOW - 5 * HOUR }), "A11-8", { timeouts }), null, "past the deadline it is one");
+});

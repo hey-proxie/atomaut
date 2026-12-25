@@ -1,6 +1,7 @@
 // @ts-check
 import type { ReviewDecision } from "./code-host.ts";
 import type { HoldEvent } from "./code-host-rows.ts";
+import type { RecordQueueRemoval } from "./code-host-unqueued.ts";
 
 /** Whether the host can merge the pull request into its base as it stands: `unknown` while the host is still working it out. */
 export type PullMergeable = "mergeable" | "conflicting" | "unknown";
@@ -41,6 +42,10 @@ export type PullRecord = Readonly<{
   labels?: readonly string[];
   /** The events of the timeline a person's hold is read from (contract 4.15, OPTIONAL), oldest first: absent from a plugin of 4.14, and when the host did not give them, so an absent list is never "nobody holds it". */
   holdEvents?: readonly HoldEvent[];
+  /** The last time the merge queue removed it other than by merging it (contract 5.6, OPTIONAL): null when it never did, absent when the host does not say. */
+  queueRemoval?: RecordQueueRemoval | null;
+  /** When the head arrived, for an approved pull request outside the merge queue whose head has no check run at all (contract 5.6, OPTIONAL); null or absent otherwise. */
+  uncheckedSince?: string | null;
 }>;
 
 /** The most overlapping pull requests a record names. */

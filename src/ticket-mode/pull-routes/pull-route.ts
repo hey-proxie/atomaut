@@ -11,6 +11,9 @@ import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
 import { closeDecisionOf, type ClosingPull } from "./pull-close-decision.ts";
 import { pullReviewRoute, type ReviewByHand } from "./pull-review-route.ts";
+import { queueRunAsked } from "./queue-run.ts";
+import { oldEnough } from "./unchecked-head.ts";
+import { unqueuedRoute } from "./unqueued-route.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 
@@ -53,7 +56,7 @@ const short = (sha: string): string => sha.slice(0, 7);
 const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ? `${subject.slice(0, SUBJECT_CHARS - 1)}…` : subject);
 
 /**
- * The pull request routes: `GET /api/pulls/record?pull=<ref>` reads one in full, `POST /api/pulls/close` closes one after salvaging it, and `POST /api/pulls/review` starts or restarts its reviewer. Undefined for any other request. A malformed request, a missing `confirm: true` or a code host or tracker
+ * The pull request routes: `GET /api/pulls/record?pull=<ref>` reads one in full, `GET /api/pulls/unqueued` lists the approved ones that are neither armed nor queued, `POST /api/pulls/close` closes one after salvaging it, and `POST /api/pulls/review` starts or restarts its reviewer. Undefined for any other request. A malformed request, a missing `confirm: true` or a code host or tracker
  * without the operation is a 400, a ticket the tracker does not have a 404, no decision to close or a pull request that is not open a 409 (and a ticket whose Decisions another write holds), a close the code host refuses a 502 with its own
  * sentence, and a read that could not be made a 503. The ticket hook refuses these paths to every run (`BOARD_PULL_ROUTE_REFUSAL`), so runs never close, review, arm, rerun or rebase a pull request this way.
  * @param deps what the routes read and write through
@@ -66,6 +69,7 @@ const subjectOf = (subject: string): string => (subject.length > SUBJECT_CHARS ?
 export async function pullRoute(deps: PullRouteDeps, method: string, given: { path: string; body: Body; query: URLSearchParams }): Promise<Answer | undefined> {
   const { path, body, query } = given;
   if (method === "GET" && path === "/api/pulls/record") return readRecord(deps, query);
+  if (method === "GET" && path === "/api/pulls/unqueued") return unqueuedRoute(deps);
   if (method === "POST" && path === "/api/pulls/close") return closeSalvaged(deps, body);
   if (method === "POST" && path === "/api/pulls/review") return pullReviewRoute({ review: deps.review, resolve: (ref) => resolved(deps, ref) }, body);
   return undefined;
@@ -268,7 +272,7 @@ async function openWorkOf(codeHost: CodeHost, pull: PullRef): Promise<Readonly<{
 }
 
 /**
- * `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as, and with `failures=1` (or `all`, longer) why each red check failed.
+ * `GET /api/pulls/record?pull=<ref>`: the pull request read in full, with `reviewGate` for an open one: what `review` would judge its checks as, and with `failures=1` (or `all`, longer) why each red check failed. With `queue=1`, `queueRun` is the merge queue run that last removed it for a failed check.
  * @param deps what the routes read and write through
  * @param query the request's query string, with the pull request named by `pull`, and `failures` when asked
  */
@@ -280,7 +284,7 @@ async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<
   const record = await codeHost.readPullRecord(named.pull.url);
   if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
   const reviewGate = await reviewGateOf(codeHost, record);
-  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(deps.stateDir, record), ...waitsForRunnerAt(deps, record), ...(await failuresAsked(codeHost, record, query.get("failures"))) }];
+  return [200, { ...record, uncheckedSince: oldEnough(record.uncheckedSince, deps.now()), ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(deps.stateDir, record), ...waitsForRunnerAt(deps, record), ...(await failuresAsked(codeHost, record, query.get("failures"))), ...(await queueRunAsked(codeHost, record, query)) }];
 }
 
 /** The `waitsForRunner` field of the answer for `record` (HEY-394): what its runs in `stateDir` wait for from GitHub at its head, or nothing. `codeHost` and `now` are the board's. */

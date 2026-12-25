@@ -1,0 +1,118 @@
+{
+  "number": 2777,
+  "url": "https://github.com/hey-proxie/atomaut/pull/2777",
+  "title": "refactor(lint): turn on 7 more rules and fix what they report",
+  "isDraft": false,
+  "headRefOid": "57901891bc9ea7f3432cfe17d27a029ce467fa60",
+  "reviewDecision": "APPROVED",
+  "autoMergeRequest": null,
+  "mergeQueueEntry": {
+    "state": "AWAITING_CHECKS"
+  },
+  "author": {
+    "login": "DanBeckDev"
+  },
+  "labels": {
+    "nodes": []
+  },
+  "latestOpinionatedReviews": {
+    "nodes": [
+      {
+        "state": "APPROVED",
+        "commit": {
+          "oid": "9e91300b57611c50b886bb9f0fa1621ddd38ed39"
+        }
+      }
+    ]
+  },
+  "removals": {
+    "nodes": [
+      {
+        "createdAt": "2026-12-25T06:12:23Z",
+        "reason": "failed_checks",
+        "actor": {
+          "login": "github-merge-queue"
+        },
+        "beforeCommit": {
+          "oid": "0a9110549d02a45e394a1d278e00ec1ec084eecb",
+          "statusCheckRollup": {
+            "contexts": {
+              "pageInfo": {
+                "hasNextPage": false
+              },
+              "nodes": [
+                {
+                  "__typename": "CheckRun",
+                  "name": "suite (1)",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "suite (2)",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "suite (3)",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "suite (4)",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "typecheck",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "lint",
+                  "conclusion": "FAILURE"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "ui",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "changeset / changeset-required",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "release-dry-run",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "release-age",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "test-titles",
+                  "conclusion": "SUCCESS"
+                },
+                {
+                  "__typename": "CheckRun",
+                  "name": "gate",
+                  "conclusion": "FAILURE"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "since": {
+    "nodes": [
+      {
+        "__typename": "PullRequestCommit"
+      }
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+# BUILT, not recorded: Claude Code's question before it resumes a large session, as A11-947 stood on it on 2026-12-25. The choices are HEY-398's words; the heading above them is not known and the board does not read it.
+ This session is 2h 14m old and 328k tokens.
+
+ Resuming the full session uses a lot of your usage limits. Resuming from a summary uses less.
+
+ ❯ 1. Resume from summary (instant, recommended)
+   2. Resume full session as-is
+   3. Don't ask again
+
+ Enter to confirm · Esc to cancel

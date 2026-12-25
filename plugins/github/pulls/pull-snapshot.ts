@@ -41,7 +41,7 @@ export const MAX_FILE_PAGES = 10;
 const AUTHOR = "author { login __typename }";
 
 /** How many of the pull request's newest events a person's hold is read from. The work gate's read takes the same (`rows/pulls/armed-state.ts`). */
-const HOLD_WINDOW = 100;
+export const HOLD_WINDOW = 100;
 
 /** HEY-305: what a person's hold is read from, in a connection of its own: `queueOf` reads every node of the other one. */
 const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: [CONVERT_TO_DRAFT_EVENT, READY_FOR_REVIEW_EVENT, ADDED_TO_MERGE_QUEUE_EVENT, REMOVED_FROM_MERGE_QUEUE_EVENT, PULL_REQUEST_COMMIT, HEAD_REF_FORCE_PUSHED_EVENT, PULL_REQUEST_REVIEW]) { nodes {
@@ -49,7 +49,8 @@ const HOLD_EVENTS = `holdEvents: timelineItems(last: ${HOLD_WINDOW}, itemTypes: 
     ... on ConvertToDraftEvent { createdAt actor { login } }
     ... on ReadyForReviewEvent { createdAt actor { login } }
     ... on AddedToMergeQueueEvent { createdAt actor { login } }
-    ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } }
+    ... on RemovedFromMergeQueueEvent { createdAt reason actor { login } beforeCommit { oid } }
+    ... on HeadRefForcePushedEvent { createdAt }
     ... on PullRequestReview { state commit { oid } }
   } }`;
 
