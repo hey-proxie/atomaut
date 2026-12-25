@@ -143,7 +143,7 @@ test("HEY-390: a listing calls its figures at least when Node has already made t
 
 /** A listing during which the used folder is renamed as it is opened, and `madeAgain` under its old name or not. */
 function assertCutShortByRename({ madeAgain }: { madeAgain: boolean }): void {
-  const at = host({ openDir: (path) => opendirSync(renamedUnderfoot(path, madeAgain)) });
+  const at = host({ openDir: (path) => opendirSync(renamedUnderfoot(path, { madeAgain })) });
   noPile(at);
   folder(at.root, USED, { entries: { a: 1 } });
   const lines = runCommand([], at.deps);
@@ -151,8 +151,8 @@ function assertCutShortByRename({ madeAgain }: { madeAgain: boolean }): void {
   assert.ok(lines.includes(`  ${USED} was renamed while it was read: the figures are at least`), lines.join("\n"));
 }
 
-/** `path`, after renaming it as the timer would when it is the used folder. */
-function renamedUnderfoot(path: string, madeAgain: boolean): string {
+/** `path`, after renaming it as the timer would when it is the used folder; `madeAgain` says whether Node has made it anew by then. */
+function renamedUnderfoot(path: string, { madeAgain }: { madeAgain: boolean }): string {
   if (basename(path) !== USED) return path;
   renameSync(path, join(path, "..", DOOMED_USED));
   if (madeAgain) mkdirSync(path);
