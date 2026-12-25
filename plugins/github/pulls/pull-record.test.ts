@@ -135,3 +135,10 @@ test("HEY-396 (a): an approved head with no rollup says since when, from its com
   assert.equal(await sinceOf({ commits: commits({ contexts: { pageInfo: { hasNextPage: false }, nodes: [] } }) }), undefined);
 });
 
+test("HEY-396: a pull request that is not open is told nothing of its checks, and a full window of events with no removal says nothing of the queue", async () => {
+  const commits = { nodes: [{ commit: { oid: HEAD, committedDate: "2026-12-25T06:24:34Z", statusCheckRollup: null } }] };
+  const readOf = async (over: PullNode) => readPullRecord(URL, snapshotsOf({ [REPOSITORY]: [node(40, { reviewDecision: "APPROVED", commits, ...over })] }), corePolicy());
+  for (const state of ["MERGED", "CLOSED"]) assert.equal((await readOf({ state }))?.uncheckedSince, undefined, state);
+  const full = await readOf({ holdEvents: { nodes: Array.from({ length: 100 }, () => ({ __typename: "PullRequestCommit" })) } });
+  assert.ok(full !== null && !("queueRemoval" in full));
+});

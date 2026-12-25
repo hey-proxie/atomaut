@@ -9,6 +9,13 @@ import { removalOf, type TimelineEvent } from "./removal.ts";
 /** The most open pull requests read of one repository, newest first: GraphQL's page. */
 const PAGE = 100;
 
+/** The most nodes one query may ask for, under GitHub's limit of 500,000, and about what one pull request costs of them: its labels, reviews and the queue run's checks. */
+const NODE_BUDGET = 450_000;
+const NODES_PER_PULL = 200;
+
+/** The most open pull requests read of each of `repositories` repositories, so that one query holds them all. PURE. */
+const pageFor = (repositories: number): number => Math.max(1, Math.min(PAGE, Math.floor(NODE_BUDGET / (NODES_PER_PULL * repositories))));
+
 const HOLD_PREFIX = "hold:";
 
 /** The conclusions of a check run and the states of a commit status that are a failure. */
@@ -42,7 +49,8 @@ export async function readApprovedUnqueued(repositories: readonly string[], gh: 
   const asked = repositories.filter((name) => REPOSITORY_NAME.test(name));
   const data = asked.length === 0 ? {} : await answerOf(unqueuedArgs(asked), gh);
   if (data === null) return null;
-  return repositories.map((repository) => repositoryOf(repository, data[`r${asked.indexOf(repository)}`]));
+  const limit = pageFor(asked.length);
+  return repositories.map((repository) => ({ ...repositoryOf(repository, data[`r${asked.indexOf(repository)}`]), limit }));
 }
 
 /**
@@ -51,7 +59,7 @@ export async function readApprovedUnqueued(repositories: readonly string[], gh: 
  */
 export function unqueuedArgs(names: readonly string[]): string[] {
   const variables = names.map((_, at) => `$o${at}: String!, $n${at}: String!`).join(", ");
-  const repositories = names.map((_, at) => `r${at}: repository(owner: $o${at}, name: $n${at}) { pullRequests(states: OPEN, first: ${PAGE}, orderBy: {field: CREATED_AT, direction: DESC}) { pageInfo { hasNextPage } nodes {${PULL_FIELDS}\n  } } }`);
+  const repositories = names.map((_, at) => `r${at}: repository(owner: $o${at}, name: $n${at}) { pullRequests(states: OPEN, first: ${pageFor(names.length)}, orderBy: {field: CREATED_AT, direction: DESC}) { pageInfo { hasNextPage } nodes {${PULL_FIELDS}\n  } } }`);
   const fields = names.flatMap((name, at) => {
     const [owner, repo] = name.split("/");
     return ["-f", `o${at}=${owner}`, "-f", `n${at}=${repo}`];

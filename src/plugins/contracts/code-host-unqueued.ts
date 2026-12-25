@@ -25,5 +25,5 @@ export type UnqueuedPull = Readonly<{
   removal: UnqueuedRemoval | null;
 }>;
 
-/** One repository asked: its pull requests, or null when it could not be read, and `complete` false when only its newest open ones were read. */
-export type UnqueuedRepository = Readonly<{ repository: string; pulls: readonly UnqueuedPull[] | null; complete: boolean }>;
+/** One repository asked: its pull requests, or null when it could not be read, and `complete` false when only its newest open ones were read, `limit` of them at most (100 when not said). */
+export type UnqueuedRepository = Readonly<{ repository: string; pulls: readonly UnqueuedPull[] | null; complete: boolean; limit?: number }>;

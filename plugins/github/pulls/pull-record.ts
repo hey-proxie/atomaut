@@ -2,7 +2,7 @@
 import type { OverlappingPull, PullMergeable, PullRecord, PullRecordCheck, PullRecordComment, PullRecordReview } from "../../../src/plugins/contracts/code-host-pull-record.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
 import { changedFiles, pullOf, REVIEW_DECISIONS } from "./pull-feedback.ts";
-import { type PullNode, type PullSnapshots, type RepoSnapshot, rollupOf } from "./pull-snapshot.ts";
+import { HOLD_WINDOW, type PullNode, type PullSnapshots, type RepoSnapshot, rollupOf } from "./pull-snapshot.ts";
 import { isApproved, uncheckedSinceOf } from "./unqueued/head-checks.ts";
 import { lastRemovalOf } from "./unqueued/removal.ts";
 
@@ -183,17 +183,18 @@ function holdEventsOf(node: PullNode): Pick<PullRecord, "holdEvents"> {
   return Array.isArray((node.holdEvents as { nodes?: unknown } | null | undefined)?.nodes) ? { holdEvents: nodesOf(node.holdEvents) as unknown as PullRecord["holdEvents"] } : {};
 }
 
-/** The merge queue's last removal of `node` (contract 5.6), read from the hold events: null when they hold none, and no field when the host gave no list of them. PURE. */
+/** The merge queue's last removal of `node` (contract 5.6), read from the hold events: null when they hold none, and no field when the host gave no list of them or a full window of them holds none (an older removal may lie before it). PURE. */
 function queueRemovalOf(node: PullNode): Pick<PullRecord, "queueRemoval"> {
   const { holdEvents } = holdEventsOf(node);
   if (holdEvents === undefined) return {};
   const last = lastRemovalOf(holdEvents as unknown as Record<string, any>[]);
-  return { queueRemoval: last === null ? null : { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
+  if (last !== null) return { queueRemoval: { ...last.removal, groupCommit: textOrNull(last.event.beforeCommit?.oid) } };
+  return holdEvents.length < HOLD_WINDOW ? { queueRemoval: null } : {};
 }
 
 /** Since when the head of `node` has had no check run (contract 5.6), for an approved pull request outside the merge queue; no field otherwise. PURE. */
 function uncheckedOf(node: PullNode): Pick<PullRecord, "uncheckedSince"> {
-  if (node.mergeQueueEntry !== null || !isApproved(node.reviewDecision, node.headRefOid, latestVerdictsOf(node))) return {};
+  if (node.state !== "OPEN" || node.mergeQueueEntry !== null || !isApproved(node.reviewDecision, node.headRefOid, latestVerdictsOf(node))) return {};
   const forcePush = nodesOf(node.holdEvents).findLast((event) => event.__typename === "HeadRefForcePushedEvent");
   const since = uncheckedSinceOf(node.headRefOid, (node.commits as { nodes?: { commit?: Record<string, any> }[] } | undefined)?.nodes?.[0]?.commit, forcePush?.createdAt);
   return since === null ? {} : { uncheckedSince: since };

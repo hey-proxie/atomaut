@@ -36,6 +36,7 @@ const names = (checks: readonly PullRecordCheck[]): string => checks.map(({ name
 
 /** The lists `detail: true` may trim to fit, each read oldest first but the overlap, which is newest first. */
 const RECORD_LISTS: readonly TrimmableList[] = [
+  { path: ["queueRun", "failures"], drop: "back", get: (dropped) => `${dropped.length} excerpts of the queue run are on its page` },
   { path: ["inlineComments"], drop: "front", get: (dropped) => `the ${dropped.length} oldest inline comments are on the pull request's page` },
   { path: ["reviews"], drop: "front", get: (dropped) => `the ${dropped.length} oldest reviews are on the pull request's page` },
   { path: ["checks"], drop: "back", get: (dropped) => `${dropped.length} checks are on the pull request's Checks tab` },

@@ -261,3 +261,10 @@ test("HEY-396 (a): pr says a head has no check run and what starts the checks", 
   assert.match(text, /^no check run on the head 5790189 since 06:24Z: `gh pr update-branch 7 -R a11ign\/lab`, or a new commit, starts the checks$/m);
 });
 
+test("HEY-396: detail: true cuts the queue run's excerpts before any list the record already had", async () => {
+  const failures = Array.from({ length: 8 }, (_, at) => ({ name: `job-${at}`, conclusion: "failed", excerpt: "x".repeat(60_000) }));
+  const routes: Routes = { "GET /api/pulls/record?pull=lab%237&queue=1&failures=all": { ...EJECTED, failures: [], queueRun: { runUrl: RUN_URL, jobs: [], builtHead: HEAD, failures } } };
+  const { text } = await call("pr", { pull: "lab#7", failures: true, detail: true }, routes);
+  const parsed = JSON.parse(text) as { files: unknown[]; checks: unknown[]; omitted: Record<string, unknown> };
+  assert.deepEqual([parsed.files.length, parsed.checks.length, Object.keys(parsed.omitted)], [EJECTED.files.length, EJECTED.checks.length, ["queueRun.failures"]]);
+});

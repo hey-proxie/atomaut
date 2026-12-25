@@ -86,7 +86,7 @@ const headed = (head: string, pulls: readonly UnqueuedPull[]): string[] => (pull
 function unreadRepositories(repositories: NonNullable<CheckIn["unqueued"]>): string[] {
   const unread = repositories.filter(({ pulls }) => pulls === null).map(({ repository }) => repository);
   const inPart = repositories.filter(({ pulls, complete }) => pulls !== null && !complete);
-  return [...(unread.length === 0 ? [] : [`Approved but not queued: not read: ${unread.join(", ")}`]), ...inPart.map(({ repository }) => `${repository}: only its newest 100 were read`)];
+  return [...(unread.length === 0 ? [] : [`Approved but not queued: not read: ${unread.join(", ")}`]), ...inPart.map(({ repository, limit = 100 }) => `${repository}: only its newest ${limit} were read`)];
 }
 
 /** One approved `pull` as a line: who opened it, what the queue last did to it, whether it is a draft or held, and what starts the checks of a head that has none. PURE. */

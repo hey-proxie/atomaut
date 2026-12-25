@@ -26,7 +26,7 @@ test("HEY-396: repository names go to GraphQL as variables, never into the query
 test("HEY-396: a name that is not owner/name is unread and not asked", async () => {
   let calls = 0;
   const read = await readApprovedUnqueued(["not a repository"], async () => { calls += 1; return ""; });
-  assert.deepEqual([read, calls], [[{ repository: "not a repository", pulls: null, complete: false }], 0]);
+  assert.deepEqual([read, calls], [[{ repository: "not a repository", pulls: null, complete: false, limit: 100 }], 0]);
 });
 
 test("HEY-396: a failed commit status is a failed job, and a check list cut before any failure is unread, not empty", async () => {
@@ -43,3 +43,7 @@ test("HEY-396 (b): the head a merge group built is its commit's second parent, a
   assert.equal(await headOf(() => { throw new Error("HTTP 404"); }), null);
 });
 
+test("HEY-396: however many repositories, one query stays under GitHub's node limit by reading fewer of each", () => {
+  const pageOf = (count: number) => Number(/pullRequests\(states: OPEN, first: (\d+)/.exec(unqueuedArgs(Array.from({ length: count }, (_, at) => `o/r${at}`))[3]!)![1]);
+  assert.deepEqual([pageOf(4), pageOf(30), pageOf(100)], [100, 75, 22]);
+});
