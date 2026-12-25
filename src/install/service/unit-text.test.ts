@@ -137,10 +137,13 @@ test("systemd-analyze reads the written unit and reports no WorkingDirectory fin
   assert.doesNotMatch(`${verify.stdout}${verify.stderr}`, /WorkingDirectory/);
 });
 
+// eslint-disable-next-line unicorn/prefer-https -- Apple's plist DOCTYPE is written with http, and the expected bytes must match what unit-files.ts writes
+const applePlistDoctype ='<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">';
+
 test("the launchd plist of the instance, byte for byte: the linux unit's settings are not in it, and the refusal variable is (HEY-123)", () => {
   const { deps: serviceDependencies } = dependencies("darwin", { answers: {}, overrides: { home: "/home/tester", toolRoot: "/opt/agent-org" } });
   assert.equal(unitFor("instance", serviceDependencies).text, `<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+${applePlistDoctype}
 <plist version="1.0">
 <dict>
   <key>Label</key>
