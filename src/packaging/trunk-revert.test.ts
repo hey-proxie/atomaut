@@ -214,7 +214,7 @@ function fakeGh(state: FakeGhState) {
   if (recheck !== undefined) tail.queue.annotations.set(String(recheck.id), state.annotations ?? []);
   const read = () => {
     substituteCodeHost(host);
-    return readTrunkRed(NO_RUN);
+    return readTrunkRed({ run: NO_RUN });
   };
   return { read, calls: host.rowsWorld.calls };
 }

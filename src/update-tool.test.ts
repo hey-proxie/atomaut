@@ -365,7 +365,7 @@ test("#714: `satisfies` orders versions the way the ranges this tool declares me
 test("#714: the move asks for the install, and `main` hands it the real one and restarts the units when only node_modules changed", () => {
   const source = readFileSync(fileURLToPath(new URL("./update-tool.ts", import.meta.url)), "utf8");
   const main = source.slice(source.indexOf("if (import.meta.url === pathToFileURL"));
-  assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeps\(tag\)[\s\S]*?run\(\["checkout"/,
+  assert.match(source.slice(source.indexOf("export function updateTool"), source.indexOf("async function longRunningUnits")), /installDeclared\(tag\)[\s\S]*?run\(\["checkout"/,
     "the install is asked for before the checkout call, in that order");
   assert.match(main, /installDependencies\(\{ root, tag, run \}\)/, "main installs through the real installer");
   assert.match(main, /updateTool\(root, \{ run: run, toolVersion: homeHostConfig\(\)\.toolVersion, [^;]*installDeps: installer\.installDeps \}\)/, "and passes it to the move, which would otherwise default to installing nothing");

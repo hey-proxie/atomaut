@@ -11,8 +11,8 @@ export type TrunkSource = { repo: string, repoKey: string, workflow: string, tes
 /** Where a line that cannot be unsaid is written: the tick's stderr, or a test's lines. */
 export type TrunkReport = (line: string) => void;
 
-/** Where the markers live, and the seams a test moves: the state directory, the clock and the line's destination. */
-export type TrunkReadOptions = { stateDir?: string, now?: number, report?: TrunkReport };
+/** The seams and the repository of one trunk read: how `gh` is run, what is read (the primary project when omitted), where its markers live, and the clock and the line's destination. */
+export type TrunkReadOptions = { run?: RowsRun, source?: TrunkSource, stateDir?: string, now?: number, report?: TrunkReport };
 
 /** The one order a red `main` produces: who it is sent to, what it is about, and the prompt the session is given. */
 export type TrunkRedOrder = {

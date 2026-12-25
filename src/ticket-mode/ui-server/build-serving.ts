@@ -33,7 +33,7 @@ export const noBuildOf = (root: string = TOOL_ROOT): "updating" | "missing" => (
  * @param options.log where each attempt's outcome is written
  * @param options.ui the UI source the build is fetched from
  */
-export function healBuildOf(root: string = TOOL_ROOT, options: Readonly<HealBuildOptions> = {}): StopHealing {
+export function healBuildOf(root: string, options: Readonly<HealBuildOptions> = {}): StopHealing {
   const { everyMs = 60_000, now = Date.now, later = setImmediate as Scheduler, log = (line: string) => process.stderr.write(`${line}\n`), ui } = options;
   if (!isReleaseFolder(root)) return () => undefined;
   let last = -Infinity;

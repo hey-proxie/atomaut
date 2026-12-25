@@ -200,7 +200,9 @@ function callsWithin(turns: TraceEvent[], callsOf: Map<string, TraceEvent[]>, { 
 
 const isLedgerWrite = (call: TraceEvent) => LEDGER_WRITES.has(call.command ?? "") && call.exit === 0;
 
-const changedSomething = (turn: TraceEvent) => (turn.touchedRows?.length ?? 0) + (turn.touchedPrs?.length ?? 0) > 0 || turn.repoWrite === true;
+function changedSomething(turn: TraceEvent): boolean {
+  return (turn.touchedRows?.length ?? 0) + (turn.touchedPrs?.length ?? 0) > 0 || turn.repoWrite === true;
+}
 
 /** Whether `turns` or their ledger `calls` leave room for a write nobody saw. */
 function isUnaccounted(turns: TraceEvent[], calls: TraceEvent[]): boolean {

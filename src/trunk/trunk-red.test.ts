@@ -12,7 +12,7 @@ import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { trunkRunsKey } from "../plugins/fakes/code-host-queue.ts";
 import { NO_WORKFLOW_RECHECK_EVERY_MS, PRIMARY_TRUNK, readTrunkRed, trunkOfCodeRepository, trunkRedOrders } from "./trunk-red.ts";
-import type { FakeGhState, RunRef, RunSpec, TrunkSource } from "./trunk-red.types.ts";
+import type { FakeGhState, RunRef, RunSpec, TrunkReadOptions, TrunkSource } from "./trunk-red.types.ts";
 import { answeringPrograms } from "../lib/stand-in-programs.test.support.ts";
 import type { StandIn } from "../lib/stand-in-programs.test.support.types.ts";
 import { inProcess } from "../lib/in-process-command.test.support.ts";
@@ -91,14 +91,14 @@ function fakeGh(state: FakeGhState) {
     jobs.set(String(run.id), state.refuse === "jobs" ? new Error("HTTP 403") : (state.jobs[run.id] ?? []) as any[]);
     tail.queue.originPulls.set(run.head_sha, { number: 7, title: "a lab merge", labels: ["session:worker-3"] });
   }
-  const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
+  const read = (source: TrunkSource, options: TrunkReadOptions = {}) => {
     const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
     for (const filter of filters) {
       const isRefused = state.refuse === "runs" || (state.refuse === "push" && filter === "event=push");
       tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), isRefused ? new Error("HTTP 403") : (filter === "event=schedule" ? state.schedule ?? [] : state.push));
     }
     substituteCodeHost(host);
-    return readTrunkRed(NO_RUN, source, options);
+    return readTrunkRed({ ...options, run: NO_RUN, source });
   };
   return { read, calls: host.rowsWorld.calls, jobsAsked };
 }
@@ -183,11 +183,11 @@ test("a green run whose jobs could not be read is not read as green: the red leg
 
 test("the primary is read exactly as before: one call, no event, no jobs read for a green run, and a red carries no new fact", () => {
   const green = fakeGh({ push: [runOf({ id: 50, event: "push", conclusion: "success", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 50: jobsOf("failure") } });
-  assert.equal(green.read(), null, "a red `cross-repo` job is not read for the primary, whose runs name no such leg");
+  assert.equal(green.read(PRIMARY_TRUNK), null, "a red `cross-repo` job is not read for the primary, whose runs name no such leg");
   assert.equal(green.read(PRIMARY_TRUNK), null, "omitted and explicit are one source");
   assert.deepEqual(green.calls, [`trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`, `trunkRunsOf ${PRIMARY_TRUNK.repo} trunk.yml`], "one runs read each for the two reads above, with no event filter");
   assert.deepEqual(green.jobsAsked, [], "and nothing else: no job list is read for a green run of the primary");
-  const red = fakeGh({ push: [runOf({ id: 51, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 51: [job("trunkBuildTest / run", "failure")] } }).read();
+  const red = fakeGh({ push: [runOf({ id: 51, event: "push", conclusion: "failure", createdAt: "2026-10-10T09:00:00Z" })], jobs: { 51: [job("trunkBuildTest / run", "failure")] } }).read(PRIMARY_TRUNK);
   assert.ok(red);
   assert.deepEqual(Object.keys(red), ["runId", "url", "sha", "failedJobs", "failingTests", "recheck", "parentFailingTests", "originPr"]);
 });
@@ -219,11 +219,11 @@ const NOT_FOUND = () => Object.assign(new Error("Command failed: gh api --method
  */
 const refusing = (error: Error) => {
   const host = createFakeCodeHost();
-  const read = (source: TrunkSource = PRIMARY_TRUNK, options: Parameters<typeof readTrunkRed>[2] = {}) => {
+  const read = (source: TrunkSource, options: TrunkReadOptions = {}) => {
     const filters = source.eventFilters.length === 0 ? [null] : source.eventFilters;
     for (const filter of filters) host.rowsWorld.tail.queue.trunkRuns.set(trunkRunsKey(source.repo, source.workflow, filter), error);
     substituteCodeHost(host);
-    return readTrunkRed(NO_RUN, source, options);
+    return readTrunkRed({ ...options, run: NO_RUN, source });
   };
   return { read, calls: host.rowsWorld.calls };
 };
@@ -335,7 +335,7 @@ const run = async (line: string) => {
   let answer: unknown;
   const gh: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: `${line}\n` } : undefined);
   const ran = await answeringPrograms(gh, () => inProcess(() => {
-    const read = readTrunkRed(undefined, trunkOfCodeRepository("dot-github", "a11ign/.github"), { stateDir: freshState(), report: (reported) => { said.push(reported); } });
+    const read = readTrunkRed({ source: trunkOfCodeRepository("dot-github", "a11ign/.github"), stateDir: freshState(), report: (reported) => { said.push(reported); } });
     answer = read === undefined ? "undefined" : read;
   }));
   return { stderr: ran.stderr, answer, said };

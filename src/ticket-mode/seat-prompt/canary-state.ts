@@ -19,7 +19,9 @@ export const emptyCanaryState = (): CanaryState => ({ flags: {}, samples: [], me
  * @param name the flag's name
  * @returns whether the flag is on
  */
-export const machineryFlagOn = (state: CanaryState, name: string): boolean => state.flags[name]?.on === true;
+export function machineryFlagOn(state: CanaryState, name: string): boolean {
+  return state.flags[name]?.on === true;
+}
 
 /**
  * The state of a file's text; an absent file is empty, and one that is not the shape THROWS (a state read wrong would forget a flag that is on).
