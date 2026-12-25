@@ -5,7 +5,7 @@
 import { endsInOperator, endsInsideQuote, extractAcceptanceSection } from "../../acceptance-commands/suite-and-checkout-commands.ts";
 import { regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { acceptanceFileForBranch, resolveAcceptanceSource } from "../../specs/acceptance-file.ts";
-import { declaredRegionFiles, extractRegionSection } from "../../specs/region-paths.ts";
+import { declaredRegionFiles, extractRegionSection, splitRegionEntry, type UnreadRegionItem, unreadRegionItems } from "../../specs/region-paths.ts";
 import type { Title } from "../../test-titles/read-titles.ts";
 import { goneTitles, verdictOf } from "../../test-titles/test-titles.ts";
 import { type AfterMergeRun, hasAfterMergeSection, unfilledAfterMergeItems, unquotedAfterMergeLines } from "../after-merge/body-part.ts";
@@ -60,21 +60,56 @@ export function paperworkOf(facts: PaperworkFacts): Paperwork {
 
 function regionMisses(facts: PaperworkFacts): Paperwork {
   const { body, ticket, rootFiles, tree, changed } = facts;
-  const own = body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
-  const declared = declaredRegionFiles(ticket?.regionText ?? own, { rootFiles: new Set(rootFiles) });
+  const regionText = ticket?.regionText ?? body.split("\n").filter((line) => !OUTSIDE_LINE.test(line)).join("\n");
+  const declared = declaredRegionFiles(regionText, { rootFiles: new Set(rootFiles) });
   if (declared === null) return { misses: [], unchecked: ["no Region is declared, so no changed path was checked against one"] };
-  if (declared.length === 0 && ticket === null) return { misses: [unreadableRegion(own, changed)], unchecked: [] };
+  const unread = unreadRegionItems(regionText, { rootFiles: new Set(rootFiles) });
+  if (declared.length === 0 && ticket === null) return { misses: [unreadableRegion(regionText, changed, unread)], unchecked: [] };
   const scope = regionScopeOf(tree, declared, body);
   const outside = changed.filter((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }) === "outside");
   const ignored = scope.malformed.length === 0 ? "" : ` (ignored, an em dash and a reason are required: ${scope.malformed.join("; ")})`;
-  return { misses: outside.map((file): Miss => ({ kind: "region", what: `${file} is outside the Region and no line says why${ignored}`, add: `Outside-Region: ${file} — <reason>` })), unchecked: [] };
+  return { misses: outside.map((file) => outsideMiss(file, ignored, unread)), unchecked: [] };
 }
 
-/** The miss of a `## Region` section of `body` that names no readable path: the directory form of what it wrote, else of the first of the `changed` paths. PURE. */
-function unreadableRegion(body: string, changed: readonly string[]): Miss {
+/** The miss of a changed `file` outside the Region, with the `ignored` escape lines and the `unread` items it lies under. PURE. */
+function outsideMiss(file: string, ignored: string, unread: readonly UnreadRegionItem[]): Miss {
+  const over = unread.filter(({ paths }) => paths.some((path) => isUnder(file, path)));
+  return { kind: "region", what: `${file} is outside the Region and no line says why${ignored}${unreadWords(over)}`, add: `Outside-Region: ${file} — <reason>` };
+}
+
+/** Whether `file` is `path` or lies under it, a repository key on `path` left aside. PURE. */
+function isUnder(file: string, path: string): boolean {
+  const bare = splitRegionEntry(path).path;
+  return file === bare || file.startsWith(`${bare}/`);
+}
+
+/**
+ * The words of `items` quoted and followed by what is `said` of them, nothing for no item. PURE.
+ * @param items the items quoted
+ * @param said what is said of them
+ */
+const quoted = (items: readonly UnreadRegionItem[], said: string): string => (items.length === 0 ? "" : `; the Region's words ${items.map(({ words }) => `"${words}"`).join(", ")} ${said}`);
+
+/**
+ * What a miss adds about the Region's items that were not read, nothing when there are none. PURE.
+ * @param items the items that were not read
+ */
+function unreadWords(items: readonly UnreadRegionItem[]): string {
+  const unreadable = items.filter(({ negated }) => !negated);
+  const refused = items.filter(({ negated }) => negated);
+  return `${quoted(unreadable, "could not be read as a path; write the path alone on its line")}${quoted(refused, "were not read, since they say no; if the path is this work's, write it alone on its line")}`;
+}
+
+/**
+ * The miss of a `## Region` section that names no readable path: the directory form of what it wrote, else of the first changed path. PURE.
+ * @param body the body with the section
+ * @param changed the changed paths
+ * @param unread the Region's items that were not read
+ */
+function unreadableRegion(body: string, changed: readonly string[], unread: readonly UnreadRegionItem[]): Miss {
   const globbed = /([\w.-]+(?:\/[\w.-]+)*\/)\*/.exec(extractRegionSection(body) ?? "")?.[1];
   const first = changed[0] ?? "";
-  return { kind: "region", what: "the `## Region` section names no path that can be read", add: globbed ?? (first.includes("/") ? first.slice(0, first.lastIndexOf("/") + 1) : first) };
+  return { kind: "region", what: `the \`## Region\` section names no path that can be read${unreadWords(unread)}`, add: globbed ?? (first.includes("/") ? first.slice(0, first.lastIndexOf("/") + 1) : first) };
 }
 
 const afterMergeMisses = ({ body, ticket }: PaperworkFacts): Miss[] => [

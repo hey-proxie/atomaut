@@ -25,6 +25,7 @@ import { waitsOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts"
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
 import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
+import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/followed-hold.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -98,11 +99,26 @@ async function readOf(ctx: PoolContext, url: string, { state, feedback }: Pick<F
 /** Ask for the review the head of `read` owes, and record how the followed `pull` stands on `ctx`. */
 async function lookAtHead(ctx: PoolContext, pull: FollowedPull, read: FollowedRead): Promise<void> {
   const { head } = read.state;
+  forgetEarlierHolds(ctx, pull.url, head);
   const asked = await askOwed(ctx, pull, read);
   const queue = await watchQueue(ctx, pull.url, { read, kept: pull.look?.queue, retryMs: RETRY_MS });
-  const held = reviewNoteOf(ctx.settings.stateDir, pull.url);
-  const problem = problemOf(ctx, pull, { read, told: queue?.told, held });
-  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words: problem?.words ?? held, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+  const { problem, words } = standingOf(ctx, pull, { read, told: queue?.told, held: reviewNoteOf(ctx.settings.stateDir, pull.url) });
+  keepLook(ctx.settings.stateDir, pull.url, { head, state: stateLine(read, { words, ...asked }), problem, ...asked, ...(queue === undefined ? {} : { queue }) });
+}
+
+/**
+ * How `pull` stands at the head of `read`: the `problem` that waits on a person, its paperwork hold among the causes once it is old, and the `words` of its one line, in which a hold is only counted.
+ * @param ctx the board
+ * @param pull the followed pull request
+ * @param found the look's reads, what is `told` of the merge queue, and a review's hold (`held`)
+ */
+function standingOf(ctx: PoolContext, pull: FollowedPull, found: Readonly<{ read: FollowedRead; told: Told | undefined; held: string | null }>): Readonly<{ problem: FollowedProblem | null; words: string | null }> {
+  const problem = problemOf(ctx, pull, found);
+  const hold = holdAt(ctx, pull.url, found.read.state.head);
+  if (hold === null) return { problem, words: problem?.words ?? found.held };
+  const others = { causes: problem?.words ?? null, act: problem?.act ?? REVIEW_ACT };
+  const line = [others.causes ?? found.held, holdLine(hold)].filter((words) => words !== null).join("; ");
+  return { problem: holdProblem(pull.url, { hold, others, now: ctx.now() }) ?? problem, words: line };
 }
 
 /** What waits on a person about `pull`, or is only watched, at the head of `read`, with what is `told` of the merge queue, or null; a review's hold (`held`) is said beside it, and is no cause of its own. Its time is `ctx`'s when the words are new. The removal's own words on what to do stand only when it is the one cause. */

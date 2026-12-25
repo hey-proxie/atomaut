@@ -1,6 +1,8 @@
 // @ts-check
 import type { CheckFailure } from "../ticket-mode/check-failures/read-failures.ts";
 import type { PullRecord, PullRecordCheck, PullRecordReview } from "../plugins/contracts/code-host-pull-record.ts";
+import { missList } from "../ticket-mode/paperwork/list.ts";
+import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, CONFIRM_SCHEMA, confirmRefusal, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
 import type { BoardClient } from "./board-client.ts";
@@ -148,7 +150,7 @@ function failureLines({ failures, head }: BoardPullRecord): string[] {
 }
 
 /** A pull request's record as the board answers it: `reviewGate` is what `review` would judge its checks as (HEY-329), absent when the board could not say; `failures` is there when asked for. */
-type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; failures?: readonly CheckFailure[] }>;
+type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; paperworkHold?: RecordHold; failures?: readonly CheckFailure[] }>;
 
 /**
  * The concise answer to `pr`: the body's lines last, so a long body is what is cut, with the way to read the rest. PURE.
@@ -156,13 +158,27 @@ type BoardPullRecord = PullRecord & Readonly<{ reviewGate?: string; failures?: r
  */
 export function conciseRecord(record: BoardPullRecord): string {
   const head = `${record.repository}#${record.number} "${oneLine(record.title, 120)}" by ${record.author}, ${record.state}${record.draft ? ", draft" : ""}: ${record.base} ← ${record.branch} at ${short(record.head)}`;
-  return fitLines(head, recordLines(record), { limit: CONCISE_BYTES });
+  const held = holdLines(record);
+  return fitLines(head, recordLines(record, held), { limit: CONCISE_BYTES + Buffer.byteLength(held.join("\n")) });
 }
 
-/** The concise answer's lines after its head, for `record`. PURE. */
-function recordLines(record: BoardPullRecord): string[] {
+/**
+ * The lines that say what holds a record for its paperwork, none when nothing does. PURE.
+ * @param record the record the board answered
+ * @param record.url the pull request's address
+ * @param record.paperworkHold what holds it, absent when nothing does
+ */
+function holdLines({ url, paperworkHold }: BoardPullRecord): string[] {
+  if (paperworkHold === undefined) return [];
+  const { misses, since, edited } = paperworkHold;
+  const unread = edited ? ["the description was edited since, and the board has yet to read the edit"] : [];
+  return [`held for paperwork since ${new Date(since).toISOString().slice(11, 16)}Z, so no reviewer starts:`, ...missList(url, misses).split("\n"), ...unread];
+}
+
+/** The concise answer's lines after its head, for `record`, with the lines of its paperwork hold (`held`). PURE. */
+function recordLines(record: BoardPullRecord, held: readonly string[]): string[] {
   return [
-    ...standingLines(record),
+    ...standingLines(record, held),
     inlineCommentsLine(record.inlineComments),
     `${record.files.length} files changed${record.filesComplete ? "" : " (the host listed part of them)"}`,
     ...overlapLines(record),
@@ -171,11 +187,12 @@ function recordLines(record: BoardPullRecord): string[] {
   ];
 }
 
-function standingLines(record: BoardPullRecord): string[] {
+function standingLines(record: BoardPullRecord, held: readonly string[]): string[] {
   return [
     mergeLine(record.merge),
     checksLine(record.checks),
     ...(record.reviewGate === undefined ? [] : [`review gate: ${record.reviewGate}`]),
+    ...held,
     reviewsLine(record.reviews),
   ];
 }

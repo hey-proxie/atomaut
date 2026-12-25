@@ -2,6 +2,8 @@
 import type { ClosedWork, CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.ts";
 import { checkFailuresOf, EXCERPT_CHARS, FULL_EXCERPT_CHARS } from "../check-failures/read-failures.ts";
+import { bodyDigest } from "../pool-reviewers/body-digest.ts";
+import { paperworkHoldsNow } from "../paperwork/held-now.ts";
 import { reviewGateWords } from "../pull-reading/check-verdict.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { ANSWER_CHARS } from "../pool/pool-answer.ts";
@@ -11,9 +13,9 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import { commonRefusal, whoOf } from "../board-routes/tracker-write-route.ts";
 
 /**
- * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
+ * What the routes read and write through: the tracker's source, the board's clock, its code host, the repositories (`owner/name`) a bare `repo#n` is resolved against, and the pool's review by hand (HEY-5), absent on a board whose pool reviews nothing. `stateDir` is the board's state directory, where the paperwork holds are read (HEY-393). The routes read and close through the board's code host, never a `gh` of their own: every call is the workers' GitHub App identity, never a person's login.
  */
-export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand }>;
+export type PullRouteDeps = Readonly<{ source: TicketSource; now: () => number; codeHost: CodeHost; repositories: () => Promise<readonly string[]>; review?: ReviewByHand; stateDir?: string }>;
 
 type Body = Readonly<Record<string, unknown>>;
 type Answer = [number, unknown];
@@ -276,7 +278,23 @@ async function readRecord(deps: PullRouteDeps, query: URLSearchParams): Promise<
   const record = await codeHost.readPullRecord(named.pull.url);
   if (record === null) return refuse(503, `could not read ${named.pull.short} from the code host: it may not exist, or the host did not answer`);
   const reviewGate = await reviewGateOf(codeHost, record);
-  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }), ...(await failuresAsked(codeHost, record, query.get("failures"))) }];
+  return [200, { ...record, ...(reviewGate === null ? {} : { reviewGate }), ...paperworkHoldAt(deps.stateDir, record), ...(await failuresAsked(codeHost, record, query.get("failures"))) }];
+}
+
+/** What holds an open pull request for its paperwork at the record's head (HEY-393): the misses, since when, and whether the description was edited since they were read. */
+export type RecordHold = Readonly<{ misses: readonly string[]; since: number; edited: boolean }>;
+
+/**
+ * The `paperworkHold` field of a record's answer, or nothing when it is not held or the hold cannot be read.
+ * @param stateDir the board's state directory, absent on a board that keeps none
+ * @param record the pull request read
+ */
+function paperworkHoldAt(stateDir: string | undefined, record: PullRecord): Readonly<{ paperworkHold?: RecordHold }> {
+  if (stateDir === undefined || record.state !== "open") return {};
+  const hold = paperworkHoldsNow(stateDir)?.find(({ url, head }) => url === record.url && head === record.head);
+  if (hold === undefined) return {};
+  const { misses, since, body } = hold;
+  return { paperworkHold: { misses, since, edited: body !== undefined && body !== bodyDigest(record.body) } };
 }
 
 /**

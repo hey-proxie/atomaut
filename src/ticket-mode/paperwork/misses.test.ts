@@ -103,3 +103,54 @@ test("after-merge: a How label that introduces the items, as in 'How, once it is
   assert.deepEqual(kindsOf({ body, ticket: ticket() }), []);
   assert.deepEqual(kindsOf({ body: body.replace("Who: a verifier run. ", ""), ticket: ticket() }), ["after-merge", "after-merge"]);
 });
+
+/** The one line #2785's body declared its Region on, as it was (HEY-393). */
+const LINE_2785 = "No ticket sets one, so this names it: `src/checkout/`, `plugins/linear/`, `src/ticket-mode/reliability/`, `src/install/migration/`.";
+const own = (region: string, changed: string[]) => facts({ ticket: null, body: `${COMPLETE}\n## Region\n\n${region}\n`, changed });
+const regionWords = (region: string, changed: string[]): string[] => paperworkOf(own(region, changed)).misses.map(({ what }) => what);
+
+test("HEY-393: all four folders of #2785's one-line Region are declared", () => {
+  assert.deepEqual(regionWords(LINE_2785, ["src/checkout/fresh-fetch.ts", "plugins/linear/a.ts", "src/ticket-mode/reliability/a.ts", "src/install/migration/migrate-host.test.ts"]), []);
+});
+
+test("HEY-393: a path named nowhere is still a miss, worded as before", () => {
+  assert.deepEqual(regionWords(LINE_2785, ["src/other/a.ts"]), ["src/other/a.ts is outside the Region and no line says why"]);
+});
+
+test("HEY-393: a folder under a negative lead-in declares nothing, and neither does what follows it on the line", () => {
+  for (const line of ["Not touched: `docs/`", "**Not touched:** the UI, `docs/`", "Everything except: `lib/`, `docs/`", "- Never: `docs/`."]) {
+    assert.equal(regionWords(`\`src/\`\n${line}`, ["docs/a.md"]).length, 1, line);
+  }
+  assert.deepEqual(regionWords("`docs/`, never: `lib/`", ["docs/a.md"]), [], "what stands before it on the line is declared");
+});
+
+test("HEY-393: a folder whose name holds `and` or `or` is read whole", () => {
+  assert.deepEqual(regionWords("`src/body-and-region-checks/` and `src/this-or-that/`", ["src/body-and-region-checks/a.ts", "src/this-or-that/a.ts"]), []);
+});
+
+test("HEY-393: prose beside a folder declares nothing, and the miss of a file under it quotes the words", () => {
+  assert.deepEqual(regionWords("`src/a/`, `scripts/` for the helper", ["scripts/x.ts"]), [
+    "scripts/x.ts is outside the Region and no line says why; the Region's words \"`scripts/` for the helper\" could not be read as a path; write the path alone on its line",
+  ]);
+  assert.deepEqual(regionWords("`src/a/`, the code in `lib/deep/`", ["lib/deep/x.ts"]), [
+    "lib/deep/x.ts is outside the Region and no line says why; the Region's words \"the code in `lib/deep/`\" could not be read as a path; write the path alone on its line",
+  ]);
+});
+
+test("HEY-393: a Region that names no readable path quotes each item that was not read", () => {
+  assert.deepEqual(regionWords("the helper in `scripts/`, the page under `ui/src/`", ["scripts/x.ts"]), [
+    "the `## Region` section names no path that can be read; the Region's words \"the helper in `scripts/`\", \"the page under `ui/src/`\" could not be read as a path; write the path alone on its line",
+  ]);
+});
+
+test("HEY-393: `and/or` between two folders still separates them", () => {
+  assert.deepEqual(regionWords("`lib/` and/or `docs/`", ["lib/a.ts", "docs/a.md"]), []);
+});
+
+test("HEY-393: more negative lead-ins declare nothing, and the miss does not ask to declare an excluded path as it stands", () => {
+  for (const lead of ["Out of scope", "Unchanged", "Untouched", "Excluded", "Don't touch", "This doesn’t change"]) {
+    assert.deepEqual(regionWords(`\`src/\`\n${lead}: \`docs/\``, ["docs/a.md"]), [
+      `docs/a.md is outside the Region and no line says why; the Region's words "${lead}: \`docs/\`" were not read, since they say no; if the path is this work's, write it alone on its line`,
+    ], lead);
+  }
+});

@@ -22,6 +22,7 @@ const SINCE_SCHEMA = { type: ["string", "number"], description: `what changed an
 const LISTS: readonly TrimmableList[] = [
   { path: ["changes"], drop: "front", get: () => "board_log with a later since" },
   { path: ["items"], drop: "back", get: () => "needs_attention with detail: true" },
+  { path: ["paperworkHolds"], drop: "back", get: () => "pr on each pull request" },
 ];
 
 /**
@@ -31,7 +32,7 @@ const LISTS: readonly TrimmableList[] = [
 export function checkInTools(deps: ReadDeps): Tool[] {
   return [readTool(deps, { name: "check_in", title: "Check in", inputSchema: objectSchema({ since: SINCE_SCHEMA, detail: DETAIL_SCHEMA }),
     description: "The first call of a check-in on the board: one read in place of needs_attention, board_status, board_log, errors and budget. How many items need a person, are watched, are unhealthy or are held filings, each item that needs a person in full; "
-      + "what changed since `since` (runs started and finished, pull requests merged, runs handed to a person); the reviews that sent a pull request back since then, by kind (code or paperwork), and the heads held back for missing paperwork before a review; the runs under way and what each waits for; the queued runs that cannot start, and why; the host's load, pressure, free memory and version; and the errors that repeat. "
+      + "what changed since `since` (runs started and finished, pull requests merged, runs handed to a person); the reviews that sent a pull request back since then, by kind (code or paperwork), and the heads held back for missing paperwork before a review; each pull request held for paperwork now, with how much is missing and since when; the runs under way and what each waits for; the queued runs that cannot start, and why; the host's load, pressure, free memory and version; and the errors that repeat. "
       + "Concise by default; detail: true answers JSON." }, checkIn)];
 }
 

@@ -7,6 +7,7 @@
  */
 import { missList } from "../paperwork/list.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
+import { isInPersonsHands } from "../followed-pulls/following.ts";
 import { loadSignals, setSignals, type BoardSignal } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -44,10 +45,22 @@ function signalsOf(ctx: PoolContext): BoardSignal[] {
     const { url, head } = splitHeadKey(key);
     if (blocked === undefined || ctx.settledPulls.has(url)) return [];
     const ticket = heldBy(ctx, url)?.ticket.key ?? null;
+    if (isToldByFollowing(ctx, url, { blocked, ticket })) return [];
     const why = unmendedWords(blocked, { ticket, now: ctx.now() });
     return why === null ? [] : [signalOf({ url, head, ticket, started: ctx.reviewerStarted.has(key) }, blocked, why)];
   });
 }
+
+/**
+ * Whether the block is a paperwork hold of a followed pull request, which its look tells once it is old (HEY-393). A follow record that cannot be read hides nothing.
+ * @param ctx the board
+ * @param url the pull request's address
+ * @param review the block, and the ticket whose run holds the pull request
+ * @param review.blocked the blocked review
+ * @param review.ticket the ticket's key, or null
+ */
+const isToldByFollowing = (ctx: PoolContext, url: string, { blocked, ticket }: Readonly<{ blocked: Blocked; ticket: string | null }>): boolean =>
+  blocked.misses !== undefined && ticket === null && isInPersonsHands(ctx, url) === true;
 
 /** Why the `blocked` review of a pull request held by the run of `ticket` (null for none) is the session's at `now`, or null while the worker is to mend it. PURE. */
 function unmendedWords(blocked: Blocked, { ticket, now }: Readonly<{ ticket: string | null; now: number }>): string | null {

@@ -29,7 +29,7 @@ const listed = (head: string, lines: readonly string[]): string[] => (lines.leng
 
 /** The whole concise answer, worded from what is `said`. PURE. */
 export function checkInText(said: Said): string {
-  return [lanesPart(said), changesPart(said), sendBacksPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
+  return [lanesPart(said), changesPart(said), sendBacksPart(said), holdsPart(said), runningPart(said), queuedPart(said), hostPart(said), errorsPart(said)].flat().join("\n");
 }
 
 /** The lanes' counts, then each item that needs a person, whole: from the `record`, the `reads` that failed, and ages told at `now`. PURE. */
@@ -64,6 +64,15 @@ function sendBacksPart({ record }: Said): string[] {
   const sent = code + paperwork === 0 ? "none" : `${code} for code, ${paperwork} for paperwork`;
   const noted = unnamed === 0 ? "" : ` (${unnamed} with no Send-back: line, counted as code)`;
   return [`Sent back: ${sent}${noted}.${held === 0 ? "" : ` Held back before a review: ${held}.`}`];
+}
+
+/** Every pull request held for paperwork now by the `record`, with how much is missing and since when told at `now`, or that they could not be read. PURE. */
+function holdsPart({ record, now }: Said): string[] {
+  const holds = record.paperworkHolds;
+  if (holds === null) return ["Held for paperwork: could not be read"];
+  if (holds === undefined || holds.length === 0) return [];
+  const lines = holds.map(({ url, misses, since }) => `- ${pullLabel(url)}: ${misses.length} piece${misses.length === 1 ? "" : "s"} missing, since ${clockOf(since)} (${agoWords(since, now)} ago)`);
+  return [`Held for paperwork now (${holds.length}), pr names what is missing:`, ...lines];
 }
 
 /** One `change` as a line. PURE. */

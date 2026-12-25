@@ -188,6 +188,18 @@ test("the tool is read only, takes no confirm and says it is the first call of a
   assert.match(tool.description, /first call of a check-in/);
 });
 
+test("HEY-393: the check-in names each pull request held for paperwork with how much is missing and since when", async () => {
+  const held = (paperworkHolds: unknown) => textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, sendBacks: { code: 0, paperwork: 0, unnamed: 0, held: 1 }, paperworkHolds } });
+  const since = NOW - 45 * MINUTE;
+  const text = await held([{ url: PULL, head: "h", misses: ["a", "b", "c"], since }, { url: "https://github.com/a11ign/lab/pull/7", head: "h", misses: ["a"], since: NOW - 2 * MINUTE }]);
+  assert.ok(text.includes("Sent back: none. Held back before a review: 1.\nHeld for paperwork now (2), pr names what is missing:\n- a11ign/agent-org #2017: 3 pieces missing, since 17:15Z (45 min ago)\n- a11ign/lab #7: 1 piece missing, since 17:58Z (2 min ago)\n"), text);
+  assert.doesNotMatch(await held([]), /Held for paperwork/);
+  assert.doesNotMatch(await held(undefined), /Held for paperwork/, "an older board sends no such field");
+  assert.match(await held(null), /^Held for paperwork: could not be read$/m);
+  const detail = JSON.parse(await textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, paperworkHolds: [{ url: PULL, head: "h", misses: ["a"], since }] } }, { detail: true })) as { paperworkHolds: unknown[] };
+  assert.equal(detail.paperworkHolds.length, 1);
+});
+
 test("HEY-375: the check-in says how many reviews sent a pull request back for code and for paperwork, and how many heads were held back before one", async () => {
   const counted = (sendBacks: unknown) => textOf({ ...ROUTES, [`GET /api/run-changes?since=${SINCE}`]: { ...CHANGES, sendBacks } });
   assert.match(await counted({ code: 3, paperwork: 1, unnamed: 0, held: 4 }), /^Sent back: 3 for code, 1 for paperwork\. Held back before a review: 4\.$/m);

@@ -8,6 +8,7 @@
 import { execFileSync } from "node:child_process";
 
 import { sandboxGitEnv } from "../lib/git-env.ts";
+import { affirmedItems, regionItems, shapedPaths, shortFolders } from "../region-paths/region-items.ts";
 import { defaultTree, rootFilesOnMain } from "../region-paths/root-file-reading.ts";
 import { BARE_ROOT_ITEM, DIRECTORY_ITEM, FENCE_LINE, FENCED_PATH_ITEM, ROOT_FILE_CANDIDATE } from "../region-paths/region-declaration-shapes.ts";
 
@@ -110,13 +111,27 @@ export function unrecognisedRegionPaths(body: string): string[] {
   const section = extractRegionSection(body);
   if (section === null) return [];
   const declared = new Set(declaredRegionFiles(body));
-  const shaped = section.matchAll(/(?:^|[\s`"'(])([A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)+)/g);
-  const out: string[] = [];
-  for (const [, token] of shaped) {
-    if (isCoveredByDeclaration(token, declared)) continue;
-    if (!out.includes(token)) out.push(token);
-  }
-  return out;
+  return [...new Set(shapedPaths(section).filter((token) => !isCoveredByDeclaration(token, declared)))];
+}
+
+/** An item of the Region, as written, and the paths in it that nothing declared. */
+export type UnreadRegionItem = Readonly<{ words: string; paths: readonly string[]; negated: boolean }>;
+
+/**
+ * HEY-393: the Region's items that hold a path the reader did not take, so a miss can say which words were not read.
+ * @param body a body with a Region
+ * @param [options] the tree's root files, as {@link declaredRegionFiles} takes them
+ * @param options.rootFiles the Set
+ * @returns `[]` when the body has no Region section
+ */
+export function unreadRegionItems(body: string, { rootFiles }: { rootFiles?: Set<string>; } = {}): UnreadRegionItem[] {
+  const section = extractRegionSection(body);
+  if (section === null) return [];
+  const declared = new Set(declaredRegionFiles(body, { rootFiles }));
+  return regionItems(section).flatMap(({ words, negated }) => {
+    const paths = [...shapedPaths(words), ...shortFolders(words)].filter((path) => isTreePath(path) && !isCoveredByDeclaration(path, declared));
+    return paths.length === 0 ? [] : [{ words, negated, paths: [...new Set(paths)] }];
+  });
 }
 
 function isCoveredByDeclaration(token: string, declared: Set<string>): boolean {
@@ -230,8 +245,6 @@ export function declaresNoCommit(body: string): boolean {
  * @param entry a declared Region entry
  */
 const isTreePath = (entry: string) => !splitRegionEntry(entry).path.split("/").some((segment) => segment === "." || segment === "..");
-const LIST_SEPARATOR = /[,;]|\band\b|\bor\b/;
-
 const REGION_KEY_PREFIX = /^([a-z0-9][a-z0-9-]*):(?=[^:]*[/.])/;
 
 /** A Region path token, keyed or bare: the shape `unrecognisedRegionPaths` reads, plus the `key:` prefix it cannot see (#855). */
@@ -316,9 +329,8 @@ export function declaredRegionFiles(body: string, { rootFiles: known = rootFiles
 }
 
 function standaloneDirectoryEntries(section: string): string[] {
-  return section.split(/\r\n|\r|\n/)
-    .flatMap((line) => line.split(LIST_SEPARATOR))
-    .map((item) => DIRECTORY_ITEM.exec(item.trim())?.[1])
+  return affirmedItems(section)
+    .map((item) => DIRECTORY_ITEM.exec(item)?.[1])
     .filter((path) => path !== undefined)
     .filter(isTreePath);
 }
