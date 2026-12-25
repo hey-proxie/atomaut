@@ -176,7 +176,6 @@
     "src/packaging/test-entry-refuses-in-clone.test.ts",
     "src/packaging/test-run-has-gh-guard.test.ts",
     "src/packaging/tick-budget.test.ts",
-    "src/packaging/tick-survives-a-renamed-program.test.ts",
     "src/packaging/tool-version-agreement.test.ts",
     "src/packaging/trace-store-compact.test.ts",
     "src/packaging/trace-store-readers.test.ts",

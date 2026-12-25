@@ -49,7 +49,6 @@
     "src/packaging/suite-slot-ceiling.test.ts": 144,
     "src/packaging/suite-slot-hold.test.ts": 266,
     "src/packaging/suite-slots.test.ts": 179,
-    "src/packaging/tick-survives-a-renamed-program.test.ts": 159,
     "src/packaging/trunk-revert-guard.test.ts": 55,
     "src/packaging/update-primary.test.ts": 90,
     "src/packaging/wake-drain/drain-claim.test.ts": 89,
