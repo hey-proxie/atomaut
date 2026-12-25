@@ -4,6 +4,7 @@
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { assertServiceManagerAllowed } from "../plugins/service-manager-under-tests.ts";
 import { SHADOW_WINDOW_MARKER } from "../readings/shadow-reads.ts";
 
 /** The live tick's cadence. A tick id is its UTC milliseconds, so ticks are counted by it. */
@@ -37,6 +38,7 @@ export function stopReason({ ticks, t0Ms, now }: { ticks: number; t0Ms: number; 
  * @param unit the systemd unit to stop
  */
 export function disableTimerNow(unit: string) {
+  assertServiceManagerAllowed("/usr/bin/systemctl", ["--user", "disable", "--now", unit]);
   execFileSync("/usr/bin/systemctl", ["--user", "disable", "--now", unit], { stdio: ["ignore", "inherit", "inherit"] });
 }
 

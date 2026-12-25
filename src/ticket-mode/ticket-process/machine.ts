@@ -5,6 +5,7 @@ import { connect, createServer } from "node:net";
 import { setTimeout as wait } from "node:timers/promises";
 import { attempt, attemptAsync } from "../../lib/attempt.ts";
 import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts";
+import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import { TICKET_UNIT } from "./record.ts";
 
@@ -46,6 +47,7 @@ export type ProcessMachine = UnitSeams & Readonly<{
 
 /** `program` with `args`; resolves to its output, and rejects with the first line it said. */
 const run = (program: "systemctl" | "systemd-run", args: readonly string[]): Promise<string> => new Promise((done, failed) => {
+  assertServiceManagerAllowed(program, args);
   execFile(program, [...args], { timeout: SYSTEMD_MS }, (err, stdout, stderr) => {
     if (err === null) done(stdout);
     else failed(new Error(stderr.trim().split("\n")[0] || err.message));

@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { launcherText } from "../shell-command/launcher.ts";
+import { RUN_ROOT_ENV } from "../../test-host/private-tmp.ts";
 
 const PROGRAM = fileURLToPath(new URL("../update-units.ts", import.meta.url));
 const OWN_UNIT = "agent-org-auto-update.service";
@@ -85,7 +86,7 @@ const putIn = (home: string): Put => (path, text, mode = 0o644) => {
 /** What a test does to the host at `home`, writing through `put`: run the migration, cut it short after a call, and put a run on its queue. */
 function actionsOn(home: string, put: Put) {
   const old = join(home, ".agent-org");
-  const env = { HOME: home, PATH: `${join(home, "stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: old, ATOMAUT_HOST: join(old, "host.json") };
+  const env = { HOME: home, PATH: `${join(home, "stand-in")}:/usr/bin:/bin`, ATOMAUT_HOME: old, ATOMAUT_HOST: join(old, "host.json"), [RUN_ROOT_ENV]: process.env[RUN_ROOT_ENV] };
   return {
     migrate: (over: NodeJS.ProcessEnv = {}) => migrateAsUpdateDoes(join(old, "tool", "versions", LEFT_AT), { ...env, ...over }),
     cutAfter: (calls: number | null) => put("stand-in/cut-after", String(calls ?? Number.MAX_SAFE_INTEGER)),

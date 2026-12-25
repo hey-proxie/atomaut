@@ -66,8 +66,8 @@ export function fileDirName(testPath: string, projectRoot: string): string {
   return relative(projectRoot, testPath).replace(/@/g, "@@").replace(/\//g, "@-");
 }
 
-export function privateBase(env: NodeJS.ProcessEnv = process.env): string {
-  return env[BASE_ENV] || join(homedir(), ".cache", "atomaut", "tmp");
+export function privateBase(env: Readonly<NodeJS.ProcessEnv> = process.env, home: string = homedir()): string {
+  return env[BASE_ENV] || join(home, ".cache", "atomaut", "tmp");
 }
 
 /**

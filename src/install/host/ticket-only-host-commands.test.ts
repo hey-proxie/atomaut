@@ -4,7 +4,7 @@
  * HEY-101: A TICKET-ONLY HOST IS VALID FOR EVERY COMMAND, NOT ONLY FOR A TICKET RUN.
  *
  * A host file with a `tickets` block, no `primary` and no projects used to be valid only while `ATOMAUT_TICKET` was set, so `update`'s host install step
- * (`host:install --unattended`) and `messaging:listen` died at import with `field primary REFUSED: it is missing`. Each test runs the real program with
+ * (`host:install --unattended`) and `messaging:listen` died at import with `field primary REFUSED: it is missing`. Each test runs the real program (but for `start listener`, which HEY-373 runs in this process, on a stated platform) with
  * `ATOMAUT_TICKET` out of its environment and `HOME` in a temporary directory:
  *
  *  1. update's host install step passes on a ticket-only host, and says it installed nothing.
@@ -21,6 +21,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isTicketOnlyHost } from "../../project/project-config.ts";
+import { defaultServiceDeps, main } from "../service.ts";
 import { hostInstallUpkeep } from "./host-install.ts";
 
 const CHECKOUT = fileURLToPath(new URL("../../..", import.meta.url));
@@ -75,6 +76,14 @@ function runOnHost(program: string, args: string[], host: string) {
   return { status: result.status, stdout: result.stdout, stderr: result.stderr };
 }
 
+/** `start listener` on `host`, on a machine that states it is Linux and whose service manager must not be asked (HEY-373: on a Mac this test replaced the user's own listener). */
+async function startListenerOnLinux(host: string) {
+  const errors: string[] = [];
+  const deps = { ...defaultServiceDeps(), platform: "linux" as const, env: childEnv(host), home: freshHome(), run: () => assert.fail("no service manager is asked") };
+  const status = await main(["start", "listener"], deps, { out: { log: () => undefined, error: (line: string) => errors.push(line) } });
+  return { status, stderr: errors.join("\n") };
+}
+
 /** A new directory whose `.agent-org/project.json` is not a declaration: what a blank checkout root would be read against. */
 function directoryHoldingAProjectFile(): string {
   const cwd = join(scratch, `cwd-${written++}`);
@@ -120,9 +129,9 @@ test("HEY-101: messaging:watch on a ticket-only host is OFF and reads no project
   assert.doesNotMatch(result.stderr, /project\.json|REFUSED/);
 });
 
-test("HEY-101: start and status on a ticket-only host never refuse for the primary", () => {
+test("HEY-101: start and status on a ticket-only host never refuse for the primary", async () => {
   const host = hostFile(TICKET_ONLY);
-  const started = runOnHost(SERVICE_CLI, ["start", "listener"], host);
+  const started = await startListenerOnLinux(host);
   assert.equal(started.status, 2, started.stderr);
   assert.match(started.stderr, /the listener service runs on macOS/);
   assert.doesNotMatch(started.stderr, PRIMARY_REFUSAL);

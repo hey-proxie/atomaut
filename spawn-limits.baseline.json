@@ -200,7 +200,7 @@
     "src/install/herdr/herdr-restart-check.test.ts": 4,
     "src/install/herdr/herdr-scratch.test.ts": 16,
     "src/install/host/host-check-history.test.ts": 2,
-    "src/install/host/ticket-only-host-commands.test.ts": 11,
+    "src/install/host/ticket-only-host-commands.test.ts": 10,
     "src/install/host/ticket-only-host-host-check.test.ts": 11,
     "src/install/host/ticket-only-host-readers.test.ts": 9,
     "src/install/host/ticket-only-shape-readers.test.ts": 2,
