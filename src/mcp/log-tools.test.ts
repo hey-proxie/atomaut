@@ -62,14 +62,15 @@ test("board_log reads the last hour of every kind when given no arguments, and r
   assert.deepEqual([refused.text, refused.isError, refused.calls], ["kind must be one of fill, watchdog, reviewer, start, error, operator", true, []]);
 });
 
-test("the concise answer keeps within 2 KB by dropping the oldest lines, cuts each line to 200 characters, and says how many it dropped", async () => {
-  const lines = Array.from({ length: 40 }, (_, n) => line(NOW - (40 - n) * 60_000, `fill: line ${n} ${"x".repeat(300)}`, ["fill"]));
+test("the concise answer keeps within 2 KB by dropping the oldest lines, cuts each line to 600 characters, and says how many it dropped", async () => {
+  const lines = Array.from({ length: 40 }, (_, n) => line(NOW - (40 - n) * 60_000, `fill: line ${n} ${"x".repeat(900)}`, ["fill"]));
   const { text } = await call({ kind: "fill" }, { lines, unknownTimes: 0, source: "journalctl …", cut: null });
   assert.ok(Buffer.byteLength(text, "utf8") <= CONCISE_BYTES, `${Buffer.byteLength(text, "utf8")} bytes`);
   const shown = text.split("\n");
   assert.match(shown[1], /^and \d+ more: call again with detail: true for all of them$/);
   assert.match(shown.at(-1) ?? "", /^21:00Z \[instance\] fill: line 39 x+…$/, "the newest line is kept, last");
-  assert.ok(shown.slice(2).every((each) => each.length <= "21:00Z [instance] ".length + 200));
+  assert.equal(shown.at(-1)?.length, "21:00Z [instance] ".length + 600);
+  assert.ok(shown.slice(2).every((each) => each.length <= "21:00Z [instance] ".length + 600));
 });
 
 test("an empty fill read says the board says a fill reason only when it changes, and where the current one is", async () => {

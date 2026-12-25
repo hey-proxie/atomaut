@@ -9,17 +9,17 @@ import { type PoolContext } from "./pool-context.ts";
 import { causeCodeOf } from "../outside-calls/crash-retry.ts";
 import { settleQueue } from "../queue-store/settle.ts";
 import { stopLine } from "./board-stop.ts";
-import { oneLine } from "../../lib/level-line.ts";
+import { journalEntry } from "./journal-entry.ts";
 
 /** Listings in a row a run may be missing from before its workspace counts as gone: a running run is then crashed, and a parked one unparked. */
 const MISSES_TO_GONE = 2;
 
 /**
- * A line in the board's log, which is its standard error. The journal takes each line break as a new entry and judges it by its own words, so a message is written as one line: its end is trimmed, so a level it states stays last, and its line breaks are joined.
+ * A line in the board's log, which is its standard error. The journal takes each line break as a new entry and judges it by its own words, so a message is written as one line ({@link journalEntry}).
  * While the board stops, the line states that it is info ({@link stopLine}).
  * @param line the message to write, which may run over several lines
  */
-export const log = (line: string): void => { process.stderr.write(`ticket:serve: ${stopLine(oneLine(line.trimEnd()))}\n`); };
+export const log = (line: string): void => { process.stderr.write(`ticket:serve: ${stopLine(journalEntry(line))}\n`); };
 
 /**
  * What `err` says, and, when it carries one, the code of the network error under it, so a `fetch failed` in the board's log says why (A11-345): `fetch failed (UND_ERR_SOCKET)`.

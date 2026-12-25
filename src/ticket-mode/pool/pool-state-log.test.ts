@@ -1,7 +1,10 @@
 /** HEY-413: the journal takes each line break as a new entry, so the board logs one message as one line. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { secretPatterns } from "../../monitoring/journal.ts";
 import { shapeOf } from "../../monitoring/own-journal/rules.ts";
+import { compiledPatterns } from "../../monitoring/scan.ts";
+import { lineWith, MADE_UP_SECRETS } from "../../monitoring/secrets.test.support.ts";
 import { sayingOnStderrSync } from "../server/board-fixture.ts";
 import { duringBoardStop } from "./board-stop.ts";
 import { log } from "./pool-state.ts";
@@ -32,4 +35,23 @@ test("HEY-413: while the board stops, a message of several lines is one line tha
   await duringBoardStop(() => {
     assert.equal(written("a read failed:\nit was cut level=error\n"), "ticket:serve: a read failed: it was cut level=info\n");
   });
+});
+
+const holdsSecret = (line: string): boolean => compiledPatterns(secretPatterns()).some(([, pattern]) => pattern.test(line));
+
+/** A message with `secret`, made for the pattern `name`, on a line of its own loses that line alone. */
+function assertWithheld(name: string, secret: string): void {
+  const line = written(`the pane could not be read:\n${lineWith(name, secret)}\nthe run waits`);
+  assert.equal(line, "ticket:serve: the pane could not be read: [withheld: a line holding a secret] the run waits\n", name);
+  assert.equal(holdsSecret(line), false, name);
+}
+
+test("HEY-413: a line of a message that holds a secret is withheld, so joining neither sends it nor loses the rest", () => {
+  for (const [name, secret] of Object.entries(MADE_UP_SECRETS)) assertWithheld(name, secret);
+});
+
+test("HEY-413: a secret that only the joined line shows is withheld, and the rest is kept", () => {
+  const line = written(["the sign-in failed, bad to", "ken:\n", "abcdefgh12345678"].join(""));
+  assert.equal(line, "ticket:serve: the sign-in failed, bad [withheld: a secret]\n");
+  assert.equal(holdsSecret(line), false);
 });
