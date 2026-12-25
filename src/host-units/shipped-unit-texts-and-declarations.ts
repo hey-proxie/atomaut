@@ -7,15 +7,14 @@ import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
 import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
-import { installedToolLink, toolDirectory } from "../install/tool-copy/tool-versions.ts";
-import { toolDirectory as toolDir } from "../install/tool-copy/tool-versions.ts";
+import { installedToolLink, toolDirectory, toolDirectory as toolDir } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
 import { HOST_OPTIONAL_UNITS, OPTIONAL_UNITS, TUNNEL_TEMPLATE } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 import { HOST_ENV, WORK_TICK_TEMPLATE, toolForm, withoutWorkTickUpdate, isToolCommand } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
 import { autoMemorySeatLabels } from "./shipped-unit-texts-and-declarations/unit-seat-labels.ts";
 import type { HostModeReading } from "./host-mode.types.ts";
 import type { BeforeTick, HostConfig, ShippedContext, ShippedDependencies } from "./shipped-unit-texts-and-declarations/index.types.ts";
-import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedHostScriptsSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader } from "./shipped-unit-texts-and-declarations.types.ts";
+import type { Computation, HostRead, InstalledUnitTextParts, MemoBox, Memoized, RefusalReads, RefusalSeams, ShippedUnitsOptions, TemplateRefusal, TemplateRefusalSeams, Utf8FileReader, ShippedHostScriptsOptions } from "./shipped-unit-texts-and-declarations.types.ts";
 export { TOOL_ENTRIES, OPTIONAL_UNITS, HOST_OPTIONAL_UNITS, TOOL_FOLDERS, HOST_DATA_ENTRIES } from "./shipped-unit-texts-and-declarations/unit-inventory-tables.ts";
 export { environmentDeclarations, identityDeclarations } from "./shipped-unit-texts-and-declarations/unit-environment-reading.ts";
 export { HOST_ENV, TOOL_UPDATE_EXEC, toolForm, withoutWorkTickUpdate, workTickToolForm } from "./shipped-unit-texts-and-declarations/unit-tool-form.ts";
@@ -473,7 +472,7 @@ export function binDirectory({ host }: ShippedDependencies = {}) {
  * @param options.read the directory reader
  * @param options.pluginDir the GitHub plugin's host directory, or null for none
  */
-export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsSeams = {}): string[] {
+export function shippedHostScripts({ directory = SHIPPED_DIR, read = readdirSync, pluginDir: pluginDirectory = directory === SHIPPED_DIR ? PLUGIN_HOST_DIR : null }: ShippedHostScriptsOptions = {}): string[] {
   const scriptsIn = (where: string): string[] => {
     try {
       return read(where).map(String).filter((n) => n.endsWith(".sh"));

@@ -81,12 +81,25 @@ function startWritten(writes: UnitWrites, dependencies: StartupSeams): SocketFai
   systemctl(["daemon-reload"]);
   const changedSockets = changed.filter((unit) => unit.endsWith(".socket"));
   const failed = startUnits([...fresh, ...changedSockets], dependencies, { changedSockets, unattendedFresh: fresh });
-  for (const timer of changed.filter((unit) => unit.endsWith(".timer"))) {
+  restartTimers(changed.filter((unit) => unit.endsWith(".timer")), systemctl, out);
+  return failed;
+}
+
+/**
+ * Restarts each of `timers` if it was running, so that it runs the schedule the pass wrote, and says so through `out`.
+ * @param timers the timers the pass rewrote
+ * @param systemctl the manager's command
+ * @param out where the line for each timer is said
+ */
+function restartTimers(timers: string[], systemctl: SystemctlCall, out: LineSink): void {
+  for (const timer of timers) {
     startAfresh(["try-restart"], timer, systemctl);
     out(`restarted ${timer} if it was running, so that it runs the schedule written above\n`);
   }
-  return failed;
 }
+
+/** What a pass knows of its sockets when it knows nothing: none was replaced, and no unit is unattended-fresh. */
+const NO_SOCKET_WRITES: SocketWrites = { changedSockets: [] };
 
 /**
  * `enable --now` each of `units` a timer or a long-running service, unless its window ended on purpose (#3484). A socket is handed over first, before the service that would otherwise bind its port
@@ -98,12 +111,14 @@ function startWritten(writes: UnitWrites, dependencies: StartupSeams): SocketFai
  * @param sockets.unattendedFresh the units an unattended pass installed for the first time
  * @returns the sockets that could not be handed over, which keeps no other unit from being started
  */
-export function startUnits(units: string[], dependencies: StartupSeams, { changedSockets, unattendedFresh }: SocketWrites = { changedSockets: [] }): SocketFailure[] {
+export function startUnits(units: string[], dependencies: StartupSeams, sockets: SocketWrites = NO_SOCKET_WRITES): SocketFailure[] {
   const { out = (text) => process.stdout.write(text), systemctl } = dependencies;
+  const { changedSockets, unattendedFresh } = sockets;
   const started = units.filter((u) => startedByEnable(u, unitPrefix(dependencies)));
   const handover = { systemctl, out, keepStopped: unattendedFresh !== undefined, fresh: unattendedFresh ?? [] };
   const failed = started.filter((u) => u.endsWith(".socket")).flatMap((socket) => failureToHandOver(socket, { ...handover, changed: changedSockets.includes(socket) }));
-  for (const unit of started.filter((u) => !u.endsWith(".socket"))) startUnit(unit, dependencies, out);
+  const nonSockets = started.filter((u) => !u.endsWith(".socket"));
+  for (const unit of nonSockets) startUnit(unit, dependencies, out);
   return failed;
 }
 

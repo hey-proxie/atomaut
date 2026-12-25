@@ -17,3 +17,12 @@ export type Handover = Readonly<{ socket: string; service: string; listening: bo
 
 /** What the port is taken through: the manager, and where that is said. */
 export type TakenPortSeams = Pick<HandoverDependencies, "systemctl" | "out">;
+
+/** The units a fake manager has enabled and active, by name. */
+export type ManagedUnits = { enabled: Set<string>; active: Set<string> };
+
+/** How a fake manager begins: the units it has enabled and active, and the command it refuses. */
+export type ManagerStart = { enabled?: string[]; active?: string[]; failing?: string };
+
+/** Where a fake manager records what it is told: its units, the commands it was given in order, and the command it refuses. */
+export type ManagerChanges = { units: ManagedUnits; changes: string[]; failing: string };

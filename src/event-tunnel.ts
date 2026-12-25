@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, writeFil
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { Call, ChangeFunnelDependencies, ChangeTunnelDependencies, Declared, DeliverRecentInput, Delivery, Fetch, FailureOfInput, FailureOptions, FunnelFacts, HostDeclaration, Mount, NowClock, OutLine, AppJwtInput, RecentDeliveriesOptions, ReadHost, Reply, RegisterWebhookInput, AppRequest, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WaitDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
+import type { Call, ChangeFunnelDependencies, ChangeTunnelDependencies, Declared, DeliverRecentInput, Delivery, Fetch, FailureOfInput, FailureOptions, FunnelFacts, HostDeclaration, JsonNumberContext, Mount, NowClock, OutLine, AppJwtInput, RecentDeliveriesOptions, ReadHost, Reply, RegisterWebhookInput, AppRequest, RequestTarget, Runtime, SchedulerIdentity, SecretFileOptions, SendRequestInput, TunnelDependencies, WaitDependencies, WebhookConfigReply, WebhookReply } from "./event-tunnel.types.ts";
 import { hostExposure } from "./plugins/host-exposure.ts";
 import { hostFilePath, instanceHostFilePath } from "./install/paths.ts";
 import { REFUSED_EXIT } from "./install/refused-exit.ts";
@@ -349,7 +349,7 @@ async function sendRequest({ fetch, apiBase, headers, request }: SendRequestInpu
 }
 
 /** A `JSON.parse` reviver of `key` and `value` that keeps every `id` as the digits GitHub wrote, which `context` holds: a number past 2^53 would be read as its neighbour. */
-const asWritten = (key: string, value: unknown, context?: { source?: string }): unknown => (key === "id" && typeof value === "number" ? context?.source ?? value : value);
+const asWritten = (key: string, value: unknown, context?: JsonNumberContext): unknown => (key === "id" && typeof value === "number" ? context?.source ?? value : value);
 
 function parseJsonOf(text: string, request: RequestTarget): unknown {
   try {

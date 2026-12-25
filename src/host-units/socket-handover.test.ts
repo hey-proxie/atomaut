@@ -12,13 +12,11 @@ import { parseHostConfig } from "../host/host-config.ts";
 import { hostUnitsUpkeep } from "../host-units.ts";
 import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { handOverSocket } from "./socket-handover.ts";
-import type { HandoverDependencies } from "./socket-handover.types.ts";
+import type { HandoverDependencies, ManagedUnits, ManagerChanges, ManagerStart } from "./socket-handover.types.ts";
 import { unitDrift } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 
 const SOCKET = "p-event-receiver.socket";
 const SERVICE = "p-event-receiver.service";
-
-type Units = { enabled: Set<string>; active: Set<string> };
 
 test("HEY-414: on a host that runs the receiver, the service is stopped, the socket enabled and started, and the service started again", () => {
   const host = manager({ enabled: [SERVICE], active: [SERVICE] });
@@ -81,30 +79,28 @@ const WEBHOOK = { source: "webhook", receiver: { port: 8787, secretPath: "/x/sec
 
 /** A host that ran the receiver before it had a socket: its unit is installed, enabled and active. `failing` is the command the manager refuses. */
 function upgradingHost({ failing = "" } = {}) {
-  const installedDir = join(temporaryDirectory("socket-handover-"), "systemd/user");
-  mkdirSync(installedDir, { recursive: true });
-  writeFileSync(join(installedDir, SERVICE), "[Service]\n");
+  const installedDirectory = join(temporaryDirectory("socket-handover-"), "systemd/user");
+  mkdirSync(installedDirectory, { recursive: true });
+  writeFileSync(join(installedDirectory, SERVICE), "[Service]\n");
   const fake = manager({ enabled: [SERVICE], active: [SERVICE], failing });
   const config = { ...JSON.parse(readFileSync(join(PROJECT_ROOT, ".agent-org/host.json"), "utf8")), mode: "tickets", events: WEBHOOK };
   const host = parseHostConfig(JSON.stringify(config), "socket-handover test host.json");
-  const upkeep = () => hostUnitsUpkeep({ installedDir, systemctl: fake.systemctl, systemctlRead: () => "0", out: () => {}, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), git: () => "" });
-  return { installedDir, fake, upkeep };
+  const upkeep = () => hostUnitsUpkeep({ installedDir: installedDirectory, systemctl: fake.systemctl, systemctlRead: () => "0", out: () => {}, host, units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), git: () => "" });
+  return { installedDirectory, fake, upkeep };
 }
 
-type Start = { enabled?: string[]; active?: string[]; failing?: string };
-
 /** A manager that begins with `enabled` and `active` units and fails the command `failing`. Like systemd, it refuses to start a socket whose service is active. */
-function manager({ enabled = [], active = [], failing = "" }: Start) {
-  const units: Units = { enabled: new Set(enabled), active: new Set(active) };
+function manager({ enabled = [], active = [], failing = "" }: ManagerStart) {
+  const units: ManagedUnits = { enabled: new Set(enabled), active: new Set(active) };
   const changes: string[] = [];
   const said: string[] = [];
-  const systemctl = (args: string[]): string => answered(args, units) ?? changed(args, { units, changes, failing });
+  const systemctl = (commandArguments: string[]): string => answered(commandArguments, units) ?? changed(commandArguments, { units, changes, failing });
   const hand = (over: Partial<HandoverDependencies> = {}) => handOverSocket(SOCKET, { systemctl, out: (line) => { said.push(line); }, changed: false, keepStopped: true, fresh: [SOCKET], ...over });
   return { units, changes, said, hand, systemctl };
 }
 
 /** What the manager says of a `verb` on `unit` that only reads `units` or forgets a failure, or null for a command that changes something. */
-function answered([verb, unit]: string[], units: Units): string | null {
+function answered([verb, unit]: string[], units: ManagedUnits): string | null {
   if (verb === "is-enabled") return word(units.enabled.has(unit) ? "enabled" : "disabled");
   if (verb === "is-active") return word(units.active.has(unit) ? "active" : "inactive");
   return verb === "reset-failed" ? "" : null;
@@ -116,44 +112,44 @@ function word(said: string): string {
   throw Object.assign(new Error("exit 3"), { stdout: `${said}\n` });
 }
 
-/** Records the command `args` in `changes`, fails it when it is `failing`, and applies it to `units`. */
-function changed(args: string[], { units, changes, failing }: { units: Units; changes: string[]; failing: string }): string {
-  changes.push(args.join(" "));
-  if (args.join(" ") === failing) throw new Error("the manager said no");
-  apply(args, units);
+/** Records the command `commandArguments` in `changes`, fails it when it is `failing`, and applies it to `units`. */
+function changed(commandArguments: string[], { units, changes, failing }: ManagerChanges): string {
+  changes.push(commandArguments.join(" "));
+  if (commandArguments.join(" ") === failing) throw new Error("the manager said no");
+  apply(commandArguments, units);
   return "";
 }
 
-function apply([verb, ...rest]: string[], units: Units): void {
+function apply([verb, ...rest]: string[], units: ManagedUnits): void {
   const unit = rest.at(-1)!;
   if (verb === "enable") units.enabled.add(unit);
-  if (verb === "stop") units.active.delete(unit);
+  else if (verb === "stop") units.active.delete(unit);
   if (verb === "start" || verb === "restart" || rest[0] === "--now") begin(unit, units);
 }
 
-function begin(unit: string, units: Units): void {
+function begin(unit: string, units: ManagedUnits): void {
   if (unit === SOCKET && units.active.has(SERVICE)) throw new Error("Socket service already active, refusing");
   units.active.add(unit);
 }
 
 test("HEY-414: the unattended pass of an update hands the port over after the reload, and a second pass changes nothing", () => {
-  const { installedDir, fake, upkeep } = upgradingHost();
+  const { installedDirectory, fake, upkeep } = upgradingHost();
   upkeep();
   const ofReceiver = fake.changes.filter((change) => change.includes("event-receiver"));
   assert.deepEqual(ofReceiver, [`stop ${SERVICE}`, `enable ${SOCKET}`, `restart ${SOCKET}`, `start ${SERVICE}`]);
   assert.ok(fake.changes.indexOf("daemon-reload") < fake.changes.indexOf(`stop ${SERVICE}`));
-  assert.ok(existsSync(join(installedDir, SOCKET)));
+  assert.ok(existsSync(join(installedDirectory, SOCKET)));
   fake.changes.length = 0;
   upkeep();
   assert.deepEqual(fake.changes, []);
 });
 
 test("HEY-414: a socket that cannot start is put back alone: the other units are installed and started, and the pass still fails", () => {
-  const { installedDir, fake, upkeep } = upgradingHost({ failing: `restart ${SOCKET}` });
+  const { installedDirectory, fake, upkeep } = upgradingHost({ failing: `restart ${SOCKET}` });
   assert.throws(upkeep, new RegExp(`could not hand the port over to ${SOCKET}: the manager said no`));
-  assert.equal(existsSync(join(installedDir, SOCKET)), false, "so the next pass tries again");
+  assert.equal(existsSync(join(installedDirectory, SOCKET)), false, "so the next pass tries again");
   assert.ok(fake.changes.includes(`disable --now ${SOCKET}`));
-  assert.ok(existsSync(join(installedDir, "p-tmp-prune.timer")));
+  assert.ok(existsSync(join(installedDirectory, "p-tmp-prune.timer")));
   assert.ok(fake.units.active.has("p-tmp-prune.timer"));
   assert.ok(fake.units.active.has(SERVICE));
 });

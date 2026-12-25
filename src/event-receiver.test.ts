@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
 import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, serve, SEEN_LIMIT, handedSocket, refuseForeignSocket } from "./event-receiver.ts";
-import { parseArguments as parseArgs } from "./event-receiver.ts";
 import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, RefusalCase, RefusedStartCase, ReceiverHandle, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";

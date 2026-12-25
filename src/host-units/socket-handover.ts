@@ -15,10 +15,10 @@ import { ask } from "./host-drift-findings-and-notes/systemd-unit-state.ts";
 export function handOverSocket(socket: string, dependencies: HandoverDependencies): void {
   const { systemctl, out, changed } = dependencies;
   const service = socket.replace(/\.socket$/, ".service");
-  const listening = isOn(systemctl, "is-active", socket);
-  if (listening && !changed) return;
+  const isListening = isOn(systemctl, "is-active", socket);
+  if (isListening && !changed) return;
   if (stoppedBySomebody(service, dependencies)) return void out(`NOT ENABLED ${socket} -- ${service} is installed and not enabled, so somebody stopped it\n`);
-  takePortAndRestore({ socket, service, listening, running: isOn(systemctl, "is-active", service) }, dependencies);
+  takePortAndRestore({ socket, service, listening: isListening, running: isOn(systemctl, "is-active", service) }, dependencies);
 }
 
 /** Takes the port for the socket of `handover` through `systemctl`, says so through `out`, and starts a service that was running again whether or not that worked. */

@@ -50,7 +50,9 @@ export const OPTIONAL_UNITS = (Object.freeze({
  * predicate says no, the unit is not in `shippedUnits`, `host:check` neither lists nor misses it, `host:install` does not write it, and an installed copy is an orphan the install
  * removes. A host with no `events` block is `poll`, the default, so the off switch is one line, `"source": "poll"`, and `host:install`.
  */
-const receives = (events: Readonly<EventsDeclaration> | undefined): boolean => events?.source === "webhook" || events?.tunnel === "tailscale-funnel";
+function receives(events: Readonly<EventsDeclaration> | undefined): boolean {
+  return events?.source === "webhook" || events?.tunnel === "tailscale-funnel";
+}
 
 export const HOST_OPTIONAL_UNITS = (Object.freeze({
   "event-receiver.service.in": receives,

@@ -27,7 +27,11 @@ export type Computation<T> = () => T;
 export type Memoized<T> = () => T;
 
 /** The seams the host's scripts are listed with: the directory they are in, the directory reader and the plugin's host directory, or none. */
+/** The seams the shipped host scripts are read with: the reader, and the plugin's host directory. */
 export type ShippedHostScriptsSeams = { directory?: string; read?: typeof readdirSync; pluginDir?: string | null; };
+
+/** The options of listing the shipped host scripts: the directory of the scripts, and the seams they are read with. */
+export type ShippedHostScriptsOptions = ShippedHostScriptsSeams & { directory?: string; };
 
 /** What the refusals read about the host and the project: each read on first need, and kept for the templates after it. */
 export type RefusalReads = {
