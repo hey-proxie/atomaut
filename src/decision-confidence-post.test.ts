@@ -16,8 +16,8 @@ import { tmpDirForFile } from "./lib/tmp-fixture.ts";
 import { confidenceReading } from "./decisions/provider-confidence.ts";
 import {
   CONFIDENCE_CONFIG, LOW_CONFIDENCE_LINE, POST_KIND, TRACKER_EPIC, postConfidenceReading, questionsOverTheLine, renderConfidencePost,
-  type Delivery, type PostResult,
 } from "./decision-confidence-post.ts";
+import type { Answer, ChatOptions, Delivery, MessengerDelivery, PostResult, TrackerDelivery } from "./decision-confidence-post.types.ts";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -28,16 +28,15 @@ const DAYS_MARKER = "<!-- decision-confidence-post: 2026-10-10 -->";
 afterEach(() => forgetActivation());
 
 const scratch = tmpDirForFile("decision-confidence-post-");
-let nextLedger = 0;
-const ledgerPath = () => join(scratch, `ledger-${nextLedger += 1}.jsonl`);
+const ledgerCount = { next: 0 };
+const ledgerPath = () => join(scratch, `ledger-${(ledgerCount.next += 1)}.jsonl`);
 
-type Answer = Record<string, unknown>;
 const given = (confidence: number): Answer => ({ value: "yes", confidence, fellBack: false });
 const underFloor = (confidence: number): Answer => ({ value: "no", confidence, fellBack: true, asked: "yes", reason: `yes at ${confidence}, under the floor 0.7` });
 const refused = (): Answer => ({ value: "no", fellBack: true, reason: "the API answered HTTP 422" });
-const decision = (answers: Record<string, Answer>, at = NOW - HOUR) =>
-  ({ use: "model-routing", id: "row-1", fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at });
-const readingOf = (lines: unknown[], now = NOW) => confidenceReading(lines, { now, windowMs: DAY });
+const decision = (answers: Record<string, Answer>) =>
+  ({ use: "model-routing", id: "row-1", fields: ["title"], questions: Object.keys(answers), answers, via: "jev", fellBack: false, at: NOW - HOUR });
+const readingOf = (lines: unknown[]) => confidenceReading(lines, { now: NOW, windowMs: DAY });
 /**
  * `asked` decisions of one question, `held` of them under the floor.
  * @param question the question the decisions are for
@@ -54,13 +53,15 @@ const EMPTY = readingOf([]);
  * @param options the provider's destinations
  * @param options.channel whether the provider has the announcements channel as well as the chairman's chat
  */
-function chats({ channel }: { channel: boolean }) {
+function chats({ channel }: ChatOptions) {
   const provider = createFakeProvider({ capabilities: { destinations: channel ? 2 : 1 } });
   return { provider, requests: provider.sent };
 }
 
-const messenger = (provider: any, config?: Extract<Delivery, { via: "messenger" }>["config"]): Extract<Delivery, { via: "messenger" }> =>
+const messenger = (provider: any, config?: MessengerDelivery["config"]): MessengerDelivery =>
   ({ via: "messenger", provider, ledger: createLedger({ path: ledgerPath(), now: () => NOW }), config });
+
+const run = (): string => { throw new Error("the fake code host runs nothing"); };
 
 /**
  * The fake code host in place with the epic as a row of its world (A11-160, step 9: the day's comment is the code host's, and a test reads the epic's comments). `marked` puts the day's marker comment on it
@@ -72,8 +73,7 @@ function trackerWorld({ marked = false } = {}) {
   const epic = fakeRow(host.rowsWorld, TRACKER_EPIC, { title: "the provider epic" });
   if (marked) epic.comments.push({ id: 6100000001, body: `${DAYS_MARKER}\nthe reading of earlier today`, createdAt: new Date(NOW).toISOString() });
   host.rowsWorld.rows.set(TRACKER_EPIC, epic);
-  const run = (): string => { throw new Error("the fake code host runs nothing"); };
-  return { delivery: { via: "tracker", repo: host.rowsWorld.repo, run } as Extract<Delivery, { via: "tracker" }>, epic, world: host.rowsWorld };
+  return { delivery: { via: "tracker", repo: host.rowsWorld.repo, run } as TrackerDelivery, epic, world: host.rowsWorld };
 }
 
 const post = (delivery: Delivery, { reading = SOME_READING, providerDeclared = true, now = NOW } = {}): Promise<PostResult> =>
@@ -187,7 +187,8 @@ test("the text asks the chairman nothing: no question mark, even from a question
 });
 
 test("per use and question: the decisions asked, the share under the floor, the mean and the median", () => {
-  const text = renderConfidencePost(readingOf([decision({ score: given(0.9) }), decision({ score: underFloor(0.5) }), decision({ score: given(0.7) }), decision({ score: refused() })]));
+  const reading = readingOf([decision({ score: given(0.9) }), decision({ score: underFloor(0.5) }), decision({ score: given(0.7) }), decision({ score: refused() })]);
+  const text = renderConfidencePost(reading);
   assert.match(text, /model-routing\/score: 4 asked, 25% under floor 0\.7, mean 0\.70, median 0\.70, 1 other fallback/);
   assert.match(text, /4 decisions asked in the window\./);
 });
@@ -200,7 +201,8 @@ test("the names over #4750's line are the ones past 30% of at least 20, and the 
   assert.deepEqual(over(askedOf("a", 19, 19)), [], "19 at 100%: too few decisions to say");
   assert.match(renderConfidencePost(SOME_READING), /Over the line \(more than 30% under the floor on at least 20 asked\): model-routing\/score\./);
   assert.match(renderConfidencePost(EMPTY), /Told, not asked/);
-  assert.match(renderConfidencePost(readingOf(askedOf("a", 5, 5))), /No question is over the line/);
+  const fiveUnderFloor = readingOf(askedOf("a", 5, 5));
+  assert.match(renderConfidencePost(fiveUnderFloor), /No question is over the line/);
 });
 
 test("a send the provider could not make is not a post, and says what happened", async () => {
@@ -212,6 +214,8 @@ test("a send the provider could not make is not a post, and says what happened",
 });
 
 test("lines the reading could not read are said in the post and are not dropped", () => {
-  const text = renderConfidencePost(readingOf(["not json", JSON.stringify(decision({ score: given(0.9) }))]));
+  const answered = JSON.stringify(decision({ score: given(0.9) }));
+  const reading = readingOf(["not json", answered]);
+  const text = renderConfidencePost(reading);
   assert.match(text, /1 log line could not be read and is not in this reading\./);
 });

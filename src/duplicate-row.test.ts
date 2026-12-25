@@ -11,6 +11,7 @@ import { afterEach, test } from "node:test";
 import { DUPLICATE_SIMILARITY } from "./board/board-truth-audit.ts";
 import { parseHostConfig } from "./host/host-config.ts";
 import { freshState } from "./routes/triage-provider.ts";
+import type { FakeRequest, FetchInit, Open, Says, SaysOf } from "./duplicate-row.types.ts";
 import { appendDistinctFrom, candidatesFor, CANDIDATE_OVERLAP, distinctFromOf, DISTINCT_FROM_FLAG, duplicateRowCheck, MAX_CANDIDATES } from "./duplicate-row.ts";
 import { withFiledBy } from "./row-file/issue-body-and-region-checks.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
@@ -27,11 +28,10 @@ const HOST = JSON.stringify({ schema: 1, home: "/h", binDir: "/h/bin", primary: 
 const host = (triage?: unknown) => parseHostConfig(triage === undefined ? HOST : JSON.stringify({ ...JSON.parse(HOST), triage }));
 const JEV = { provider: "jev", keyPath: KEY_PATH, minConfidence: 0.9 };
 
-type Open = { number: number; title: string };
-type Says = Partial<Record<"sameChange" | "sameDefect" | "supersedes", [string, number]>>;
 
 async function assertRefusalLogged(refused: ReturnType<typeof rig>): Promise<void> {
-  assert.ok((await duplicateRowCheck(refused.input)).refusal !== null);
+  const check = await duplicateRowCheck(refused.input);
+  assert.ok(check.refusal !== null);
   assert.equal(refused.log().filter((entry) => entry.outcome === "refused").length, 1, "the refusal is logged");
 }
 
@@ -48,30 +48,31 @@ async function assertNamedRowNotAsked(followed: ReturnType<typeof rig>): Promise
   assert.equal(followed.log().filter((entry) => entry.outcome === "distinct-from-followed").length, 1);
 }
 
-function rig({ triage = JEV as unknown, absent = false, on = true, open = [{ number: 4535, title: TWIN }], says = {} as Says | ((n: number) => Says), keyReadable = true, argv = [] as string[], title = TITLE, ledger = false } = {}) {
-  const gh = fakeGh(open);
+function rig({ triage = JEV as unknown, absent = false, on = true, says = {} as SaysOf, keyReadable = true, argv = [] as string[], ledger = false } = {}) {
+  const gh = fakeGh([{ number: 4535, title: TWIN }]);
+  const title = TITLE;
   const net = fakeFetch(says);
   const lines: string[] = [];
   const keyReads: string[] = [];
-  const dir = ledger ? mkdtempSync(join(tmpdir(), "duplicate-row-")) : undefined;
+  const directory = ledger ? mkdtempSync(join(tmpdir(), "duplicate-row-")) : undefined;
   const input = {
     argv, title, body: REGION_BODY, repo: "a11ign/a11ign", host: host(absent ? undefined : triage),
-    ...(dir === undefined ? {} : { ledgerPath: join(dir, "wake-ledger") }),
+    ...(directory === undefined ? {} : { ledgerPath: join(directory, "wake-ledger") }),
     deps: {
-      fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line: string) => lines.push(line), switches: { "duplicate-row": on } as const,
+      fetch: net.fn, state: freshState(), timeoutMs: 50, diagnostic: (line: string) => { lines.push(line); }, switches: { "duplicate-row": on } as const,
       readKey: (path: string) => { keyReads.push(path); if (!keyReadable) throw new Error("no key"); return "tsk-FAKE"; },
     },
   };
-  return { input, gh, net, lines, keyReads, dir, log: () => (dir === undefined ? [] : readLog(join(dir, "decisions"))) };
+  return { input, gh, net, lines, keyReads, dir: directory, log: () => (directory === undefined ? [] : readLog(join(directory, "decisions"))) };
 }
 
 /**
  * A fake `fetch` that answers each question by name from `says` (default `no` at 1.0) and records the request bodies.
  * @param says the answer each question gets, by name, or a function of the request's number
  */
-function fakeFetch(says: Says | ((n: number) => Says) = {}) {
-  const requests: { state: Record<string, unknown>; questions: Record<string, unknown> }[] = [];
-  const fn = (async (_url: string, init: { body: string }) => {
+function fakeFetch(says: SaysOf = {}) {
+  const requests: FakeRequest[] = [];
+  const fetchImplementation = (async (_url: string, init: FetchInit) => {
     const request = JSON.parse(init.body);
     requests.push(request);
     const mine = typeof says === "function" ? says(requests.length) : says;
@@ -81,7 +82,7 @@ function fakeFetch(says: Says | ((n: number) => Says) = {}) {
     }));
     return { ok: true, status: 200, json: async () => ({ answers }) };
   }) as unknown as typeof fetch;
-  return { fn, requests };
+  return { fn: fetchImplementation, requests };
 }
 
 /**
@@ -112,7 +113,7 @@ test("provider on, same change above the floor: REFUSED, both rows named, the wa
   assert.ok(String(check.refusal).includes("the same change"));
   assert.ok(String(check.refusal).includes(`${DISTINCT_FROM_FLAG}4535`), "the way out is named");
   assert.equal(net.requests.length, 1, "one pair, one request (the POSITIVE CONTROL for every 'asks nobody' case)");
-  assert.deepEqual(Object.keys(net.requests[0].questions).sort(), ["sameChange", "sameDefect", "supersedes"]);
+  assert.deepEqual(Object.keys(net.requests[0].questions).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["sameChange", "sameDefect", "supersedes"]);
   assert.deepEqual(gh.calls, ["openRestListingOf issues", "rowBodyIn #4535"], "the board and the candidate's row were read");
 });
 
@@ -130,7 +131,8 @@ test("the negative control of that refusal: the same pair answered `no` files", 
 
 test("same defect above the floor is refused too, and says so", async () => {
   const { input } = rig({ says: { sameDefect: ["yes", 0.95] } });
-  assert.match(String((await duplicateRowCheck(input)).refusal), /the same defect/);
+  const { refusal } = await duplicateRowCheck(input);
+  assert.match(String(refusal), /the same defect/);
 });
 
 test("one supersedes the other is a WARNING line, not a refusal", async () => {
@@ -203,9 +205,9 @@ test("candidates: half the words in common, the five most alike, a repo-named tw
   assert.equal(picked.length, MAX_CANDIDATES, "positive control: more than five qualify, five are kept");
   assert.ok(picked.every((c) => c.overlap >= CANDIDATE_OVERLAP && c.number < 90));
   assert.ok(CANDIDATE_OVERLAP <= DUPLICATE_SIMILARITY, "every title pair the audit calls a near-duplicate is a candidate");
-  const repoA = "adopt the tool in a11ign/lab for the first time with the whole set of the rows";
-  assert.deepEqual(candidatesFor(repoA.replace("a11ign/lab", "a11ign/control"), open.slice(7)).map((c) => c.number), [], "different repositories named: two rows");
-  assert.deepEqual(candidatesFor(repoA, open.slice(7)).map((c) => c.number), [91], "positive control: the same repository named is a candidate");
+  const repositoryA = "adopt the tool in a11ign/lab for the first time with the whole set of the rows";
+  assert.deepEqual(candidatesFor(repositoryA.replace("a11ign/lab", "a11ign/control"), open.slice(7)).map((c) => c.number), [], "different repositories named: two rows");
+  assert.deepEqual(candidatesFor(repositoryA, open.slice(7)).map((c) => c.number), [91], "positive control: the same repository named is a candidate");
 });
 
 test("a filer's `--distinct-from=<n>` takes that row out, is not asked about again, and is counted in the decision log", async () => {
@@ -218,7 +220,8 @@ test("a filer's `--distinct-from=<n>` takes that row out, is not asked about aga
 
 test("`--distinct-from` with something that is not a row number is refused before the provider is asked", async () => {
   const { input, net } = rig({ argv: [`${DISTINCT_FROM_FLAG}soon`], says: { sameChange: ["yes", 1] } });
-  assert.match(String((await duplicateRowCheck(input)).refusal), /not a row number/);
+  const { refusal } = await duplicateRowCheck(input);
+  assert.match(String(refusal), /not a row number/);
   assert.equal(net.requests.length, 0);
   assert.deepEqual(distinctFromOf([`${DISTINCT_FROM_FLAG}#12`, `${DISTINCT_FROM_FLAG}13`]), { numbers: [12, 13], bad: [] });
 });
@@ -229,6 +232,6 @@ test("the way out is recorded on the new row and never reaches `gh` as a flag", 
   assert.match(body, /\nDistinct-from: #4535\n$/);
   assert.equal(appendDistinctFrom("body\n", ["--title", TITLE]), "body\n", "no flag, no line");
   const filed = withFiledBy(argv, "worker-1", body);
-  assert.ok(!filed.some((arg) => arg.startsWith(DISTINCT_FROM_FLAG)));
+  assert.ok(filed.every((argument) => !argument.startsWith(DISTINCT_FROM_FLAG)));
   assert.ok(filed[filed.indexOf("--body") + 1].includes("Distinct-from: #4535"));
 });

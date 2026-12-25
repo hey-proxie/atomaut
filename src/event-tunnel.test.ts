@@ -11,7 +11,7 @@ import { generateKeyPairSync } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import type { Fetch } from "./event-tunnel.ts";
+import type { CommandResult, Fetch, HomeBody, ProviderOf, RealEvents, RecordedRequest, ReplyStub, ThrowingExposure } from "./event-tunnel.types.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
 
 /**
@@ -24,7 +24,7 @@ const { LONG_RUNNING_TEMPLATES } = await import("./host/host-config.ts");
 const { hostUnitsInstall, hostUnitsUpkeep, unclassifiedEntries } = await import("./host-units.ts");
 const { HostConfigRefusal, parseHostConfig, readHostConfig, renderTemplate, templateValues } = await import("./host/host-config.ts");
 const { tmpDir } = await import("./lib/tmp-fixture.ts");
-const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, pathIsServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
+const { EventTunnelFailure, READY_POLL_MS, READY_WAIT_MS, SUBSCRIBED_EVENTS, changeFunnel, changeTunnel, declaredTunnel, deliveryLine, ensureSecretFile, main, isPathServed, recentDeliveries, registerWebhook } = await import("./event-tunnel.ts");
 const { createFakeExposure } = await import("./plugins/fakes/exposure.ts");
 const { TicketSettingsRefusal } = await import("./ticket-mode/settings/settings-refusal.ts");
 const { PluginActivationRefusal } = await import("./plugins/code-host-slot.ts");
@@ -53,7 +53,7 @@ const refusalField = (events: unknown) => {
 /** The fixture host files name no exposure, which is `local` and ships no tunnel: these hosts reach the internet. */
 const exposureProvider = () => "tailscale";
 const listed = (events?: unknown) => shippedUnits(SHIPPED_DIR, { projectUnitsDir: null, prefix: UNITS.prefix, declaredKeys: new Set(), host: hostWith(events), exposureProvider });
-const unitText = (name: string, events?: unknown) => shippedUnitText(name, { host: hostWith(events), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
+const unitText = (name: string) => shippedUnitText(name, { host: hostWith(FUNNEL), units: UNITS, projectUnitsDir: null, exposureProvider }) ?? "";
 
 test("#5197: `events.tunnel` and `events.publicUrl` read back whole, and a host that names neither reads exactly as it did", () => {
   assert.deepEqual(hostWith(FUNNEL).events, { source: "poll", receiver: RECEIVER, tunnel: "tailscale-funnel", publicUrl: PUBLIC_URL }, "POSITIVE CONTROL: the funnel declaration reads back as written");
@@ -78,6 +78,7 @@ test("#5197: each wrong tunnel field is refused BY NAME, and the same block with
 });
 
 test("#5197: a `publicUrl` that is not exactly `https://<host>/<path>` is refused by `events.publicUrl`", () => {
+  // eslint-disable-next-line unicorn/prefer-https -- this case proves that an http address is refused by name, so the http string is the point
   for (const publicUrl of ["http://agents.example.ts.net/webhook", "https://agents.example.ts.net:8443/webhook", "https://agents.example.ts.net/", "https://agents.example.ts.net",
     "https://agents.example.ts.net/webhook/", "https://agents.example.ts.net/webhook?x=1", "https://u:p@agents.example.ts.net/webhook", "https://agents.example.ts.net/a b", "agents.example.ts.net/webhook", 7]) {
     assert.equal(refusalField({ ...FUNNEL, publicUrl }), "events.publicUrl", `${JSON.stringify(publicUrl)} is refused by name`);
@@ -112,7 +113,7 @@ test("#5197: the template is classified, long-running, and keyed on the HOST dec
 });
 
 test("#5197: the unit runs `up` and `down` of the tool's own file", () => {
-  const text = unitText(UNIT, FUNNEL);
+  const text = unitText(UNIT);
   assert.doesNotMatch(text, /@@/, "no placeholder is left");
   assert.match(text, /^ExecStart=%h\/\.local\/bin\/node packages\/agent-org\/src\/event-tunnel\.ts up$/m);
   assert.match(text, /^ExecStop=-%h\/\.local\/bin\/node packages\/agent-org\/src\/event-tunnel\.ts down$/m, "stopping takes the path off, and an already-removed path is not a failure of the stop");
@@ -121,26 +122,27 @@ test("#5197: the unit runs `up` and `down` of the tool's own file", () => {
   assert.match(text, /^Wants=a11ign-event-receiver\.service$/m);
   assert.match(text, /^Environment=NODE_COMPILE_CACHE=%h\/\.cache\/node-compile-cache$/m);
   assert.match(text, /^Environment=GH_CONFIG_DIR=.+\/gh$/m);
-  assert.match(unitText(RECEIVER_UNIT, FUNNEL), /^ExecStart=.*event-receiver\.ts --port 8787 --secret-file \/home\/h\/\.config\/agent-org\/webhook-secret --queue /m, "and the receiver renders for a poll host that opens the funnel");
+  assert.match(unitText(RECEIVER_UNIT), /^ExecStart=.*event-receiver\.ts --port 8787 --secret-file \/home\/h\/\.config\/agent-org\/webhook-secret --queue /m, "and the receiver renders for a poll host that opens the funnel");
 });
 
 test("#5197: a host that opens no funnel has the unit left out, and the unit renders from a plain template of the funnel host's values", () => {
-  assert.equal(Object.hasOwn(templateValues(hostWith({ source: "poll" }), UNITS), "eventsPort"), false, "NEGATIVE CONTROL: no receiver values for a poll host with no receiver");
+  const pollValues = templateValues(hostWith({ source: "poll" }), UNITS);
+  assert.equal(Object.hasOwn(pollValues, "eventsPort"), false, "NEGATIVE CONTROL: no receiver values for a poll host with no receiver");
   assert.equal(templateValues(hostWith(FUNNEL), UNITS).eventsPort, "8787", "POSITIVE CONTROL: a funnel host's values carry the receiver's port, which `up` reads from the declaration too");
   const template = readFileSync(join(SHIPPED_DIR, TEMPLATE), "utf8");
   assert.doesNotThrow(() => renderTemplate(template, templateValues(hostWith(FUNNEL), UNITS), TEMPLATE));
 });
 
 test("#5197: the secret file is created once at mode 600 in a 700 directory, and a second call neither reads nor changes it", () => {
-  const dir = join(tmpDir("event-tunnel-secret-"), "agent-org");
-  const path = join(dir, "webhook-secret");
+  const directory = join(tmpDir("event-tunnel-secret-"), "agent-org");
+  const path = join(directory, "webhook-secret");
   assert.equal(ensureSecretFile(path, { random: () => "first-secret-value" }), "created");
   assert.equal(statSync(path).mode & 0o777, 0o600);
-  assert.equal(statSync(dir).mode & 0o777, 0o700);
+  assert.equal(statSync(directory).mode & 0o777, 0o700);
   assert.equal(readFileSync(path, "utf8"), "first-secret-value\n");
   assert.equal(ensureSecretFile(path, { random: () => "second-secret-value" }), "kept", "never rotated: the App holds the old one");
   assert.equal(readFileSync(path, "utf8"), "first-secret-value\n");
-  const real = join(dir, "generated");
+  const real = join(directory, "generated");
   ensureSecretFile(real);
   assert.match(readFileSync(real, "utf8"), /^[0-9a-f]{64}\n$/, "the default is 32 random bytes in hex");
 });
@@ -148,9 +150,8 @@ test("#5197: the secret file is created once at mode 600 in a 700 directory, and
 const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
 const APP = { appId: "5267089", keyPath: "/keys/scheduler.pem" };
 const NOW = 1_800_000_000;
-type Seen = { url: string, method: string, headers: Record<string, string>, body?: string };
-const recorder = (replies: Array<{ status: number, body: unknown }>) => {
-  const seen: Seen[] = [];
+const recorder = (replies: ReplyStub[]) => {
+  const seen: RecordedRequest[] = [];
   const fetch: Fetch = async (url, init) => {
     seen.push({ url, ...init });
     const reply = replies[Math.min(seen.length, replies.length) - 1];
@@ -185,7 +186,8 @@ test("#5197: a refused or mismatched registration is a failure that names the st
   const down: Fetch = async () => { throw new Error(`connect refused with ${SECRET}`); };
   await assert.rejects(registerWebhook({ ...refused.call, fetch: down }, { publicUrl: PUBLIC_URL, secret: SECRET }), (error: unknown) => error instanceof EventTunnelFailure && !error.message.includes(SECRET));
   await assert.rejects(registerWebhook(recorder([{ status: 200, body: "not json" }]).call, { publicUrl: PUBLIC_URL, secret: "" }), EventTunnelFailure, "an empty secret is refused before any call");
-  assert.equal((await registerWebhook(recorder([{ status: 200, body: { url: PUBLIC_URL } }]).call, { publicUrl: PUBLIC_URL, secret: SECRET })).url, PUBLIC_URL, "NEGATIVE CONTROL: the same call, answered properly, succeeds");
+  const webhook = await registerWebhook(recorder([{ status: 200, body: { url: PUBLIC_URL } }]).call, { publicUrl: PUBLIC_URL, secret: SECRET });
+  assert.equal(webhook.url, PUBLIC_URL, "NEGATIVE CONTROL: the same call, answered properly, succeeds");
 });
 
 test("#5197: the delivery read lists id, event, action and status from GitHub's log, a line quotes the delivery id, and the page size is bounded", async () => {
@@ -216,30 +218,30 @@ test("#5197: `declaredTunnel` reads the scheduler App, the URL and the secret pa
  * A shipped directory holding the two templates, an installed directory, and a `systemctl` that remembers what it was told. A removal stops the tunnel first, so its `ExecStop` runs before its file goes.
  * @param body the test's body, given the home it made
  */
-function withHome(body: (home: { install: (events?: unknown) => string[], upkeep: (events: unknown, provider: () => string) => void, installedDir: string, calls: string[][], out: string[] }) => void) {
+function withHome(body: HomeBody) {
   const root = tmpDir("event-tunnel-5197-");
-  const shippedDir = join(root, "host");
-  const installedDir = join(root, ".config/systemd/user");
-  mkdirSync(shippedDir, { recursive: true });
-  for (const template of [TEMPLATE, "event-receiver.service.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDir, template));
+  const shippedDirectory = join(root, "host");
+  const installedDirectory = join(root, ".config/systemd/user");
+  mkdirSync(shippedDirectory, { recursive: true });
+  for (const template of [TEMPLATE, "event-receiver.service.in"]) copyFileSync(join(SHIPPED_DIR, template), join(shippedDirectory, template));
   const calls: string[][] = [];
   const out: string[] = [];
-  const systemctl = (args: string[]) => { calls.push(args); return ""; };
-  const install = (events?: unknown) => hostUnitsInstall({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
+  const systemctl = (commandArguments: string[]) => { calls.push(commandArguments); return ""; };
+  const install = (events?: unknown) => hostUnitsInstall({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider, systemctl: systemctl as never,
     git: (() => "") as never, out: (line: string) => { out.push(line); } } as never) as unknown as string[];
-  const upkeep = (events: unknown, provider: () => string) => {
-    hostUnitsUpkeep({ shippedDir, installedDir, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
+  const upkeep = (events: unknown, provider: ProviderOf) => {
+    hostUnitsUpkeep({ shippedDir: shippedDirectory, installedDir: installedDirectory, host: hostWith(events), units: UNITS, projectUnitsDir: null, declaredKeys: new Set(), exposureProvider: provider, systemctl: systemctl as never,
       git: (() => "") as never, out: (line: string) => { out.push(line); } } as never);
   };
-  body({ install, upkeep, installedDir, calls, out });
+  body({ install, upkeep, installedDir: installedDirectory, calls, out });
 }
 
 test("#5197: `host:install` writes and enables both services for the funnel, and `tunnel: none` removes both, stopping the tunnel first", () => {
   withHome(({ install, installedDir, calls, out }) => {
     assert.deepEqual(install({ source: "poll" }), [], "NEGATIVE CONTROL: a poll host with no tunnel installs neither");
     assert.deepEqual(install(FUNNEL), [RECEIVER_UNIT, UNIT], "POSITIVE CONTROL: the funnel host installs the receiver and the tunnel");
-    assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), unitText(UNIT, FUNNEL), "written as the template renders it");
-    assert.deepEqual(calls.filter((call) => call[0] === "enable").map((call) => call.join(" ")).sort(), [`enable --now ${RECEIVER_UNIT}`, `enable --now ${UNIT}`], "the SERVICES are enabled: no timer starts either");
+    assert.equal(readFileSync(join(installedDir, UNIT), "utf8"), unitText(UNIT), "written as the template renders it");
+    assert.deepEqual(calls.filter((call) => call[0] === "enable").map((call) => call.join(" ")).toSorted((a, b) => (a < b ? -1 : Number(a > b))), [`enable --now ${RECEIVER_UNIT}`, `enable --now ${UNIT}`], "the SERVICES are enabled: no timer starts either");
     assert.deepEqual(calls.filter((call) => call.includes(UNIT)).map((call) => call[0]).filter((verb) => !verb.startsWith("is-")), ["reset-failed", "enable"], "a unit that reached its restart limit is forgotten before it is started (HEY-296)");
     const [callsBefore, outBefore] = [calls.length, out.length];
     install({ ...FUNNEL, tunnel: "none" });
@@ -279,7 +281,7 @@ test("#5197: the command refuses an unknown subcommand with usage, and a host th
  * @param events the value of the host's `events` field, or none for no field; a string is written to the file as it is
  * @param exposure the exposure `up` asks, or a function that throws in its place
  */
-async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | (() => never)): Promise<number> {
+async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExposure> | ThrowingExposure): Promise<number> {
   const hostFile = join(tmpDir("tunnel-up-"), "host.json");
   const host = { ...withoutKeys(fixtureHostJson(), "events"), ...(events === undefined ? {} : { events }) };
   writeFileSync(hostFile, typeof events === "string" ? events : JSON.stringify(host));
@@ -287,7 +289,7 @@ async function upOn(events: unknown, exposure: ReturnType<typeof createFakeExpos
 }
 
 test("HEY-296: `up` exits 2, which the unit does not retry, for each setting no retry can mend", async () => {
-  assert.match(unitText(UNIT, FUNNEL), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
+  assert.match(unitText(UNIT), /^RestartPreventExitStatus=2$/m, "systemd does not restart the unit on it");
   assert.equal(await upOn(FUNNEL, createFakeExposure()), 2, "an exposure that serves on loopback only");
   assert.equal(await upOn(undefined, createFakeExposure(NAME)), 2, "no `events` field");
   assert.equal(await upOn({ source: "poll", tunnel: "sideways" }, createFakeExposure(NAME)), 2, "a wrong `events` field");
@@ -316,17 +318,17 @@ function serving() {
 }
 
 test("#5197: the path counts as served only when the exposure holds the loopback port at it AND has the port open to the internet", () => {
-  assert.equal(pathIsServed(serving(), MOUNT), true, "POSITIVE CONTROL: the whole shape reads as served, so each refusal below is its own field's doing");
+  assert.equal(isPathServed(serving(), MOUNT), true, "POSITIVE CONTROL: the whole shape reads as served, so each refusal below is its own field's doing");
   const pagesOnly = createFakeExposure(NAME);
   pagesOnly.serve(8443, 8788);
-  assert.equal(pathIsServed(pagesOnly, MOUNT), false, "the trace pages alone are not the receiver");
-  assert.equal(pathIsServed(createFakeExposure(NAME), MOUNT), false, "nothing served");
+  assert.equal(isPathServed(pagesOnly, MOUNT), false, "the trace pages alone are not the receiver");
+  assert.equal(isPathServed(createFakeExposure(NAME), MOUNT), false, "nothing served");
   const tailnetOnly = createFakeExposure(NAME);
   tailnetOnly.serve(443, 8787, { path: "/webhook" });
-  assert.equal(pathIsServed(tailnetOnly, MOUNT), false, "proxied but tailnet-only is NOT exposed to GitHub");
-  assert.equal(pathIsServed(serving(), { ...MOUNT, port: 9100 }), false, "a different loopback port is a different mount");
-  assert.equal(pathIsServed(serving(), { ...MOUNT, publicUrl: "https://agents.example.ts.net/other" }), false, "a different path is a different mount");
-  assert.equal(pathIsServed(createFakeExposure(), MOUNT), false, "an exposure that serves nothing holds nothing");
+  assert.equal(isPathServed(tailnetOnly, MOUNT), false, "proxied but tailnet-only is NOT exposed to GitHub");
+  assert.equal(isPathServed(serving(), { ...MOUNT, port: 9100 }), false, "a different loopback port is a different mount");
+  assert.equal(isPathServed(serving(), { ...MOUNT, publicUrl: "https://agents.example.ts.net/other" }), false, "a different path is a different mount");
+  assert.equal(isPathServed(createFakeExposure(), MOUNT), false, "an exposure that serves nothing holds nothing");
 });
 
 test("#5197: `up` and `down` read first and change nothing when the path is already as asked, and read after and refuse when it is not", () => {
@@ -343,10 +345,10 @@ test("#5197: `up` and `down` read first and change nothing when the path is alre
   const mounted = harness(empty);
   changeFunnel("up", MOUNT, mounted.deps);
   assert.deepEqual(empty.calls, ["serve 443/webhook funnel"], "POSITIVE CONTROL: not served, so `up` asks for exactly the one scoped path, open to the internet");
-  assert.equal(pathIsServed(empty, MOUNT), true);
+  assert.equal(isPathServed(empty, MOUNT), true);
 
   const ignoring = createFakeExposure(NAME);
-  const refusedAfter = harness(Object.assign(ignoring, { serve: (): { status: number; stdout: string; stderr: string } => ({ status: 0, stdout: "", stderr: "" }) }));
+  const refusedAfter = harness(Object.assign(ignoring, { serve: (): CommandResult => ({ status: 0, stdout: "", stderr: "" }) }));
   assert.throws(() => changeFunnel("up", MOUNT, refusedAfter.deps), /is still NOT served/, "a command that returned and left the path unmounted is a failure, not a success");
 
   const cannot = createFakeExposure(NAME);
@@ -360,7 +362,7 @@ test("#5197: `up` and `down` read first and change nothing when the path is alre
   const removed = harness(serving());
   changeFunnel("down", MOUNT, removed.deps);
   assert.deepEqual(removed.deps.exposure.calls, ["unserve 443/webhook"]);
-  assert.equal(pathIsServed(removed.deps.exposure, MOUNT), false);
+  assert.equal(isPathServed(removed.deps.exposure, MOUNT), false);
   assert.deepEqual(removed.deps.exposure.served(), [`${NAME}:8443`], "and the trace pages are left alone");
 
   const stillPublic = serving();
@@ -390,14 +392,14 @@ const DECLARES_FUNNEL = (() => {
   }
 })();
 
-test("#5197: the REAL host declaration opens the funnel and its unit renders", { skip: LIVE === undefined || !existsSync(LIVE) ? "ATOMAUT_HOST does not name a host declaration: the live reading is the row's Acceptance" : DECLARES_FUNNEL ? false : "#1650: the host ATOMAUT_HOST names declares no `events.tunnel` (the fixture's host.json has no events block): the live reading is a11ign's own declaration, and the row's Acceptance on a host that declares one" }, () => {
+test("#5197: the REAL host declaration opens the funnel and its unit renders", { skip: LIVE === undefined || !existsSync(LIVE) ? "ATOMAUT_HOST does not name a host declaration: the live reading is the row's Acceptance" : (DECLARES_FUNNEL ? false : "#1650: the host ATOMAUT_HOST names declares no `events.tunnel` (the fixture's host.json has no events block): the live reading is a11ign's own declaration, and the row's Acceptance on a host that declares one") }, () => {
   const real = parseHostConfig(readFileSync(LIVE as string, "utf8"), LIVE as string);
   assert.equal(real.events?.tunnel, "tailscale-funnel", "the host declares `events.tunnel: tailscale-funnel`");
   assert.ok(real.events?.publicUrl?.startsWith("https://") && real.events.publicUrl.endsWith(".ts.net" + new URL(real.events.publicUrl).pathname));
   const prefix = "a11ign-";
   const text = shippedUnitText(`${prefix}event-tunnel.service`, { host: real, units: { prefix, boardReportWorkflow: "board-report.yml", own: [] }, projectUnitsDir: null }) ?? "";
   assert.match(text, /^ExecStart=%h\/\.local\/bin\/node (?:packages\/agent-org\/)?src\/event-tunnel\.ts up$/m, "the unit renders from the live declaration (in the tool's form on a host that names a `tool`)");
-  const { publicUrl, receiver } = real.events as { publicUrl: string, receiver: { port: number } };
+  const { publicUrl, receiver } = real.events as RealEvents;
   const exposure = createFakeExposure("agents.example.ts.net");
   changeFunnel("up", { publicUrl, port: receiver.port }, { out: () => undefined, exposure });
   assert.equal(exposure.entries.get(`443${new URL(publicUrl).pathname}`)?.local, receiver.port, "and `up` serves the declared loopback port");
@@ -415,8 +417,8 @@ function readyAfter(notReady: number) {
   const wrapped = {
     ...exposure,
     readiness: () => { looks += 1; order.push("readiness"); return looks > notReady ? null : "Tailscale is Stopped, not Running"; },
-    serve: (...args: Parameters<typeof exposure.serve>) => { order.push("serve"); return exposure.serve(...args); },
-    unserve: (...args: Parameters<typeof exposure.unserve>) => { order.push("unserve"); return exposure.unserve(...args); },
+    serve: (...commandArguments: Parameters<typeof exposure.serve>) => { order.push("serve"); return exposure.serve(...commandArguments); },
+    unserve: (...commandArguments: Parameters<typeof exposure.unserve>) => { order.push("unserve"); return exposure.unserve(...commandArguments); },
   };
   return { wrapped, order, looks: () => looks };
 }
@@ -467,7 +469,7 @@ test("A11-279: a host whose exposure serves nothing to the internet is refused b
   const home = tmpDir("tunnel-home-");
   const local = createFakeExposure();
   const { slept, sleep } = noSleep();
-  const refusal = (env: NodeJS.ProcessEnv) => changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: local, env, home });
+  const refusal = (environment: NodeJS.ProcessEnv) => changeTunnel("up", MOUNT, { out: () => undefined, sleep, exposure: local, env: environment, home });
   await assert.rejects(refusal({ ATOMAUT_HOST: "/work/project/.agent-org/host.json", ATOMAUT_HOME: home }),
     (error: unknown) => error instanceof EventTunnelFailure && error.message.startsWith("event-tunnel: the events tunnel needs an exposure that serves to the internet: /work/project/.agent-org/host.json and the instance's ")
       && error.message.includes(`${home}/host.json name no exposure but local, which serves on loopback only`));
@@ -476,7 +478,7 @@ test("A11-279: a host whose exposure serves nothing to the internet is refused b
 });
 
 test("A11-279: the unit starts after the instance, is started again after a failure with no limit on the tries, and its wait is inside its start timeout", () => {
-  const text = unitText(UNIT, FUNNEL);
+  const text = unitText(UNIT);
   assert.match(text, /^After=network-online\.target tailscaled\.service a11ign-event-receiver\.service atomaut-instance.service$/m);
   assert.match(text, /^StartLimitIntervalSec=0$/m, "in [Unit]: a host that boots before tailscale is not given up on");
   assert.ok(text.indexOf("StartLimitIntervalSec=0") < text.indexOf("[Service]"));

@@ -2,20 +2,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure functions; nothing is spawned
 import { createHash } from "node:crypto";
-
-/** What one consumer accepts as a name. */
-export type NameRule = Readonly<{
-  /** The characters a name may hold, as the inside of a regular expression's character class (`a-z0-9_-`). Any other character becomes `-`, after the name is lowercased. */
-  chars: string;
-  /** The name must start with a lowercase letter; one that does not is prefixed `x-`. */
-  startsWithLetter?: boolean;
-  /** Runs of `-` are collapsed, a leading or trailing `-` is trimmed, and a name left empty is `repo`. */
-  tidy?: boolean;
-  /** The name may end in `-<digits>`. When it may not, `-repo` is appended to one that does. */
-  trailingNumber: boolean;
-  /** The longest name. A longer one becomes `<head><tail>-<hash>` ({@link derivedName}). */
-  maxLength?: number;
-}>;
+import type { NameRule } from "./derived-name.types.ts";
 
 /** herdr 0.9.3's rule for an agent's name (measured 2026-10-25, `invalid_agent_name ... (1-32 characters)`): `^[a-z][a-z0-9_-]{0,31}$`. A name is only cleaned, never tidied. */
 export const HERDR_AGENT_RULE: NameRule = { chars: "a-z0-9_-", startsWithLetter: true, trailingNumber: true, maxLength: 32 };
@@ -58,8 +45,8 @@ export function cloneKeys(clones: Readonly<Record<string, unknown>>, declared: r
   for (const base of bases.values()) makers.set(base, (makers.get(base) ?? 0) + 1);
   return new Map(names.map((name) => {
     const base = bases.get(name)!;
-    const keepsBase = !declared.includes(base) && (name === base || makers.get(base) === 1);
-    return [name, keepsBase ? base : `${base}-h${sha256(name).slice(0, COLLISION_HASH_LENGTH)}`];
+    const isBaseKept = !declared.includes(base) && (name === base || makers.get(base) === 1);
+    return [name, isBaseKept ? base : `${base}-h${sha256(name).slice(0, COLLISION_HASH_LENGTH)}`];
   }));
 }
 
@@ -78,7 +65,7 @@ export function derivedName(real: string, rule: NameRule): string {
 
 function cleanedName(lowered: string, rule: NameRule): string {
   let name = lowered.replace(new RegExp(`[^${rule.chars}]`, "g"), "-");
-  if (rule.tidy === true) name = name.replace(/-{2,}/g, "-").replace(/^-|-$/g, "") || "repo";
+  if (rule.tidy === true) name = name.replaceAll(/-{2,}/g, "-").replaceAll(/^-|-$/g, "") || "repo";
   if (rule.startsWithLetter === true && !/^[a-z]/.test(name)) name = `x-${name}`;
   if (!rule.trailingNumber && TRAILING_NUMBER.test(name)) name += "-repo";
   return name;

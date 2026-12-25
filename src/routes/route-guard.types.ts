@@ -1,4 +1,4 @@
-import type { Delivery } from "../decision-confidence-post.ts";
+import type { Delivery } from "../decision-confidence-post.types.ts";
 import type { MessagingOn } from "../messaging/config.ts";
 import type { Route, renderRouteGuardPost } from "./route-guard.ts";
 

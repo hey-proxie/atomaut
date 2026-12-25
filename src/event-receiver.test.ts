@@ -5,10 +5,14 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArgs, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
-import type { QueueLine } from "./event-receiver.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
+import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, RefusalCase, RefusedStartCase, ReceiverHandle, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
+/** Does nothing: the log a test does not read. */
+const NOTHING = (): undefined => undefined;
+/** A heartbeat timer that never ticks, and whose stop does nothing. */
+const NO_TIMER = () => NOTHING;
 const NOW = new Date("2026-10-11T14:00:00.000Z");
 const directories: string[] = [];
 const scratch = () => {
@@ -113,7 +117,8 @@ test("every listed event type is stored, with number and sha read from where tha
 
 function assertListedEventStored(event: string, payload: object, expected: [number | null, string | null]) {
   const { queue, ports } = harness();
-  assert.equal(receiveDelivery(delivery(JSON.stringify(payload), { "x-github-event": event }), ports).status, 200, event);
+  const delivered = delivery(JSON.stringify(payload), { "x-github-event": event });
+  assert.equal(receiveDelivery(delivered, ports).status, 200, event);
   assert.deepEqual([queue[0].number, queue[0].sha], expected, event);
   assert.equal(queue[0].event, event);
 }
@@ -156,14 +161,14 @@ test("the ledger keeps the newest ids up to its bound and is read again at start
 });
 
 test("parseArgs takes the three flags in both spellings and has no way to name an address", () => {
-  const ok = parseArgs(["--port", "8080", "--secret-file=/a/secret", "--queue", "/a/queue"]);
+  const ok = parseArguments(["--port", "8080", "--secret-file=/a/secret", "--queue", "/a/queue"]);
   assert.deepEqual(ok, { port: 8080, secretFile: "/a/secret", queue: "/a/queue" });
   for (const bad of [["--host", "0.0.0.0"], ["--host=0.0.0.0"], ["--address=0.0.0.0"], ["--bind", "::"]]) {
-    assert.throws(() => parseArgs([...bad, "--port=1", "--secret-file=/a", "--queue=/b"]), /unknown argument/);
+    assert.throws(() => parseArguments([...bad, "--port=1", "--secret-file=/a", "--queue=/b"]), /unknown argument/);
   }
-  assert.throws(() => parseArgs(["--port=1", "--secret-file=rel", "--queue=/b"]), /absolute/);
-  assert.throws(() => parseArgs(["--port=1", "--queue=/b"]), /--secret-file is required/);
-  assert.throws(() => parseArgs(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
+  assert.throws(() => parseArguments(["--port=1", "--secret-file=rel", "--queue=/b"]), /absolute/);
+  assert.throws(() => parseArguments(["--port=1", "--queue=/b"]), /--secret-file is required/);
+  assert.throws(() => parseArguments(["--port=99999", "--secret-file=/a", "--queue=/b"]), /not a port/);
 });
 
 test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong signature and an oversize body", async () => {
@@ -179,17 +184,17 @@ test("serve: binds 127.0.0.1, queues a signed delivery once, refuses a wrong sig
 test("serve: a body well over the bound is answered 413, and not with a dropped connection, whether or not it says its length", async () => {
   const secretFile = join(scratch(), "secret");
   writeFileSync(secretFile, `${SECRET}\n`);
-  const started = await serve({ port: 0, secretFile, queue: join(scratch(), "queue.ndjson"), log: () => undefined, now: () => NOW, every: () => () => undefined });
+  const started = await serve({ port: 0, secretFile, queue: join(scratch(), "queue.ndjson"), log: NOTHING, now: () => NOW, every: NO_TIMER });
   after(() => started.stop());
   const huge = "x".repeat(MAX_BODY_BYTES * 12);
-  assert.equal((await post(started.port, huge, {})).status, 413, "its length declared");
-  assert.equal((await post(started.port, huge, { "transfer-encoding": "chunked" })).status, 413, "its length not declared");
+  const declared = await post(started.port, huge, {});
+  assert.equal(declared.status, 413, "its length declared");
+  const undeclared = await post(started.port, huge, { "transfer-encoding": "chunked" });
+  assert.equal(undeclared.status, 413, "its length not declared");
 });
 
-type Started = Awaited<ReturnType<typeof serve>>;
-
-async function assertServeAnswersEachDelivery({ secretFile, queue, logs, headers }: { secretFile: string; queue: string; logs: string[]; headers: Record<string, string>; }) {
-  const started = await serve({ port: 0, secretFile, queue, log: (line) => logs.push(line), now: () => NOW, every: () => () => undefined });
+async function assertServeAnswersEachDelivery({ secretFile, queue, logs, headers }: ServeAnswerCase) {
+  const started = await serve({ port: 0, secretFile, queue, log: (line) => { logs.push(line); }, now: () => NOW, every: NO_TIMER });
   try {
     await assertBindsAndQueuesOnce(started, queue, headers);
     await assertRefusesTheRest({ started, queue, logs, headers });
@@ -198,20 +203,24 @@ async function assertServeAnswersEachDelivery({ secretFile, queue, logs, headers
   }
 }
 
-async function assertBindsAndQueuesOnce(started: Started, queue: string, headers: Record<string, string>) {
+async function assertBindsAndQueuesOnce(started: ReceiverHandle, queue: string, headers: Record<string, string>) {
   const address = started.server.address();
   assert.ok(typeof address === "object" && address !== null);
   assert.equal(address.address, "127.0.0.1");
-  assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 200);
-  assert.equal((await post(started.port, PULL_REQUEST, headers)).status, 202);
+  const created = await post(started.port, PULL_REQUEST, headers);
+  assert.equal(created.status, 200);
+  const duplicate = await post(started.port, PULL_REQUEST, headers);
+  assert.equal(duplicate.status, 202);
   assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
 }
 
-async function assertRefusesTheRest({ started, queue, logs, headers }: { started: Started; queue: string; logs: string[]; headers: Record<string, string>; }) {
-  assert.equal((await post(started.port, PULL_REQUEST, { ...headers, "x-hub-signature-256": sign(PULL_REQUEST, "wrong"), "x-github-delivery": "live-2" })).status, 401);
+async function assertRefusesTheRest({ started, queue, logs, headers }: RefusalCase) {
+  const unsigned = await post(started.port, PULL_REQUEST, { ...headers, "x-hub-signature-256": sign(PULL_REQUEST, "wrong"), "x-github-delivery": "live-2" });
+  assert.equal(unsigned.status, 401);
   assert.equal(readFileSync(queue, "utf8").trim().split("\n").length, 1);
   const huge = "x".repeat(MAX_BODY_BYTES + 10);
-  assert.equal((await post(started.port, huge, headers)).status, 413);
+  const oversize = await post(started.port, huge, headers);
+  assert.equal(oversize.status, 413);
   assert.doesNotMatch(logs.join("\n"), new RegExp(SECRET));
 }
 
@@ -221,7 +230,7 @@ async function assertRefusesTheRest({ started, queue, logs, headers }: { started
  * @param body the request body, sent as it is
  * @param headers the request headers, sent with the content length
  */
-function post(port: number, body: string, headers: Record<string, string>): Promise<{ status: number; text: string; }> {
+function post(port: number, body: string, headers: Record<string, string>): Promise<PostReply> {
   return new Promise((resolve, reject) => {
     const outgoing = request({ host: "127.0.0.1", port, method: "POST", path: "/", headers: { ...("transfer-encoding" in headers ? {} : { "content-length": String(Buffer.byteLength(body)) }), ...headers } }, (response) => {
       let text = "";
@@ -242,7 +251,7 @@ test("heartbeat: written at start, refreshed on the timer by the injected clock;
   await assertHeartbeatRefreshesOnTimer({ secretFile, queue, alive });
 });
 
-async function assertRefusedStartLeavesNoHeartbeat({ directory, secretFile, queue, alive }: { directory: string; secretFile: string; queue: string; alive: string; }) {
+async function assertRefusedStartLeavesNoHeartbeat({ directory, secretFile, queue, alive }: RefusedStartCase) {
   const missing = join(directory, "absent");
   await assert.rejects(serve({ port: 0, secretFile: missing, queue, log: () => undefined }), (error: Error) => error.message.includes(missing) && !error.message.includes(SECRET));
   writeFileSync(secretFile, "\n");
@@ -251,11 +260,11 @@ async function assertRefusedStartLeavesNoHeartbeat({ directory, secretFile, queu
   writeFileSync(secretFile, SECRET);
 }
 
-async function assertHeartbeatRefreshesOnTimer({ secretFile, queue, alive }: { secretFile: string; queue: string; alive: string; }) {
+async function assertHeartbeatRefreshesOnTimer({ secretFile, queue, alive }: HeartbeatFiles) {
   let clock = new Date("2026-10-11T14:00:00.000Z");
-  let tick: (() => void) | null = null;
+  let tick: HeartbeatStep | null = null;
   let interval = 0;
-  const started = await serve({ port: 0, secretFile, queue, log: () => undefined, now: () => clock, every: (run, ms) => { tick = run; interval = ms; return () => undefined; } });
+  const started = await serve({ port: 0, secretFile, queue, log: NOTHING, now: () => clock, every: (run, ms) => { tick = run; interval = ms; return NOTHING; } });
   try {
     assertStartedBeat(alive, interval);
     assertTickRefreshesBeat(alive, tick, (next) => { clock = next; });
@@ -269,10 +278,10 @@ function assertStartedBeat(alive: string, interval: number) {
   assert.equal(interval, HEARTBEAT_MS);
 }
 
-function assertTickRefreshesBeat(alive: string, tick: (() => void) | null, setClock: (next: Date) => void) {
+function assertTickRefreshesBeat(alive: string, tick: HeartbeatStep | null, setClock: SetClock) {
   setClock(new Date("2026-10-11T14:00:30.000Z"));
   assert.ok(tick !== null);
-  (tick as () => void)();
+  (tick as HeartbeatStep)();
   assert.equal(readFileSync(alive, "utf8").trim(), "2026-10-11T14:00:30.000Z");
 }
 

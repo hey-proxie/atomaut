@@ -5,6 +5,8 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
+export type { QueueLine } from "./event-receiver.types.ts";
+import type { Delivery, LogLine, Seen, Subject, Verdict, Ports, QueueLine, Reply, ServeOptions, ReceiverArguments, ReceiverHandle, HeartbeatStep, StopHeartbeat, StoredDeliveryInput, IdLogInput } from "./event-receiver.types.ts";
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -23,16 +25,9 @@ const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, metho
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/i;
 const USAGE = "node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>";
 
-export type QueueLine = { deliveryId: string; event: string; action: string | null; repo: string | null; number: number | null; sha: string | null; receivedAt: string; };
-type Subject = { number: number | null; sha: string | null; };
-export type Seen = { has(id: string): boolean; add(id: string): void; };
-export type Reply = { status: number; body: Record<string, unknown>; log: string | null; };
-export type Delivery = { headers: Record<string, string | string[] | undefined>; rawBody: Buffer | string; };
-export type Ports = { secret: string; seen: Seen; append: (line: QueueLine) => void; now: () => Date; };
-type Verdict = { reply: Reply } | { deliveryId: string; event: string; };
 
 const textOrNull = (value: unknown) => (typeof value === "string" && value !== "" ? value : null);
-const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isInteger(value) ? value : null);
+const numberOrNull = (value: unknown) => (typeof value === "number" && Number.isSafeInteger(value) ? value : null);
 
 /**
  * The pull request a check or workflow event names first, else `null`.
@@ -40,24 +35,17 @@ const numberOrNull = (value: unknown) => (typeof value === "number" && Number.is
  */
 const firstPullRequest = (object: any) => numberOrNull(Array.isArray(object?.pull_requests) ? object.pull_requests[0]?.number : null);
 
-export type ServeOptions = {
-  port: number; secretFile: string; queue: string;
-  log?: (line: string) => void; now?: () => Date;
-  /** The heartbeat's timer, injectable so a test needs no 30 seconds. Returns what stops it. */
-  every?: (run: () => void, ms: number) => () => void;
-};
-
 async function main() {
   try {
     await startReceiver(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write(`event-receiver: ${error instanceof Error ? error.message : String(error)}\n`);
+    process.stderr.write(`event-receiver: ${Error.isError(error) ? error.message : String(error)}\n`);
     process.exitCode = 1;
   }
 }
 
 async function startReceiver(argv: string[]) {
-  const options = parseArgs(argv);
+  const options = parseArguments(argv);
   const started = await serve(options);
   process.stdout.write(`event-receiver: listening on http://${LOOPBACK}:${started.port}, appending to ${options.queue}\n`);
 }
@@ -66,7 +54,7 @@ async function startReceiver(argv: string[]) {
  * `--flag value` or `--flag=value` for exactly `--port`, `--secret-file` and `--queue`; there is deliberately no `--host`.
  * @param argv the command-line arguments after the script's path
  */
-export function parseArgs(argv: string[]): { port: number; secretFile: string; queue: string; } {
+export function parseArguments(argv: string[]): ReceiverArguments {
   const values = flagValues(argv);
   for (const name of ["port", "secret-file", "queue"]) if (!values.has(name)) throw new Error(`--${name} is required: ${USAGE}`);
   const port = Number(values.get("port"));
@@ -103,7 +91,7 @@ function storeFlagAt(values: Map<string, string>, argv: string[], index: number)
  * @param options the port, secret file and queue, with the optional log, clock and heartbeat timer
  * @throws {Error} naming the secret file's path when it is missing or empty
  */
-export async function serve(options: ServeOptions): Promise<{ server: Server; port: number; stop: () => Promise<void>; }> {
+export async function serve(options: ServeOptions): Promise<ReceiverHandle> {
   const { port, secretFile, queue, log = (line) => process.stderr.write(`${line}\n`), now = () => new Date() } = options;
   const every = options.every ?? startInterval;
   const secret = readSecret(secretFile);
@@ -122,7 +110,7 @@ function readSecret(secretFile: string): string {
   return secret;
 }
 
-function startInterval(run: () => void, ms: number): () => void {
+function startInterval(run: HeartbeatStep, ms: number): StopHeartbeat {
   const timer = setInterval(run, ms);
   timer.unref();
   return () => clearInterval(timer);
@@ -134,12 +122,12 @@ function appendQueueLine(queue: string, line: QueueLine) {
   appendFileSync(queue, `${JSON.stringify(line)}\n`);
 }
 
-function deliveryListener(ports: Ports, log: (line: string) => void) {
+function deliveryListener(ports: Ports, log: LogLine) {
   return async (request: IncomingMessage, response: ServerResponse) => {
     try {
       respond(response, log, await decisionFor(request, ports));
     } catch (error) {
-      respond(response, log, { status: HTTP.failed, body: { error: "receiver failed" }, log: `event-receiver: 500 ${error instanceof Error ? error.message : String(error)}` });
+      respond(response, log, { status: HTTP.failed, body: { error: "receiver failed" }, log: `event-receiver: 500 ${Error.isError(error) ? error.message : String(error)}` });
     }
   };
 }
@@ -151,7 +139,7 @@ async function decisionFor(request: IncomingMessage, ports: Ports): Promise<Repl
   return receiveDelivery({ headers: request.headers, rawBody }, ports);
 }
 
-function respond(response: ServerResponse, log: (line: string) => void, { status, body, log: line }: Reply) {
+function respond(response: ServerResponse, log: LogLine, { status, body, log: line }: Reply) {
   if (line !== null) log(line);
   response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
 }
@@ -168,7 +156,7 @@ function boundPort(server: Server, port: number): number {
   return typeof address === "object" && address !== null ? address.port : port;
 }
 
-function stopServer(server: Server, stopBeating: () => void): Promise<void> {
+function stopServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
   return new Promise<void>((resolve) => {
     stopBeating();
     server.close(() => resolve());
@@ -203,7 +191,7 @@ function verifyDelivery({ headers, rawBody }: Delivery, secret: string): Verdict
   if (Buffer.byteLength(rawBody) > MAX_BODY_BYTES) return { reply: refuse(HTTP.tooLarge, `body over ${MAX_BODY_BYTES} bytes`) };
   const signature = headerOf(headers, "x-hub-signature-256");
   if (signature === null) return { reply: refuse(HTTP.unauthorized, "no X-Hub-Signature-256 header") };
-  if (!signatureMatches(secret, rawBody, signature)) return { reply: refuse(HTTP.unauthorized, "X-Hub-Signature-256 is not sha256=<hex> of this body under the secret") };
+  if (!isSignatureValid(secret, rawBody, signature)) return { reply: refuse(HTTP.unauthorized, "X-Hub-Signature-256 is not sha256=<hex> of this body under the secret") };
   const deliveryId = headerOf(headers, "x-github-delivery");
   if (deliveryId === null) return { reply: refuse(HTTP.badRequest, "no X-GitHub-Delivery header") };
   const event = headerOf(headers, "x-github-event");
@@ -211,7 +199,7 @@ function verifyDelivery({ headers, rawBody }: Delivery, secret: string): Verdict
   return { deliveryId, event };
 }
 
-function storeDelivery({ rawBody, deliveryId, event }: { rawBody: Buffer | string; deliveryId: string; event: string; }, { seen, append, now }: Omit<Ports, "secret">): Reply {
+function storeDelivery({ rawBody, deliveryId, event }: StoredDeliveryInput, { seen, append, now }: Omit<Ports, "secret">): Reply {
   const parsed = parseJsonBody(rawBody);
   if (parsed.error !== undefined) return refuse(HTTP.badRequest, `body is not JSON: ${parsed.error}`);
   const payload = parsed.value;
@@ -227,8 +215,8 @@ function storeDelivery({ rawBody, deliveryId, event }: { rawBody: Buffer | strin
 function parseJsonBody(rawBody: Buffer | string) {
   try {
     return { value: JSON.parse(Buffer.from(rawBody).toString("utf8")), error: undefined };
-  } catch (cause) {
-    return { value: undefined, error: cause instanceof Error ? cause.message : String(cause) };
+  } catch (error) {
+    return { value: undefined, error: Error.isError(error) ? error.message : String(error) };
   }
 }
 
@@ -285,7 +273,7 @@ function checkSubject(object: Payload): Subject {
  * @param rawBody the body exactly as received
  * @param header the X-Hub-Signature-256 header, or null when it is missing
  */
-export function signatureMatches(secret: string, rawBody: Buffer | string, header: string | null): boolean {
+export function isSignatureValid(secret: string, rawBody: Buffer | string, header: string | null): boolean {
   const match = header === null ? null : SIGNATURE.exec(header);
   if (match === null) return false;
   const expected = createHmac("sha256", secret).update(rawBody).digest();
@@ -327,14 +315,14 @@ function readLedger(path: string): string[] {
   return existsSync(path) ? readFileSync(path, "utf8").split("\n").filter((id) => id !== "") : [];
 }
 
-function addId({ path, ids, id, lines, limit }: { path: string; ids: Set<string>; id: string; lines: number; limit: number; }): number {
+function addId({ path, ids, id, lines, limit }: IdLogInput): number {
   if (ids.has(id)) return lines;
   ids.add(id);
   if (ids.size > limit) ids.delete(ids.values().next().value as string);
   return persistId({ path, ids, id, lines, limit });
 }
 
-function persistId({ path, ids, id, lines, limit }: { path: string; ids: Set<string>; id: string; lines: number; limit: number; }): number {
+function persistId({ path, ids, id, lines, limit }: IdLogInput): number {
   if (lines < limit * 2) {
     appendId(path, id);
     return lines + 1;
@@ -359,13 +347,13 @@ async function bodyOf(request: IncomingMessage): Promise<Buffer | null> {
   let size = 0;
   for await (const chunk of request) {
     size += chunk.length;
-    if (!takes(kept, chunk, size)) return null;
+    if (!canTake(kept, chunk, size)) return null;
   }
   return size > MAX_BODY_BYTES ? null : Buffer.concat(kept);
 }
 
 /** Adds `chunk` to `kept` while the body, `size` bytes with it, is within its bound, and says whether to read on. */
-function takes(kept: Buffer[], chunk: Buffer, size: number): boolean {
+function canTake(kept: Buffer[], chunk: Buffer, size: number): boolean {
   if (size <= MAX_BODY_BYTES) kept.push(chunk);
   return size <= MAX_DISCARDED_BYTES;
 }

@@ -1,7 +1,7 @@
-import type { HandedEnv } from "./work-tick.ts";
+import type { HandedEnv as HandedEnvironment } from "./work-tick.ts";
 
 /** The variables a tick hands down, kept in a record of the test's own instead of `process.env`, for the test to read back. */
-export class HandedVars implements HandedEnv {
+export class HandedVars implements HandedEnvironment {
   private readonly vars: Record<string, string>;
 
   constructor(start: Record<string, string> = {}) {

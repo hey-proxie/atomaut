@@ -12,7 +12,8 @@ import { FAILURE_LEDGER_FILE, parseFailureLedger, recordFailures } from "../fail
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
 import { createFakeProvider } from "../messaging/providers/fake-provider.ts";
 import { createLedger } from "../messaging/ledger/ledger.ts";
-import { TRACKER_EPIC, type Delivery } from "../decision-confidence-post.ts";
+import { TRACKER_EPIC } from "../decision-confidence-post.ts";
+import type { Delivery } from "../decision-confidence-post.types.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakeRow } from "../plugins/fakes/code-host-rows.ts";

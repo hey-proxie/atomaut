@@ -6,8 +6,7 @@ import { parseRollup, rollupPathOf, renderPerHour, perHour, perHourCallers } fro
 import { renderByQuery, topQueries } from "./gh-ledger/top-queries.ts";
 import { renderByRead, readGroups } from "./gh-ledger/read-groups.ts";
 import { renderReport } from "./gh-ledger/top-callers.ts";
-
-type CliOptions = { file?: string; account?: string; resource?: string; limit?: number; perHour?: boolean; byRead?: boolean; byQuery?: boolean; since?: number; until?: number; };
+import type { Asked, CliOptions, Ledger } from "./gh-ledger.types.ts";
 
 function cliOptions(argv: string[]) {
   const out: CliOptions = {};
@@ -45,9 +44,6 @@ function switchOrFile(argument: string): CliOptions {
  * @returns the text of the file
  */
 const readIfThere = (path: string): string => (existsSync(path) ? readFileSync(path, "utf8") : "");
-
-type Ledger = { entries: ReturnType<typeof parseLedger>, rollup: ReturnType<typeof parseRollup>, where: Pick<CliOptions, "account" | "resource" | "limit"> };
-type Asked = Pick<CliOptions, "perHour" | "byRead" | "byQuery" | "since" | "until">;
 
 if (import.meta.url === `file://${process.argv[1]}`) printReport(cliOptions(process.argv.slice(2)));
 
