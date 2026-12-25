@@ -4,7 +4,7 @@
  * file is read only through the injected reader. A file or key that could not be read is UNKNOWN: never an incident, never a pass.
  */
 import { parseConsumerDeclarations, valueAtKey, valueMatches, type ConsumerDeclaration } from "../project/consumer-declaration.ts";
-import type { FailureEvent } from "./failure-ledger.ts";
+import type { FailureEvent } from "./failure-ledger.types.ts";
 
 const MINUTE_MS = 60_000;
 

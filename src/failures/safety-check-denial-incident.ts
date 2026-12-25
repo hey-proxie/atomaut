@@ -2,7 +2,7 @@
 /**
  * This file is pure: it reads no file, no clock and no `gh`.
  */
-import type { FailureEvent } from "./failure-ledger.ts";
+import type { FailureEvent } from "./failure-ledger.types.ts";
 
 /** The failure-ledger class key, an event kind like `row-not-finishable`; NOT in `FAILURE_KINDS`, for the reason `CHAIRMAN_LABEL_NOT_CHAIRMAN_KIND` (`failure-ledger.ts`) states. */
 export const SAFETY_CHECK_DENIED = "safety-check-denied";

@@ -1,7 +1,8 @@
 /**
  * The failure ledger's events for a claimed worker whose nudge went unanswered: one event per unanswered nudge, and the class key they are filed under.
  */
-import { recordFailures, type FailureEvent, type RecordResult } from "../failures/failure-ledger.ts";
+import { recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent, RecordResult } from "../failures/failure-ledger.types.ts";
 import type { Reading } from "../claim-stall/stall-causes-and-claim-readings.ts";
 import type { LogSink, ReadingOfClaim } from "./claim-stall.types.ts";
 import type { RecordStalledNudgesInput } from "./stalled-nudge-events.types.ts";

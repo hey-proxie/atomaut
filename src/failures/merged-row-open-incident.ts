@@ -3,7 +3,7 @@
  * Pure: rows, pull requests and the clock in, incidents and ledger events out. The live reads are `org-retro.ts`'s.
  */
 import { closesReferences, extractClosesDeclaration } from "../acceptance-commands/acceptance-report-and-closure.ts";
-import type { FailureEvent } from "./failure-ledger.ts";
+import type { FailureEvent } from "./failure-ledger.types.ts";
 import { ROW_NOT_FINISHABLE } from "../claims/idle-claim-incident.ts";
 
 const MINUTE_MS = 60_000;

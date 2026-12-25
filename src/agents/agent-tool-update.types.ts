@@ -1,4 +1,4 @@
-import type { FailureEvent, RecordResult } from "../failures/failure-ledger.ts";
+import type { FailureEvent, RecordResult } from "../failures/failure-ledger.types.ts";
 import type { SmokeKind, SmokeRaw, Tool, Versions } from "../agent-tool-update/index.types.ts";
 
 /** The seams a run reads and moves through: the versions, the targets, the seat listing, the daemon's loop, the moves, the smoke starts, the clock and the ledger. */

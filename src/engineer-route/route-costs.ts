@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { decisionsIn } from "../decisions/decision-provider.ts";
-import { FAILURE_LEDGER_FILE, recordFailures, type FailureEvent } from "../failures/failure-ledger.ts";
+import { FAILURE_LEDGER_FILE, recordFailures } from "../failures/failure-ledger.ts";
+import type { FailureEvent } from "../failures/failure-ledger.types.ts";
 import { ROUTES } from "../project/project-config.ts";
 import { jsonOrNothing } from "./route-shapes.ts";
 import type { Diagnostic } from "../decisions/decision-provider.types.ts";

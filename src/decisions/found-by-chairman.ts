@@ -1,5 +1,5 @@
 // @ts-check
-import type { FailureEntry } from "../failures/failure-ledger.ts";
+import type { FailureEntry } from "../failures/failure-ledger.types.ts";
 import { verdictFor } from "../org-retro/journal-stats-and-verdicts.ts";
 import type { Day, DailyCorrections, DayCount, FoundByChairmanReport, Row, Week, WeekPair } from "./found-by-chairman.types.ts";
 
