@@ -1,9 +1,6 @@
-import type { FilingGroupView } from "../api/types.ts";
 import { usePoll } from "../api/use-poll.ts";
 import { useShell } from "../shell/ShellProvider.tsx";
-
-/** What the page knows of the held filings: the groups the board lists, and the board's sentence when it could not be read. */
-export type Filings = Readonly<{ groups: readonly FilingGroupView[]; unreadable: string | null }>;
+import type { Filings } from "./use-filings.types.ts";
 
 /** The sentence of a board older than the held filings, which has no such route: it is no failure, so nothing is drawn for it. */
 const NO_ROUTE = /^no route /;

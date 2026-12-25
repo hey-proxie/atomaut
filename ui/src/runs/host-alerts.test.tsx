@@ -19,7 +19,7 @@ const banners = (): string[] => [...document.querySelectorAll<HTMLElement>(".sta
 
 describe("the host's alerts on the Runs page", () => {
   it("draws one banner for each alert, with its sentence and when it began in UTC, above the pool bar", async () => {
-    await pageOn(standWith([TMP, LOCKUP]));
+    await pageOn({ stand: standWith([TMP, LOCKUP]) });
     expect(banners()).toEqual([
       "/tmp holds 19,960 entries, over the 1,000 it should stay under. Since 15:20Z.",
       "The kernel logged a soft lockup this boot. Since 15:22Z.",
@@ -29,21 +29,21 @@ describe("the host's alerts on the Runs page", () => {
   });
 
   it("draws them above the empty panel too, since the host is wrong whether or not a run exists", async () => {
-    await pageOn(standWith([TMP], []));
+    await pageOn({ stand: standWith([TMP], []) });
     expect(await screen.findByText("No runs yet")).toBeTruthy();
     expect(banners()).toEqual(["/tmp holds 19,960 entries, over the 1,000 it should stay under. Since 15:20Z."]);
   });
 
   it("draws nothing while the host has no alert, and for an instance that sends none", async () => {
-    await pageOn(standWith([]));
+    await pageOn({ stand: standWith([]) });
     expect(document.querySelector(".status-banner")).toBeNull();
     document.body.innerHTML = "";
-    await pageOn(standWith(undefined));
+    await pageOn({ stand: standWith(undefined) });
     expect(document.querySelector(".status-banner")).toBeNull();
   });
 
   it("offers no Dismiss: the board clears an alert when its condition clears", async () => {
-    await pageOn(standWith([TMP]));
+    await pageOn({ stand: standWith([TMP]) });
     expect(screen.queryByRole("button", { name: /dismiss/i })).toBeNull();
   });
 });

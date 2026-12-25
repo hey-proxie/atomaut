@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import type { FromSearch } from "../search/use-from-search.ts";
+import type { FromSearch } from "../search/use-from-search.types.ts";
 import { runsHref } from "../shell/routes.ts";
 
 /** The banner under the filters while workers are paused: what happens to tickets queued now, and the way to start workers. */

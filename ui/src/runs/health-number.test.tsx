@@ -110,6 +110,14 @@ async function flakesNoteWhen(answer: Parameters<typeof pageWithFlakes>[0]): Pro
   });
 }
 
+async function expectNoFlakesNote(answer: Parameters<typeof pageWithFlakes>[0]): Promise<void> {
+  const page = pageWithFlakes(answer);
+  const bar = await poolBar();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(bar.querySelector(".pool-flakes")).toBeNull();
+  page.unmount();
+}
+
 describe("the flaky tests", () => {
   it("reads 'Flaky tests needing a fix: N' on the pool bar, and its title names each test with how often it flaked", async () => {
     const note = await flakesNoteWhen(flakyView([4, 3]));
@@ -127,11 +135,4 @@ describe("the flaky tests", () => {
     for (const answer of [flakyView([]), "held", 500] as const) await expectNoFlakesNote(answer);
   });
 
-  async function expectNoFlakesNote(answer: Parameters<typeof pageWithFlakes>[0]): Promise<void> {
-    const page = pageWithFlakes(answer);
-    const bar = await poolBar();
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(bar.querySelector(".pool-flakes")).toBeNull();
-    page.unmount();
-  }
 });

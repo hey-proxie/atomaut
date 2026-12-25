@@ -4,10 +4,17 @@ import { BACKGROUND_WAIT_MS } from "../../../src/ticket-mode/board-view/wait-dea
 import { boardRuns, queueWith, queuedRun, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import type { QueueView } from "../api/types.ts";
 import type { RunEntry } from "./index.types.ts";
+import type { KeyedTicket } from "./runs-model.types.ts";
 import {
   countText, filteredRuns, filterFrom, footerOf, groupsOf, hasSlot, length, noteLines, noteOf, paged, PAGE_SIZE, poolOf, poolWords, railOf, RAIL_HEADS, since, timingOf, tokensOf,
 } from "./runs-model.ts";
 
+/**
+ * Orders two strings by their code units, as the plain sort did.
+ * @param left the first string
+ * @param right the second string
+ */
+const byCodeUnit = (left: string, right: string) => (left < right ? -1 : Number(left > right));
 const queueOf = (runs: readonly RunFields[], more: Parameters<typeof queueWith>[1] = {}): QueueView => queueWith(runs, more);
 const entryOf = (fields: RunFields): RunEntry => fields as unknown as RunEntry;
 const MINUTE = 60_000;
@@ -39,17 +46,22 @@ describe("the rail", () => {
   });
 });
 
+/**
+ * A run parked on a wait on ticket A11-229: the run is A11-231 and it says what it waits on.
+ * @param more the fields the run takes over the parked ones
+ */
+const parked = (more: RunFields = {}) => working({ key: "A11-231", title: "A11-231", startedAgo: MINUTE, working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229" }], waitText: "Waiting on ticket A11-229 (In Progress)" }, ...more });
+
 describe("a run parked on a wait (A11-272)", () => {
-  const parked = (key: string, more: RunFields = {}) => working({ key, title: key, startedAgo: MINUTE, working: { reason: "waits", at: Date.now(), waiting: true, waits: [{ kind: "ticket", key: "A11-229" }], waitText: "Waiting on ticket A11-229 (In Progress)" }, ...more });
 
   it("is listed under Waiting in the Active head, just after In progress, and counted there and not under In progress", () => {
-    const rail = railOf(queueOf([parked("A11-231"), working({ key: "A11-1", title: "at work", startedAgo: MINUTE })]));
+    const rail = railOf(queueOf([parked(), working({ key: "A11-1", title: "at work", startedAgo: MINUTE })]));
     const active = rail.heads.find(({ label }) => label === "Active");
     expect(active?.items.map(({ label, count }) => [label, count]).slice(0, 3)).toEqual([["In progress", 1], ["Waiting", 1], ["Planning", 0]]);
   });
 
   it("holds a worker slot, in the In progress colour, and sits under Running now", () => {
-    const queue = queueOf([parked("A11-231")], { max: 2 });
+    const queue = queueOf([parked()], { max: 2 });
     expect(poolOf(queue)).toMatchObject({ slots: ["working", "free"], busy: 1, text: "1 of 2 busy" });
     expect(groupsOf(queue, filteredRuns(queue, null)).map(({ label, count }) => [label, count])).toEqual([["Running now", 1]]);
     expect(filteredRuns(queue, "waiting").map(({ ticket }) => ticket.key)).toEqual(["A11-231"]);
@@ -57,15 +69,15 @@ describe("a run parked on a wait (A11-272)", () => {
   });
 
   it("says what it waits on and until when in its note, and never In progress or Working", () => {
-    const queue = queueOf([parked("A11-231")]);
-    const note = noteOf(entryOf(parked("A11-231")), { queue, publisher: undefined, now: Date.now() });
+    const queue = queueOf([parked()]);
+    const note = noteOf(entryOf(parked()), { queue, publisher: undefined, now: Date.now() });
     expect(note).toMatch(/^Waiting on ticket A11-229 \(In Progress\), until \d\d:\d\d$/);
     expect(note).not.toMatch(/In progress|Working/);
   });
 
   it("names the wait cycle a queued ticket is in, on its card", () => {
     const files = ["lab:middleware/runtime/main.py"];
-    const queue = queueOf([parked("A11-231", { paths: files }), queuedRun("A11-229", "held", { queuedAgo: MINUTE, paths: files })]);
+    const queue = queueOf([parked({ paths: files }), queuedRun("A11-229", "held", { queuedAgo: MINUTE, paths: files })]);
     expect(noteLines(entryOf(queue.entries[1] as never), { queue, publisher: undefined })).toContain("in a wait cycle: A11-229 → A11-231 → A11-229");
   });
 
@@ -77,8 +89,13 @@ describe("a run parked on a wait (A11-272)", () => {
   });
 });
 
+/**
+ * A run at work in the given phase, under the key A11-<phase>.
+ * @param phase the phase the run is in
+ */
+const live = (phase: string) => ({ ...working({ key: `A11-${phase}`, title: phase, startedAgo: MINUTE }), phase });
+
 describe("the groups", () => {
-  const live = (phase: string, more: RunFields = {}) => ({ ...working({ key: `A11-${phase}`, title: phase, startedAgo: MINUTE }), phase, ...more });
 
   it("puts every run that holds a slot under Running now, a waiting Needs you run among them", () => {
     const runs = [live("starting"), live("running"), { ...live("running"), ticket: { key: "A11-wait", title: "w" }, waiting: true }, queuedRun("A11-q", "queued")];
@@ -133,7 +150,8 @@ describe("the pages", () => {
   });
 
   it("has no footer for a filter with no runs", () => {
-    expect(footerOf(paged(groupsOf(queue, filteredRuns(queue, "failed")), PAGE_SIZE))).toBeNull();
+    const failed = groupsOf(queue, filteredRuns(queue, "failed"));
+    expect(footerOf(paged(failed, PAGE_SIZE))).toBeNull();
   });
 });
 
@@ -147,12 +165,13 @@ describe("the header and the pool", () => {
     const pool = poolOf(queueOf(boardRuns()));
     expect(pool.text).toBe("3 of 10 busy");
     expect(pool.slots.filter((slot) => slot === "free")).toHaveLength(7);
-    expect(pool.slots.slice(0, 3).sort()).toEqual(["planning", "working", "working"]);
+    expect(pool.slots.slice(0, 3).toSorted(byCodeUnit)).toEqual(["planning", "working", "working"]);
   });
 
   it("draws more squares than the limit when more runs hold a slot than it says", () => {
-    expect(poolOf(queueOf(boardRuns(), { max: 2 })).slots).toHaveLength(3);
-    expect(poolOf(queueOf(boardRuns(), { max: 2 })).text).toBe("3 of 2 busy");
+    const busy = poolOf(queueOf(boardRuns(), { max: 2 }));
+    expect(busy.slots).toHaveLength(3);
+    expect(busy.text).toBe("3 of 2 busy");
   });
 
   it("says what paused and started workers do", () => {
@@ -232,7 +251,7 @@ describe("a row's note", () => {
   it("holds a done run's evidence lines, one each, and the pool's review line of an open pull request", () => {
     const done = entryOf({ ...working({ key: "A11-2", title: "t", startedAgo: MINUTE }), phase: "finished", outcome: { kind: "done", reason: "r", evidence: ["ran the test: 3 passed", "read the doc"] } });
     expect(noteLines(done, context)).toEqual(expect.arrayContaining(["ran the test: 3 passed", "read the doc"]));
-    const ready = boardRuns().find((run) => (run.ticket as { key: string }).key === "A11-180") as RunFields;
+    const ready = boardRuns().find((run) => (run.ticket as KeyedTicket).key === "A11-180") as RunFields;
     expect(noteOf(entryOf(ready), { queue: queueOf([ready]), publisher: undefined })).toBe("a11ign/lab #150: approved at 1f6009d");
   });
 
@@ -253,7 +272,8 @@ describe("a row's note", () => {
   });
 
   it("is null for a run with nothing to say", () => {
-    expect(noteOf(entryOf(working({ key: "A11-3", title: "t", startedAgo: MINUTE })), context)).toBeNull();
+    const entry = entryOf(working({ key: "A11-3", title: "t", startedAgo: MINUTE }));
+    expect(noteOf(entry, context)).toBeNull();
   });
 
   it("names what a queued run waits on", () => {
@@ -287,9 +307,9 @@ describe("a row's conflict note", () => {
 describe("a crashed run that other tickets wait on (A11-399)", () => {
   const PULL = "https://github.com/a11ign/announcement-emulator/pull/19";
   const notBefore = Date.parse("2026-10-30T12:30:00Z");
-  const crashed = (more: RunFields = {}): RunFields => ({
+  const crashed = (): RunFields => ({
     ...working({ key: "A11-231", title: "step 2", startedAgo: 40 * MINUTE }), phase: "finished", outcome: { kind: "crashed", reason: "fetch failed (ECONNRESET)" }, finishedAt: notBefore - 10 * MINUTE,
-    crashRetry: { count: 2, recovery: { notBefore, restarts: [] } }, ...more,
+    crashRetry: { count: 2, recovery: { notBefore, restarts: [] } },
   });
   const behind = queuedRun("A11-232", "step 3", { queuedAgo: MINUTE, blockers: [{ key: "A11-231", state: "started", status: "In Progress", pulls: { [PULL]: "merged" } }], blockersDeclared: { [PULL]: [{ kind: "partial", remains: "step 2 of 2: the rest" }] }, });
   const now = notBefore - 5 * MINUTE;

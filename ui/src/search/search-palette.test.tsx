@@ -1,14 +1,26 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { queueingConfig, ticket } from "../../test/fixtures.ts";
 import { HANDOFF_MEMORY, NOT_RECENT, RECENT_MEMORY } from "./search-memory.ts";
+import type { PlatformCheck, PlatformOverride } from "./search-palette.types.ts";
 import type { Page } from "../shell/routes.ts";
 import {
-  A11_298, A11_301, A11_312, actionsOf, input, keysListed, optionOf, options, palette, press, pressCmdK, pressCtrlK, pressShifted, readyRun, running, searchFor, searching, shellOn, type,
+  A11_298, A11_301, A11_312, actionsOf, input, keysListed, optionOf, options, palette, press, pressCommandK, pressCtrlK, pressShifted, readyRun, running, searchFor, searching, shellOn, type,
 } from "./search-harness.tsx";
 
 const button = () => screen.getByRole("button", { name: "Search tickets" });
 const scopeLine = () => palette().querySelector(".search-scope")?.textContent ?? "";
 const listbox = () => within(palette()).getByRole("listbox");
+
+async function onAMac(check: PlatformCheck): Promise<void> {
+  const platform = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform");
+  try {
+    Object.defineProperty(navigator, "platform", { configurable: true, get: () => "MacIntel" });
+    await check();
+  } finally {
+    delete (navigator as PlatformOverride).platform;
+    if (platform !== undefined) Object.defineProperty(Navigator.prototype, "platform", platform);
+  }
+}
 
 describe("the entry point", () => {
   it("opens the palette on Ctrl+K on the Runs page, with the focus in its input", async () => {
@@ -22,7 +34,7 @@ describe("the entry point", () => {
   it("opens it on ⌘K too", async () => {
     await shellOn(searching(() => []).instance);
     await waitFor(() => button());
-    pressCmdK();
+    pressCommandK();
     expect(document.activeElement).toBe(input());
   });
 
@@ -44,21 +56,10 @@ describe("the entry point", () => {
       expect(within(button()).getByText("⌘K")).toBeTruthy();
       pressCtrlK();
       expect(screen.queryByRole("dialog", { name: "Search tickets" })).toBeNull();
-      pressCmdK();
+      pressCommandK();
       expect(palette()).toBeTruthy();
     });
   });
-
-  async function onAMac(check: () => Promise<void>): Promise<void> {
-    const platform = Object.getOwnPropertyDescriptor(Navigator.prototype, "platform");
-    try {
-      Object.defineProperty(navigator, "platform", { configurable: true, get: () => "MacIntel" });
-      await check();
-    } finally {
-      delete (navigator as { platform?: string }).platform;
-      if (platform !== undefined) Object.defineProperty(Navigator.prototype, "platform", platform);
-    }
-  }
 
   it("opens nothing over a dialog already open, so one Esc never closes two", async () => {
     await shellOn(searching(() => []).instance);
@@ -141,7 +142,7 @@ describe("the results", () => {
   });
 
   it("goes to the active row's run on Shift+Enter", async () => {
-    await shellOn(searching(() => [A11_312], [running("A11-312", A11_312.title)]).instance);
+    await shellOn(searching(() => [A11_312], { runs: [running("A11-312", A11_312.title)] }).instance);
     await searchFor("worktree");
     pressShifted("Enter");
     expect(location.pathname).toBe("/runs/A11-312");
@@ -156,7 +157,7 @@ describe("the results", () => {
 
 describe("the runs merged in (proposal)", () => {
   it("finds a Ready to merge run by its title though the tracker does not return its ticket, with View run", async () => {
-    await shellOn(searching(() => [], [readyRun("A11-290", "Stamp the tool version on each run")]).instance);
+    await shellOn(searching(() => [], { runs: [readyRun("A11-290", "Stamp the tool version on each run")] }).instance);
     await searchFor("stamp the tool");
     expect(keysListed()).toEqual(["A11-290"]);
     expect(actionsOf("A11-290")).toEqual(["View run"]);
@@ -165,7 +166,7 @@ describe("the runs merged in (proposal)", () => {
   });
 
   it("lists a ticket the tracker matched and the queue runs once, with Open ticket and View run", async () => {
-    await shellOn(searching(() => [A11_312], [running("A11-312", A11_312.title)]).instance);
+    await shellOn(searching(() => [A11_312], { runs: [running("A11-312", A11_312.title)] }).instance);
     await searchFor("worktree");
     expect(keysListed()).toEqual(["A11-312"]);
     expect(actionsOf("A11-312")).toEqual(["Open ticket", "View run"]);

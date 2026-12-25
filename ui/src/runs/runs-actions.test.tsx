@@ -1,4 +1,4 @@
-import type { AnswerSetter, PostHandler, TicketKeyField } from "./runs-actions.types.ts";
+import type { PostHandler, TicketKeyField } from "./runs-actions.types.ts";
 import { runActions } from "../../../src/ticket-mode/board-view/pull-status-and-notes.ts";
 import { completed, queuedRun, queueWith, ready, runsStand, working, type RunFields } from "../../test/runs/runs-stand.ts";
 import { ACTION_NAME, TALK_TITLE } from "./run-actions.ts";
@@ -21,9 +21,16 @@ const finished = completed({ key: "A11-17", title: "finished", ...base });
 const RUNS: readonly RunFields[] = [holder, queued, overlapped, talking, parked, awaiting, proposed, finished];
 const stand = (post?: PostHandler) => runsStand({ runs: RUNS, ...(post === undefined ? {} : { post }) });
 
+/**
+ * The title a button of the row carries, read from the row of the run.
+ * @param run the key of the run whose row is read
+ * @param name the button's name
+ */
+const title = (run: string, name: string) => within(rowOf(run)).getByRole("button", { name }).getAttribute("title");
+
 describe("a row's buttons", () => {
   it("are exactly the verbs runActions returns for the run, in its order", async () => {
-    await pageOn(stand());
+    await pageOn({ stand: stand() });
     const queue = queueWith(RUNS);
     for (const run of RUNS) {
       const expected = runActions(run as never, undefined, queue.entries).map((verb) => ACTION_NAME[verb]);
@@ -32,7 +39,7 @@ describe("a row's buttons", () => {
   });
 
   it("are, for each kind of run, the verbs the board's rules give", async () => {
-    await pageOn(stand());
+    await pageOn({ stand: stand() });
     expect(buttonsOf("A11-10")).toEqual(["Stop run"]);
     expect(buttonsOf("A11-11")).toEqual(["Remove"]);
     expect(buttonsOf("A11-12")).toEqual(["Start anyway", "Remove"]);
@@ -51,8 +58,7 @@ describe("a row's buttons", () => {
   });
 
   it("have the board's title for Talk to it and today's titles for the rest", async () => {
-    await pageOn(stand());
-    const title = (run: string, name: string) => within(rowOf(run)).getByRole("button", { name }).getAttribute("title");
+    await pageOn({ stand: stand() });
     expect(title("A11-13", "Talk to it")).toBe(TALK_TITLE);
     expect(TALK_TITLE).toBe("Talk to it: opens this run's session in herdr");
     expect(title("A11-12", "Start anyway")).toMatch(/^Start this run now, beside the run that holds a path it shares/);
@@ -67,7 +73,7 @@ describe("a row's buttons", () => {
 
 describe("a press", () => {
   it("posts /api/queue/<key>/<verb> and reads the queue again", async () => {
-    const { fetchWith } = await pageOn(stand(() => queueWith(RUNS)));
+    const { fetchWith } = await pageOn({ stand: stand(() => queueWith(RUNS)) });
     const reads = fetchWith.paths.filter((path) => path === "/c/personal/api/queue").length;
     fireEvent.click(within(rowOf("A11-17")).getByRole("button", { name: "Dismiss from list" }));
     await waitFor(() => expect(posts(fetchWith, "/api/queue/A11-17/dismiss")).toHaveLength(1));
@@ -78,10 +84,10 @@ describe("a press", () => {
   });
 
   it("waits while the row's request is out, and only that row's buttons", async () => {
-    let answer: AnswerSetter = () => undefined;
-    const pending = new Promise((resolve) => { answer = resolve; });
+    const { promise: pending, resolve: answer } = Promise.withResolvers<unknown>();
     const instance = runsStand({ runs: RUNS });
-    const fetchWith = (await import("../../test/fixtures.ts")).standFetch(instance);
+    const { standFetch } = await import("../../test/fixtures.ts");
+    const fetchWith = standFetch(instance);
     const slow: typeof fetchWith = Object.assign(async (input: RequestInfo | URL, init?: RequestInit) => {
       if (init?.method === "POST") await pending;
       return fetchWith(input, init);
@@ -98,7 +104,7 @@ describe("a press", () => {
   });
 
   it("shows the server's sentence when it refuses", async () => {
-    await pageOn(stand(() => ({ status: 409, error: "A11-10 already ended" })));
+    await pageOn({ stand: stand(() => ({ status: 409, error: "A11-10 already ended" })) });
     fireEvent.click(within(rowOf("A11-10")).getByRole("button", { name: "Stop run" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("A11-10 already ended");
   });
@@ -107,7 +113,7 @@ describe("a press", () => {
 describe("Talk to it", () => {
   it("posts talk, and with no terminal named opens no tab", async () => {
     const open = rstest.spyOn(globalThis, "open");
-    const { fetchWith } = await pageOn(stand(() => queueWith(RUNS)));
+    const { fetchWith } = await pageOn({ stand: stand(() => queueWith(RUNS)) });
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));
     await waitFor(() => expect(posts(fetchWith, "/api/queue/A11-13/talk")).toHaveLength(1));
     expect(open).not.toHaveBeenCalled();
@@ -118,7 +124,7 @@ describe("Talk to it", () => {
     const tab = standInTab("about:blank");
     const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const run = { ...talking, ticket: { key: "A11-13", title: "a talk session" } };
-    await pageOn(runsStand({ runs: [run], terminal: "https://worker.example/{workspace}/{pane}", post: () => ({ status: 409, error: "no session" }) }));
+    await pageOn({ stand: runsStand({ runs: [run], terminal: "https://worker.example/{workspace}/{pane}", post: () => ({ status: 409, error: "no session" }) }) });
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));
     expect(open).toHaveBeenCalledWith("", "terminal-A11-13");
     await waitFor(() => expect(tab.close).toHaveBeenCalled());
@@ -130,7 +136,7 @@ describe("Talk to it", () => {
     const tab = standInTab("about:blank");
     const open = rstest.spyOn(globalThis, "open").mockReturnValue(tab as never);
     const live = { ...talking, workspace: "ws-9", pane: "p-9" };
-    await pageOn(runsStand({ runs: [live], terminal: "https://worker.example/{workspace}/{pane}", post: () => queueWith([live]) }));
+    await pageOn({ stand: runsStand({ runs: [live], terminal: "https://worker.example/{workspace}/{pane}", post: () => queueWith([live]) }) });
     fireEvent.click(within(rowOf("A11-13")).getByRole("button", { name: "Talk to it" }));
     await waitFor(() => expect(tab.location.href).toContain("/terminal?link=" + encodeURIComponent("https://worker.example/ws-9/p-9")));
     expect(tab.close).not.toHaveBeenCalled();

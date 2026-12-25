@@ -15,7 +15,7 @@ describe("the critical path (A11-442)", () => {
       queuedRun("A11-502", "third", { queuedAgo: MINUTE, ...after("A11-501") }),
       working({ key: "A11-503", title: "lone", startedAgo: MINUTE }),
     ];
-    await pageOn({ connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith(runs) } } });
+    await pageOn({ stand: { connections: [PERSONAL], instances: { personal: { config: queueingConfig(), queue: queueWith(runs) } } } });
     for (const key of ["A11-500", "A11-501", "A11-502"]) expect(textOf(rowOf(key))).toContain("On the critical path: A11-500 → A11-501 → A11-502");
     expect(textOf(rowOf("A11-503"))).not.toContain("critical path");
   });

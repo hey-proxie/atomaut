@@ -215,7 +215,7 @@ export function autoAnswerLineOf(entry: Pick<RunEntry, "autoAnswer">): AutoAnswe
   if (answered === undefined) return null;
   const isOverruled = answered.overruledAt !== undefined;
   const text = isOverruled ? `Automatic answer overruled by a person: ${answered.answer}` : `Answered automatically (${Math.round(answered.confidence * 100)}% sure): ${answered.answer}`;
-  return { text, sources: answered.sources.map(({ label, url }) => ({ label, href: safeHref(url ?? "") })), overruled: isOverruled };
+  return { text, sources: answered.sources.map(({ label, url = "" }) => ({ label, href: safeHref(url) })), overruled: isOverruled };
 }
 
 /**

@@ -1,7 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { MINE } from "../tickets/tickets-model.ts";
 import { ANYONE, UNASSIGNED, YOU } from "../../../src/ticket-mode/ticket-picking/assignee-filter.ts";
-import type { QueueView } from "../api/types.ts";
 import { useModalFocus } from "../lifecycle/use-modal-focus.ts";
 import { runHref, ticketsHref, type Page } from "../shell/routes.ts";
 import { useShell, type ShellValue } from "../shell/ShellProvider.tsx";
@@ -9,24 +8,15 @@ import { browserStorage } from "../shell/storage.ts";
 import { SEARCH_MIN_CHARS, useWorkspaceSearch } from "../tickets/use-workspace-search.ts";
 import { SearchIcon } from "./SearchIcon.tsx";
 import { HANDOFF_EVENT, HANDOFF_TTL_MS, handOver, recentOf, rememberOpened } from "./search-memory.ts";
-import { countText, matchesOf, metaOf, noMatchText, partsOf, SEARCH_HINT, statusOf, withRun, type Match } from "./search-model.ts";
+import { countText, matchesOf, metaOf, noMatchText, partsOf, SEARCH_HINT, statusOf, withRun } from "./search-model.ts";
+import type { Match } from "./search-model.types.ts";
+import type {
+  ChoiceMove, CloseButtonProps, HighlightedProps, NoteProps, Openers, OpenDependencies, PaletteAction, PaletteState, PaletteStateProps, PaletteStateViewProps, RecentNotesProps, RefusalProps,
+  ResultRowProps, RowActionsProps, RowContext, RowLineProps, RowMainProps, ScopeProps, SearchPaletteProps, SkeletonRowProps, TrapKey,
+} from "./SearchPalette.types.ts";
 
 /** How many skeleton rows the palette draws while it searches, and how wide each one's title is, as the board draws them. */
 const SKELETON_WIDTHS = ["sk-search-70", "sk-search-55", "sk-search-82", "sk-search-60"] as const;
-
-/** What every row needs of the palette: the words to highlight, the queue its status is read from, and what hovering, Open ticket and View run do. */
-type RowContext = Readonly<{ query: string; queue: QueueView | null; onActive: (index: number) => void; onOpen: (match: Match) => void; onRun: (match: Match) => void }>;
-
-type Results = ReturnType<typeof useResults>;
-type Openers = ReturnType<typeof useOpeners>;
-type View = ReturnType<typeof viewOf>;
-type TrapKey = ReturnType<typeof useModalFocus>["onKeyDown"];
-
-/** Everything the palette's parts read: the shell, the focus trap, the typed words, the results and the openers. */
-type PaletteState = Readonly<{
-  shell: ShellValue; dialog: RefObject<HTMLDivElement | null>; trapKey: TrapKey; input: RefObject<HTMLInputElement | null>;
-  text: string; setText: (text: string) => void; chosen: number; setChosen: (index: number) => void; results: Results; openers: Openers; onClose: () => void;
-}>;
 
 /**
  * The "Search tickets" palette (A11-387): a modal over every page that searches every open ticket in the tracker, whoever holds it and whatever its project, and the runs in the queue.
@@ -36,7 +26,7 @@ type PaletteState = Readonly<{
  * @param props.page the page the palette is open over
  * @param props.onClose closes the palette
  */
-export function SearchPalette({ page, onClose }: Readonly<{ page: Page; onClose: () => void }>) {
+export function SearchPalette({ page, onClose }: SearchPaletteProps) {
   const shell = useShell();
   const { dialog, onKeyDown: trapKey } = useModalFocus(onClose);
   const input = useRef<HTMLInputElement>(null);
@@ -53,7 +43,7 @@ export function SearchPalette({ page, onClose }: Readonly<{ page: Page; onClose:
  * @param props the palette's state
  * @param props.state everything the palette's parts read
  */
-function PaletteView({ state }: Readonly<{ state: PaletteState }>) {
+function PaletteView({ state }: PaletteStateProps) {
   const view = viewOf(state);
   return (
     <div className="search-overlay">
@@ -66,7 +56,7 @@ function PaletteView({ state }: Readonly<{ state: PaletteState }>) {
  * What the palette derives from its state for its rows, its keys and its count. PURE.
  * @param state everything the palette's parts read
  */
-function viewOf(state: PaletteState) {
+export function viewOf(state: PaletteState) {
   const { results, shell, chosen } = state;
   const active = Math.min(chosen, Math.max(results.rows.length - 1, 0));
   const searching = results.asking && results.search.searching;
@@ -85,7 +75,7 @@ function keyHandlerOf(state: PaletteState, active: number) {
   return (event: KeyboardEvent<HTMLInputElement>) => {
     const match = rows[active];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") moveChoice(event, { active, count: rows.length, setChosen: state.setChosen });
-    else if (event.key === "Enter" && match !== undefined) enterOn(event, match, state.openers);
+    else if (match !== undefined && event.key === "Enter") enterOn(event, match, state.openers);
   };
 }
 
@@ -93,11 +83,8 @@ function keyHandlerOf(state: PaletteState, active: number) {
  * Moves the active row by one with an arrow key, within the rows there are.
  * @param event the key press
  * @param move the active row, the number of rows, and how the active row is set
- * @param move.active the index of the active row
- * @param move.count the number of rows
- * @param move.setChosen sets the active row's index
  */
-function moveChoice(event: KeyboardEvent<HTMLInputElement>, move: { active: number; count: number; setChosen: (index: number) => void }): void {
+function moveChoice(event: KeyboardEvent<HTMLInputElement>, move: ChoiceMove): void {
   event.preventDefault();
   move.setChosen(event.key === "ArrowDown" ? Math.min(move.active + 1, move.count - 1) : Math.max(move.active - 1, 0));
 }
@@ -131,7 +118,7 @@ function containerKeyDown(trapKey: TrapKey) {
  * @param props.state everything the palette's parts read
  * @param props.view what the palette derives from its state
  */
-function PaletteDialog({ state, view }: Readonly<{ state: PaletteState; view: View }>) {
+function PaletteDialog({ state, view }: PaletteStateViewProps) {
   return (
     <div ref={state.dialog} role="dialog" aria-modal="true" aria-label="Search tickets" tabIndex={-1} className="search-palette" onKeyDown={view.onKeyDown}>
       <SearchBox state={state} view={view} />
@@ -148,7 +135,7 @@ function PaletteDialog({ state, view }: Readonly<{ state: PaletteState; view: Vi
  * @param props.state everything the palette's parts read
  * @param props.view what the palette derives from its state
  */
-function SearchBox({ state, view }: Readonly<{ state: PaletteState; view: View }>) {
+function SearchBox({ state, view }: PaletteStateViewProps) {
   return (
     <div className="search-box">
       <SearchIcon />
@@ -164,7 +151,7 @@ function SearchBox({ state, view }: Readonly<{ state: PaletteState; view: View }
  * @param props.state everything the palette's parts read
  * @param props.view what the palette derives from its state
  */
-function SearchInput({ state, view }: Readonly<{ state: PaletteState; view: View }>) {
+function SearchInput({ state, view }: PaletteStateViewProps) {
   return (
     <input
       ref={state.input} type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" aria-label="Search tickets" aria-controls="search-results" autoComplete="off" className="search-input"
@@ -179,7 +166,7 @@ function SearchInput({ state, view }: Readonly<{ state: PaletteState; view: View
  * @param props the button's props
  * @param props.onClose closes the palette
  */
-function CloseButton({ onClose }: Readonly<{ onClose: () => void }>) {
+function CloseButton({ onClose }: CloseButtonProps) {
   return <button type="button" className="search-close" aria-label="Close search" onClick={onClose}><span className="search-close-key">Esc</span><span className="search-close-word">Close</span></button>;
 }
 
@@ -188,7 +175,7 @@ function CloseButton({ onClose }: Readonly<{ onClose: () => void }>) {
  * @param props the scope line's props
  * @param props.count the count's text
  */
-function SearchScope({ count }: Readonly<{ count: ReturnType<typeof countText> }>) {
+function SearchScope({ count }: ScopeProps) {
   return (
     <div className="search-scope">
       <span>Searching every project and everyone's tickets</span>
@@ -204,7 +191,7 @@ function SearchScope({ count }: Readonly<{ count: ReturnType<typeof countText> }
  * @param props.state everything the palette's parts read
  * @param props.view what the palette derives from its state
  */
-function SearchBody({ state, view }: Readonly<{ state: PaletteState; view: View }>) {
+function SearchBody({ state, view }: PaletteStateViewProps) {
   return (
     <div className="search-body">
       <Refusals state={state} />
@@ -221,7 +208,7 @@ function SearchBody({ state, view }: Readonly<{ state: PaletteState; view: View 
  * @param props the palette's props
  * @param props.state everything the palette's parts read
  */
-function Refusals({ state }: Readonly<{ state: PaletteState }>) {
+function Refusals({ state }: PaletteStateProps) {
   return (
     <>
       {state.openers.refusal === null ? null : <Refusal title="Not opened." sentence={state.openers.refusal} />}
@@ -235,7 +222,7 @@ function Refusals({ state }: Readonly<{ state: PaletteState }>) {
  * @param props the palette's props
  * @param props.results the search's results
  */
-function RecentNotes({ results }: Readonly<{ results: Results }>) {
+function RecentNotes({ results }: RecentNotesProps) {
   return (
     <>
       {results.recentUnreadable === null ? null : <div role="status" className="search-recent-unreadable">Recently opened could not be read: {results.recentUnreadable}.</div>}
@@ -250,7 +237,7 @@ function RecentNotes({ results }: Readonly<{ results: Results }>) {
  * @param props.state everything the palette's parts read
  * @param props.view what the palette derives from its state
  */
-function SearchList({ state, view }: Readonly<{ state: PaletteState; view: View }>) {
+function SearchList({ state, view }: PaletteStateViewProps) {
   return (
     <ul id="search-results" role="listbox" aria-label="Matching tickets" aria-busy={view.searching} className="search-list">
       {view.searching ? <SkeletonRows /> : state.results.rows.map((match, index) => (
@@ -269,29 +256,27 @@ function SearchList({ state, view }: Readonly<{ state: PaletteState; view: View 
  * @param page the page the palette is open over
  * @param onClose closes the palette
  */
-function useOpeners(shell: ShellValue, page: Page, onClose: () => void) {
+export function useOpeners(shell: ShellValue, page: Page, onClose: PaletteAction) {
   const storage = browserStorage();
   const [refusal, setRefusal] = useState<string | null>(null);
   const dependencies: OpenDependencies = { storage, shell, page, onClose, refuse: (message: string) => setRefusal(message) };
   return { openTicket: (match: Match) => openTicketOf(dependencies, match), viewRun: (match: Match) => viewRunOf(storage, match), rememberRun: (match: Match) => rememberOpened(storage, match), refusal };
 }
 
-type OpenDependencies = { storage: ReturnType<typeof browserStorage>; shell: ShellValue; page: Page; onClose: () => void; refuse: (message: string) => void };
-
 /**
  * Hands a row's ticket over to the Tickets page and closes the palette, or says why it could not.
- * @param deps what opening needs: the storage, the shell, the page, closing, and how a refusal is shown
+ * @param dependencies what opening needs: the storage, the shell, the page, closing, and how a refusal is shown
  * @param match the row opened
  */
-function openTicketOf(deps: OpenDependencies, match: Match): void {
+function openTicketOf(dependencies: OpenDependencies, match: Match): void {
   if (match.ticket === null) return;
-  const refused = handOver(deps.storage, {
-    key: match.key, project: match.ticket.project, assignee: match.ticket.assignee ?? null, fromProject: deps.shell.project, fromScope: deps.shell.scope, fromScopeName: scopeNameOf(deps.shell), expires: Date.now() + HANDOFF_TTL_MS,
+  const refused = handOver(dependencies.storage, {
+    key: match.key, project: match.ticket.project, assignee: match.ticket.assignee ?? null, fromProject: dependencies.shell.project, fromScope: dependencies.shell.scope, fromScopeName: scopeNameOf(dependencies.shell), expires: Date.now() + HANDOFF_TTL_MS,
   });
-  if (refused !== null) return deps.refuse(`The ticket could not be handed to the Tickets page: ${refused}.`);
-  rememberOpened(deps.storage, match);
-  deps.onClose();
-  goToTickets(deps.page);
+  if (refused !== null) return dependencies.refuse(`The ticket could not be handed to the Tickets page: ${refused}.`);
+  rememberOpened(dependencies.storage, match);
+  dependencies.onClose();
+  goToTickets(dependencies.page);
 }
 
 /**
@@ -331,7 +316,7 @@ function scopeNameOf(shell: ShellValue): string {
  * @param shell the shell's value, with the client that asks the tracker
  * @param text the words typed in the palette
  */
-function useResults(shell: ShellValue, text: string) {
+export function useResults(shell: ShellValue, text: string) {
   const [attempt, setAttempt] = useState(0);
   const client = useMemo(() => ({ ...shell.client, attempt }), [shell.client, attempt]);
   const search = useWorkspaceSearch(client, text);
@@ -360,7 +345,7 @@ function KeyHints() {
  * @param props the note's props
  * @param props.title the note's title, or null for none
  */
-function Note({ title }: Readonly<{ title: string | null }>) {
+function Note({ title }: NoteProps) {
   return (
     <div className="search-note">
       {title === null ? null : <div className="search-note-title">{title}</div>}
@@ -376,7 +361,7 @@ function Note({ title }: Readonly<{ title: string | null }>) {
  * @param props.sentence what went wrong
  * @param props.onRetry runs the search again, when a Retry is offered
  */
-function Refusal({ title, sentence, onRetry }: Readonly<{ title: string; sentence: string; onRetry?: () => void }>) {
+function Refusal({ title, sentence, onRetry }: RefusalProps) {
   return (
     <div role="alert" className="search-refusal">
       <div className="search-refusal-text"><strong>{title}</strong> {sentence}</div>
@@ -401,7 +386,7 @@ function SkeletonRows() {
  * @param props the row's props
  * @param props.width the class of the row's title width
  */
-function SkeletonRow({ width }: Readonly<{ width: string }>) {
+function SkeletonRow({ width }: SkeletonRowProps) {
   return (
     <li aria-hidden="true" className="search-row search-skeleton-row">
       <div className="sk sk-search-dot" />
@@ -420,7 +405,7 @@ function SkeletonRow({ width }: Readonly<{ width: string }>) {
  * @param props.active whether the row is the active one
  * @param props.context what every row needs of the palette
  */
-function ResultRow({ match, index, active, context }: Readonly<{ match: Match; index: number; active: boolean; context: RowContext }>) {
+function ResultRow({ match, index, active, context }: ResultRowProps) {
   const status = statusOf(match, context.queue);
   const meta = metaOf(match.ticket);
   return (
@@ -440,7 +425,7 @@ function ResultRow({ match, index, active, context }: Readonly<{ match: Match; i
  * @param props.query the words to highlight
  * @param props.meta the row's meta line, or null
  */
-function RowMain({ match, query, meta }: Readonly<{ match: Match; query: string; meta: string | null }>) {
+function RowMain({ match, query, meta }: RowMainProps) {
   return (
     <div className="search-row-main">
       <RowLine match={match} query={query} />
@@ -455,7 +440,7 @@ function RowMain({ match, query, meta }: Readonly<{ match: Match; query: string;
  * @param props.match the match the row shows
  * @param props.query the words to highlight
  */
-function RowLine({ match, query }: Readonly<{ match: Match; query: string }>) {
+function RowLine({ match, query }: RowLineProps) {
   return (
     <div className="search-row-line">
       <span className="search-key"><Highlighted text={match.key} query={query} /></span>
@@ -471,7 +456,7 @@ function RowLine({ match, query }: Readonly<{ match: Match; query: string }>) {
  * @param props.tabIndex the tab index of the actions
  * @param props.context what every row needs of the palette
  */
-function RowActions({ match, tabIndex, context }: Readonly<{ match: Match; tabIndex: number; context: RowContext }>) {
+function RowActions({ match, tabIndex, context }: RowActionsProps) {
   return (
     <div className="search-actions">
       {match.ticket === null ? null : <button type="button" className="search-action" tabIndex={tabIndex} onClick={() => context.onOpen(match)}>Open ticket</button>}
@@ -486,6 +471,6 @@ function RowActions({ match, tabIndex, context }: Readonly<{ match: Match; tabIn
  * @param props.text the text to draw
  * @param props.query the words to highlight within it
  */
-function Highlighted({ text, query }: Readonly<{ text: string; query: string }>) {
+function Highlighted({ text, query }: HighlightedProps) {
   return <>{partsOf(text, query).map((part, index) => (part.hit ? <mark key={index} className="search-hit">{part.text}</mark> : <span key={index}>{part.text}</span>))}</>;
 }

@@ -1,6 +1,6 @@
 import type { PageOnOptions } from "./runs-harness.types.ts";
 import { render, screen, waitFor, within } from "@testing-library/react";
-import { standFetch, type Stand } from "../../test/fixtures.ts";
+import { standFetch } from "../../test/fixtures.ts";
 import { runsStand } from "../../test/runs/runs-stand.ts";
 import { RunsApp } from "./RunsApp.tsx";
 
@@ -13,11 +13,11 @@ beforeEach(() => {
 
 /**
  * The Runs page in the shell, reading from a stand-in instance; resolves once the list, the empty panel or the failure has been drawn.
- * @param stand the stand-in instance the page reads from.
- * @param options what to wait for.
+ * @param options the stand-in instance the page reads from, and what to wait for.
+ * @param options.stand the stand-in instance the page reads from, the Runs stand by default.
  * @param options.ready whether to wait until the page has drawn, rather than return at once.
  */
-export async function pageOn(stand: Stand = runsStand(), { ready = true }: PageOnOptions = {}) {
+export async function pageOn({ stand = runsStand(), ready = true }: PageOnOptions = {}) {
   const fetchWith = standFetch(stand);
   const view = render(<RunsApp fetchWith={fetchWith} />);
   if (ready) await waitFor(() => expect(screen.queryByRole("status", { name: "Loading runs" })).toBeNull());

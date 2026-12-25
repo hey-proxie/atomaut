@@ -19,7 +19,7 @@ const lineOf = (key: string): HTMLElement | null => rowOf(key).querySelector<HTM
 
 /** The page over the four runs, once the row titled `title` is drawn. */
 async function pageShowing(title: string): Promise<void> {
-  await pageOn(runsStand({ runs: runs() }));
+  await pageOn({ stand: runsStand({ runs: runs() }) });
   await screen.findByText(title);
 }
 

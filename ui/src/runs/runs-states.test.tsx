@@ -9,7 +9,7 @@ const MINUTE = 60_000;
 
 describe("the loading state", () => {
   it("is the board's list skeleton and rail skeleton, with the h1 and the count's skeleton already drawn", async () => {
-    await pageOn({ ...runsStand(), holdInstance: true }, { ready: false });
+    await pageOn({ stand: { ...runsStand(), holdInstance: true }, ready: false });
     const skeleton = await screen.findByRole("status", { name: "Loading runs" });
     expect(skeleton.getAttribute("aria-busy")).toBe("true");
     expect(skeleton.querySelectorAll(".skeleton-runs-row")).toHaveLength(6);
@@ -29,7 +29,7 @@ describe("wait cycles (A11-272)", () => {
   ];
 
   it("draws one banner for the cycle, naming it, and the cards say Waiting and name the cycle", async () => {
-    await pageOn(runsStand({ runs: cycle() }));
+    await pageOn({ stand: runsStand({ runs: cycle() }) });
     await screen.findByText("held");
     const banners = [...document.querySelectorAll(".status-banner")].map(textOf);
     expect(banners).toEqual(["Wait cycle A11-229 → A11-231 → A11-229: A11-229 is held behind A11-231's files; A11-231's worker waits on A11-229."]);
@@ -40,7 +40,7 @@ describe("wait cycles (A11-272)", () => {
   });
 
   it("draws no banner when no ticket waits on another", async () => {
-    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", { queuedAgo: MINUTE })] }));
+    await pageOn({ stand: runsStand({ runs: [working({ key: "A11-1", title: "at work", startedAgo: MINUTE }), queuedRun("A11-2", "q", { queuedAgo: MINUTE })] }) });
     await screen.findByText("at work");
     expect(document.querySelector(".status-banner")).toBeNull();
   });
@@ -51,20 +51,22 @@ describe("long waits (A11-298)", () => {
   const HOURS = 60 * MINUTE;
 
   it("draws one banner for a queued run that has waited more than two hours on the same ticket, naming what it waits on and whether that ticket can move", async () => {
-    await pageOn(runsStand({ runs: [
+    const runs = [
       working({ key: "A11-232", title: "holds", startedAgo: 5 * HOURS, paths: FILES }),
       queuedRun("A11-229", "waits", { queuedAgo: 5 * HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - 31 * HOURS - 20 * MINUTE } }),
-    ] }));
+    ];
+    await pageOn({ stand: runsStand({ runs }) });
     await screen.findByText("waits");
     const banners = [...document.querySelectorAll(".status-banner")].map(textOf);
     expect(banners).toEqual(["A11-229 has waited 31 h 20 min on A11-232's files: A11-232 is In progress, so it can move by itself."]);
   });
 
   it("draws none for a wait of under two hours", async () => {
-    await pageOn(runsStand({ runs: [
+    const runs = [
       working({ key: "A11-232", title: "holds", startedAgo: HOURS, paths: FILES }),
       queuedRun("A11-229", "waits", { queuedAgo: HOURS, paths: FILES, waitSince: { on: "A11-232", since: Date.now() - HOURS } }),
-    ] }));
+    ];
+    await pageOn({ stand: runsStand({ runs }) });
     await screen.findByText("waits");
     expect(document.querySelector(".status-banner")).toBeNull();
   });
@@ -72,7 +74,7 @@ describe("long waits (A11-298)", () => {
 
 describe("the empty state", () => {
   it("is No runs yet with Go to Tickets, 0 total, 0 of N busy, and no rail", async () => {
-    await pageOn(runsStand({ runs: [], max: 6 }));
+    await pageOn({ stand: runsStand({ runs: [], max: 6 }) });
     expect(await screen.findByText("No runs yet")).toBeTruthy();
     expect(screen.getByText("Queue tickets from the Tickets page and each one shows up here as it runs.")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Go to Tickets" }).getAttribute("href")).toBe("/tickets");
@@ -87,7 +89,7 @@ describe("the paused state", () => {
   it("says Workers paused and Nothing queued will start, draws the list and the rail, and Start workers posts /api/paused", async () => {
     let isPaused = true;
     const instance: InstanceAnswers = { config: queueingConfig(), get queue() { return queueWith(boardRuns(), { paused: isPaused }); }, post: () => { isPaused = false; return queueWith(boardRuns(), { paused: isPaused }); } };
-    const { fetchWith } = await pageOn({ connections: [PERSONAL], instances: { personal: instance } });
+    const { fetchWith } = await pageOn({ stand: { connections: [PERSONAL], instances: { personal: instance } } });
     expect(await screen.findByText("Workers paused")).toBeTruthy();
     expect(screen.getByText("Nothing queued will start.")).toBeTruthy();
     expect(rail().getByRole("button", { name: /^All runs/ })).toBeTruthy();
@@ -105,7 +107,7 @@ describe("the paused state", () => {
   });
 
   it("shows a refused pause in the failure banner", async () => {
-    await pageOn(runsStand({ post: () => ({ status: 409, error: "the pool is busy right now" }) }));
+    await pageOn({ stand: runsStand({ post: () => ({ status: 409, error: "the pool is busy right now" }) }) });
     fireEvent.click(await screen.findByRole("button", { name: "Pause" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("the pool is busy right now");
   });
@@ -136,7 +138,7 @@ describe("the error state", () => {
   });
 
   it("keeps the last good list beneath a refused action's banner", async () => {
-    await pageOn(runsStand({ post: () => ({ status: 409, error: "A11-179 cannot be dismissed" }) }));
+    await pageOn({ stand: runsStand({ post: () => ({ status: 409, error: "A11-179 cannot be dismissed" }) }) });
     fireEvent.click(within(document.getElementById("run-A11-179") as HTMLElement).getByRole("button", { name: "Dismiss from list" }));
     expect(textOf(await screen.findByRole("alert"))).toContain("A11-179 cannot be dismissed");
     expect(keysShown()).toHaveLength(50);
@@ -207,6 +209,17 @@ describe("the page while an SSH instance cannot be reached or an answer fails", 
   });
 });
 
+async function expectRailInSidebar(stand: ReturnType<typeof runsStand>): Promise<void> {
+  document.body.innerHTML = "";
+  await pageOn({ stand });
+  const nav = screen.getByRole("navigation", { name: "Run status" });
+  const sidebar = screen.getByRole("complementary", { name: "Atomaut" });
+  expect(sidebar.contains(nav)).toBe(true);
+  const order = [...sidebar.querySelectorAll("nav, a")].filter((element) => element.closest(".topbar-brand, .tabs") === null).map((element) => element.getAttribute("aria-label") ?? element.textContent);
+  expect(order.indexOf("Run status")).toBeGreaterThan(order.indexOf("Main"));
+  expect(order.indexOf("Run status")).toBeLessThan(order.indexOf("Settings"));
+}
+
 describe("a filter", () => {
   it("shows No runs in this status right now for a status no run has, with no footer", async () => {
     await pageOn();
@@ -237,19 +250,9 @@ describe("a filter", () => {
   });
 
   it("puts the rail in the sidebar, between Runs and Settings, whether workers are paused or not", async () => {
-    for (const stand of [false, true].map((paused) => runsStand({ paused }))) await expectRailInSidebar(stand);
+    for (const paused of [false, true]) await expectRailInSidebar(runsStand({ paused }));
   });
 
-  async function expectRailInSidebar(stand: ReturnType<typeof runsStand>): Promise<void> {
-    document.body.innerHTML = "";
-    await pageOn(stand);
-    const nav = screen.getByRole("navigation", { name: "Run status" });
-    const sidebar = screen.getByRole("complementary", { name: "Atomaut" });
-    expect(sidebar.contains(nav)).toBe(true);
-    const order = [...sidebar.querySelectorAll("nav, a")].filter((element) => element.closest(".topbar-brand, .tabs") === null).map((element) => element.getAttribute("aria-label") ?? element.textContent);
-    expect(order.indexOf("Run status")).toBeGreaterThan(order.indexOf("Main"));
-    expect(order.indexOf("Run status")).toBeLessThan(order.indexOf("Settings"));
-  }
 
   it("draws every status in the rail, a status with no runs dimmed", async () => {
     await pageOn();
@@ -282,7 +285,7 @@ describe("the list", () => {
   });
 
   it("has no footer when every run is shown at once", async () => {
-    await pageOn(runsStand({ runs: boardRuns().slice(0, 9) }));
+    await pageOn({ stand: runsStand({ runs: boardRuns().slice(0, 9) }) });
     expect(keysShown()).toHaveLength(9);
     expect(document.querySelector(".runs-footer")).toBeNull();
   });
@@ -303,7 +306,7 @@ describe("the list", () => {
   });
 
   it("links a row's key and title to Run detail, encoded", async () => {
-    await pageOn(runsStand({ runs: [working({ key: "A11-1", title: "One", startedAgo: MINUTE }), completed({ key: "A11 2", title: "Two", startedAgo: 3 * MINUTE })] }));
+    await pageOn({ stand: runsStand({ runs: [working({ key: "A11-1", title: "One", startedAgo: MINUTE }), completed({ key: "A11 2", title: "Two", startedAgo: 3 * MINUTE })] }) });
     expect(document.querySelector("#run-A11-1 .run-title")?.getAttribute("href")).toBe("/runs/A11-1");
     expect(document.querySelector("[id='run-A11 2'] .run-title")?.getAttribute("href")).toBe("/runs/A11%202");
   });
@@ -317,8 +320,9 @@ describe("the list", () => {
 
   it("serves a run's own address with Run detail, not the list", async () => {
     history.replaceState(null, "", "/runs/A11-184");
-    await pageOn(runsStand(), { ready: false });
-    expect((await screen.findByRole("heading", { level: 1 })).textContent).toBe("herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated");
+    await pageOn({ stand: runsStand(), ready: false });
+    const heading = await screen.findByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe("herdr's claude and codex integrations are installed by onboard and kept current, and herdr's plugins are auto-updated");
     expect(textOf(screen.getByRole("navigation", { name: "Breadcrumb" }))).toBe("Runs/A11-184");
     expect(screen.queryByRole("navigation", { name: "Run status" })).toBeNull();
     expect(document.title).toBe("Atomaut: Run detail");
