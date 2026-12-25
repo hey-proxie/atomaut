@@ -415,11 +415,11 @@ test("A11-549: the board-signals sweep runs the approval-coverage source, and it
 });
 
 test("HEY-410: a approval-coverage sweep the board's stop cut short leaves the stored signals as they were", async () => {
-  const stateDir = temporaryDirectory("approval-coverage-stop-");
+  const stateDirectory = temporaryDirectory("approval-coverage-stop-");
   const signal = { kind: "approval-not-covering-head" as const, key: null, reason: "kept from the last sweep", since: 0, act: "none", target: "a/b" };
-  setSignals(stateDir, "approval-coverage", [signal]);
+  setSignals(stateDirectory, "approval-coverage", [signal]);
   const codeHost = { openPullUrlsOf: async () => { markBoardStopping(); return []; } };
-  const ctx = { codeHost, reviewer: {}, settings: { stateDir }, now: () => 0 } as unknown as PoolContext;
-  await takingStopBack(() => syncApprovalCoverage(ctx, async () => ["a/b", "c/d"]));
-  assert.deepEqual(loadSignals(stateDir), [signal]);
+  const context = { codeHost, reviewer: {}, settings: { stateDir: stateDirectory }, now: () => 0 } as unknown as PoolContext;
+  await takingStopBack(() => syncApprovalCoverage(context, async () => ["a/b", "c/d"]));
+  assert.deepEqual(loadSignals(stateDirectory), [signal]);
 });
