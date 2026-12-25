@@ -6,25 +6,16 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, lutimesSync, mkdirSync, opendirSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { tmpDirForFile } from "../lib/tmp-fixture.ts";
+import { aged, DAY, folder, host, noPile, NOW, status, timer, UNUSED, USED, type Host } from "./compile-cache.test.support.ts";
 import { cacheRootOf, DOOMED_PREFIX } from "./cache-root.ts";
 import { isResting, runCommand, TIMER_RUN_MS, type CommandDeps } from "./command.ts";
 import { recordsReads } from "./mounts.ts";
-import { execStartNodes, nodesInUse, type NodesInUse } from "./nodes-in-use.ts";
+import { execStartNodes, nodesInUse } from "./nodes-in-use.ts";
 import { LOOK_PAUSE_MS, LOOKS_PER_PAUSE, PRESSURE_WAIT_MS } from "./pace.ts";
 import { clearingAllowedPath, statusPath } from "./status.ts";
-
-const UID = 1000;
-const DAY = 24 * 60 * 60 * 1000;
-/** A run's "now" is well ahead of the machine's clock, so every folder made here was created before it, and ages are set from it. */
-const NOW = Date.now() + 100 * DAY;
-const USED = "v24.21.0-x64-964aae3f-1000";
-const UNUSED = "v22.22.1-x64-9ac5647c-1000";
-const NODES: NodesInUse = { versions: new Set(["24.21.0"]), unsure: [] };
-
-type Host = { home: string; root: string; deps: CommandDeps; pauses: number[] };
 
 test("an unused version's folder goes whole, and a used version's stays", () => {
   const at = host();
@@ -383,36 +374,3 @@ test("the timer rests 24 hours after a pass that was complete or removed nothing
   assert.equal(isResting(pass({ complete: false, removed: 0 }), NOW + 1), true);
   assert.equal(isResting(pass({ complete: true, removed: 5 }), NOW + DAY), false);
 });
-
-function host(extra: Partial<CommandDeps> = {}): Host {
-  const home = tmpDirForFile("compile-cache-");
-  const root = join(home, ".cache", "node-compile-cache");
-  mkdirSync(root, { recursive: true });
-  const pauses: number[] = [];
-  const clock = { at: NOW };
-  const deps: CommandDeps = {
-    env: {}, home, uid: UID, nodes: () => NODES, now: () => clock.at, pause: (ms) => { pauses.push(ms); clock.at += ms; }, pressure: () => null, mountInfo: () => null,
-    ...extra,
-  };
-  return { home, root, deps, pauses };
-}
-
-/** Writes `path`, last written `written` and last read `read` days before the run. */
-function aged(path: string, written: number, read: number = written): string {
-  writeFileSync(path, "code");
-  utimesSync(path, new Date(NOW - read * DAY), new Date(NOW - written * DAY));
-  return path;
-}
-
-function folder(root: string, name: string, { entries, written = 30 }: { entries: Record<string, number>; written?: number }): string {
-  const dir = join(root, name);
-  mkdirSync(dir, { recursive: true });
-  for (const [entry, days] of Object.entries(entries)) aged(join(dir, entry), days);
-  utimesSync(dir, new Date(NOW - written * DAY), new Date(NOW - written * DAY));
-  return dir;
-}
-
-const status = (at: Host) => JSON.parse(readFileSync(statusPath({}, at.home), "utf8"));
-/** The host's first run was long after every entry and folder here were written and made, unless a case says otherwise: nothing is the pile, for the host `at`. */
-const noPile = (at: Host) => { mkdirSync(join(at.home, ".atomaut"), { recursive: true }); writeFileSync(statusPath({}, at.home), JSON.stringify({ firstRunAt: new Date(NOW - 1000 * DAY).toISOString() })); };
-const timer = (at: Host) => runCommand(["--timer"], at.deps);

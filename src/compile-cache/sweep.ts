@@ -4,10 +4,11 @@
  * @module
  */
 import { type Stats } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { takeByAge } from "./aged-folder.ts";
 import { cacheFolderOf, rootRefusal, statOrNull, type CacheFolder } from "./cache-root.ts";
 import { eachEntry, goesOn, newPass, type Entry, type Pass, type SweepOptions } from "./pass.ts";
+import { setAside } from "./set-aside.ts";
 import { type Tally } from "./tally.ts";
 import { takeWhole } from "./whole-folder.ts";
 
@@ -63,13 +64,44 @@ function sortName(pass: Pass, entry: Entry, found: CacheFolder[]): void {
   else found.push(folder);
 }
 
-/** In the `pass`, a doomed or unused `folder` goes whole; every other has its old entries taken. */
+/** In the `pass`, a doomed or unused `folder` goes whole, and every other is taken as a used one. */
 function takeFolder(pass: Pass, folder: CacheFolder): void {
   const path = join(pass.options.root, folder.name);
   const info = statOrNull(path);
   if (info === null || !info.isDirectory()) return;
-  if (folder.doomed || isUnused(pass, folder, info.mtimeMs)) takeWhole(pass, path, info.birthtimeMs);
-  else takeByAge(pass, path);
+  if (folder.doomed || isUnused(pass, folder, info.mtimeMs)) goWhole(pass, path, info);
+  else takeUsed(pass, path, info);
+}
+
+/** In the `pass`, the used folder at `path`, with its `info`, goes whole when it is set aside; otherwise its old entries are taken. */
+function takeUsed(pass: Pass, path: string, info: Stats): void {
+  const aside = setAside(pass, path, info);
+  if (aside === null) readWhileThere(pass, { path, ino: info.ino }, () => takeByAge(pass, path));
+  else takeWhole(pass, aside, info.birthtimeMs);
+}
+
+/** In the `pass`, takes whole the folder at `path`, with its `info`. A listing renames nothing itself, so a folder that moves under it was moved by the timer. */
+function goWhole(pass: Pass, path: string, info: Stats): void {
+  const take = (): void => takeWhole(pass, path, info.birthtimeMs);
+  if (pass.options.mode === "listing") readWhileThere(pass, { path, ino: info.ino }, take);
+  else take();
+}
+
+/** Runs `read` over `folder`, its path and the inode it had, in the `pass`. A listing can run beside the timer, which may rename the folder meanwhile: what was read of it is then not the whole. */
+function readWhileThere(pass: Pass, folder: Readonly<{ path: string; ino: number }>, read: () => void): void {
+  readUnlessGone(read);
+  if (statOrNull(folder.path)?.ino === folder.ino) return;
+  pass.tally.cutShort();
+  pass.tally.note(`${basename(folder.path)} was renamed while it was read: the figures are at least`);
+}
+
+/** Runs `read`, over a folder that may no longer be there to open. */
+function readUnlessGone(read: () => void): void {
+  try {
+    read();
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
 }
 
 /** Whether no Node the `pass` knows of has the version of `folder` and nothing has written to it, at `written`, for a day. Never so when the search for Nodes cannot be trusted. */

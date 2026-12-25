@@ -15,6 +15,9 @@ export type Entry = Pick<Dirent, "name" | "isDirectory">;
 /** A directory read one entry at a time. */
 export type EntryStream = Readonly<{ readSync: () => Entry | null; closeSync: () => void }>;
 
+/** A used folder that was renamed because its index was over the limit: its name before the rename. */
+export type SetAsideFolder = Readonly<{ folder: string; indexBytes: number }>;
+
 export type SweepOptions = Readonly<{
   root: string;
   uid: number;
@@ -30,6 +33,10 @@ export type SweepOptions = Readonly<{
   /** False where the mount records no reads (`noatime`). */
   readsRecorded: boolean;
   openDir?: (path: string) => EntryStream;
+  /** The size of the index of the folder at a path; its own size where this is not given. */
+  indexBytes?: (path: string) => number;
+  /** Keeps what was just set aside, before any of it is removed. */
+  recordSetAside: (aside: SetAsideFolder) => void;
 }>;
 
 export type Pass = Readonly<{ options: SweepOptions; tally: Tally }>;

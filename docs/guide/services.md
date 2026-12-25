@@ -125,6 +125,7 @@ Node never removes an entry of its compile cache (`~/.cache/node-compile-cache`)
 
 - a folder of a Node version that no installed or running program uses goes whole;
 - in a used version's folder, an entry neither written nor read for 7 days goes;
+- a used version's folder whose index (the folder's own size) is over 64 MB is set aside: renamed to `.prune-doomed-<name>` and emptied whole, at the same pace, and Node makes it again. Ageing cannot repair such a folder, because an ext4 index does not shrink. One made before the first run waits for the same permission as below, and none is set aside while an older set-aside folder of its name is still there; either way its old entries still go. `board_status` says when the last one was set aside;
 - it removes at most 100 entries a second, waits while the host's I/O is pressed, and rests 24 hours after a pass that was complete or removed nothing.
 
 **What was there before the first run on a host waits.** The timer lists it and removes none of it until you run `atomaut prune-compile-cache --allow-clearing` there; `--hold-clearing` takes that back. `atomaut prune-compile-cache` with no flag only lists, and prints the figures.

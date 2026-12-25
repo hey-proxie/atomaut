@@ -8,6 +8,7 @@ import { type SweepOptions } from "./pass.ts";
 import { type Tally } from "./tally.ts";
 
 const BYTES_PER_GB = 1e9;
+const BYTES_PER_MB = 1e6;
 
 /** The lines a run over `root` in `mode` (both of `run`) prints of its `tally`. The last is one logfmt line, which Vector ships from the journal. PURE. */
 export function reportLines(tally: Tally, run: Pick<SweepOptions, "mode" | "root">): string[] {
@@ -39,3 +40,6 @@ function logfmtLine(tally: Tally): string {
 
 /** `bytes` as the janitor says them, in GB. PURE. */
 export const gigabytes = ({ bytes }: Figure): string => `${(bytes / BYTES_PER_GB).toFixed(1)} GB`;
+
+/** `bytes` of a folder's index as the janitor says them, in whole MB. PURE. */
+export const megabytes = (bytes: number): string => `${Math.round(bytes / BYTES_PER_MB)} MB`;

@@ -103,6 +103,12 @@ test("HEY-320: board_status says what is left of the compile cache and what was 
   assert.match(lines[2] ?? "", /^Compile cache: /);
 });
 
+test("HEY-390: board_status ends the compile cache line with the folder last set aside, its index and when", () => {
+  const lastSetAside = { folder: "v24.21.0-x64-964aae3f-1000", at: "1970-01-01T00:00:00.000Z", indexBytes: 716_550_144 };
+  assert.equal(withStatus({ lastSetAside, waiting: figure(5, 1) }),
+    "Compile cache: 212,000 entries, 2.7 GB left; removed 24,000 (0.3 GB) 3 h 0 min ago; 5 entries (1.0 GB) wait for: atomaut prune-compile-cache --allow-clearing; set aside v24.21.0-x64-964aae3f-1000 (index 717 MB) 3 h 0 min ago");
+});
+
 test("HEY-320: the pile that waits is named with the command that lets it go, and once it is given, without", () => {
   const waiting = figure(7_600_000, 105);
   assert.match(withStatus({ waiting }) ?? "", /; 7,600,000 entries \(105\.0 GB\) wait for: atomaut prune-compile-cache --allow-clearing$/);
