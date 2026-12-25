@@ -12,9 +12,9 @@ import { claimedRowsWithComments, commentsOfRowIn, consumerFileTextOf, headBranc
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return answer; } };
 };
-const refusing = (args: string[]): string => { throw new Error(`HTTP 502 for ${args[0]}`); };
+const refusing = (arguments_: string[]): string => { throw new Error(`HTTP 502 for ${arguments_[0]}`); };
 
 const CLAIMED_QUERY = "query($owner:String!,$name:String!,$label:String!,$count:Int!,$window:Int!){"
   + "repository(owner:$owner,name:$name){issues(states:OPEN,labels:[$label],first:$count){totalCount nodes{number "
@@ -41,8 +41,8 @@ test("the open claimed rows: a refused read, an answer that is not JSON and one 
     "CONTROL: a read that worked and found no claimed row is the empty page");
 });
 
+  const pull = (headRepository: string | null) => JSON.stringify({ head: { ref: "agent/x-1", repo: headRepository === null ? null : { full_name: headRepository } }, base: { repo: { full_name: "a11ign/a11ign" } } });
 test("a pull request's head is read by REST (the core pool): its branch, and whether its repository is not the base's", () => {
-  const pull = (headRepo: string | null) => JSON.stringify({ head: { ref: "agent/x-1", repo: headRepo === null ? null : { full_name: headRepo } }, base: { repo: { full_name: "a11ign/a11ign" } } });
   const own = recording(pull("a11ign/a11ign"));
   assert.deepEqual(headBranchAndForkOf({ repo: "a11ign/a11ign", number: 2810, run: own.run }), { branch: "agent/x-1", fork: false });
   assert.deepEqual(own.seen, [["api", "repos/a11ign/a11ign/pulls/2810"]]);

@@ -1,12 +1,14 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the source is read off disk, and the code host is built over stand-in seams: nothing is spawned
 import { test } from "node:test";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
-import { fakePluginDeps } from "../../src/plugins/fakes/deps.ts";
+import { fakePluginDeps as fakePluginDependencies } from "../../src/plugins/fakes/deps.ts";
 import type { ExecResult } from "../../src/plugins/manifest.ts";
+import type { FileReader, HostOperation } from "./sync-gh-guard.types.ts";
 import { corePolicy } from "../../src/plugins/policy.ts";
 import { stackChecks } from "./checks/checks.ts";
 import { createCodeHost } from "./code-host/code-host.ts";
@@ -35,7 +37,7 @@ const RUN = "https://github.com/owner/repo/actions/runs/1";
  * The reads the board's sweeps make on every pass, with the arguments to ask them with. They are the call sites that held the loop (reviews, open pull requests, replies, feedback, CI spend, dependency pulls, merged findings).
  * The reviewer's start claims a head with `readReviewClaims` and `writeReviewClaim`: the port awaits them, so the start holds the loop for neither.
  */
-const ASYNCHRONOUS_READS: Readonly<Record<string, (host: ReturnType<typeof createCodeHost>) => Promise<unknown>>> = {
+const ASYNCHRONOUS_READS: Readonly<Record<string, HostOperation>> = {
   readOwnLogin: (host) => host.readOwnLogin(),
   readPullFeedback: (host) => host.readPullFeedback(PULL, "worker"),
   readReviewState: (host) => host.readReviewState(PULL),
@@ -54,7 +56,7 @@ const ASYNCHRONOUS_READS: Readonly<Record<string, (host: ReturnType<typeof creat
  * The operations the board makes on an event (A11-395, code host 4.0), with the arguments to ask them with. Each answers a promise and reaches GitHub through `deps.execAsync` alone: a stack merge, a rerun, an update, a close or a comment held the loop for as long as `gh` took.
  * Built over an `exec` that fails the test when `gh` is run through it.
  */
-const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, (host: ReturnType<typeof createCodeHost>) => Promise<unknown>>> = {
+const ASYNCHRONOUS_EVENT_OPERATIONS: Readonly<Record<string, HostOperation>> = {
   readQueueFailure: (host) => host.readQueueFailure!(PULL, "0".repeat(40)),
   readQueuedHead: (host) => host.readQueuedHead!(PULL, "0".repeat(40)),
   holdFromQueue: (host) => host.holdFromQueue!(PULL, true),
@@ -89,8 +91,8 @@ function typescriptFilesUnder(directory: string): string[] {
 }
 
 test("A11-356: no module under plugins/ spawns synchronously but those listed with the reason they never do so on the instance's loop", () => {
-  const spawning = typescriptFilesUnder(join(CHECKOUT, "plugins")).filter((file) => SYNC_SPAWN.test(readFileSync(file, "utf8"))).map((file) => relative(CHECKOUT, file)).sort();
-  assert.deepEqual(spawning.filter((file) => !(file in SPAWNING_MODULES)), [], "a module under plugins/ spawns synchronously: run the program through deps.execAsync, or list it with why it never runs on the instance's loop");
+  const spawning = typescriptFilesUnder(join(CHECKOUT, "plugins")).filter((file) => SYNC_SPAWN.test(readFileSync(file, "utf8"))).map((file) => relative(CHECKOUT, file)).toSorted(compareCodeUnits);
+  assert.deepEqual(spawning.filter((file) => !Object.hasOwn(SPAWNING_MODULES, file)), [], "a module under plugins/ spawns synchronously: run the program through deps.execAsync, or list it with why it never runs on the instance's loop");
   assert.deepEqual(Object.keys(SPAWNING_MODULES).filter((file) => !spawning.includes(file)), [], "an exception that no longer holds: the module spawns nothing synchronously now");
 });
 
@@ -98,17 +100,18 @@ test("A11-356, A11-395: the reads the board's sweeps make and the operations it 
   const sync: string[][] = [];
   const asynchronous: string[][] = [];
   const refused: ExecResult = { status: 1, stdout: "", stderr: "gh: stand-in" };
-  const hostOf = () => createCodeHost(fakePluginDeps({
+  const hostOf = () => createCodeHost(fakePluginDependencies({
     policy: corePolicy(() => ({ fields: "headRefOid,reviews", trustOf: () => "inside", settledOf: () => true, unrequiredRedOf: () => [] })),
-    exec: (file, args) => { sync.push([file, ...args]); return refused; },
-    execAsync: (file, args) => { asynchronous.push([file, ...args]); return Promise.resolve(refused); },
+    exec: (file, arguments_) => { sync.push([file, ...arguments_]); return refused; },
+    execAsync: (file, arguments_) => { asynchronous.push([file, ...arguments_]); return Promise.resolve(refused); },
   }));
   const assertAsksThroughExecAsync = async (name: string, call: (host: ReturnType<typeof hostOf>) => Promise<unknown>): Promise<void> => {
     const before = asynchronous.length;
-    await call(hostOf()).catch(() => undefined);
+    await Promise.allSettled([call(hostOf())]);
     assert.ok(asynchronous.length > before, `${name} asks GitHub through deps.execAsync`);
   };
-  for (const [name, call] of Object.entries({ ...ASYNCHRONOUS_READS, ...ASYNCHRONOUS_EVENT_OPERATIONS })) await assertAsksThroughExecAsync(name, call);
+  const asynchronousOperations = Object.entries({ ...ASYNCHRONOUS_READS, ...ASYNCHRONOUS_EVENT_OPERATIONS });
+  for (const [name, call] of asynchronousOperations) await assertAsksThroughExecAsync(name, call);
   assert.deepEqual(sync, [], "none of them ran a program through deps.exec, which holds the process still");
 });
 
@@ -116,18 +119,18 @@ test("A11-356: the stacking rows of doctor, which ask GitHub for each repository
   const sync: string[][] = [];
   const asynchronous: string[][] = [];
   const answer: ExecResult = { status: 0, stdout: "[]", stderr: "" };
-  const deps = fakePluginDeps({
+  const dependencies = fakePluginDependencies({
     clones: { repo: "/src/repo" },
-    exec: (file, args) => { sync.push([file, ...args]); return answer; },
-    execAsync: (file, args) => {
-      asynchronous.push([file, ...args]);
-      const stdout = file === "git" ? "git@github.com:owner/repo.git\n" : args[0] === "extension" ? LISTING : "[]";
+    exec: (file, arguments_) => { sync.push([file, ...arguments_]); return answer; },
+    execAsync: (file, arguments_) => {
+      asynchronous.push([file, ...arguments_]);
+      const stdout = file === "git" ? "git@github.com:owner/repo.git\n" : (arguments_[0] === "extension" ? LISTING : "[]");
       return Promise.resolve({ ...answer, stdout });
     },
   });
-  const checks = await stackChecks({ stack: true }, deps);
+  const checks = await stackChecks({ stack: true }, dependencies);
   assert.ok(checks.length > 0, "the rows are made");
-  assert.ok(asynchronous.some(([file, ...args]) => file === "gh" && args.join(" ") === "api repos/owner/repo/stacks"), "GitHub is asked about the repository the clone names");
+  assert.ok(asynchronous.some(([file, ...arguments_]) => file === "gh" && arguments_.join(" ") === "api repos/owner/repo/stacks"), "GitHub is asked about the repository the clone names");
   assert.deepEqual(sync, [], "nothing ran through deps.exec");
 });
 
@@ -135,16 +138,16 @@ test("A11-356: the stacking rows of doctor, which ask GitHub for each repository
  * Every operation of the object `createCodeHost` returns, by name, with its source: a spread of a function's answer is followed to the file that declares the function.
  * @param read the text of a file of the plugin, by its name
  */
-function operationSources(read: (file: string) => string): Map<string, string> {
+function operationSources(read: FileReader): Map<string, string> {
   const codeHost = read("code-host/code-host.ts");
-  const spread = [...returnedObjectOf("createCodeHost", codeHost).matchAll(/\.\.\.(\w+)\(/g)].map(([, name]) => name);
+  const spread = returnedObjectOf("createCodeHost", codeHost).matchAll(/\.\.\.(\w+)\(/g).map(([, name]) => name).toArray();
   const entries = spread.flatMap((name) => returnedObjectOf(name, read(fileDeclaring(name, codeHost))).split(/\n {4}(?=\w+: |\w+,)/).slice(1));
   return new Map(entries.map((entry) => [/^\w+/.exec(entry)?.[0] ?? "", entry]));
 }
 
 /** The file of the plugin that declares the function `name`, which `code-host/code-host.ts` (its text is `codeHost`) declares itself or imports. */
 function fileDeclaring(name: string, codeHost: string): string {
-  const imported = codeHost.split("\n").find((line) => line.startsWith("import {") && new RegExp(`\\b${name}\\b`).test(line));
+  const imported = codeHost.split("\n").find((line) => line.startsWith("import {") && new RegExp(String.raw`\b${name}\b`).test(line));
   if (imported === undefined) return "code-host/code-host.ts";
   const from = /from "(\.{1,2}\/[\w./-]+\.ts)"/.exec(imported)?.[1];
   return from === undefined ? "" : join("code-host", from);
@@ -159,18 +162,20 @@ function returnedObjectOf(name: string, text: string): string {
 }
 
 /** The operations of `sources` whose source names the synchronous runner, by itself or as a member of what it is made over. */
-const synchronousOf = (sources: ReadonlyMap<string, string>): string[] => [...sources].filter(([, source]) => /(?<!\w)gh(?!\w)|ghRunner\(|\bdeps\.exec\b/.test(source)).map(([name]) => name).sort();
+const synchronousOf = (sources: ReadonlyMap<string, string>): string[] => [...sources].filter(([, source]) => /(?<!\w)gh(?!\w)|ghRunner\(|\b(?:deps|dependencies)\.exec\b/.test(source)).map(([name]) => name).toSorted(compareCodeUnits);
 
 const pluginFile = (file: string): string => readFileSync(join(CHECKOUT, "plugins/github", file), "utf8");
 
 test("A11-356, A11-395: the operations that still run gh synchronously are the ones listed, each with why", () => {
   const sources = operationSources(pluginFile);
-  assert.deepEqual([...sources.keys()].sort(), Object.keys(createCodeHost(fakePluginDeps())).sort(), "POSITIVE CONTROL: every operation the code host has is read from the source");
-  assert.deepEqual(synchronousOf(sources), Object.keys(STILL_SYNCHRONOUS).sort(), "the code host hands the synchronous runner to an operation this list does not name, or an operation listed here is asynchronous now: update the list, and say why each remaining one is not an asynchronous read");
-  assert.deepEqual(Object.keys({ ...ASYNCHRONOUS_READS, ...ASYNCHRONOUS_EVENT_OPERATIONS }).filter((name) => name in STILL_SYNCHRONOUS), [], "an operation is either asynchronous or listed as still synchronous");
+  const hostOperations = Object.keys(createCodeHost(fakePluginDependencies())).toSorted(compareCodeUnits);
+  assert.deepEqual(sources.keys().toArray().toSorted(compareCodeUnits), hostOperations, "POSITIVE CONTROL: every operation the code host has is read from the source");
+  assert.deepEqual(synchronousOf(sources), Object.keys(STILL_SYNCHRONOUS).toSorted(compareCodeUnits), "the code host hands the synchronous runner to an operation this list does not name, or an operation listed here is asynchronous now: update the list, and say why each remaining one is not an asynchronous read");
+  assert.deepEqual(Object.keys({ ...ASYNCHRONOUS_READS, ...ASYNCHRONOUS_EVENT_OPERATIONS }).filter((name) => Object.hasOwn(STILL_SYNCHRONOUS, name)), [], "an operation is either asynchronous or listed as still synchronous");
 });
 
+const planted = (file: string): string => pluginFile(file).replace("readCiRunAsync(repository, runId, ghAsync)", "readCiRunAsync(repository, runId, seams.gh)").replace("closePullAsync(url, comment, ghAsync)", "closePullAsync(url, comment, ghRunner(dependencies))");
+
 test("an operation given the synchronous runner in a file the code host spreads is found", () => {
-  const planted = (file: string): string => pluginFile(file).replace("readCiRunAsync(repository, runId, ghAsync)", "readCiRunAsync(repository, runId, seams.gh)").replace("closePullAsync(url, comment, ghAsync)", "closePullAsync(url, comment, ghRunner(deps))");
   assert.deepEqual(synchronousOf(operationSources(planted)), ["armMerge", "closePull", "readCiRun"]);
 });

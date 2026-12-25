@@ -1,10 +1,13 @@
 /**
  * This file spawns nothing. Each read takes the `run` its caller hands it, builds the argument list its caller built, in the same order, and THROWS when `gh` refuses or answers what is not JSON, since what a caller does with a refusal stays in core.
  */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type {
   AssociatedPull, CommitFile, CommitPull, ProjectedIssue, PathCommit, PublishedRelease, PullDepthFacts, TimelineEvent, WorkflowDefinition,
 } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
+import type { RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
+import type {
+  ChangedFileName, CommentBody, CommentPageArguments, CommitPullHeadRaw, NumberedRowArguments, PathCommitsPageArguments, PullFilenamesPageArguments, RepositoryPathArguments, RepositorySha, RepositoryWorkflowArguments, ReleaseWindowArguments, WorkflowRunsArguments,
+} from "./readouts-reads.types.ts";
 
 const RAW = ["-H", "Accept: application/vnd.github.raw"];
 
@@ -20,16 +23,16 @@ const linesOf = (out: string): string[] => out.split("\n").filter(Boolean);
  * @param options.repo the repository, as owner and name
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function treeFilesOf({ repo, run }: { repo: string; run: RowsRun }): string[] {
+export function treeFilesOf({ repo, run }: RepositoryArguments): string[] {
   const jq = 'if .truncated then error("tree truncated") else .tree[] | select(.type == "blob") | .path end';
   return linesOf(run(["api", `repos/${repo}/git/trees/HEAD?recursive=1`, "--jq", jq]));
 }
 
-export function workflowDefinitionOf({ repo, workflow, run }: { repo: string; workflow: string; run: RowsRun }): WorkflowDefinition | null {
+export function workflowDefinitionOf({ repo, workflow, run }: RepositoryWorkflowArguments): WorkflowDefinition | null {
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}`]));
 }
 
-export function rawFileTextOf({ repo, path, run }: { repo: string; path: string; run: RowsRun }): string {
+export function rawFileTextOf({ repo, path, run }: RepositoryPathArguments): string {
   return run(["api", `repos/${repo}/contents/${path}`, ...RAW]);
 }
 
@@ -41,7 +44,7 @@ export function rawFileTextOf({ repo, path, run }: { repo: string; path: string;
  * @param options.perPage how many runs to ask for
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function scheduledRunsOf({ repo, workflow, perPage, run }: { repo: string; workflow: string; perPage: number; run: RowsRun }) {
+export function scheduledRunsOf({ repo, workflow, perPage, run }: WorkflowRunsArguments) {
   return JSON.parse(run(["api", `repos/${repo}/actions/workflows/${workflow}/runs?event=schedule&per_page=${perPage}`])).workflow_runs;
 }
 
@@ -54,8 +57,8 @@ export function scheduledRunsOf({ repo, workflow, perPage, run }: { repo: string
  * @param options.since the time to read comments from, or null for all of them
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function reportCommentBodiesOf({ repo, issue, perPage, since, run }: { repo: string; issue: number; perPage: number; since: string | null; run: RowsRun }): string[] {
-  return JSON.parse(run(["api", "--paginate", "--slurp", `repos/${repo}/issues/${issue}/comments?per_page=${perPage}${since ? `&since=${since}` : ""}`])).flat().map((c: { body: string }) => c.body);
+export function reportCommentBodiesOf({ repo, issue, perPage, since, run }: CommentPageArguments): string[] {
+  return JSON.parse(run(["api", "--paginate", "--slurp", `repos/${repo}/issues/${issue}/comments?per_page=${perPage}${since ? `&since=${since}` : ""}`])).flat().map((c: CommentBody) => c.body);
 }
 
 /**
@@ -65,7 +68,7 @@ export function reportCommentBodiesOf({ repo, issue, perPage, since, run }: { re
  * @param options.window how many releases to read
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function publishedReleasesOf({ repo, window, run }: { repo: string; window: number; run: RowsRun }): PublishedRelease[] {
+export function publishedReleasesOf({ repo, window, run }: ReleaseWindowArguments): PublishedRelease[] {
   return jsonList(run(["api", "--method", "GET", `repos/${repo}/releases`, "-f", `per_page=${window}`, "--jq", "[.[] | select(.draft | not) | {tag: .tag_name, at: .published_at}]"]), `${repo} releases`);
 }
 
@@ -76,6 +79,7 @@ export function publishedReleasesOf({ repo, window, run }: { repo: string; windo
  */
 function jsonList(text: string, what: string): any[] {
   const parsed = JSON.parse(text);
+  // eslint-disable-next-line unicorn/prefer-type-error -- readouts-rows.test.ts pins the plain "Error:" prefix of this message
   if (!Array.isArray(parsed)) throw new Error(`${what} did not answer a list`);
   return parsed;
 }
@@ -90,36 +94,36 @@ function jsonList(text: string, what: string): any[] {
  * @param options.since the date to list commits from, or null for all of them
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function pathCommitsPageOf({ repo, path, page, perPage, since, run }: { repo: string; path: string; page: number; perPage: number; since: string | null; run: RowsRun }): PathCommit[] {
+export function pathCommitsPageOf({ repo, path, page, perPage, since, run }: PathCommitsPageArguments): PathCommit[] {
   return jsonList(run(["api", "--method", "GET", `repos/${repo}/commits`, "-f", "sha=main", "-f", `path=${path}`, "-f", `per_page=${perPage}`, "-f", `page=${page}`,
     ...(since === null ? [] : ["-f", `since=${since}`]),
     "--jq", "[.[] | {sha, at: .commit.committer.date, parents: (.parents | length)}]"]), `${repo} commits under ${path}`);
 }
 
-export function commitFilesOf({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): CommitFile[] {
+export function commitFilesOf({ repo, sha, run }: RepositorySha): CommitFile[] {
   return jsonList(run(["api", `repos/${repo}/commits/${sha}`, "--jq", "[.files[] | {filename, previous_filename}]"]), `${repo} commit ${sha}`);
 }
 
-export function commitPullsOf({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): CommitPull[] {
+export function commitPullsOf({ repo, sha, run }: RepositorySha): CommitPull[] {
   return jsonList(run(["api", `repos/${repo}/commits/${sha}/pulls`, "--jq", "[.[] | {number, body}]"]), `${repo} pulls of ${sha}`);
 }
 
-export function pullDepthFactsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): PullDepthFacts {
+export function pullDepthFactsOf({ repo, number, run }: RepositoryRowArguments): PullDepthFacts {
   const pull = JSON.parse(run(["api", `repos/${repo}/pulls/${number}`]));
   return { changedFiles: Number(pull.changed_files), additions: Number(pull.additions), deletions: Number(pull.deletions), title: String(pull.title ?? ""), body: String(pull.body ?? "") };
 }
 
-export function pullFilenamesPageOf({ repo, number, perPage, run }: { repo: string; number: number; perPage: number; run: RowsRun }): string[] {
-  const files: { filename: string }[] = JSON.parse(run(["api", `repos/${repo}/pulls/${number}/files?per_page=${perPage}`]));
+export function pullFilenamesPageOf({ repo, number, perPage, run }: PullFilenamesPageArguments): string[] {
+  const files: ChangedFileName[] = JSON.parse(run(["api", `repos/${repo}/pulls/${number}/files?per_page=${perPage}`]));
   return files.map((file) => file.filename);
 }
 
-export function restRowBodyOf({ repo, number, run }: { repo: string; number: number | string; run: RowsRun }): string {
+export function restRowBodyOf({ repo, number, run }: NumberedRowArguments): string {
   return String(JSON.parse(run(["api", `repos/${repo}/issues/${number}`])).body ?? "");
 }
 
-export function commitAssociatedPullsOf({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): AssociatedPull[] {
-  return JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`])).map((p: { number: number; head: { sha: string } }) => ({ number: p.number, headRefOid: p.head.sha }));
+export function commitAssociatedPullsOf({ repo, sha, run }: RepositorySha): AssociatedPull[] {
+  return JSON.parse(run(["api", `repos/${repo}/commits/${sha}/pulls`])).map((p: CommitPullHeadRaw) => ({ number: p.number, headRefOid: p.head.sha }));
 }
 
 /**
@@ -129,11 +133,11 @@ export function commitAssociatedPullsOf({ repo, sha, run }: { repo: string; sha:
  * @param options.number the number of the pull request
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function pullFilenamesOf({ repo, number, run }: { repo: string; number: number | string; run: RowsRun }): string[] {
+export function pullFilenamesOf({ repo, number, run }: NumberedRowArguments): string[] {
   return linesOf(run(["api", "--paginate", `repos/${repo}/pulls/${number}/files`, "--jq", ".[].filename"]));
 }
 
-export function openPullHeadRefsOf({ repo, run }: { repo: string; run: RowsRun }): string[] {
+export function openPullHeadRefsOf({ repo, run }: RepositoryArguments): string[] {
   return run(["api", `repos/${repo}/pulls?state=open&per_page=100`, "--paginate", "--jq", ".[].head.ref"]).split("\n").filter((ref) => ref.trim() !== "");
 }
 
@@ -144,7 +148,7 @@ export function openPullHeadRefsOf({ repo, run }: { repo: string; run: RowsRun }
  * @param options.repo the repository, as owner and name
  * @param options.run the runner that calls `gh` with the arguments it is given
  */
-export function issueProjectionOf({ repo, run }: { repo: string; run: RowsRun }): ProjectedIssue[] {
+export function issueProjectionOf({ repo, run }: RepositoryArguments): ProjectedIssue[] {
   const projected = run(["api", `repos/${repo}/issues?state=all&per_page=100`, "--paginate", "--jq", '.[] | {number, state, isPullRequest: has("pull_request"), labels: [.labels[].name]}']);
   return projected.split("\n").filter((line) => line.trim() !== "").map((line) => {
     const issue = JSON.parse(line);
@@ -152,7 +156,8 @@ export function issueProjectionOf({ repo, run }: { repo: string; run: RowsRun })
   });
 }
 
-export function rowTimelineEventsOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): TimelineEvent[] {
+export function rowTimelineEventsOf({ repo, number, run }: RepositoryRowArguments): TimelineEvent[] {
+
   return JSON.parse(run(["api", `repos/${repo}/issues/${number}/timeline`, "--paginate"]));
 }
 

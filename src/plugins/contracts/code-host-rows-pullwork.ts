@@ -29,7 +29,7 @@ export type SweptPull = { number: number; headRefName: string; createdAt: string
  */
 export interface RowsPullwork {
   /** The arguments of the pull request write `mode` (`create` or `edit`) given the arguments `rest` the author passed. */
-  pullWriteArgs(mode: string, rest: readonly string[]): string[];
+  pullWriteArguments(mode: string, rest: readonly string[]): string[];
   /**
    * The arm that follows a CREATE, as arguments: auto-merge with a merge commit on the pull request the create made, named by `--head` when it was passed and otherwise by the tree's own `branch` (but only with `--repo`, since
    * GitHub refuses `--repo` with no selector; without it the checkout's own branch is read). `[]` when `--repo` is given and no branch is known, so the step is not sent at all rather than sent in the form GitHub refuses.
@@ -38,15 +38,15 @@ export interface RowsPullwork {
    * @param request.rest the arguments the author passed to the create
    * @param request.branch the branch of the checkout, or null when none is known
    */
-  armArgsAfterCreate(request: { rest: readonly string[]; branch: string | null }): string[][];
+  armArgumentsAfterCreate(request: { rest: readonly string[]; branch: string | null }): string[][];
   /**
-   * The label `label` put on the pull request a create made, as arguments, named as {@link armArgsAfterCreate} names it; `[]` when it cannot be.
+   * The label `label` put on the pull request a create made, as arguments, named as {@link armArgumentsAfterCreate} names it; `[]` when it cannot be.
    * @param request the arguments the author passed, the tree's branch, and the label
    * @param request.rest the arguments the author passed to the create
    * @param request.branch the branch of the checkout, or null when none is known
    * @param request.label the label to put on the pull request
    */
-  labelArgsAfterCreate(request: { rest: readonly string[]; branch: string | null; label: string }): string[][];
+  labelArgumentsAfterCreate(request: { rest: readonly string[]; branch: string | null; label: string }): string[][];
   /**
    * The arguments that make the label `name` with `description` in `repo`, or in the checkout's own repository when `repo` is `null`.
    * @param request the label to make, and the repository it is made in
@@ -54,7 +54,7 @@ export interface RowsPullwork {
    * @param request.description the description the label is given
    * @param request.repo the repository the label is made in, or null for the checkout's own
    */
-  labelCreateArgs(request: { name: string; description: string; repo: string | null }): string[];
+  labelCreateArguments(request: { name: string; description: string; repo: string | null }): string[];
 
   /**
    * Whether `repo` (the checkout's own when absent) has the label `name`. A 404 is `false`; any other failure THROWS, because "could not ask" and "absent" are different states.
@@ -63,7 +63,7 @@ export interface RowsPullwork {
    * @param request.repo the repository to look in, or the checkout's own when absent
    * @param request.run the runner that asks the code host
    */
-  labelExistsForOpening(request: { name: string; repo?: string; run: RowsRun }): boolean;
+  isLabelPresentForOpening(request: { name: string; repo?: string; run: RowsRun }): boolean;
   /**
    * The head of pull request `number` of `repo`, over REST (the core pool, not the GraphQL one that runs out). THROWS when the read is refused or is not JSON.
    * @param request the pull request to read, and the runner that asks the code host

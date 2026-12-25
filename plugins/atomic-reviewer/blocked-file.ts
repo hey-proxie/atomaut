@@ -8,6 +8,7 @@
 import { lstatSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { BlockedRead, ReviewFault } from "../../src/plugins/contracts/reviewer.ts";
+import type { BlockedFileWrite } from "./blocked-file.types.ts";
 
 /** The file's name, at the top of the review checkout. */
 export const BLOCKED_FILE = "review-blocked.json";
@@ -17,7 +18,7 @@ const MAX_BYTES = 64 * 1024;
 
 const FAULTS: readonly ReviewFault[] = ["acceptance", "environment"];
 
-const isFault = (value: unknown): value is ReviewFault => FAULTS.some((fault) => fault === value);
+const isFault = (value: unknown): value is ReviewFault => (FAULTS as readonly unknown[]).includes(value);
 const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
 const unusable = (why: string): BlockedRead => ({ unusable: `${BLOCKED_FILE} ${why}` });
 
@@ -30,8 +31,8 @@ const unusable = (why: string): BlockedRead => ({ unusable: `${BLOCKED_FILE} ${w
 export function blockedFileIn(tree: string, head: string): BlockedRead | null {
   try {
     return readBlock(join(tree, BLOCKED_FILE), head);
-  } catch (err) {
-    return unusable(`cannot be read: ${err instanceof Error ? err.message : String(err)}`);
+  } catch (error) {
+    return unusable(`cannot be read: ${Error.isError(error) ? error.message : String(error)}`);
   }
 }
 
@@ -45,7 +46,7 @@ function readBlock(path: string, head: string): BlockedRead | null {
 }
 
 /** What the `text` of a file written at `at` says of the review of `head`. PURE. */
-function blockIn(text: string, { head, at }: Readonly<{ head: string; at: number }>): BlockedRead | null {
+function blockIn(text: string, { head, at }: BlockedFileWrite): BlockedRead | null {
   const data = objectIn(text);
   if (data === null) return unusable("is not a JSON object");
   if (!isText(data.head)) return unusable("names no `head`");

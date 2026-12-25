@@ -1,12 +1,13 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the wrapper is rendered and asked about, never run: the template is read from this folder, the minter is a recorded `exec`, and nothing reaches `gh` or the network
 import { test } from "node:test";
+import { compareCodeUnits } from "../../src/lib/code-unit-order.ts";
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import type { ExecOptions, ExecResult } from "../../src/plugins/manifest.ts";
 import type { WrapperInputs } from "../../src/plugins/contracts/code-host.ts";
 import { appRolesOf, appsOfSettings, createWrapper, inputsOfSettings, wrapperIdentity, wrapperRoles } from "./wrapper.ts";
+import type { CalledCommand, Exec, ReadFile, RefusalExtras } from "./wrapper.types.ts";
 
 const PLACE: WrapperInputs["place"] = { binDir: "/opt/host/bin", tool: "/opt/agent-org", checkout: "/opt/project", stateEntry: (name: string) => `/opt/state/${name}` };
 const app = (role: string) => ({ mode: "github-apps" as const, appId: `id-${role}`, keyPath: `/opt/keys/${role}.pem`, ...(role === "workers" ? { installationId: "777", slug: "acme-workers" } : {}) });
@@ -21,15 +22,15 @@ const inputsOf = (roles: readonly string[], place = PLACE): WrapperInputs => ({
   identity: Object.fromEntries(["scheduler", "workers", "managers", "reviewer"].map((role) => [role, roles.includes(role) ? app(role) : users])) as WrapperInputs["identity"],
 });
 
-type Exec = (file: string, args: readonly string[], options?: ExecOptions) => ExecResult;
 const NO_PROGRAM: Exec = () => ({ status: null, stdout: "", stderr: "no program" });
 /**
  * A wrapper reading the template from disk, with `exec` as the minter's run.
  * @param exec the runner for the minter's program
  * @param readFile reads the template's text from a path
- * @param env the environment the wrapper reads its settings from
+ * @param environment the environment the wrapper reads its settings from
  */
-const wrapperWith = (exec: Exec = NO_PROGRAM, readFile: (path: string) => string = (path) => readFileSync(path, "utf8"), env: Record<string, string | undefined> = {}) => createWrapper({ exec, readFile, env });
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the tests pass the environment in this position, and the options form is a separate change to all of them
+const wrapperWith = (exec: Exec = NO_PROGRAM, readFile: ReadFile = (path) => readFileSync(path, "utf8"), environment: Record<string, string | undefined> = {}) => createWrapper({ exec, readFile, env: environment });
 
 test("the wrapper is an owned file: installed as <binDir>/gh, executable, holding the template filled from the inputs, no placeholder left", () => {
   const { target, mode, expected } = wrapperWith().file(inputsOf(["workers"]));
@@ -63,8 +64,10 @@ test("a template that cannot be read is no text (never the empty one), and one w
 test("the roles an App is declared for are the wrapper's role table, in the wrapper's order whatever order they were declared in", () => {
   const wrapper = wrapperWith();
   assert.deepEqual(wrapper.appRoles(inputsOf(["reviewer", "scheduler"])), ["scheduler", "reviewer"]);
-  assert.deepEqual(wrapperRoles(wrapper.file(inputsOf(["reviewer", "scheduler"])).expected!), ["scheduler", "reviewer"], "what the text names is what the inputs declare");
-  assert.deepEqual(wrapperRoles(wrapper.file(inputsOf([])).expected!), [], "no App declared: an empty table");
+  const rolesText = wrapper.file(inputsOf(["reviewer", "scheduler"])).expected!;
+  assert.deepEqual(wrapperRoles(rolesText), ["scheduler", "reviewer"], "what the text names is what the inputs declare");
+  const emptyText = wrapper.file(inputsOf([])).expected!;
+  assert.deepEqual(wrapperRoles(emptyText), [], "no App declared: an empty table");
   assert.equal(wrapperRoles("#!/bin/sh\nexec /usr/bin/gh \"$@\"\n"), null, "a copy from before #4900 names no table at all");
   assert.deepEqual(appRolesOf(inputsOf(["managers"])), ["managers"]);
 });
@@ -73,7 +76,8 @@ test("the identity block is the roles line and the app_declared() body, and it m
   const wrapper = wrapperWith();
   const one = wrapper.file(inputsOf(["workers"])).expected!;
   assert.equal(wrapperIdentity(one), wrapperIdentity(one.replace("# gh identity wrapper.", "# gh identity wrapper. (edited)")), "a comment is not identity");
-  assert.notEqual(wrapperIdentity(one), wrapperIdentity(wrapper.file(inputsOf(["workers", "managers"])).expected!));
+  const othersText = wrapper.file(inputsOf(["workers", "managers"])).expected!;
+  assert.notEqual(wrapperIdentity(one), wrapperIdentity(othersText));
   assert.equal(wrapperIdentity("#!/bin/sh\n"), null);
   assert.equal(wrapper.identityStale(inputsOf(["workers"]), one), false, "the same declaration is not stale");
   assert.equal(wrapper.identityStale(inputsOf(["workers", "managers"]), one), true, "a role the copy lacks is");
@@ -96,7 +100,7 @@ test("the identity block is the roles line and the app_declared() body, and it m
  * @param extra.realBin the real home's bin directory, which a test run may not write
  * @param extra.target the path the wrapper would be written to
  */
-const refusal = (inputs: WrapperInputs, text: string, extra: { installed?: string | null; allowNoApps?: boolean; under?: boolean; realBin?: string; target?: string } = {}) =>
+const refusal = (inputs: WrapperInputs, text: string, extra: RefusalExtras = {}) =>
   wrapperWith().refusal({ inputs, target: extra.target ?? "/opt/host/bin/gh", text, installed: extra.installed ?? null, allowNoApps: extra.allowNoApps ?? false, under: extra.under ?? false, realBin: extra.realBin ?? "/nonexistent/real-bin" });
 const textFor = (roles: readonly string[], place = PLACE) => wrapperWith().file(inputsOf(roles, place)).expected!;
 
@@ -152,8 +156,8 @@ test("A11-84: the detector says what is wrong with the installed wrapper, and no
 });
 
 test("A11-84: the mint probe runs the minter the wrapper names with the declared App and a token directory of its own, and names the first line the minter printed", () => {
-  const calls: { file: string; args: readonly string[]; env: Readonly<Record<string, string>> | undefined }[] = [];
-  const ok: Exec = (file, args, options) => { calls.push({ file, args, env: options?.env }); return { status: 0, stdout: "ghs_token\n", stderr: "" }; };
+  const calls: CalledCommand[] = [];
+  const ok: Exec = (file, arguments_, options) => { calls.push({ file, args: arguments_, env: options?.env }); return { status: 0, stdout: "ghs_token\n", stderr: "" }; };
   const inputs = inputsOf(["workers"]);
   assert.equal(wrapperWith(ok).mintFailure(inputs, "workers"), null, "POSITIVE: it mints");
   assert.deepEqual([calls[0].file, calls[0].args], ["node", ["/opt/agent-org/plugins/github/app-token.ts", "workers"]], "the minter the wrapper names, run for the role");
@@ -181,6 +185,6 @@ test("the settings are read into inputs leniently: the host file's reader has re
 test("the template is shipped beside the renderer, and is the wrapper: a shell script that routes by workspace", () => {
   const text = readFileSync(join(import.meta.dirname, "wrapper", "gh"), "utf8");
   assert.ok(text.startsWith("#!/bin/sh\n# gh identity wrapper."));
-  assert.equal([...text.matchAll(/@@([A-Za-z0-9]+)@@/g)].map(([, name]) => name).filter((name, at, all) => all.indexOf(name) === at).sort().join(','), "appDeclared,appRoles,appTokenDir,appTokenScript,authorFlagScript,binDir,canaryStateFile,leadsDir,workersDir",
+  assert.equal(text.matchAll(/@@([A-Za-z0-9]+)@@/g).map(([, name]) => name).toArray().filter((name, at, all) => all.indexOf(name) === at).toSorted(compareCodeUnits).join(','), "appDeclared,appRoles,appTokenDir,appTokenScript,authorFlagScript,binDir,canaryStateFile,leadsDir,workersDir",
     "the nine values the renderer fills: a tenth would be refused by name when the wrapper is rendered");
 });

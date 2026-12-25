@@ -46,7 +46,7 @@
     "plugins/github/review-claim-read-cache.test.ts": 7,
     "plugins/github/rows/close-rows-full-form-process.test.ts": 17,
     "plugins/github/rows/close-rows-sweep-retry-process.test.ts": 27,
-    "plugins/github/rows/cross-repo-red-refusal-process.test.ts": 50,
+    "plugins/github/rows/cross-repository-red-refusal-process.test.ts": 50,
     "plugins/github/rows/gate/gate-runner.test.ts": 7,
     "plugins/github/rows/reports/dora-rows.test.ts": 4,
     "plugins/github/rows/runners-inherit.test.ts": 1,

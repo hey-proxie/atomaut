@@ -103,11 +103,11 @@ const labelAddedTo = (world: FakeRowsWorld, { repo, number, label }: Parameters<
   if (!row.labels.includes(label)) row.labels.push(label);
 };
 
-const rowFactOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "rowCarriesLabel"> => ({
+const rowFactOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "hasRowLabel"> => ({
   blockedByOf: ({ repo, number }) => noted(world, `blockedByOf ${repo}#${number}`, () => ({ blockedBy: blockedByNodes(world, rowIn(world, repo, number)) })),
   bodyAndLabelsOf: ({ repo, number }) => noted(world, `bodyAndLabelsOf ${repo}#${number}`, () => bodyAndLabelsIn(world, repo, number)),
   rowShapeFactsOf: ({ repo, number }) => noted(world, `rowShapeFactsOf ${repo}#${number}`, () => rowShapeIn(world, repo, number)),
-  rowCarriesLabel: ({ repo, number, label }) => rowIn(world, repo, number).labels.includes(label),
+  hasRowLabel: ({ repo, number, label }) => rowIn(world, repo, number).labels.includes(label),
 });
 
 const pullOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf" | "crossReferencingPullsOf"> => ({
@@ -129,7 +129,7 @@ const labelOperations = (world: FakeRowsWorld): Pick<CodeHostRows, "ensureLabelI
   addLabelToRowIn: (request) => labelAddedTo(world, request),
 });
 
-export function rulesOperations(world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "rowCarriesLabel" | "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf"
+export function rulesOperations(world: FakeRowsWorld): Pick<CodeHostRows, "blockedByOf" | "bodyAndLabelsOf" | "rowShapeFactsOf" | "hasRowLabel" | "openPullReviewsOf" | "commitsOfPull" | "closingPullsOf"
   | "crossReferencingPullsOf" | "changedPathsOfPull" | "openPullsWithFilesOf" | "pullFilePathsOf" | "ensureLabelIn" | "addLabelToRowIn" | "compareShaWithMain"> {
   return {
     ...rowFactOperations(world),

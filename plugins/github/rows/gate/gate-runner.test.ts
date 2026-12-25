@@ -14,13 +14,13 @@ import type { ExecOptions, ExecResult } from "../../../../src/plugins/manifest.t
 import { realExec } from "../../../../src/plugins/real-seams.ts";
 import { GhFailure } from "../../gh.ts";
 import { gateRunner, runGhTogether } from "./gate-runner.ts";
+import type { CalledExec, CodedError, CodedRefusal, RefusalDetail, StubbedBody, ThrowingCall, ThrownError } from "./gate-runner.types.ts";
 
-type Called = { file: string; args: readonly string[]; options: ExecOptions };
 
 function injected(answer: ExecResult) {
-  const called: Called[] = [];
+  const called: CalledExec[] = [];
   const told: string[] = [];
-  return { called, told, deps: { exec: (file: string, args: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args, options }); return answer; }, log: (line: string) => told.push(line) } };
+  return { called, told, deps: { exec: (file: string, commandArguments: readonly string[], options: ExecOptions = {}): ExecResult => { called.push({ file, args: commandArguments, options }); return answer; }, log: (line: string) => { told.push(line); } } };
 }
 
 test("a call is `gh` with the bound, aimed by GH_REPO where the caller names a repository and by nothing where it names none", () => {
@@ -41,17 +41,17 @@ test("a failed call throws what `execFileSync` threw: the status, stderr and std
   assert.ok(error instanceof GhFailure);
   assert.deepEqual([error.status, error.stderr, error.stdout], [1, "gh: Not Found (HTTP 404)\n", "partial"]);
   assert.match(error.message, /^Command failed: gh api x\ngh: Not Found \(HTTP 404\)/);
-  assert.equal((error as { code?: string }).code, undefined, "a refusal that is not a timeout carries no timeout code");
+  assert.equal((error as CodedError).code, undefined, "a refusal that is not a timeout carries no timeout code");
 });
 
-const refusalOf = (run: () => unknown): { code?: string; status?: number | null; signal?: string | null; stderr?: string; message?: string } => {
+const refusalOf = (run: ThrowingCall): RefusalDetail => {
   const refused = thrownBy(run);
   if (refused === undefined) throw new Error("the call was expected to be refused");
   return refused.error as never;
 };
 
 /** What `run` throws, wrapped so a thrown `undefined` is told from a `run` that threw nothing (`undefined`). */
-function thrownBy(run: () => unknown): { error: unknown } | undefined {
+function thrownBy(run: ThrowingCall): ThrownError | undefined {
   try {
     run();
     return undefined;
@@ -109,7 +109,7 @@ test("a batch is ONE `node` with the worker's text, the calls as JSON and the bo
 test("#4148: the batch worker NAMES ITSELF to the ledger (the 852 calls that read /usr/bin/node): the first line of its text is where the wrapper's cut command line finds a script", () => {
   const { called, deps } = injected({ status: 0, stdout: "[]", stderr: "" });
   runGhTogether(deps, { calls: [], env: {}, callMs: 1, graceMs: 1, maxBuffer: 1 });
-  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replace(/\s+/g, " ")}`.slice(0, 160);
+  const cmdline = `/usr/bin/node -e ${String(called[0].args[1]).replaceAll(/\s+/g, " ")}`.slice(0, 160);
   assert.equal(callerScript(cmdline), "work-gate.ts");
   assert.equal(callerScript("/usr/bin/node -e const { execFile } = require(\"node:child_process\"); const one"), "/usr/bin/node", "the control: without the name it IS the unnamed caller");
 });
@@ -122,22 +122,22 @@ const SLACK_MS = 5_000;
  * @param script the shell script the stub `gh` runs
  * @param body what runs while the stub is first on PATH
  */
-function withStub<T>(script: string, body: () => T): T {
-  const dir = mkdtempSync(join(tmpdir(), "gate-runner-"));
+function withStub<T>(script: string, body: StubbedBody<T>): T {
+  const directory = mkdtempSync(join(tmpdir(), "gate-runner-"));
   const outerPath = process.env.PATH;
   try {
-    return runWithStub(dir, script, body);
+    return runWithStub(directory, script, body);
   } finally {
     process.env.PATH = outerPath;
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-/** Writes the stub `gh` that runs `script` into `dir`, puts `dir` first on PATH, and runs `body`. */
-function runWithStub<T>(dir: string, script: string, body: () => T): T {
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\n${script}\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-  process.env.PATH = `${dir}:${process.env.PATH}`;
+/** Writes the stub `gh` that runs `script` into `directory`, puts `directory` first on PATH, and runs `body`. */
+function runWithStub<T>(directory: string, script: string, body: StubbedBody<T>): T {
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\n${script}\n`);
+  chmodSync(join(directory, "gh"), 0o755);
+  process.env.PATH = `${directory}:${process.env.PATH}`;
   return body();
 }
 
@@ -145,12 +145,12 @@ test("a `gh` that never returns ends at the bound with ETIMEDOUT, while one that
   withStub(`case "$1" in\n  hang) exec sleep 60 ;;\n  ok) echo answered ;;\n  *) echo 'gh: Not Found (HTTP 404)' >&2; exit 1 ;;\nesac`, () => {
     const run = gateRunner({ exec: realExec, log: () => undefined }, { timeoutMs: BOUND_MS, capture: true });
     const began = Date.now();
-    const refusal = (() => { try { run(["hang"]); } catch (error) { return error as { code?: string }; } })();
+    const refusal = (() => { try { run(["hang"]); } catch (error) { return error as CodedError; } })();
     const tookMs = Date.now() - began;
     assert.equal(refusal?.code, "ETIMEDOUT");
     assert.ok(tookMs >= BOUND_MS && tookMs < BOUND_MS + SLACK_MS, `ended at the bound, not at the sleeper's minute: ${tookMs} ms`);
     assert.equal(run(["ok"]), "answered\n");
-    const refused = (() => { try { run(["nope"]); } catch (error) { return error as { code?: string; status?: number | null }; } })();
+    const refused = (() => { try { run(["nope"]); } catch (error) { return error as CodedRefusal; } })();
     assert.deepEqual([refused?.status, refused?.code], [1, undefined]);
   });
 });

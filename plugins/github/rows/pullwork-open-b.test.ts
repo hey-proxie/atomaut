@@ -10,6 +10,7 @@ import assert from "node:assert/strict";
 import type { RowsHelpers, RowsRun } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
+import type { FakeGhAnswers } from "./pullwork-open-b.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const BOT = "a11ign-workers[bot]";
@@ -22,11 +23,11 @@ const ACCESS_403 = Object.assign(new Error("Command failed: gh api user --jq .lo
  * @param answers.user the answer of `api user`
  * @param answers.viewer the answer of the GraphQL viewer read
  */
-function fakeGh(answers: { user: string | (() => string); viewer: string | (() => string) }) {
+function fakeGh(answers: FakeGhAnswers) {
   const asked: string[] = [];
-  const run: RowsRun = (args) => {
-    const which = args[0] === "api" && args[1] === "user" ? "user" : args[0] === "api" && args[1] === "graphql" && args.join(" ").includes("viewer") ? "viewer" : null;
-    assert.ok(which, `an unexpected gh call: ${args.join(" ")}`);
+  const run: RowsRun = (arguments_) => {
+    const which = arguments_[0] === "api" && arguments_[1] === "user" ? "user" : (arguments_[0] === "api" && arguments_[1] === "graphql" && arguments_.join(" ").includes("viewer") ? "viewer" : null);
+    assert.ok(which, `an unexpected gh call: ${arguments_.join(" ")}`);
     asked.push(which);
     const answer = answers[which];
     return typeof answer === "function" ? answer() : answer;

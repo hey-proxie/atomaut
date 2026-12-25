@@ -1,11 +1,9 @@
-import { spawn, type ChildProcessByStdio } from "node:child_process";
-import type { Readable } from "node:stream";
+import { spawn } from "node:child_process";
 import type { ExecOptions, ExecResult } from "../../../src/plugins/manifest.ts";
+import type { Child, CommandRun, CutRun, ExitWatch, KeepRun, OutputReader, Overflow, TextReader } from "./command-exec.types.ts";
 
 /** The most a program may print before the command stops reading it. */
 const MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
-
-type Child = ChildProcessByStdio<null, Readable, Readable>;
 
 /**
  * Runs a program for real, without holding the event loop: its status (null when it could not start, ran past `timeoutMs` or printed more than {@link MAX_OUTPUT_BYTES}, with the reason in stderr) and what
@@ -13,33 +11,11 @@ type Child = ChildProcessByStdio<null, Readable, Readable>;
  * A plugin imports core's types only (ADR 0001), so a command runs its own runner with this spawn, not core's deps.
  * A cut program is answered at once: its pipes are let go, so a grandchild still holding them cannot keep the answer waiting for `close`.
  * @param file the program to run, such as `gh`
- * @param args the arguments the program gets, one per entry
+ * @param arguments_ the arguments the program gets, one per entry
  * @param options the extra environment and the optional `timeoutMs`
  */
-export function commandExecAsync(file: string, args: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
-  return new Promise((done) => startCommand({ file, args, options, done }));
-}
-
-interface CommandRun {
-  file: string;
-  args: readonly string[];
-  options: ExecOptions;
-  done: (result: ExecResult) => void;
-}
-
-interface CutRun {
-  child: Child;
-  file: string;
-  done: (result: ExecResult) => void;
-  code: string;
-  timer: ReturnType<typeof setTimeout> | undefined;
-}
-
-interface ExitWatch {
-  child: Child;
-  timer: ReturnType<typeof setTimeout> | undefined;
-  done: (result: ExecResult) => void;
-  printed: () => { stdout: string; stderr: string };
+export function commandExecAsync(file: string, arguments_: readonly string[], options: ExecOptions = {}): Promise<ExecResult> {
+  return new Promise((done) => startCommand({ file, args: arguments_, options, done }));
 }
 
 function startCommand({ file, args, options, done }: CommandRun): void {
@@ -73,7 +49,7 @@ function cutCommand({ child, file, done, code, timer }: CutRun): void {
  * @param child the running program whose output is read
  * @param overflowed called once the output passes the limit
  */
-function collectOutput(child: Child, overflowed: () => void): () => { stdout: string; stderr: string } {
+function collectOutput(child: Child, overflowed: Overflow): OutputReader {
   let bytes = 0;
   const addBytes = (size: number) => (bytes += size);
   const stdout = keepStream({ stream: child.stdout, addBytes, overflowed });
@@ -81,13 +57,7 @@ function collectOutput(child: Child, overflowed: () => void): () => { stdout: st
   return () => ({ stdout: stdout(), stderr: stderr() });
 }
 
-interface KeepRun {
-  stream: Readable;
-  addBytes: (size: number) => number;
-  overflowed: () => void;
-}
-
-function keepStream({ stream, addBytes, overflowed }: KeepRun): () => string {
+function keepStream({ stream, addBytes, overflowed }: KeepRun): TextReader {
   const chunks: Buffer[] = [];
   stream.on("data", (chunk: Buffer) => {
     if (addBytes(chunk.length) > MAX_OUTPUT_BYTES) overflowed();

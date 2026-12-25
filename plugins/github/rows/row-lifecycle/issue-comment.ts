@@ -1,4 +1,4 @@
-import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { CommentOnIssueArguments } from "./issue-comment.types.ts";
 
 /**
  * The comment an org report leaves on a standing issue.
@@ -9,6 +9,6 @@ import type { RowsRun as Run } from "../../../../src/plugins/contracts/code-host
  * @param row.body the text of the comment
  * @param row.run the executor that runs `gh`, as the caller hands it in
  */
-export function commentOnIssue({ repo, issue, body, run }: { repo: string; issue: number | string; body: string; run: Run }): void {
+export function commentOnIssue({ repo, issue, body, run }: CommentOnIssueArguments): void {
   run(["issue", "comment", String(issue), "--repo", repo, "--body", body]);
 }

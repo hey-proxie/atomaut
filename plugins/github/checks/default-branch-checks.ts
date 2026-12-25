@@ -1,8 +1,9 @@
 import type { DefaultBranchRed } from "../../../src/plugins/contracts/code-host.ts";
 import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { failingChecks, settledChecks, type Check } from "../pulls/pull-feedback.ts";
-import { laterPageArgs, laterPageQuery, readRestOfRollup, wholeRollup, type Contexts } from "../pulls/rollup-pages.ts";
+import { laterPageArguments, laterPageQuery, readRestOfRollup, wholeRollup } from "../pulls/rollup-pages.ts";
+import type { BranchHead, GhRunner, NamedRepository } from "./default-branch-checks.types.ts";
 
 /**
  * What is asked of each check, on the first page of the head's rollup and on every later one. A commit status is read as a check run, as `pulls/pull-feedback.ts` reads it.
@@ -21,7 +22,7 @@ const QUERY = `query($owner: String!, $repo: String!) { repository(owner: $owner
 } } } }`;
 
 /** The `gh` arguments that ask the head of `named`'s default branch for its checks. */
-const argsOf = (named: { owner: string; name: string }): string[] => ["api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${named.owner}`, "-f", `repo=${named.name}`];
+const argumentsOf = (named: NamedRepository): string[] => ["api", "graphql", "-f", `query=${QUERY}`, "-f", `owner=${named.owner}`, "-f", `repo=${named.name}`];
 
 /**
  * THE CHECKS FAILING ON THE HEAD OF `repository`'S DEFAULT BRANCH, and those whose newest run passed there (`passing`, which is positive evidence: a check still running or never run is in neither, and `pending`, those still to conclude), or null for "could not ask": a repository that is not `owner/name`, a refused `run`, a repository with no default branch or a branch whose
@@ -31,17 +32,14 @@ const argsOf = (named: { owner: string; name: string }): string[] => ["api", "gr
  * @param run the executor each `gh` call goes through
  * @param policy the policy that judges which checks are red
  */
-export function readDefaultBranchRed(repository: string, run: (args: string[]) => string, policy: CodeHostPolicy): DefaultBranchRed | null {
+export function readDefaultBranchRed(repository: string, run: GhRunner, policy: CodeHostPolicy): DefaultBranchRed | null {
   const named = repositoryOf(repository);
   if (named === null) return null;
   return readRedOrNull(run, named, policy);
 }
 
-/** The head of a default branch as its first read answers it: the branch, the commit and the first page of its checks. */
-type BranchHead = Readonly<{ branch: string; head: string; contexts: Contexts }>;
-
 /** What the head of the default branch of `named` holds, read through `run` and judged by `policy`, or null when `run` refuses or answers a shape that is no reading either. */
-function readRedOrNull(run: (args: string[]) => string, named: { owner: string; name: string }, policy: CodeHostPolicy): DefaultBranchRed | null {
+function readRedOrNull(run: GhRunner, named: NamedRepository, policy: CodeHostPolicy): DefaultBranchRed | null {
   try {
     return wholeRed(run, named, policy);
   } catch {
@@ -50,10 +48,10 @@ function readRedOrNull(run: (args: string[]) => string, named: { owner: string; 
 }
 
 /** {@link readRedOrNull} of `named` through `run` and `policy`, THROWING where that answers null for a refused or unreadable read. */
-function wholeRed(run: (args: string[]) => string, named: { owner: string; name: string }, policy: CodeHostPolicy): DefaultBranchRed | null {
-  const first = headIn(run(argsOf(named)));
+function wholeRed(run: GhRunner, named: NamedRepository, policy: CodeHostPolicy): DefaultBranchRed | null {
+  const first = headIn(run(argumentsOf(named)));
   if (first === null) return null;
-  const contexts = wholeRollup(first.contexts, (cursor) => run(laterPageArgs(LATER_QUERY, named, { oid: first.head, cursor })));
+  const contexts = wholeRollup(first.contexts, (cursor) => run(laterPageArguments(LATER_QUERY, named, { oid: first.head, cursor })));
   return redOf({ ...first, contexts }, policy);
 }
 
@@ -78,7 +76,7 @@ function redOf({ branch, head, contexts }: BranchHead, policy: CodeHostPolicy): 
  * The owner and name of a repository written `owner/name`, or null for any other text.
  * @param repository the text to read, as `owner/name`
  */
-function repositoryOf(repository: string): { owner: string; name: string } | null {
+function repositoryOf(repository: string): NamedRepository | null {
   const match = /^([^/\s]+)\/([^/\s]+)$/.exec(repository);
   return match === null ? null : { owner: match[1], name: match[2] };
 }
@@ -96,7 +94,7 @@ export async function readDefaultBranchRedAsync(repository: string, run: AsyncGh
 }
 
 /** {@link readRedOrNull} of `named` through `run`, judged by `policy`, without holding the process still. */
-async function readRedOrNullAsync(run: AsyncGh, named: { owner: string; name: string }, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
+async function readRedOrNullAsync(run: AsyncGh, named: NamedRepository, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
   try {
     return await wholeRedAsync(run, named, policy);
   } catch {
@@ -105,9 +103,9 @@ async function readRedOrNullAsync(run: AsyncGh, named: { owner: string; name: st
 }
 
 /** {@link wholeRed} of `named` through `run` and `policy`, without holding the process still: null too for a check list that could not be read whole. */
-async function wholeRedAsync(run: AsyncGh, named: { owner: string; name: string }, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
-  const first = headIn(await run(argsOf(named)));
+async function wholeRedAsync(run: AsyncGh, named: NamedRepository, policy: CodeHostPolicy): Promise<DefaultBranchRed | null> {
+  const first = headIn(await run(argumentsOf(named)));
   if (first === null) return null;
-  const { contexts, cut } = await readRestOfRollup(first.contexts, (cursor) => run(laterPageArgs(LATER_QUERY, named, { oid: first.head, cursor })));
+  const { contexts, cut } = await readRestOfRollup(first.contexts, (cursor) => run(laterPageArguments(LATER_QUERY, named, { oid: first.head, cursor })));
   return cut === null ? redOf({ ...first, contexts }, policy) : null;
 }

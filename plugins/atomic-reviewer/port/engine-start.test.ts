@@ -10,10 +10,12 @@ import { loadReviewerGate } from "../../../src/ticket-mode/reviewer-port/reviewe
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import { readCodexLimits, type CodexLimits } from "../limits/codex-limits.ts";
 import { holdEngine, readEngines } from "../engine/engine-state.ts";
-import { atomicReviewerPort, type ReviewerSettings, type Seams } from "../port.ts";
+import { atomicReviewerPort } from "../port.ts";
+import type { ReviewerSettings, Seams } from "./port-context.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 import type { CodeHost } from "../../../src/plugins/contracts/code-host.ts";
-import { at, ghFor, herdr, PR_URL, refusalOf, verdictTree, verdictLine, H1, type Status } from "./port-fixture.ts";
+import { at, ghFor, herdr, PR_URL, refusalOf, verdictTree, verdictLine, H1 } from "./port-fixture.ts";
+import type { Status } from "./port-fixture.types.ts";
 
 const WEEK_RESET = 1798322557000;
 const DURING = Date.parse("2026-12-25T02:00:00Z");

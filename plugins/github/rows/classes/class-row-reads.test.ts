@@ -64,14 +64,14 @@ test("the titled listing is the same call with the fields the labelling reads, k
 
 test("the rows of a label are read as the by-label connection in BOTH states, the open ones first, with number, title, state and close time; a refusal throws", () => {
   const nodes = { OPEN: [{ number: 4800, title: "open one", state: "OPEN", closedAt: null }], CLOSED: [{ number: 4700, title: "closed one", state: "CLOSED", closedAt: "2026-10-09T08:00:00Z" }] };
-  const seen = recording((args: string[]) => { const read = readsRowsByLabel(args); return read === null ? new Error("unexpected") : JSON.parse(connectionOf(nodes[read.state])); });
+  const seen = recording((commandArguments: string[]) => { const read = readsRowsByLabel(commandArguments); return read === null ? new Error("unexpected") : JSON.parse(connectionOf(nodes[read.state])); });
   assert.deepEqual(rows().labelledRowsOf({ repo: REPO, label: "class:provider-low-confidence", run: seen.run }), [
     { number: 4800, title: "open one", state: "OPEN", closedAt: null }, { number: 4700, title: "closed one", state: "CLOSED", closedAt: "2026-10-09T08:00:00Z" },
   ]);
-  assert.deepEqual(seen.asked.map((args) => readsRowsByLabel(args)), [{ label: "class:provider-low-confidence", state: "OPEN" }, { label: "class:provider-low-confidence", state: "CLOSED" }]);
-  const query = seen.asked[0].find((arg) => arg.startsWith("query=")) ?? "";
+  assert.deepEqual(seen.asked.map((commandArguments) => readsRowsByLabel(commandArguments)), [{ label: "class:provider-low-confidence", state: "OPEN" }, { label: "class:provider-low-confidence", state: "CLOSED" }]);
+  const query = seen.asked[0].find((argument) => argument.startsWith("query=")) ?? "";
   assert.match(query, /number title state closedAt/, "the fields the filing reads, and no search: the connection");
-  assert.ok(seen.asked.every((args) => !args.includes("--label") && !args.includes("--search")));
+  assert.ok(seen.asked.every((commandArguments) => !commandArguments.includes("--label") && !commandArguments.includes("--search")));
   assert.throws(() => rows().labelledRowsOf({ repo: REPO, label: "x", run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
   assert.throws(() => rows().labelledRowsOf({ repo: REPO, label: "x", run: () => "not json" }));
 });
@@ -88,13 +88,13 @@ test("the commits of main since a time: every page, one tab-separated line each,
 test("the merged pull requests since a day are the merged-window connection read with author, title and body, a null author kept as none and a missing body empty", () => {
   const merged = [{ number: 77, mergedAt: "2026-09-30T10:00:00Z", author: { login: "a11ign-ai-workers" }, title: "x", body: "the body" },
     { number: 78, mergedAt: "2026-09-30T11:00:00Z", author: null, title: "y", body: null }];
-  const seen = recording((args: string[]) => (readsRowsSince(args) === null ? new Error("unexpected") : JSON.parse(sinceAnswer(args, merged as never))));
+  const seen = recording((commandArguments: string[]) => (readsRowsSince(commandArguments) === null ? new Error("unexpected") : JSON.parse(sinceAnswer(commandArguments, merged as never))));
   assert.deepEqual(rows().mergedPullsSince({ repo: "o/r", since: new Date("2026-09-03T12:00:00Z"), maxPages: 50, run: seen.run }), [
     { number: 77, author: "a11ign-ai-workers", title: "x", body: "the body" }, { number: 78, author: null, title: "y", body: "" },
   ]);
-  const query = seen.asked[0].find((arg) => arg.startsWith("query=")) ?? "";
+  const query = seen.asked[0].find((argument) => argument.startsWith("query=")) ?? "";
   assert.match(query, /number title body author\{login\} mergedAt/, "the fields the ledger reads");
-  assert.ok(seen.asked.every((args) => !args.includes("--search")), "a connection read, never a search (#5076)");
+  assert.ok(seen.asked.every((commandArguments) => !commandArguments.includes("--search")), "a connection read, never a search (#5076)");
   assert.throws(() => rows().mergedPullsSince({ repo: "o/r", since: new Date(0), maxPages: 1, run: () => { throw new Error("HTTP 502"); } }), /HTTP 502/);
 });
 

@@ -1,6 +1,5 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
 import type { CommentBodyRead, MarkedPost } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
+import type { CommentBodyArguments, CommentOnCheckoutRowArguments, ParsedJsonDocument, PostMarkedIssueCommentArguments } from "./class-comment-ops.types.ts";
 
 const POSTED_COMMENT_ID = /issuecomment-(\d+)/;
 const SHOWN_CHARS = 200;
@@ -15,7 +14,7 @@ const SHOWN_CHARS = 200;
  * @param post.text the text posted after the marker
  * @param post.run the runner the command goes through
  */
-export function postMarkedIssueComment({ repo, issue, marker, day, text, run }: { repo: string; issue: number; marker: string; day: string; text: string; run: RowsRun }): MarkedPost {
+export function postMarkedIssueComment({ repo, issue, marker, day, text, run }: PostMarkedIssueCommentArguments): MarkedPost {
   const path = `repos/${repo}/issues/${issue}/comments?per_page=100&since=${day}T00:00:00Z`;
   const present = run(["api", "--paginate", path, "--jq", `.[] | select(.body | startswith("${marker}")) | .id`]).trim();
   if (present !== "") return { posted: false };
@@ -25,10 +24,10 @@ export function postMarkedIssueComment({ repo, issue, marker, day, text, run }: 
 
 /**
  * The real endpoint: `issues/{issue}/comments/{id}` is not one, and asking for it returns a 404 DOCUMENT, which is the whole incident. Built here so no call site spells it again.
- * @param repo the tracker the comment belongs to
+ * @param repository the tracker the comment belongs to
  * @param id the comment's id
  */
-const commentPathOf = (repo: string, id: number): string => `repos/${repo}/issues/comments/${id}`;
+const commentPathOf = (repository: string, id: number): string => `repos/${repository}/issues/comments/${id}`;
 
 /**
  * A comment carries `body`, possibly empty (a real state: an emptied comment still exists), so the check is for the KEY and its type, not for truthiness. GitHub's error documents carry `message` and no `body`.
@@ -38,7 +37,7 @@ const commentPathOf = (repo: string, id: number): string => `repos/${repo}/issue
  * @param read.id the comment's id
  * @param read.run the runner the command goes through
  */
-export function commentBodyOf({ repo, id, run }: { repo: string; id: number; run: RowsRun }): CommentBodyRead {
+export function commentBodyOf({ repo, id, run }: CommentBodyArguments): CommentBodyRead {
   const raw = run(["api", commentPathOf(repo, id)]);
   const read = parseJson(raw);
   if (read === undefined) return { kind: "not-json", head: raw.slice(0, SHOWN_CHARS) };
@@ -46,7 +45,7 @@ export function commentBodyOf({ repo, id, run }: { repo: string; id: number; run
 }
 
 /** What `raw` parses to, wrapped so a document that is the JSON `null` is told from text that is not JSON at all, for which there is nothing (`undefined`). */
-function parseJson(raw: string): { parsed: any } | undefined {
+function parseJson(raw: string): ParsedJsonDocument | undefined {
   try {
     return { parsed: JSON.parse(raw) };
   } catch {
@@ -69,7 +68,7 @@ function commentBodyRead(parsed: any): CommentBodyRead {
  * @param comment.body the comment's text, given on standard input
  * @param comment.run the runner that makes the call, with the text it is given
  */
-export function commentOnCheckoutRowByInput({ number, body, run }: { number: string | number; body: string; run: AnsweringRun }): void {
+export function commentOnCheckoutRowByInput({ number, body, run }: CommentOnCheckoutRowArguments): void {
   const ran = run(["issue", "comment", String(number), "--body-file", "-"], { input: body });
   if (ran.error !== undefined || ran.status !== 0) throw new Error(ran.error ?? (ran.stderr || `exit ${ran.status}`).trim());
 }

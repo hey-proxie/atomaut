@@ -7,15 +7,13 @@ import type { ReviewerPort } from "../../../src/plugins/contracts/reviewer.ts";
 import { reviewingHelpers } from "../../../src/plugins/reviewing-helpers.ts";
 import type { DoorRunAsync } from "../../../src/plugins/manifest.ts";
 import { REPO } from "../../../src/project/project-identity.ts";
-import { atomicReviewerPort as portOver, type Seams, verdictFileIn as verdictFileOver } from "../port.ts";
+import { atomicReviewerPort as portOver, verdictFileIn as verdictFileOver } from "../port.ts";
+import type { CheckConclusion, PortOptions, ReviewInput, Reviewed, Status, StartingPortOptions, TokenMint, VerdictTree, HeldPull } from "./port-fixture.types.ts";
 import { answeredReviewDiff } from "../review-diff.test.support.ts";
 
 export const PR_URL = `https://github.com/${REPO}/pull/7`;
 export const at = (ms: number) => new Date(ms).toISOString();
 export const refusalOf = (answer: object | null): string => answer !== null && "refusal" in answer && typeof answer.refusal === "string" ? answer.refusal : "";
-
-/** What a test names of the board and the port's seams, as `atomicReviewerPort` took them before the plugin: `heads`, `clones` and `instance` are the board's. */
-export type PortOptions = Seams & Readonly<{ session: string; run: (args: string[]) => string; codeHost: CodeHost; heads?: Map<string, string>; clones?: Record<string, string>; instance: string }>;
 
 /**
  * The verdict file of a checkout, found as the port finds it: with the verdict reader the board hands it.
@@ -26,12 +24,9 @@ export type PortOptions = Seams & Readonly<{ session: string; run: (args: string
 export const verdictFileIn = (tree: string, number: number, head: string): string | null => verdictFileOver(tree, { number, head, verdict:
   reviewingHelpers({ session: "tickets", run: () => "", runAsync: async () => "", codeHost: () => createFakeCodeHost(), clones: {}, instance: "work", heads: new Map() }).board().verdict });
 
-export const review = ({ login, state, commit, ms }: { login: string; state: string; commit: string; ms: number }) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
+export const review = ({ login, state, commit, ms }: ReviewInput) => ({ author: { login }, state, commit: { oid: commit }, submittedAt: at(ms) });
 
 export const GREEN = [{ name: "gate", status: "COMPLETED", conclusion: "SUCCESS" }];
-
-/** A commit status as GitHub keeps it on a head: its id, its context, when it was written, and its description. */
-export type Status = { id: number; context: string; created_at: string; description: string };
 
 /** The claim entries among a pull request's head `statuses`, in the order they were written. */
 export const claimEntriesOf = (statuses: readonly Status[]) =>
@@ -42,14 +37,6 @@ export const claimEntriesOf = (statuses: readonly Status[]) =>
  * @param fake the fake GitHub from `ghFor`, whose code host and claims it shares
  */
 export const claiming = (fake: ReturnType<typeof ghFor>) => ({ codeHost: fake.codeHost, mint: async () => null });
-
-/**
- * GitHub as the reviewer's tests see it: the pull request `pr` describes, held by the code host (the fake) for every read of a pull request, and its head's commit statuses, which its claim
- * operations read and write (a write adds one written now, so a claim written through one port is read back through another). `head` is its commit, `base` the branch it merges into (`baseRefName`), `reviews` its reviews as GitHub lists them, `outside` whether its author is outside the org, `checks` its checks (green by default), `state` its
- * state (open by default), `statuses` its head's commit statuses. A test moves the pull request by changing `pr`: each read holds it as it is then.
- */
-export type HeldPull = { head: string; reviews?: unknown[]; outside?: boolean; checks?: unknown[]; state?: string; statuses?: Status[]; unrequiredRed?: string[]; base?: string };
-type Reviewed = { author: { login: string }; state: string; commit: { oid: string }; submittedAt: string; body?: string };
 
 export function ghFor(pr: HeldPull) {
   const host = createFakeCodeHost("worker-bot");
@@ -73,7 +60,7 @@ function heldCodeHost(host: ReturnType<typeof createFakeCodeHost>, pr: HeldPull,
 function holdPull(host: ReturnType<typeof createFakeCodeHost>, pr: HeldPull, url: string): void {
   const match = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
   if (match === null) return;
-  const checks = (pr.checks ?? GREEN) as { conclusion: string | null }[];
+  const checks = (pr.checks ?? GREEN) as CheckConclusion[];
   host.seedPull(match[1], Number(match[2]), {
     head: pr.head, state: (pr.state ?? "OPEN").toLowerCase() as "open" | "merged" | "closed", trust: pr.outside === true ? "outside" : "inside", settled: checks.every(({ conclusion }) => conclusion === "SUCCESS"), ...(pr.unrequiredRed === undefined ? {} : { unrequiredRed: pr.unrequiredRed }),
     reviews: ((pr.reviews ?? []) as Reviewed[]).map((r) => ({ author: r.author.login, state: r.state, commit: r.commit.oid, at: Date.parse(r.submittedAt), ...(r.body === undefined ? {} : { body: r.body }) })),
@@ -95,14 +82,14 @@ function reviewClaimWriter(statuses: Status[]): CodeHost["writeReviewClaim"] {
  * @param options.statuses the commit statuses on its head
  * @param options.unrequiredRed the checks that may be red without blocking, when given
  */
-export function startingPort({ reviews = [] as unknown[], statuses = [] as Status[], unrequiredRed }: { reviews?: unknown[]; statuses?: Status[]; unrequiredRed?: string[] } = {}) {
+export function startingPort({ reviews = [] as unknown[], statuses = [] as Status[], unrequiredRed }: StartingPortOptions = {}) {
   const herd = herdr(new Map());
   const fake = ghFor({ head: "h1", reviews, statuses, ...(unrequiredRed === undefined ? {} : { unrequiredRed }) });
   const spawned: unknown[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(fake),
     spawn: async (order) => { spawned.push(order); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }) });
-  const prompted = (): string => herd.calls.filter((args) => args.includes("prompt")).map((args) => args[args.length - 1]).at(-1) ?? "";
+  const prompted = (): string => herd.calls.filter((arguments_) => arguments_.includes("prompt")).map((arguments_) => arguments_.at(-1)).at(-1) ?? "";
   return { port, spawned, statuses: fake.pr.statuses ?? [], prompted };
 }
 
@@ -130,13 +117,13 @@ export const verdictLine = (head: string, word: string) => `**Review of #7 at \`
  * @param options.mint the token mint, which answers a token or null
  * @param options.door the door run, which takes the file, its arguments and its environment
  */
-export function verdictPort(tree: string, { status = new Map([["reviewer-7", "idle"]]), mint = (async () => null) as (path: string) => Promise<string | null>, door = (async () => {}) as DoorRunAsync } = {}) {
+export function verdictPort(tree: string, { status = new Map([["reviewer-7", "idle"]]), mint = (async () => null) as TokenMint, door = (async () => {}) as DoorRunAsync } = {}) {
   const order: string[] = [];
   const herd = herdr(status);
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1" })), heads: new Map([["reviewer-7", "h1"]]),
     checkoutOf: () => tree,
     mint: async (path) => { order.push(`mint ${path}`); return mint(path); },
-    door: async (file, args, env) => { order.push("door"); await door(file, args, env); } });
+    door: async (file, arguments_, environment) => { order.push("door"); await door(file, arguments_, environment); } });
   return { port, herd, order };
 }
 
@@ -145,7 +132,7 @@ export function verdictPort(tree: string, { status = new Map([["reviewer-7", "id
  * @param prefix the prefix of the checkout's temporary folder
  * @param content what the verdict file holds
  */
-export function verdictTree(prefix: string, content: string): { tree: string; file: string } {
+export function verdictTree(prefix: string, content: string): VerdictTree {
   const tree = tmpDir(prefix);
   const file = join(tree, "verdict-7.md");
   writeFileSync(file, content);
@@ -156,18 +143,18 @@ export function verdictTree(prefix: string, content: string): { tree: string; fi
 export function herdr(status: Map<string, string>) {
   const calls: string[][] = [];
   let next = 0;
-  const run = (args: string[]) => {
-    calls.push(args);
-    if (!args.includes("create")) return herdrReply(args, status);
+  const run = (arguments_: string[]) => {
+    calls.push(arguments_);
+    if (!arguments_.includes("create")) return herdrReply(arguments_, status);
     next += 1;
     return openedWorkspace(next);
   };
   return { run, calls };
 }
 
-function herdrReply(args: string[], status: Map<string, string>): string {
-  if (args.includes("agent") && args.includes("list")) return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replace(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
-  if (args.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, workspace_id: `w${label.replace(/\D/g, "")}`, agent_status: s })) } });
+function herdrReply(arguments_: string[], status: Map<string, string>): string {
+  if (arguments_.includes("agent") && arguments_.includes("list")) return JSON.stringify({ result: { agents: [...status].map(([label]) => ({ name: null, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_session: { value: `session-${label}` } })) } });
+  if (arguments_.includes("list")) return JSON.stringify({ result: { workspaces: [...status].map(([label, s]) => ({ label, workspace_id: `w${label.replaceAll(/\D/g, "")}`, agent_status: s })) } });
   return JSON.stringify({ type: "ok" });
 }
 
@@ -187,5 +174,5 @@ function openedWorkspace(next: number): string {
  * @param options.seams the port's other seams, passed on unchanged
  */
 export function atomicReviewerPort({ session, run, codeHost, heads = new Map<string, string>(), clones = {}, instance, ...seams }: PortOptions): ReviewerPort {
-  return portOver(reviewingHelpers({ session, run, runAsync: async (args) => run(args), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
+  return portOver(reviewingHelpers({ session, run, runAsync: async (arguments_) => run(arguments_), codeHost: () => codeHost, clones, instance, heads }), { reviewDiff: answeredReviewDiff().reviewDiff, ...seams });
 }

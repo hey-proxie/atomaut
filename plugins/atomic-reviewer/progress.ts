@@ -6,9 +6,7 @@
  */
 import { createHash } from "node:crypto";
 import type { Engine } from "./engine/engine-choice.ts";
-
-/** What one read of a pane shows: `output` is a digest, `error` the provider error line, or null, and `limited` that the error is the engine's usage limit. */
-export type PaneProgress = Readonly<{ output: string; error: string | null; limited?: true }>;
+import type { PaneProgress } from "./progress.types.ts";
 
 /** How many non-blank lines from the end of a pane the composer is looked for in: it sits above its footer and nothing else. */
 const COMPOSER_WINDOW = 8;

@@ -10,7 +10,6 @@ import { readClosedWorkAsync, readOpenWorkAsync } from "../closed-work.ts";
 import { readPullMerge } from "../pulls/pull-merge.ts";
 import { readPullRecord } from "../pulls/pull-record.ts";
 import { readApprovedUnqueued } from "../pulls/unqueued/unqueued.ts";
-import { readRepoPathAsync } from "../repository/repo-file.ts";
 import { readMergeFlowAsync } from "../merge-flow/merge-flow.ts";
 import { readQueuedHead, readQueueFailureAsync } from "../merge-flow/merge-queue.ts";
 import { readMergedFindings } from "../pulls/merged-findings.ts";
@@ -27,8 +26,9 @@ import { createArtifactFilesReader, readArtifactFile } from "../workflow-runs/ar
 import { recentWorkflowRuns } from "../workflow-runs/workflow-runs.ts";
 import { readWorkflowStanding } from "../workflow-runs/workflow-standing.ts";
 import { createStackSettleReader } from "../stack/stack-settles.ts";
-import type { AsyncGh } from "../gh.ts";
 import type { HostSeams } from "./code-host-seams.ts";
+import { readRepositoryPathAsync } from "../repository/repository-file.ts";
+import type { AsyncGh } from "../index.types.ts";
 
 /**
  * The reads of one pull request the board's sweeps make, and of the account they are made as.
@@ -83,7 +83,7 @@ export function repositoryReadsOf({ deps, ghAsync }: HostSeams) {
     readQueueFailure: (url, groupCommit) => readQueueFailureAsync(url, groupCommit, ghAsync),
     readDefaultBranchRed: (repository) => readDefaultBranchRedAsync(repository, ghAsync, deps.policy),
     readMergeFlow: (repository) => readMergeFlowAsync(repository, ghAsync),
-    readRepoPath: (repository, path, ref) => readRepoPathAsync({ repository, path, ref }, ghAsync),
+    readRepoPath: (repository, path, ref) => readRepositoryPathAsync({ repository, path, ref }, ghAsync),
     currentRepositoryName: (repository) => currentRepositoryName(repository, ghAsync),
     canPushTo: (repository, from) => canPushTo(repository, from, deps.execAsync),
     stackMergeFactsOf: (url) => stackMergeFactsOfAsync(url, ghAsync),

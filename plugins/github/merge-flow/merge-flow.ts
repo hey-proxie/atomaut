@@ -1,5 +1,7 @@
 import type { ARM_WORKFLOW_PATH as CONTRACT_ARM_WORKFLOW_PATH, MERGE_BOT_WORKFLOW_PATH as CONTRACT_MERGE_BOT_WORKFLOW_PATH, MergeFlow } from "../../../src/plugins/contracts/code-host.ts";
-import { type AsyncGh, GhFailure, type Gh } from "../gh.ts";
+import { GhFailure } from "../gh.ts";
+import type { AsyncGh, Gh } from "../index.types.ts";
+import type { AliasedRead, AliasesOf, AnsweredBy, ArchivedFlow, Attempt, AsyncAttempt, HeadBotReply, Listing, ListedRepository, NamedRepositoryKey, Page, PageStep, PageSteps, PullMergeBotFlow, RepositoryFlow, RepositoryParts } from "./merge-flow.types.ts";
 
 /** The arm workflow's path the contract names (`ARM_WORKFLOW_PATH`); a plugin imports core's types only, so the type holds it to the contract's spelling. */
 export const ARM_WORKFLOW_PATH: typeof CONTRACT_ARM_WORKFLOW_PATH = ".github/workflows/auto-arm.yml";
@@ -14,25 +16,25 @@ export const MERGE_BOT_GATE = "gate";
 export const MERGE_BOT_FILE = `bot: object(expression: "HEAD:${MERGE_BOT_WORKFLOW_PATH}") { __typename }`;
 /** The query's selection of the merge bot's file on pull request `number`'s head (`refs/pull/<n>/head`, which GitHub keeps for a fork's pull request too): null where the head does not hold it, as it does not when the pull request deletes it. */
 const headMergeBotFile = (number: number): string => `headBot: object(expression: "refs/pull/${number}/head:${MERGE_BOT_WORKFLOW_PATH}") { __typename }`;
-/** The fields that say whether a repository is private and holds the merge bot, on its default branch or on the head of pull request `number` (A11-344); a query asks them and {@link answerRunsMergeBot} reads the answer. */
+/** The fields that say whether a repository is private and holds the merge bot, on its default branch or on the head of pull request `number` (A11-344); a query asks them and {@link isMergeBotFlowAnswer} reads the answer. */
 export const mergeBotFields = (number: number): string => `isPrivate ${MERGE_BOT_FILE} ${headMergeBotFile(number)}`;
 
-const holds = (file: unknown): boolean => file !== null && typeof file === "object";
+const hasFile = (file: unknown): boolean => file !== null && typeof file === "object";
 
 /**
  * Whether a repository's merge flow is the merge bot, for a pull request: it is private, which GitHub Free offers no ruleset or merge queue, and the bot is on its default branch (A11-291) or on the pull request's head
  * (`headBot`, A11-344). The pull request that adds the bot is the first one it covers: the default branch holds nothing until that pull request merges.
  * @param flow whether the repository is private and holds the bot, and whether the head of the pull request does
  */
-export const runsMergeBot = (flow: Pick<MergeFlow, "private" | "mergeBot"> & { headBot?: boolean }): boolean => flow.private && (flow.mergeBot || flow.headBot === true);
+export const isMergeBotFlow = (flow: PullMergeBotFlow): boolean => flow.private && (flow.mergeBot || flow.headBot === true);
 
-/** {@link runsMergeBot}, read off a GraphQL `repository` answer that asked for {@link mergeBotFields}: false when the answer does not say. */
-export const answerRunsMergeBot = (repository: any): boolean => runsMergeBot({ private: repository?.isPrivate === true, mergeBot: holds(repository?.bot), headBot: holds(repository?.headBot) });
+/** {@link isMergeBotFlow}, read off a GraphQL `repository` answer that asked for {@link mergeBotFields}: false when the answer does not say. */
+export const isMergeBotFlowAnswer = (repository: any): boolean => isMergeBotFlow({ private: repository?.isPrivate === true, mergeBot: hasFile(repository?.bot), headBot: hasFile(repository?.headBot) });
 
 /** The query that asks whether pull request `number` of `parsed` holds the merge bot on its head. */
-const headBotQuery = (parsed: { owner: string; name: string }, number: number): string => `query { r0: repository(owner: "${parsed.owner}", name: "${parsed.name}") { ${headMergeBotFile(number)} } }`;
+const headBotQuery = (parsed: RepositoryParts, number: number): string => `query { r0: repository(owner: "${parsed.owner}", name: "${parsed.name}") { ${headMergeBotFile(number)} } }`;
 
-const headHoldsBot = (data: Record<string, unknown> | null): boolean => holds((data?.r0 as { headBot?: unknown } | null | undefined)?.headBot);
+const hasHeadBot = (data: Record<string, unknown> | null): boolean => hasFile((data?.r0 as HeadBotReply | null | undefined)?.headBot);
 
 /**
  * Whether pull request `number` of `repository` (`owner/name`) holds the merge bot on its head: false when it does not, and when GitHub does not say (which is read as a head without the bot, so every check counts as before).
@@ -40,26 +42,26 @@ const headHoldsBot = (data: Record<string, unknown> | null): boolean => holds((d
  * @param number the pull request's number
  * @param run the `gh` runner the query goes through
  */
-export function readHeadHoldsMergeBot(repository: string, number: number, run: Gh): boolean {
+export function hasHeadMergeBot(repository: string, number: number, run: Gh): boolean {
   const parsed = repositoryOf(repository);
   if (parsed === null) return false;
-  return orElse(() => headHoldsBot(dataOf(run, headBotQuery(parsed, number))), false);
+  return orElse(() => hasHeadBot(dataOf(run, headBotQuery(parsed, number))), false);
 }
 
 /**
- * {@link readHeadHoldsMergeBot} without holding the process still (A11-356).
+ * {@link hasHeadMergeBot} without holding the process still (A11-356).
  * @param repository the repository as `owner/name`
  * @param number the pull request's number
  * @param run the async `gh` runner the query goes through
  */
-export async function readHeadHoldsMergeBotAsync(repository: string, number: number, run: AsyncGh): Promise<boolean> {
+export async function hasHeadMergeBotAsync(repository: string, number: number, run: AsyncGh): Promise<boolean> {
   const parsed = repositoryOf(repository);
   if (parsed === null) return false;
-  return orElseAsync(async () => headHoldsBot(await dataOfAsync(run, headBotQuery(parsed, number))), false);
+  return orElseAsync(async () => hasHeadBot(await dataOfAsync(run, headBotQuery(parsed, number))), false);
 }
 
 /** What `attempt` returns, or `fallback` when it throws. */
-function orElse<T>(attempt: () => T, fallback: T): T {
+function orElse<T>(attempt: Attempt<T>, fallback: T): T {
   try {
     return attempt();
   } catch {
@@ -68,7 +70,7 @@ function orElse<T>(attempt: () => T, fallback: T): T {
 }
 
 /** {@link orElse} for an `attempt` that is awaited here, so a rejection is caught as a throw is, with the same `fallback`. */
-async function orElseAsync<T>(attempt: () => Promise<T>, fallback: T): Promise<T> {
+async function orElseAsync<T>(attempt: AsyncAttempt<T>, fallback: T): Promise<T> {
   try {
     return await attempt();
   } catch {
@@ -80,7 +82,7 @@ async function orElseAsync<T>(attempt: () => Promise<T>, fallback: T): Promise<T
  * The owner and name of a repository written `owner/name`, or null for any other text (which also keeps a quote out of the query).
  * @param repository the text to split, such as `owner/name`
  */
-function repositoryOf(repository: string): { owner: string; name: string } | null {
+function repositoryOf(repository: string): RepositoryParts | null {
   const match = /^([^/\s"\\]+)\/([^/\s"\\]+)$/.exec(repository);
   return match === null ? null : { owner: match[1], name: match[2] };
 }
@@ -94,7 +96,7 @@ const FLOW_FIELDS = `autoMergeAllowed isPrivate defaultBranchRef { name } object
  * @param repositories the repositories to ask, each with its `owner` and `name`
  * @param fields the fields asked of each repository
  */
-const queryOf = (repositories: readonly { owner: string; name: string }[], fields: string): string => `query { ${repositories.map(({ owner, name }, n) =>
+const queryOf = (repositories: readonly RepositoryParts[], fields: string): string => `query { ${repositories.map(({ owner, name }, n) =>
   `r${n}: repository(owner: "${owner}", name: "${name}") { ${fields} }`).join(" ")} }`;
 
 /**
@@ -164,7 +166,7 @@ export const readMergeFlows = (repositories: readonly string[], run: Gh): Readon
  */
 function flowOf(answer: any): MergeFlow | null {
   if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean" || typeof answer.defaultBranchRef?.name !== "string") return null;
-  return { autoMerge: answer.autoMergeAllowed, armWorkflow: holds(answer.object), defaultBranch: answer.defaultBranchRef.name, private: answer.isPrivate, mergeBot: holds(answer.bot) };
+  return { autoMerge: answer.autoMergeAllowed, armWorkflow: hasFile(answer.object), defaultBranch: answer.defaultBranchRef.name, private: answer.isPrivate, mergeBot: hasFile(answer.bot) };
 }
 
 /**
@@ -183,19 +185,13 @@ function readAliased<T>(repositories: readonly string[], fields: string, { read,
 }
 
 /** The repositories that are `owner/name`, with the parts, and the answer of each of `repositories` before any is read: null. */
-function aliasesOf<T>(repositories: readonly string[]): { named: { repository: string; owner: string; name: string }[]; none: Record<string, T | null> } {
+function aliasesOf<T>(repositories: readonly string[]): AliasesOf<T> {
   const named = repositories.flatMap((repository) => {
     const parsed = repositoryOf(repository);
-    return parsed === null ? [] : [{ repository, ...parsed }];
+    return parsed === null ? [] : { repository, ...parsed };
   });
   return { named, none: Object.fromEntries(repositories.map((repository): [string, T | null] => [repository, null])) };
 }
-
-/** What {@link readAliased} is asked besides the repositories and their fields: the reader of one repository's answer and the `gh` runner. */
-type AliasedRead<T> = { read: (answer: any) => T | null; run: Gh };
-
-/** What {@link answeredBy} is asked besides the named repositories: every repository's null, the answer's `data` and the reader of one repository's answer. */
-type AnsweredBy<T> = { none: Record<string, T | null>; data: Record<string, unknown> | null; read: (answer: any) => T | null };
 
 /**
  * Each named repository's alias in `data`, read by `read`; every repository is null where the call gave no `data`.
@@ -205,7 +201,7 @@ type AnsweredBy<T> = { none: Record<string, T | null>; data: Record<string, unkn
  * @param options.data the answer's `data`, or null when there is none
  * @param options.read turns one repository's answer into its value, or null when it refuses it
  */
-function answeredBy<T>(named: readonly { repository: string }[], { none, data, read }: AnsweredBy<T>): Readonly<Record<string, T | null>> {
+function answeredBy<T>(named: readonly NamedRepositoryKey[], { none, data, read }: AnsweredBy<T>): Readonly<Record<string, T | null>> {
   return data === null ? none : { ...none, ...Object.fromEntries(named.map(({ repository }, n): [string, T | null] => [repository, read(data[`r${n}`])])) };
 }
 
@@ -226,15 +222,6 @@ export async function readMergeFlowAsync(repository: string, run: AsyncGh): Prom
   if (named.length === 0) return null;
   return orElseAsync(async () => answeredBy(named, { none, data: await dataOfAsync(run, queryOf(named, FLOW_FIELDS)), read: flowOf })[repository] ?? null, null);
 }
-
-/**
- * A repository's merge flow as doctor's `merge flow` row reads it (A11-274): the contract's {@link MergeFlow}, and whether an active ruleset puts its default branch behind a merge queue (`mergeQueue`) and requires the
- * `gate` check (`gateRequired`). The board's card does not ask for these; the row does, since auto-merge and the arm workflow arm nothing in a repository with no merge queue.
- */
-export type RepositoryFlow = MergeFlow & Readonly<{ mergeQueue: boolean; gateRequired: boolean }>;
-
-/** One repository an organisation lists: its `owner/name`, whether it is archived, and its flow, or null where the answer does not say it. */
-export type ListedRepository = Readonly<{ repository: string; archived: boolean; flow: RepositoryFlow | null }>;
 
 /** The check every merge flow requires: the arm workflow's ruleset and the merge bot both merge on it. */
 const GATE = "gate";
@@ -269,18 +256,6 @@ const isOwner = (owner: string): boolean => /^[^/\s"\\]+$/.test(owner);
 /** The query for one page of organisation `owner`'s repositories, after `after` (null for the first). */
 const pageQuery = (owner: string, after: string | null): string =>
   `query { organization(login: "${owner}") { repositories(first: 100${after === null ? "" : `, after: ${JSON.stringify(after)}`}) { pageInfo { hasNextPage endCursor } nodes { ${REPOSITORY_FIELDS} } } } }`;
-
-/** What one page of an organisation's listing says: the whole answer (`listed`), that GitHub finds no organisation by that login, that the listing cannot be read, or the repositories of this page and the cursor of the next (undefined on the last page). */
-type Page = "not an organisation" | null | Readonly<{ listed: readonly ListedRepository[]; after: string | undefined }>;
-
-/** The listing of an organisation written once, as steps: each yields the query for a page and is told the `data` that answered it (A11-395), so the synchronous and the asynchronous read below ask in their own way and judge alike. */
-type PageSteps = Generator<string, Listing, Record<string, unknown> | null>;
-
-/** What a listing of an organisation comes to: its repositories, that it is no organisation, or null where it could not be read whole. */
-type Listing = readonly ListedRepository[] | "not an organisation" | null;
-
-/** Where the listing stands after a page: finished with a {@link Listing}, or to go on after the cursor `after`. */
-type PageStep = Readonly<{ finished: Listing }> | Readonly<{ after: string | null }>;
 
 /**
  * EVERY REPOSITORY OF ORGANISATION `owner`, with its merge flow (A11-274), so a repository no clone and no list names is read too: a new one is listed the day it is made. One call per hundred repositories. "not an organisation"
@@ -342,8 +317,8 @@ function repositoryFlowOf(answer: any): RepositoryFlow | null {
   if (typeof answer?.autoMergeAllowed !== "boolean" || typeof answer.isPrivate !== "boolean") return null;
   const rules = activeRulesOf(answer);
   return {
-    autoMerge: answer.autoMergeAllowed, armWorkflow: holds(answer.object), defaultBranch: typeof answer.defaultBranchRef?.name === "string" ? answer.defaultBranchRef.name : "", private: answer.isPrivate,
-    mergeBot: holds(answer.bot), mergeQueue: rules.some((rule) => rule?.type === "MERGE_QUEUE"), gateRequired: requiresGate(rules),
+    autoMerge: answer.autoMergeAllowed, armWorkflow: hasFile(answer.object), defaultBranch: typeof answer.defaultBranchRef?.name === "string" ? answer.defaultBranchRef.name : "", private: answer.isPrivate,
+    mergeBot: hasFile(answer.bot), mergeQueue: rules.some((rule) => rule?.type === "MERGE_QUEUE"), gateRequired: requiresGate(rules),
   };
 }
 
@@ -370,7 +345,7 @@ async function listingOfAsync(steps: PageSteps, run: AsyncGh): Promise<Listing> 
  * @param repositories the repositories, each as `owner/name`
  * @param read each repository's answer, or null where it has none
  */
-const listedByName = (repositories: readonly string[], read: Readonly<Record<string, { archived: boolean; flow: RepositoryFlow } | null>>): Readonly<Record<string, ListedRepository | null>> =>
+const listedByName = (repositories: readonly string[], read: Readonly<Record<string, ArchivedFlow | null>>): Readonly<Record<string, ListedRepository | null>> =>
   Object.fromEntries(repositories.map((repository) => {
     const answer = read[repository] ?? null;
     return [repository, answer === null ? null : { repository, ...answer }];
@@ -389,7 +364,7 @@ export function readRepositoryFlows(repositories: readonly string[], run: Gh): R
  * One repository's answer as {@link REPOSITORY_FIELDS} asked it, with whether it is archived, or null when it says neither the setting nor whether it is private.
  * @param answer one repository's GraphQL answer
  */
-function archivedFlowOf(answer: any): { archived: boolean; flow: RepositoryFlow } | null {
+function archivedFlowOf(answer: any): ArchivedFlow | null {
   const flow = repositoryFlowOf(answer);
   return flow === null ? null : { archived: answer.isArchived === true, flow };
 }
@@ -400,7 +375,11 @@ function archivedFlowOf(answer: any): { archived: boolean; flow: RepositoryFlow 
  * @param run the async `gh` runner the query goes through
  */
 export async function readRepositoryFlowsAsync(repositories: readonly string[], run: AsyncGh): Promise<Readonly<Record<string, ListedRepository | null>>> {
-  const { named, none } = aliasesOf<{ archived: boolean; flow: RepositoryFlow }>(repositories);
+  const { named, none } = aliasesOf<ArchivedFlow>(repositories);
   if (named.length === 0) return listedByName(repositories, none);
-  return orElseAsync(async () => listedByName(repositories, answeredBy(named, { none, data: await dataOfAsync(run, queryOf(named, REPOSITORY_FIELDS)), read: archivedFlowOf })), listedByName(repositories, none));
+  const fallback = listedByName(repositories, none);
+  return orElseAsync(async () => {
+    const data = await dataOfAsync(run, queryOf(named, REPOSITORY_FIELDS));
+    return listedByName(repositories, answeredBy(named, { none, data, read: archivedFlowOf }));
+  }, fallback);
 }

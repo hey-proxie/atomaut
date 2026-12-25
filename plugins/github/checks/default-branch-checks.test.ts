@@ -4,17 +4,18 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { corePolicy } from "../../../src/plugins/policy.ts";
 import { readDefaultBranchRed as read, readDefaultBranchRedAsync } from "./default-branch-checks.ts";
+import type { GhRunner } from "./default-branch-checks.types.ts";
 
-const readDefaultBranchRed = (repository: string, run: (args: string[]) => string) => read(repository, run, corePolicy());
+const readDefaultBranchRed = (repository: string, run: GhRunner) => read(repository, run, corePolicy());
 
 const at = (minute: number) => `2026-10-16T12:${String(minute).padStart(2, "0")}:00Z`;
 
 /** A `run` that answers the read with `branch` as the repository's default branch, and records each call. */
 function answering(branch: unknown) {
   const calls: string[][] = [];
-  return { calls, run: (args: string[]) => { calls.push(args); return JSON.stringify({ data: { repository: { defaultBranchRef: branch } } }); } };
+  return { calls, run: (arguments_: string[]) => { calls.push(arguments_); return JSON.stringify({ data: { repository: { defaultBranchRef: branch } } }); } };
 }
-const head = (nodes: unknown[], name = "main") => ({ name, target: { __typename: "Commit", oid: "c0ffee", statusCheckRollup: { contexts: { nodes } } } });
+const head = (nodes: unknown[]) => ({ name: "main", target: { __typename: "Commit", oid: "c0ffee", statusCheckRollup: { contexts: { nodes } } } });
 const run = (name: string, conclusion: string | null, minute: number) => ({ __typename: "CheckRun", name, conclusion, startedAt: at(minute), completedAt: conclusion === null ? null : at(minute) });
 
 test("A11-179: the checks failing on the head of the default branch are named once each, newest run per name, with the branch and its head", () => {
@@ -32,15 +33,16 @@ test("A11-179: a default branch whose head has no check on it has nothing failin
   assert.deepEqual(readDefaultBranchRed("a11ign/a11ign", answering({ name: "trunk", target: { __typename: "Commit", oid: "abc", statusCheckRollup: null } }).run), { branch: "trunk", head: "abc", failing: [], passing: [], pending: [] });
 });
 
+const refusedRun = () => { throw new Error("gh: HTTP 502"); };
+
 test("A11-179: a repository gh refuses, one with no default branch, an answer of another shape and a name that is no repository's are null, never 'nothing is red'", () => {
-  const refused = () => { throw new Error("gh: HTTP 502"); };
-  assert.equal(readDefaultBranchRed("a11ign/a11ign", refused), null);
+  assert.equal(readDefaultBranchRed("a11ign/a11ign", refusedRun), null);
   assert.equal(readDefaultBranchRed("a11ign/a11ign", answering(null).run), null, "an empty repository has no default branch");
   assert.equal(readDefaultBranchRed("a11ign/a11ign", answering({ name: "main", target: { __typename: "Tag" } }).run), null, "a head that is no commit");
   assert.equal(readDefaultBranchRed("a11ign/a11ign", () => "not json"), null);
   assert.equal(readDefaultBranchRed("a11ign/a11ign", () => JSON.stringify({ data: null })), null);
   const calls: string[][] = [];
-  assert.equal(readDefaultBranchRed("not a repository", (args) => { calls.push(args); return "{}"; }), null);
+  assert.equal(readDefaultBranchRed("not a repository", (arguments_) => { calls.push(arguments_); return "{}"; }), null);
   assert.deepEqual(calls, [], "and nothing is asked for it");
 });
 
@@ -63,9 +65,9 @@ test("A11-215: the checks passing on the head of the default branch are the ones
 function twoPages(first: unknown[], later: unknown[] | null) {
   const calls: string[][] = [];
   const contexts = { pageInfo: { hasNextPage: true, endCursor: "c1" }, nodes: first };
-  const answer = (args: string[]): string => {
-    calls.push(args);
-    if (!args.some((arg) => arg.startsWith("oid="))) return JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main", target: { __typename: "Commit", oid: "c0ffee", statusCheckRollup: { contexts } } } } } });
+  const answer = (arguments_: string[]): string => {
+    calls.push(arguments_);
+    if (arguments_.every((argument) => !argument.startsWith("oid="))) return JSON.stringify({ data: { repository: { defaultBranchRef: { name: "main", target: { __typename: "Commit", oid: "c0ffee", statusCheckRollup: { contexts } } } } } });
     if (later === null) throw new Error("gh: HTTP 502");
     return JSON.stringify({ data: { repository: { object: { statusCheckRollup: { contexts: { pageInfo: { hasNextPage: false }, nodes: later } } } } } });
   };
@@ -77,13 +79,13 @@ test("HEY-329: a check red on the first page and green in its newest run on the 
   const expected = { branch: "main", head: "c0ffee", failing: [], passing: ["ui"], pending: [] };
   assert.deepEqual(readDefaultBranchRed("a11ign/a11ign", ask), expected);
   assert.ok(calls[1].includes("oid=c0ffee") && calls[1].includes("cursor=c1"));
-  assert.deepEqual(await readDefaultBranchRedAsync("a11ign/a11ign", async (args) => ask(args), corePolicy()), expected);
+  assert.deepEqual(await readDefaultBranchRedAsync("a11ign/a11ign", async (arguments_) => ask(arguments_), corePolicy()), expected);
 });
 
 test("HEY-329: a default branch whose second page cannot be read is 'could not ask', and one page costs one call", async () => {
   const failing = twoPages([run("ui", "SUCCESS", 10)], null);
   assert.equal(readDefaultBranchRed("a11ign/a11ign", failing.run), null);
-  assert.equal(await readDefaultBranchRedAsync("a11ign/a11ign", async (args) => failing.run(args), corePolicy()), null);
+  assert.equal(await readDefaultBranchRedAsync("a11ign/a11ign", async (arguments_) => failing.run(arguments_), corePolicy()), null);
   const one = answering(head([run("ui", "SUCCESS", 10)]));
   readDefaultBranchRed("a11ign/a11ign", one.run);
   assert.equal(one.calls.length, 1);

@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boardItemOf } from "./project-membership.ts";
+import type { ProjectItemsPageInfo } from "./project-membership.types.ts";
 
 const TRACKER = { repo: "a11ign/agent-org", board: { owner: "a11ign", number: 7 } };
 const node = (number: number, status = "Ready", login = "a11ign") => ({ project: { number, owner: { login } }, fieldValueByName: { name: status } });
@@ -13,25 +14,25 @@ const node = (number: number, status = "Ready", login = "a11ign") => ({ project:
  * @param pageInfo.hasNextPage whether another page follows
  * @param pageInfo.endCursor the cursor of this page
  */
-const page = (nodes: unknown[], pageInfo: { hasNextPage: boolean; endCursor: string }) => JSON.stringify({ data: { repository: { issue: {
+const page = (nodes: unknown[], pageInfo: ProjectItemsPageInfo) => JSON.stringify({ data: { repository: { issue: {
   projectItems: { pageInfo, nodes } } } } });
-const pageWithMore = (nodes: unknown[]) => page(nodes, { hasNextPage: true, endCursor: "c1" });
+const pageWithMore = () => page(tenElsewhere, { hasNextPage: true, endCursor: "c1" });
 const lastPage = (nodes: unknown[]) => page(nodes, { hasNextPage: false, endCursor: "last" });
 const tenElsewhere = Array.from({ length: 10 }, (_, i) => node(100 + i, "Done"));
 const statusOf = (item: any): string | null => item?.fieldValueByName?.name ?? null;
 
 test("#3330 BLOCKER: the board AFTER ten other project items is found on the next page, not read as off-board", () => {
   const afters: string[] = [];
-  const read = (args: string[]) => {
-    afters.push(/after: "([^"]+)"/.exec(args[args.length - 1])?.[1] ?? "");
-    return afters.length === 1 ? pageWithMore(tenElsewhere) : lastPage([node(7, "In progress")]);
+  const read = (arguments_: string[]) => {
+    afters.push(/after: "([^"]+)"/.exec(arguments_.at(-1) ?? "")?.[1] ?? "");
+    return afters.length === 1 ? pageWithMore() : lastPage([node(7, "In progress")]);
   };
   assert.equal(statusOf(boardItemOf(3329, read, TRACKER)), "In progress");
   assert.deepEqual(afters, ["", "c1"], "the second request carries the first page's cursor");
 });
 
 test("#3330: absent from EVERY page is undefined; a page that says there is more but gives no cursor throws", () => {
-  const pages = [pageWithMore(tenElsewhere), lastPage([node(1)])];
+  const pages = [pageWithMore(), lastPage([node(1)])];
   assert.equal(boardItemOf(3329, () => pages.shift() ?? "", TRACKER), undefined);
   const noCursor = JSON.stringify({ data: { repository: { issue: { projectItems: { pageInfo: { hasNextPage: true, endCursor: null }, nodes: tenElsewhere } } } } });
   assert.throws(() => boardItemOf(3329, () => noCursor, TRACKER), /no cursor/);
@@ -48,7 +49,8 @@ const only = (nodes: unknown[]) => () => JSON.stringify({ data: { repository: { 
 const HOME = { repo: "a11ign/a11ign", board: { owner: "a11ign", number: 1 } };
 
 test("the Status option name is read off the one matching project", () => {
-  assert.equal(statusOf(boardItemOf(900, only([{ project: { number: 1 }, fieldValueByName: { name: "Backlog" } }]), HOME)), "Backlog");
+  const backlog = only([{ project: { number: 1 }, fieldValueByName: { name: "Backlog" } }]);
+  assert.equal(statusOf(boardItemOf(900, backlog, HOME)), "Backlog");
 });
 
 test("no project item at all reads as no item, not a crash", () => {

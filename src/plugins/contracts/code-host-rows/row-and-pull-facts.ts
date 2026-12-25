@@ -173,7 +173,7 @@ export interface RowsRowFacts {
    * @param request.label the label's name
    * @param request.run the runner the read is made with
    */
-  rowCarriesLabel(request: { repo: string; number: number; label: string; run: RowsRun }): boolean;
+  hasRowLabel(request: { repo: string; number: number; label: string; run: RowsRun }): boolean;
   /**
    * The newest `limit` open pull requests of `repo` with their reviews, in one call. THROWS when the read is refused.
    * @param request the pull requests to read

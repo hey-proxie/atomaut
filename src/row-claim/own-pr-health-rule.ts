@@ -15,9 +15,9 @@ import { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
 import type { PrCommit, ReviewDispute } from "./index.types.ts";
 import type { GhRunner } from "./claim-b4-eligibility.types.ts";
 import type { ClosingPrRead, DeliveringPr, DeliveringPrRead, DeliveryLookup, Disputed, InBuildOptions, LabelDependencies, LookupSeams, PrReviewHealth, PullRequestRef, RowFacts, RowsLookupSeams, RowShape, StderrCarrier } from "./own-pr-health-rule.types.ts";
-
 export { authorCommitsSinceRefusal } from "./refusal-answer-reading.ts";
 export { disputeAtHead } from "./review-dispute-reading.ts";
+
 
 /**
  * The verdict, pure: `null` when nothing blocks, including when the lookup could not ask, which its caller reports separately.
@@ -258,7 +258,7 @@ export function escalateDisputeToCeo(row: RowFacts, { run = gh, log = (line) => 
 function didLabelDispute(disputed: Disputed, dependencies: LabelDependencies): boolean {
   const label = `${ANSWER_PREFIX}ceo`;
   try {
-    if (rows().rowCarriesLabel({ repo: dependencies.repo, number: disputed.row.number, label, run: dependencies.run })) return false;
+    if (rows().hasRowLabel({ repo: dependencies.repo, number: disputed.row.number, label, run: dependencies.run })) return false;
     return didWriteDisputeLabel(disputed, label, dependencies);
   } catch (error) {
     dependencies.log(couldNotLabel(disputed, label, error as Error));

@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { chooseEngine, claudeModelFor, codexHoldUntil, UNKNOWN_HOLD_MS, type Engine } from "../engine/engine-choice.ts";
 import { holdEngine, keepSeat, readEngines, seatEngineAt, type SeatEngine } from "../engine/engine-state.ts";
 import { engineLine, engineWords } from "../engine/engine-words.ts";
-import { nowOf, type Context } from "./port-context.ts";
+import { nowOf } from "./port-context.ts";
+import type { Context } from "./port-context.types.ts";
 
 /**
  * The engine a start runs on now, or why none may: Codex where the port has no second engine.

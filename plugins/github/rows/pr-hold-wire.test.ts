@@ -18,10 +18,10 @@ const DESCRIPTION = "This PR is HELD by worker-old and must not merge.";
 /** A repository that holds `labels`: a `pr edit --add-label` of any other is refused as GitHub refuses it, and a `label create` makes one. Every argument list handed to it is kept. */
 function repositoryHolding(labels: string[]) {
   const calls: string[][] = [];
-  const run: RowsRun = (args) => {
-    calls.push([...args]);
-    if (args[0] === "label") { labels.push(args[2]); return ""; }
-    const label = args[args.indexOf("--add-label") + 1];
+  const run: RowsRun = (arguments_) => {
+    calls.push([...arguments_]);
+    if (arguments_[0] === "label") { labels.push(arguments_[2]); return ""; }
+    const label = arguments_[arguments_.indexOf("--add-label") + 1];
     if (!labels.includes(label)) throw Object.assign(new Error(`Command failed: gh\n'${label}' not found`), { status: 1, stderr: `'${label}' not found\n` });
     return "";
   };

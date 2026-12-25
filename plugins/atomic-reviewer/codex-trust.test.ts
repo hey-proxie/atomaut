@@ -11,8 +11,10 @@ import { parse as parseToml } from "smol-toml";
  * A parse as plain data: `smol-toml`'s tables have no prototype, which `deepEqual` tells apart from an object literal.
  * @param text the TOML text to parse
  */
+// eslint-disable-next-line unicorn/prefer-structured-clone -- structuredClone would keep the dates of a TOML file as dates, where this plain copy turns them into text the tests compare
 const parse = (text: string): any => JSON.parse(JSON.stringify(parseToml(text)));
 import { tmpDir } from "../../src/lib/tmp-fixture.ts";
+import type { AlphaConfigText } from "./codex-trust.types.ts";
 import { canonicalPath, cloneRootOf, codexConfigFile, codexTrustSeam, ensureTrusted, readTrustConfig, trustLevelOf, untrustedHostRepositories } from "./codex-trust.ts";
 
 /** A machine: a CODEX_HOME, and two clones the host file names. */
@@ -82,7 +84,7 @@ test("a config that is a symlink is written through, and stays a symlink", () =>
   symlinkSync(real, workstation.file);
   assert.equal(ensureTrusted(workstation.clones.alpha, workstation.seams).kind, "added");
   assert.ok(statSync(workstation.file).isFile());
-  assert.match(readFileSync(real, "utf8"), new RegExp(`\\[projects\\."${workstation.clones.alpha}"\\]`));
+  assert.match(readFileSync(real, "utf8"), new RegExp(String.raw`\[projects\."${workstation.clones.alpha}"\]`));
   assert.equal(readFileSync(workstation.file, "utf8"), readFileSync(real, "utf8"));
 });
 
@@ -107,7 +109,7 @@ test("an entry written as an inline table, or as a dotted key, is found and not 
 });
 
 /** Asserts that the config `text` writes for the clone `alpha` of `workstation` has that entry found, and the file is as it was. */
-function assertFoundNotDuplicated(workstation: Workstation, text: (alpha: string) => string): void {
+function assertFoundNotDuplicated(workstation: Workstation, text: AlphaConfigText): void {
   workstation.write(text(workstation.clones.alpha));
   assert.equal(ensureTrusted(workstation.clones.alpha, workstation.seams).kind, "present");
   assert.equal(readFileSync(workstation.file, "utf8"), text(workstation.clones.alpha));
@@ -136,7 +138,8 @@ test("a root that differs from a clone only by a trailing slash, or by a symlink
   symlinkSync(workstation.clones.alpha, link);
   assert.equal(ensureTrusted(`${workstation.clones.alpha}/`, workstation.seams).kind, "added");
   assert.equal(ensureTrusted(link, workstation.seams).kind, "present");
-  assert.equal(Object.keys(parse(readFileSync(workstation.file, "utf8")).projects).filter((key) => key.includes("alpha")).length, 1);
+  const projects = parse(readFileSync(workstation.file, "utf8")).projects;
+  assert.equal(Object.keys(projects).filter((key) => key.includes("alpha")).length, 1);
 });
 
 test("a host that names no clones trusts nothing", () => {
@@ -169,7 +172,7 @@ test("a config that is a folder cannot be read, and is a refusal naming the file
 
 test("a root whose name needs escaping is written as a TOML string that reads back as the same root", () => {
   const workstation = machine();
-  const odd = join(workstation.root, "repos", 'we"ird\\name');
+  const odd = join(workstation.root, "repos", String.raw`we"ird\name`);
   mkdirSync(odd);
   workstation.write(ROOMY);
   assert.equal(ensureTrusted(odd, { env: workstation.seams.env, clones: { odd } }).kind, "added");
@@ -210,16 +213,16 @@ test("untrustedHostRepositories names the config when it cannot be parsed, and w
 /**
  * Runs `git` as the plugin's `execAsync` does: a status and the output, as a promise.
  * @param file the program to run, `git`
- * @param args the arguments it is run with
+ * @param arguments_ the arguments it is run with
  */
-const gitExec = async (file: string, args: readonly string[]) => {
-  const run = spawnSync(file, [...args], { encoding: "utf8" });
+const gitExec = async (file: string, arguments_: readonly string[]) => {
+  const run = spawnSync(file, [...arguments_], { encoding: "utf8" });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
 };
 
 test("a linked worktree's clone root is its main clone, not the worktree, and that is the root the seam trusts", async () => {
   const workstation = machine();
-  const git = (cwd: string, ...args: string[]) => { const run = spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...args], { cwd, encoding: "utf8" }); assert.equal(run.status, 0, run.stderr); };
+  const git = (cwd: string, ...arguments_: string[]) => { const run = spawnSync("git", ["-c", "user.email=t@example.com", "-c", "user.name=t", ...arguments_], { cwd, encoding: "utf8" }); assert.equal(run.status, 0, run.stderr); };
   git(workstation.clones.alpha, "init", "-q", "-b", "main");
   git(workstation.clones.alpha, "commit", "-q", "--allow-empty", "-m", "first");
   const worktree = join(workstation.root, "reviews", "reviewer-7");

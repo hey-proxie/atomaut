@@ -1,4 +1,4 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { AddLabelToRowInArguments, CompareShaWithMainArguments, CompareShaWithMainResult, EnsureLabelInArguments } from "./rules-writes.types.ts";
 
 /**
  * Creates the label `name` in `repo`, or leaves it (`--force`, so a second claim's create is harmless). A refused write throws, since a write that failed is never a write that was done.
@@ -7,7 +7,7 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
  * @param write.name the label's name
  * @param write.run the runner the command goes through
  */
-export function ensureLabelIn({ repo, name, run }: { repo: string; name: string; run: RowsRun }): void {
+export function ensureLabelIn({ repo, name, run }: EnsureLabelInArguments): void {
   run(["label", "create", name, "--repo", repo, "--force"]);
 }
 
@@ -19,7 +19,7 @@ export function ensureLabelIn({ repo, name, run }: { repo: string; name: string;
  * @param write.label the label's name
  * @param write.run the runner the command goes through
  */
-export function addLabelToRowIn({ repo, number, label, run }: { repo: string; number: number; label: string; run: RowsRun }): void {
+export function addLabelToRowIn({ repo, number, label, run }: AddLabelToRowInArguments): void {
   run(["issue", "edit", String(number), "--repo", repo, "--add-label", label]);
 }
 
@@ -31,7 +31,7 @@ export function addLabelToRowIn({ repo, number, label, run }: { repo: string; nu
  * @param compare.sha the commit the compare starts from
  * @param compare.run the runner the command goes through
  */
-export function compareShaWithMain({ repo, sha, run }: { repo: string; sha: string; run: RowsRun }): { status: string; files: string[] } | null {
+export function compareShaWithMain({ repo, sha, run }: CompareShaWithMainArguments): CompareShaWithMainResult | null {
   try {
     const parsed = JSON.parse(run(["api", `repos/${repo}/compare/${sha}...main`, "--jq", "{status: .status, files: [.files[].filename]}"]));
     return typeof parsed.status === "string" && Array.isArray(parsed.files) ? parsed : null;

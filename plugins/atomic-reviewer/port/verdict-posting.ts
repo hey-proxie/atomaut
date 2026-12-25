@@ -3,14 +3,16 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import type { RepostAnswer, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
-import { checkoutPathOf, doorOf, gateOf, mintOf, type Context, type Seat } from "./port-context.ts";
-import { pullOf, reviewerEnvOf, seatOf } from "./seats.ts";
+import { checkoutPathOf, doorOf, gateOf, mintOf } from "./port-context.ts";
+import { pullOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
 import { verdictWordOf } from "./verdict-files.ts";
 import { engineLineOf } from "./engines.ts";
 import { withEngineLine } from "../engine/engine-words.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import type { DoorFailure, DoorPost } from "./verdict-posting.types.ts";
 
 /** The door's exits a repost cannot cure: 2 (a malformed call), 3 (a second review at an equal patch) and 5 (the head moved, or an unknown commit with the checkout not at the head). */
-const FINAL_DOOR_EXITS: readonly number[] = [2, 3, 5];
+const FINAL_DOOR_EXITS: ReadonlySet<number> = new Set([2, 3, 5]);
 
 /**
  * Posts the verdict in `file` again (A11-485), for the pull request `pr` at `head`. The token is minted first: the door posts as the reviewer App, and a token that is stale or missing is the failure this repost is for.
@@ -37,32 +39,32 @@ function addEngineLine(context: Context, file: string, { label, head }: { label:
 }
 
 /** Posts the verdict `word` in `file` for the pull request `pr` through `context`'s reviewer door, run in the checkout `tree` as the reviewer of `seat`. */
-async function postThroughDoor(context: Context, { seat, pr, word, file, tree }: { seat: Seat; pr: string; word: string; file: string; tree: string }): Promise<RepostAnswer> {
+async function postThroughDoor(context: Context, { seat, pr, word, file, tree }: DoorPost): Promise<RepostAnswer> {
   const { wake, doorPath } = gateOf(context);
   try {
-    await doorOf(context)(doorPath.reviewerDoorPath(), [String(seat.number), word, file], wake.reviewerEnvironment(seat.label, repostEnvOf(context, seat, pr), tree));
+    await doorOf(context)(doorPath.reviewerDoorPath(), [String(seat.number), word, file], wake.reviewerEnvironment(seat.label, repostEnvironmentOf(context, seat, pr), tree));
     return { posted: true };
-  } catch (err) {
-    const status = (err as { status?: number | null }).status ?? null;
-    return { refusal: doorReason(err, status), final: status !== null && FINAL_DOOR_EXITS.includes(status) };
+  } catch (error) {
+    const status = (error as DoorFailure).status ?? null;
+    return { refusal: doorReason(error as DoorFailure, status), final: status !== null && FINAL_DOOR_EXITS.has(status) };
   }
 }
 
 /**
- * The environment the verdict door is run with for a repost (A11-485): the reviewer's own (`reviewerEnvOf`), with `GH_REPO` named by the pull request `pr` whatever the seat. A seat that is not cloned-only carries no repository, and the door
+ * The environment the verdict door is run with for a repost (A11-485): the reviewer's own (`reviewerEnvironmentOf`), with `GH_REPO` named by the pull request `pr` whatever the seat. A seat that is not cloned-only carries no repository, and the door
  * then reads it from the project declaration: where that cannot be read, the door refused the repost for good ("the repository is unknown") although the pull request's URL names the repository the whole time.
  * `context` is the port's, `seat` the seat, and `pr` the pull request's url.
  */
-function repostEnvOf(context: Context, seat: Seat, pr: string): Record<string, string> {
+function repostEnvironmentOf(context: Context, seat: Seat, pr: string): Record<string, string> {
   const repository = pullOf(pr)?.repository;
-  return { ...(repository === undefined ? {} : { GH_REPO: repository }), ...reviewerEnvOf(context, seat) };
+  return { ...(repository === undefined ? {} : { GH_REPO: repository }), ...reviewerEnvironmentOf(context, seat) };
 }
 
 /**
- * The door's last line for a failed post, without its prefix: the reason the verdict is not on the pull request (A11-83). `err` is what the door threw, and `status` its exit status.
+ * The door's last line for a failed post, without its prefix: the reason the verdict is not on the pull request (A11-83). `stderr` is what the door said on stderr, and `status` its exit status.
  */
-function doorReason(err: unknown, status: number | null): string {
-  const lines = String((err as { stderr?: unknown }).stderr ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+function doorReason({ stderr = "" }: DoorFailure, status: number | null): string {
+  const lines = String(stderr).split("\n").map((line) => line.trim()).filter(Boolean);
   const last = lines.at(-1);
-  return last === undefined ? `the verdict door exited ${status ?? "without a status"}` : last.replace(/^pr-review-verdict: (NOT POSTED\. )?/, "");
+  return last === undefined ? `the verdict door exited ${status === null ? "without a status" : status}` : last.replace(/^pr-review-verdict: (NOT POSTED\. )?/, "");
 }

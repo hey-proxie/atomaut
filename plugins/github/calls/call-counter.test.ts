@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
-import { countingDeps, createCallCounter, kindOf, MINUTE_MS, SWEEP_MS } from "./call-counter.ts";
+import { countingDependencies, createCallCounter, kindOf, MINUTE_MS, SWEEP_MS } from "./call-counter.ts";
 
 const START = Date.parse("2026-10-28T00:00:00Z");
 
@@ -11,7 +11,7 @@ const START = Date.parse("2026-10-28T00:00:00Z");
 function counter() {
   let now = START;
   const lines: string[] = [];
-  const made = createCallCounter({ now: () => now, log: (line) => lines.push(line) });
+  const made = createCallCounter({ now: () => now, log: (line) => { lines.push(line); } });
   return { made, lines, at: (ms: number) => { now = START + ms; } };
 }
 
@@ -65,18 +65,18 @@ test("a minute that passes is logged with its count when the next call arrives, 
   made.record(["api", "graphql"]);
   at(2 * MINUTE_MS + 25_000);
   made.record(["api", "graphql"]);
-  assert.deepEqual(lines.filter((line) => line.includes("in the last minute")).at(-1), "github: 1 call in the last minute (3 since start, 0 answered 304)", "the next line is a minute after the last, and counts the call 45 seconds ago and no older");
+  assert.deepEqual(lines.findLast((line) => line.includes("in the last minute")), "github: 1 call in the last minute (3 since start, 0 answered 304)", "the next line is a minute after the last, and counts the call 45 seconds ago and no older");
 });
 
 test("deps whose gh is counted: every gh the plugin starts is one call, sync or async, and no other program is", async () => {
   const { made } = counter();
   const seen: string[] = [];
-  const base = fakePluginDeps({ exec: (file, args) => { seen.push(`${file} ${args[0]}`); return { status: 0, stdout: "", stderr: "" }; }, execAsync: (file, args) => { seen.push(`${file} ${args[0]}`); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } });
-  const deps = countingDeps(base, made);
-  deps.exec("gh", ["pr", "view"]);
-  deps.exec("git", ["status"]);
-  await deps.execAsync("gh", ["api", "graphql"]);
-  await deps.execAsync("herdr", ["list"]);
+  const base = fakePluginDeps({ exec: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return { status: 0, stdout: "", stderr: "" }; }, execAsync: (file, arguments_) => { seen.push(`${file} ${arguments_[0]}`); return Promise.resolve({ status: 0, stdout: "", stderr: "" }); } });
+  const dependencies = countingDependencies(base, made);
+  dependencies.exec("gh", ["pr", "view"]);
+  dependencies.exec("git", ["status"]);
+  await dependencies.execAsync("gh", ["api", "graphql"]);
+  await dependencies.execAsync("herdr", ["list"]);
   assert.deepEqual(seen, ["gh pr", "git status", "gh api", "herdr list"], "the calls reach the program as before");
   assert.deepEqual([made.read().total, made.read().byKind], [2, { graphql: 1, rest: 0, cli: 1 }]);
 });

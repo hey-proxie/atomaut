@@ -12,8 +12,10 @@ import { parseLine } from "../../src/gh-ledger/parse-ledger.ts";
 import { tmpDir, tmpDirForFile } from "../../src/lib/tmp-fixture.ts";
 import {
   AppTokenFailure, REFRESH_MARGIN_SECONDS, appJwt, appToken, formatTokenFile, installationGrant, mintInstallationToken, parseTokenFile, permissionsMain, tokenPath,
-  type AppIdentity, type Fetch,
 } from "./app-token.ts";
+import type {
+  AnswerRun, AppIdentity, FakeGithubOptions, Fetch, GhHostRoot, InstallationFakeOptions, RecordedCall,
+} from "./app-token.types.ts";
 import { createWrapper, wrapperRoles } from "./wrapper.ts";
 import { errorsDuring, stdoutDuring } from "./output-capture.test.support.ts";
 
@@ -25,31 +27,54 @@ const NOW = 1_800_000_000;
 const HOUR = 3600;
 const expiresAtOf = (secondsFromNow: number) => new Date((NOW + secondsFromNow) * 1000).toISOString();
 
-type Call = { url: string, method: string, authorization: string };
+const unreadable = () => { throw new Error("EACCES"); };
+
+/** What a mint with `privateKey` leaves: "minted", or the message of its failure and the cause it carries. */
+async function mintOutcome(privateKey: string): Promise<string> {
+  try {
+    await mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub().fetch, now: NOW });
+    return "minted";
+  } catch (error) {
+    return (error as Error).message + String((error as Error).cause);
+  }
+}
+
+async function stageOf(run: AnswerRun): Promise<string> {
+  try {
+    await run();
+    return "no failure";
+  } catch (error: unknown) {
+    return error instanceof AppTokenFailure ? error.stage : "wrong error";
+  }
+}
+
 /**
  * A GitHub that answers the two calls a mint makes and records them.
- * @param opts what the fake answers
- * @param opts.installations what `GET /app/installations` lists
- * @param opts.tokenStatus the status of the token call
- * @param opts.token the token the call returns
- * @param opts.lifetime how many seconds the token lives
- * @param opts.reject whether the call fails with a network error
+ * @param options what the fake answers
+ * @param options.installations what `GET /app/installations` lists
+ * @param options.tokenStatus the status of the token call
+ * @param options.token the token the call returns
+ * @param options.lifetime how many seconds the token lives
+ * @param options.reject whether the call fails with a network error
  */
-function fakeGithub(opts: { installations?: number[], tokenStatus?: number, token?: string, lifetime?: number, reject?: boolean } = {}) {
-  const calls: Call[] = [];
+function fakeGithub(options: FakeGithubOptions = {}) {
+  const calls: RecordedCall[] = [];
   const fetch: Fetch = async (url, init) => {
     calls.push({ url, method: init.method, authorization: init.headers.authorization });
-    if (opts.reject) throw new Error("ECONNRESET");
-    const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
-    if (init.method === "GET") return reply(200, (opts.installations ?? [42]).map((id) => ({ id })));
-    return reply(opts.tokenStatus ?? 201, { token: opts.token ?? "ghs_minted", expires_at: expiresAtOf(opts.lifetime ?? HOUR) });
+    if (options.reject) throw new Error("ECONNRESET");
+    if (init.method === "GET") return reply(200, (options.installations ?? [42]).map((id) => ({ id })));
+    return reply(options.tokenStatus ?? 201, { token: options.token ?? "ghs_minted", expires_at: expiresAtOf(options.lifetime ?? HOUR) });
   };
   return { fetch, calls };
 }
 
+function reply(status: number, body: unknown) {
+  return { status, text: async () => JSON.stringify(body) };
+}
+
 test("#4900: the app's JWT is RS256, issued by the app id, lives under ten minutes and verifies against its public key", () => {
   const jwt = appJwt({ appId: APP.appId, privateKey, now: NOW });
-  const [header, claims, signature] = jwt.split(".");
+  const [header, claims, signature] = jwt.split(".", 3);
   assert.deepEqual(JSON.parse(Buffer.from(header, "base64url").toString()), { alg: "RS256", typ: "JWT" });
   const body = JSON.parse(Buffer.from(claims, "base64url").toString());
   assert.equal(body.iss, "123456");
@@ -78,30 +103,28 @@ test("#4900: a declared installation id skips discovery; two installations and n
 });
 
 test("#4900: every failure names its stage and none puts a token or key byte in the message", async () => {
-  const stage = (run: () => Promise<unknown>) => run().then(() => "no failure", (error: unknown) => (error instanceof AppTokenFailure ? error.stage : "wrong error"));
-  assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey: "not a key", fetch: fakeGithub().fetch, now: NOW })), "key");
-  assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ tokenStatus: 403 }).fetch, now: NOW })), "token");
-  assert.equal(await stage(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ reject: true }).fetch, now: NOW })), "installation");
-  const refused = await mintInstallationToken({ app: APP, privateKey: "-----BEGIN RSA PRIVATE KEY-----\nSECRET", fetch: fakeGithub().fetch, now: NOW })
-    .then(() => "minted", (error: Error) => error.message + String(error.cause));
+  assert.equal(await stageOf(() => mintInstallationToken({ app: APP, privateKey: "not a key", fetch: fakeGithub().fetch, now: NOW })), "key");
+  assert.equal(await stageOf(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ tokenStatus: 403 }).fetch, now: NOW })), "token");
+  assert.equal(await stageOf(() => mintInstallationToken({ app: APP, privateKey, fetch: fakeGithub({ reject: true }).fetch, now: NOW })), "installation");
+  const refused = await mintOutcome("-----BEGIN RSA PRIVATE KEY-----\nSECRET");
   assert.ok(!refused.includes("SECRET"), "the key's bytes are not in what a failure says");
 });
 
 test("#4900: a cached token with more than the margin left is served without a mint; with less it is replaced; both are the file's bytes", async () => {
-  const dir = tmpDir("app-token-4900-");
+  const directory = tmpDir("app-token-4900-");
   const api = fakeGithub({ token: "ghs_fresh" });
-  const deps = { now: () => NOW, fetch: api.fetch, readKey: () => privateKey };
-  const first = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps });
+  const dependencies = { now: () => NOW, fetch: api.fetch, readKey: () => privateKey };
+  const first = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: dependencies });
   assert.deepEqual([first.source, first.token], ["minted", "ghs_fresh"]);
   assert.equal(api.calls.length, 2, "POSITIVE CONTROL: the first call minted (discovery + token)");
-  assert.equal(statSync(tokenPath(dir, "scheduler")).mode & 0o777, 0o600, "the token file is private");
-  assert.equal(statSync(dir).mode & 0o777, 0o700, "and so is its directory");
+  assert.equal(statSync(tokenPath(directory, "scheduler")).mode & 0o777, 0o600, "the token file is private");
+  assert.equal(statSync(directory).mode & 0o777, 0o700, "and so is its directory");
 
-  const again = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { ...deps, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS - 1 } });
+  const again = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { ...dependencies, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS - 1 } });
   assert.deepEqual([again.source, again.token], ["cache", "ghs_fresh"]);
   assert.equal(api.calls.length, 2, "no call was made for a token with more than the margin left");
 
-  const refreshed = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { ...deps, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS } });
+  const refreshed = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { ...dependencies, now: () => NOW + HOUR - REFRESH_MARGIN_SECONDS } });
   assert.equal(refreshed.source, "minted", "at the margin the token is replaced BEFORE it expires, not after");
   assert.equal(api.calls.length, 4);
 });
@@ -109,21 +132,20 @@ test("#4900: a cached token with more than the margin left is served without a m
 test("#4900: a torn, foreign or absent cache file is a miss and never a token; one role's refresh does not touch another's file", async () => {
   assert.equal(parseTokenFile(formatTokenFile({ token: "ghs_x", expiresAt: 5 }))?.token, "ghs_x");
   for (const text of ["", "garbage", "123", "abc ghs_x\n", "123 ghs_x extra\n"]) assert.equal(parseTokenFile(text), null, JSON.stringify(text));
-  const dir = tmpDir("app-token-4900-");
-  writeFileSync(tokenPath(dir, "workers"), formatTokenFile({ token: "ghs_workers", expiresAt: NOW + HOUR }));
-  writeFileSync(tokenPath(dir, "scheduler"), "torn");
+  const directory = tmpDir("app-token-4900-");
+  writeFileSync(tokenPath(directory, "workers"), formatTokenFile({ token: "ghs_workers", expiresAt: NOW + HOUR }));
+  writeFileSync(tokenPath(directory, "scheduler"), "torn");
   const api = fakeGithub({ token: "ghs_sched" });
-  const got = await appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { now: () => NOW, fetch: api.fetch, readKey: () => privateKey } });
+  const got = await appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: api.fetch, readKey: () => privateKey } });
   assert.equal(got.source, "minted");
-  assert.equal(readFileSync(tokenPath(dir, "workers"), "utf8"), `${NOW + HOUR} ghs_workers\n`, "the other role's file is untouched");
+  assert.equal(readFileSync(tokenPath(directory, "workers"), "utf8"), `${NOW + HOUR} ghs_workers\n`, "the other role's file is untouched");
 });
 
 test("#4900: an unreadable key is a failure at the `key` stage, and nothing is written", async () => {
-  const dir = tmpDir("app-token-4900-");
-  const unreadable = () => { throw new Error("EACCES"); };
-  await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDir: dir, deps: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
+  const directory = tmpDir("app-token-4900-");
+  await assert.rejects(appToken({ role: "scheduler", app: APP, cacheDirectory: directory, dependencies: { now: () => NOW, fetch: fakeGithub().fetch, readKey: unreadable } }),
     (error: unknown) => error instanceof AppTokenFailure && error.stage === "key" && error.message.includes(APP.keyPath));
-  assert.equal(existsSync(tokenPath(dir, "scheduler")), false);
+  assert.equal(existsSync(tokenPath(directory, "scheduler")), false);
 });
 
 /** The roles, in the order the wrapper lists them. */
@@ -188,13 +210,13 @@ function seededHost(...seeds: [string, string][]) {
  */
 function host(wrapper = WRAPPER) {
   const root = tmpDir("app-token-4900-host-");
-  for (const [dir, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
-    mkdirSync(join(root, dir, "gh"), { recursive: true });
-    writeFileSync(join(root, dir, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
+  for (const [directory, login] of [["workers", "a11ign-ai-workers"], ["leads", "a11ign-ai-leads"]]) {
+    mkdirSync(join(root, directory, "gh"), { recursive: true });
+    writeFileSync(join(root, directory, "gh", "hosts.yml"), `github.com:\n    user: ${login}\n    oauth_token: not-a-token\n`);
   }
   writeFileSync(join(root, "leads", "workspaces.txt"), "# w6 ceo\nw6\n");
   const stub = join(root, "gh-real");
-  writeFileSync(stub, ["#!/bin/sh", `echo "token=\${GH_TOKEN:-none} args=$*"`, `[ -n "$STUB_STDIN" ] && printf 'stdin=%s\\n' "$(cat)"`, `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
+  writeFileSync(stub, ["#!/bin/sh", `echo "token=\${GH_TOKEN:-none} args=$*"`, String.raw`[ -n "$STUB_STDIN" ] && printf 'stdin=%s\n' "$(cat)"`, `exit \${STUB_STATUS:-0}`, ""].join("\n"), { mode: 0o755 });
   const minter = join(root, "mint.sh");
   const count = join(root, "mint-count");
   writeFileSync(minter, [
@@ -205,13 +227,13 @@ function host(wrapper = WRAPPER) {
     `printf %s "$MINT_TOKEN"`, ""].join("\n"));
   const tokens = join(root, "tokens");
   const ledger = join(root, "workers", "gh", "gh-calls.tsv");
-  const run = (extra: Record<string, string>, ...args: string[]) => {
-    const env = {
+  const run = (extra: Record<string, string>, ...arguments_: string[]) => {
+    const environment = {
       PATH: process.env.PATH ?? "", A11Y_GH_REAL: stub, A11Y_WORKERS_DIR: join(root, "workers"), A11Y_LEADS_DIR: join(root, "leads"),
       A11Y_GH_LEDGER_NOW: LEDGER_NOW, A11Y_GH_READ_CACHE: "off", A11Y_APP_ROLES: "scheduler workers managers", A11Y_APP_TOKEN_DIR: tokens,
       A11Y_APP_NODE: "sh", A11Y_APP_TOKEN_SCRIPT: minter, MINT_TOKEN: "ghs_minted", ...extra,
     };
-    const spawned = spawnSync("sh", [wrapper, ...args], { encoding: "utf8", env, input: "" });
+    const spawned = spawnSync("sh", [wrapper, ...arguments_], { encoding: "utf8", env: environment, input: "" });
     return { status: spawned.status, stdout: spawned.stdout, stderr: spawned.stderr };
   };
   const handed = () => readFileSync(join(root, "handed"), "utf8").trim();
@@ -224,8 +246,8 @@ function host(wrapper = WRAPPER) {
   return { root, tokens, run, seed, mints, lines, ledger, handed };
 }
 const tokenOf = (stdout: string) => /^token=(\S+)/.exec(stdout)?.[1];
-const WORKERS_CFG = (h: { root: string }) => join(h.root, "workers", "gh");
-const LEADS_CFG = (h: { root: string }) => join(h.root, "leads", "gh");
+const WORKERS_CFG = (h: GhHostRoot) => join(h.root, "workers", "gh");
+const LEADS_CFG = (h: GhHostRoot) => join(h.root, "leads", "gh");
 
 test("#4900: ROUTING BY ROLE: no workspace is the scheduler, a workspace is a worker, the leads list is a manager, each on its own app's token", () => {
   const ghHost = host();
@@ -243,11 +265,11 @@ test("#4900: ROUTING BY ROLE: no workspace is the scheduler, a workspace is a wo
  * @param ghHost the test host
  * @param ghHost.root the directory that holds the reviewer's directory
  */
-function reviewerConfig(ghHost: { root: string }) {
-  const dir = join(ghHost.root, "reviewer", "gh");
-  mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "hosts.yml"), "github.com:\n    user: a11ign-bot\n    oauth_token: not-a-token\n");
-  return dir;
+function reviewerConfig(ghHost: GhHostRoot) {
+  const directory = join(ghHost.root, "reviewer", "gh");
+  mkdirSync(directory, { recursive: true });
+  writeFileSync(join(directory, "hosts.yml"), "github.com:\n    user: a11ign-bot\n    oauth_token: not-a-token\n");
+  return directory;
 }
 
 test("#817: an explicit GH_CONFIG_DIR that is neither the workers' nor the leads' gets NO app: a reviewer acts as its own account", () => {
@@ -271,7 +293,8 @@ test("#817: `ATOMAUT_GH_ROLE` still wins over a config of its own, and a unit's 
   assert.equal(tokenOf(ghHost.run({ HERDR_WORKSPACE_ID: "w3", GH_CONFIG_DIR: own, ATOMAUT_GH_ROLE: "scheduler" }, "pr", "list").stdout), "ghs_scheduler",
     "a caller that declares its role is not second-guessed by its directory");
   assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: own }, "pr", "list").stdout), "none", "no workspace and a directory of its own: the account the directory names");
-  assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: WORKERS_CFG(ghHost) }, "pr", "list").stdout), "ghs_scheduler", "no workspace and the workers' directory is still the scheduler");
+  const workersDirectory = WORKERS_CFG(ghHost);
+  assert.equal(tokenOf(ghHost.run({ GH_CONFIG_DIR: workersDirectory }, "pr", "list").stdout), "ghs_scheduler", "no workspace and the workers' directory is still the scheduler");
 });
 
 test("#4900: a role a caller declares (`ATOMAUT_GH_ROLE`) outranks the workspace, and an unknown value is ignored", () => {
@@ -315,13 +338,13 @@ test("#4900: FALLBACK: a mint that fails sends the call through as the account, 
   const first = ghHost.run({ ...fail, STUB_STATUS: "0" }, "pr", "list");
   assert.deepEqual([first.status, tokenOf(first.stdout)], [0, "none"], "the call went through, as today's account");
   assert.equal(first.stderr, "", "the minter's complaint is not the caller's stderr");
-  const incidents = ghHost.lines().map((line) => parseLine(line)).filter((e) => e?.resource === "incident");
+  const incidents = ghHost.lines().map((line) => parseLine(line)).filter((entry) => entry?.resource === "incident");
   assert.equal(incidents.length, 1, "one incident");
   assert.deepEqual([incidents[0]?.status, incidents[0]?.command], [1, "app-token workers"]);
   assert.match(incidents[0]?.caller ?? "", /cannot be read/, "the stage and reason are on the line");
   assert.ok(!existsSync(join(ghHost.tokens, "workers.token")), "no token file came of it");
-  const calls = ghHost.lines().map((line) => parseLine(line)).filter((e) => e !== null && e.resource !== "incident");
-  assert.deepEqual(calls.map((e) => e?.account), ["a11ign-ai-workers"], "the call that fell back is charged to the account it spent, not to an app that never answered");
+  const calls = ghHost.lines().map((line) => parseLine(line)).filter((entry) => entry !== null && entry.resource !== "incident");
+  assert.deepEqual(calls.map((entry) => entry?.account), ["a11ign-ai-workers"], "the call that fell back is charged to the account it spent, not to an app that never answered");
 
   ghHost.run(fail, "pr", "list");
   assert.deepEqual([ghHost.mints(), ghHost.lines().filter((line) => line.includes("\tincident\t")).length], [1, 1], "inside the window: no second mint, no second incident");
@@ -336,15 +359,15 @@ test("#1347 (switch on by #1399): a reviewer whose App token cannot be minted is
   const ghHost = host(wrapperFor({ ...THREE_APPS, reviewer: reviewerApp }));
   const roles = "scheduler workers managers reviewer";
   const cause = "app token: key: /keys/reviewer.pem cannot be read";
-  const reviewerDir = reviewerConfig(ghHost);
-  const asReviewer = { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDir, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, ATOMAUT_REVIEWER_REFUSAL: "1" };
+  const reviewerDirectory = reviewerConfig(ghHost);
+  const asReviewer = { ATOMAUT_GH_ROLE: "reviewer", GH_CONFIG_DIR: reviewerDirectory, A11Y_APP_ROLES: roles, MINT_FAIL: cause, TMPDIR: ghHost.root, ATOMAUT_REVIEWER_REFUSAL: "1" };
   const refused = ghHost.run(asReviewer, "pr", "review", "42", "--approve");
   assert.deepEqual([refused.status, refused.stdout], [1, ""], "REFUSED: non-zero, and the stub that would have sent the call never ran");
   assert.match(refused.stderr, /^gh: refused: the reviewer call is NOT sent as the account\. app-token reviewer failed for App id-reviewer: app token: key: \/keys\/reviewer\.pem cannot be read \(exit 1\)\n$/,
     "the stderr line names the role, the App and the mint failure");
   assert.equal(ghHost.mints(), 1, "the minter was asked once");
-  const reviewerLedger = readFileSync(join(reviewerDir, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean).map((line) => parseLine(line));
-  assert.ok(reviewerLedger.some((e) => e?.resource === "incident" && /cannot be read \(exit 1\)$/.test(e.caller ?? "")), "the incident is on the reviewer's ledger as well as on stderr");
+  const reviewerLedger = readFileSync(join(reviewerDirectory, "gh-calls.tsv"), "utf8").split("\n").filter(Boolean).map((line) => parseLine(line));
+  assert.ok(reviewerLedger.some((entry) => entry?.resource === "incident" && /cannot be read \(exit 1\)$/.test(entry.caller ?? "")), "the incident is on the reviewer's ledger as well as on stderr");
 
   const again = ghHost.run(asReviewer, "pr", "review", "42", "--approve");
   assert.deepEqual([again.status, again.stdout], [1, ""], "inside the 60-second window the reviewer is still refused, with no second mint");
@@ -383,26 +406,25 @@ test("#4900: the REAL minter, run by the wrapper from a directory in no project:
   const call = ghHost.run({ A11Y_APP_NODE: process.execPath, A11Y_APP_TOKEN_SCRIPT: fileURLToPath(new URL("./app-token.ts", import.meta.url)),
     HERDR_WORKSPACE_ID: "w3", TMPDIR: ghHost.root }, "pr", "list");
   assert.deepEqual([call.status, tokenOf(call.stdout)], [0, "none"]);
-  const incident = ghHost.lines().map((line) => parseLine(line)).find((e) => e?.resource === "incident");
+  const incident = ghHost.lines().map((line) => parseLine(line)).find((entry) => entry?.resource === "incident");
   assert.match(incident?.caller ?? "", /app token: key: \/nonexistent-4900\/workers\.pem cannot be read/, "the minter ran, read the app the wrapper handed it and named the stage");
 });
 
 /**
  * A GitHub that answers `GET /app/installations` (the list) and `GET /app/installations/{id}` (the installation), and records every call, so a test can see that no token was asked for.
- * @param opts what the fake answers
- * @param opts.installations the ids `GET /app/installations` lists
- * @param opts.permissions the installation's grant
- * @param opts.status the reply status of the installation read
+ * @param options what the fake answers
+ * @param options.installations the ids `GET /app/installations` lists
+ * @param options.permissions the installation's grant
+ * @param options.status the reply status of the installation read
  */
-function githubWithInstallation(opts: { installations?: number[], permissions?: Record<string, string>, status?: number } = {}) {
-  const calls: Call[] = [];
+function githubWithInstallation(options: InstallationFakeOptions = {}) {
+  const calls: RecordedCall[] = [];
   const fetch: Fetch = async (url, init) => {
     calls.push({ url, method: init.method, authorization: init.headers.authorization });
-    const reply = (status: number, body: unknown) => ({ status, text: async () => JSON.stringify(body) });
     const path = new URL(url).pathname;
-    if (path === "/app/installations") return reply(200, (opts.installations ?? [42]).map((id) => ({ id })));
+    if (path === "/app/installations") return reply(200, (options.installations ?? [42]).map((id) => ({ id })));
     if (path.startsWith("/app/installations/") && !path.endsWith("/access_tokens")) {
-      return reply(opts.status ?? 200, { id: 42, app_slug: "a11ign-reviewer", html_url: "https://github.com/organizations/a11ign/settings/installations/42", permissions: opts.permissions ?? { contents: "read", statuses: "write" } });
+      return reply(options.status ?? 200, { id: 42, app_slug: "a11ign-reviewer", html_url: "https://github.com/organizations/a11ign/settings/installations/42", permissions: options.permissions ?? { contents: "read", statuses: "write" } });
     }
     throw new Error(`unexpected ${init.method} ${url}`);
   };
@@ -414,7 +436,7 @@ test("A11-172: the installation's permissions are read with the App's JWT, by a 
   const grant = await installationGrant({ app: { ...APP, installationId: "42" }, privateKey, fetch, now: NOW });
   assert.deepEqual(grant, { permissions: { contents: "read", statuses: "write" }, appSlug: "a11ign-reviewer", htmlUrl: "https://github.com/organizations/a11ign/settings/installations/42" });
   assert.deepEqual(calls.map((call) => `${call.method} ${new URL(call.url).pathname}`), ["GET /app/installations/42"], "one read, with no list and no access_tokens call");
-  const [jwtHeader, payload, signature] = calls[0].authorization.replace("Bearer ", "").split(".");
+  const [jwtHeader, payload, signature] = calls[0].authorization.replace("Bearer ", "").split(".", 3);
   assert.equal(JSON.parse(Buffer.from(payload, "base64url").toString()).iss, APP.appId);
   assert.ok(createVerify("RSA-SHA256").update(`${jwtHeader}.${payload}`).verify(publicKey, Buffer.from(signature, "base64url")), "the JWT verifies against the App's public key");
 });
@@ -429,16 +451,16 @@ test("A11-172: an App with one installation, declared nowhere, is found and read
 });
 
 test("A11-172: `app-token.ts permissions <role>` prints the grant as JSON for the doctor row, and says why on stderr when it cannot", async () => {
-  const dir = tmpDir("app-token-permissions-");
-  const keyPath = join(dir, "reviewer.pem");
+  const directory = tmpDir("app-token-permissions-");
+  const keyPath = join(directory, "reviewer.pem");
   writeFileSync(keyPath, privateKey);
-  const env = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };
-  const { code, written } = await stdoutDuring(() => permissionsMain(["reviewer"], env, { fetch: githubWithInstallation().fetch, now: () => NOW }));
+  const environment = { A11Y_APP_ID: "123456", A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: "42" };
+  const { code, written } = await stdoutDuring(() => permissionsMain(["reviewer"], environment, { fetch: githubWithInstallation().fetch, now: () => NOW }));
   assert.equal(code, 0);
   assert.deepEqual(JSON.parse(written.join("")), { permissions: { contents: "read", statuses: "write" }, appSlug: "a11ign-reviewer", htmlUrl: "https://github.com/organizations/a11ign/settings/installations/42" });
   const errors = await errorsDuring(async () => {
-    assert.equal(await permissionsMain(["reviewer"], { ...env, A11Y_APP_KEY_PATH: join(dir, "missing.pem") }, { fetch: githubWithInstallation().fetch }), 1);
-    assert.equal(await permissionsMain(["nobody"], env, {}), 2);
+    assert.equal(await permissionsMain(["reviewer"], { ...environment, A11Y_APP_KEY_PATH: join(directory, "missing.pem") }, { fetch: githubWithInstallation().fetch }), 1);
+    assert.equal(await permissionsMain(["nobody"], environment, {}), 2);
     assert.equal(await permissionsMain(["reviewer"], { A11Y_APP_ID: "1" }, {}), 2);
   });
   assert.match(errors[0], /app token: key: .*missing\.pem cannot be read/);

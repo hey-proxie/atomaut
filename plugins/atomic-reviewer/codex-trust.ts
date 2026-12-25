@@ -7,10 +7,8 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { parse } from "smol-toml";
-import type { PluginDeps } from "../../src/plugins/manifest.ts";
-
-/** What the trust code reads of the machine: the environment (`CODEX_HOME`, `HOME`) and the host file's checkouts by repository name. */
-export type TrustSeams = Readonly<{ env: Readonly<Record<string, string | undefined>>; clones: Readonly<Record<string, string>> }>;
+import type { PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
+import type { Ensured, ParsedTrustConfig, ProjectsOfConfig, TrustConfig, TrustEntryWrite, TrustRefusal, TrustSeams, UnsafeAppendCheck, UntrustedHostRead } from "./codex-trust.types.ts";
 
 /**
  * Whether `root` is one of the host file's repositories: its canonical path equals a clone's. A path under a clone, or a symlink to somewhere else, is not.
@@ -39,12 +37,6 @@ export function hostRepositories(clones: TrustSeams["clones"]): string[] {
   return [...new Set(Object.values(clones).map(canonicalPath))];
 }
 
-/** Codex's config as it can be read: its text, what it parses to and what it holds under `projects`, or the refusal that names why it cannot be used. A file that does not exist reads as empty. */
-export type TrustConfig = Readonly<{ file: string; text: string; parsed: Readonly<Record<string, unknown>>; projects: Readonly<Record<string, unknown>> }> | TrustRefusal;
-
-/** The refusal that names the config file and why it cannot be used. */
-type TrustRefusal = Readonly<{ file: string; refusal: string }>;
-
 /**
  * A TOML table as `smol-toml` parses it: a plain object with no prototype (a date or an array is not one).
  * @param value the parsed value to test
@@ -60,7 +52,10 @@ const PERMISSION_BITS = 0o777;
  * A string as a TOML basic string: quoted, with the characters TOML forbids bare escaped (JSON's escapes, and the delete character JSON leaves).
  * @param value the string to quote
  */
-const tomlString = (value: string): string => JSON.stringify(value).replaceAll("\u007f", "\\u007f");
+/** The delete character, which JSON leaves bare and TOML forbids. */
+const DELETE_CHARACTER = "\u{7F}";
+
+const tomlString = (value: string): string => JSON.stringify(value).replaceAll(DELETE_CHARACTER, String.raw`\u007f`);
 
 /**
  * The text that adds a trusted entry for `root` after `text`. Codex stops on a trust dialog nobody answers for a root with no entry, so the entry is added, and it is appended rather than serialised again, which would lose the person's comments.
@@ -69,18 +64,11 @@ const tomlString = (value: string): string => JSON.stringify(value).replaceAll("
  */
 export const trustEntryAppended = (text: string, root: string): string => `${text}${text === "" ? "" : "\n"}[projects.${tomlString(root)}]\ntrust_level = "trusted"\n`;
 
-/** What `ensureTrusted` did: added an entry, found one and left it, found the root is not the host file's, or refused the file. */
-export type Ensured =
-  | Readonly<{ kind: "added"; root: string; file: string }>
-  | Readonly<{ kind: "present"; root: string; file: string; level: string }>
-  | Readonly<{ kind: "not-host"; root: string; reason: string }>
-  | Readonly<{ kind: "refused"; file: string; reason: string }>;
-
 /**
  * The host file's repositories Codex does not trust, with the `trust_level` each holds (`"absent"` for no entry), or the refusal naming the config when it cannot be read.
  * @param seams the environment and the host file's checkouts
  */
-export function untrustedHostRepositories(seams: TrustSeams): { file: string; untrusted: { root: string; level: string }[] } | { file: string; refusal: string } {
+export function untrustedHostRepositories(seams: TrustSeams): UntrustedHostRead {
   const config = readTrustConfig(codexConfigFile(seams.env));
   if ("refusal" in config) return { file: config.file, refusal: config.refusal };
   const levels = hostRepositories(seams.clones).map((root) => ({ root, level: trustLevelOf(config.projects, root) }));
@@ -89,12 +77,12 @@ export function untrustedHostRepositories(seams: TrustSeams): { file: string; un
 
 /**
  * Where Codex keeps its config: `$CODEX_HOME/config.toml`, else `$HOME/.codex/config.toml`. The rule core's `codexConfigPath` uses, over the env the plugin is given.
- * @param env the environment the plugin is given
+ * @param environment the environment the plugin is given
  */
-export function codexConfigFile(env: TrustSeams["env"]): string {
-  const codexHome = env.CODEX_HOME;
-  const home = env.HOME;
-  return join(codexHome !== undefined && codexHome !== "" ? codexHome : join(home !== undefined && home !== "" ? home : homedir(), ".codex"), "config.toml");
+export function codexConfigFile(environment: TrustSeams["env"]): string {
+  const codexHome = environment.CODEX_HOME;
+  const home = environment.HOME;
+  return join(codexHome === undefined || codexHome === "" ? join(home === undefined || home === "" ? homedir() : home, ".codex") : codexHome, "config.toml");
 }
 
 /**
@@ -140,7 +128,7 @@ function parsedTrustConfig(file: string, text: string): TrustConfig {
  * @param read.text the config's text as it was read
  * @param read.parsed what the text parses to
  */
-function withProjects({ file, text, parsed }: Readonly<{ file: string; text: string; parsed: Record<string, unknown> }>): TrustConfig {
+function withProjects({ file, text, parsed }: ParsedTrustConfig): TrustConfig {
   const projects = projectsOf(parsed, file);
   return "refusal" in projects ? { file, refusal: projects.refusal } : { file, text, parsed, projects: projects.projects };
 }
@@ -150,7 +138,7 @@ function withProjects({ file, text, parsed }: Readonly<{ file: string; text: str
  * @param parsed the config as it parses
  * @param file the path the config was read from
  */
-function projectsOf(parsed: Record<string, unknown>, file: string): { projects: Record<string, unknown> } | { refusal: string } {
+function projectsOf(parsed: Record<string, unknown>, file: string): ProjectsOfConfig {
   if (!Object.hasOwn(parsed, "projects")) return { projects: {} };
   return isTable(parsed.projects) ? { projects: parsed.projects } : { refusal: `${file} defines \`projects\` as something other than a table, so a trust entry cannot be added to it` };
 }
@@ -168,10 +156,10 @@ export function trustLevelOf(projects: Readonly<Record<string, unknown>>, root: 
 
 /**
  * What the port is given to trust a review's repository before its reviewer starts (`Seams.codexTrust`): where the clone root is, what trusts it, and where the news goes.
- * @param deps the environment, the host file's checkouts, the async exec and the log
+ * @param dependencies the environment, the host file's checkouts, the async exec and the log
  */
-export function codexTrustSeam(deps: Pick<PluginDeps, "env" | "clones" | "execAsync" | "log">) {
-  return { rootOf: (tree: string) => cloneRootOf(tree, deps.execAsync), ensure: (root: string) => ensureTrusted(root, deps), log: deps.log };
+export function codexTrustSeam(dependencies: Pick<PluginDependencies, "env" | "clones" | "execAsync" | "log">) {
+  return { rootOf: (tree: string) => cloneRootOf(tree, dependencies.execAsync), ensure: (root: string) => ensureTrusted(root, dependencies), log: dependencies.log };
 }
 
 /**
@@ -201,7 +189,7 @@ export function ensureTrusted(root: string, seams: TrustSeams): Ensured {
  * @param entry.text the text that trusts the root
  * @param entry.root the canonical root the text trusts
  */
-function writeTrustEntry({ file, text, root }: Readonly<{ file: string; text: string; root: string }>): Ensured {
+function writeTrustEntry({ file, text, root }: TrustEntryWrite): Ensured {
   try {
     replaceFile(file, text);
     return { kind: "added", root, file };
@@ -218,7 +206,7 @@ function writeTrustEntry({ file, text, root }: Readonly<{ file: string; text: st
  * @param check.root the canonical root the entry trusts
  * @param check.file the path of Codex's config file
  */
-function unsafeAppend({ before, appended, root, file }: Readonly<{ before: Readonly<Record<string, unknown>>; appended: string; root: string; file: string }>): string | null {
+function unsafeAppend({ before, appended, root, file }: UnsafeAppendCheck): string | null {
   const after = parseWithEntry(appended, file);
   if (typeof after === "string") return after;
   const projects = projectsOf(after, file);
@@ -281,8 +269,8 @@ function replaceFile(file: string, text: string): void {
  * @param tree the path of the checkout to ask about
  * @param execAsync the async command runner that asks git
  */
-export async function cloneRootOf(tree: string, execAsync: PluginDeps["execAsync"]): Promise<string | null> {
+export async function cloneRootOf(tree: string, execAsync: PluginDependencies["execAsync"]): Promise<string | null> {
   const found = await execAsync("git", ["-C", tree, "rev-parse", "--path-format=absolute", "--git-common-dir"]);
-  const commonDir = found.status === 0 ? found.stdout.trim() : "";
-  return basename(commonDir) === ".git" ? dirname(commonDir) : null;
+  const commonDirectory = found.status === 0 ? found.stdout.trim() : "";
+  return basename(commonDirectory) === ".git" ? dirname(commonDirectory) : null;
 }

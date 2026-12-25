@@ -46,16 +46,16 @@ const noted = <T>(world: FakeRowsWorld, line: string, act: () => T): T => {
   return act();
 };
 
-type Builders = Pick<RowsPullwork, "pullWriteArgs" | "armArgsAfterCreate" | "labelArgsAfterCreate" | "labelCreateArgs">;
+type Builders = Pick<RowsPullwork, "pullWriteArguments" | "armArgumentsAfterCreate" | "labelArgumentsAfterCreate" | "labelCreateArguments">;
 
 /**
  * Answer a fake argument list that names the step and the facts it was asked for, since a fake has no `gh`: a test of the caller sees the order of the steps and what each was about. The real argument lists are the plugin's test.
  */
 const builders = (): Builders => ({
-  pullWriteArgs: (mode, rest) => ["fake-pull-write", mode, ...rest],
-  armArgsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
-  labelArgsAfterCreate: ({ rest, branch, label }) => [["fake-label", label, branch ?? "", ...rest]],
-  labelCreateArgs: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
+  pullWriteArguments: (mode, rest) => ["fake-pull-write", mode, ...rest],
+  armArgumentsAfterCreate: ({ rest, branch }) => [["fake-arm", branch ?? "", ...rest]],
+  labelArgumentsAfterCreate: ({ rest, branch, label }) => [["fake-label", label, branch ?? "", ...rest]],
+  labelCreateArguments: ({ name, description, repo }) => ["fake-label-create", name, description, repo ?? ""],
 });
 
 /**
@@ -181,16 +181,16 @@ function holdTargetRowRead(world: FakeRowsWorld, repo: string, number: number): 
  * The reads `pr-open` makes of the repository and of the row a pull request names.
  * @param world the fake's world, whose repository, rows and pull requests the reads answer from
  */
-function openReads(world: FakeRowsWorld): Pick<RowsPullwork, "labelExistsForOpening" | "pullHeadForOpening" | "rowBodyForOpening" | "branchHeadForOpening" | "authoringLoginOf"> {
+function openReads(world: FakeRowsWorld): Pick<RowsPullwork, "isLabelPresentForOpening" | "pullHeadForOpening" | "rowBodyForOpening" | "branchHeadForOpening" | "authoringLoginOf"> {
   return {
     ...openingLoginAndLabelReads(world),
     ...openingPullAndRowReads(world),
   };
 }
 
-function openingLoginAndLabelReads(world: FakeRowsWorld): Pick<RowsPullwork, "labelExistsForOpening" | "authoringLoginOf"> {
+function openingLoginAndLabelReads(world: FakeRowsWorld): Pick<RowsPullwork, "isLabelPresentForOpening" | "authoringLoginOf"> {
   return {
-    labelExistsForOpening: ({ name }) => {
+    isLabelPresentForOpening: ({ name }) => {
       const held = world.tail.pullwork.repoLabels;
       return held === null || held.has(name);
     },

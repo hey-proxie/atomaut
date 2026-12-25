@@ -14,24 +14,28 @@ import { createFakeCodeHost } from "../../../src/plugins/fakes/code-host.ts";
 import { fakeRow } from "../../../src/plugins/fakes/code-host-rows.ts";
 import { boardItemsPageOf, touchedItemTextOf } from "./board-rows.ts";
 import { readRowsByLabel } from "./row-lifecycle/rows-by-label.ts";
+import type { RefusedStdout } from "./board-snapshot-rows.types.ts";
+
+const noRun = (): string => { throw new Error("the fake ignores the run it is handed"); };
+
 
 /** A `run` that records the argument list it was given and answers `answer`. */
 const recording = (answer: string) => {
   const seen: string[][] = [];
-  return { seen, run: (args: string[]): string => { seen.push(args); return answer; } };
+  return { seen, run: (arguments_: string[]): string => { seen.push(arguments_); return answer; } };
 };
 
 /**
  * The variables of a request: its argument list past `api graphql` without the query and the flag that carries it.
- * @param args the argument list a request was sent with
+ * @param arguments_ the argument list a request was sent with
  */
-const variablesOf = (args: string[]): string[] => args.slice(2).filter((arg, at, all) => !arg.startsWith("query=") && !all[at + 1]?.startsWith("query="));
+const variablesOf = (arguments_: string[]): string[] => arguments_.slice(2).filter((argument, at, all) => !argument.startsWith("query=") && !all[at + 1]?.startsWith("query="));
 
 /**
  * The `query=` argument that was sent, pulled off the argv.
- * @param args the argument list a request was sent with
+ * @param arguments_ the argument list a request was sent with
  */
-const sentQuery = (args: string[]): string => args.find((arg) => arg.startsWith("query="))?.slice("query=".length) ?? "";
+const sentQuery = (arguments_: string[]): string => arguments_.find((argument) => argument.startsWith("query="))?.slice("query=".length) ?? "";
 
 /**
  * Captured LIVE 2026-09-18 against the ORG board: #1452, on `a11ign/projects/1` at "Ready". (It was #1275 on Project 2, and could not simply be re-pointed: on the org board #1275 has no item at all, so it cannot stand for an issue
@@ -55,7 +59,7 @@ const PAGE_SAMPLE = JSON.stringify({ data: { organization: { projectV2: { field:
 function shapeOf(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(shapeOf);
   if (value !== null && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, shapeOf((value as Record<string, unknown>)[key])]));
+    return Object.fromEntries(Object.keys(value).toSorted((a, b) => (a < b ? -1 : Number(a > b))).map((key) => [key, shapeOf((value as Record<string, unknown>)[key])]));
   }
   return value === null ? "null" : typeof value;
 }
@@ -66,7 +70,7 @@ test("the items page is ONE GraphQL query with the owner as a string, the projec
   assert.equal(seen.length, 1);
   assert.deepEqual(seen[0].slice(0, 2), ["api", "graphql"]);
   assert.deepEqual(variablesOf(seen[0]), ["-f", "owner=a11ign", "-F", "number=1"]);
-  assert.ok(!seen[0].some((arg) => arg.startsWith("cursor=")), "the first page must not pass a cursor");
+  assert.ok(seen[0].every((argument) => !argument.startsWith("cursor=")), "the first page must not pass a cursor");
   assert.match(sentQuery(seen[0]), /query\(\$owner: String!, \$number: Int!, \$cursor: String\)/, "the number is an Int, which is why it is `-F`");
 });
 
@@ -105,7 +109,7 @@ test("#1996: the items query ASKS for the Status field's options, a hundred item
 test("a refused page throws what the process threw, with GraphQL's own error body still on its stdout (#555): the exit message never carries it", () => {
   const body = JSON.stringify({ errors: [{ type: "FORBIDDEN", path: ["organization", "projectV2"], message: "Resource not accessible by personal access token" }] });
   const refusal = Object.assign(new Error("Command failed: gh api graphql ..."), { status: 1, stdout: body, stderr: "gh: Resource not accessible by personal access token\n" });
-  assert.throws(() => boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: () => { throw refusal; } }), (error: unknown) => error === refusal && (error as { stdout: string }).stdout === body);
+  assert.throws(() => boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: () => { throw refusal; } }), (error: unknown) => error === refusal && (error as RefusedStdout).stdout === body);
 });
 
 test("#1275: the request for one touched issue is the query and its four variables, the repository's NAME split off its owner, the numbers as integers (`-F`) -- and it never names gh", () => {
@@ -127,7 +131,7 @@ test("#1275: the touched query NAMES THE PROJECT (whose refusal the close path c
 test("#1275: a Project the token cannot read is a thrown refusal whose failed process carries GraphQL's NOT_FOUND on stdout", () => {
   const refusal = Object.assign(new Error("Command failed: gh api graphql ..."), { status: 1, stdout: CAPTURED_NO_PROJECT });
   assert.throws(() => touchedItemTextOf({ owner: "a11ign", repo: "a11ign/a11ign", project: 999, issue: 1275, run: () => { throw refusal; } }),
-    (error: unknown) => error === refusal && JSON.parse((error as { stdout: string }).stdout).errors[0].message === "Could not resolve to a ProjectV2 with the number 999.");
+    (error: unknown) => error === refusal && JSON.parse((error as RefusedStdout).stdout).errors[0].message === "Could not resolve to a ProjectV2 with the number 999.");
 });
 
 test("fetchReadyIssueNumbers' read (#5076): the OPEN rows labelled ready are a CONNECTION with the label as a variable, never a `--label` search, and the one field read is the number", () => {
@@ -138,7 +142,7 @@ test("fetchReadyIssueNumbers' read (#5076): the OPEN rows labelled ready are a C
   assert.deepEqual(seen[0].slice(0, 2), ["api", "graphql"]);
   assert.ok(seen[0].includes("label=ready"), "the label is a variable of the connection");
   assert.ok(!seen[0].includes("--label") && !seen[0].includes("--search"), "a connection read: no argv is a GitHub search");
-  assert.ok(seen[0].some((arg) => arg.startsWith("query=") && arg.includes("issues(states:OPEN,labels:[$label]") && arg.includes("nodes{number}")), "OPEN rows only, and the one field read is the number");
+  assert.ok(seen[0].some((argument) => argument.startsWith("query=") && argument.includes("issues(states:OPEN,labels:[$label]") && argument.includes("nodes{number}")), "OPEN rows only, and the one field read is the number");
 });
 
 test("a response that is not a connection is refused by the read, naming the label, rather than guessed at (the snapshot wraps it and refuses to check coverage against it)", () => {
@@ -151,7 +155,6 @@ test("the fake code host renders the shape the queries returned live -- the touc
   world.rows.set(1452, fakeRow(world, 1452, { onBoard: true, boardStatus: "Ready" }));
   world.rows.set(393, fakeRow(world, 393, { state: "CLOSED" }));
   world.rows.set(42, fakeRow(world, 42, { onBoard: true, boardStatus: "Ready" }));
-  const noRun = (): string => { throw new Error("the fake ignores the run it is handed"); };
   const touched = (issue: number) => JSON.parse(host.rows!.touchedItemTextOf({ owner: "a11ign", repo: "a11ign/a11ign", project: 1, issue, run: noRun }));
   assert.deepEqual(shapeOf(touched(1452)), shapeOf(JSON.parse(CAPTURED_ON_BOARD)));
   assert.deepEqual(shapeOf(touched(393)), shapeOf(JSON.parse(CAPTURED_OFF_BOARD)));
@@ -161,5 +164,5 @@ test("the fake code host renders the shape the queries returned live -- the touc
   const page = JSON.parse(host.rows!.boardItemsPageOf({ owner: "a11ign", number: 1, cursor: null, run: noRun }));
   assert.deepEqual(shapeOf(page.data.organization.projectV2.field), shapeOf(JSON.parse(PAGE_SAMPLE).data.organization.projectV2.field));
   assert.deepEqual(shapeOf(page.data.organization.projectV2.items.nodes), shapeOf(JSON.parse(PAGE_SAMPLE).data.organization.projectV2.items.nodes));
-  assert.deepEqual(Object.keys(page.data.organization.projectV2.items.pageInfo).sort(), ["endCursor", "hasNextPage"]);
+  assert.deepEqual(Object.keys(page.data.organization.projectV2.items.pageInfo).toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["endCursor", "hasNextPage"]);
 });

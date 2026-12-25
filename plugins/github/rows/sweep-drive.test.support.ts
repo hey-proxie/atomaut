@@ -3,11 +3,12 @@
  * `src/pulls/auto-arm-sweep-process.test.support.ts` runs the same table as a process, so both ways of driving the sweep answer alike.
  */
 import { sweptFrom, type GhCases, type GhReply, type Swept } from "../../../src/pulls/auto-arm-sweep-process.test.support.ts";
+import type { GhAnswer, Heard, Restore, SaidOptions, StandInOptions, SweepHereOptions, SweepRecordOptions } from "./sweep-drive.test.support.types.ts";
 
 export const printed = (text: string): GhReply => ({ out: `${text}\n` });
 
-const literal = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const matches = (pattern: string, asked: string): boolean => new RegExp(`^${pattern.split("*").map(literal).join(".*")}$`, "s").test(asked);
+const literal = (text: string): string => RegExp.escape(text);
+const isMatch = (pattern: string, asked: string): boolean => new RegExp(`^${pattern.split("*").map(literal).join(".*")}$`, "s").test(asked);
 
 /**
  * The sweep, loaded once. Call it AFTER `ATOMAUT_HOST` is set where the test sets it: the tool resolves its project at import.
@@ -15,7 +16,7 @@ const matches = (pattern: string, asked: string): boolean => new RegExp(`^${patt
  */
 export async function inProcessSweep() {
   const loaded = await loadTool();
-  return (repo: string, cases: GhCases): Swept => sweepHere(loaded, { repo, cases });
+  return (repository: string, cases: GhCases): Swept => sweepHere(loaded, { repo: repository, cases });
 }
 
 async function loadTool() {
@@ -26,15 +27,14 @@ async function loadTool() {
 }
 
 type Tool = Awaited<ReturnType<typeof loadTool>>;
-type Heard = { said: string[]; calls: string[] };
 
-function sweepHere(tool: Tool, { repo, cases }: { repo: string; cases: GhCases }): Swept {
+function sweepHere(tool: Tool, { repo, cases }: SweepHereOptions): Swept {
   const record: Heard = { said: [], calls: [] };
   tool.slot.substituteHost(standInHost(tool, { cases, record }));
   return sweepThenForget(tool, { repo, record });
 }
 
-function sweepThenForget(tool: Tool, { repo, record }: { repo: string; record: Heard }): Swept {
+function sweepThenForget(tool: Tool, { repo, record }: SweepRecordOptions): Swept {
   try {
     return sweptFrom(record.said, sweepHeard(tool, { repo, said: record.said }), record.calls);
   } finally {
@@ -51,10 +51,10 @@ function sweepThenForget(tool: Tool, { repo, record }: { repo: string; record: H
  * @param given.cases the table
  * @param given.record where each call and each line is put
  */
-function standInHost({ slot, createCodeHost }: Tool, { cases, record }: { cases: GhCases; record: Heard }) {
-  const exec = (_program: string, args: readonly string[]) => {
-    record.calls.push(args.join(" "));
-    return answer(cases, args.join(" "));
+function standInHost({ slot, createCodeHost }: Tool, { cases, record }: StandInOptions) {
+  const exec = (_program: string, arguments_: readonly string[]) => {
+    record.calls.push(arguments_.join(" "));
+    return answer(cases, arguments_.join(" "));
   };
   const light = slot.lightPluginDeps({ env: process.env, stateDir: "", pick: "assigned" });
   return createCodeHost({ ...light, exec, log: (line) => void record.said.push(`${line}\n`), reviewing: {} as never, messaging: slot.NO_MESSAGING_HELPERS, publishing: slot.NO_PUBLISHING_HELPERS });
@@ -65,8 +65,8 @@ function standInHost({ slot, createCodeHost }: Tool, { cases, record }: { cases:
  * @param cases the table
  * @param asked the arguments, joined by spaces
  */
-function answer(cases: GhCases, asked: string): { status: number; stdout: string; stderr: string } {
-  const reply = cases.find(([pattern]) => matches(pattern, asked))?.[1] ?? { out: "" };
+function answer(cases: GhCases, asked: string): GhAnswer {
+  const reply = cases.find(([pattern]) => isMatch(pattern, asked))?.[1] ?? { out: "" };
   return "fail" in reply ? { status: 1, stdout: "", stderr: `${reply.fail}\n` } : { status: 0, stdout: reply.out, stderr: "" };
 }
 
@@ -77,12 +77,12 @@ function answer(cases: GhCases, asked: string): { status: number; stdout: string
  * @param given.repo the repository
  * @param given.said where each line is put
  */
-function sweepHeard(tool: Tool, { repo, said }: { repo: string; said: string[] }): number {
+function sweepHeard(tool: Tool, { repo, said }: SaidOptions): number {
   const restore = setUp(tool, { repo, said });
   return runThenRestore(tool.runSweep, restore);
 }
 
-function setUp({ waitEnv }: Tool, { repo, said }: { repo: string; said: string[] }): () => void {
+function setUp({ waitEnv }: Tool, { repo, said }: SaidOptions): Restore {
   const { log, error } = console;
   const before = { GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY, [waitEnv]: process.env[waitEnv] };
   console.log = console.error = (...line: unknown[]) => void said.push(`${line.join(" ")}\n`);
@@ -93,7 +93,7 @@ function setUp({ waitEnv }: Tool, { repo, said }: { repo: string; said: string[]
   };
 }
 
-function runThenRestore(runSweep: Tool["runSweep"], restore: () => void): number {
+function runThenRestore(runSweep: Tool["runSweep"], restore: Restore): number {
   try {
     return runSweep([]);
   } finally {

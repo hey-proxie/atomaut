@@ -24,8 +24,8 @@ const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers)
 
 test("#1969: the pool is read from the headers on the thrown 403's stdout: the reset minute is X-Ratelimit-Reset, never inferred", () => {
   const asked: string[][] = [];
-  const pool = rows().graphqlPoolOf((args) => {
-    asked.push(args);
+  const pool = rows().graphqlPoolOf((arguments_) => {
+    asked.push(arguments_);
     throw Object.assign(new Error("gh: the pool refused this too"), { stdout: REFUSED_403 });
   });
   assert.deepEqual(asked, [["api", "graphql", "-f", "query=query { viewer { login } }", "-i"]], "the probe is one GraphQL read with the response headers");

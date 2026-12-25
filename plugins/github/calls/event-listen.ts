@@ -2,27 +2,7 @@ import { spawn } from "node:child_process";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { PullListener } from "../../../src/plugins/contracts/code-host.ts";
-
-/** Starts `gh` with its output piped. */
-export type ListenSpawn = (file: string, args: readonly string[], env: NodeJS.ProcessEnv) => ListenedChild;
-
-/** What the listener needs of the process it starts. */
-export type ListenedChild = Readonly<{
-  stdout: NodeJS.ReadableStream;
-  stderr: NodeJS.ReadableStream;
-  once(event: "error", handler: (error: Error) => void): unknown;
-  once(event: "close", handler: (status: number | null) => void): unknown;
-  kill(signal: "SIGTERM"): unknown;
-}>;
-
-export type ListenDeps = Readonly<{
-  env: Readonly<Record<string, string | undefined>>;
-  /** The board's state directory, where the wrapper keeps the listeners' slots. */
-  stateDir: string;
-  /** Counts the `gh` call started. */
-  count: (args: readonly string[]) => void;
-  spawn?: ListenSpawn;
-}>;
+import type { EventLine, ListenDependencies, ListenedChild, ListenSpawn, StopListening } from "./event-listen.types.ts";
 
 /** The five kinds GitHub offers for a pull request. */
 const EVENTS = ["review.submitted", "state.changed", "head.changed", "merge_conflict", "check_suite.status.changed"].map((kind) => `com.github.pull_request.${kind}.v1`);
@@ -35,20 +15,20 @@ const PROGRESS = [ATTACHED, "Changes made", "Event stream", "Subscription not fo
 const LISTENER_SLOTS = 32;
 const REASON_LENGTH = 200;
 
-const piped: ListenSpawn = (file, args, env) => spawn(file, [...args], { env, stdio: ["ignore", "pipe", "pipe"] });
+const piped: ListenSpawn = (file, arguments_, environment) => spawn(file, [...arguments_], { env: environment, stdio: ["ignore", "pipe", "pipe"] });
 
 /**
  * Listens to the pull request at `url`, telling `listener`, and returns what stops it. It is the one `gh` of the plugin that does not answer and end, so it is none of `gh.ts`'s runners: it prints an event a line until it is stopped, and
  * says on stderr when its stream is attached.
  * @param url the pull request's address
  * @param listener who is told
- * @param deps the environment, the state directory, the count and the spawn
+ * @param dependencies the environment, the state directory, the count and the spawn
  */
-export function listenToPull(url: string, listener: PullListener, deps: ListenDeps): () => void {
-  const args = ["event", "listen", "--resource", url, "--follow", "--event", EVENTS.join(",")];
-  deps.count(args);
-  const { spawn: start = piped } = deps;
-  const child = start("gh", args, environmentOf(deps));
+export function listenToPull(url: string, listener: PullListener, dependencies: ListenDependencies): StopListening {
+  const arguments_ = ["event", "listen", "--resource", url, "--follow", "--event", EVENTS.join(",")];
+  dependencies.count(arguments_);
+  const { spawn: start = piped } = dependencies;
+  const child = start("gh", arguments_, environmentOf(dependencies));
   const heard = new Heard(listener);
   heard.hear(child);
   return () => {
@@ -64,7 +44,7 @@ export function listenToPull(url: string, listener: PullListener, deps: ListenDe
  * @param deps.env the board's environment
  * @param deps.stateDir the board's state directory
  */
-function environmentOf({ env, stateDir }: ListenDeps): NodeJS.ProcessEnv {
+function environmentOf({ env, stateDir }: ListenDependencies): NodeJS.ProcessEnv {
   return { ...process.env, ...env, A11Y_GH_QUEUE: "off", A11Y_GH_PACE_DIR: join(stateDir, "gh-listen-pace"), A11Y_GH_PACE_INFLIGHT: String(LISTENER_SLOTS) };
 }
 
@@ -98,7 +78,7 @@ class Heard {
   private said(line: string): void {
     if (this.isOver) return;
     if (line.startsWith(ATTACHED)) this.attached();
-    else if (this.error === "" && !PROGRESS.some((progress) => line.startsWith(progress))) this.error = line.trim();
+    else if (this.error === "" && PROGRESS.every((progress) => !line.startsWith(progress))) this.error = line.trim();
   }
 
   /** The stream is attached: what went before is no reason. */
@@ -126,7 +106,7 @@ class Heard {
  */
 function changeOf(line: string): "state" | "pull" | null {
   try {
-    return changeOfType((JSON.parse(line) as { type?: unknown }).type);
+    return changeOfType((JSON.parse(line) as EventLine).type);
   } catch {
     return null;
   }

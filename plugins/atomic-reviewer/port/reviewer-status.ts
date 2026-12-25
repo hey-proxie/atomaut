@@ -7,14 +7,15 @@ import { paneProgress } from "../progress.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { holdSpentEngine, seatEngineOf } from "./engines.ts";
 import { seatOf } from "./seats.ts";
-import { boardOf, nowOf, type Context } from "./port-context.ts";
+import { boardOf, nowOf } from "./port-context.ts";
+import type { Context } from "./port-context.types.ts";
 
 /**
  * The statuses herdr shows for a reviewer between turns: idle or done. A pane shows `idle` between the steps of a turn too (a long test command, say), so neither ends a reviewer on one read: only once it has held for
  * {@link REVIEWER_ENDED_CONFIRM_MS} (A11-519). `unknown`, no agent detected in its pane, is not here: it is not known to be anything (`spareDecision`'s rule), so it is `working` for as long as it lasts, and only a pane herdr has
  * shown gone (`paneless`, which the listing marks) ends it, at once.
  */
-const BETWEEN_TURNS_STATUSES: readonly string[] = ["idle", "done"];
+const BETWEEN_TURNS_STATUSES: ReadonlySet<string> = new Set(["idle", "done"]);
 
 /**
  * How long a reviewer must be read idle or done, with no other read between, before its turn is taken as over (A11-519): longer than a pause between the steps of a turn, and well inside the pool's fifteen-minute
@@ -25,9 +26,11 @@ export const REVIEWER_ENDED_CONFIRM_MS = 3 * 60_000;
 /** The status herdr shows for a reviewer waiting on a dialog (A11-221). */
 export const BLOCKED_STATUS = "blocked";
 
-export async function liveReviewer(context: Context, { pr, head }: ReviewerRef): Promise<boolean> {
+export async function isLiveReviewer(context: Context, { pr, head }: ReviewerRef): Promise<boolean> {
   const seat = seatOf(context, pr);
-  return !("refusal" in seat) && boardOf(context).heads.get(seat.label) === head && ((await listedOf(context))?.some((agent) => agent.label === seat.label) ?? false);
+  if ("refusal" in seat || boardOf(context).heads.get(seat.label) !== head) return false;
+  const agents = await listedOf(context);
+  return agents?.some((agent) => agent.label === seat.label) ?? false;
 }
 
 /**
@@ -49,15 +52,15 @@ export async function settledReviewer(context: Context, { pr, head }: ReviewerRe
  * read between turns, with no other read between, for {@link REVIEWER_ENDED_CONFIRM_MS}. Any other read (`working`, or `unknown` without `paneless`) is `working`, and clears the time `context` keeps under `key` (`label@head`).
  */
 function endedOrWorking(context: Context, key: string, holders: readonly ListedAgent[]): ReviewerSettled {
-  if (!holders.every((agent) => agent.paneless === true || BETWEEN_TURNS_STATUSES.includes(agent.status))) {
+  if (holders.some((agent) => !(agent.paneless === true || BETWEEN_TURNS_STATUSES.has(agent.status)))) {
     context.idleSince.delete(key);
     return "working";
   }
-  return holders.every((agent) => agent.paneless === true) || betweenTurnsForLong(context, key) ? "ended" : "working";
+  return holders.every((agent) => agent.paneless === true) || isBetweenTurnsForLong(context, key) ? "ended" : "working";
 }
 
 /** Whether the seat under `key` has been read between turns for {@link REVIEWER_ENDED_CONFIRM_MS}, counting from the first such read `context` keeps, which this read starts when there is none. */
-function betweenTurnsForLong(context: Context, key: string): boolean {
+function isBetweenTurnsForLong(context: Context, key: string): boolean {
   const now = nowOf(context);
   const since = context.idleSince.get(key) ?? now;
   context.idleSince.set(key, since);
@@ -66,7 +69,7 @@ function betweenTurnsForLong(context: Context, key: string): boolean {
 
 /** Forgets when the seat `label`'s reviewer was first read between turns, for every head, in `context`: a prompt sent or a start made begins a new turn (A11-519). */
 export function forgetIdle(context: Context, label: string): void {
-  for (const key of [...context.idleSince.keys()]) if (key.startsWith(`${label}@`)) context.idleSince.delete(key);
+  for (const key of context.idleSince.keys()) if (key.startsWith(`${label}@`)) context.idleSince.delete(key);
 }
 
 /**
@@ -82,7 +85,7 @@ export async function progressOfReviewer(context: Context, { pr, head }: Reviewe
 }
 
 /** Whether a seat's `holders` include a reviewer whose pane says something of its progress: not none, not gone, and not blocked. */
-const isJudged = (holders: readonly ListedAgent[]): boolean => !holders.every((agent) => agent.paneless === true) && !holders.some((agent) => agent.status === BLOCKED_STATUS);
+const isJudged = (holders: readonly ListedAgent[]): boolean => holders.some((agent) => agent.paneless !== true) && holders.every((agent) => agent.status !== BLOCKED_STATUS);
 
 /**
  * The progress the pane of the seat `label` at `head` shows through `context`, marked idle when all its `holders` are between turns. A usage limit holds its engine, and is marked `limited` only where the port
@@ -91,14 +94,15 @@ const isJudged = (holders: readonly ListedAgent[]): boolean => !holders.every((a
 async function readProgress(context: Context, { label, head }: { label: string; head: string }, holders: readonly ListedAgent[]): Promise<ReviewerProgress> {
   const pane = await readPane(boardOf(context), label);
   if (typeof pane !== "string") return pane;
-  const idle = holders.every((agent) => BETWEEN_TURNS_STATUSES.includes(agent.status));
+  const isIdle = holders.every((agent) => BETWEEN_TURNS_STATUSES.has(agent.status));
   const engine = seatEngineOf(context, label, head)?.engine ?? "codex";
   const { limited, ...seen } = paneProgress(pane, engine);
   const restartable = limited === true && await holdSpentEngine(context, engine, { label, head });
-  return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(idle ? { idle: true as const } : {}) };
+  return { ...seen, ...(restartable ? { limited: true as const } : {}), ...(isIdle ? { idle: true as const } : {}) };
 }
 
 /** Whether herdr, asked through `context`, says the seat `label` is working, or null when it lists nothing it can read. */
 export async function isSeatWorking(context: Context, label: string): Promise<boolean | null> {
-  return (await listedOf(context))?.some((agent) => agent.label === label && agent.status === "working") ?? null;
+  const agents = await listedOf(context);
+  return agents?.some((agent) => agent.label === label && agent.status === "working") ?? null;
 }

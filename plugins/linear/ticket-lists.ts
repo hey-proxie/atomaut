@@ -3,7 +3,7 @@
  */
 import type { ScopePage, SearchOptions, Ticket } from "../../src/plugins/contracts/tracker.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
-import type { Client } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
 import { issue, PAGE, query, TICKET_KEY } from "./graphql-requests.ts";
 import { OPEN } from "./setup.ts";
 import { type Connection, ISSUE_FIELDS, type IssueNode, pageOf, toTicket } from "./ticket-fields.ts";

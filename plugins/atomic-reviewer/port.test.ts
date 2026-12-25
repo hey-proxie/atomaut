@@ -5,7 +5,9 @@ import assert from "node:assert/strict";
 import { INSIDE } from "../../src/review/review-trust.ts";
 import { loadReviewerGate } from "../../src/ticket-mode/reviewer-port/reviewer-port.ts";
 import { REVIEW_CAUSE } from "./port.ts";
-import { PR_URL, at, refusalOf, type Status, claiming, ghFor, startingPort, herdr, atomicReviewerPort, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port/port-fixture.ts";
+import type { Status } from "./port/port-fixture.types.ts";
+import { PR_URL, at, refusalOf, claiming, ghFor, startingPort, herdr, atomicReviewerPort, BLOCK_STATUS, FIRST_CLAIM, REPLY } from "./port/port-fixture.ts";
+import type { SpawnedRecord } from "./port.types.ts";
 
 test("the atomic reviewer refuses a pull request whose author is outside the org, and starts nothing", async () => {
   await loadReviewerGate();
@@ -17,20 +19,20 @@ test("the atomic reviewer refuses a pull request whose author is outside the org
   const started = await port.start({ pr: PR_URL, head: "h1" });
   assert.match("refusal" in started ? started.refusal : "", /outside the org/);
   assert.deepEqual(spawned, []);
-  assert.equal(herd.calls.some((args) => args.includes("prompt")), false, "no prompt is sent");
+  assert.equal(herd.calls.some((arguments_) => arguments_.includes("prompt")), false, "no prompt is sent");
 });
 
 test("the atomic reviewer starts the gate's reviewer in the tickets' session for an org pull request, and is live for its head only", async () => {
   await loadReviewerGate();
   const listed = new Map<string, string>();
   const herd = herdr(listed);
-  const spawned: { order: unknown; cwd: unknown }[] = [];
+  const spawned: SpawnedRecord[] = [];
   const port = atomicReviewerPort({ session: "tickets", instance: "work", run: herd.run, ...claiming(ghFor({ head: "h1" })),
     spawn: async (order, _agents, options) => { spawned.push({ order, cwd: options.cwd }); return { label: order.session, workspace: "w7", profile: { kind: "codex", model: "m", effort: "e" } }; },
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }) });
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }), { label: "reviewer-7" });
   assert.deepEqual(spawned, [{ order: { session: "reviewer-7", cause: REVIEW_CAUSE, causeKey: `${PR_URL}@h1`, trust: INSIDE }, cwd: "/work/pr-7" }]);
-  const prompt = herd.calls.find((args) => args.includes("prompt"))!;
+  const prompt = herd.calls.find((arguments_) => arguments_.includes("prompt"))!;
   assert.deepEqual(prompt.slice(0, 5), ["--session", "tickets", "agent", "prompt", "reviewer-7"]);
   assert.equal(await port.live({ pr: PR_URL, head: "h1" }), false, "not live until herdr lists its workspace");
   listed.set("reviewer-7", "working");
@@ -73,7 +75,7 @@ test("A11-549: a head not settled green gets its reviewer when the pool says it 
     checkout: async () => ({ path: "/work/pr-7", head: "h1" }) });
   assert.match(refusalOf(await port.start({ pr: PR_URL, head: "h1" })), /have not settled green/, "without the flag the refusal stands");
   assert.deepEqual(await port.start({ pr: PR_URL, head: "h1" }, { doneWhen: null, approvalOnlyRed: true }), { label: "reviewer-7" });
-  const sent = herd.calls.find((args) => args.includes("prompt"))!.join(" ");
+  const sent = herd.calls.find((arguments_) => arguments_.includes("prompt"))!.join(" ");
   assert.match(sent, /Correction to that line: this head's checks have not settled green/);
   assert.match(sent, /`deliberateRefusals`/);
   assert.match(sent, /are red, cancelled or still waiting only because no review of yours approves this head yet/);

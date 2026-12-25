@@ -12,6 +12,24 @@ import { createRows } from "./index.ts";
 import { forgetRefusedReads } from "./row-lifecycle/rows-by-label.ts";
 import { recording } from "./recording-run.test.support.ts";
 
+/**
+ * A `gh` runner that is refused with the message given.
+ * @param message the message of the refusal
+ */
+const refusingRun = (message: string) => recording(new Error(message)).run;
+
+/**
+ * A `gh` for the row of issue 7: its state and comments, or the page when the read is of another list.
+ * @param state the state of the row
+ * @param comments the comments of the row
+ * @param page the answer of any other read
+ */
+const answers = (state: unknown, comments: unknown, page: unknown) => recording((arguments_: string[]) => (arguments_[1].endsWith("/issues/7") ? { state, comments } : page));
+/**
+ * A `gh` answering a listing with the refs given.
+ * @param refs the refs the listing answers with
+ */
+const listing = (refs: unknown) => recording(refs);
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 const REPO = "a11ign/agent-org";
 
@@ -19,7 +37,7 @@ test("a row's events are read from `issues/{n}/events`, the unlabeled ones with 
   const read = recording('{"name":"blocked","at":"2026-10-01T00:00:00Z"}\n\n{"name":"parked","at":"2026-10-02T00:00:00Z"}\n');
   assert.deepEqual(rows().unlabeledEventsOf({ repo: REPO, number: 7, run: read.run }), [{ name: "blocked", at: "2026-10-01T00:00:00Z" }, { name: "parked", at: "2026-10-02T00:00:00Z" }]);
   assert.deepEqual(read.asked, [["api", `repos/${REPO}/issues/7/events`, "--paginate", "--jq", '.[] | select(.event == "unlabeled") | {name: .label.name, at: .created_at}']]);
-  assert.throws(() => rows().unlabeledEventsOf({ repo: REPO, number: 7, run: recording(new Error("HTTP 502")).run }), /HTTP 502/);
+  assert.throws(() => rows().unlabeledEventsOf({ repo: REPO, number: 7, run: refusingRun("HTTP 502") }), /HTTP 502/);
 });
 
 test("when a label was applied: the times in the order GitHub lists them, the repository `gh` aims at when none is named", () => {
@@ -74,7 +92,6 @@ test("the state of an item a wait names is one `issues/{n}` read with the fields
 });
 
 test("a row's state and newest comment: none when it has no comment, the page of the last one otherwise, and null for a row that cannot be read whole", () => {
-  const answers = (state: unknown, comments: unknown, page: unknown) => recording((args: string[]) => (args[1].endsWith("/issues/7") ? { state, comments } : page));
   const one = answers("open", 0, null);
   assert.deepEqual(rows().rowStateAndNewestComment({ repo: REPO, number: 7, run: one.run }), { state: "open", lastComment: null });
   assert.deepEqual(one.asked, [["api", `repos/${REPO}/issues/7`, "--jq", "{state: .state, comments: .comments}"]]);
@@ -82,7 +99,7 @@ test("a row's state and newest comment: none when it has no comment, the page of
   assert.deepEqual(rows().rowStateAndNewestComment({ repo: REPO, number: 7, run: three.run }), { state: "closed", lastComment: { body: "last", createdAt: "t" } });
   assert.deepEqual(three.asked[1], ["api", `repos/${REPO}/issues/7/comments?per_page=1&page=3`, "--jq", ".[0] | {body: .body, createdAt: .created_at}"]);
   for (const bad of [answers(7, 1, {}), answers("open", "1", {}), answers("open", 2, { body: 4 })]) assert.equal(rows().rowStateAndNewestComment({ repo: REPO, number: 7, run: bad.run }), null);
-  assert.equal(rows().rowStateAndNewestComment({ repo: REPO, number: 7, run: recording(new Error("HTTP 502")).run }), null);
+  assert.equal(rows().rowStateAndNewestComment({ repo: REPO, number: 7, run: refusingRun("HTTP 502") }), null);
 });
 
 test("a promotion reads one row with `issue view`, its labels as names and its blocked-by edges as they come", () => {
@@ -104,12 +121,11 @@ test("the milestone clock's pages: the tracker's issue events and its closed pul
 });
 
 test("whether a tag exists compares the exact ref (the listing matches by prefix), and is null for a read that failed or an answer that is not a list", () => {
-  const listing = (refs: unknown) => recording(refs);
   assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: listing([{ ref: "refs/tags/v1.2.3" }]).run }), false, "a prefix is not the tag");
   assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: listing([{ ref: "refs/tags/v1.2" }, { ref: "refs/tags/v1.2.3" }]).run }), true);
   assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: listing([]).run }), false);
   assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: listing({ message: "Not Found" }).run }), null);
-  assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: recording(new Error("HTTP 502")).run }), null);
+  assert.equal(rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: refusingRun("HTTP 502") }), null);
   const read = listing([]);
   rows().tagExistsOn({ repo: REPO, tag: "v1.2", run: read.run });
   assert.deepEqual(read.asked, [["api", `repos/${REPO}/git/matching-refs/tags/v1.2`]]);
@@ -123,7 +139,7 @@ test("the newest comments of several rows are ONE aliased GraphQL read, and null
   assert.deepEqual(read.asked, [["api", "graphql", "-f", "query=query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { r4: issue(number: 4) { number comments(last: 20) { nodes { id body createdAt author { login } } } } r5: issue(number: 5) { number comments(last: 20) { nodes { id body createdAt author { login } } } } } }",
     "-F", "owner=a11ign", "-F", "name=agent-org"]]);
   assert.equal(rows().newestCommentsOf({ repo: REPO, numbers: [4], last: 20, run: recording({ errors: [{}], data: { repository: {} } }).run }), null);
-  assert.equal(rows().newestCommentsOf({ repo: REPO, numbers: [4], last: 20, run: recording(new Error("HTTP 502")).run }), null);
+  assert.equal(rows().newestCommentsOf({ repo: REPO, numbers: [4], last: 20, run: refusingRun("HTTP 502") }), null);
 });
 
 test("the recently closed rows are one GraphQL read of the most recently UPDATED, under the tick's refusal memory", () => {
@@ -134,13 +150,13 @@ test("the recently closed rows are one GraphQL read of the most recently UPDATED
     "query=query($owner:String!,$name:String!,$first:Int!){repository(owner:$owner,name:$name){issues(states:CLOSED,first:$first,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{number closedAt updatedAt}}}}",
     "-F", "owner={owner}", "-F", "name={repo}", "-F", "first=100"]]);
   assert.equal(rows().recentlyClosedRowsOf({ limit: 100, run: recording({ data: {} }).run }), null);
-  assert.throws(() => rows().recentlyClosedRowsOf({ limit: 100, run: recording(new Error("HTTP 502")).run }), /HTTP 502/);
+  assert.throws(() => rows().recentlyClosedRowsOf({ limit: 100, run: refusingRun("HTTP 502") }), /HTTP 502/);
   forgetRefusedReads();
 });
 
 test("the gate's writes are the commands it wrote: a comment (aimed where it says), labels, a body, a label created, a row filed, a pull request readied, a card added and its Status", () => {
   const read = recording("https://github.com/o/r/issues/12\n");
-  const run = (args: string[], repo?: string) => read.run(repo === undefined ? args : [...args, `aimed:${repo}`]);
+  const run = (arguments_: string[], repository?: string) => read.run(repository === undefined ? arguments_ : [...arguments_, `aimed:${repository}`]);
   const host = rows();
   host.commentOnRow({ number: 7, body: "b", run });
   host.commentOnRow({ number: "8", body: "b", aim: "o/r", run });
@@ -161,7 +177,7 @@ test("the gate's writes are the commands it wrote: a comment (aimed where it say
     ["project", "item-add", "3", "--owner", "a11ign", "--url", "https://github.com/o/r/issues/7"],
     ["project", "item-edit", "3", "--owner", "a11ign", "--url", "https://github.com/o/r/issues/7", "--field", "Status", "--value", "In progress"],
   ]);
-  assert.throws(() => host.commentOnRow({ number: 7, body: "b", run: recording(new Error("HTTP 403")).run }), /HTTP 403/);
+  assert.throws(() => host.commentOnRow({ number: 7, body: "b", run: refusingRun("HTTP 403") }), /HTTP 403/);
 });
 
 test("the comments already on a row are their bodies; an answer with no list is a row with none, and a refusal throws", () => {
@@ -169,5 +185,5 @@ test("the comments already on a row are their bodies; an answer with no list is 
   assert.deepEqual(rows().commentBodiesOfRow({ number: 7, run: read.run }), ["one", ""]);
   assert.deepEqual(read.asked, [["issue", "view", "7", "--json", "comments"]]);
   assert.deepEqual(rows().commentBodiesOfRow({ number: 7, run: recording({}).run }), []);
-  assert.throws(() => rows().commentBodiesOfRow({ number: 7, run: recording(new Error("HTTP 502")).run }), /HTTP 502/);
+  assert.throws(() => rows().commentBodiesOfRow({ number: 7, run: refusingRun("HTTP 502") }), /HTTP 502/);
 });

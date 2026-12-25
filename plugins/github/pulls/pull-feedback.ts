@@ -1,16 +1,19 @@
-import type { FailingCheck, PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
+import type { PullFeedback, PullQueue, QueueRemoval, ReviewDecision } from "../../../src/plugins/contracts/code-host.ts";
 import type { CommentReview, ReviewCommentMatcher } from "../../../src/plugins/contracts/review-comments.ts";
-import type { CodeHostPolicy } from "../../../src/plugins/manifest.ts";
-import { writtenByNamed, type Authored } from "../account-match.ts";
-import type { AsyncGh } from "../gh.ts";
-import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf, type PullSnapshots, type RepoFlow } from "./pull-snapshot.ts";
-import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time, type Check } from "./pull-check-reading.ts";
+import { isWrittenByNamed } from "../account-match.ts";
+import type { AsyncGh, Gh, PullAddressParts } from "../index.types.ts";
+import { flowGateOf, MAX_FILE_PAGES, requiredNamesOf, rollupOf } from "./pull-snapshot.ts";
+import type { PullSnapshots } from "./pull-snapshot.types.ts";
+import { cancelledChecks, cancelledRequired, failingChecks, pendingRequired, runningChecks, time } from "./pull-check-reading.ts";
+import type { Check } from "./pull-check-reading.types.ts";
+import type { AuthorPredicate, ChangedFiles, CheckRollup, Comment, CommentNode, CommentReviewFeedback, FeedbackAsk, FeedbackItem, FeedbackWithoutFiles, FilesPage, FlowRequiresReading, ForcePush, Login, PullFeedbackAsk, QueueFeedback, Reading, Review, ReviewDecisionFeedback, ReviewNode, ReviewThreadNode } from "./pull-feedback.types.ts";
 
-export type { Check, FailingCheck, PullFeedback };
+export type { Check } from "./pull-check-reading.types.ts";
+export type { FailingCheck, PullFeedback } from "../../../src/plugins/contracts/code-host.ts";
 
 export { cancelledRequired, failingChecks, runningChecks, settledChecks } from "./pull-check-reading.ts";
 
-export { MAX_FILE_PAGES };
+export { MAX_FILE_PAGES } from "./pull-snapshot.ts";
 
 /** A review is feedback when it asks for something: an approval or a dismissed review is not. */
 const FEEDBACK_REVIEWS: ReadonlySet<string> = new Set(["COMMENTED", "CHANGES_REQUESTED"]);
@@ -19,35 +22,35 @@ const VERDICT_REVIEWS: ReadonlySet<string> = new Set(["APPROVED", "CHANGES_REQUE
 /** GitHub's review decisions, as the board words them. */
 export const REVIEW_DECISIONS: Readonly<Record<string, ReviewDecision>> = { APPROVED: "approved", CHANGES_REQUESTED: "changes-requested", REVIEW_REQUIRED: "review-required" };
 
-type Login = NonNullable<Authored["author"]> | null;
-
 /**
  * {@link readOwnLogin} without holding the process still.
  * @param run the async reader that asks GitHub, through the plugin's `gh`
  */
 export async function readOwnLoginAsync(run: AsyncGh): Promise<string | null> {
   try {
-    const login = (await run(["api", "user", "--jq", ".login"])).trim();
-    return login === "" ? null : login;
+    return loginOfAnswer(await run(["api", "user", "--jq", ".login"]));
   } catch {
     return null;
   }
 }
+
+/**
+ * The login `gh` printed, trimmed, or null when it printed none.
+ * @param answer what `gh api user` printed
+ */
+const loginOfAnswer = (answer: string): string | null => {
+  const login = answer.trim();
+  return login === "" ? null : login;
+};
 
 /** The login of the account `run` acts as, which is the board's workers' own, or null when it cannot be read. */
-export function readOwnLogin(run: (args: string[]) => string): string | null {
+export function readOwnLogin(run: Gh): string | null {
   try {
-    const login = run(["api", "user", "--jq", ".login"]).trim();
-    return login === "" ? null : login;
+    return loginOfAnswer(run(["api", "user", "--jq", ".login"]));
   } catch {
     return null;
   }
 }
-
-
-
-
-
 
 /**
  * THE FEEDBACK ON THE PULL REQUEST AT `url`, leaving out what `self` wrote and what `alsoIgnore` wrote, or null for "could not ask": an address that is not a GitHub pull
@@ -67,14 +70,8 @@ export async function readPullFeedback(url: string, self: string, { snapshots, p
   return feedbackOrNull(pull, snapshots, { self, policy, alsoIgnore, reviewComments });
 }
 
-/** What {@link readPullFeedback} is asked besides the address and the account: the snapshots it is answered from, the policy, and the accounts and matchers it takes. */
-type PullFeedbackAsk = { snapshots: PullSnapshots; policy: CodeHostPolicy; alsoIgnore?: readonly string[]; reviewComments?: readonly ReviewCommentMatcher[] };
-
-/** What {@link readPullFeedback} is asked besides the pull request and its snapshots: the account to leave out, the accounts to ignore too, the policy and the review-comment matchers. */
-type FeedbackAsk = { self: string; policy: CodeHostPolicy; alsoIgnore: readonly string[]; reviewComments: readonly ReviewCommentMatcher[] };
-
 /** The feedback on `pull` from `snapshots` as `ask` says, or null when the read fails or the answer is of an unexpected shape. */
-async function feedbackOrNull(pull: { owner: string; repo: string; number: number }, snapshots: PullSnapshots, ask: FeedbackAsk): Promise<PullFeedback | null> {
+async function feedbackOrNull(pull: PullAddressParts, snapshots: PullSnapshots, ask: FeedbackAsk): Promise<PullFeedback | null> {
   try {
     return await feedbackFromSnapshot(pull, snapshots, ask);
   } catch {
@@ -83,20 +80,21 @@ async function feedbackOrNull(pull: { owner: string; repo: string; number: numbe
 }
 
 /** The feedback on `pull` from `snapshots` as `ask` says, or null when the snapshot has no such pull request. THROWS for a read that fails or an answer of an unexpected shape. */
-async function feedbackFromSnapshot(pull: { owner: string; repo: string; number: number }, snapshots: PullSnapshots, ask: FeedbackAsk): Promise<PullFeedback | null> {
+async function feedbackFromSnapshot(pull: PullAddressParts, snapshots: PullSnapshots, ask: FeedbackAsk): Promise<PullFeedback | null> {
   const repository = `${pull.owner}/${pull.repo}`;
   const read = await snapshots.pull(repository, pull.number);
   const pr = read?.node;
   if (read === null || pr === undefined || typeof pr.state !== "string") return null;
   const files = await changedFiles(pull, pr.files, snapshots);
-  return { ...feedbackOf(pr, ask, await flowRequiresOf({ snapshots, repository, pr, flow: read.flow })), ...commentReviewFeedback(pr, ask.reviewComments), files: files.paths, filesComplete: files.complete };
+  const flowRequires = await flowRequiresOf({ snapshots, repository, pr, flow: read.flow });
+  return { ...feedbackOf(pr, ask, flowRequires), ...commentReviewFeedback(pr, ask.reviewComments), files: files.paths, filesComplete: files.complete };
 }
 
 /**
  * The owner, repository and number of a GitHub pull request's web address, or null for any other address.
  * @param url the address to read
  */
-export function pullOf(url: string): { owner: string; repo: string; number: number } | null {
+export function pullOf(url: string): PullAddressParts | null {
   const match = /^https:\/\/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)\/?$/.exec(url);
   return match === null ? null : { owner: match[1], repo: match[2], number: Number(match[3]) };
 }
@@ -105,19 +103,12 @@ export function pullOf(url: string): { owner: string; repo: string; number: numb
  * The checks the repository's flow requires where GitHub names none: `gate` in a merge-bot repository, the pull request that adds the bot included, else none. A rollup of more than one page is not read in full, so `gate` could be on a page not read and
  * every check past it would stop counting: it is read as one without the flow, which counts the checks seen, as `reviews/reviews.ts` does. Where GitHub names a required check the flow is not asked at all: the required checks decide, and the head's file is not read.
  * @param reading what is read: the snapshots, the repository, the pull request's node and the repository's flow
- * @param reading.snapshots the snapshots of the repositories
- * @param reading.repository the repository, as `owner/name`
- * @param reading.pr the pull request's node as the snapshot holds it
- * @param reading.flow the repository's flow, which says whether it is a merge-bot repository
  */
-async function flowRequiresOf(reading: { snapshots: PullSnapshots; repository: string; pr: Record<string, any>; flow: RepoFlow }): Promise<string[]> {
+async function flowRequiresOf(reading: FlowRequiresReading): Promise<string[]> {
   const { snapshots, repository, pr, flow } = reading;
   const { checks, cut } = rollupOf(pr);
   return cut || checks.some((check: Check | null) => check?.isRequired === true) ? [] : await flowGateOf(snapshots, repository, { node: pr, flow });
 }
-
-/** A page of changed files as GitHub gives it: its paths, and whether another page follows. Any other shape is not a page. */
-type FilesPage = { nodes: { path: string }[]; pageInfo: { hasNextPage: boolean; endCursor?: unknown } };
 
 const isFilesPage = (page: any): page is FilesPage =>
   page !== null && typeof page === "object" && Array.isArray(page.nodes) && page.nodes.every((file: any) => typeof file?.path === "string")
@@ -129,14 +120,10 @@ const isFilesPage = (page: any): page is FilesPage =>
  * left past the cap, leave it false with the paths read so far: files not seen are unknown, never none. A page that cannot be read throws, so the
  * read is no reading at all. The pages after the first are read through the snapshots (`pulls/pull-snapshot.ts`).
  * @param pull the pull request whose changed files are read
- * @param pull.owner the repository's owner
- * @param pull.repo the repository's name
- * @param pull.number the pull request's number
  * @param first the first page of its changed files, as the read answered it
  * @param snapshots the snapshots the later pages are read through
  */
-export async function changedFiles(pull: { owner: string; repo: string; number: number }, first: unknown, snapshots: PullSnapshots):
-  Promise<{ paths: string[]; complete: boolean }> {
+export async function changedFiles(pull: PullAddressParts, first: unknown, snapshots: PullSnapshots): Promise<ChangedFiles> {
   const paths: string[] = [];
   let pages = 1;
   let step = readFilesPage(first, pages, paths);
@@ -148,7 +135,7 @@ export async function changedFiles(pull: { owner: string; repo: string; number: 
 }
 
 /** Adds the paths of `page`, the number `pages` of the pages read so far, to `paths`: the end cursor of the page after it when one is to be read, else what {@link changedFiles} answers. */
-function readFilesPage(page: unknown, pages: number, paths: string[]): { paths: string[]; complete: boolean } | string {
+function readFilesPage(page: unknown, pages: number, paths: string[]): ChangedFiles | string {
   if (!isFilesPage(page)) return { paths, complete: false };
   paths.push(...page.nodes.map((file) => file.path));
   if (!page.pageInfo.hasNextPage) return { paths, complete: true };
@@ -157,17 +144,15 @@ function readFilesPage(page: unknown, pages: number, paths: string[]): { paths: 
 }
 
 /** The page of the changed files of `pull` that follows `cursor`, read through `snapshots`. THROWS for an answer that is no object. */
-async function morePageOf(snapshots: PullSnapshots, pull: { owner: string; repo: string; number: number }, cursor: string): Promise<unknown> {
+async function morePageOf(snapshots: PullSnapshots, pull: PullAddressParts, cursor: string): Promise<unknown> {
   const page = await snapshots.moreFiles(`${pull.owner}/${pull.repo}`, pull.number, cursor);
   if (page === null || typeof page !== "object") throw new Error("a page of the changed files did not answer");
   return page;
 }
 
-type Review = { state: string; submittedAt?: string; author: Login; commit?: { oid?: string } | null };
-
-/** Whether `review` takes a side on commit `head`, and an author `counts` for wrote it. A review on an earlier commit says nothing of this one. */
-const rulesOn = (review: Review, head: string, counts: (author: Login) => boolean): boolean =>
-  VERDICT_REVIEWS.has(review.state) && review.commit?.oid === head && counts(review.author);
+/** Whether `review` takes a side on commit `head`, and an author `isCounted` counts wrote it. A review on an earlier commit says nothing of this one. */
+const isVerdictOn = (review: Review, head: string, isCounted: AuthorPredicate): boolean =>
+  VERDICT_REVIEWS.has(review.state) && review.commit?.oid === head && isCounted(review.author);
 
 /**
  * The latest of some times, or null when none is known.
@@ -184,27 +169,34 @@ const latestOf = (times: readonly (number | null)[]): number | null => {
  */
 const accountOf = (login: string): string => login.replace(/\[bot\]$/, "");
 
-/** A timeline item as the snapshot query asks for it: only a force-push carries the commit it left the branch at. */
-type ForcePush = { __typename?: string; createdAt?: string; afterCommit?: { oid?: string } | null } | null;
-
-type Comment = { createdAt?: string; lastEditedAt?: string | null; body?: string; url?: string; author: Login };
-
 /**
  * The review comment at the head (contract 4.2): the newest conversation comment by an account a matcher names whose body, trimmed, starts with that matcher's text, posted or LAST EDITED after the head arrived. A CI review
  * often posts a placeholder and edits it in place when it finishes, so the later of the two times is the comment's. Left out when no matcher is given, or when the answer does not say when the head arrived; null when none is there.
  * @param pr the pull request's node as the query answers it
  * @param matchers the matchers that name a review comment
  */
-export function commentReviewFeedback(pr: Record<string, any>, matchers: readonly ReviewCommentMatcher[]): { commentReviewAtHead?: CommentReview | null } {
+export function commentReviewFeedback(pr: Record<string, any>, matchers: readonly ReviewCommentMatcher[]): CommentReviewFeedback {
   const head = typeof pr.headRefOid === "string" ? pr.headRefOid : null;
-  if (matchers.length === 0 || head === null) return {};
+  if (head === null || matchers.length === 0) return {};
   const arrived = headArrivedAt(pr, head);
   if (arrived === null) return {};
+  return { commentReviewAtHead: newestReviewOf(pr, matchers, arrived) };
+}
+
+/**
+ * The newest review comment at the head among the conversation comments of `pr`, or null when none is.
+ * @param pr the pull request's node as the query answers it
+ * @param matchers the matchers that name a review comment
+ * @param arrived the time the head arrived, in milliseconds
+ */
+function newestReviewOf(pr: Record<string, any>, matchers: readonly ReviewCommentMatcher[], arrived: number): CommentReview | null {
   const reviews = (pr.comments?.nodes ?? []).flatMap((comment: Comment): CommentReview[] => {
     const review = reviewAfter(comment, arrived);
     return review !== null && isReviewComment(review.author, comment.body as string, matchers) ? [review] : [];
   });
-  return { commentReviewAtHead: reviews.length === 0 ? null : reviews.reduce((newest: CommentReview, review: CommentReview) => (review.at > newest.at ? review : newest)) };
+  let newest: CommentReview | null = null;
+  for (const review of reviews) if (newest === null || review.at > newest.at) newest = review;
+  return newest;
 }
 
 /**
@@ -229,7 +221,7 @@ function isReviewComment(login: string, body: string, matchers: readonly ReviewC
 export function headArrivedAt(pr: Record<string, any>, head: string): number | null {
   const commit = pr.commits?.nodes?.at(-1)?.commit;
   const committed = commit?.oid === head ? time(commit.committedDate) : null;
-  const nodes: readonly ForcePush[] = Array.isArray(pr.timelineItems?.nodes) ? pr.timelineItems.nodes : [];
+  const nodes: readonly (ForcePush)[] = Array.isArray(pr.timelineItems?.nodes) ? pr.timelineItems.nodes : [];
   const forcePushes = nodes.flatMap((node) => (node?.__typename === "HeadRefForcePushedEvent" && node.afterCommit?.oid === head ? [time(node.createdAt)] : []));
   return latestOf([committed, ...forcePushes]);
 }
@@ -242,8 +234,8 @@ export function headArrivedAt(pr: Record<string, any>, head: string): number | n
 function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
   const login = comment.author?.login;
   const at = latestOf([time(comment.createdAt), time(comment.lastEditedAt)]);
-  const readable = typeof login === "string" && typeof comment.body === "string";
-  if (!readable || at === null || at <= arrived) return null;
+  const isReadable = typeof login === "string" && typeof comment.body === "string";
+  if (!isReadable || at === null || at <= arrived) return null;
   return { author: login, at, url: typeof comment.url === "string" ? comment.url : "" };
 }
 
@@ -251,10 +243,16 @@ function reviewAfter(comment: Comment, arrived: number): CommentReview | null {
  * The queue's part of the feedback: left out when the host did not say.
  * @param pr the pull request's node as the query returns it
  */
-const queueFeedback = (pr: Record<string, any>): { queue?: PullQueue } => {
+const queueFeedback = (pr: Record<string, any>): QueueFeedback => {
   const queue = queueOf(pr);
   return queue === undefined ? {} : { queue };
 };
+
+/**
+ * Whether a node of the timeline is the merge queue removing the pull request.
+ * @param node the timeline's node
+ */
+const isRemoval = (node: any): boolean => node?.__typename === "RemovedFromMergeQueueEvent";
 
 /**
  * What the merge queue did to the pull request, from the query's timeline (contract 1.21), or undefined when the answer carries none, which is "the host did not say" and never "no removals". The timeline holds only removals, commits and
@@ -264,7 +262,6 @@ const queueFeedback = (pr: Record<string, any>): { queue?: PullQueue } => {
 export function queueOf(pr: Record<string, any>): PullQueue | undefined {
   const nodes: unknown = pr.timelineItems?.nodes;
   if (!Array.isArray(nodes)) return undefined;
-  const isRemoval = (node: any): boolean => node?.__typename === "RemovedFromMergeQueueEvent";
   const lastPush = nodes.findLastIndex((node) => !isRemoval(node));
   const removals = nodes.slice(lastPush + 1).map((node: any): QueueRemoval => ({
     at: time(node.createdAt) ?? 0, reason: typeof node.reason === "string" ? node.reason : "unknown", actor: typeof node.actor?.login === "string" ? node.actor.login : null,
@@ -281,22 +278,21 @@ export function queueOf(pr: Record<string, any>): PullQueue | undefined {
  * @param ask what is asked: the account whose own feedback is left out, the accounts left out too, and the policy
  * @param flowRequires the checks the repository's flow requires where GitHub names none
  */
-function feedbackOf(pr: Record<string, any>, ask: FeedbackAsk, flowRequires: readonly string[]): Omit<PullFeedback, "files" | "filesComplete"> {
-  const { checks: contexts, cut: rollupCut } = rollupOf(pr) as { checks: Check[]; cut: boolean };
+function feedbackOf(pr: Record<string, any>, ask: FeedbackAsk, flowRequires: readonly string[]): FeedbackWithoutFiles {
+  const { checks: contexts, cut: rollupCut } = rollupOf(pr) as CheckRollup;
   const red = failingChecks(contexts, ask.policy, flowRequires);
   const reading: Reading = { pr, ask, others: othersOf(ask), head: typeof pr.headRefOid === "string" ? pr.headRefOid : null, contexts, rollupCut, red, flowRequires };
   return { ...activityOf(reading), ...pullStateOf(reading), ...reviewOf(reading), ...waitOf(reading) };
 }
 
-type RedChecks = ReturnType<typeof failingChecks>;
-
-/** What the feedback on one pull request is read from: the query's node, what is asked, and the checks of its head with the ones that failed. */
-type Reading = Readonly<{ pr: Record<string, any>; ask: FeedbackAsk; others: (author: Login) => boolean; head: string | null; contexts: Check[]; rollupCut: boolean; red: RedChecks; flowRequires: readonly string[] }>;
-
-const othersOf = (ask: FeedbackAsk) => (author: Login): boolean => isOtherThan(author, [ask.self, ...ask.alsoIgnore]);
+/**
+ * The author test of the feedback: an author that has a login and is none of the accounts the ask leaves out.
+ * @param ask what is asked: the account left out, the accounts left out too, and the policy
+ */
+const othersOf = (ask: FeedbackAsk): AuthorPredicate => (author: Login): boolean => isOtherThan(author, [ask.self, ...ask.alsoIgnore]);
 
 /** Whether `author` has a login and is none of the accounts `leftOut`, an App under either of GitHub's spellings. */
-const isOtherThan = (author: Login, leftOut: readonly string[]): boolean => author?.login !== undefined && !writtenByNamed({ author }, leftOut);
+const isOtherThan = (author: Login, leftOut: readonly string[]): boolean => author?.login !== undefined && !isWrittenByNamed({ author }, leftOut);
 
 function activityOf(reading: Reading): Pick<PullFeedback, "state" | "feedbackAt" | "authors" | "failing" | "failures" | "failedAt"> {
   const items = feedbackItems(reading.pr, reading.others);
@@ -304,7 +300,7 @@ function activityOf(reading: Reading): Pick<PullFeedback, "state" | "feedbackAt"
   return {
     state: stateOf(reading.pr),
     feedbackAt: newestOf(items.map(({ at }) => at)),
-    authors: [...new Set(items.sort((a, b) => (b.at ?? 0) - (a.at ?? 0)).map(({ author }) => author))],
+    authors: [...new Set(items.toSorted((a, b) => (b.at ?? 0) - (a.at ?? 0)).map(({ author }) => author))],
     failing: failing.map(({ name }) => name),
     failures: reading.red.map(({ name, detailsUrl }) => ({ name, detailsUrl })),
     failedAt: newestOf(failing.map(({ at }) => at)),
@@ -327,7 +323,7 @@ function reviewOf(reading: Reading): Pick<PullFeedback, "head" | "approvedAtHead
   const { pr, head } = reading;
   return {
     head,
-    approvedAtHead: approvedAtHeadOf(pr, head, reading.others),
+    approvedAtHead: isApprovedAtHeadOf(pr, head, reading.others),
     base: typeof pr.baseRefName === "string" ? pr.baseRefName : null,
     ...reviewDecisionOf(pr),
     verdictAtHead: verdictAtHeadOf(pr, head, reading.ask.self),
@@ -347,34 +343,45 @@ function waitOf(reading: Reading): Pick<PullFeedback, "pendingRequired" | "runni
   };
 }
 
-const newestOf = (times: (number | null)[]): number | null => times.reduce<number | null>((max, at) => {
-  const newer = at !== null && (max === null || at > max);
-  return newer ? at : max;
-}, null);
+/**
+ * The newest of some times, or null when none is known.
+ * @param times the times, in milliseconds, or null where one is not known
+ */
+const newestOf = (times: (number | null)[]): number | null => {
+  let newest: number | null = null;
+  for (const at of times) if (isNewerTime(at, newest)) newest = at;
+  return newest;
+};
 
+/**
+ * Whether `at` is a time and is later than `than`, where a time that is not known is never later.
+ * @param at the time to judge
+ * @param than the time it is judged against, or null when none is known yet
+ */
+const isNewerTime = (at: number | null, than: number | null): boolean => at !== null && (than === null || at > than);
 
-/** The feedback items of `pr`: the reviews that ask for something and the conversation comments of the authors `others` lets, each with its time and its author's login. */
-function feedbackItems(pr: Record<string, any>, others: (author: Login) => boolean): { at: number | null; author: string }[] {
-  const reviews = (pr.reviews?.nodes ?? []).filter((r: { state: string; author: Login }) => FEEDBACK_REVIEWS.has(r.state) && others(r.author))
-    .map((r: { submittedAt: string; author: Login }) => ({ at: time(r.submittedAt), author: r.author?.login ?? "" }));
-  const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: { comments?: { nodes?: unknown[] } }) => t.comments?.nodes ?? [])]
-    .filter((c: { author: Login }) => others(c.author))
-    .map((c: { createdAt: string; author: Login }) => ({ at: time(c.createdAt), author: c.author?.login ?? "" }));
+/** The feedback items of `pr`: the reviews that ask for something and the conversation comments of the authors `isOtherAuthor` lets, each with its time and its author's login. */
+function feedbackItems(pr: Record<string, any>, isOtherAuthor: AuthorPredicate): FeedbackItem[] {
+  const reviews = (pr.reviews?.nodes ?? []).filter((r: ReviewNode) => FEEDBACK_REVIEWS.has(r.state) && isOtherAuthor(r.author))
+    .map((r: ReviewNode) => ({ at: time(r.submittedAt), author: r.author?.login ?? "" }));
+  const comments = [...(pr.comments?.nodes ?? []), ...(pr.reviewThreads?.nodes ?? []).flatMap((t: ReviewThreadNode) => t.comments?.nodes ?? [])]
+    .filter((c: CommentNode) => isOtherAuthor(c.author))
+    .map((c: CommentNode) => ({ at: time(c.createdAt), author: c.author?.login ?? "" }));
   return [...reviews, ...comments];
 }
 
 /** The state of `pr` as the board words it: `merged`, `closed`, or `open`. */
 function stateOf(pr: Record<string, any>): "merged" | "closed" | "open" {
-  return pr.state === "MERGED" ? "merged" : pr.state === "CLOSED" ? "closed" : "open";
+  return pr.state === "MERGED" ? "merged" : (pr.state === "CLOSED" ? "closed" : "open");
 }
 
-/** Whether the head of `pr` is approved: the newest review that rules on `head` says so, counting only the authors `others` lets. */
-function approvedAtHeadOf(pr: Record<string, any>, head: string | null, others: (author: Login) => boolean): boolean {
-  return head !== null && verdictAt(pr.reviews?.nodes ?? [], head, others) === "approved";
+/** Whether the head of `pr` is approved: the newest review that rules on `head` says so, counting only the authors `isOtherAuthor` lets. */
+function isApprovedAtHeadOf(pr: Record<string, any>, head: string | null, isOtherAuthor: AuthorPredicate): boolean {
+  return head !== null && verdictAt(pr.reviews?.nodes ?? [], head, isOtherAuthor) === "approved";
 }
 
 /** The review decision of `pr` as the board words it, or nothing when the answer carries none or names one this does not know: absent is not the same as null, which is a branch that requires no review. */
-function reviewDecisionOf(pr: Record<string, any>): { reviewDecision?: ReviewDecision } {
+function reviewDecisionOf(pr: Record<string, any>): ReviewDecisionFeedback {
   return pr.reviewDecision === null || Object.hasOwn(REVIEW_DECISIONS, String(pr.reviewDecision)) ? { reviewDecision: pr.reviewDecision === null ? null : REVIEW_DECISIONS[String(pr.reviewDecision)] } : {};
 }
 
@@ -384,23 +391,16 @@ function verdictAtHeadOf(pr: Record<string, any>, head: string | null, self: str
 }
 
 /**
- * What the newest review that {@link rulesOn} commit `head` says, or null when none does.
+ * What the newest review that {@link isVerdictOn} commit `head` says, or null when none does.
  * @param reviews the reviews of the pull request
  * @param head the head commit's id
- * @param counts whether an author's review counts
+ * @param isCounted whether an author's review counts
  */
-function verdictAt(reviews: readonly Review[], head: string, counts: (author: Login) => boolean): "approved" | "changes-requested" | null {
+function verdictAt(reviews: readonly Review[], head: string, isCounted: AuthorPredicate): "approved" | "changes-requested" | null {
   const at = (review: Review): number => time(review.submittedAt) ?? 0;
-  const newer = (latest: Review | null, review: Review): Review => (latest === null || at(review) >= at(latest) ? review : latest);
-  const newest = reviews.filter((review) => rulesOn(review, head, counts)).reduce<Review | null>(newer, null);
-  return newest === null ? null : newest.state === "APPROVED" ? "approved" : "changes-requested";
+  const ruling = reviews.filter((review) => isVerdictOn(review, head, isCounted));
+  let newest: Review | null = null;
+  for (const review of ruling) if (newest === null || at(review) >= at(newest)) newest = review;
+  if (newest === null) return null;
+  return newest.state === "APPROVED" ? "approved" : "changes-requested";
 }
-
-
-
-
-
-
-
-
-

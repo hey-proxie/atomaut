@@ -1,7 +1,8 @@
 import type { MergedFindings, FindingsSection } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../reviews/reviews.ts";
-import type { PullSnapshots } from "./pull-snapshot.ts";
+import type { PullSnapshots } from "./pull-snapshot.types.ts";
+import type { MergedPull, OpenSection, PullFields } from "./merged-findings.types.ts";
 
 /** The most characters one section's text keeps: a write-up's section is a few paragraphs, and a section past this is cut, with the cut said. */
 export const SECTION_CHARS = 20_000;
@@ -20,8 +21,8 @@ const fileOfHeader = (line: string): string | null => /^diff --git a\/(.+) b\/(.
 const cut = (text: string): string => (text.length > SECTION_CHARS ? `${text.slice(0, SECTION_CHARS)}\n(cut at ${SECTION_CHARS} characters)` : text);
 
 /** Whether `pull` is a merged pull request with a title and a number. */
-const isMerged = (pull: { number: number; title: string; state: string } | undefined): pull is { number: number; title: string; body: string | null; state: string } =>
-  pull?.state === "MERGED" && typeof pull.title === "string" && Number.isInteger(pull.number);
+const isMerged = (pull: PullFields | undefined): pull is MergedPull =>
+  pull?.state === "MERGED" && typeof pull.title === "string" && Number.isSafeInteger(pull.number);
 
 /**
  * WHAT THE MERGED PULL REQUEST AT `url` FOUND, or `null` for "could not ask": a refused `gh`, an answer that does not parse, and a pull request that has not merged, whose findings are not final.
@@ -47,7 +48,8 @@ export async function readMergedFindings(url: string, snapshots: PullSnapshots, 
 async function findingsOfPull(url: string, snapshots: PullSnapshots, gh: AsyncGh): Promise<MergedFindings | null> {
   const address = pullOf(url);
   if (address === null) return null;
-  const pull = (await snapshots.pull(address.repository, address.number))?.node as { number: number; title: string; body: string | null; state: string } | undefined;
+  const read = await snapshots.pull(address.repository, address.number);
+  const pull = read?.node as MergedPull | undefined;
   if (!isMerged(pull)) return null;
   return { title: pull.title, number: pull.number, body: pull.body ?? "", sections: addedSections(await gh(["api", "-H", "Accept: application/vnd.github.v3.diff", `repos/${address.repository}/pulls/${address.number}`])) };
 }
@@ -69,7 +71,7 @@ export function addedSections(diff: string): FindingsSection[] {
 class SectionReader {
   private readonly sections: FindingsSection[] = [];
   private file: string | null = null;
-  private open: { file: string; heading: string; lines: string[] } | null = null;
+  private open: OpenSection | null = null;
   private fenced = false;
 
   /** Reads one `line` of the diff. */

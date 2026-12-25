@@ -13,7 +13,8 @@
  * short at {@link MAX_LIST_PAGES} pages are all null.
  */
 import type { StackSettle } from "../../../src/plugins/contracts/code-host.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
+import type { Ask, ListedPull, Memory, Row, Settle, StackSettleReader, Timeline } from "./stack-settles.types.ts";
 
 /** An `owner/name` as GitHub spells it. */
 const FULL_NAME = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
@@ -28,34 +29,13 @@ const TIMELINES_AT_ONCE = 8;
 /** The events of a timeline that settle a pull request, and how each is said. */
 const SETTLING: ReadonlyMap<string, StackSettle["how"]> = new Map([["added_to_merge_queue", "queued"], ["auto_merge_enabled", "auto-merge"], ["merged", "merged"]]);
 
-/** A row of GitHub's answer. */
-type Row = Readonly<Record<string, unknown>>;
-
-/** A settle without the pull request it is of. */
-type Settle = Omit<StackSettle, "number" | "url">;
-
-/** What a timeline said of a pull request: whether it is in a stack, and its first settle (null when nothing settled it yet). */
-type Timeline = Readonly<{ stacked: boolean; settle: Settle | null }>;
-
-/** One pull request of the list, as much of it as is read here. */
-type ListedPull = Readonly<{ number: number; url: string; updatedAt: number; open: boolean; merged: boolean }>;
-
-/** The timelines read, by `owner/name#number`, with the `updated_at` of the pull request each was read at. */
-type Memory = Map<string, Readonly<{ updatedAt: number; timeline: Timeline }>>;
-
-/** One read: the plugin's `gh`, the timelines already read, the repository and the time to read from. */
-type Ask = Readonly<{ gh: AsyncGh; memory: Memory; repository: string; since: number }>;
-
-/** The read of the stacked settles of a repository from a time. */
-export type StackSettleReader = (repository: string, since: number) => Promise<readonly StackSettle[] | null>;
-
 /**
  * The `gh` arguments that read page `page` of the pull requests of `repository`, the most recently updated first.
  *
  * @param repository the repository, `owner/name`
  * @param page the page, from 1
  */
-export const pullsArgs = (repository: string, page: number): string[] =>
+export const pullsArguments = (repository: string, page: number): string[] =>
   ["api", `repos/${repository}/pulls?state=all&sort=updated&direction=desc&per_page=${PAGE_SIZE}&page=${page}`];
 
 /**
@@ -65,7 +45,7 @@ export const pullsArgs = (repository: string, page: number): string[] =>
  * @param number the pull request's number
  * @param page the page, from 1
  */
-export const timelineArgs = (repository: string, number: number, page: number): string[] =>
+export const timelineArguments = (repository: string, number: number, page: number): string[] =>
   ["api", `repos/${repository}/issues/${number}/timeline?per_page=${PAGE_SIZE}&page=${page}`];
 
 /**
@@ -84,9 +64,9 @@ export function createStackSettleReader(gh: AsyncGh): StackSettleReader {
  * @param ask the read
  */
 async function settlesFrom(ask: Ask): Promise<readonly StackSettle[] | null> {
-  const valid = FULL_NAME.test(ask.repository) && Number.isFinite(ask.since);
+  const isValid = FULL_NAME.test(ask.repository) && Number.isFinite(ask.since);
   try {
-    return valid ? await readSettles(ask) : null;
+    return isValid ? await readSettles(ask) : null;
   } catch {
     return null;
   }
@@ -101,7 +81,7 @@ async function readSettles(ask: Ask): Promise<StackSettle[] | null> {
   const pulls = await listedFrom(ask, 1);
   if (pulls === null) return null;
   const timelines = await timelinesOf(ask, pulls);
-  return pulls.flatMap((pull, index) => settleOfPull(pull, timelines[index], ask.since)).sort((a, b) => a.at - b.at);
+  return pulls.flatMap((pull, index) => settleOfPull(pull, timelines[index], ask.since)).toSorted((a, b) => a.at - b.at);
 }
 
 /**
@@ -113,7 +93,7 @@ async function readSettles(ask: Ask): Promise<StackSettle[] | null> {
  */
 function settleOfPull(pull: ListedPull, timeline: Timeline, since: number): StackSettle[] {
   const { settle } = timeline;
-  return timeline.stacked && settle !== null && settle.at >= since ? [{ number: pull.number, url: pull.url, ...settle }] : [];
+  return settle !== null && timeline.stacked && settle.at >= since ? [{ number: pull.number, url: pull.url, ...settle }] : [];
 }
 
 /**
@@ -137,7 +117,7 @@ async function timelinesOf(ask: Ask, pulls: readonly ListedPull[]): Promise<Time
  */
 async function listedFrom(ask: Ask, page: number): Promise<ListedPull[] | null> {
   if (page > MAX_LIST_PAGES) return null;
-  const pulls = rowsOf(await ask.gh(pullsArgs(ask.repository, page))).map(pullOf);
+  const pulls = rowsOf(await ask.gh(pullsArguments(ask.repository, page))).map(pullOf);
   const wanted = pulls.filter((pull) => pull.updatedAt >= ask.since && (pull.open || pull.merged));
   if (pulls.length < PAGE_SIZE || pulls.some((pull) => pull.updatedAt < ask.since)) return wanted;
   const rest = await listedFrom(ask, page + 1);
@@ -151,7 +131,7 @@ async function listedFrom(ask: Ask, page: number): Promise<ListedPull[] | null> 
  */
 function rowsOf(text: string): Row[] {
   const parsed: unknown = JSON.parse(text);
-  if (!Array.isArray(parsed)) throw new Error("GitHub answered no list");
+  if (!Array.isArray(parsed)) throw new TypeError("GitHub answered no list");
   return parsed.filter((row): row is Row => typeof row === "object" && row !== null);
 }
 
@@ -161,9 +141,9 @@ function rowsOf(text: string): Row[] {
  * @param row the row of GitHub's list
  */
 function pullOf(row: Row): ListedPull {
-  const updatedAt = typeof row.updated_at === "string" ? Date.parse(row.updated_at) : Number.NaN;
-  if (typeof row.number !== "number" || typeof row.html_url !== "string") throw new Error("a pull request of GitHub's list lacks a field the board reads");
-  if (Number.isNaN(updatedAt)) throw new Error("a pull request of GitHub's list has no time of its update");
+  const updatedAt = typeof row.updated_at === "string" ? Date.parse(row.updated_at) : NaN;
+  if (typeof row.number !== "number" || typeof row.html_url !== "string") throw new TypeError("a pull request of GitHub's list lacks a field the board reads");
+  if (Number.isNaN(updatedAt)) throw new TypeError("a pull request of GitHub's list has no time of its update");
   return { number: row.number, url: row.html_url, updatedAt, open: row.state === "open", merged: typeof row.merged_at === "string" };
 }
 
@@ -191,7 +171,7 @@ async function timelineOf(ask: Ask, pull: ListedPull): Promise<Timeline> {
  */
 async function eventsFrom(ask: Ask, number: number, page: number): Promise<Row[]> {
   if (page > MAX_LIST_PAGES) throw new Error(`the timeline of ${ask.repository}#${number} is longer than ${MAX_LIST_PAGES} pages`);
-  const rows = rowsOf(await ask.gh(timelineArgs(ask.repository, number, page)));
+  const rows = rowsOf(await ask.gh(timelineArguments(ask.repository, number, page)));
   return rows.length < PAGE_SIZE ? rows : [...rows, ...(await eventsFrom(ask, number, page + 1))];
 }
 
@@ -201,8 +181,8 @@ async function eventsFrom(ask: Ask, number: number, page: number): Promise<Row[]
  * @param events the events of the timeline
  */
 function timelineIn(events: readonly Row[]): Timeline {
-  const [first] = events.flatMap(settleOf).sort((a, b) => a.at - b.at);
-  return { stacked: events.some((event) => event.event === "added_to_stack"), settle: first ?? null };
+  const [first = null] = events.flatMap(settleOf).toSorted((a, b) => a.at - b.at);
+  return { stacked: events.some((event) => event.event === "added_to_stack"), settle: first };
 }
 
 /**
@@ -212,7 +192,7 @@ function timelineIn(events: readonly Row[]): Timeline {
  */
 function settleOf(event: Row): Settle[] {
   const how = typeof event.event === "string" ? SETTLING.get(event.event) : undefined;
-  const at = typeof event.created_at === "string" ? Date.parse(event.created_at) : Number.NaN;
+  const at = typeof event.created_at === "string" ? Date.parse(event.created_at) : NaN;
   const who = actorOf(event.actor);
   return how === undefined || who === null || Number.isNaN(at) ? [] : [{ how, ...who, at }];
 }

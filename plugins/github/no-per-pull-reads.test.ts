@@ -33,13 +33,13 @@ const WRITE = /"-X"|"--method"|"(?:edit|close|merge|create|comment)"/;
 
 /**
  * The source modules of the plugin outside `rows/`, as paths relative to the plugin: not tests, not fixtures, not shell.
- * @param dir the folder to walk, the plugin's own by default
+ * @param directory the folder to walk, the plugin's own by default
  * @param prefix the path of `dir` relative to the plugin, with a trailing slash
  */
-function modules(dir = FOLDER, prefix = ""): string[] {
-  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-    if (entry.isDirectory()) return entry.name === "rows" || entry.name === "node_modules" ? [] : modules(join(dir, entry.name), `${prefix}${entry.name}/`);
-    return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && entry.name !== "pull-snapshot-fixture.ts" ? [`${prefix}${entry.name}`] : [];
+function modules(directory = FOLDER, prefix = ""): string[] {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    if (entry.isDirectory()) return entry.name === "rows" || entry.name === "node_modules" ? [] : modules(join(directory, entry.name), `${prefix}${entry.name}/`);
+    return entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && entry.name !== "pull-snapshot-fixture.ts" ? `${prefix}${entry.name}` : [];
   });
 }
 
@@ -55,7 +55,7 @@ test("A11-365: no module outside the snapshot reads a pull request by itself", (
   const files = modules();
   assert.ok(files.length > 30, "POSITIVE CONTROL: the walk found the plugin's modules");
   const reading = files.filter((file) => readingLines(file).length > 0);
-  assert.deepEqual(reading.filter((file) => !(file in ALLOWED)), [], "a module that reads a pull request by number or lists them reads it from the snapshot (`PullSnapshots`) instead");
+  assert.deepEqual(reading.filter((file) => !Object.hasOwn(ALLOWED, file)), [], "a module that reads a pull request by number or lists them reads it from the snapshot (`PullSnapshots`) instead");
 });
 
 test("A11-365: each module named as allowed still reads a pull request that way, so the list holds only what it has a reason for", () => {
@@ -71,9 +71,9 @@ test("A11-365: the readers of a pull request are the snapshot's: each takes `Pul
 });
 
 test("A11-365: row mode's call sites that read a pull request by itself are held at their number, which only falls", () => {
-  const dir = join(FOLDER, "rows");
-  const sites = readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
-    .reduce((count, name) => count + readFileSync(join(dir, name), "utf8").split("\n").filter((line) => PER_PULL_READ.test(line)).length, 0);
+  const directory = join(FOLDER, "rows");
+  const sites = readdirSync(directory, { recursive: true, encoding: "utf8" }).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"))
+    .reduce((count, name) => count + readFileSync(join(directory, name), "utf8").split("\n").filter((line) => PER_PULL_READ.test(line)).length, 0);
   const BASELINE = 70;
   assert.ok(sites <= BASELINE, `row mode reads a pull request by itself at ${sites} sites, up from ${BASELINE}: read it from the snapshot (plugins/github/pulls/pull-snapshot.ts) or from the list the caller already has`);
   assert.ok(sites >= BASELINE - 10, `row mode is down to ${sites} sites from ${BASELINE}: lower BASELINE to ${sites} so it cannot grow back`);

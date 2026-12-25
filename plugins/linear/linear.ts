@@ -1,10 +1,11 @@
 // @ts-check
-import type { ServiceCall } from "../../src/plugins/manifest.ts";
 import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { Keywords, TicketSource } from "../../src/plugins/contracts/tracker.ts";
 import { upkeepOf } from "./archive.ts";
 import { callLog } from "./call-log.ts";
-import { type Client, type Fetch, once } from "./call-send.ts";
+import { once } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
+import type { LinearSourceOptions, RowCallsOptions } from "./linear.types.ts";
 import { createOnce, issue, noSuchTicket, query, setState } from "./graphql-requests.ts";
 import { linearRunFiling } from "./run-filing.ts";
 import { linearSetup } from "./setup.ts";
@@ -62,7 +63,7 @@ const ROW_CALL_MS = 4_000;
  * @param options.request the fetch the calls go through
  * @param options.cutMs how long each call may take, ROW_CALL_MS by default
  */
-export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: Readonly<{ key: string; request: Fetch; cutMs?: number }>): LinearCalls =>
+export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: RowCallsOptions): LinearCalls =>
   callsOf({ key, endpoint: LINEAR_API, request, outside: (attempt) => attempt(AbortSignal.timeout(cutMs)), log: () => undefined, calls: callLog({ stateDir: "" }) });
 
 /**
@@ -79,9 +80,8 @@ export const rowCalls = ({ key, request, cutMs = ROW_CALL_MS }: Readonly<{ key: 
  * @param options.now the clock
  * @param options.ticketLabel the label createTicket gives each ticket, or null
  */
-export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir = "", log = () => undefined, now = Date.now, ticketLabel = null }:
-  { key: string; fetch?: Fetch; outside?: ServiceCall; pick?: PickScope; stateDir?: string; log?: (line: string) => void; now?: () => number; ticketLabel?: string | null }): TicketSource {
-  const client: Client = { key, endpoint: LINEAR_API, request, outside, log, calls: callLog({ stateDir, now }) };
+export function linearSource({ key, fetch: request = fetch, outside = once, pick = "assigned", stateDir: stateDirectory = "", log = () => undefined, now = Date.now, ticketLabel = null }: LinearSourceOptions): TicketSource {
+  const client: Client = { key, endpoint: LINEAR_API, request, outside, log, calls: callLog({ stateDir: stateDirectory, now }) };
   return {
     keywords: KEYWORDS, ...trackerWritesOf(callsOf(client), { ticketLabel, pick }), ...upkeepOf(callsOf(client)),
     setup: linearSetup(callsOf(client), pick),
@@ -138,6 +138,6 @@ function fileWrites(client: Client): Pick<TicketSource, "detachPlan" | "addBlock
     detachPlan: async (identifier, titles) => detachPlanOf(client, identifier, titles),
     addBlockers: async (identifier, blockerKeys) => addBlockersTo(client, identifier, blockerKeys),
     attachPlan: async (identifier, files, state) => attachPlanTo(client, { identifier, files, state }),
-    download: async (ticket, dir) => downloadTicket(client, ticket, dir),
+    download: async (ticket, directory) => downloadTicket(client, ticket, directory),
   };
 }

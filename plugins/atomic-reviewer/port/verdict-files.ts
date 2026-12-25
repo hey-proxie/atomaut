@@ -3,11 +3,9 @@
  */
 import { closeSync, openSync, readdirSync, readSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
-import { boardOf, type Context } from "./port-context.ts";
-
-/** The pull request and head a verdict file must be for, and the board's reader of verdict lines. */
-type WantedVerdict = { number: number; head: string; verdict: ReviewerBoard["verdict"] };
+import { boardOf } from "./port-context.ts";
+import type { Context } from "./port-context.types.ts";
+import type { VerdictFile, WantedVerdict } from "./verdict-files.types.ts";
 
 /**
  * THE VERDICT FILE A REVIEWER WROTE FOR `head` (A11-83). The role file asks the reviewer to write its verdict to a file and post it through the door, and names no path, so the file is found by
@@ -28,9 +26,6 @@ type DoorWord = (typeof DOOR_WORDS)[number];
 
 /** `verdict` as the door's word, or null when the door posts no such verdict. */
 const doorWordOf = (verdict: string): DoorWord | null => DOOR_WORDS.find((word) => word === verdict) ?? null;
-
-/** A verdict file and when it was last written, in milliseconds. */
-type VerdictFile = { path: string; at: number };
 
 /** The verdict file at `path` for pull request `number` at `head`, read through `verdict`, or null when it is not one, or has been removed since it was listed (not a file to post). */
 function verdictFileOf(path: string, { number, head, verdict }: WantedVerdict): VerdictFile | null {
@@ -76,20 +71,20 @@ function firstLineOfDescriptor(fd: number): string {
   return buffer.subarray(0, readSync(fd, buffer, 0, buffer.length, 0)).toString("utf8").split("\n", 1)[0];
 }
 
-/** The files directly in `dir`, by path, and none when it cannot be listed. */
-function filesIn(dir: string): string[] {
+/** The files directly in `directory`, by path, and none when it cannot be listed. */
+function filesIn(directory: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(dir, entry.name));
+    return readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isFile()).map((entry) => join(directory, entry.name));
   } catch {
     return [];
   }
 }
 
-/** The folders directly in `dir` a reviewer's files may be in: not dot-folders, and not `node_modules`. */
-function foldersIn(dir: string): string[] {
+/** The folders directly in `directory` a reviewer's files may be in: not dot-folders, and not `node_modules`. */
+function foldersIn(directory: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules")
-      .map((entry) => join(dir, entry.name));
+    return readdirSync(directory, { withFileTypes: true }).filter((entry) => entry.isDirectory() && !entry.name.startsWith(".") && entry.name !== "node_modules")
+      .map((entry) => join(directory, entry.name));
   } catch {
     return [];
   }

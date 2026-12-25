@@ -1,12 +1,13 @@
 // @ts-check
 import { basename, join } from "node:path";
 import { writeFileSync } from "node:fs";
-import type { PickScope } from "../../src/ticket-mode/settings/settings.ts";
 import type { AutomaticCompletionUndo, Blocker, Keywords, PullState, ScopePage, Ticket, TicketComments, TicketSource, TicketText, SearchOptions } from "../../src/plugins/contracts/tracker.ts";
-import { type Client, PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
-import { type IssueJson, type Repository, CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepoPath, repoPath, ticketOf } from "./issues.ts";
+import { PAGE_SIZE, callGitHub, fetchAllPages } from "./client.ts";
+import { CLAIM_PREFIX, attachmentBody, attachmentIn, fetchComments, fetchEachIssue, fetchIssue, fetchLinkedPulls, fetchOpenChildren, fetchTicketsOf, labelNames, ownRepositoryPath, repositoryPath, ticketOf } from "./issues.ts";
+import type { IssueJson, Repository } from "./index.types.ts";
 import { branchOf, isOpenType, keyOf, numberOf, priorityOf, stateNamed } from "./mapping.ts";
 import { BEFORE_PLANNING, BEFORE_WORK, currentState, fetchIssueOrThrow, moveIssueFrom, restoreIssueState, writeState } from "./moves.ts";
+import type { IssuesSourceOptions, CloseEvent, Scope, Call, Milestone, BlockerLink, PlanTicket, IssueSearchPage, NumberFor, IssueReader, LookupInputs, LoginReader, UserAnswer, TicketReadInputs } from "./source.types.ts";
 
 /**
  * The words GitHub reads in a pull request's body. GitHub closes an issue on merge for any of `closingWords` followed by `#<number>` or the issue's address: close, fix and resolve, each with
@@ -16,14 +17,6 @@ const KEYWORDS: Keywords = Object.freeze({ closing: "Closes", nonClosing: "Refs"
 /** The largest comment GitHub keeps, less room for the line that names the file. */
 const MAX_PLAN_CHARS = 65_000;
 const SEARCH_PAGE = 50;
-
-export type IssuesSourceOptions = Readonly<{ owner: string; repo: string; prefix: string; client: Client; pick: PickScope; readFile: (path: string) => string }>;
-
-type Milestone = Readonly<{ number: number; title: string; description: string | null }>;
-type CloseEvent = Readonly<{ event: string; commit_id: string | null; actor: { type?: string } | null }>;
-
-/** What every operation shares: the repository, the options, and the reads and writes several of them make. */
-type Scope = ReturnType<typeof scopeOf>;
 
 /**
  * The open tickets of the repository a list query narrows (`&assignee=...`, `&milestone=...`), every page of them.
@@ -48,7 +41,10 @@ export function issuesSource(options: IssuesSourceOptions): TicketSource {
  */
 function writeOperations(scope: Scope): Pick<TicketSource, "comment" | "updateTicketText" | "claim" | "claims" | "addBlockers"> {
   return {
-    comment: async (key, body) => void await scope.postComment((await scope.issueOf(key)).number, body),
+    comment: async (key, body) => {
+      const issue = await scope.issueOf(key);
+      await scope.postComment(issue.number, body);
+    },
     updateTicketText: updateTextOperation(scope),
     claim: claimOperation(scope),
     claims: claimsOperation(scope),
@@ -83,14 +79,18 @@ function addBlockersOperation(scope: Scope): TicketSource["addBlockers"] {
 
 async function addBlockersTo(scope: Scope, key: string, blockerKeys: readonly string[]): Promise<void> {
   const issue = await scope.issueOf(key);
-  const held = new Set((await scope.fetchBlockedBy(issue.number)).map(({ id }) => id));
+  const blockers = await scope.fetchBlockedBy(issue.number);
+  const held = new Set(blockers.map(({ id }) => id));
   for (const blockerKey of blockerKeys) {
-    const blocker = await scope.issueOf(blockerKey);
-    if (!held.has(blocker.id)) {
-      await scope.call("POST", `${scope.base}/issues/${issue.number}/dependencies/blocked_by`, { issue_id: blocker.id });
-      held.add(blocker.id);
-    }
+    await addBlockerIfMissing({ scope, issue, held }, blockerKey);
   }
+}
+
+async function addBlockerIfMissing({ scope, issue, held }: BlockerLink, blockerKey: string): Promise<void> {
+  const blocker = await scope.issueOf(blockerKey);
+  if (held.has(blocker.id)) return;
+  await scope.call("POST", `${scope.base}/issues/${issue.number}/dependencies/blocked_by`, { issue_id: blocker.id });
+  held.add(blocker.id);
 }
 
 /**
@@ -136,7 +136,7 @@ function undoAutomaticCompletionOperation(scope: Scope): TicketSource["undoAutom
  */
 async function findCloser(scope: Scope, issue: IssueJson): Promise<AutomaticCompletionUndo["by"]> {
   const events = await fetchAllPages<CloseEvent>(scope.at.client, `${scope.base}/issues/${issue.number}/events`);
-  const closed = events.filter(({ event }) => event === "closed").at(-1);
+  const closed = events.findLast(({ event }) => event === "closed");
   if (closed === undefined) return "unknown";
   return closed.commit_id !== null || closed.actor?.type === "Bot" ? "integration" : "person";
 }
@@ -155,16 +155,21 @@ function planOperations(scope: Scope): Pick<TicketSource, "attachPlan" | "detach
 function attachPlanOperation(scope: Scope): TicketSource["attachPlan"] {
   return async (key, files, state) => {
     const issue = await scope.issueOf(key);
-    const attached = new Set((await fetchComments(scope.at, issue.number)).flatMap((comment) => attachmentIn(comment)?.name ?? []));
-    for (const file of files.filter((path) => !attached.has(basename(path)))) await postPlanFile(scope, { key, number: issue.number }, file);
-    return state === null ? null : (await moveIssueFrom(scope.at, issue, { name: state, from: BEFORE_PLANNING })).note;
+    const comments = await fetchComments(scope.at, issue.number);
+    const attached = new Set(comments.flatMap((comment) => attachmentIn(comment)?.name ?? []));
+    const fresh = files.filter((path) => !attached.has(basename(path)));
+    for (const file of fresh) await postPlanFile(scope, { key, number: issue.number }, file);
+    if (state === null) return null;
+    const moved = await moveIssueFrom(scope.at, issue, { name: state, from: BEFORE_PLANNING });
+    return moved.note;
   };
 }
 
 function detachPlanOperation(scope: Scope): TicketSource["detachPlan"] {
   return async (key, titles) => {
     const issue = await scope.issueOf(key);
-    const plans = (await fetchComments(scope.at, issue.number)).filter((comment) => titles.includes(attachmentIn(comment)?.name ?? ""));
+    const comments = await fetchComments(scope.at, issue.number);
+    const plans = comments.filter((comment) => titles.includes(attachmentIn(comment)?.name ?? ""));
     for (const comment of plans) await scope.call("DELETE", `${scope.base}/issues/comments/${comment.id}`);
   };
 }
@@ -177,7 +182,7 @@ function detachPlanOperation(scope: Scope): TicketSource["detachPlan"] {
  * @param ticket.number the number of the ticket's issue
  * @param file the path of the plan file to keep
  */
-async function postPlanFile(scope: Scope, ticket: Readonly<{ key: string; number: number }>, file: string): Promise<void> {
+async function postPlanFile(scope: Scope, ticket: PlanTicket, file: string): Promise<void> {
   const text = scope.options.readFile(file);
   if (text.length > MAX_PLAN_CHARS) throw new Error(`GitHub Issues: ${basename(file)} is ${text.length} characters, past the ${MAX_PLAN_CHARS} a comment keeps, so it cannot be attached to ${ticket.key}`);
   await scope.postComment(ticket.number, attachmentBody(basename(file), text));
@@ -193,18 +198,33 @@ function ticketOperations(scope: Scope): Pick<TicketSource, "read" | "download" 
     download: downloadOperation(scope),
     stateTypes: (keys) => scope.fetchByKey(keys, (issue) => currentState(issue).type),
     texts: (keys) => scope.fetchByKey(keys, (issue): TicketText => ({ description: issue.body ?? "", updatedAt: issue.updated_at, priority: priorityOf(labelNames(issue)) })),
-    pullStates: (keys) => scope.fetchByKey(keys, async (issue): Promise<Readonly<Record<string, PullState>>> => (await fetchLinkedPulls(scope.at.client, issue)).pulls),
-    blockers: (keys) => scope.fetchByKey(keys, async (issue) => Promise.all((await scope.fetchBlockedBy(issue.number)).map((blocker) => fetchBlocker(scope, blocker)))),
+    pullStates: pullStatesOperation(scope),
+    blockers: blockersOperation(scope),
     projectSummaries: projectSummariesOperation(scope),
     readComments: readCommentsOperation(scope),
   };
 }
 
+function pullStatesOperation(scope: Scope): NonNullable<TicketSource["pullStates"]> {
+  return (keys) => scope.fetchByKey(keys, async (issue): Promise<Readonly<Record<string, PullState>>> => {
+    const linked = await fetchLinkedPulls(scope.at.client, issue);
+    return linked.pulls;
+  });
+}
+
+function blockersOperation(scope: Scope): NonNullable<TicketSource["blockers"]> {
+  return (keys) => scope.fetchByKey(keys, async (issue) => {
+    const blockers = await scope.fetchBlockedBy(issue.number);
+    return Promise.all(blockers.map((blocker) => fetchBlocker(scope, blocker)));
+  });
+}
+
 function downloadOperation(scope: Scope): TicketSource["download"] {
-  return async (ticket, dir) => {
-    const comments = await fetchComments(scope.at, (await scope.issueOf(ticket.key)).number);
+  return async (ticket, directory) => {
+    const issue = await scope.issueOf(ticket.key);
+    const comments = await fetchComments(scope.at, issue.number);
     return comments.flatMap((comment) => attachmentIn(comment) ?? []).map(({ name, text }, index) => {
-      const path = join(dir, `attachment-${index + 1}-${basename(name)}`);
+      const path = join(directory, `attachment-${index + 1}-${basename(name)}`);
       writeFileSync(path, text);
       return path;
     });
@@ -221,7 +241,8 @@ function projectSummariesOperation(scope: Scope): TicketSource["projectSummaries
 function readCommentsOperation(scope: Scope): TicketSource["readComments"] {
   return async (key): Promise<TicketComments> => {
     const issue = await scope.issueOf(key);
-    const comments = (await fetchComments(scope.at, issue.number)).filter((comment) => attachmentIn(comment) === null && !(comment.body ?? "").startsWith(CLAIM_PREFIX));
+    const fetched = await fetchComments(scope.at, issue.number);
+    const comments = fetched.filter((comment) => attachmentIn(comment) === null && !(comment.body ?? "").startsWith(CLAIM_PREFIX));
     return { comments: comments.map((comment) => ({ author: comment.user?.login ?? "unknown", createdAt: comment.created_at, body: comment.body ?? "" })), complete: true };
   };
 }
@@ -234,7 +255,7 @@ function readCommentsOperation(scope: Scope): TicketSource["readComments"] {
 async function fetchBlocker(scope: Scope, issue: IssueJson): Promise<Blocker> {
   const state = currentState(issue);
   const { pulls, titles } = await fetchLinkedPulls(scope.at.client, issue);
-  if (ownRepoPath(issue) !== scope.base) return { key: issue.html_url, state: state.type, status: state.name, pulls, titles };
+  if (ownRepositoryPath(issue) !== scope.base) return { key: issue.html_url, state: state.type, status: state.name, pulls, titles };
   return { key: keyOf(scope.at.prefix, issue.number), state: state.type, status: state.name, branch: branchOf(scope.at.prefix, issue.number), pulls, titles };
 }
 
@@ -254,9 +275,16 @@ function pickOperations(scope: Scope): Pick<TicketSource, "assigned" | "viewer" 
     assigned: assignedOperation(scope),
     viewer: () => scope.fetchLogin(),
     me: meOperation(scope),
-    projects: async () => (await scope.fetchMilestones()).map(({ number, title }) => ({ id: String(number), name: title })),
+    projects: projectsOperation(scope),
     projectPage: (project, after) => fetchMilestonePage(scope, project, after),
     search: searchOperation(scope),
+  };
+}
+
+function projectsOperation(scope: Scope): NonNullable<TicketSource["projects"]> {
+  return async () => {
+    const milestones = await scope.fetchMilestones();
+    return milestones.map(({ number, title }) => ({ id: String(number), name: title }));
   };
 }
 
@@ -265,7 +293,8 @@ function assignedOperation(scope: Scope): TicketSource["assigned"] {
     const pick = scope.options.pick;
     if (pick === "assigned") return fetchOpenTickets(scope, `&assignee=${encodeURIComponent(await scope.fetchLogin())}`);
     if ("team" in pick) return fetchOpenTickets(scope, "");
-    const milestone = (await scope.fetchMilestones()).find(({ title }) => title === pick.project);
+    const milestones = await scope.fetchMilestones();
+    const milestone = milestones.find(({ title }) => title === pick.project);
     return milestone === undefined ? [] : fetchOpenTickets(scope, `&milestone=${milestone.number}`);
   };
 }
@@ -283,7 +312,7 @@ function searchOperation(scope: Scope): TicketSource["search"] {
     if (words === "") return [];
     const exact = scope.numberFor(words) === null ? null : await scope.fetchTicket(words);
     const query = encodeURIComponent(`${words} repo:${scope.at.owner}/${scope.at.repo} is:issue${options.closed === true ? "" : " is:open"}`);
-    const found = await scope.call<{ items: IssueJson[] }>("GET", `/search/issues?q=${query}&per_page=${SEARCH_PAGE}`);
+    const found = await scope.call<IssueSearchPage>("GET", `/search/issues?q=${query}&per_page=${SEARCH_PAGE}`);
     const tickets = await fetchTicketsOf(scope.at, found.items);
     return exact === null || isLeftOut(exact, options) ? tickets : [exact, ...tickets.filter((ticket) => ticket.key !== exact.key)];
   };
@@ -296,7 +325,8 @@ function searchOperation(scope: Scope): TicketSource["search"] {
  * @param after the cursor the previous page gave, or null for the first page
  */
 async function fetchMilestonePage(scope: Scope, project: string, after: string | null): Promise<ScopePage> {
-  const milestone = (await scope.fetchMilestones()).find(({ title }) => title === project);
+  const milestones = await scope.fetchMilestones();
+  const milestone = milestones.find(({ title }) => title === project);
   if (milestone === undefined) return { tickets: [], next: null };
   const page = after === null ? 1 : Number(after);
   const issues = await scope.call<IssueJson[]>("GET", `${scope.base}/issues?state=open&milestone=${milestone.number}&per_page=${PAGE_SIZE}&page=${page}`);
@@ -307,9 +337,9 @@ async function fetchMilestonePage(scope: Scope, project: string, after: string |
  * The shared reads and writes of one repository's source. The viewer's login is asked once and kept.
  * @param options the repository, its client and the pick scope
  */
-function scopeOf(options: IssuesSourceOptions) {
+export function scopeOf(options: IssuesSourceOptions) {
   const at: Repository = { client: options.client, owner: options.owner, repo: options.repo, prefix: options.prefix };
-  const base = repoPath(at);
+  const base = repositoryPath(at);
   const numberFor = (key: string): number | null => numberOf(at.prefix, key);
   const call: Call = <T>(method: string, path: string, body?: unknown): Promise<T> => callGitHub<T>(at.client, method, { path, body });
   return {
@@ -319,20 +349,28 @@ function scopeOf(options: IssuesSourceOptions) {
   };
 }
 
-type Call = <T>(method: string, path: string, body?: unknown) => Promise<T>;
-
-function lookupsOf({ at, base, numberFor, call }: { at: Repository; base: string; numberFor: (key: string) => number | null; call: Call; }) {
-  let login: string | null = null;
+function lookupsOf({ at, base, numberFor, call }: LookupInputs) {
   return {
     issueOf: (key: string): Promise<IssueJson> => fetchIssueOrThrow(at, numberFor(key), key),
-    fetchLogin: async (): Promise<string> => (login ??= (await call<{ login: string }>("GET", "/user")).login),
+    fetchLogin: loginOf(call),
     fetchMilestones: (): Promise<Milestone[]> => fetchAllPages<Milestone>(at.client, `${base}/milestones?state=open`),
     postComment: (number: number, body: string): Promise<unknown> => call("POST", `${base}/issues/${number}/comments`, { body }),
     fetchBlockedBy: (number: number): Promise<IssueJson[]> => fetchAllPages<IssueJson>(at.client, `${base}/issues/${number}/dependencies/blocked_by`),
   };
 }
 
-function ticketReadsOf({ at, numberFor }: { at: Repository; numberFor: (key: string) => number | null; }) {
+function loginOf(call: Call): LoginReader {
+  let login: string | null = null;
+  return async () => {
+    if (login === null) {
+      const user = await call<UserAnswer>("GET", "/user");
+      login = user.login;
+    }
+    return login;
+  };
+}
+
+function ticketReadsOf({ at, numberFor }: TicketReadInputs) {
   return {
     fetchClaimant: (number: number): Promise<string | null> => claimantOf(at, number),
     fetchByKey: fetchByKeyOf(at, numberFor),
@@ -341,21 +379,23 @@ function ticketReadsOf({ at, numberFor }: { at: Repository; numberFor: (key: str
 }
 
 async function claimantOf(at: Repository, number: number): Promise<string | null> {
-  const claims = (await fetchComments(at, number)).filter((comment) => (comment.body ?? "").startsWith(CLAIM_PREFIX));
-  return claims.length === 0 ? null : claims[claims.length - 1].body!.slice(CLAIM_PREFIX.length).trim();
+  const comments = await fetchComments(at, number);
+  const claims = comments.filter((comment) => (comment.body ?? "").startsWith(CLAIM_PREFIX));
+  return claims.length === 0 ? null : claims.at(-1)!.body!.slice(CLAIM_PREFIX.length).trim();
 }
 
-function fetchByKeyOf(at: Repository, numberFor: (key: string) => number | null) {
-  return async <T>(keys: readonly string[], value: (issue: IssueJson) => T | Promise<T>): Promise<Map<string, T>> => {
+function fetchByKeyOf(at: Repository, numberFor: NumberFor) {
+  return async <T>(keys: readonly string[], value: IssueReader<T>): Promise<Map<string, T>> => {
     const issues = await fetchEachIssue(at, keys, numberFor);
     return new Map(await Promise.all([...issues].map(async ([key, issue]) => [key, await value(issue)] as const)));
   };
 }
 
-async function fetchTicketByKey(at: Repository, numberFor: (key: string) => number | null, key: string): Promise<Ticket | null> {
+async function fetchTicketByKey(at: Repository, numberFor: NumberFor, key: string): Promise<Ticket | null> {
   const number = numberFor(key);
   const issue = number === null ? null : await fetchIssue(at, number);
   if (issue === null) return null;
-  const uploads = (await fetchComments(at, issue.number)).flatMap((comment) => attachmentIn(comment)?.name ?? []);
+  const comments = await fetchComments(at, issue.number);
+  const uploads = comments.flatMap((comment) => attachmentIn(comment)?.name ?? []);
   return ticketOf(at, issue, { children: await fetchOpenChildren(at, issue), uploads });
 }

@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import type { RowsHelpers } from "../../../src/plugins/contracts/code-host-rows.ts";
 import { rowsReadHelpers } from "../../../src/plugins/rows-light-helpers.ts";
 import { createRows } from "./index.ts";
+import type { CommandRunner } from "./index.types.ts";
+import type { RoutedAnswers } from "./required-contexts.types.ts";
 
 const rows = () => createRows(() => rowsReadHelpers() as unknown as RowsHelpers);
 
@@ -32,10 +34,10 @@ const rulesAnswer = (...checkRulesets: string[][]) => JSON.stringify([
 ]);
 const CLASSIC_GONE = BRANCH_ANSWER([]);
 
-const routedGh = (answers: { rules?: string | Error; branch?: string | Error }) => (args: string[]) => {
-  const answer = args.some((arg) => arg.endsWith("/rules/branches/main")) ? answers.rules
-    : args.some((arg) => arg.endsWith("/branches/main")) ? answers.branch : undefined;
-  if (answer === undefined || answer instanceof Error) throw answer ?? new Error(`unexpected gh call: ${args.join(" ")}`);
+const routedGh = (answers: RoutedAnswers) => (arguments_: string[]) => {
+  const answer = arguments_.some((argument) => argument.endsWith("/rules/branches/main")) ? answers.rules
+    : (arguments_.some((argument) => argument.endsWith("/branches/main")) ? answers.branch : undefined);
+  if (answer === undefined || Error.isError(answer)) throw answer ?? new Error(`unexpected gh call: ${arguments_.join(" ")}`);
   return answer;
 };
 
@@ -44,9 +46,9 @@ const routedGh = (answers: { rules?: string | Error; branch?: string | Error }) 
  *
  * @param run the routed `gh` that answers each call
  */
-const read = (run: (args: string[]) => string) => {
+const read = (run: CommandRunner) => {
   const calls: string[][] = [];
-  const result = rows().readRequiredContexts({ run: (args) => { calls.push(args); return run(args); } });
+  const result = rows().readRequiredContexts({ run: (arguments_) => { calls.push(arguments_); return run(arguments_); } });
   return { result, calls };
 };
 
@@ -54,30 +56,34 @@ test("#5020: several required_status_checks rules are UNIONED, deduplicated, and
   const other = { type: "workflows", ruleset_id: 9, parameters: { required_status_checks: [{ context: "not-required" }] } };
   const rules = JSON.stringify([...JSON.parse(rulesAnswer(["gate", "verify"], ["gate", "lint"])), other]);
   const { result } = read(routedGh({ rules, branch: CLASSIC_GONE }));
-  assert.deepEqual([...(result.contexts ?? [])].sort(), ["gate", "lint", "verify"]);
+  assert.deepEqual([...(result.contexts ?? [])].toSorted((a, b) => (a < b ? -1 : Number(a > b))), ["gate", "lint", "verify"]);
 });
 
 test("#5020: a ruleset-only answer yields the gate -- the classic list is empty and is never needed", () => {
   const { result, calls } = read(routedGh({ rules: rulesAnswer(["gate"]), branch: CLASSIC_GONE }));
   assert.deepEqual(result, { contexts: ["gate"] });
   assert.equal(calls.length, 1, "the ruleset answered, so the classic read is not paid for");
-  assert.ok(calls[0].some((arg) => arg.endsWith("/rules/branches/main")));
+  assert.ok(calls[0].some((argument) => argument.endsWith("/rules/branches/main")));
 });
 
 test("#5020: a classic-only answer still yields its list -- a repo the rulesets do not cover; a refused ruleset read is a fallback too, not a verdict", () => {
   const classic = read(routedGh({ rules: "[]", branch: BRANCH_ANSWER(["gate", "verify"]) }));
   assert.deepEqual(classic.result, { contexts: ["gate", "verify"] });
   assert.equal(classic.calls.length, 2, "rulesets first, then the classic fallback");
-  assert.deepEqual(read(routedGh({ rules: new Error("HTTP 403"), branch: BRANCH_ANSWER(["gate"]) })).result, { contexts: ["gate"] });
+  const refusedRules = read(routedGh({ rules: new Error("HTTP 403"), branch: BRANCH_ANSWER(["gate"]) }));
+  assert.deepEqual(refusedRules.result, { contexts: ["gate"] });
 });
 
+/** The answers in which neither source gives a list of required checks. */
+const UNKNOWN_CASES: Record<string, RoutedAnswers> = {
+  "no rule and no classic list": { rules: "[]", branch: CLASSIC_GONE },
+  "a rule that lists no check": { rules: rulesAnswer([]), branch: CLASSIC_GONE },
+  "both refused": { rules: new Error("HTTP 404"), branch: new Error("HTTP 404") },
+  "ruleset not JSON": { rules: "<html>", branch: "not json" },
+};
+
 test("#5020: neither source gives a list -> null, and the report names BOTH reads", () => {
-  for (const [name, answers] of Object.entries({
-    "no rule and no classic list": { rules: "[]", branch: CLASSIC_GONE },
-    "a rule that lists no check": { rules: rulesAnswer([]), branch: CLASSIC_GONE },
-    "both refused": { rules: new Error("HTTP 404"), branch: new Error("HTTP 404") },
-    "ruleset not JSON": { rules: "<html>", branch: "not json" },
-  })) assertUnknownNamingBothReads(name, answers);
+  for (const [name, answers] of Object.entries(UNKNOWN_CASES)) assertUnknownNamingBothReads(name, answers);
 });
 
 /** Asserts that the `answers` of the two sources in the case `name` give no list: the contexts are `null`, and the report names both reads. */
@@ -89,17 +95,22 @@ function assertUnknownNamingBothReads(name: string, answers: Parameters<typeof r
   assert.equal(calls.length, 2, name);
 }
 
+/**
+ * A non-admin credential: the admin endpoint is refused with a 404, and the rulesets and the branch read answer.
+ * @param arguments_ the argument list of the call
+ */
+const nonAdmin = (arguments_: string[]) => {
+  if (arguments_.some((argument) => argument.includes("branches/main/protection"))) throw new Error("gh: Not Found (HTTP 404)");
+  return arguments_.some((argument) => argument.endsWith("/rules/branches/main")) ? "[]" : BRANCH_ANSWER(["gate"]);
+};
+
 test("#2331: the required checks are read through `branches/main` and never the ADMIN endpoint, which a non-admin credential is refused with a 404", () => {
-  const nonAdmin = (args: string[]) => {
-    if (args.some((arg) => arg.includes("branches/main/protection"))) throw new Error("gh: Not Found (HTTP 404)");
-    return args.some((arg) => arg.endsWith("/rules/branches/main")) ? "[]" : BRANCH_ANSWER(["gate"]);
-  };
   const { result, calls } = read(nonAdmin);
   assert.deepEqual(result, { contexts: ["gate"] });
   assert.equal(calls.length, 2, "the rulesets, then the classic fallback -- and no discriminator beyond those (#5020)");
-  assert.ok(calls.every((args) => args.every((arg) => !arg.includes("branches/main/protection"))), `no call may name the admin-only endpoint; saw ${JSON.stringify(calls)}`);
-  assert.ok(calls[0].some((arg) => arg.endsWith("/rules/branches/main")));
-  assert.ok(calls[1].some((arg) => arg.endsWith("/branches/main")));
+  assert.ok(calls.every((arguments_) => arguments_.every((argument) => !argument.includes("branches/main/protection"))), `no call may name the admin-only endpoint; saw ${JSON.stringify(calls)}`);
+  assert.ok(calls[0].some((argument) => argument.endsWith("/rules/branches/main")));
+  assert.ok(calls[1].some((argument) => argument.endsWith("/branches/main")));
 });
 
 test("POSITIVE CONTROL #2331: a protected branch with no list is the 'cannot read' outcome, quoting whether `main` is protected; a refusal says nothing about protection (#2022)", () => {

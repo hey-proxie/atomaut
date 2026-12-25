@@ -3,7 +3,8 @@
  */
 import { writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
-import { type Client, send } from "./call-send.ts";
+import { send } from "./call-send.ts";
+import type { Client } from "./index.types.ts";
 import type { Ticket } from "../../src/plugins/contracts/tracker.ts";
 import { issue } from "./graphql-requests.ts";
 import { ATTACHMENTS, type Attachments, uploadsIn } from "./ticket-fields.ts";

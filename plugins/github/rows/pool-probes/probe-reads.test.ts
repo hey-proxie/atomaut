@@ -20,9 +20,12 @@ const notModified = `HTTP/2.0 304 Not Modified\r\nEtag: "x"\r\n\r\n`;
  * @param stdout the text the run answers with
  * @param status the exit status the run answers with, or null for none
  */
+/** The answer of a run that succeeds with the tag `t9` and no body. */
+const answersTagNine = () => ({ status: 0, stdout: ok("t9"), stderr: "" });
+
 function answering(stdout: string, status: number | null = 0) {
   const called: (readonly string[])[] = [];
-  const run: AnsweringRun = (args) => { called.push(args); return { status, stdout, stderr: "" }; };
+  const run: AnsweringRun = (commandArguments) => { called.push(commandArguments); return { status, stdout, stderr: "" }; };
   return { called, run };
 }
 
@@ -49,7 +52,8 @@ test("#4148: a probe never throws and answers how the call ended: a 304 (which `
 
 test("#1207: a 200 with a tag also says what its body listed; a 200 with no tag says nothing of its body", () => {
   const body = JSON.stringify([{ updated_at: "2026-10-11T18:00:00Z" }, { updated_at: "2026-10-11T19:05:00Z" }]);
-  assert.deepEqual(probeOf({ path: "p", etag: undefined, run: answering(ok("t", body)).run }), { status: 200, etag: '"t"', facts: { newest: "2026-10-11T19:05:00Z", count: 2 } });
+  const tagged = answering(ok("t", body));
+  assert.deepEqual(probeOf({ path: "p", etag: undefined, run: tagged.run }), { status: 200, etag: '"t"', facts: { newest: "2026-10-11T19:05:00Z", count: 2 } });
   assert.deepEqual(probeOf({ path: "p", etag: undefined, run: answering(`HTTP/2.0 200 OK\r\n\r\n${body}`).run }), { status: 200, etag: null, facts: undefined });
 });
 
@@ -66,7 +70,7 @@ test("factsOf reads the newest updated_at and the count of an issues list or an 
 
 test("the code host runs the probe with the bound, the buffer and the stderr policy the caller asked for, and answers the reading", () => {
   const requests: RunnerRequest[] = [];
-  const withAnswer = (request: RunnerRequest): AnsweringRun => { requests.push(request); return () => ({ status: 0, stdout: ok("t9"), stderr: "" }); };
+  const withAnswer = (request: RunnerRequest): AnsweringRun => { requests.push(request); return answersTagNine; };
   const rows = createRows(() => ({ ...rowsReadHelpers } as never), { own: () => "", queue: () => "", withAnswer });
   const reading = rows.conditionalProbeOf({ path: ISSUES, etag: undefined, timeoutMs: 15_000, maxBuffer: 64 * 1024 * 1024 });
   assert.deepEqual(reading, { status: 200, etag: '"t9"', facts: { newest: null, count: 0 } });

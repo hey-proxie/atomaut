@@ -1,5 +1,6 @@
 /** Each read takes the `run` the reader hands it, which carries the read budget and the bound on a call, and THROWS when the read is refused or is not JSON. */
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
+import type { RepositoryArguments, RepositoryRowArguments } from "../index.types.ts";
+import type { PullMergeFacts, RepositoryComparisonArguments, RepositoryRefArguments } from "./dora-rows.types.ts";
 
 /**
  * The commit a tag or sha names, as `<sha> <parent shas, comma-joined>`: one read that carries the parents too.
@@ -9,7 +10,7 @@ import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.t
  * @param input.ref the tag or sha to read
  * @param input.run the runner that asks gh for the answer
  */
-export function commitAndParentsTextOf({ repo, ref, run }: { repo: string; ref: string; run: RowsRun }): string {
+export function commitAndParentsTextOf({ repo, ref, run }: RepositoryRefArguments): string {
   return run(["api", `repos/${repo}/commits/${encodeURIComponent(ref)}`, "--jq", `[.sha, (.parents | map(.sha) | join(","))] | join(" ")`]);
 }
 
@@ -20,7 +21,7 @@ export function commitAndParentsTextOf({ repo, ref, run }: { repo: string; ref: 
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function releasesOf({ repo, run }: { repo: string; run: RowsRun }): any[] {
+export function releasesOf({ repo, run }: RepositoryArguments): any[] {
   return JSON.parse(run(["api", `repos/${repo}/releases`, "--paginate", "--slurp"])).flat();
 }
 
@@ -31,7 +32,7 @@ export function releasesOf({ repo, run }: { repo: string; run: RowsRun }): any[]
  * @param input.repo the repository as `owner/name`
  * @param input.run the runner that asks gh for the answer
  */
-export function hasIssuesEnabled({ repo, run }: { repo: string; run: RowsRun }): boolean {
+export function hasIssuesEnabled({ repo, run }: RepositoryArguments): boolean {
   return JSON.parse(run(["repo", "view", repo, "--json", "hasIssuesEnabled"])).hasIssuesEnabled === true;
 }
 
@@ -44,7 +45,7 @@ export function hasIssuesEnabled({ repo, run }: { repo: string; run: RowsRun }):
  * @param input.head the branch or tag the comparison ends at
  * @param input.run the runner that asks gh for the answer
  */
-export function compareRangeOf({ repo, base, head, run }: { repo: string; base: string; head: string; run: RowsRun }): any[] {
+export function compareRangeOf({ repo, base, head, run }: RepositoryComparisonArguments): any[] {
   return JSON.parse(run(["api", `repos/${repo}/compare/${base}...${head}?per_page=100`, "--paginate", "--slurp"]));
 }
 
@@ -56,7 +57,8 @@ export function compareRangeOf({ repo, base, head, run }: { repo: string; base: 
  * @param input.number the pull request's number
  * @param input.run the runner that asks gh for the answer
  */
-export function pullMergeOf({ repo, number, run }: { repo: string; number: number; run: RowsRun }): { mergeCommit?: { oid?: string } | null; mergedAt?: string | null } {
+export function pullMergeOf({ repo, number, run }: RepositoryRowArguments): PullMergeFacts {
+
   return JSON.parse(run(["pr", "view", String(number), "-R", repo, "--json", "mergeCommit,mergedAt"]));
 }
 

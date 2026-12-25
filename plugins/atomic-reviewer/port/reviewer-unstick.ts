@@ -3,12 +3,15 @@
  */
 import type { PromptAnswer, ReviewerDialog, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
 import type { ReviewerBoard } from "../../../src/plugins/manifest.ts";
-import { answerDialog, readPaneDialog, type PaneDialog } from "../reviewer-dialog.ts";
+import { answerDialog, readPaneDialog } from "../reviewer-dialog.ts";
 import { listedOf, readPane } from "./herdr-reads.ts";
 import { seatEngineOf } from "./engines.ts";
 import { BLOCKED_STATUS, forgetIdle, isSeatWorking } from "./reviewer-status.ts";
 import { seatOf } from "./seats.ts";
-import { boardOf, sleepOf, type Context, type Seat } from "./port-context.ts";
+import { boardOf, sleepOf } from "./port-context.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import type { DialogAnswerOptions } from "./reviewer-unstick.types.ts";
+import type { PaneDialog } from "../reviewer-dialog.types.ts";
 
 /** What the reviewer a stalled one is continued with is told (HEY-260). */
 export const CONTINUE_WORDS = "Continue the review of this head from where you stopped, in the same checkout. Run a long command so that it prints progress while it runs. Post your verdict through the door as you were first asked.";
@@ -28,7 +31,7 @@ export async function unblockReviewer(context: Context, { pr, head }: ReviewerRe
   if ("refusal" in seat || board.heads.get(seat.label) !== head) return null;
   const agents = await listedOf(context);
   if (agents === null) return { unread: `herdr did not list the ${board.session} session` };
-  if (!agents.some((agent) => agent.label === seat.label && agent.status === BLOCKED_STATUS)) return null;
+  if (agents.every((agent) => !(agent.label === seat.label && agent.status === BLOCKED_STATUS))) return null;
   const pane = await readPane(board, seat.label);
   if (typeof pane !== "string") return pane;
   const seen = readPaneDialog(pane, board.herdr.readDialogLines);
@@ -46,22 +49,22 @@ async function judgeDialog(context: Context, dialog: { board: ReviewerBoard; lab
  * Answers the dialog `seen` in the pane of the seat `label` at `head`, pressing through `board`, and counts the answer in `context` when a key was tried. An answer is counted when a key was tried, so a press
  * herdr keeps refusing does not go on for ever. `context` is the port's, `board` the board the press goes through, `label` the seat's label, `head` the head the reviewer was started for, and `seen` the dialog read from the pane.
  */
-async function answerSeenDialog(context: Context, { board, label, head, seen }: { board: ReviewerBoard; label: string; head: string; seen: PaneDialog }): Promise<ReviewerDialog> {
+async function answerSeenDialog(context: Context, { board, label, head, seen }: DialogAnswerOptions): Promise<ReviewerDialog> {
   const key = `${label}@${head}`;
   const answers = context.trustAnswers.get(key) ?? 0;
   const codex = context.seams.codexTrust;
-  let pressed = false;
+  let isPressed = false;
   const answer = await answerDialog({ seen, answers,
     ensure: codex?.ensure ?? (() => ({ kind: "refused", file: "", reason: "the port is given no Codex trust to ask" })),
-    press: () => { pressed = true; return pressEnter(board, label); } });
-  if (pressed) context.trustAnswers.set(key, answers + 1);
+    press: () => { isPressed = true; return isEnterSent(board, label); } });
+  if (isPressed) context.trustAnswers.set(key, answers + 1);
   return answer;
 }
 
 /**
  * Sends `enter` to the seat's agent, which answers the dialog's selected option: whether herdr took it. `board` is the board the press goes through, and `label` the seat's.
  */
-async function pressEnter(board: ReviewerBoard, label: string): Promise<boolean> {
+async function isEnterSent(board: ReviewerBoard, label: string): Promise<boolean> {
   try {
     await board.runAsync(["--session", board.session, "agent", "send-keys", board.herdr.agentName(label), "enter"]);
     return true;
@@ -80,8 +83,13 @@ export async function continueHeld(context: Context, seat: Seat, pr: string): Pr
 }
 
 /** Sends the seat `label`, through `context`, an Escape when `turn` is `interrupts`, then the continue message: null, or why herdr would not take one. */
-function interruptAndPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<string | null> {
-  return interruptThenPrompt(context, label, turn).then(() => null, (err: unknown) => boardOf(context).herdr.firstLine(err));
+async function interruptAndPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<string | null> {
+  try {
+    await interruptThenPrompt(context, label, turn);
+    return null;
+  } catch (error: unknown) {
+    return boardOf(context).herdr.firstLine(error);
+  }
 }
 
 async function interruptThenPrompt(context: Context, label: string, turn: "interrupts" | "prompts"): Promise<void> {

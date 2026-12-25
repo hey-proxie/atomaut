@@ -1,5 +1,6 @@
-import type { LabelledRead, RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { ClosedClassRowRead, ClosedRowTitled, CommitLoginRead, LabelledOpenRow, LabelledRowRead, MergedPullRead } from "../../../../src/plugins/contracts/code-host-rows-classes.ts";
+import type { LabelledRowsReader } from "./class-ci-reads.types.ts";
+import type { ClosedClassRowsArguments, ClosedListingRequest, CommitLoginsArguments, LabelledRowsArguments, MergedPullRow, MergedPullsArguments, MergedPullsReader, OpenRowsCarryingLabelArguments, RepositoryListingArguments } from "./class-row-reads.types.ts";
 
 /** What `gh` is asked to keep of each row: the raw `issues` listing carries every body, which no caller of this file reads. */
 const CLOSED_ROW_PROJECTION = "[.[] | {number, state, closed_at, title, pull_request: (.pull_request != null), labels: [.labels[].name]}]";
@@ -10,16 +11,16 @@ const MERGED_PULL_SELECT = "number title body author{login}";
 
 /**
  * The newest-updated closed rows of `repo`, `perPage` of them, as the issues endpoint lists them (pull requests included); `extra` narrows the listing.
- * @param repo the repository, as owner/name
+ * @param repository the repository, as owner/name
  * @param perPage how many rows one listing takes
  * @param request the arguments that narrow the listing, and the projection
  * @param request.extra the arguments that narrow the listing
  * @param request.projection the `jq` filter that keeps what each row carries
  */
-const closedListingArgs = (repo: string, perPage: number, { extra, projection }: { extra: readonly string[]; projection: string }): string[] =>
-  ["api", "--method", "GET", `repos/${repo}/issues`, "-f", "state=closed", "-f", "sort=updated", "-f", "direction=desc", "-f", `per_page=${perPage}`, ...extra, "--jq", projection];
+const closedListingArguments = (repository: string, perPage: number, { extra, projection }: ClosedListingRequest): string[] =>
+  ["api", "--method", "GET", `repos/${repository}/issues`, "-f", "state=closed", "-f", "sort=updated", "-f", "direction=desc", "-f", `per_page=${perPage}`, ...extra, "--jq", projection];
 
-const isStrings = (labels: unknown[]): string[] => labels.filter((label): label is string => typeof label === "string");
+const onlyStrings = (labels: unknown[]): string[] => labels.filter((label): label is string => typeof label === "string");
 
 /**
  * The closed rows of a class label, or of every label when none is named, read through `run`. One entry that is not a row (no number, no labels) makes the whole answer null, not a listing with that entry dropped.
@@ -29,14 +30,13 @@ const isStrings = (labels: unknown[]): string[] => labels.filter((label): label 
  * @param request.perPage how many rows one listing takes
  * @param request.run runs a `gh` call and returns its text
  */
-export function closedClassRowsOf({ repo, classLabel, perPage, run }: { repo: string; classLabel: string | null; perPage: number; run: RowsRun }): ClosedClassRowRead[] | null {
-  const text = run(closedListingArgs(repo, perPage, { extra: classLabel === null ? [] : ["-f", `labels=${classLabel}`], projection: CLOSED_ROW_PROJECTION }));
+export function closedClassRowsOf({ repo, classLabel, perPage, run }: ClosedClassRowsArguments): ClosedClassRowRead[] | null {
+  const text = run(closedListingArguments(repo, perPage, { extra: classLabel === null ? [] : ["-f", `labels=${classLabel}`], projection: CLOSED_ROW_PROJECTION }));
   const entries = jsonOrNull(text);
-  if (!Array.isArray(entries)) return null;
-  if (entries.some((entry) => typeof entry?.number !== "number" || !Array.isArray(entry.labels))) return null;
+  if (!Array.isArray(entries) || entries.some((entry) => typeof entry?.number !== "number" || !Array.isArray(entry.labels))) return null;
   return entries.filter((entry) => entry.pull_request !== true && entry.state === "closed").map((entry) => {
     const closedAt = Date.parse(entry.closed_at);
-    return { number: entry.number, title: entry.title, closedAt: Number.isFinite(closedAt) ? closedAt : null, labels: isStrings(entry.labels) };
+    return { number: entry.number, title: entry.title, closedAt: Number.isFinite(closedAt) ? closedAt : null, labels: onlyStrings(entry.labels) };
   });
 }
 
@@ -52,11 +52,11 @@ function jsonOrNull(text: string): unknown {
   }
 }
 
-export function closedRowsTitledOf({ repo, perPage, run }: { repo: string; perPage: number; run: RowsRun }): ClosedRowTitled[] | null {
-  const entries = JSON.parse(run(closedListingArgs(repo, perPage, { extra: [], projection: TITLED_ROW_PROJECTION })));
+export function closedRowsTitledOf({ repo, perPage, run }: RepositoryListingArguments): ClosedRowTitled[] | null {
+  const entries = JSON.parse(run(closedListingArguments(repo, perPage, { extra: [], projection: TITLED_ROW_PROJECTION })));
   if (!Array.isArray(entries)) return null;
   return entries.filter((entry) => entry?.state === "closed" && entry.pull_request !== true && typeof entry.number === "number" && typeof entry.title === "string" && Array.isArray(entry.labels))
-    .map((entry) => ({ number: entry.number, title: entry.title, labels: isStrings(entry.labels) }));
+    .map((entry) => ({ number: entry.number, title: entry.title, labels: onlyStrings(entry.labels) }));
 }
 
 /**
@@ -67,16 +67,16 @@ export function closedRowsTitledOf({ repo, perPage, run }: { repo: string; perPa
  * @param request.label the label the rows carry
  * @param request.run runs a `gh` call and returns its text
  */
-export function labelledRowsOf(read: (ask: LabelledRead) => any[], { repo, label, run }: { repo: string; label: string; run: RowsRun }): LabelledRowRead[] {
+export function labelledRowsOf(read: LabelledRowsReader, { repo, label, run }: LabelledRowsArguments): LabelledRowRead[] {
   const asked = { label, select: LABELLED_ROW_SELECT, repo, run };
   return [...read({ ...asked, state: "OPEN" }), ...read({ ...asked, state: "CLOSED" })]
     .map((row) => ({ number: row.number, title: row.title, state: row.state, closedAt: row.closedAt ?? null }));
 }
 
-export function mainCommitLoginsSince({ repo, since, run }: { repo: string; since: Date; run: RowsRun }): CommitLoginRead[] {
+export function mainCommitLoginsSince({ repo, since, run }: CommitLoginsArguments): CommitLoginRead[] {
   const raw = run(["api", "--paginate", `repos/${repo}/commits?sha=main&since=${since.toISOString()}&per_page=100`, "--jq", COMMIT_LOGIN_PROJECTION]);
   return raw.split("\n").filter(Boolean).map((line) => {
-    const [sha, login] = line.split("\t");
+    const [sha, login = ""] = line.split("\t", 2);
     return { sha, login: login || null };
   });
 }
@@ -90,9 +90,9 @@ export function mainCommitLoginsSince({ repo, since, run }: { repo: string; sinc
  * @param request.maxPages the most pages the window may take
  * @param request.run runs a `gh` call and returns its text
  */
-export function mergedPullsSince(read: (request: { repo: string; select: string; run: RowsRun; window: { since: string; maxPages: number } }) => Record<string, unknown>[],
-  { repo, since, maxPages, run }: { repo: string; since: Date; maxPages: number; run: RowsRun }): MergedPullRead[] {
-  const merged = read({ repo, select: MERGED_PULL_SELECT, run, window: { since: since.toISOString().slice(0, 10), maxPages } }) as unknown as { number: number; author: { login?: string } | null; title: string; body: string }[];
+export function mergedPullsSince(read: MergedPullsReader,
+  { repo, since, maxPages, run }: MergedPullsArguments): MergedPullRead[] {
+  const merged = read({ repo, select: MERGED_PULL_SELECT, run, window: { since: since.toISOString().slice(0, 10), maxPages } }) as unknown as MergedPullRow[];
   return merged.map((pull) => ({ number: pull.number, author: pull.author?.login ?? null, title: pull.title, body: pull.body ?? "" }));
 }
 
@@ -102,6 +102,6 @@ export function mergedPullsSince(read: (request: { repo: string; select: string;
  */
 const labelFlags = (label: string): string[] => ["--label", label];
 
-export function openRowsCarryingLabel({ repo, label, limit, run }: { repo: string; label: string; limit: number; run: RowsRun }): LabelledOpenRow[] {
+export function openRowsCarryingLabel({ repo, label, limit, run }: OpenRowsCarryingLabelArguments): LabelledOpenRow[] {
   return JSON.parse(run(["issue", "list", "--repo", repo, "--state", "open", ...labelFlags(label), "--json", "number,comments", "--limit", String(limit)]));
 }

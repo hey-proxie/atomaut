@@ -1,13 +1,8 @@
 // @ts-check
 import type { EqualPatchApproval } from "../../../src/plugins/contracts/equal-patch.ts";
-import type { AsyncGh } from "../gh.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { pullOf } from "../pulls/pull-feedback.ts";
-
-/** The patch id of a diff, or null when it has none (an empty diff) or could not be worked out. */
-export type PatchIdOf = (diff: string) => Promise<string | null>;
-
-/** One review as the door reads it. */
-type ReadReview = Readonly<{ state: string; login: string; body: string; commit: string; url: string; at: number }>;
+import type { Ask, EqualPatchReads, GitRun, Outcome, PatchIdOf, PatchRead, RawReview, ReadReview } from "./equal-patch-approval.types.ts";
 
 /** The states the door counts: the two it posts, and the dismissal that lapses an account's verdict. A COMMENTED review is none of them. */
 const COUNTED = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
@@ -17,7 +12,7 @@ const COUNTED = new Set(["APPROVED", "CHANGES_REQUESTED", "DISMISSED"]);
  * @param a one spelling of a commit
  * @param b the other spelling of it
  */
-const sameCommit = (a: string, b: string): boolean => a !== "" && b !== "" && (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
+const isSameCommit = (a: string, b: string): boolean => a !== "" && b !== "" && (a.toLowerCase().startsWith(b.toLowerCase()) || b.toLowerCase().startsWith(a.toLowerCase()));
 
 /**
  * Whether a review's REST login is the `reviewer` account's: REST spells an app's account `name[bot]`, where GraphQL and the board spell it `name`.
@@ -44,24 +39,12 @@ export async function readEqualPatchApproval(url: string, head: string, { review
   return readApprovalOrNull(ask, run, patchIdOf);
 }
 
-/** What {@link readEqualPatchApproval} is asked besides the pull request's address and head: the reviewer's account, the runner and the patch reader. */
-type EqualPatchReads = { reviewer: string; run: AsyncGh; patchIdOf: PatchIdOf };
-
-/** What `readEqualPatchApproval` asks: the pull request `number` of `repository`, its `head` commit and the `reviewer` account. */
-type Ask = { repository: string; number: number; head: string; reviewer: string };
-
-/** What the verdicts say: the approval, "none", or null for "could not ask". */
-type Outcome = EqualPatchApproval | "none" | null;
-
-/** The head's patch id and the way to read the patch id of any commit of the pull request. */
-type PatchRead = { headId: string; idAt: (commit: string) => Promise<string | null> };
-
 /** The approval `ask` finds through `gh` and `patchIdOf`; a read that failed is "could not ask" (null), and the board asks again on its next look. */
 async function readApprovalOrNull(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome> {
   try {
     return await approvalAmong(ask, gh, patchIdOf);
-  } catch (err) {
-    void err;
+  } catch (error) {
+    void error;
     return null;
   }
 }
@@ -70,7 +53,8 @@ async function readApprovalOrNull(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): 
 async function approvalAmong(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promise<Outcome> {
   const verdicts = await verdictsOf(ask, gh);
   if (verdicts === "none") return "none";
-  const base = (await gh(["api", `repos/${ask.repository}/pulls/${ask.number}`, "--jq", ".base.ref"])).trim();
+  const baseAnswer = await gh(["api", `repos/${ask.repository}/pulls/${ask.number}`, "--jq", ".base.ref"]);
+  const base = baseAnswer.trim();
   const idAt = async (commit: string): Promise<string | null> => patchIdOf(await gh(["api", "-H", "Accept: application/vnd.github.diff", `repos/${ask.repository}/compare/${base}...${commit}`]));
   const headId = await idAt(ask.head);
   if (headId === null) return null;
@@ -79,9 +63,10 @@ async function approvalAmong(ask: Ask, gh: AsyncGh, patchIdOf: PatchIdOf): Promi
 
 /** The verdicts, read through `gh`, of the reviewer `ask` names at a commit other than the head, newest first, or "none" when its newest counted review was DISMISSED or it has none. THROWS for a read that fails. */
 async function verdictsOf(ask: Ask, gh: AsyncGh): Promise<ReadReview[] | "none"> {
-  const own = (await reviewsOf(gh, ask.repository, ask.number)).filter(({ login }) => isAccount(login, ask.reviewer)).sort((a, b) => b.at - a.at);
+  const reviews = await reviewsOf(gh, ask.repository, ask.number);
+  const own = reviews.filter(({ login }) => isAccount(login, ask.reviewer)).toSorted((a, b) => b.at - a.at);
   if (own.length === 0 || own[0].state === "DISMISSED") return "none";
-  const verdicts = own.filter(({ state, body, commit }) => state !== "DISMISSED" && body.startsWith(`**Review of #${ask.number} at `) && !sameCommit(commit, ask.head));
+  const verdicts = own.filter(({ state, body, commit }) => state !== "DISMISSED" && body.startsWith(`**Review of #${ask.number} at `) && !isSameCommit(commit, ask.head));
   return verdicts.length === 0 ? "none" : verdicts;
 }
 
@@ -117,7 +102,7 @@ async function reviewsOf(gh: AsyncGh, repository: string, number: number): Promi
   const out = await gh(["api", `repos/${repository}/pulls/${number}/reviews?per_page=100`, "--paginate",
     "--jq", ".[] | {state, login: (.user.login // \"-\"), body: (.body // \"\"), commit: (.commit_id // \"\"), url: (.html_url // \"\"), at: (.submitted_at // \"\")} | tojson"]);
   return out.split("\n").filter((line) => line.trim() !== "").map((line) => {
-    const read = JSON.parse(line) as { state: string; login: string; body: string; commit: string; url: string; at: string };
+    const read = JSON.parse(line) as RawReview;
     return { ...read, commit: namedCommit(read.body) ?? read.commit, at: Date.parse(read.at) };
   }).filter(({ state, at }) => COUNTED.has(state) && Number.isFinite(at));
 }
@@ -127,7 +112,7 @@ async function reviewsOf(gh: AsyncGh, repository: string, number: number): Promi
  * @param body the body of a review
  */
 function namedCommit(body: string): string | null {
-  const match = /(^|[^A-Za-z0-9_])(at|of)\s+`([0-9a-fA-F]{7,40})`/.exec(body.split("\n")[0]);
+  const match = /(^|[^A-Za-z0-9_])(at|of)\s+`([0-9a-fA-F]{7,40})`/.exec(body.split("\n", 1)[0]);
   return match === null ? null : match[3];
 }
 
@@ -135,11 +120,11 @@ function namedCommit(body: string): string | null {
 export const PATCH_ID_TIMEOUT_MS = 30_000;
 
 /** The patch id of a diff by `git patch-id --stable`, run through `run` with the diff on its standard input: the door's `patch_id_of`. Null for an empty diff, or a `git` that failed. */
-export function gitPatchId(run: (input: string) => Promise<{ status: number | null; stdout: string }>): PatchIdOf {
+export function gitPatchId(run: GitRun): PatchIdOf {
   return async (diff) => {
     if (diff.trim() === "") return null;
     const answer = await run(diff);
-    const id = answer.status === 0 ? answer.stdout.trim().split(/\s+/)[0] ?? "" : "";
+    const id = answer.status === 0 ? answer.stdout.trim().split(/\s+/, 1)[0] ?? "" : "";
     return id === "" ? null : id;
   };
 }

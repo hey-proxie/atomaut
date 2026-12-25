@@ -3,8 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createCodeHost } from "../code-host/code-host.ts";
-import { MAX_RUNS, recentWorkflowRuns, workflowRunsArgs } from "./workflow-runs.ts";
-import type { AsyncGh } from "../gh.ts";
+import { MAX_RUNS, recentWorkflowRuns, workflowRunsArguments } from "./workflow-runs.ts";
+import type { AsyncGh } from "../index.types.ts";
 import { fakePluginDeps } from "../../../src/plugins/fakes/deps.ts";
 
 const REPOSITORY = "a11ign/agent-org";
@@ -18,25 +18,28 @@ const RUNNING = { ...STARTUP_FAILURE, id: 7, path: ".github/workflows/ci.yml", n
 
 const answering = (answer: unknown): AsyncGh => async () => JSON.stringify(answer);
 
+/** A `gh` that is refused every read: GitHub answers 404. */
+const refusedGh: AsyncGh = async () => { throw new Error("HTTP 404: Not Found"); };
+
 test("A11-534: each run is read with its workflow's path and name, its event, its conclusion and when it was created, newest first as GitHub lists them", async () => {
   assert.deepEqual(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ total_count: 2, workflow_runs: [RUNNING, STARTUP_FAILURE] })), [
     { workflow: ".github/workflows/ci.yml", name: "ci", runId: 7, url: "https://github.com/a11ign/agent-org/actions/runs/7", event: "pull_request", conclusion: null, createdAt: Date.parse("2026-12-05T20:29:45Z") },
     { workflow: ".github/workflows/dependabot-auto.yml", name: "dependabot-auto", runId: 47565719930, url: "https://github.com/a11ign/agent-org/actions/runs/47565719930", event: "pull_request_target", conclusion: "startup_failure", createdAt: Date.parse("2026-12-05T20:29:45Z") },
   ]);
-  assert.equal((await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ workflow_runs: [{ ...RUNNING, conclusion: "" }] })))?.[0]?.conclusion, null, "an empty conclusion is a run that has not ended");
+  const emptyConclusion = await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ workflow_runs: [{ ...RUNNING, conclusion: "" }] }));
+  assert.equal(emptyConclusion?.[0]?.conclusion, null, "an empty conclusion is a run that has not ended");
   assert.deepEqual(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ total_count: 0, workflow_runs: [] })), [], "a repository with no runs has none");
 });
 
 test("A11-534: one page of the repository's runs is asked for, held to GitHub's page size", async () => {
   const calls: string[][] = [];
-  await recentWorkflowRuns({ repository: REPOSITORY, limit: 30 }, async (args) => { calls.push(args); return JSON.stringify({ workflow_runs: [] }); });
+  await recentWorkflowRuns({ repository: REPOSITORY, limit: 30 }, async (arguments_) => { calls.push(arguments_); return JSON.stringify({ workflow_runs: [] }); });
   assert.deepEqual(calls, [["api", "repos/a11ign/agent-org/actions/runs?per_page=30"]]);
-  assert.deepEqual([workflowRunsArgs({ repository: REPOSITORY, limit: 500 })[1], workflowRunsArgs({ repository: REPOSITORY, limit: 0 })[1]], [`repos/${REPOSITORY}/actions/runs?per_page=${MAX_RUNS}`, `repos/${REPOSITORY}/actions/runs?per_page=1`]);
+  assert.deepEqual([workflowRunsArguments({ repository: REPOSITORY, limit: 500 })[1], workflowRunsArguments({ repository: REPOSITORY, limit: 0 })[1]], [`repos/${REPOSITORY}/actions/runs?per_page=${MAX_RUNS}`, `repos/${REPOSITORY}/actions/runs?per_page=1`]);
 });
 
 test("A11-534: a refused gh, an answer that does not parse and one with no run list are null, never no runs", async () => {
-  const refused: AsyncGh = async () => { throw new Error("HTTP 404: Not Found"); };
-  assert.equal(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, refused), null);
+  assert.equal(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, refusedGh), null);
   assert.equal(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, async () => "not json"), null);
   assert.equal(await recentWorkflowRuns({ repository: REPOSITORY, limit: 100 }, answering({ message: "Not Found" })), null);
 });
@@ -58,16 +61,17 @@ test("A11-534: a run GitHub gives no name is named by its workflow's path", asyn
 test("A11-534: the GitHub code host serves the read through its own gh, as a conditional read of the repository's runs", async () => {
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w1"\r\n\r\n${JSON.stringify({ workflow_runs: [STARTUP_FAILURE] })}`;
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => { asked.push([...args]); return { status: 0, stdout: reply, stderr: "" }; } }));
-  assert.deepEqual((await host.recentWorkflowRuns!(REPOSITORY, 100))?.map(({ runId, conclusion }) => [runId, conclusion]), [[47565719930, "startup_failure"]]);
+  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
+  const listed = await host.recentWorkflowRuns!(REPOSITORY, 100);
+  assert.deepEqual(listed?.map(({ runId, conclusion }) => [runId, conclusion]), [[47565719930, "startup_failure"]]);
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100");
 });
 
 test("HEY-342: an event narrows the listing to the runs it started, and the code host passes it on", async () => {
-  assert.equal(workflowRunsArgs({ repository: REPOSITORY, limit: 100, event: "schedule" })[1], `repos/${REPOSITORY}/actions/runs?per_page=100&event=schedule`);
+  assert.equal(workflowRunsArguments({ repository: REPOSITORY, limit: 100, event: "schedule" })[1], `repos/${REPOSITORY}/actions/runs?per_page=100&event=schedule`);
   const asked: string[][] = [];
   const reply = `HTTP/2.0 200 OK\r\nEtag: "w2"\r\n\r\n${JSON.stringify({ workflow_runs: [] })}`;
-  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, args) => { asked.push([...args]); return { status: 0, stdout: reply, stderr: "" }; } }));
+  const host = createCodeHost(fakePluginDeps({ execAsync: async (_file, arguments_) => { asked.push([...arguments_]); return { status: 0, stdout: reply, stderr: "" }; } }));
   await host.recentWorkflowRuns!(REPOSITORY, 100, "schedule");
   assert.equal(asked.at(-1)?.at(-1), "repos/a11ign/agent-org/actions/runs?per_page=100&event=schedule");
 });

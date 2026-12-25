@@ -2,15 +2,11 @@
  * How a call reaches Linear: the request that sends it through the board's outside client, and the call made once. The key never leaves the Linear plugin: it is sent only to api.linear.app and uploads.linear.app. Workers write nothing, and a new-ticket run files its own ticket through its own tracker tools, not through these modules.
  */
 import type { ServiceCall } from "../../src/plugins/manifest.ts";
+import type { FetchFailure } from "./call-line.types.ts";
 import { failureOf, logged } from "./call-line.ts";
-import { describeCounts, type CallLog } from "./call-log.ts";
-
-export type Fetch = typeof fetch;
-
-/**
- * The seams every call to Linear goes through: the key, which goes only to Linear, the address of its GraphQL endpoint, the `fetch` that sends it (the board gives one that opens a connection for each call, so none can be stale), the board's outside client (`outside`), which times, retries, holds off and counts each call, the log of attempts kept for doctor, and where a failed attempt is said.
- */
-export type Client = Readonly<{ key: string; endpoint: string; request: Fetch; outside: ServiceCall; calls: CallLog; log: (line: string) => void }>;
+import { describeCounts } from "./call-log.ts";
+import type { Client, Operation } from "./index.types.ts";
+import type { Sent } from "./call-send.types.ts";
 
 /**
  * An error that carries the HTTP `status` the server answered with, as data, so the board tries a 5xx again without reading the message.
@@ -29,9 +25,9 @@ export const once: ServiceCall = async (attempt, options = {}) => {
   try {
     const value = await attempt(new AbortController().signal);
     return reportAnswered(value, options.onAttempt);
-  } catch (err) {
-    options.onAttempt?.({ failed: true, failure: err, kind: null, threw: true, retryInMs: null });
-    throw err;
+  } catch (error) {
+    options.onAttempt?.({ failed: true, failure: error, kind: null, threw: true, retryInMs: null });
+    throw error;
   }
 };
 
@@ -45,16 +41,13 @@ function reportAnswered<T>(value: T, onAttempt: NonNullable<Parameters<ServiceCa
   return value;
 }
 
-/** The reason an attempt that did not answer failed, of its error `err`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message.
- * @param err the error the attempt failed with
+/** The reason an attempt that did not answer failed, of its error `error`: the sentence of a timeout, else the code `fetch failed` carries in its cause, such as `ECONNRESET`, the status Linear answered with, or the error's own message.
+ * @param error the error the attempt failed with
  */
-const reasonOf = (err: unknown): string => {
-  const code = ((err as { cause?: { code?: unknown } } | null)?.cause)?.code;
-  return typeof code === "string" ? failureOf(err) : String((err as Error)?.message ?? err);
+const reasonOf = (error: unknown): string => {
+  const code = ((error as FetchFailure | null)?.cause)?.code;
+  return typeof code === "string" ? failureOf(error) : String((error as Error)?.message ?? error);
 };
-
-/** A call's address and request, and who is told when an attempt of it may have reached Linear and got no answer. */
-type Sent = Readonly<{ url: string; init: RequestInit; unanswered?: () => void }>;
 
 /**
  * Send one call to Linear through the board's outside client, which owns when it is tried again: a call that fails to reach Linear, runs past its time, or is answered with a 429 or a 5xx is tried again on a new connection, and a refusal (a 4xx, an error in a 200) is not. A mutation is tried again too: the board's mutations are each safe to repeat, because a state set twice is the same state and a comment or a ticket is created with an id of its own, which Linear holds once ({@link createOnce}). Every attempt is counted in the call log doctor reads (but an error thrown before Linear was asked), and a failed one that is tried again is logged with the rate; the board's own figure counts the call once, in the client. An error of this process's own (a bad body, a programming error) is not a call that Linear failed, so doctor's rate does not count it.
@@ -74,9 +67,6 @@ export const send = (client: Client, { url, init, unanswered }: Sent): Promise<R
     if (retryInMs !== null) client.log(`Linear: a call failed (${reasonOf(failure)}), trying again on a new connection in ${retryInMs} ms; ${describeCounts(counts)}`);
   },
 });
-
-/** A GraphQL operation: its text and its variables, and who is told of an attempt that got no answer. */
-export type Operation = Readonly<{ text: string; variables: Record<string, unknown>; unanswered?: () => void }>;
 
 /**
  * A GraphQL call: the operation, its text and variables, posted to Linear with the key of client, telling `unanswered` as {@link send} does. The key is the person's own, not an app's: a Linear agent app is installed by a workspace admin, which a person on a work account cannot do.

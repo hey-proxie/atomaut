@@ -3,9 +3,7 @@
  *
  * @module
  */
-
-/** A node of GitHub's answer as far as who wrote it goes. */
-export type Authored = { author?: { login?: string; __typename?: string } | null };
+import type { Authored } from "./account-match.types.ts";
 
 /** The suffix GitHub gives an app's login: REST and `gh api user` spell an app's account `name[bot]`, and GraphQL spells the same account `name`. */
 const BOT_SUFFIX = /\[bot\]$/i;
@@ -22,9 +20,9 @@ const withoutBotSuffix = (login: string): string => login.replace(BOT_SUFFIX, ""
  * @param node the node GitHub answered with, whose author is read; a node with no author's login was written by none of them
  * @param named the logins of the accounts
  */
-export function writtenByNamed(node: Authored, named: readonly string[]): boolean {
+export function isWrittenByNamed(node: Authored, named: readonly string[]): boolean {
   const author = node.author?.login;
   if (typeof author !== "string") return false;
-  const bot = node.author?.__typename === "Bot" || BOT_SUFFIX.test(author);
-  return named.some((login) => (BOT_SUFFIX.test(login) ? bot && withoutBotSuffix(login) === withoutBotSuffix(author) : login.toLowerCase() === author.toLowerCase()));
+  const isBot = node.author?.__typename === "Bot" || BOT_SUFFIX.test(author);
+  return named.some((login) => (BOT_SUFFIX.test(login) ? isBot && withoutBotSuffix(login) === withoutBotSuffix(author) : login.toLowerCase() === author.toLowerCase()));
 }

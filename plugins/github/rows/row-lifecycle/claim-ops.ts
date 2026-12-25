@@ -1,9 +1,14 @@
-import type { RowsRun } from "../../../../src/plugins/contracts/code-host-rows.ts";
 import type { RestRowRead, RestCommentsRead } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { LabelName, OptionalLabelName, RepositoryRowArguments } from "../index.types.ts";
+import type { ParsedJson, RawComment, RawRestRow, RowLabelsEdit, RowLabelsWrite, Unreadable } from "./claim-ops.types.ts";
 
-/** The arguments that create the label `label` in `repo`, or update it: `--force` makes a second create harmless. The claim hands them to its executor to wait together (`ensureLabelIn` runs the same one by one). */
-export function ensureLabelArgs(label: string, repo: string): string[] {
-  return ["label", "create", label, "--repo", repo, "--force"];
+/**
+ * The arguments that create the label `label` in `repo`, or update it: `--force` makes a second create harmless. The claim hands them to its executor to wait together (`ensureLabelIn` runs the same one by one).
+ * @param label the name of the label
+ * @param repository the repository the label is made in, as `owner/name`
+ */
+export function ensureLabelArgs(label: string, repository: string): string[] {
+  return ["label", "create", label, "--repo", repository, "--force"];
 }
 
 /**
@@ -15,18 +20,18 @@ export function ensureLabelArgs(label: string, repo: string): string[] {
  * @param args.number the issue's number
  * @param args.run the `gh` runner the claim hands over
  */
-export function readRestRow({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RestRowRead {
+export function readRestRow({ repo, number, run }: RepositoryRowArguments): RestRowRead {
   const raw = run(["api", `repos/${repo}/issues/${number}`]);
   const read = jsonParsedFrom(raw);
   if (read === null) return { unreadable: `row-claim: gh's response for issue #${number} was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}` };
-  const answer = read.parsed as { number?: unknown; title?: unknown; labels?: unknown; state?: unknown };
+  const answer = read.parsed as RawRestRow;
   if (typeof answer?.number !== "number" || typeof answer?.title !== "string" || !Array.isArray(answer?.labels)) return { unreadable: `row-claim: gh's response for issue #${number} is missing number/title/labels -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}` };
   const names = labelNamesOf(answer.labels, number);
   if (!Array.isArray(names)) return names;
-  return { row: { number: answer.number, title: answer.title, labels: names, state: answer.state === "open" ? "OPEN" : answer.state === "closed" ? "CLOSED" : undefined } };
+  return { row: { number: answer.number, title: answer.title, labels: names, state: answer.state === "open" ? "OPEN" : (answer.state === "closed" ? "CLOSED" : undefined) } };
 }
 
-function jsonParsedFrom(raw: string): { parsed: unknown } | null {
+function jsonParsedFrom(raw: string): ParsedJson | null {
   try {
     return { parsed: JSON.parse(raw) };
   } catch {
@@ -34,10 +39,10 @@ function jsonParsedFrom(raw: string): { parsed: unknown } | null {
   }
 }
 
-function labelNamesOf(labels: unknown[], number: number): string[] | { unreadable: string } {
-  const nameless = labels.findIndex((label) => typeof (label as { name?: unknown })?.name !== "string");
+function labelNamesOf(labels: unknown[], number: number): string[] | Unreadable {
+  const nameless = labels.findIndex((label) => typeof (label as OptionalLabelName)?.name !== "string");
   if (nameless !== -1) return { unreadable: `row-claim: a label on issue #${number} has no name -- refusing to guess. Got: ${JSON.stringify(labels[nameless])}` };
-  return labels.map((label) => (label as { name: string }).name);
+  return labels.map((label) => (label as LabelName).name);
 }
 
 /**
@@ -49,14 +54,14 @@ function labelNamesOf(labels: unknown[], number: number): string[] | { unreadabl
  * @param args.number the issue's number
  * @param args.run the `gh` runner the claim hands over
  */
-export function readRestComments({ repo, number, run }: { repo: string; number: number; run: RowsRun }): RestCommentsRead {
+export function readRestComments({ repo, number, run }: RepositoryRowArguments): RestCommentsRead {
   const raw = run(["api", `repos/${repo}/issues/${number}/comments?per_page=100`, "--paginate", "--slurp"]);
   const read = jsonParsedFrom(raw);
   if (read === null) return { unreadable: `row-claim: gh's comment response for issue #${number} was not JSON -- refusing to guess. First 200 chars: ${raw.slice(0, 200)}` };
   const pages = Array.isArray(read.parsed) && read.parsed.every(Array.isArray) ? read.parsed : null;
   if (pages === null) return { unreadable: `row-claim: gh's response for issue #${number}'s comments was not a list of pages -- refusing to guess. Got: ${JSON.stringify(read.parsed).slice(0, 300)}` };
   return { comments: pages.flat().slice(-100).map((comment: unknown) => {
-    const body = (comment as { body?: unknown })?.body;
+    const body = (comment as RawComment)?.body;
     return typeof body === "string" ? body : "";
   }) };
 }
@@ -71,7 +76,7 @@ export function readRestComments({ repo, number, run }: { repo: string; number: 
  * @param args.labels every label the row is to carry afterwards
  * @param args.run the `gh` runner the claim hands over
  */
-export function setRowLabels({ repo, number, labels, run }: { repo: string; number: number; labels: readonly string[]; run: RowsRun }): void {
+export function setRowLabels({ repo, number, labels, run }: RowLabelsWrite): void {
   run(["api", "--method", "PUT", `repos/${repo}/issues/${number}/labels`, ...labels.flatMap((label) => ["-f", `labels[]=${label}`])]);
 }
 
@@ -84,6 +89,7 @@ export function setRowLabels({ repo, number, labels, run }: { repo: string; numb
  * @param args.add the labels to put on
  * @param args.run the `gh` runner the claim hands over
  */
-export function editRowLabels({ repo, number, remove, add, run }: { repo: string; number: number; remove: readonly string[]; add: readonly string[]; run: RowsRun }): void {
+export function editRowLabels({ repo, number, remove, add, run }: RowLabelsEdit): void {
+
   run(["issue", "edit", String(number), "--repo", repo, ...remove.flatMap((label) => ["--remove-label", label]), ...add.flatMap((label) => ["--add-label", label])]);
 }

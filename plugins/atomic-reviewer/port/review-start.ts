@@ -3,29 +3,20 @@
  */
 import type { ListedAgent } from "../../../src/agents/herdr-agents.ts";
 import type { ReviewState } from "../../../src/plugins/contracts/code-host.ts";
-import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef, StartHow } from "../../../src/plugins/contracts/reviewer.ts";
-import type { ReviewDiff, ReviewerBoard, ReviewerGate } from "../../../src/plugins/manifest.ts";
+import type { PromptAnswer, ReviewBrief, ReviewerPort, ReviewerRef } from "../../../src/plugins/contracts/reviewer.ts";
+import type { ReviewDiff, ReviewerBoard } from "../../../src/plugins/manifest.ts";
 import { approvalOnlyRedWords, checkoutNoteWords, reviewDiffWords, reviewWords, rereviewWords, standingBlockCommit } from "../prompt.ts";
-import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf, type Context, type Seat } from "./port-context.ts";
+import { boardOf, checkoutSeam, codeHostOf, gateOf, onClone, reviewDiffSeam, spawnOf } from "./port-context.ts";
 import { closeWorkspace, herdrOf, listedOf } from "./herdr-reads.ts";
-import { claimOf, releaseClaim, type Claimed } from "./review-claims.ts";
+import { claimOf, releaseClaim } from "./review-claims.ts";
 import { engineForStart, engineOrderOf, keepSeatEngine, modelOrderOf, promptEngineWords, seatEngineOf } from "./engines.ts";
-import type { Engine } from "../engine/engine-choice.ts";
-import type { SeatEngine } from "../engine/engine-state.ts";
 import { forgetIdle } from "./reviewer-status.ts";
-import { reviewerEnvOf, rootOf, seatOf } from "./seats.ts";
+import { rootOf, seatOf, reviewerEnvironmentOf } from "./seats.ts";
+import type { Context, Seat } from "./port-context.types.ts";
+import type { ExpectedCheckout, PortRefusal, PromptFacts, PromptPlan, PullTree, SentPrompt, SpawnPlan, StandingAt, StartedDecision, StartedDecisionOptions, StartFor, StartPlan, StartStateCheck, ViewHead } from "./review-start.types.ts";
 
 /** The cause the reviewer is started for: the gate's `draft-awaiting-verdict`, the one a ready pull request is reviewed under. */
 export const REVIEW_CAUSE = "draft-awaiting-verdict";
-
-type StartFor = Readonly<{ brief: ReviewBrief | undefined; seat: Seat; model: string | undefined; claimWaits: StartHow["claimWaits"] }>;
-
-type StartPlan = Readonly<{ ref: ReviewerRef; start: StartFor; state: ReviewState; agents: readonly ListedAgent[]; engine: Engine }>;
-
-type SpawnPlan = StartPlan & Readonly<{ tree: Readonly<{ path: string; head: string; note?: string }>; diff: ReviewDiff; claimed: Extract<Claimed, { tookOver: string | null }> }>;
-
-/** What a prompt is written from, through `context`, for `seat`: the facts of the pull request, `ref` and `brief`, and the engine the reviewer runs on, when known. */
-type PromptPlan = Readonly<{ context: Context; seat: { label: string; key: string }; facts: PromptFacts; ref: ReviewerRef; brief: ReviewBrief | undefined; runs: Pick<SeatEngine, "engine" | "model"> | null }>;
 
 export async function startReviewer(context: Context, ref: ReviewerRef, start: StartFor): ReturnType<ReviewerPort["start"]> {
   const state = startableStateOf(context, ref, start.brief);
@@ -38,7 +29,7 @@ export async function startReviewer(context: Context, ref: ReviewerRef, start: S
   return startInCheckout(context, { ref, start, state, agents, engine: chosen.engine });
 }
 
-function startableStateOf(context: Context, { pr, head }: ReviewerRef, brief: ReviewBrief | undefined): ReviewState | Readonly<{ refusal: string }> {
+function startableStateOf(context: Context, { pr, head }: ReviewerRef, brief: ReviewBrief | undefined): ReviewState | PortRefusal {
   const { trust } = gateOf(context);
   const state = peekedReviewState(context, pr);
   if (state === null) return { refusal: `no reviewer for ${pr}: the pull request could not be read` };
@@ -53,8 +44,8 @@ function startableStateOf(context: Context, { pr, head }: ReviewerRef, brief: Re
  * @param agents the agents herdr lists in the session
  */
 async function closeEarlierWorkspace(board: ReviewerBoard, label: string, agents: readonly ListedAgent[]): Promise<void> {
-  const stale = agents.some((agent) => agent.label === label);
-  if (stale) await closeWorkspace(board.runAsync, board.session, label);
+  const isStale = agents.some((agent) => agent.label === label);
+  if (isStale) await closeWorkspace(board.runAsync, board.session, label);
 }
 
 async function startInCheckout(context: Context, plan: StartPlan): ReturnType<ReviewerPort["start"]> {
@@ -71,7 +62,7 @@ async function startInCheckout(context: Context, plan: StartPlan): ReturnType<Re
 }
 
 /** The checkout's `expected` for the head `head` of the pull request `view` describes, so it can be fetched from its branch (HEY-262): none when the view names no branch. PURE. */
-function expectedHeadOf(view: ReviewState["view"], head: string): Readonly<{ expected?: Readonly<{ head: string; branch: string }> }> {
+function expectedHeadOf(view: ReviewState["view"], head: string): ExpectedCheckout {
   const branch = view.headRefName;
   return typeof branch === "string" && branch !== "" ? { expected: { head, branch } } : {};
 }
@@ -80,7 +71,7 @@ function peekedReviewState(context: Context, pr: string): ReviewState | null {
   return codeHostOf(context).peekReviewState?.(pr) ?? null;
 }
 
-function startStateRefusal({ pr, head, trust, state, brief }: { pr: string; head: string; trust: ReviewerGate["trust"]; state: ReviewState; brief: ReviewBrief | undefined }): string | undefined {
+function startStateRefusal({ pr, head, trust, state, brief }: StartStateCheck): string | undefined {
   if (state.trust !== trust.INSIDE) return `no reviewer for ${pr}: its author is outside the org, and the tickets' reviewer starts for the org's own pull requests only`;
   if (state.head !== head) return `no reviewer for ${pr}: its head moved to ${state.head}, so ${head} is no longer to be reviewed`;
   if (!state.settled && brief?.approvalOnlyRed !== true) return `no reviewer for ${pr}: its checks at ${head} have not settled green`;
@@ -99,16 +90,16 @@ async function spawnAndPrompt(context: Context, plan: SpawnPlan): ReturnType<Rev
   return startedDecision({ seat, claimed: plan.claimed });
 }
 
-function startedDecision({ seat, claimed }: { seat: Seat; claimed: Extract<Claimed, { tookOver: string | null }> }): { label: string; tookOver?: string; unclaimed?: string } {
+function startedDecision({ seat, claimed }: StartedDecisionOptions): StartedDecision {
   return { label: seat.label, ...(claimed.tookOver === null ? {} : { tookOver: claimed.tookOver }), ...(claimed.unclaimed === undefined ? {} : { unclaimed: claimed.unclaimed }) };
 }
 
 async function spawnSeat(context: Context, { ref: { pr, head }, start: { model: fallbackModel, seat, brief }, agents, tree, engine }: SpawnPlan) {
   return spawnOf(context)({ session: seat.label, cause: REVIEW_CAUSE, causeKey: `${pr}@${head}`, trust: gateOf(context).trust.INSIDE, ...engineOrderOf(context, engine), ...modelOrderOf(engine, { authorModels: brief?.authorModels, fallbackModel }) },
-    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvOf(context, seat), ...(boardOf(context).tmpBase === undefined ? {} : { tmpBase: boardOf(context).tmpBase }) });
+    agents.filter((agent) => agent.label !== seat.label), { run: herdrOf(context), cwd: tree.path, env: reviewerEnvironmentOf(context, seat), ...(boardOf(context).tmpBase === undefined ? {} : { tmpBase: boardOf(context).tmpBase }) });
 }
 
-async function abandonStart(context: Context, plan: SpawnPlan, refusal: Readonly<{ refusal: string }>): ReturnType<ReviewerPort["start"]> {
+async function abandonStart(context: Context, plan: SpawnPlan, refusal: PortRefusal): ReturnType<ReviewerPort["start"]> {
   await giveUpClaim(context, plan);
   return refusal;
 }
@@ -128,7 +119,7 @@ async function giveUpClaim(context: Context, plan: SpawnPlan): Promise<void> {
  * (Codex could not start on it either), or null: an entry added, one already there, a root the host file does not name, or a checkout with no clone root all go ahead. `context` is the port's, and `pr` and `tree`
  * the pull request and its checkout. It runs before the claim and the spawn: a repository Codex has not been told to trust stops the reviewer on a dialog nobody answers.
  */
-async function trustCodexFor(context: Context, { pr, tree }: { pr: string; tree: string }): Promise<string | null> {
+async function trustCodexFor(context: Context, { pr, tree }: PullTree): Promise<string | null> {
   const codex = context.seams.codexTrust;
   if (codex === undefined) return null;
   const root = await codex.rootOf(tree);
@@ -144,18 +135,17 @@ async function trustCodexFor(context: Context, { pr, tree }: { pr: string; tree:
  * Asked for every prompt, a start's and a reprompt's, since the base may have moved in between. A view that names no base is refused by the diff, as a fetch that fails is: the reviewer is never sent a list worked out
  * against the clone's own `origin/<base>`.
  */
-function reviewDiffOf(context: Context, seat: Seat, { view, head }: Readonly<{ view: ReviewState["view"]; head: string }>): Promise<ReviewDiff | Readonly<{ refusal: string }>> {
+function reviewDiffOf(context: Context, seat: Seat, { view, head }: ViewHead): Promise<ReviewDiff | PortRefusal> {
   const base = typeof view.baseRefName === "string" ? view.baseRefName : "";
   return onClone(context, seat, () => reviewDiffSeam(context)({ pr: seat.number, session: seat.label, base, head, ...rootOf(seat) }));
 }
 
 /** What a prompt is written from: the pull request as the code host read it, its own diff, and what a start's checkout says of its packages (a reprompt goes to the reviewer that was already told). */
-type PromptFacts = Readonly<{ state: ReviewState; diff: ReviewDiff; checkoutNote?: string }>;
 
 /**
  * Sends the seat's agent its prompt (`promptWords`, then what its engine adds), written from the facts, ref and brief `plan` holds, to its seat.
  */
-async function sendPrompt(plan: PromptPlan): Promise<{ sent: true } | { refusal: string }> {
+async function sendPrompt(plan: PromptPlan): Promise<SentPrompt> {
   const { context, seat, runs } = plan;
   const words = [promptWords(plan), promptEngineWords(context, runs)].filter((part) => part !== "").join("\n\n");
   const board = boardOf(context);
@@ -163,13 +153,13 @@ async function sendPrompt(plan: PromptPlan): Promise<{ sent: true } | { refusal:
   try {
     await runAsync(["--session", session, "agent", "prompt", board.herdr.agentName(seat.label), words]);
     return { sent: true };
-  } catch (err) {
-    return { refusal: err instanceof Error ? err.message.split("\n")[0] : String(err) };
+  } catch (error) {
+    return { refusal: Error.isError(error) ? error.message.split("\n", 1)[0] : String(error) };
   }
 }
 
 /** The `standingAt` of a re-review prompt: the `commit` the block it answers is at, when that is known. PURE. */
-const withStanding = (commit: string | undefined): { standingAt?: string } => (commit === undefined ? {} : { standingAt: commit });
+const withStanding = (commit: string | undefined): StandingAt => (commit === undefined ? {} : { standingAt: commit });
 
 /**
  * What a seat's reviewer is sent (A11-156): the gate's own verdict prompt for the seat's repository, with the ticket's Done-when and the post-merge rule after it, or, for a re-review of a head that
@@ -182,7 +172,8 @@ function promptWords({ context, seat, facts, ref, brief }: Omit<PromptPlan, "run
   const { orders } = gateOf(context);
   const pr = { ...state.view, repoKey: seat.key };
   if (brief?.rereview !== undefined) {
-    return rereviewWords({ number: Number(state.view.number), head, ...withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor)), pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote === undefined ? {} : { checkoutNote }) });
+    const standing = withStanding(standingBlockCommit(state.reviews, boardOf(context).verdict.isReviewerAuthor));
+    return rereviewWords({ number: Number(state.view.number), head, ...standing, pr: url, roleFile: orders.reviewerRoleFile(pr), replies: brief.rereview.replies, ...(brief.rereview.body === undefined ? {} : { body: brief.rereview.body }), ...(brief.rereview.decisions === undefined ? {} : { decided: brief.rereview.decisions }), ...(brief.rereview.planDecisions === undefined ? {} : { planChanged: brief.rereview.planDecisions }), ...(brief.rereview.unsupported === undefined ? {} : { unsupported: brief.rereview.unsupported }), ...(brief.rereview.askedDecision === undefined ? {} : { askedDecision: brief.rereview.askedDecision }), doneWhen: brief.doneWhen, ...(brief.decisions === undefined ? {} : { decisions: brief.decisions }), ...(brief.planDecisions === undefined ? {} : { planDecisions: brief.planDecisions }), ...(brief.escalation === undefined ? {} : { escalation: brief.escalation }), ...(brief.step === undefined ? {} : { step: brief.step }), ...(brief.closing === undefined ? {} : { closing: brief.closing }), ...(state.unrequiredRed === undefined ? {} : { unrequiredRed: state.unrequiredRed }), diff, ...(checkoutNote === undefined ? {} : { checkoutNote }) });
   }
   const gateWords = `${orders.awaitingVerdictPrompt(pr, orders.reviewHeadsOf(state.view, head, "settled"))}${approvalOnlyRedWords(brief)}`;
   return reviewWords([gateWords, reviewDiffWords(diff), ...checkoutNoteWords(checkoutNote)].join("\n\n"), brief, state.unrequiredRed);
@@ -202,7 +193,7 @@ export async function repromptReviewer(context: Context, ref: ReviewerRef, brief
 }
 
 /** What `seat`'s prompt for `ref` is written from, through `context`: the pull request as the code host last read it, and its own diff worked out now (A11-375); or why there is none. */
-async function promptFactsOf(context: Context, seat: Seat, ref: ReviewerRef): Promise<PromptFacts | Readonly<{ refusal: string }>> {
+async function promptFactsOf(context: Context, seat: Seat, ref: ReviewerRef): Promise<PromptFacts | PortRefusal> {
   const state = codeHostOf(context).peekReviewState?.(ref.pr) ?? null;
   if (state === null) return { refusal: "the pull request could not be read" };
   const diff = await reviewDiffOf(context, seat, { view: state.view, head: ref.head });

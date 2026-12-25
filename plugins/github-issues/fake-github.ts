@@ -1,14 +1,5 @@
 // @ts-check
-export type FakeComment = { id: number; body: string; created_at: string; user: { login: string; type: string } };
-export type FakeIssue = {
-  id: number; number: number; title: string; body: string; state: "open" | "closed"; state_reason: string | null; labels: string[]; assignee: string | null; milestone: number | null;
-  parent: number | null; comments: FakeComment[]; blockedBy: number[]; events: { event: string; commit_id: string | null; actor: { type: string } }[]; pullRequest?: boolean;
-  crossReferences: { html_url: string; title: string; state: string; merged_at: string | null }[];
-  /** The repository that holds the issue, as `owner/name`: the fake repository's unless named, so a blocker can be an issue of another repository. */
-  repo?: string;
-};
-type Milestone = { number: number; title: string; description: string | null };
-type Answer = { status: number; body?: unknown };
+import type { Answer, AnswerIssueInput, FakeIssue, FakeRepositoryState, FakeRequest, IssueRouteInput, Milestone, PullLinker, RecordedRequest, World } from "./fake-github.types.ts";
 
 const OWNER = "acme";
 const REPO = "tracker";
@@ -26,34 +17,30 @@ export function fakeIssue(number: number, over: Partial<FakeIssue> = {}): FakeIs
 /** The fake repository's settings, as a host's tracker block names it. */
 export const FAKE_REPO = `${OWNER}/${REPO}`;
 
-/** The fake repository's state, and how it answers an issue in GitHub's shape. */
-type World = Readonly<{ held: Map<number, FakeIssue>; milestones: readonly Milestone[]; json: (issue: FakeIssue) => Record<string, unknown>; tick: () => string; nextCommentId: () => number }>;
-type FakeRequest = Readonly<{ method: string; body: Record<string, unknown>; query: URLSearchParams }>;
-
 /** The repository that holds `issue`, as `owner/name`. */
-const repoOf = (issue: FakeIssue): string => issue.repo ?? FAKE_REPO;
+const repositoryOf = (issue: FakeIssue): string => issue.repo ?? FAKE_REPO;
 /** Whether `issue` is one of the fake repository's own, not another repository's. */
-const isOwn = (issue: FakeIssue): boolean => repoOf(issue) === FAKE_REPO;
+const isOwn = (issue: FakeIssue): boolean => repositoryOf(issue) === FAKE_REPO;
 
 /** The fake repository's own issues whose title holds the words of the search `query`, only those open when it says `is:open`; `held` is every issue the fake has. */
 const searched = ({ held }: World, query: string): FakeIssue[] => {
   const words = query.split(" ").filter((word) => !word.includes(":")).join(" ").toLowerCase();
-  const openOnly = query.includes("is:open");
-  return [...held.values()].filter((issue) => isOwn(issue) && (!openOnly || issue.state === "open") && issue.title.toLowerCase().includes(words));
+  const isOpenOnly = query.includes("is:open");
+  return held.values().filter((issue) => isOwn(issue) && (!isOpenOnly || issue.state === "open") && issue.title.toLowerCase().includes(words)).toArray();
 };
 
-const listIssues = ({ held }: World, query: URLSearchParams) => [...held.values()].filter((issue) => isOwn(issue) && (query.get("state") !== "open" || issue.state === "open")
-  && (!query.has("assignee") || issue.assignee === query.get("assignee")) && (!query.has("milestone") || String(issue.milestone) === query.get("milestone")));
+const listIssues = ({ held }: World, query: URLSearchParams) => held.values().filter((issue) => isOwn(issue) && (query.get("state") !== "open" || issue.state === "open")
+  && (!query.has("assignee") || issue.assignee === query.get("assignee")) && (!query.has("milestone") || String(issue.milestone) === query.get("milestone"))).toArray();
 
 /** A fake GitHub holding `issues` and `milestones`: its `fetch`, the requests it was sent, and its state. */
 export function fakeGitHub(issues: readonly FakeIssue[], milestones: readonly Milestone[] = []) {
   const held = new Map(issues.map((issue) => [issue.number, issue]));
-  const requests: { method: string; path: string; body: unknown }[] = [];
+  const requests: RecordedRequest[] = [];
   const world = worldOf({ held, milestones });
   return { fetch: fetchOf(world, requests), requests, held, linkPull: linkPullOf(world) };
 }
 
-function worldOf({ held, milestones }: { held: Map<number, FakeIssue>; milestones: readonly Milestone[] }): World {
+function worldOf({ held, milestones }: FakeRepositoryState): World {
   let clock = 0;
   let commentIds = 0;
   const tick = (): string => new Date(Date.UTC(2026, 10, 13, 12, 0, (clock += 1))).toISOString();
@@ -62,10 +49,10 @@ function worldOf({ held, milestones }: { held: Map<number, FakeIssue>; milestone
 }
 
 function issueJsonOf(world: Pick<World, "held" | "milestones" | "tick">, issue: FakeIssue): Record<string, unknown> {
-  const children = [...world.held.values()].filter((child) => child.parent === issue.number);
+  const children = world.held.values().filter((child) => child.parent === issue.number).toArray();
   return {
-    id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: world.tick(), html_url: `https://github.com/${repoOf(issue)}/issues/${issue.number}`,
-    repository_url: `https://api.github.com/repos/${repoOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
+    id: issue.id, number: issue.number, title: issue.title, body: issue.body, updated_at: world.tick(), html_url: `https://github.com/${repositoryOf(issue)}/issues/${issue.number}`,
+    repository_url: `https://api.github.com/repos/${repositoryOf(issue)}`, state: issue.state, state_reason: issue.state_reason, labels: issue.labels.map((name) => ({ name })),
     assignee: issue.assignee === null ? null : { id: 7, login: issue.assignee }, milestone: world.milestones.find(({ number }) => number === issue.milestone) ?? null,
     parent_issue_url: issue.parent === null ? null : `https://api.github.com${BASE}/issues/${issue.parent}`,
     sub_issues_summary: { total: children.length, completed: children.filter((child) => child.state === "closed").length },
@@ -73,7 +60,7 @@ function issueJsonOf(world: Pick<World, "held" | "milestones" | "tick">, issue: 
   };
 }
 
-function fetchOf(world: World, requests: { method: string; path: string; body: unknown }[]): typeof globalThis.fetch {
+function fetchOf(world: World, requests: RecordedRequest[]): typeof globalThis.fetch {
   return (async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
     const method = init.method ?? "GET";
@@ -85,7 +72,7 @@ function fetchOf(world: World, requests: { method: string; path: string; body: u
   }) as typeof globalThis.fetch;
 }
 
-function linkPullOf({ held, tick }: Pick<World, "held" | "tick">): (number: number, url: string, state: "open" | "merged" | "closed") => void {
+function linkPullOf({ held, tick }: Pick<World, "held" | "tick">): PullLinker {
   return (number, url, state) => {
     const issue = held.get(number)!;
     const pull = { html_url: url, title: `Pull request for #${number}`, state: state === "open" ? "open" : "closed", merged_at: state === "merged" ? tick() : null };
@@ -105,7 +92,7 @@ function answer(world: World, url: URL, request: FakeRequest): Answer {
   if (listed !== null) return listed;
   const { method } = request;
   const path = url.pathname;
-  const comment = new RegExp(`^${BASE}/issues/comments/(\\d+)$`).exec(path);
+  const comment = new RegExp(String.raw`^${BASE}/issues/comments/(\d+)$`).exec(path);
   if (comment !== null && method === "DELETE") return deleteComment(world, Number(comment[1]));
   const issue = issueRouteAnswer(world, url, request);
   if (issue !== null) return issue;
@@ -129,8 +116,8 @@ function listedAnswer(world: World, url: URL, request: FakeRequest): Answer | nu
   if (path === "/search/issues" && method === "GET") {
     return { status: 200, body: { items: searched(world, url.searchParams.get("q") ?? "").map(json) } };
   }
-  if (path === `${BASE}/milestones` && method === "GET") return { status: 200, body: paged([...milestones], url.searchParams) };
-  if (path === `${BASE}/issues` && method === "GET") return { status: 200, body: paged(listIssues(world, url.searchParams).map(json), url.searchParams) };
+  if (method === "GET" && path === `${BASE}/milestones`) return { status: 200, body: paged([...milestones], url.searchParams) };
+  if (method === "GET" && path === `${BASE}/issues`) return { status: 200, body: paged(listIssues(world, url.searchParams).map(json), url.searchParams) };
   return null;
 }
 
@@ -149,14 +136,14 @@ function issueRouteAnswer(world: World, url: URL, request: FakeRequest): Answer 
   const issuePath = /^\/repos\/([^/]+\/[^/]+)\/issues\/(\d+)(\/.*)?$/.exec(url.pathname);
   if (issuePath === null) return null;
   const found = held.get(Number(issuePath[2]));
-  const issue = found !== undefined && repoOf(found) === issuePath[1] ? found : undefined;
+  const issue = found !== undefined && repositoryOf(found) === issuePath[1] ? found : undefined;
   if (issue === undefined) return { status: 404, body: { message: "Not Found" } };
   return answerIssue({ world, issue, rest: issuePath[3] ?? "", request });
 }
 
 /** Takes the comment numbered `id` off whichever issue of those `held` has it. */
 function deleteComment({ held }: World, id: number): Answer {
-  const owner = [...held.values()].find((issue) => issue.comments.some((entry) => entry.id === id));
+  const owner = held.values().find((issue) => issue.comments.some((entry) => entry.id === id));
   if (owner === undefined) return { status: 404 };
   owner.comments = owner.comments.filter((entry) => entry.id !== id);
   return { status: 204 };
@@ -174,7 +161,7 @@ function paged<T>(items: T[], query: URLSearchParams): T[] {
   return items.slice((page - 1) * size, page * size);
 }
 
-function answerIssue({ world, issue, rest, request }: { world: World; issue: FakeIssue; rest: string; request: FakeRequest }): Answer {
+function answerIssue({ world, issue, rest, request }: AnswerIssueInput): Answer {
   const { json } = world;
   const { method, body, query } = request;
   if (rest === "" && method === "GET") return { status: 200, body: json(issue) };
@@ -183,7 +170,7 @@ function answerIssue({ world, issue, rest, request }: { world: World; issue: Fak
   if (commentLabel !== null) return commentLabel;
   const related = relatedAnswer({ world, issue, rest, method, body, query });
   if (related !== null) return related;
-  return { status: 501, body: { message: `the fake does not answer ${method} /repos/${repoOf(issue)}/issues/${issue.number}${rest}` } };
+  return { status: 501, body: { message: `the fake does not answer ${method} /repos/${repositoryOf(issue)}/issues/${issue.number}${rest}` } };
 }
 
 /**
@@ -199,14 +186,14 @@ function answerIssue({ world, issue, rest, request }: { world: World; issue: Fak
  * @param seams.query the request's query, for the comments page
  * @returns the answer, or `null` for a `rest` this function does not answer
  */
-function commentLabelAnswer({ world, issue, rest, method, body, query }: { world: World; issue: FakeIssue; rest: string; method: string; body: Record<string, unknown>; query: URLSearchParams; }): Answer | null {
+function commentLabelAnswer({ world, issue, rest, method, body, query }: IssueRouteInput): Answer | null {
   if (rest === "/comments" && method === "GET") return { status: 200, body: paged(issue.comments, query) };
   if (rest === "/comments" && method === "POST") return postComment(world, issue, body);
   if (rest === "/labels" && method === "POST") {
     issue.labels.push(...(body.labels as string[]).filter((label) => !issue.labels.includes(label)));
     return { status: 200, body: issue.labels.map((name) => ({ name })) };
   }
-  if (rest.startsWith("/labels/") && method === "DELETE") return deleteLabel(issue, decodeURIComponent(rest.slice("/labels/".length)));
+  if (method === "DELETE" && rest.startsWith("/labels/")) return deleteLabel(issue, decodeURIComponent(rest.slice("/labels/".length)));
   return null;
 }
 
@@ -223,9 +210,9 @@ function commentLabelAnswer({ world, issue, rest, method, body, query }: { world
  * @param seams.query the request's query, for the page
  * @returns the answer, or `null` for a `rest` this function does not answer
  */
-function relatedAnswer({ world, issue, rest, method, body, query }: { world: World; issue: FakeIssue; rest: string; method: string; body: Record<string, unknown>; query: URLSearchParams; }): Answer | null {
+function relatedAnswer({ world, issue, rest, method, body, query }: IssueRouteInput): Answer | null {
   const { held, json } = world;
-  if (rest === "/sub_issues" && method === "GET") return { status: 200, body: paged([...held.values()].filter((child) => child.parent === issue.number).map(json), query) };
+  if (rest === "/sub_issues" && method === "GET") return { status: 200, body: paged(held.values().filter((child) => child.parent === issue.number).map(json).toArray(), query) };
   if (rest === "/dependencies/blocked_by" && method === "GET") return { status: 200, body: paged(issue.blockedBy.map((number) => json(held.get(number)!)), query) };
   if (rest === "/dependencies/blocked_by" && method === "POST") return addBlocker(world, issue, body.issue_id);
   if (rest === "/timeline" && method === "GET") return { status: 200, body: paged(issue.crossReferences.map((pull) => ({ event: "cross-referenced", source: { issue: { ...pull, pull_request: { merged_at: pull.merged_at } } } })), query) };
@@ -256,7 +243,7 @@ function deleteLabel(issue: FakeIssue, name: string): Answer {
 
 /** Records in `issue` that the one of the `held` issues whose id is `blockerId` blocks it, and answers the blocker as `json` writes it. */
 function addBlocker({ held, json }: World, issue: FakeIssue, blockerId: unknown): Answer {
-  const blocker = [...held.values()].find(({ id }) => id === blockerId);
+  const blocker = held.values().find(({ id }) => id === blockerId);
   if (blocker === undefined) return { status: 404 };
   if (issue.blockedBy.includes(blocker.number)) return { status: 422 };
   issue.blockedBy.push(blocker.number);

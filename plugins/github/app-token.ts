@@ -28,6 +28,7 @@ import { createSign } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { AnswerRun, AppAsk, AppIdentity, AppTokenDependencies, AppTokenOptions, AsTheApp, FailureOptions, Fetch, GithubRequest, GrantReply, InstallationForOptions, InstallationGrant, InstallationListEntry, InstallationReply, InstallationToken, JwtOptions, KeyReader, MinterQuery, MintAndCacheOptions, MintInstallationOptions, MintStage, OwnerInstallation, OwnerQuery, OwnerReply, PrintTokenOptions, ReadIfThereOptions, Reply, RepositoryInstallations, ReposQuery, SlugOptions, SlugReply, SourcedToken, SuspensionReply, TokenAppOptions, TokenRefreshCheck } from "./app-token.types.ts";
 
 export const GITHUB_API = "https://api.github.com";
 /** A token with less than this left is replaced: an hour-long token that dies under a `git push` already running is the failure this margin is for. */
@@ -49,23 +50,11 @@ const HTTP_NOT_FOUND = 404;
  */
 export const GITHUB_ROLES = Object.freeze(["scheduler", "workers", "managers", "reviewer"] as const);
 export type GithubRole = typeof GITHUB_ROLES[number];
-/**
- * What mints a token: the app, the file its private key is in (a path, never the key) and, when it has several, the installation to use.
- * `slug` is the app's URL name, which the minter never reads: it is what the wrapper answers `gh api user` with (`<slug>[bot]`, the login the app's
- * writes are authored as), because an installation token is refused `GET /user`. Absent, the wrapper answers nothing and the call goes through.
- */
-export type AppIdentity = { appId: string, keyPath: string, installationId?: string, slug?: string };
-/** An installation token and when it dies, in epoch seconds. */
-export type InstallationToken = { token: string, expiresAt: number };
-export type Reply = { status: number, text: () => Promise<string> };
-/** `fetch`, narrowed to what is used, so a test hands in a recorder and nothing reaches the network. */
-export type Fetch = (url: string, init: { method: string, headers: Record<string, string> }) => Promise<Reply>;
-export type MintStage = "key" | "installation" | "token";
 
 /** A failure that names WHERE it stopped, so the incident a wrapper records says whether the key, the app or the installation is wrong. */
 export class AppTokenFailure extends Error {
   stage: MintStage;
-  constructor(stage: MintStage, why: string, options?: { cause?: unknown }) {
+  constructor(stage: MintStage, why: string, options?: FailureOptions) {
     super(`app token: ${stage}: ${why}`, options);
     this.name = "AppTokenFailure";
     this.stage = stage;
@@ -82,34 +71,24 @@ const base64url = (input: Buffer | string) => Buffer.from(input).toString("base6
  */
 export const formatTokenFile = ({ token, expiresAt }: InstallationToken) => `${expiresAt} ${token}\n`;
 
-/** What an App's installation grants (A11-172): the permissions it holds by name (`statuses: "write"`), the App's slug, and the page where its owner changes and accepts them. */
-export type InstallationGrant = { permissions: Record<string, string>, appSlug: string | null, htmlUrl: string | null };
-
-/** `now` is in epoch SECONDS, the unit GitHub's `expires_at` and a JWT's `exp` use. */
-export type AppTokenDeps = {
-  now?: () => number, fetch?: Fetch, readKey?: (path: string) => string, apiBase?: string,
-};
-
 /**
  * The cache path for a role: beside the other roles', one file each, so a role's refresh never races another's.
- * @param cacheDir the directory the cache is in
+ * @param cacheDirectory the directory the cache is in
  * @param role the role whose token is cached
  */
-export const tokenPath = (cacheDir: string, role: GithubRole) => join(cacheDir, `${role}.token`);
+export const tokenPath = (cacheDirectory: string, role: GithubRole) => join(cacheDirectory, `${role}.token`);
 
 /**
  * Is the role's cached token missing, or with no more than `marginSeconds` left at `now` (epoch seconds)? A caller that refreshes ahead of a use
  * asks this, and the cache file is read here with the rest of the cache, so no other module reads it or holds the token it contains.
  * @param options the role's cache and the time the check is made at
- * @param options.cacheDir the directory the cache is in
+ * @param options.cacheDirectory the directory the cache is in
  * @param options.role the role whose token is checked
  * @param options.now the time, in epoch seconds
  * @param options.marginSeconds how much life the token must have left
  */
-export function tokenNeedsRefresh({ cacheDir, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: {
-  cacheDir: string, role: GithubRole, now: number, marginSeconds?: number,
-}): boolean {
-  const cached = readCached(tokenPath(cacheDir, role));
+export function isTokenRefreshNeeded({ cacheDirectory, role, now, marginSeconds = REFRESH_MARGIN_SECONDS }: TokenRefreshCheck): boolean {
+  const cached = readCached(tokenPath(cacheDirectory, role));
   return cached === null || cached.expiresAt - now <= marginSeconds;
 }
 
@@ -139,44 +118,50 @@ export function parseTokenFile(text: string): InstallationToken | null {
  * `host.json` declares `github-apps`, handing the app in `A11Y_APP_ID`, `A11Y_APP_KEY_PATH` and `A11Y_APP_INSTALLATION_ID` (optional) and the
  * cache directory in `A11Y_APP_TOKEN_DIR`; any of the first two or the directory missing is exit 2, never a mint for something nobody configured.
  * @param argv the subcommand, or the role
- * @param env the environment the wrapper set
- * @param deps the seams a test hands in
+ * @param environment the environment the wrapper set
+ * @param dependencies the seams a test hands in
  */
-export async function main(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps = {}): Promise<number> {
-  if (argv[0] === "permissions") return permissionsMain(argv.slice(1), env, deps);
-  if (argv[0] === "installation") return ownerInstallationMain(argv.slice(1), env, deps);
-  if (argv[0] === "installed") return installedMain(argv.slice(1), env, deps);
-  return tokenMain(argv, env, deps);
+export async function main(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies = {}): Promise<number> {
+  if (argv[0] === "permissions") return permissionsMain(argv.slice(1), environment, dependencies);
+  if (argv[0] === "installation") return ownerInstallationMain(argv.slice(1), environment, dependencies);
+  if (argv[0] === "installed") return installedMain(argv.slice(1), environment, dependencies);
+  return tokenMain(argv, environment, dependencies);
 }
 
-async function tokenMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
+async function tokenMain(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies): Promise<number> {
   const role = argv[0] as GithubRole;
   if (!(GITHUB_ROLES as readonly string[]).includes(role)) {
     console.error(`app token: usage: app-token.ts <${GITHUB_ROLES.join("|")}>`);
     return 2;
   }
-  return tokenAppMain({ role, env, deps });
+  return tokenAppMain({ role, environment, dependencies });
 }
 
-async function tokenAppMain({ role, env, deps }: { role: GithubRole; env: Record<string, string | undefined>; deps: AppTokenDeps }): Promise<number> {
-  const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_TOKEN_DIR: cacheDir, A11Y_APP_INSTALLATION_ID: installationId } = env;
-  if (!appId || !keyPath || !cacheDir) {
+async function tokenAppMain({ role, environment, dependencies }: TokenAppOptions): Promise<number> {
+  const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_TOKEN_DIR: cacheDirectory, A11Y_APP_INSTALLATION_ID: installationId } = environment;
+  if (!appId || !keyPath || !cacheDirectory) {
     console.error("app token: A11Y_APP_ID, A11Y_APP_KEY_PATH and A11Y_APP_TOKEN_DIR must all be set; the wrapper sets them from the host's declaration");
     return 2;
   }
   const app = { appId, keyPath, ...(installationId ? { installationId } : {}) };
-  return printToken({ role, app, cacheDir, deps });
+  return printToken({ role, app, cacheDirectory, dependencies });
 }
 
-/** Prints the token `appToken` answers for `role`, `app`, `cacheDir` and `deps`, and answers 0, or says why not on stderr and answers 1. */
-async function printToken({ role, app, cacheDir, deps }: { role: GithubRole, app: AppIdentity, cacheDir: string, deps: AppTokenDeps }): Promise<number> {
+/** Prints the token `appToken` answers for `role`, `app`, `cacheDirectory` and `dependencies`, and answers 0, or says why not on stderr and answers 1. */
+async function printToken({ role, app, cacheDirectory, dependencies }: PrintTokenOptions): Promise<number> {
   try {
-    process.stdout.write((await appToken({ role, app, cacheDir, deps })).token);
+    process.stdout.write(await tokenTextOf({ role, app, cacheDirectory, dependencies }));
     return 0;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(Error.isError(error) ? error.message : String(error));
     return 1;
   }
+}
+
+/** The token `appToken` answers for `options`: only the token itself. */
+async function tokenTextOf(options: PrintTokenOptions): Promise<string> {
+  const minted = await appToken(options);
+  return minted.token;
 }
 
 /**
@@ -185,25 +170,23 @@ async function printToken({ role, app, cacheDir, deps }: { role: GithubRole, app
  * @param options the role, its app, the cache directory and the seams
  * @param options.role the role whose token is wanted
  * @param options.app the app that mints it
- * @param options.cacheDir the directory the cache is in
- * @param options.deps the seams a test hands in
+ * @param options.cacheDirectory the directory the cache is in
+ * @param options.dependencies the seams a test hands in
  */
-export async function appToken({ role, app, cacheDir, deps = {} }: {
-  role: GithubRole, app: AppIdentity, cacheDir: string, deps?: AppTokenDeps,
-}): Promise<InstallationToken & { source: "cache" | "minted" }> {
-  const now = (deps.now ?? (() => Math.floor(Date.now() / 1000)))();
-  const path = tokenPath(cacheDir, role);
+export async function appToken({ role, app, cacheDirectory, dependencies = {} }: AppTokenOptions): Promise<SourcedToken> {
+  const now = (dependencies.now ?? (() => Math.floor(Date.now() / 1000)))();
+  const path = tokenPath(cacheDirectory, role);
   const cached = readCached(path);
   if (cached !== null && cached.expiresAt - now > REFRESH_MARGIN_SECONDS) return { ...cached, source: "cache" };
-  const minted = await mintAndCache({ path, app, deps, now });
+  const minted = await mintAndCache({ path, app, dependencies, now });
   return { ...minted, source: "minted" };
 }
 
-async function mintAndCache({ path, app, deps, now }: { path: string; app: AppIdentity; deps: AppTokenDeps; now: number }): Promise<InstallationToken> {
-  const readKey = deps.readKey ?? ((keyPath: string) => readFileSync(keyPath, "utf8"));
+async function mintAndCache({ path, app, dependencies, now }: MintAndCacheOptions): Promise<InstallationToken> {
+  const readKey = dependencies.readKey ?? ((keyPath: string) => readFileSync(keyPath, "utf8"));
   const privateKey = readPrivateKey(readKey, app.keyPath);
-  const fetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
-  const minted = await mintInstallationToken({ app, privateKey, fetch, now, apiBase: deps.apiBase });
+  const fetch = dependencies.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
+  const minted = await mintInstallationToken({ app, privateKey, fetch, now, apiBase: dependencies.apiBase });
   writeSecret(path, formatTokenFile(minted));
   return minted;
 }
@@ -217,18 +200,16 @@ async function mintAndCache({ path, app, deps, now }: { path: string; app: AppId
  * @param options.now the time, in epoch seconds, the JWT is signed at
  * @param options.apiBase the GitHub API's base URL
  */
-export async function mintInstallationToken({ app, privateKey, fetch, now, apiBase = GITHUB_API }: {
-  app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string,
-}): Promise<InstallationToken> {
+export async function mintInstallationToken({ app, privateKey, fetch, now, apiBase = GITHUB_API }: MintInstallationOptions): Promise<InstallationToken> {
   const jwt = signJwt(app, privateKey, now);
   const installation = await installationFor(app, { fetch, jwt, apiBase });
   const url = `${apiBase}/app/installations/${installation}/access_tokens`;
-  const granted = await callGithub(fetch, { url, method: "POST", jwt, expect: HTTP_CREATED, stage: "token" }) as { token?: unknown, expires_at?: unknown };
+  const granted = await callGithub(fetch, { url, method: "POST", jwt, expect: HTTP_CREATED, stage: "token" }) as GrantReply;
   return tokenOfGrant(granted);
 }
 
-function tokenOfGrant(granted: { token?: unknown, expires_at?: unknown }): InstallationToken {
-  const expiresAt = typeof granted.expires_at === "string" ? Math.floor(Date.parse(granted.expires_at) / 1000) : Number.NaN;
+function tokenOfGrant(granted: GrantReply): InstallationToken {
+  const expiresAt = typeof granted.expires_at === "string" ? Math.floor(Date.parse(granted.expires_at) / 1000) : NaN;
   if (typeof granted.token !== "string" || granted.token === "" || !Number.isFinite(expiresAt)) {
     throw new AppTokenFailure("token", "the reply carried no token and expiry");
   }
@@ -239,8 +220,8 @@ function tokenOfGrant(granted: { token?: unknown, expires_at?: unknown }): Insta
 function signJwt(app: AppIdentity, privateKey: string, now: number): string {
   try {
     return appJwt({ appId: app.appId, privateKey, now });
-  } catch (cause) {
-    throw new AppTokenFailure("key", `${app.keyPath} is not a private key that can sign`, { cause });
+  } catch (error) {
+    throw new AppTokenFailure("key", `${app.keyPath} is not a private key that can sign`, { cause: error });
   }
 }
 
@@ -251,7 +232,7 @@ function signJwt(app: AppIdentity, privateKey: string, now: number): string {
  * @param options.privateKey the app's private key
  * @param options.now the time, in epoch seconds
  */
-export function appJwt({ appId, privateKey, now }: { appId: string, privateKey: string, now: number }): string {
+export function appJwt({ appId, privateKey, now }: JwtOptions): string {
   const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const claims = base64url(JSON.stringify({ iat: now - JWT_BACKDATE_SECONDS, exp: now + JWT_LIFETIME_SECONDS, iss: appId }));
   const signature = createSign("RSA-SHA256").update(`${header}.${claims}`).sign(privateKey);
@@ -259,16 +240,13 @@ export function appJwt({ appId, privateKey, now }: { appId: string, privateKey: 
 }
 
 /** The key `readKey` reads at `keyPath`, or a failure at the `key` stage naming the path when it cannot be read. */
-function readPrivateKey(readKey: (path: string) => string, keyPath: string): string {
+function readPrivateKey(readKey: KeyReader, keyPath: string): string {
   try {
     return readKey(keyPath);
-  } catch (cause) {
-    throw new AppTokenFailure("key", `${keyPath} cannot be read`, { cause });
+  } catch (error) {
+    throw new AppTokenFailure("key", `${keyPath} cannot be read`, { cause: error });
   }
 }
-
-/** `absent` is a status that is an answer of its own: the request then reads as null. */
-type GithubRequest = { url: string, method: string, jwt: string, expect: number, stage: MintStage, absent?: number };
 
 async function callGithub(fetch: Fetch, request: GithubRequest) {
   const { url, method, expect, stage } = request;
@@ -285,8 +263,8 @@ async function callGithub(fetch: Fetch, request: GithubRequest) {
 async function sendRequest(fetch: Fetch, { url, method, jwt, stage }: GithubRequest): Promise<Reply> {
   try {
     return await fetch(url, { method, headers: { authorization: `Bearer ${jwt}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" } });
-  } catch (cause) {
-    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} did not answer`, { cause });
+  } catch (error) {
+    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} did not answer`, { cause: error });
   }
 }
 
@@ -294,8 +272,8 @@ async function sendRequest(fetch: Fetch, { url, method, jwt, stage }: GithubRequ
 function parseJson(body: string, { url, method, stage }: GithubRequest): unknown {
   try {
     return JSON.parse(body) as unknown;
-  } catch (cause) {
-    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} answered something that is not JSON`, { cause });
+  } catch (error) {
+    throw new AppTokenFailure(stage, `${method} ${new URL(url).pathname} answered something that is not JSON`, { cause: error });
   }
 }
 
@@ -307,10 +285,10 @@ function parseJson(body: string, { url, method, stage }: GithubRequest): unknown
  * @param options.jwt the app's JWT
  * @param options.apiBase the GitHub API's base URL
  */
-async function installationFor(app: AppIdentity, { fetch, jwt, apiBase }: { fetch: Fetch, jwt: string, apiBase: string }): Promise<string> {
+async function installationFor(app: AppIdentity, { fetch, jwt, apiBase }: InstallationForOptions): Promise<string> {
   if (app.installationId !== undefined) return app.installationId;
   const list = await callGithub(fetch, { url: `${apiBase}/app/installations?per_page=100`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" });
-  const ids = Array.isArray(list) ? list.map((entry) => (entry as { id?: unknown })?.id).filter((id) => typeof id === "number") : [];
+  const ids = Array.isArray(list) ? list.map((entry) => (entry as InstallationListEntry)?.id).filter((id) => typeof id === "number") : [];
   if (ids.length !== 1) {
     throw new AppTokenFailure("installation", `the app has ${ids.length} installations; declare \`installationId\` for the one to use`);
   }
@@ -331,40 +309,37 @@ function writeSecret(path: string, text: string) {
 
 /**
  * `node app-token.ts permissions <role>`: print the permissions of the role's App installation as JSON (`{ "permissions": {...}, "appSlug": ..., "htmlUrl": ... }`) and exit 0, or say why not on stderr and exit 1 (A11-172).
- * `argv` holds the role. It takes the same environment `env` as a mint and needs no cache directory, since it mints no token. Run as a program so the key is read here (through `deps`) and never in doctor's process.
+ * `argv` holds the role. It takes the same environment `environment` as a mint and needs no cache directory, since it mints no token. Run as a program so the key is read here (through `dependencies`) and never in doctor's process.
  */
-export async function permissionsMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
-  return queryMain({ mode: "permissions", role: argv[0], env }, (app) => readGrant(app, deps));
+export async function permissionsMain(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies): Promise<number> {
+  return queryMain({ mode: "permissions", role: argv[0], env: environment }, (app) => readGrant(app, dependencies));
 }
 
 /**
  * `node app-token.ts installation <role> <organisation>`, both in `argv`: print where the role's App is installed on the organisation, as JSON ({@link OwnerInstallation}), and exit 0, or say why not on stderr and
- * exit 1 (HEY-8). `env` and `deps` are {@link permissionsMain}'s.
+ * exit 1 (HEY-8). `environment` and `dependencies` are {@link permissionsMain}'s.
  */
-async function ownerInstallationMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
+async function ownerInstallationMain(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies): Promise<number> {
   const [role, owner] = argv;
-  return queryMain({ mode: "installation", role, env, needs: owner === undefined ? "<organisation>" : null }, (app) => ownerInstallation({ ...signedBy(app, deps), owner }));
+  return queryMain({ mode: "installation", role, env: environment, needs: owner === undefined ? "<organisation>" : null }, (app) => ownerInstallation({ ...signedBy(app, dependencies), owner }));
 }
 
 /**
  * `node app-token.ts installed <role> <owner/name>...`, all in `argv`: print which of the repositories the role's App is not installed on, as JSON ({@link RepositoryInstallations}), and exit 0, or say why not on
- * stderr and exit 1 (HEY-8). `env` and `deps` are {@link permissionsMain}'s.
+ * stderr and exit 1 (HEY-8). `environment` and `dependencies` are {@link permissionsMain}'s.
  */
-async function installedMain(argv: string[], env: Record<string, string | undefined>, deps: AppTokenDeps): Promise<number> {
+async function installedMain(argv: string[], environment: Record<string, string | undefined>, dependencies: AppTokenDependencies): Promise<number> {
   const [role, ...repos] = argv;
-  return queryMain({ mode: "installed", role, env, needs: repos.length === 0 ? "<owner/name>..." : null }, (app) => repositoriesWithoutInstallation({ ...signedBy(app, deps), repos }));
+  return queryMain({ mode: "installed", role, env: environment, needs: repos.length === 0 ? "<owner/name>..." : null }, (app) => repositoriesWithoutInstallation({ ...signedBy(app, dependencies), repos }));
 }
 
-/** One question of the minter: the mode it was asked in, the role, the environment that holds the role's App, and the argument it was not given, or null. */
-type Query = Readonly<{ mode: string, role: string, env: Record<string, string | undefined>, needs?: string | null }>;
-
-/** Prints what `ask` answers of the App `env` names, as JSON, and answers 0; 2 for a question asked wrong (`mode`, `role`, `needs`), and 1, saying why on stderr, for one GitHub or the key refused. */
-async function queryMain({ mode, role, env, needs = null }: Query, ask: (app: AppIdentity) => Promise<unknown>): Promise<number> {
-  if (!(GITHUB_ROLES as readonly string[]).includes(role) || needs !== null) {
+/** Prints what `ask` answers of the App `environment` names, as JSON, and answers 0; 2 for a question asked wrong (`mode`, `role`, `needs`), and 1, saying why on stderr, for one GitHub or the key refused. */
+async function queryMain({ mode, role, env: environment, needs = null }: MinterQuery, ask: AppAsk): Promise<number> {
+  if (needs !== null || !(GITHUB_ROLES as readonly string[]).includes(role)) {
     console.error(`app token: usage: app-token.ts ${mode} <${GITHUB_ROLES.join("|")}>${needs === null ? "" : ` ${needs}`}`);
     return 2;
   }
-  const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: installationId } = env;
+  const { A11Y_APP_ID: appId, A11Y_APP_KEY_PATH: keyPath, A11Y_APP_INSTALLATION_ID: installationId } = environment;
   if (!appId || !keyPath) {
     console.error("app token: A11Y_APP_ID and A11Y_APP_KEY_PATH must both be set; doctor sets them from the host's declaration");
     return 2;
@@ -373,47 +348,38 @@ async function queryMain({ mode, role, env, needs = null }: Query, ask: (app: Ap
 }
 
 /** Prints what `answer` answers as JSON and answers 0, or says why not on stderr and answers 1. */
-async function printAnswer(answer: () => Promise<unknown>): Promise<number> {
+async function printAnswer(answer: AnswerRun): Promise<number> {
   try {
     process.stdout.write(JSON.stringify(await answer()));
     return 0;
   } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
+    console.error(Error.isError(error) ? error.message : String(error));
     return 1;
   }
 }
 
-/** The grant of `app`'s installation, read with a key read through `deps`. */
-async function readGrant(app: AppIdentity, deps: AppTokenDeps): Promise<InstallationGrant> {
-  return installationGrant(signedBy(app, deps));
+/** The grant of `app`'s installation, read with a key read through `dependencies`. */
+async function readGrant(app: AppIdentity, dependencies: AppTokenDependencies): Promise<InstallationGrant> {
+  return installationGrant(signedBy(app, dependencies));
 }
 
-/** What a question of GitHub as the App `app` itself is asked with: the key read through `deps` (the default reads the file at the app's key path), and the `fetch` and clock they give. */
-function signedBy(app: AppIdentity, deps: AppTokenDeps): AsTheApp {
-  const readKey = deps.readKey ?? ((path: string) => readFileSync(path, "utf8"));
+/** What a question of GitHub as the App `app` itself is asked with: the key read through `dependencies` (the default reads the file at the app's key path), and the `fetch` and clock they give. */
+function signedBy(app: AppIdentity, dependencies: AppTokenDependencies): AsTheApp {
+  const readKey = dependencies.readKey ?? ((path: string) => readFileSync(path, "utf8"));
   const privateKey = readPrivateKey(readKey, app.keyPath);
-  const fetch = deps.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
-  const now = (deps.now ?? (() => Math.floor(Date.now() / 1000)))();
-  return { app, privateKey, fetch, now, apiBase: deps.apiBase };
+  const fetch = dependencies.fetch ?? ((url, init) => globalThis.fetch(url, { ...init, signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
+  const now = (dependencies.now ?? (() => Math.floor(Date.now() / 1000)))();
+  return { app, privateKey, fetch, now, apiBase: dependencies.apiBase };
 }
-
-/** An App with what signs a request as it: its private key, the `fetch` that sends it and the time (epoch seconds) the signature is made at. */
-type AsTheApp = { app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string };
-
-/** The App's installation on one organisation, its id and the permissions it grants, or null when the App is not installed there; and the App's slug either way. */
-export type OwnerInstallation = { appSlug: string, installation: { id: string, permissions: Record<string, string> } | null };
-
-/** The repositories, of those asked about, that the App is not installed on or is suspended on; and the App's slug. */
-export type RepositoryInstallations = { appSlug: string, missing: string[] };
 
 /**
  * Where the App `app` is installed on the organisation `owner` (HEY-8). Its JWT, signed with `privateKey` at `now`, reads it through `fetch` from `apiBase`, so nothing is minted and nothing is written. THROWS when
  * GitHub answers neither the installation nor that there is none.
  */
-async function ownerInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, owner }: AsTheApp & { owner: string }): Promise<OwnerInstallation> {
+async function ownerInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, owner }: AsTheApp & OwnerQuery): Promise<OwnerInstallation> {
   const jwt = signJwt(app, privateKey, now);
   const appSlug = await slugOfApp(fetch, { jwt, apiBase });
-  const body = await readIfThere(fetch, { url: `${apiBase}/orgs/${owner}/installation`, jwt }) as { id?: unknown, permissions?: unknown } | null;
+  const body = await readIfThere(fetch, { url: `${apiBase}/orgs/${owner}/installation`, jwt }) as OwnerReply | null;
   return { appSlug, installation: body === null ? null : { id: String(body.id), permissions: permissionsOf(body.permissions) } };
 }
 
@@ -427,21 +393,21 @@ function permissionsOf(permissions: unknown): Record<string, string> {
  * Which of `repos` (`owner/name`) the App `app` is not installed on, or is suspended on (HEY-8), each asked by name, since an installation may hold some of an organisation's repositories and not others. Asked as
  * {@link ownerInstallation} asks, with `privateKey`, `fetch`, `now` and `apiBase`, and THROWS as it does.
  */
-async function repositoriesWithoutInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, repos }: AsTheApp & { repos: readonly string[] }): Promise<RepositoryInstallations> {
+async function repositoriesWithoutInstallation({ app, privateKey, fetch, now, apiBase = GITHUB_API, repos }: AsTheApp & ReposQuery): Promise<RepositoryInstallations> {
   const jwt = signJwt(app, privateKey, now);
   const appSlug = await slugOfApp(fetch, { jwt, apiBase });
-  const installed = await Promise.all(repos.map((repo) => readIfThere(fetch, { url: `${apiBase}/repos/${repo}/installation`, jwt })));
-  return { appSlug, missing: repos.filter((_, at) => !inUse(installed[at])) };
+  const installed = await Promise.all(repos.map((repository) => readIfThere(fetch, { url: `${apiBase}/repos/${repository}/installation`, jwt })));
+  return { appSlug, missing: repos.filter((_, at) => !isInUse(installed[at])) };
 }
 
 /** Whether `installation`, as GitHub answered it or null, is there and not suspended: a suspended one is still answered. */
-function inUse(installation: unknown): boolean {
-  return installation !== null && !(installation as { suspended_at?: unknown }).suspended_at;
+function isInUse(installation: unknown): boolean {
+  return installation !== null && !(installation as SuspensionReply).suspended_at;
 }
 
 /** The App's own slug, the name its install page is under, read through `fetch` from `apiBase` as the App `jwt` signs for. */
-async function slugOfApp(fetch: Fetch, { jwt, apiBase }: { jwt: string, apiBase: string }): Promise<string> {
-  const app = await callGithub(fetch, { url: `${apiBase}/app`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" }) as { slug?: unknown };
+async function slugOfApp(fetch: Fetch, { jwt, apiBase }: SlugOptions): Promise<string> {
+  const app = await callGithub(fetch, { url: `${apiBase}/app`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" }) as SlugReply;
   if (typeof app.slug !== "string") throw new AppTokenFailure("installation", "GET /app answered no slug");
   return app.slug;
 }
@@ -453,7 +419,7 @@ async function slugOfApp(fetch: Fetch, { jwt, apiBase }: { jwt: string, apiBase:
  * @param options.url the URL to read
  * @param options.jwt the App's JWT
  */
-async function readIfThere(fetch: Fetch, { url, jwt }: { url: string, jwt: string }): Promise<unknown> {
+async function readIfThere(fetch: Fetch, { url, jwt }: ReadIfThereOptions): Promise<unknown> {
   return callGithub(fetch, { url, method: "GET", jwt, expect: HTTP_OK, stage: "installation", absent: HTTP_NOT_FOUND });
 }
 
@@ -467,12 +433,10 @@ async function readIfThere(fetch: Fetch, { url, jwt }: { url: string, jwt: strin
  * @param options.now the time, in epoch seconds, the JWT is signed at
  * @param options.apiBase the GitHub API's base URL
  */
-export async function installationGrant({ app, privateKey, fetch, now, apiBase = GITHUB_API }: {
-  app: AppIdentity, privateKey: string, fetch: Fetch, now: number, apiBase?: string,
-}): Promise<InstallationGrant> {
+export async function installationGrant({ app, privateKey, fetch, now, apiBase = GITHUB_API }: MintInstallationOptions): Promise<InstallationGrant> {
   const jwt = signJwt(app, privateKey, now);
   const installation = await installationFor(app, { fetch, jwt, apiBase });
-  const body = await callGithub(fetch, { url: `${apiBase}/app/installations/${installation}`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" }) as { permissions?: unknown, app_slug?: unknown, html_url?: unknown };
+  const body = await callGithub(fetch, { url: `${apiBase}/app/installations/${installation}`, method: "GET", jwt, expect: HTTP_OK, stage: "installation" }) as InstallationReply;
   return { permissions: permissionsOf(body.permissions), appSlug: typeof body.app_slug === "string" ? body.app_slug : null, htmlUrl: typeof body.html_url === "string" ? body.html_url : null };
 }
 

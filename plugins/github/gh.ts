@@ -1,12 +1,8 @@
-import type { ExecOptions, ExecResult, PluginDeps } from "../../src/plugins/manifest.ts";
+import type { ExecOptions, ExecResult, PluginDeps as PluginDependencies } from "../../src/plugins/manifest.ts";
 import type { ProgramExit } from "../../src/ticket-mode/outside-calls/outside-client.ts";
-import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.ts";
-
-/** A read of GitHub that answers its text and throws when `gh` fails. */
-export type Gh = (args: string[]) => string;
-
-/** {@link Gh} without holding the process still (A11-356): the answer arrives when `gh` has printed it, and the event loop goes on while it runs. Rejects where {@link Gh} throws. */
-export type AsyncGh = (args: string[]) => Promise<string>;
+import type { Account, AsyncProgramRunner, Program, ProgramRunner } from "./stack/stack-extension.types.ts";
+import type { RunnerOptions } from "./gh.types.ts";
+import type { Gh, AsyncGh } from "./index.types.ts";
 
 /** How long one `gh` call may run before it is cut: the same cut the instance has always given one. */
 export const GH_TIMEOUT_MS = 30_000;
@@ -23,11 +19,11 @@ export class GhFailure extends Error {
   readonly exit: ProgramExit;
   /**
    * A `gh` that could not start has no command to have failed, so its message is the spawn error itself.
-   * @param args the arguments the call was made with
+   * @param arguments_ the arguments the call was made with
    * @param result what the call answered: its status, stdout and stderr
    */
-  constructor(args: readonly string[], result: ExecResult) {
-    super(result.status === null ? result.stderr : `Command failed: gh ${args.join(" ")}\n${result.stderr}`);
+  constructor(arguments_: readonly string[], result: ExecResult) {
+    super(result.status === null ? result.stderr : `Command failed: gh ${arguments_.join(" ")}\n${result.stderr}`);
     this.status = result.status;
     this.stderr = result.stderr;
     this.stdout = result.stdout;
@@ -36,25 +32,20 @@ export class GhFailure extends Error {
 }
 
 /**
- * What a runner may be made with besides the account: `withoutEnv` names, when a call is made, the variables taken off its environment, and `echo` is told what `gh` printed on stderr, on success and on
- * failure alike, as `execFileSync` let it through to this process's own stderr (a row mode program's log says `! Pull request is already queued to merge` from it).
- */
-export type RunnerOptions = Readonly<{ withoutEnv?: () => readonly string[]; echo?: (text: string) => void; timeoutMs?: number }>;
-
-/**
  * Runs `gh` with `args` as the process's own account, or as the one `env` names (with the variables `withoutEnv` names taken off), and answers its text. THROWS a {@link GhFailure} when it exits non-zero or cannot start.
  * It goes through `deps.exec` so a test can inject the answer. Readers of this plugin expect it to throw, and the message keeps stderr so a check for `HTTP 404` still finds it.
  * The synchronous runners make each call once, since a retry's wait would hold the process, and nothing on the loop calls them.
- * @param deps the plugin's dependencies, of which only `exec` is used
- * @param env the variables the call sets on top of the process's own, empty for the process's own account
+ * @param dependencies the plugin's dependencies, of which only `exec` is used
+ * @param environment the variables the call sets on top of the process's own, empty for the process's own account
  * @param options the timeout, the variables to take off, and where stderr is echoed
  */
-export function ghRunner(deps: Pick<PluginDeps, "exec">, env: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): Gh {
-  return (args) => {
-    const withoutEnv = options.withoutEnv?.() ?? [];
-    const result = deps.exec("gh", args, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env, ...(withoutEnv.length === 0 ? {} : { withoutEnv }) });
+// eslint-disable-next-line unicorn/prefer-options-parameter -- callers in this chunk and in other folders pass the environment and options in these positions, and the options form is a separate change to all of them
+export function ghRunner(dependencies: Pick<PluginDependencies, "exec">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): Gh {
+  return (arguments_) => {
+    const withoutEnvironment = options.withoutEnv?.() ?? [];
+    const result = dependencies.exec("gh", arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
-    if (result.status !== 0) throw new GhFailure(args, result);
+    if (result.status !== 0) throw new GhFailure(arguments_, result);
     return result.stdout;
   };
 }
@@ -75,16 +66,17 @@ const MUTATION = /^query=\s*mutation\b/;
 /**
  * {@link ghRunner} over `deps.execAsync`: the same `gh`, the same cut, the same {@link GhFailure} (as a rejection), and the process is not held still while GitHub answers. The instance's loop reads GitHub only through this runner,
  * and each call goes through the board's outside client ({@link runGh}): a call its breaker refuses rejects with the client's own error, which says GitHub is unavailable.
- * @param deps the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
- * @param env the variables the call sets on top of the process's own, empty for the process's own account
+ * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
+ * @param environment the variables the call sets on top of the process's own, empty for the process's own account
  * @param options the timeout, the variables to take off, and where stderr is echoed
  */
-export function asyncGhRunner(deps: Pick<PluginDeps, "execAsync" | "outside">, env: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): AsyncGh {
-  return async (args) => {
-    const withoutEnv = options.withoutEnv?.() ?? [];
-    const result = await runGh(deps, args, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env, ...(withoutEnv.length === 0 ? {} : { withoutEnv }) });
+// eslint-disable-next-line unicorn/prefer-options-parameter -- the same positional form as ghRunner, which its callers pass in every file that runs gh
+export function asyncGhRunner(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, environment: Readonly<Record<string, string>> = {}, options: RunnerOptions = {}): AsyncGh {
+  return async (arguments_) => {
+    const withoutEnvironment = options.withoutEnv?.() ?? [];
+    const result = await runGh(dependencies, arguments_, { timeoutMs: options.timeoutMs ?? GH_TIMEOUT_MS, env: environment, ...(withoutEnvironment.length === 0 ? {} : { withoutEnv: withoutEnvironment }) });
     if (options.echo !== undefined && result.stderr !== "") options.echo(result.stderr.replace(/\n$/, ""));
-    if (result.status !== 0) throw new GhFailure(args, result);
+    if (result.status !== 0) throw new GhFailure(arguments_, result);
     return result.stdout;
   };
 }
@@ -93,59 +85,59 @@ export function asyncGhRunner(deps: Pick<PluginDeps, "execAsync" | "outside">, e
  * One `gh` through the board's outside client when core handed one (`deps.outside`): tried again by core's one rule, refused at once while GitHub's breaker is open (the client's `ServiceUnavailable`, which says
  * GitHub is unavailable), and counted once by the client, so `exec` is told not to count it again. Without a client, `gh` runs once and `exec` counts it. It answers the last attempt's result.
  * Which failures are tried again is core's one rule, read off the program's exit: this only hands it the exit, and a write is made once.
- * @param deps the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
- * @param args the arguments of the `gh` call
+ * @param dependencies the plugin's dependencies: `execAsync` runs the program, and `outside`, when given, is the board's client
+ * @param arguments_ the arguments of the `gh` call
  * @param options the call's timeout, environment and variables to take off
  */
-function runGh(deps: Pick<PluginDeps, "execAsync" | "outside">, args: readonly string[], options: ExecOptions): Promise<ExecResult> {
-  const { outside } = deps;
-  if (outside === undefined) return deps.execAsync("gh", args, options);
-  return outside(() => deps.execAsync("gh", args, { ...options, countedByCaller: true }),
-    { exitOf: (result) => result, attemptMs: (options.timeoutMs ?? GH_TIMEOUT_MS) + CLIENT_CUT_GRACE_MS, once: !isRead(args) });
+function runGh(dependencies: Pick<PluginDependencies, "execAsync" | "outside">, arguments_: readonly string[], options: ExecOptions): Promise<ExecResult> {
+  const { outside } = dependencies;
+  if (outside === undefined) return dependencies.execAsync("gh", arguments_, options);
+  return outside(() => dependencies.execAsync("gh", arguments_, { ...options, countedByCaller: true }),
+    { exitOf: (result) => result, attemptMs: (options.timeoutMs ?? GH_TIMEOUT_MS) + CLIENT_CUT_GRACE_MS, once: !isRead(arguments_) });
 }
 
 /**
  * Whether a `gh` call only reads, so the client may try it again. `gh api` reads with GET, which it sends unless a method is named or a field is given; a GraphQL call reads unless its query is a
  * mutation. Any other command reads only when {@link READ_COMMANDS} names it: a command not named is taken to write, and is made once. PURE.
- * @param args the arguments of the `gh` call
+ * @param arguments_ the arguments of the `gh` call
  */
-export function isRead(args: readonly string[]): boolean {
-  if (args[0] === "search") return true;
-  if (args[0] !== "api") return READ_COMMANDS.has(args.slice(0, 2).join(" "));
-  if (args.includes("graphql")) return !args.some((arg) => MUTATION.test(arg));
-  const method = args.find((_, at) => at > 0 && METHOD_FLAGS.has(args[at - 1]));
+export function isRead(arguments_: readonly string[]): boolean {
+  if (arguments_[0] === "search") return true;
+  if (arguments_[0] !== "api") return READ_COMMANDS.has(arguments_.slice(0, 2).join(" "));
+  if (arguments_.includes("graphql")) return arguments_.every((argument) => !MUTATION.test(argument));
+  const method = arguments_.find((_, at) => at > 0 && METHOD_FLAGS.has(arguments_[at - 1]));
   if (method !== undefined) return method.toUpperCase() === "GET";
-  return !args.some((arg) => FIELD_FLAGS.has(arg));
+  return arguments_.every((argument) => !FIELD_FLAGS.has(argument));
 }
 
 /**
  * Runs `gh` as `account`: its status and its output, never a throw. The extension's ensure and check read the status and output this way. A call that did not succeed has no output and says why: what `gh`
  * printed on stderr, else the command that failed (`Command failed: gh extension list`), so the reason a caller quotes is never empty.
- * @param deps the plugin's dependencies, of which only `exec` is used
+ * @param dependencies the plugin's dependencies, of which only `exec` is used
  * @param account the account the calls act as, by its config directory when it names one
  */
-export function accountRunner(deps: Pick<PluginDeps, "exec">, account: Account): ProgramRunner {
-  return (args): Program => programOf(args, deps.exec("gh", args, accountOptions(account)));
+export function accountRunner(dependencies: Pick<PluginDependencies, "exec">, account: Account): ProgramRunner {
+  return (arguments_): Program => programOf(arguments_, dependencies.exec("gh", arguments_, accountOptions(account)));
 }
 
 /**
  * {@link accountRunner} without holding the process still: the instance's doctor rows ask GitHub through it. It runs `gh` directly, not through the board's outside client: a doctor row says what `gh`
  * answers now, which a breaker the loop opened would hide behind "unavailable" (and doctor's own failures would open it for the loop), and `exec` counts the call.
- * @param deps the plugin's dependencies: `execAsync` runs the program
+ * @param dependencies the plugin's dependencies: `execAsync` runs the program
  * @param account the account the calls act as, by its config directory when it names one
  */
-export function asyncAccountRunner(deps: Pick<PluginDeps, "execAsync">, account: Account): AsyncProgramRunner {
-  return async (args): Promise<Program> => programOf(args, await deps.execAsync("gh", args, accountOptions(account)));
+export function asyncAccountRunner(dependencies: Pick<PluginDependencies, "execAsync">, account: Account): AsyncProgramRunner {
+  return async (arguments_): Promise<Program> => programOf(arguments_, await dependencies.execAsync("gh", arguments_, accountOptions(account)));
 }
 
 const accountOptions = (account: Account): ExecOptions => ({ timeoutMs: GH_TIMEOUT_MS, env: account.GH_CONFIG_DIR === undefined ? {} : { GH_CONFIG_DIR: account.GH_CONFIG_DIR } });
 
 /**
  * What an account's runner answers of a program's result: a good call's output, or a failed one's status and the reason.
- * @param args the arguments of the `gh` call
+ * @param arguments_ the arguments of the `gh` call
  * @param result what the call answered: its status, stdout and stderr
  */
-function programOf(args: readonly string[], result: ExecResult): Program {
+function programOf(arguments_: readonly string[], result: ExecResult): Program {
   if (result.status === 0) return { status: 0, stdout: result.stdout, stderr: "" };
-  return { status: result.status, stdout: "", stderr: result.stderr || `Command failed: gh ${args.join(" ")}` };
+  return { status: result.status, stdout: "", stderr: result.stderr || `Command failed: gh ${arguments_.join(" ")}` };
 }

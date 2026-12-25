@@ -1,5 +1,5 @@
 import type { ProbeFacts, ProbeReading } from "../../../../src/plugins/contracts/code-host-rows-readouts.ts";
-import type { AnsweringRun } from "../../../../src/plugins/contracts/code-host-rows-facts.ts";
+import type { ProbeArguments, UpdatedAtItem, WorkflowRunsBody } from "./probe-reads.types.ts";
 
 const HTTP_OK = 200;
 
@@ -12,7 +12,7 @@ const HTTP_OK = 200;
  * @param args.etag the tag held, or undefined for an unconditional probe
  * @param args.run the runner the probe is answered by
  */
-export function probeOf({ path, etag, run }: { path: string; etag: string | undefined; run: AnsweringRun }): ProbeReading {
+export function probeOf({ path, etag, run }: ProbeArguments): ProbeReading {
   const conditional = etag === undefined ? [] : ["-H", `If-None-Match: ${etag}`];
   const { stdout } = run(["api", "-i", ...conditional, path]);
   const answer = parseAnswer(stdout);
@@ -32,7 +32,7 @@ export function factsOf(stdout: string): ProbeFacts | undefined {
 /** What the JSON `body` of a 200 says: see {@link factsOf}. */
 function factsOfBody(body: string): ProbeFacts | undefined {
   const parsed = jsonOrNull(body);
-  const items: unknown = Array.isArray(parsed) ? parsed : (parsed as { workflow_runs?: unknown } | null)?.workflow_runs;
+  const items: unknown = Array.isArray(parsed) ? parsed : (parsed as WorkflowRunsBody | null)?.workflow_runs;
   return Array.isArray(items) ? newestUpdate(items) : undefined;
 }
 
@@ -49,13 +49,14 @@ function jsonOrNull(text: string): unknown {
 function newestUpdate(items: unknown[]): ProbeFacts | undefined {
   const times = items.map((item) => Date.parse(updatedAtOf(item) ?? ""));
   if (!times.every(Number.isFinite)) return undefined;
-  const newestMs = times.reduce((newest, ms) => Math.max(newest, ms), -Infinity);
+  let newestMs = -Infinity;
+  for (const ms of times) newestMs = Math.max(newestMs, ms);
   return { newest: updatedAtOf(items[times.indexOf(newestMs)]) ?? null, count: items.length };
 }
 
 /** The `updated_at` of `item` when it is a string, else `undefined`. */
 function updatedAtOf(item: unknown): string | undefined {
-  const at: unknown = (item as { updated_at?: unknown } | null)?.updated_at;
+  const at: unknown = (item as UpdatedAtItem | null)?.updated_at;
   return typeof at === "string" ? at : undefined;
 }
 
