@@ -1,3 +1,5 @@
+// eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
+// no-token: declaredGhAccount -- the code host and the reviewer are fakes over a fixture board; nothing here asks which gh account acts
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
