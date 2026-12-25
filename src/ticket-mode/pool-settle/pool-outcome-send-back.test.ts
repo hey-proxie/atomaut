@@ -16,14 +16,11 @@ import { OUTCOME_SENT_BACK_FILE, outcomeKindsOf, refusedOutcomePrompt } from "./
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
-import type { TicketSource } from "../ticket-source/source.ts";
 import { STALE_OUTCOME_FILE } from "../worker-files/worker-files.ts";
+import type { Case, RunShape } from "./pool-outcome-send-back.types.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
 import type { PoolDependencies } from "../pool/pool-seams.types.ts";
-import type { Case } from "./pool-outcome-send-back.types.ts";
 import assert from "node:assert/strict";
-
-/** What a live run is started as: a planning run, the machine's settings, its tracker, the board's other fakes, and what the run is made after it starts (a review round, a step, sub-issues). */
-type RunShape = Readonly<{ planning?: boolean; tickets?: Record<string, unknown>; source?: TicketSource; over?: (made: ReturnType<typeof poolFixture>) => Partial<PoolDependencies>; as?: (entry: Entry) => Entry }>;
 
 const KEY = "NBF-1";
 const HOUR = 3_600_000;

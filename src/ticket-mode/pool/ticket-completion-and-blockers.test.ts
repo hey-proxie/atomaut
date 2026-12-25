@@ -148,12 +148,12 @@ test("A11-92: a review round keeps its run's partial declaration, so its own mer
 
 test("A11-92: the brief names the words the tracker reads a pull request by, and the defaults when the tracker names none", async () => {
   const named = { closing: "Resolves", nonClosing: "Relates" };
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: {}, source: { ...source, keywords: named } });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: { ...source, keywords: named } });
   await pool.tick();
   const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.ok(brief.includes("names the ticket `Resolves NBF-1` when this pull request completes it"));
   assert.equal(brief.replaceAll("Closes: none", "").includes("Closes"), false);
-  const plain = setup(1, ["NBF-2"]);
+  const plain = setup({ max: 1, keys: ["NBF-2"] });
   await plain.pool.tick();
   const plainBrief = readFileSync(join(ticketDirectory(plain.settings, "NBF-2"), "brief.md"), "utf8");
   assert.ok(plainBrief.includes("names the ticket `Closes NBF-2` when this pull request completes it"));
@@ -163,7 +163,7 @@ test("a run waits on its blocker: its blockers are read before anything starts, 
   let library = blocks("LIB-1", "started", { status: "In Review" });
   const asked: string[][] = [];
   const tracker: TicketSource = { ...source, blockers: async (keys) => { asked.push([...keys]); return new Map([["NBF-1", [library]]]); } };
-  const { pool, entry } = setup(2, ["NBF-1", "NBF-2"], { tickets: {}, source: tracker });
+  const { pool, entry } = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: {}, source: tracker });
   await pool.tick();
   assert.deepEqual(asked, [["NBF-1", "NBF-2"]], "read once, for both, before either started");
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-2").phase], ["queued", "running"]);
@@ -182,7 +182,7 @@ test("A11-154: a run whose blocker's pull request merged starts though the block
     const tracker: TicketSource = { ...source, blockers: async () => new Map([["NBF-1", [blocks("NBF-0", state, { status: "In Progress", pulls: pulls })]]]) };
     const host = createFakeCodeHost();
     host.seedPull("a11ign/agent-org", 1800, { state: "merged" });
-    const { pool, entry, store } = setup(1, ["NBF-1"], { tickets: {}, source: tracker, codeHost: host });
+    const { pool, entry, store } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: tracker, codeHost: host });
     await pool.tick();
     await pool.refreshTracker();
     await pool.tick();
@@ -193,11 +193,11 @@ test("A11-154: a run whose blocker's pull request merged starts though the block
 
 test("nothing starts while the tracker cannot say what blocks a run, and a source that cannot say holds nothing back", async () => {
   const down: TicketSource = { ...source, blockers: async () => { throw new Error("Linear answered 503"); } };
-  const refused = setup(2, ["NBF-1"], { tickets: {}, source: down });
+  const refused = setup({ max: 2, keys: ["NBF-1"], tickets: {}, source: down });
   await refused.pool.tick();
   assert.equal(refused.entry("NBF-1").phase, "queued");
   assert.equal(refused.entry("NBF-1").blockers, undefined, "asked again on the next tick");
-  const unsupported = setup(2, ["NBF-1"]);
+  const unsupported = setup({ max: 2, keys: ["NBF-1"] });
   await unsupported.pool.tick();
   assert.equal(unsupported.entry("NBF-1").phase, "running");
 });
@@ -205,7 +205,7 @@ test("nothing starts while the tracker cannot say what blocks a run, and a sourc
 test("a run that waited names its blockers and their pull requests in its brief", async () => {
   const pr = "https://github.com/netboxlabs/nbl-ui-platform-libs/pull/800";
   const tracker: TicketSource = { ...source, blockers: async () => new Map([["NBF-1", [blocks("NBF-1944", "completed", { status: "Done", pulls: { [pr]: "merged" } })]]]) };
-  const { pool, settings } = setup(1, ["NBF-1"], { tickets: {}, source: tracker });
+  const { pool, settings } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: tracker });
   await pool.tick();
   const brief = readFileSync(join(ticketDirectory(settings, "NBF-1"), "brief.md"), "utf8");
   assert.match(brief, /## Tickets that blocked this one\n\nThis ticket waited until each of these was done:\n\n- NBF-1944, Done: https:\/\/github\.com\/netboxlabs\/nbl-ui-platform-libs\/pull\/800 \(merged\)/);

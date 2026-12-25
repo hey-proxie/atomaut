@@ -9,10 +9,7 @@ import { answerFixture } from "../pool/pool-answer-fixture.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import type { AskedPrompt, SourcedEvent } from "./pool-auto-answer.types.ts";
-
-/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
-type BeforeSettle = (made: ReturnType<typeof answerFixture>) => void;
+import type { AskedPrompt, FixtureBeforeSettle, SourcedEvent } from "./pool-auto-answer.types.ts";
 
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
@@ -29,7 +26,7 @@ async function assertReplyParksForPerson(reply: string | Error): Promise<void> {
   assert.equal(made.prompts().length, 0);
 }
 
-async function assertLookupParksWithoutAsking(why: string, beforeSettle: BeforeSettle): Promise<void> {
+async function assertLookupParksWithoutAsking(why: string, beforeSettle: FixtureBeforeSettle): Promise<void> {
   const made = await asking(SURE, { beforeSettle });
   assert.equal(made.asked.length, 0, `${why}: the model is not asked`);
   assert.equal(made.entry("NBF-1").phase, "finished", why);
@@ -184,7 +181,7 @@ test("A11-438: an overrule herdr will not take to the run is still recorded as t
 });
 
 test("A11-438: a ticket or parent the tracker cannot give fresh, or has no longer, parks the question for a person without the model being asked, never answered from the run's older copy", async () => {
-  const cases: readonly [string, BeforeSettle][] = [
+  const cases: readonly [string, FixtureBeforeSettle][] = [
     ["the ticket's read fails", (made) => made.control.refuseReadsOf("NBF-1")],
     ["the parent's read fails", (made) => made.control.refuseReadsOf("NBF-0")],
     ["the parent is gone", (made) => made.control.loseTicket("NBF-0")],

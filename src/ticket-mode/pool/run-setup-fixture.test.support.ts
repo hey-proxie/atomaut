@@ -75,9 +75,9 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
 /**
  * `parents` gives a ticket its parent's key. A ticket without one is shaped as a run queued before tickets carried a parent. `git` is the pool's git.
  * The real `~/.claude.json` is never written, so each pre-trust of a run's folders is recorded in `trusted` instead.
- * @param max the most runs the pool starts at once
- * @param keys the ticket keys queued, one run each
  * @param given the options of this setup, each one a field below
+ * @param given.max the most runs the pool starts at once
+ * @param given.keys the ticket keys queued, one run each
  * @param given.tickets the ticket settings written into the machine's settings file
  * @param given.source the tracker the pool reads tickets from, the shared fake by default
  * @param given.parents each ticket key's parent key
@@ -95,9 +95,8 @@ export async function agentIs(run: Pick<ReturnType<typeof setup>, "pool" | "stat
  * @param given.trustDirs the function that pre-trusts a run's folders
  * @param given.git the git the pool asks, by default the stand-in outside any repository
  */
-
-// eslint-disable-next-line unicorn/prefer-default-parameters -- setup is called by position from about 29 test files outside this chunk, so its signature stays until those move with it; its clones default is a body fallback, since an object default would trip no-object-as-default-parameter
-export function setup(max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], { tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
+// eslint-disable-next-line unicorn/prefer-default-parameters -- clones keeps a body `??` fallback: an object default would trip clean-code/no-object-as-default-parameter, and `??` also takes the fallback for a null, which a default would not
+export function setup({ max = 2, keys = ["NBF-1", "NBF-2", "NBF-3"], tickets = {}, source: tracker = source, parents = {}, planFirst = [], batch = false, pluginRecord, gh, codeHost, reviewerPort, preflight, now = () => 100, clones, wait, queueWritten, trustDirs, git }: SetupGiven = {}) {
   const root = temporaryDirectory("ticket-pool-");
   const settings = parseTicketSettings({ clones: clones ?? { "nbl-ui-netbox": "/repos/nbl-ui-netbox", "nbl-ui-platform-libs": "/repos/libs" }, stateDir: join(root, "state"), tickets });
   const store = queueStoreOf(initialQueue(max, keys, { parents, planFirst, batch }));
@@ -145,11 +144,11 @@ function extrasOf(given: ExtrasGiven) {
 
 /**
  * `setup` on NBF-1 alone, then one tick: the run is started, and `dir` is its ticket folder.
- * @param tickets the ticket settings, written into the machine's settings file
  * @param options the options passed to `setup` as they are
+ * @param options.tickets the ticket settings written into the machine's settings file
  */
-export async function startedRun(tickets: Record<string, unknown> = {}, options: NonNullable<Parameters<typeof setup>[2]> = {}) {
-  const made = setup(1, ["NBF-1"], { tickets: tickets, ...options });
+export async function startedRun(options: Omit<NonNullable<Parameters<typeof setup>[0]>, "max" | "keys"> = {}) {
+  const made = setup({ max: 1, keys: ["NBF-1"], ...options });
   await made.pool.tick();
   return { ...made, dir: ticketDirectory(made.settings, "NBF-1") };
 }
@@ -158,7 +157,7 @@ export const promptsSent = (calls: string[][]) => calls.filter((arguments_) => a
 
 /** NBF-1 started, with its agent blocked on a screen showing `pane`: the next pass reads it (A11-174). */
 export async function blockedOn(pane: string) {
-  const made = setup(1, ["NBF-1"]);
+  const made = setup({ max: 1, keys: ["NBF-1"] });
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "blocked");
   made.screen.text = pane;
@@ -248,9 +247,9 @@ export const closes = (h: CallLog, workspace: string) => h.calls.filter((argumen
  * @param given.tickets the ticket settings written into the machine's settings file
  * @param given.options the options passed to `setup` as they are
  */
-export async function endedOn(outcome: Record<string, unknown> | null, given: { max?: number; keys?: string[]; tickets?: Record<string, unknown>; options?: NonNullable<Parameters<typeof setup>[2]> } = {}) {
+export async function endedOn(outcome: Record<string, unknown> | null, given: { max?: number; keys?: string[]; tickets?: Record<string, unknown>; options?: Omit<NonNullable<Parameters<typeof setup>[0]>, "max" | "keys"> } = {}) {
   const { max = 1, keys = ["NBF-1"], tickets = {}, options = {} } = given;
-  const made = setup(max, keys, { tickets: tickets, ...options });
+  const made = setup({ max, keys, tickets: tickets, ...options });
   await made.pool.tick();
   made.status.set(herdrName("NBF-1"), "working");
   await made.pool.tick();
@@ -304,7 +303,7 @@ export const put = (path: string, text: string) => {
 export async function plannedBatch(tracker: TicketSource, write: (plan: string, ran: ReturnType<typeof setup>) => void, keys: readonly string[] = ["NBF-1", "NBF-2"]) {
   let ran: ReturnType<typeof setup> | undefined;
   const written = await captureStderr(async () => {
-    ran = setup(1, [...keys], { tickets: BATCH_PLANNER, source: tracker, planFirst: [...keys], batch: true });
+    ran = setup({ max: 1, keys: [...keys], tickets: BATCH_PLANNER, source: tracker, planFirst: [...keys], batch: true });
     await ran.pool.tick();
     write(join(batchDirectory(ran.settings, BATCH), "plan"), ran);
     markBatchPlanned(ran);

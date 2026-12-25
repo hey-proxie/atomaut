@@ -15,7 +15,7 @@ import type { PoolDependencies } from "./pool-seams.types.ts";
  */
 export type World = { codeHost: CodeHost; host: ReturnType<typeof createFakeCodeHost> };
 
-export type SetupGiven = { tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; trustDirs?: PoolDependencies["trustDirs"]; git?: PoolDependencies["git"] }
+export type SetupGiven = { max?: number; keys?: string[]; tickets?: Record<string, unknown>; source?: TicketSource; parents?: Record<string, string>; planFirst?: string[]; batch?: boolean; pluginRecord?: string; gh?: World; codeHost?: ReturnType<typeof createFakeCodeHost>; reviewerPort?: ReviewerPort; preflight?: PreflightExec; now?: () => number; clones?: Record<string, string>; wait?: (ms: number) => Promise<void>; queueWritten?: PoolDependencies["queueWritten"]; trustDirs?: PoolDependencies["trustDirs"]; git?: PoolDependencies["git"] }
 
 /** A comment the board posts on a ticket: the ticket key it is posted to, and its body. */
 export type PostedComment = { key: string; body: string };

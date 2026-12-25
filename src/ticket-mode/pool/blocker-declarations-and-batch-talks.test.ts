@@ -52,7 +52,7 @@ test("A11-206: a sweep records what each merged pull request of a blocker declar
   const { world, gh } = blockedByInProgress(["NBF-1", "NBF-2"], {
     3: "Refs A11-165\n\nPartial: step 1 of 2: the control pull request", 4: "Closes A11-165", 5: "no declaration here", 6: "Refs A11-165\n\nPartial: the sibling pull request",
   });
-  const made = setup(1, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1", "NBF-2"], gh });
   made.store.set({ ...made.store.get(), entries: made.store.get().entries.map((storeEntry) => (storeEntry.ticket.key === "NBF-2" ? { ...storeEntry, review: [{ url: EMULATOR_PULL(3), repo: "announcement-emulator" }] } : storeEntry)) });
   await made.pool.refreshTracker();
   const expected = { [EMULATOR_PULL(3)]: { kind: "partial", remains: "step 1 of 2: the control pull request" }, [EMULATOR_PULL(4)]: { kind: "closes" }, [EMULATOR_PULL(5)]: { kind: "none" }, [EMULATOR_PULL(6)]: { kind: "none" } };
@@ -64,13 +64,13 @@ test("A11-206: a sweep records what each merged pull request of a blocker declar
 
 test("A11-206: a pull request whose declaration is recorded is not read again, and one the code host cannot read records nothing and is asked again", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.refreshTracker();
   assert.equal(bodyReads(host, EMULATOR_PULL(3)), 1, "read once across two sweeps");
   const unreadable = blockedByInProgress(["NBF-1"], {});
   unreadable.world.blocked.set("NBF-1", [blocks("A11-165", "started", { status: "In Progress", pulls: { [EMULATOR_PULL(9)]: "merged" } })]);
-  const other = setup(1, ["NBF-1"], { tickets: {}, source: unreadable.world.tracker, gh: unreadable.gh });
+  const other = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: unreadable.world.tracker, gh: unreadable.gh });
   await other.pool.refreshTracker();
   assert.equal(other.entry("NBF-1").blockersDeclared, undefined, "a null read records nothing");
   unreadable.host.seedPull("a11ign/announcement-emulator", 9, { state: "merged" });
@@ -78,7 +78,7 @@ test("A11-206: a pull request whose declaration is recorded is not read again, a
   assert.deepEqual(other.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(9)]: { kind: "none" } }, "and the next sweep asks again");
   const refusing = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
   refusing.host.readMergedDescription = async () => { throw new Error("gh exploded"); };
-  const refused = setup(1, ["NBF-1"], { tickets: {}, source: refusing.world.tracker, gh: refusing.gh });
+  const refused = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: refusing.world.tracker, gh: refusing.gh });
   const written = await captureStderr(() => refused.pool.refreshTracker());
   assert.ok(written.some((line) => line.includes("what A11-165's pull request declared could not be read, and is asked again at the next refresh: gh exploded")));
   assert.equal(refused.entry("NBF-1").blockersDeclared, undefined, "a refusal records nothing");
@@ -92,7 +92,7 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
   const answer = host.readMergedFindings!;
   host.readMergedFindings = async () => { throw new Error("gh: diff too large (HTTP 406)"); };
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await captureStderr(() => made.pool.refreshTracker());
   assert.deepEqual(made.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(3)]: { kind: "closes" } });
   await made.pool.tick();
@@ -110,7 +110,7 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
 test("HEY-409: a code host of contract 5.7 is asked once a sweep for both what a blocker's pull request declared and what it found", async () => {
   const { world, host, gh } = blockedByInProgress(["NBF-1"], { 3: "Closes A11-165" });
   host.readMergedDescription = undefined;
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await made.pool.refreshTracker();
   assert.equal(host.calls.filter((call) => call === `readMergedFindings ${EMULATOR_PULL(3)}`).length, 1);
 });
@@ -119,7 +119,7 @@ test("A11-206: a run whose blocker's merged pull request cannot be read yet does
   const world = followed(["NBF-1"]);
   world.blocked.set("NBF-1", [blocks("A11-165", "started", { status: "In Progress", pulls: { [EMULATOR_PULL(9)]: "merged" } })]);
   const host = createFakeCodeHost();
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, codeHost: host });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, codeHost: host });
   await made.pool.tick();
   await made.pool.refreshTracker();
   await made.pool.tick();
@@ -133,7 +133,7 @@ test("A11-206: a run whose blocker's merged pull request cannot be read yet does
 
 test("A11-206: a run whose blocker's merged pull request declared Partial: does not start", async () => {
   const { world, gh } = blockedByInProgress(["NBF-1"], { 3: "Refs A11-165\n\nPartial: step 1 of 2: the control pull request" });
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").phase, "queued");
@@ -144,7 +144,7 @@ test("A11-206: a code host that reads no bodies records none, says so once, and 
   const world = followed(["NBF-1"]);
   world.blocked.set("NBF-1", [blocks("A11-165", "started", { status: "In Progress", pulls: { [EMULATOR_PULL(9)]: "merged" } })]);
   const blind = { ...createFakeCodeHost(), readMergedDescription: undefined, readMergedFindings: undefined } as unknown as ReturnType<typeof createFakeCodeHost>;
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, codeHost: blind });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, codeHost: blind });
   const written = await captureStderr(() => made.pool.refreshTracker());
   assert.deepEqual(made.entry("NBF-1").blockersDeclared, { [EMULATOR_PULL(9)]: { kind: "none" } });
   assert.equal(written.filter((line) => line.includes("this code host cannot read a pull request's body")).length, 1);
@@ -158,7 +158,7 @@ test("A11-206: a run does not start while its blocker's own run is working, thou
   world.blocked.set("NBF-1", [blocks("NBF-0", "started", { status: "In Progress", pulls: { [EMULATOR_PULL(9)]: "merged" } })]);
   const host = createFakeCodeHost();
   host.seedPull("a11ign/announcement-emulator", 9, { state: "merged" });
-  const made = setup(2, ["NBF-0", "NBF-1"], { tickets: {}, source: world.tracker, codeHost: host });
+  const made = setup({ max: 2, keys: ["NBF-0", "NBF-1"], tickets: {}, source: world.tracker, codeHost: host });
   await made.pool.refreshTracker();
   await made.pool.tick();
   assert.equal(made.entry("NBF-0").phase, "running");
@@ -168,7 +168,7 @@ test("A11-206: a run does not start while its blocker's own run is working, thou
 
 test("a plan the stamp would push past the size every reader skips beyond is attached as it is, unstamped, and so is never read as stale", async () => {
   const world = followed(["NBF-1"], "x".repeat(10));
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
   const directory = ticketDirectory(made.settings, "NBF-1");

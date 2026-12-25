@@ -222,7 +222,7 @@ const withOpenChildren = (made: ReturnType<typeof setup>, children: string[]) =>
 
 test("A11-91: a done is refused as needs-human, and the ticket left alone, for a parent with open sub-issues and a planning run", async () => {
   const parent = doneTracker();
-  const made = setup(1, ["NBF-1"], { tickets: { workingState: "In Progress" }, source: parent.tracker });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: { workingState: "In Progress" }, source: parent.tracker });
   await made.pool.tick();
   withOpenChildren(made, ["NBF-2", "NBF-3"]);
   await finishRunning(made, { kind: "done", reason: "all verified", evidence: ["e"] }, { spent: true });
@@ -231,7 +231,7 @@ test("A11-91: a done is refused as needs-human, and the ticket left alone, for a
   assert.match((made.entry("NBF-1").outcome as ReasonedOutcome).reason, /NBF-1 has open sub-issues \(NBF-2, NBF-3\), which complete it, not its own done: all verified/);
 
   const planning = doneTracker();
-  const plan = setup(1, ["NBF-1"], { tickets: PLANNER, source: planning.tracker, planFirst: ["NBF-1"] });
+  const plan = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: planning.tracker, planFirst: ["NBF-1"] });
   await finishRunning(plan, { kind: "done", reason: "verified", evidence: ["e"] }, { spent: true });
   assert.deepEqual(planning.calls, [], "a planning run completes no ticket");
   assert.match((plan.entry("NBF-1").outcome as ReasonedOutcome).reason, /planning run, which completes no ticket/);

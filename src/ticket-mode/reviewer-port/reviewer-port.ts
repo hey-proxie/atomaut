@@ -19,7 +19,7 @@ import type { ReviewJudge } from "../../plugins/manifest.types.ts";
 import type { ReviewWord } from "../board-view/pull-review-state.types.ts";
 import { sandboxGitEnvironment } from "../../lib/git-environment.ts";
 import type { ReviewerApp } from "../reviewer-gate/reviewer-environment.types.ts";
-import type { Clock, ClonedRepository, Clones, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerGate, ReviewKeep, ReviewWordEntry } from "./reviewer-port.types.ts";
+import type { Clock, ClonedRepository, Clones, GateHolder, GateState, HeadWord, KeptOrigin, LaunchedReviewer, OriginAnswer, OriginReader, OriginReads, OriginRun, ReviewerAccount, ReviewerGate, ReviewKeep, ReviewWordEntry, WorkersAccount } from "./reviewer-port.types.ts";
 export { noReviewerMemory, readReviewerMemory, reviewerMemoryPath, splitHeadKey, startOfLook, writeReviewerMemory } from "./reviewer-memory-file.ts";
 export type { ReviewState } from "../../plugins/contracts/code-host.types.ts";
 export type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAnswer, CloseAnswer, RetireAnswer } from "../../plugins/contracts/reviewer.types.ts";
@@ -30,7 +30,7 @@ export type { ReviewerRef, ReviewerPort, ReviewerSettled, RepostAnswer, PromptAn
 
 
 /** What `loadReviewerGate` found: the modules, or the refusal that keeps them from loading on this host. Null until it has run. */
-let gate: GateState = null;
+const held: GateHolder = { gate: null };
 
 /**
  * Loads the gate's modules. Importing them names the declaration the org's `primary` makes, so a host with no `primary` cannot load them, and the
@@ -41,11 +41,11 @@ let gate: GateState = null;
  * it is already loaded then, and a host with no `primary` keeps the refusal the declaration names, not this one.
  */
 export async function loadReviewerGate(): Promise<void> {
-  if (gate !== null) return;
-  gate = await settleGate();
-  if (!gate.ok) return;
-  takeReviewerApp(gate.modules.wake.reviewerAppOf());
-  takeWorkersLogin(gate.modules.trust.workersAppLogin());
+  if (held.gate !== null) return;
+  held.gate = await settleGate();
+  if (!held.gate.ok) return;
+  takeReviewerApp(held.gate.modules.wake.reviewerAppOf());
+  takeWorkersLogin(held.gate.modules.trust.workersAppLogin());
 }
 
 /** The gate's modules as a settled load: the modules, or the refusal the load threw, kept rather than thrown. */
@@ -87,9 +87,9 @@ function importReadings() {
 
 /** Why the gate does not load on this host, or null when it does. A machine that asks for reviewers starts none while this is set. Needs `loadReviewerGate` first. */
 export function reviewerRefusal(): string | null {
-  if (gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs before a pool with reviewers is made");
-  if (gate.ok) return null;
-  const { refusal } = gate;
+  if (held.gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs before a pool with reviewers is made");
+  if (held.gate.ok) return null;
+  const { refusal } = held.gate;
   return Error.isError(refusal) ? refusal.message.split("\n", 1)[0] : String(refusal);
 }
 
@@ -97,7 +97,7 @@ export function reviewerRefusal(): string | null {
 export const REVIEWER_LOGIN = "a11ign-reviewer";
 
 /** The account of this host's reviewer, as {@link takeReviewerApp} last took it. */
-let declaredLogin = REVIEWER_LOGIN;
+const reviewerAccount: ReviewerAccount = { login: REVIEWER_LOGIN };
 
 /**
  * Takes the reviewer's account from the App the host declares (HEY-100): its slug, else {@link REVIEWER_LOGIN}. `loadReviewerGate` takes the host's own; a test takes another.
@@ -105,11 +105,11 @@ let declaredLogin = REVIEWER_LOGIN;
  * @param declared what the host declares of the reviewer's App
  */
 export function takeReviewerApp(declared: ReviewerApp): void {
-  declaredLogin = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
+  reviewerAccount.login = ("app" in declared ? declared.app?.slug : undefined) ?? REVIEWER_LOGIN;
 }
 
 /** The account the workers' App writes as on this host, as {@link takeWorkersLogin} last took it: null on a host whose workers are user accounts. */
-let workersLogin: string | null = null;
+const workersAccount: WorkersAccount = { login: null };
 
 /**
  * Takes the workers' account from the App the host declares (HEY-245). The board runs as the scheduler's account, so a reply a worker wrote as its own App is not the board's, and `replyAuthorsOf` has to name it.
@@ -117,17 +117,17 @@ let workersLogin: string | null = null;
  * @param login `<slug>[bot]`, or null when the host declares no workers App
  */
 export function takeWorkersLogin(login: string | null): void {
-  workersLogin = login;
+  workersAccount.login = login;
 }
 
 /** The account the gate's reviewer posts as here. Its reviews are the reviewer's, never the feedback a worker answers. */
-export const reviewerLogin = (): string => declaredLogin;
+export const reviewerLogin = (): string => reviewerAccount.login;
 
 /** The account name of `login`, under either spelling GitHub gives an App's: `<slug>[bot]` and `app/<slug>`. */
 export const accountNameOf = (login: string): string => login.toLowerCase().replace(/^app\//, "").replace(/\[bot\]$/, "");
 
 /** Whether `login` is the reviewer's account, however GitHub spells it. PURE but for the account taken. */
-export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(declaredLogin);
+export const isReviewerAuthor = (login: string): boolean => accountNameOf(login) === accountNameOf(reviewerAccount.login);
 
 /**
  * The accounts whose reply to a block counts as one (A11-156): the board's own account, which is the run's worker, and the logins the org declares for its people (`declaredIdentities` of
@@ -138,17 +138,17 @@ export const isReviewerAuthor = (login: string): boolean => accountNameOf(login)
  */
 export function replyAuthorsOf(ownLogin: string): string[] {
   const { exact } = reviewerGate().trust.declaredIdentities();
-  return [...new Set([ownLogin, ...exact, ...(workersLogin === null ? [] : [workersLogin])])].filter((login) => !isReviewerAuthor(login));
+  return [...new Set([ownLogin, ...exact, ...(workersAccount.login === null ? [] : [workersAccount.login])])].filter((login) => !isReviewerAuthor(login));
 }
 
 /** Whether `login` is the account of the workers' App, however GitHub spells it: false on a host that declares none. PURE but for the account taken. */
-export const isWorkersAuthor = (login: string): boolean => workersLogin !== null && accountNameOf(login) === accountNameOf(workersLogin);
+export const isWorkersAuthor = (login: string): boolean => workersAccount.login !== null && accountNameOf(login) === accountNameOf(workersAccount.login);
 
 /** The gate's modules, once `loadReviewerGate` has read them (the reviewer plugin is handed them through `deps.reviewing`). Throws the refusal when they do not load on this host. */
 export function reviewerGate(): ReviewerGate {
-  if (gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs first");
-  if (!gate.ok) throw gate.refusal;
-  return gate.modules;
+  if (held.gate === null) throw new Error("the gate is not loaded: loadReviewerGate runs first");
+  if (!held.gate.ok) throw held.gate.refusal;
+  return held.gate.modules;
 }
 
 /**
@@ -319,7 +319,7 @@ async function warmOrigin(path: string, { now, run }: OriginReads): Promise<void
  */
 export const realOriginRun: OriginRun = (path) => {
   const environment = sandboxGitEnvironment();
-  const withoutEnvironment = Object.keys(process.env).filter((name) => !(name in environment));
+  const withoutEnvironment = Object.keys(process.env).filter((name) => !Object.hasOwn(environment, name));
   const kept = Object.fromEntries(Object.entries(environment).filter((pair): pair is [string, string] => pair[1] !== undefined));
   return realExecAsync("git", ["-C", path, "remote", "get-url", "origin"], { env: kept, withoutEnv: withoutEnvironment, timeoutMs: ORIGIN_TIMEOUT_MS });
 };

@@ -12,9 +12,7 @@ import { MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { MAX_RESULT_CHARS, sessionAnswersPath } from "../session-asks/session-answers.ts";
 import { ticketDirectory } from "../ticket-source/ticket-paths.ts";
-import type { TimedAnswer } from "./pool-decision-rereview.types.ts";
-
-type Run = Awaited<ReturnType<typeof standoffRun>>;
+import type { StandoffRunMade, TimedAnswer } from "./pool-decision-rereview.types.ts";
 
 const DESCRIPTION = "## Why\n\nScore it.";
 const DECIDED = "The speech is scored from a fresh fleet capture.";
@@ -23,9 +21,8 @@ const RESULT = "The owner decided: take the fresh capture.";
 
 const NEEDS_DECISION = { state: "COMMENTED", body: `**Review of #1 at \`${HEAD}\`, by reviewer-1: needs a decision (CI run 41)**\n\nReading 1: hold the plan. Reading 2: accept the departure.\n` };
 
-
 /** A finished run with no round left (`rounds` of them used), whose pull request the declared reviewer App asks a decision on at {@link HEAD}, with its card up. */
-async function askedRun(rounds: number = MAX_FEEDBACK_ROUNDS): Promise<Run> {
+async function askedRun(rounds: number = MAX_FEEDBACK_ROUNDS): Promise<StandoffRunMade> {
   const run = await standoffRun({ first: NEEDS_DECISION, login: APP_LOGIN, rounds, descriptions: { "NBF-1": DESCRIPTION }, tracker: trackerWith(DESCRIPTION) });
   await run.pool.watchFeedback();
   await settled();
@@ -35,16 +32,16 @@ async function askedRun(rounds: number = MAX_FEEDBACK_ROUNDS): Promise<Run> {
 }
 
 /** Writes the answers file of `run`'s board as its answer route does, one answer for each of `answers`, given `minute` minutes on the test's clock. */
-function answerSession(run: Run, ...answers: readonly TimedAnswer[]): void {
+function answerSession(run: StandoffRunMade, ...answers: readonly TimedAnswer[]): void {
   const file = sessionAnswersPath(run.fixture.settings.stateDir);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify({ answers: answers.map(({ minute, key = "NBF-1", ask = ASK, result = RESULT }) => ({ key, ask, at: 0, result, answeredAt: minute * MINUTE })) }));
 }
 
-const repliesOf = (run: Run) => run.reviewer.briefs.at(-1)?.rereview?.replies ?? [];
+const repliesOf = (run: StandoffRunMade) => run.reviewer.briefs.at(-1)?.rereview?.replies ?? [];
 
 /** Sweeps `run`'s board again, later. */
-async function sweepAgain(run: Run): Promise<void> {
+async function sweepAgain(run: StandoffRunMade): Promise<void> {
   clock.ms += 10 * MINUTE;
   await run.pool.reviewNewHeads();
   await run.pool.watchFeedback();

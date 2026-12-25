@@ -44,7 +44,7 @@ const planWith = async (section: string) => {
 test("the planning brief carries the ticket as the tracker has it at start, with its updatedAt", async () => {
   const world = followed(["NBF-1"]);
   world.edit("NBF-1", FIT_AND_REPLAY, T11);
-  const { dir: directory } = await startedRun(PLANNER, { source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
+  const { dir: directory } = await startedRun({ tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`), "the text the tracker has now, not the empty one the ticket was queued with");
 });
@@ -52,7 +52,7 @@ test("the planning brief carries the ticket as the tracker has it at start, with
 test("the worker brief carries the ticket text as read at start, with its updatedAt, and the run is recorded as briefed against it", async () => {
   const world = followed(["NBF-1"]);
   world.edit("NBF-1", FIT_AND_REPLAY, T11);
-  const { dir: directory, entry } = await startedRun({}, { source: world.tracker, now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
+  const { dir: directory, entry } = await startedRun({ tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes(`Read from the tracker at 2026-10-21T12:00:00.000Z; the ticket was last updated ${T11}.\n\n${FIT_AND_REPLAY}`));
   assert.ok(brief.includes(`Worked against the ticket as updated ${T11}`));
@@ -61,7 +61,7 @@ test("the worker brief carries the ticket text as read at start, with its update
 
 test("an attached plan is stamped with the updatedAt and description hash its planning run was briefed with, before its Paths, and its other files are attached as they were written", async () => {
   const world = followed(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
   world.edit("NBF-1", FIT_AND_REPLAY);
@@ -82,7 +82,7 @@ test("an attached plan is stamped with the updatedAt and description hash its pl
 
 test("a ticket edited after planning is re-planned before its worker starts, and the run says ticket changed since plan, re-planning first", async () => {
   const world = followed(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], now: () => Date.UTC(2026, 9, 21, 12, 0, 0) });
   const { pool, store, entry, settings, fakeHerdr } = made;
   await pool.tick();
   store.set(pauseQueue(store.get()));
@@ -194,7 +194,7 @@ test("the mark of a stale plan goes when the ticket holds the text the plan was 
 
 test("a description change while a worker runs is prompted to it, and its next round's brief carries the new text", async () => {
   const world = followed(["NBF-1"]);
-  const { pool, fakeHerdr, entry, status, settings, root, store } = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
+  const { pool, fakeHerdr, entry, status, settings, root, store } = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker, now: () => Date.UTC(2026, 9, 21, 14, 5, 0) });
   await pool.tick();
   const directory = ticketDirectory(settings, "NBF-1");
   fakeHerdr.calls.length = 0;
@@ -228,7 +228,7 @@ test("a description change while a worker runs is prompted to it, and its next r
 
 test("a change that herdr refuses to deliver is said, not recorded, and sent again on the next look", async () => {
   const world = followed(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: world.tracker });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: world.tracker });
   await made.pool.tick();
   world.edit("NBF-1", FIT_AND_REPLAY);
   made.fakeHerdr.refused.add("prompt");
@@ -242,7 +242,7 @@ test("a change that herdr refuses to deliver is said, not recorded, and sent aga
 
 test("a planning run is not prompted when its ticket changes: its plan is stamped with the text it started on, and the next start plans it again", async () => {
   const world = followed(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"] });
   await made.pool.tick();
   made.fakeHerdr.calls.length = 0;
   world.edit("NBF-1", FIT_AND_REPLAY);
@@ -253,7 +253,7 @@ test("a planning run is not prompted when its ticket changes: its plan is stampe
 
 test("a blocker's merged findings appear in the dependent's planning brief, and its queued run says what it learns from", async () => {
   const { world, gh } = blockedByMerged(["NBF-1"]);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   assert.equal(learnsLine(made.entry("NBF-1")), "learns from A11-165 (#3 merged)");
   assert.deepEqual(learnsFrom(made.entry("NBF-1")).map(({ url }) => url), [ANNOUNCEMENT_PULL], "linked to the pull request");
@@ -275,7 +275,7 @@ test("a blocker's merged findings appear in the dependent's planning brief, and 
 
 test("a blocker pull request that is not merged, or that the host cannot read, gives nothing, and is asked again when it merges", async () => {
   const { world, gh } = blockedByMerged(["NBF-1"], { [ANNOUNCEMENT_PULL]: "open", "https://github.com/a11ign/x/pull/9": "merged" });
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   assert.equal(made.entry("NBF-1").learned, undefined, "an open pull request is not learned from, and an unreadable merged one is asked again");
   world.blocked.set("NBF-1", [blocks("A11-165", "completed", { status: "Done", pulls: { [ANNOUNCEMENT_PULL]: "merged", "https://github.com/a11ign/x/pull/9": "merged" } })]);

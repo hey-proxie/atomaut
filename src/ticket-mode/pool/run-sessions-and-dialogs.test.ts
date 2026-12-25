@@ -48,7 +48,7 @@ test("a ticket folder's newest session is found in that folder's own project, by
 });
 
 test("A11-490: working then idle with no outcome gets the run one fresh agent on its branch, and the fresh agent that stops the same way is `no-outcome`; a workspace gone from two listings is `crashed`", async () => {
-  const { pool, status, entry, fakeHerdr: herdr, settings, store } = setup(2, ["NBF-1", "NBF-2"]);
+  const { pool, status, entry, fakeHerdr: herdr, settings, store } = setup({ max: 2, keys: ["NBF-1", "NBF-2"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   status.set(herdrName("NBF-2"), "working");
@@ -77,7 +77,7 @@ test("A11-490: working then idle with no outcome gets the run one fresh agent on
 });
 
 test("the repositories a worker has made worktrees in are recorded on its entry as it makes them", async () => {
-  const { pool, status, entry, settings } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   const folder = ticketFolder(settings, "NBF-1");
@@ -89,7 +89,7 @@ test("the repositories a worker has made worktrees in are recorded on its entry 
 });
 
 test("an agent waiting on a person is shown as waiting and keeps running", async () => {
-  const { pool, status, entry } = setup(1, ["NBF-1"]);
+  const { pool, status, entry } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "blocked");
   await pool.tick();
@@ -97,7 +97,7 @@ test("an agent waiting on a person is shown as waiting and keeps running", async
 });
 
 test("stop closes a live run's workspace and records it", async () => {
-  const { pool, entry, fakeHerdr } = setup(1, ["NBF-1"]);
+  const { pool, entry, fakeHerdr } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   pool.stop("NBF-1");
   assert.deepEqual(entry("NBF-1").outcome, { kind: "stopped" });
@@ -105,7 +105,7 @@ test("stop closes a live run's workspace and records it", async () => {
 });
 
 test("after a restart, a run herdr no longer lists is lost and queued again, and one it lists carries on", async () => {
-  const { pool, status, entry } = setup(2, ["NBF-1", "NBF-2"]);
+  const { pool, status, entry } = setup({ max: 2, keys: ["NBF-1", "NBF-2"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.reconcile();
@@ -152,7 +152,7 @@ test("the session's herdr server is spawned directly, with no systemd-run: the u
 });
 
 test("an instance that starts up sends a live worker's pane nothing: no key, no prompt and no second start, whatever its pane shows", async () => {
-  const { pool, status, fakeHerdr, entry, settings, screen, restart } = setup(1, ["NBF-1"]);
+  const { pool, status, fakeHerdr, entry, settings, screen, restart } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "working");
   await pool.tick();
@@ -188,7 +188,7 @@ test("the two start dialogs are recognised for the pool's own worktree, a wrappe
 });
 
 test("a run showing a start dialog for its worktree is answered with down-enter rather than marked waiting, a bounded number of times", async () => {
-  const { pool, status, entry, settings, fakeHerdr, screen } = setup(1, ["NBF-1"]);
+  const { pool, status, entry, settings, fakeHerdr, screen } = setup({ max: 1, keys: ["NBF-1"] });
   await pool.tick();
   status.set(herdrName("NBF-1"), "blocked");
   screen.text = TRUST(ticketFolder(settings, "NBF-1"));

@@ -204,8 +204,8 @@ function followedEdit(state: FollowedState) {
  * @param world the tracker the queue reads, from `followed`
  * @param options the setup's options, over the defaults
  */
-export async function queuedBehind(world: ReturnType<typeof followed>, options: NonNullable<Parameters<typeof setup>[2]> = {}) {
-  const made = setup(1, ["NBF-1", "NBF-2"], { tickets: PLANNER, source: world.tracker, ...options });
+export async function queuedBehind(world: ReturnType<typeof followed>, options: Omit<NonNullable<Parameters<typeof setup>[0]>, "max" | "keys"> = {}) {
+  const made = setup({ max: 1, keys: ["NBF-1", "NBF-2"], tickets: PLANNER, source: world.tracker, ...options });
   await made.pool.tick();
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-2").phase], ["running", "queued"]);
   return made;
@@ -248,7 +248,7 @@ export const FINDINGS = { title: "feat: scripted replay", number: 3, body: "## W
 export async function plannedWithFindings(section: string, blockers?: Blocker[]) {
   const { world, gh } = blockedByMerged(["NBF-1"]);
   if (blockers !== undefined) world.blocked.set("NBF-1", blockers);
-  const made = setup(1, ["NBF-1"], { tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: world.tracker, planFirst: ["NBF-1"], gh });
   await made.pool.refreshTracker();
   await made.pool.tick();
   made.store.set(pauseQueue(made.store.get()));
@@ -318,7 +318,7 @@ function answeredPlan(plan: string, directory: string, order: Record<string, unk
  */
 export async function batchWithQuestions(max = 1) {
   const tracker = batchTracker();
-  const made = setup(max, BATCH_KEYS, { tickets: BATCH_PLANNER, source: tracker.tracker, planFirst: BATCH_KEYS, batch: true, now: Date.now });
+  const made = setup({ max, keys: BATCH_KEYS, tickets: BATCH_PLANNER, source: tracker.tracker, planFirst: BATCH_KEYS, batch: true, now: Date.now });
   await made.pool.tick();
   const directory = batchDirectory(made.settings, BATCH);
   const plan = join(directory, "plan");

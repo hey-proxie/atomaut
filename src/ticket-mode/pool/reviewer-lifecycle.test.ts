@@ -79,7 +79,7 @@ test("a not-convinced verdict closes its reviewer in the watch that starts the r
  */
 async function sweptPool(port: ReviewerPort, pulls: Record<number, unknown>) {
   await loadReviewerGate();
-  const made = setup(1, [], { tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port });
+  const made = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: port });
   return made;
 }
 

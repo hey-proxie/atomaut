@@ -47,7 +47,7 @@ async function twoRunsHeldOnMain() {
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: FIRST_HEAD, checks: [redCheck("ui", 41)] }), 2: feedbackPull({ head: SECOND_HEAD, checks: [redCheck("ui", 42)] }) };
   const ci = withCi(ghFor(pulls), { 41: TEST_FAILED, 42: TEST_FAILED });
   ci.host.seedDefaultBranch(MAIN, ["ui"], { passing: ["typecheck"], pending: [] });
-  const context = setup(2, ["NBF-1", "NBF-2"], { tickets: {}, gh: ci });
+  const context = setup({ max: 2, keys: ["NBF-1", "NBF-2"], tickets: {}, gh: ci });
   await context.pool.tick();
   const firstFinished = finish(context.store.get(), "NBF-1", { outcome: { kind: "reviewed", prs: [approvedPr] }, now: 100 });
   context.store.set(finish(firstFinished, "NBF-2", { outcome: { kind: "reviewed", prs: [PR_2] }, now: 100 }));
@@ -150,7 +150,7 @@ test("A11-154: Respond to review that cannot act says why and closes nothing: no
   const settled = await needsHumanRun(ghFor({ 1: feedbackPull({ head: FIRST_HEAD }) }));
   settled.store.set({ ...settled.store.get(), entries: settled.store.get().entries.map((storeEntry) => ({ ...storeEntry, trackerState: "completed" })) });
   await assert.rejects(() => settled.pool.respond("NBF-1"), /NBF-1's ticket is completed in the tracker/);
-  const running = setup(1, ["NBF-1"]);
+  const running = setup({ max: 1, keys: ["NBF-1"] });
   await running.pool.tick();
   await assert.rejects(() => running.pool.respond("NBF-1"), /NBF-1 is still running/);
   await assert.rejects(() => running.pool.respond("NBF-9"), /NBF-9 is not on the board/);
@@ -284,7 +284,7 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
     return {};
   } };
   const ci = withCi({ ...answers, codeHost: sweeping }, { 11: TEST_FAILED });
-  const context = setup(1, ["NBF-1"], { tickets: REVIEWING, gh: ci, reviewerPort: port });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: REVIEWING, gh: ci, reviewerPort: port });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", prs: [approvedPr] }));
@@ -318,6 +318,6 @@ test("A11-154 Done-when: a stacked pull request whose checks fail after its base
 test("a worker's brief has it capture a changed page on a machine with tickets.capture, and says nothing of capture otherwise", async () => {
   const plain = await startedRun();
   assert.doesNotMatch(readFileSync(join(plain.dir, "brief.md"), "utf8"), /ticket:capture/);
-  const capturing = await startedRun({ capture: true });
+  const capturing = await startedRun({ tickets: { capture: true } });
   assert.match(readFileSync(join(capturing.dir, "brief.md"), "utf8"), /pnpm ui:build && node src\/bin\.ts ticket:capture <route> --size 1280x800/);
 });

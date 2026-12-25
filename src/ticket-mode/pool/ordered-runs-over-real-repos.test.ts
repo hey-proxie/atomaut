@@ -50,7 +50,7 @@ test("a parked run stays parked on an outcome file written before it parked, and
 
 /** NBF-1 started on a machine that opens ready pull requests, its agent working: nothing has ended yet (A11-118). */
 async function workingReadyRun() {
-  const context = setup(1, ["NBF-1"], { tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "working");
   await context.pool.tick();
@@ -58,7 +58,7 @@ async function workingReadyRun() {
 }
 
 test("A11-118: a pool that reads `pr` for `prs` records the one pull request it names: the stop hook refuses that file, and the pool is the safety net", async () => {
-  const context = setup(1, ["NBF-1"], { tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
   await context.pool.tick();
   context.status.set(herdrName("NBF-1"), "idle");
   writeFileSync(join(ticketDirectory(context.settings, "NBF-1"), "outcome.json"), JSON.stringify({ kind: "ready-pr", pr: approvedPr.url, reason: "the pull request is open" }));
@@ -82,7 +82,7 @@ test("A11-118: a parked run whose outcome file was unreadable, with its agent id
 });
 
 test("A11-118: a finished run with no workspace whose outcome file was unreadable is read again when the file changes; a file that is still wrong changes nothing", async () => {
-  const context = setup(1, ["NBF-1"], { tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
+  const context = setup({ max: 1, keys: ["NBF-1"], tickets: { drafts: false }, gh: ghFor({ 1: feedbackPull({}) }) });
   const unreadable: Outcome = { kind: "needs-human", reason: "the worker's outcome file is not valid: ready-pr prs[0] needs url: a string, you wrote link", unreadable: true };
   context.store.set(finish(context.store.get(), "NBF-1", { outcome: unreadable, now: 100 }));
   const file = join(ticketDirectory(context.settings, "NBF-1"), "outcome.json");

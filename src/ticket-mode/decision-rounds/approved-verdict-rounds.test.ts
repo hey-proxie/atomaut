@@ -59,7 +59,7 @@ testEach("HEY-363: a round that answers more than the block stays", [
 });
 
 test("HEY-363: a round that also answers a conflict is not marked, and stays", async () => {
-  const run = await queuedBoard({}, { feedback: { conflicting: true } });
+  const run = await queuedBoard({ dependencies: {}, over: { feedback: { conflicting: true } } });
   await approveEdited(run);
   await watch(run);
   assert.equal(run.entry().phase, "queued");

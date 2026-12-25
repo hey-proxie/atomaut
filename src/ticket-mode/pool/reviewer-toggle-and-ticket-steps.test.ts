@@ -41,7 +41,7 @@ test("A11-161: with the reviewer switched off the sweep starts no reviewer and s
   const fake = createFakeReviewer();
   await loadReviewerGate();
   const world = ghFor({ 1: feedbackPull() });
-  const made = setup(1, [], { tickets: PLUGIN_REVIEWER_OFF, gh: world, reviewerPort: fake });
+  const made = setup({ max: 1, keys: [], tickets: PLUGIN_REVIEWER_OFF, gh: world, reviewerPort: fake });
   await made.pool.reviewNewHeads();
   assert.deepEqual(fake.started, [], "no reviewer starts");
   assert.deepEqual(made.pool.pullReviews(), { [sweptPr]: "waiting on the reviewer (off)" });
@@ -53,7 +53,7 @@ test("A11-161: switched back on, the reviewer resumes on the next head: one revi
   const fake = createFakeReviewer();
   const pulls: Record<number, unknown> = { 1: feedbackPull({ head: "h1" }), 2: feedbackPull({ head: "h2" }), 3: feedbackPull({ head: "h3" }) };
   await loadReviewerGate();
-  const made = setup(1, [], { tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: fake });
+  const made = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor(pulls), reviewerPort: fake });
   writeReviewerMemory(reviewerMemoryPath(made.settings.stateDir), { heads: new Map(), started: new Set([`${SWEPT_STARTED_PR}@h3`]), resumed: new Set(), reposts: new Map(), rereviewed: new Set(), seen: new Map(), unclaimed: new Map(), looks: new Map(), refusals: new Map(), carried: new Map(), starts: [] });
   const restarted = made.restart();
   await restarted.reviewNewHeads();
@@ -72,12 +72,12 @@ test("A11-161: switched back on, the reviewer resumes on the next head: one revi
 });
 
 test("A11-161: with reviews required and no reviewer (the block says none), the same line is shown; with the reviewer's block naming it and `required` false, people review there and nothing extra is said", async () => {
-  const required = setup(1, [], { tickets: { providers: { reviewer: { provider: "none", required: true } }, drafts: false }, gh: ghFor({ 1: feedbackPull() }) });
+  const required = setup({ max: 1, keys: [], tickets: { providers: { reviewer: { provider: "none", required: true } }, drafts: false }, gh: ghFor({ 1: feedbackPull() }) });
   await loadReviewerGate();
   await required.pool.reviewNewHeads();
   assert.equal(required.pool.reviewerState(), "off-required");
   assert.deepEqual(required.pool.pullReviews(), { [sweptPr]: "waiting on the reviewer (off)" });
-  const notRequired = setup(1, [], { tickets: { providers: { reviewer: { provider: "atomic", enabled: false, required: false } }, drafts: false }, gh: ghFor({ 1: feedbackPull() }) });
+  const notRequired = setup({ max: 1, keys: [], tickets: { providers: { reviewer: { provider: "atomic", enabled: false, required: false } }, drafts: false }, gh: ghFor({ 1: feedbackPull() }) });
   await notRequired.pool.reviewNewHeads();
   assert.equal(notRequired.pool.reviewerState(), "none");
   assert.deepEqual(notRequired.pool.pullReviews(), {}, "no pull request no run lists is shown: nothing extra is shown anywhere");
@@ -88,7 +88,7 @@ test("A11-161: a reviewer that refuses to start on this host is off, and require
   await eachCaseAsync(([[{ ...REVIEWING }, "off-required"], [{ ...REVIEWING, providers: { reviewer: { provider: "atomic", required: false } } }, "none"]] as const), async ([tickets, state]) => {
     const fake = createFakeReviewer("the gate's modules do not load");
     await fake.load();
-    const made = setup(1, [], { tickets: tickets, gh: ghFor({ 1: feedbackPull() }), reviewerPort: fake });
+    const made = setup({ max: 1, keys: [], tickets: tickets, gh: ghFor({ 1: feedbackPull() }), reviewerPort: fake });
     const refusing = createSettledPool(made.store, { settings: made.settings, source, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "/node", bin: "/tool/src/bin.ts" }, herdr: made.fakeHerdr.run, reviewer: fake, hostFile: "/work/.agent-org/host.json", now: () => 100,
       load: () => ({ load: 1, cores: 14 }), transcriptsRoot: join(made.root, "transcripts"), wait: async () => {}, pluginRecord: join(made.root, "no-plugin-record.json") });
     await refusing.reviewNewHeads();
@@ -118,13 +118,13 @@ test("A11-161: with reviews required and the reviewer off, a run's open pull req
 test("A11-161: a reviewer that was running when it was switched off is not stopped: its workspace stays, and the board that has it on again retires it once its pull request closes", async () => {
   const fake = createFakeReviewer();
   await loadReviewerGate();
-  const made = setup(1, [], { tickets: REVIEWING, gh: ghFor({ 1: feedbackPull({ head: "h1" }) }), reviewerPort: fake });
+  const made = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor({ 1: feedbackPull({ head: "h1" }) }), reviewerPort: fake });
   await made.pool.reviewNewHeads();
   assert.equal(fake.started.length, 1);
-  const off = setup(1, [], { tickets: PLUGIN_REVIEWER_OFF, gh: ghFor({ 1: feedbackPull({ head: "h1", state: "MERGED" }) }), reviewerPort: fake });
+  const off = setup({ max: 1, keys: [], tickets: PLUGIN_REVIEWER_OFF, gh: ghFor({ 1: feedbackPull({ head: "h1", state: "MERGED" }) }), reviewerPort: fake });
   await off.pool.releaseReviewers();
   assert.deepEqual([fake.retired, fake.closed], [[], []], "a board with the reviewer off closes and retires nothing: it only stops new starts");
-  const on = setup(1, [], { tickets: REVIEWING, gh: ghFor({ 1: feedbackPull({ head: "h1", state: "MERGED" }) }), reviewerPort: fake });
+  const on = setup({ max: 1, keys: [], tickets: REVIEWING, gh: ghFor({ 1: feedbackPull({ head: "h1", state: "MERGED" }) }), reviewerPort: fake });
   await on.pool.releaseReviewers();
   assert.deepEqual(fake.retired, [sweptPr], "the reviewer, active again, retires it through listedPulls");
 });
@@ -250,13 +250,13 @@ test("A11-168: a merged partial run that is not queued keeps asking the tracker,
 
 test("A11-168: a run claims its ticket in the tracker as it starts, a planning run too and a review round not, and a refused claim goes to the log while the run goes on", async () => {
   const { tracker, source: tracked } = stepsTracker();
-  const made = setup(1, ["NBF-1"], { tickets: {}, source: tracked });
+  const made = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: tracked });
   await made.pool.tick();
   await settled();
   assert.deepEqual(tracker.claimed, [{ key: "NBF-1", claimant: claimantOf(made.settings) }]);
   const refusing: TicketSource = { ...tracked, claim: async () => { throw new Error("Linear answered 500"); } };
   const { value: refused, written } = await withStderrCaptured(async () => {
-    const run = setup(1, ["NBF-1"], { tickets: {}, source: refusing });
+    const run = setup({ max: 1, keys: ["NBF-1"], tickets: {}, source: refusing });
     await run.pool.tick();
     await settled();
     return run;
@@ -264,11 +264,11 @@ test("A11-168: a run claims its ticket in the tracker as it starts, a planning r
   assert.equal(refused.entry("NBF-1").phase, "running", "the claim fails nothing");
   assert.ok(written.includes("ticket:serve: NBF-1 could not be claimed in the tracker: Linear answered 500\n"));
   const planning = stepsTracker();
-  const planned = setup(1, ["NBF-1"], { tickets: PLANNER, source: planning.source, planFirst: ["NBF-1"] });
+  const planned = setup({ max: 1, keys: ["NBF-1"], tickets: PLANNER, source: planning.source, planFirst: ["NBF-1"] });
   await planned.pool.tick();
   await settled();
   assert.deepEqual(planning.tracker.claimed.map(({ key }) => key), ["NBF-1"], "a planning run claims the ticket too");
-  const plain = setup(1, ["NBF-1"]);
+  const plain = setup({ max: 1, keys: ["NBF-1"] });
   await plain.pool.tick();
   assert.equal(plain.entry("NBF-1").phase, "running", "a source with no claim starts the run as before");
 });

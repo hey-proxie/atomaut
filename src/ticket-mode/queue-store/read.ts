@@ -25,12 +25,8 @@ export function readQueueAt(path: string, max: number): Queue {
 
 /** What the database at `path` holds. THROWS when there is none. */
 function databaseQueue(path: string): SavedQueue {
-  const database = openedToRead(path);
-  try {
-    return database.read();
-  } finally {
-    database.close();
-  }
+  using database = openedToRead(path);
+  return database.read();
 }
 
 function openedToRead(path: string): QueueDatabase {
