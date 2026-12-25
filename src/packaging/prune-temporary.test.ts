@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { ACTIVITY_WINDOW_MS, REVIEW_PREFIXES, SCRATCHPAD_ROOT, classifyEntry, familyOf, formatDryRunReport, formatAppliedReport, heldEntries, newestMtimeMs, openPullRequests, processStrings, removePath, selfSessions, sweepablePaths, main } from "../prune-tmp.ts";
 import { REMOVAL_LOG_ENV } from "../worktree/worktree-removal.ts";
 import { temporaryDirectory, temporaryDirectoryForFile } from "../lib/tmp-fixture.ts";
-import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad, pruneTemporary as pruneTmp } from "./fixtures/prune-temporary-fixture.ts";
+import { age, DEAD_SESSION, HOUR_MS, makeRoot, PROJECT, pruneTemporary, rootWithDeadScratchpad, scratchpad } from "./fixtures/prune-temporary-fixture.ts";
 import { forgetActivation, substituteCodeHost } from "../plugins/active.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { fakePull } from "../plugins/fakes/code-host-pulls.ts";
@@ -316,7 +316,6 @@ const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":20
  * @param commandArguments the command's own arguments
  */
 function cli(commandArguments: string[]) {
-  const listing: StandIn = ({ file }) => (file === "gh" ? { stdout: '[{"number":2049}]' } : undefined);
   return answeringPrograms(listing, () => inProcess(asProgram(CLI_URL, commandArguments, crashingAsNode(main)), {}));
 }
 
