@@ -4,8 +4,7 @@
  * @module
  */
 
-/** A JSON schema as far as {@link checkAgainstSchema} reads one: type, enum, const, required, properties, items, additionalProperties. */
-export type JsonSchema = Readonly<Record<string, unknown>>;
+import type { JsonSchema } from "./json-schema-check.types.ts";
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -42,7 +41,7 @@ function valueMismatch(schema: JsonSchema, value: unknown, path: string): string
 function typeMismatch(type: unknown, value: unknown, path: string): string | null {
   if (type === undefined) return null;
   const types = Array.isArray(type) ? type : [type];
-  return types.some((t) => typeof t === "string" && typeMatches(t, value)) ? null : `${path}: expected ${types.join("|")}`;
+  return types.some((t) => typeof t === "string" && isOfType(t, value)) ? null : `${path}: expected ${types.join("|")}`;
 }
 
 /**
@@ -51,10 +50,11 @@ function typeMismatch(type: unknown, value: unknown, path: string): string | nul
  * @param type the type's name
  * @param value what is checked
  */
-function typeMatches(type: string, value: unknown): boolean {
+function isOfType(type: string, value: unknown): boolean {
   switch (type) {
     case "string": return typeof value === "string";
     case "number": return typeof value === "number" && Number.isFinite(value);
+    // eslint-disable-next-line unicorn/prefer-number-is-safe-integer -- a JSON integer beyond 2^53 is still an integer, and isSafeInteger would refuse it
     case "integer": return typeof value === "number" && Number.isInteger(value);
     case "boolean": return typeof value === "boolean";
     case "null": return value === null;
@@ -73,7 +73,7 @@ function typeMatches(type: string, value: unknown): boolean {
  */
 function allowedMismatch(schema: JsonSchema, value: unknown, path: string): string | null {
   const { enum: allowed, const: constant } = schema;
-  if (Array.isArray(allowed) && !allowed.some((a) => JSON.stringify(a) === JSON.stringify(value))) return `${path}: not one of the allowed values`;
+  if (Array.isArray(allowed) && allowed.every((a) => JSON.stringify(a) !== JSON.stringify(value))) return `${path}: not one of the allowed values`;
   return "const" in schema && JSON.stringify(constant) !== JSON.stringify(value) ? `${path}: not the const value` : null;
 }
 
@@ -113,13 +113,16 @@ function itemsMismatch(items: JsonSchema, values: readonly unknown[], path: stri
  */
 function objectMismatch(schema: JsonSchema, value: Record<string, unknown>, path: string): string | null {
   const { required, properties, additionalProperties } = schema;
+  // eslint-disable-next-line unicorn/no-computed-property-existence-check -- `in` counts inherited names too, which the check has always used; Object.hasOwn would change that
   const missing = Array.isArray(required) ? required.find((key) => typeof key === "string" && !(key in value)) : undefined;
   if (missing !== undefined) return `${path}.${missing}: required and missing`;
   const props = isRecord(properties) ? properties : {};
   for (const [key, sub] of Object.entries(props)) {
+    // eslint-disable-next-line unicorn/no-computed-property-existence-check -- the same inherited-name reading as the required check above
     const bad = key in value ? checkAgainstSchema(sub, value[key], `${path}.${key}`) : null;
     if (bad !== null) return bad;
   }
+  // eslint-disable-next-line unicorn/no-computed-property-existence-check -- the same inherited-name reading as the required check above
   const extra = additionalProperties === false ? Object.keys(value).find((key) => !(key in props)) : undefined;
   return extra === undefined ? null : `${path}.${extra}: not an allowed property`;
 }

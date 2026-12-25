@@ -15,7 +15,7 @@ export function tryResolveTypescript(where: { from?: string; } = {}): Typescript
   try {
     return { typescript: resolveTypescript(where), rejected: null };
   } catch (error) {
-    return { typescript: null, rejected: error instanceof Error ? error.message : String(error) };
+    return { typescript: null, rejected: Error.isError(error) ? error.message : String(error) };
   }
 }
 
@@ -29,7 +29,7 @@ export function resolveTypescript({ from = process.cwd() }: { from?: string; } =
   const failures: Error[] = [];
   for (const place of placesToLook(from)) {
     const tried = loadFrom(place);
-    if (tried instanceof Error) failures.push(tried);
+    if (Error.isError(tried)) failures.push(tried);
     else return tried;
   }
   throw new Error(`no \`typescript\` with the JS compiler API was usable: add it with \`pnpm add -D typescript\` (5 or 6). Rejected: ${failures.map((failure) => failure.message).join("; ")}`,
@@ -47,8 +47,8 @@ function loadFrom({ name, load }: { name: string; load: NodeJS.Require }): TypeS
   try {
     const candidate = load("typescript");
     return exposesCompilerApi(candidate) ? candidate : new Error(`${name}: \`${load.resolve("typescript")}\` loads but has no JS compiler API (\`ScriptTarget\`, \`createSourceFile\`), as in TypeScript 7`);
-  } catch (cause) {
-    return new Error(`${name}: ${cause instanceof Error ? cause.message.split("\n")[0] : String(cause)}`, { cause });
+  } catch (error) {
+    return new Error(`${name}: ${Error.isError(error) ? error.message.split("\n", 1)[0] : String(error)}`, { cause: error });
   }
 }
 

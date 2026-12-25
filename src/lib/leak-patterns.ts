@@ -6,8 +6,9 @@
 
 import { homeProjectDeclaration } from "../project/project-config.ts";
 import { GENERIC_LEAK_PATTERNS } from "./generic-leak-patterns.ts";
+export {GENERIC_LEAK_PATTERNS} from "./generic-leak-patterns.ts";
 
-export { GENERIC_LEAK_PATTERNS };
+
 
 /**
  * The local VM host-only bridge's one `/24`, which CLAUDE.md documents as a `capture:check` command and which is
@@ -41,8 +42,8 @@ export function assertNoLeakInArgv(cmd: string, args: string[]): void {
  * @param args the argv of a `gh` call
  */
 export function bodyFromArgv(args: string[]): string | null {
-  for (let argIndex = 0; argIndex < args.length; argIndex += 1) {
-    const body = bodyAt(args, argIndex);
+  for (let argumentIndex = 0; argumentIndex < args.length; argumentIndex += 1) {
+    const body = bodyAt(args, argumentIndex);
     if (body !== null) return body;
   }
   return null;
@@ -56,10 +57,10 @@ export function bodyFromArgv(args: string[]): string | null {
  * @param argIndex the position in `args` to read the body from
  */
 function bodyAt(args: string[], argIndex: number): string | null {
-  const arg = args[argIndex];
-  if (arg === "--body" && argIndex + 1 < args.length) return args[argIndex + 1];
-  if (arg.startsWith("--body=")) return arg.slice("--body=".length);
-  if (arg === "-f" && argIndex + 1 < args.length && args[argIndex + 1].startsWith("body=")) {
+  const argument = args[argIndex];
+  if (argument === "--body" && argIndex + 1 < args.length) return args[argIndex + 1];
+  if (argument.startsWith("--body=")) return argument.slice("--body=".length);
+  if (argument === "-f" && argIndex + 1 < args.length && args[argIndex + 1].startsWith("body=")) {
     return args[argIndex + 1].slice("body=".length);
   }
   return null;
@@ -86,7 +87,7 @@ type Offender = { line: string; leak: { name: string; value: string; }; };
 function offendersIn(body: string): Offender[] {
   const offenders: Offender[] = [];
   for (const line of body.split("\n")) {
-    allLeaksIn(line.replace(/\s+/g, " ")).forEach((leak) => {
+    allLeaksIn(line.replaceAll(/\s+/g, " ")).forEach((leak) => {
       if (leak.name === "private LAN IPv4 address" && isTrackerExemptAddress(leak.value)) return;
       offenders.push({ line, leak });
     });

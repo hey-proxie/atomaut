@@ -89,12 +89,12 @@ function parentPnpmInvocation(args: string[]): { command: string; args: string[]
   return null;
 }
 
-function pathPnpmInvocation(args: string[]): { command: string; args: string[]; } {
+function pathPnpmInvocation(arguments_: string[]): { command: string; args: string[]; } {
   const shim = onPath("pnpm");
-  if (shim !== null) return shimInvocation(shim, join("node_modules", "pnpm", "bin", "pnpm.cjs"), args);
+  if (shim !== null) return shimInvocation(shim, join("node_modules", "pnpm", "bin", "pnpm.cjs"), arguments_);
   const corepack = onPath("corepack");
   if (corepack !== null) {
-    return shimInvocation(corepack, join("node_modules", "corepack", "dist", "corepack.js"), ["pnpm", ...args]);
+    return shimInvocation(corepack, join("node_modules", "corepack", "dist", "corepack.js"), ["pnpm", ...arguments_]);
   }
   throw new Error("could not find pnpm: `npm_execpath` is not a pnpm script, and neither `pnpm` nor `corepack` "
     + "is on PATH. `packageManager` in the root package.json names the version -- `corepack enable` or "

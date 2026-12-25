@@ -1,7 +1,7 @@
 import type { ReadText, RunCommand, LogLine } from "./index.types.ts";
 import type { SweepRead, TeamRepository } from "./board-truth-and-access-readings.types.ts";
 import type { openIncidentsOf } from "../ticket-port/open-incidents.ts";
-import type { FirstError } from "../lib/first-error-line.ts";
+import type { FirstError } from "../lib/first-error-line.types.ts";
 import type { ReleaseFailureRead, ReleaseRuns } from "./release-run-readings.types.ts";
 
 /** agent-org#1418: `sweepMinutes` is `GRAPHQL_SWEEP_MINUTES`, the longest a repository may go unread on a webhook tick. */

@@ -119,12 +119,12 @@ export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env, 
   try {
     const top = realpathSync(git.topLevelOf(repo));
     return top === realpathSync(repo) ? { ref: baseCommit(repo, env, git) } : { unreadable: `\`${repo}\` is inside the repository at \`${top}\`, not a repository of its own` };
-  } catch (cause) {
-    return { unreadable: `git could not name the base in \`${repo}\`: ${String(cause instanceof Error ? cause.message : cause).split("\n")[0]}` };
+  } catch (error) {
+    return { unreadable: `git could not name the base in \`${repo}\`: ${String(Error.isError(error) ? error.message : error).split("\n", 1)[0]}` };
   }
 }
 
-function baseCommit(repo: string, env: NodeJS.ProcessEnv, git: PinGit): string {
-  const ref = env.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git.mergeBaseWithOriginMain(repo);
-  return git.commitOf(repo, ref);
+function baseCommit(repository: string, environment: NodeJS.ProcessEnv, git: PinGit): string {
+  const ref = environment.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git.mergeBaseWithOriginMain(repository);
+  return git.commitOf(repository, ref);
 }

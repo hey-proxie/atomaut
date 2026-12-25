@@ -6,7 +6,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { JsonSchema } from "../lib/json-schema-check.ts";
+import type { JsonSchema } from "../lib/json-schema-check.types.ts";
 import type { ItemRef, StateChange, TicketPort } from "../ticket-port/port.ts";
 import type { BriefQuestion } from "./brief.ts";
 

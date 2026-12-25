@@ -24,11 +24,11 @@ afterEach(() => {
 
 /** A `PATH` of an empty directory and then one holding {@link PROGRAM} with `mode`, so the search has to go past the first. */
 function pathWithProgram(mode: number): string {
-  const dir = tmpDir("needs-program-");
-  const holder = join(dir, "bin");
+  const directory = tmpDir("needs-program-");
+  const holder = join(directory, "bin");
   mkdirSync(holder);
   writeFileSync(join(holder, PROGRAM), "#!/bin/sh\n", { mode });
-  return [dir, holder].join(delimiter);
+  return [directory, holder].join(delimiter);
 }
 
 test("a program in a PATH directory with the execute bit skips nothing", () => {

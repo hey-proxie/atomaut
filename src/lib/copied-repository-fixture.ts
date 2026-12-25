@@ -7,11 +7,7 @@
 import { cpSync, existsSync, readdirSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir, tmpDirForFile } from "./tmp-fixture.ts";
-
-/** The folder the setup ran in, and what it returned. */
-type Template<T> = { root: string; built: T };
-/** Folders are resolved ones (macOS's `/var` is a symlink, and git writes the resolved path). Only git's plain-text files hold a path: its objects are compressed and never match. */
-type Move = { from: string; to: string };
+import type { BuildRepository, CopyOfRepository, Move, Template } from "./copied-repository-fixture.types.ts";
 
 /**
  * Returns a function that gives the caller a copy of what `build` makes: `build` runs on the first call, and every call copies its folder. The copy is removed after the test, the original after the file.
@@ -19,7 +15,7 @@ type Move = { from: string; to: string };
  * @param prefix the prefix of the temporary folders' names; a call may name its copy with another
  * @param build makes the repository, or several side by side, inside `root`, and returns what a test needs to name them
  */
-export function copiedRepository<T>(prefix: string, build: (root: string) => T): (copyPrefix?: string) => T {
+export function copiedRepository<T>(prefix: string, build: BuildRepository<T>): CopyOfRepository<T> {
   let template: Template<T> | undefined;
   return (copyPrefix = prefix) => {
     if (template === undefined || !existsSync(template.root)) template = makeTemplate(prefix, build);
@@ -27,7 +23,7 @@ export function copiedRepository<T>(prefix: string, build: (root: string) => T):
   };
 }
 
-function makeTemplate<T>(prefix: string, build: (root: string) => T): Template<T> {
+function makeTemplate<T>(prefix: string, build: BuildRepository<T>): Template<T> {
   const root = realpathSync(tmpDirForFile(`${prefix}template-`));
   return { root, built: build(root) };
 }
@@ -40,9 +36,10 @@ function copyOf<T>({ root, built }: Template<T>, prefix: string): T {
   return moved(built, move) as T;
 }
 
-function repoint(dir: string, move: Move): void {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name);
+function repoint(directory: string, move: Move): void {
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
     if (entry.isDirectory()) repoint(path, move);
     else if (entry.isSymbolicLink()) repointLink(path, move);
     else repointFile(path, move);
@@ -53,16 +50,16 @@ function repointLink(path: string, { from, to }: Move): void {
   const target = readlinkSync(path);
   if (!target.startsWith(from)) return;
   rmSync(path);
-  symlinkSync(target.replace(from, to), path);
+  symlinkSync(target.replace(from, () => to), path);
 }
 
 function repointFile(path: string, { from, to }: Move): void {
   const content = readFileSync(path);
-  if (content.includes(from)) writeFileSync(path, content.toString("utf8").replaceAll(from, to));
+  if (content.includes(from)) writeFileSync(path, content.toString("utf8").replaceAll(from, () => to));
 }
 
 function moved(value: unknown, move: Move): unknown {
-  if (typeof value === "string") return value.replaceAll(move.from, move.to);
+  if (typeof value === "string") return value.replaceAll(move.from, () => move.to);
   if (Array.isArray(value)) return value.map((each) => moved(each, move));
   if (typeof value !== "object" || value === null) return value;
   return Object.fromEntries(Object.entries(value).map(([key, each]) => [key, moved(each, move)]));

@@ -18,8 +18,8 @@ const WITH_API = "module.exports = { version: VERSION, ScriptTarget: { Latest: 9
  */
 const NATIVE_COMPILER ="module.exports = { version: VERSION };";
 
-const scratchDirs: string[] = [];
-after(() => { for (const dir of scratchDirs) rmSync(dir, { recursive: true, force: true }); });
+const scratchDirectories: string[] = [];
+after(() => { for (const dir of scratchDirectories) rmSync(dir, { recursive: true, force: true }); });
 
 /**
  * A directory whose `node_modules/typescript` is `entry` (a CommonJS body with VERSION in it), reporting `version`.
@@ -38,7 +38,7 @@ function directoryHolding(version: string, entry: string): string {
 
 function scratch(): string {
   const dir = mkdtempSync(join(tmpdir(), "resolve-typescript-"));
-  scratchDirs.push(dir);
+  scratchDirectories.push(dir);
   return dir;
 }
 
@@ -81,7 +81,7 @@ test("when no place has the API, it refuses naming each candidate rejected and w
   const resolve = await resolverIn(directoryHolding("7.0.2-tool", NATIVE_COMPILER));
   const project = directoryHolding("7.0.2-project", NATIVE_COMPILER);
   assert.throws(() => resolve({ from: project }), (error: unknown) => {
-    assert.ok(error instanceof Error);
+    assert.ok(Error.isError(error));
     assert.match(error.message, /pnpm add -D typescript/);
     assert.ok(error.message.includes(project), error.message);
     assert.equal(error.message.match(/no JS compiler API/g)?.length, 2, `both candidates should be named as rejected: ${error.message}`);

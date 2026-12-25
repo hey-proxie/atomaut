@@ -7,11 +7,12 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { afterGlobString, tree } from "./blank-comments-fixtures.ts";
 import { importedNamesFor, localImports, stripComments } from "./local-import-closure.ts";
+import type { EntryAndReached } from "./local-import-closure-strings.types.ts";
 
 /** Spelled in two halves, so no scan of this file reads it as its own import. */
-const importReached = `import { reached } fr${"om"} "./reached.ts";`;
+const importReached = ["import { reached } fr", "om \"./reached.ts\";"].join("");
 
-function entryAfterGlobString(): { entry: string; reached: string } {
+function entryAfterGlobString(): EntryAndReached {
   const root = tree({ "reached.ts": "", "entry.ts": afterGlobString(importReached) });
   return { entry: join(root, "entry.ts"), reached: join(root, "reached.ts") };
 }

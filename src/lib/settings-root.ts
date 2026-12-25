@@ -89,9 +89,9 @@ export function projectRootOrRefuse(root: string, what: string, env: Readonly<Re
  * fails on the declaration it looks for, naming that path, as it did before). `read` reads the host file. Nothing is guessed: only a host file that
  * declares this checkout's settings moves the answer. This module imports `node:fs` and `node:path` only.
  */
-export function settingsRootOf(root: string, { env = process.env, read = (path) => readFileSync(path, "utf8") }: HostRead = {}): string {
-  projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", env);
-  const hostPath = env.ATOMAUT_HOST;
+export function settingsRootOf(root: string, { env: environment = process.env, read = (path) => readFileSync(path, "utf8") }: HostRead = {}): string {
+  projectRootOrRefuse(root, "the project's settings (.agent-org/project.json)", environment);
+  const hostPath = environment.ATOMAUT_HOST;
   const declared = hostPath === undefined || hostPath === "" ? [] : declaredFolders(hostPath, read);
   return declared.find((project) => resolve(project.checkout) === resolve(root))?.settings ?? root;
 }

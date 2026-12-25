@@ -10,10 +10,10 @@ export function memoryPinGit(repository: MemoryRepository): PinGit {
   const inside = (dir: string): MemoryRepository => insideOf(repository, dir);
   return {
     topLevelOf: (dir) => realpathSync(inside(dir).dir),
-    mergeBaseWithOriginMain: (repo) => inside(repo).mergeBase("HEAD", "origin/main"),
-    commitOf: (repo, ref) => inside(repo).resolve(ref),
-    changedPaths: (repo, ref) => changedPaths(inside(repo), ref),
-    untracked: (repo) => [...filesOfTree(inside(repo).dir).keys()].filter((path) => !inside(repo).files("HEAD").has(path)).sort(),
+    mergeBaseWithOriginMain: (repository_) => inside(repository_).mergeBase("HEAD", "origin/main"),
+    commitOf: (repository_, ref) => inside(repository_).resolve(ref),
+    changedPaths: (repository_, ref) => changedPaths(inside(repository_), ref),
+    untracked: (repository_) => [...filesOfTree(inside(repository_).dir).keys()].filter((path) => !inside(repository_).files("HEAD").has(path)).sort(),
     extract: (into, { repo, ref, paths }) => extract(inside(repo), { into, ref, paths }),
   };
 }

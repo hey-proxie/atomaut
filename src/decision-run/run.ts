@@ -1,6 +1,7 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- the process is spawned only through the `exec` a caller injects; nothing here imports child_process, reads a file or reaches the tracker.
-import { checkAgainstSchema, type JsonSchema } from "../lib/json-schema-check.ts";
+import { checkAgainstSchema } from "../lib/json-schema-check.ts";
+import type { JsonSchema } from "../lib/json-schema-check.types.ts";
 import type { Brief } from "./brief.ts";
 
 export type DecisionRunInput = Readonly<{
