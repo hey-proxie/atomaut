@@ -44,3 +44,6 @@ export type ClaimerInput = { spares: ReturnType<typeof sparePathsFrom>; ledgerPa
 export type RouteCandidate = { session: string; causeKey: string; prompt: string; resume?: boolean };
 /** What the routed to-do step is given: the candidates, the sessions it owns, the held FYIs, the digest file and the facts. */
 export type RoutedTodoInput = { candidates: RouteCandidate[]; own: ReadonlySet<string>; heldFyis: Parameters<typeof ridingGateOrders>[1]; digestFile: string; facts: Parameters<typeof routeOrders>[1]["facts"] };
+
+/** Reads what the gate printed on stdin, as text. */
+export type ReadStdin = () => string;

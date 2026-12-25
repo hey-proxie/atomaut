@@ -5,22 +5,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { BoardUnreachable } from "../mcp/board-unreachable.ts";
 import type { BoardClient } from "../mcp/board-client.types.ts";
-import { failsOnce, main, type PlantDeps } from "./plant-failure-command.ts";
+import { failsOnce, main } from "./plant-failure-command.ts";
+import type { FakeWorld, FakeWorldOptions, PlantDependencies } from "./plant-failure-command.types.ts";
 
 const UNIT = "atomaut-planted-failure-abc.service";
 const START = 1_000_000_000_000;
-
-/** What the fake errors read says at `elapsedMs` since the plant; it THROWS for a read that fails. */
-type Read = (elapsedMs: number) => "listed" | "absent" | "other-unit";
-
-type World = Readonly<{
-  deps: PlantDeps;
-  launches: string[][];
-  paths: string[];
-  /** Each clean-up call, as its verb and the unit it names. */
-  cleanUps: string[];
-  isMarkLeft: () => boolean;
-}>;
 
 /** Asserts that `argv` is refused, with no unit started and nothing asked of the board. */
 async function assertRefused(argv: readonly string[]): Promise<void> {
@@ -33,7 +22,7 @@ async function assertRefused(argv: readonly string[]): Promise<void> {
  * A machine whose clock only `wait` moves, and a board whose errors read is `read`. Its systemd refuses every launch when `refuses` is true, and finishes a planted unit's second run, which removes the
  * mark, at the first `wait` unless `isStuck`. It refuses each clean-up verb `refused` names.
  */
-function world({ read = () => "listed", refuses = false, isStuck = false, refused = [] }: { read?: Read; refuses?: boolean; isStuck?: boolean; refused?: readonly string[] } = {}): World {
+function world({ read = () => "listed", refuses = false, isStuck = false, refused = [] }: FakeWorldOptions = {}): FakeWorld {
   let now = START;
   let plantedAt: number | null = null;
   let mark: string | null = null;
@@ -54,9 +43,9 @@ function world({ read = () => "listed", refuses = false, isStuck = false, refuse
     cleanUps.push(`${verb} ${unit}`);
     if (refused.includes(verb)) throw new Error(`${verb} was refused`);
   };
-  const machine: PlantDeps["machine"] = {
-    launch: async (args) => {
-      launches.push([...args]);
+  const machine: PlantDependencies["machine"] = {
+    launch: async (arguments_) => {
+      launches.push([...arguments_]);
       if (refuses) throw new Error("Failed to connect to bus: No such file or directory");
       plantedAt = now;
       mark = `/run/user/1/${UNIT}`;
@@ -68,8 +57,8 @@ function world({ read = () => "listed", refuses = false, isStuck = false, refuse
     resetFailed: async (unit) => ask("reset-failed", unit),
     activeState: async (unit) => { ask("show", unit); return state; },
   };
-  const deps = { machine, board: () => board, suffix: () => "abc", markerDir: "/run/user/1", isMarked: (marker: string) => marker === mark, removeMark: (marker: string) => { if (marker === mark) mark = null; } };
-  return { deps, launches, paths, cleanUps, isMarkLeft: () => mark !== null };
+  const dependencies: PlantDependencies = { machine, board: () => board, suffix: () => "abc", markerDir: "/run/user/1", isMarked: (marker: string) => marker === mark, removeMark: (marker: string) => { if (marker === mark) mark = null; } };
+  return { deps: dependencies, launches, paths, cleanUps, isMarkLeft: () => mark !== null };
 }
 
 test("HEY-412: a planted failure that shows: one oneshot that fails once, its name and seconds printed, exit 0, and the unit finished", async () => {
@@ -77,16 +66,16 @@ test("HEY-412: a planted failure that shows: one oneshot that fails once, its na
   const result = await main([], here.deps);
   assert.deepEqual([result.code, result.refused], [0, undefined]);
   assert.equal(result.out, `planted ${UNIT}\nlisted as failed after 6 s\ncleared: the unit has since finished successfully`);
-  assert.match(here.paths.at(-1) ?? "", new RegExp(`^/api/monitoring/errors\\?since=\\d+&unit=${UNIT}$`));
+  assert.match(here.paths.at(-1) ?? "", new RegExp(String.raw`^/api/monitoring/errors\?since=\d+&unit=${UNIT}$`));
 });
 
 test("HEY-412: the one launch hands systemd both runs, so a command killed at any moment, even by SIGKILL, leaves the unit to finish successfully", async () => {
   const here = world();
   await main([], here.deps);
   assert.equal(here.launches.length, 1);
-  const [args = []] = here.launches;
-  for (const word of [`--unit=${UNIT}`, "--collect", "--no-block", "--property=Type=oneshot", "--property=TimeoutStartSec=30", "--property=Restart=on-failure"]) assert.ok(args.includes(word), word);
-  assert.deepEqual(args.slice(-3), ["/bin/sh", "-c", failsOnce(`/run/user/1/${UNIT}`)]);
+  const [arguments_ = []] = here.launches;
+  for (const word of [`--unit=${UNIT}`, "--collect", "--no-block", "--property=Type=oneshot", "--property=TimeoutStartSec=30", "--property=Restart=on-failure"]) assert.ok(arguments_.includes(word), word);
+  assert.deepEqual(arguments_.slice(-3), ["/bin/sh", "-c", failsOnce(`/run/user/1/${UNIT}`)]);
 });
 
 test("HEY-412: an errors read that answers but never lists the unit is given 60 seconds, said so, exit 1, and the unit is still cleared", async () => {
@@ -118,7 +107,8 @@ test("HEY-412: a board that does not answer the errors read gets no plant, is na
 test("HEY-412: a read before the plant that fails once is asked again, and the plant is made", async () => {
   let reads = 0;
   const here = world({ read: () => { reads += 1; if (reads === 1) throw new Error("busy"); return "listed"; } });
-  assert.equal((await main([], here.deps)).code, 0);
+  const result = await main([], here.deps);
+  assert.equal(result.code, 0);
   assert.equal(here.launches.length, 1);
 });
 
@@ -140,7 +130,8 @@ test("HEY-412: a read that stops answering after the plant says nothing of the l
 
 test("HEY-412: one read that fails is asked again", async () => {
   const here = world({ read: (elapsed) => { if (elapsed === 2_000) throw new Error("busy"); return elapsed >= 4_000 ? "listed" : "absent"; } });
-  assert.equal((await main([], here.deps)).code, 0);
+  const result = await main([], here.deps);
+  assert.equal(result.code, 0);
 });
 
 const EVERY_CLEAN_UP = [`stop ${UNIT}`, `reset-failed ${UNIT}`, `show ${UNIT}`];
@@ -163,12 +154,14 @@ test("HEY-412: a late successful run is cleaned up after 10 s, said so, and exit
 
 test("HEY-412: a late run exits 1 even where the errors read had stopped answering", async () => {
   const here = world({ isStuck: true, read: (elapsed) => { if (elapsed > 0) throw new Error("gone"); return "absent"; } });
-  assert.equal((await main([], here.deps)).code, 1);
+  const result = await main([], here.deps);
+  assert.equal(result.code, 1);
 });
 
 test("HEY-412: systemd refusing to reset a unit it no longer holds is no failed clean-up", async () => {
   const here = world({ isStuck: true, refused: ["reset-failed"] });
-  assert.match((await main([], here.deps)).out, /so the command cleared the unit/);
+  const result = await main([], here.deps);
+  assert.match(result.out, /so the command cleared the unit/);
 });
 
 test("HEY-412: a refused clean-up says NOT cleared, names the unit and the command that clears it, and exits 1", async () => {
@@ -182,7 +175,8 @@ test("HEY-412: a refused clean-up says NOT cleared, names the unit and the comma
 
 test("HEY-412: a clean-up whose state cannot be read is not called cleared", async () => {
   const here = world({ isStuck: true, refused: ["show"] });
-  assert.match((await main([], here.deps)).out, /NOT cleared.*show was refused/);
+  const result = await main([], here.deps);
+  assert.match(result.out, /NOT cleared.*show was refused/);
 });
 
 test("HEY-412: any argument starts no unit and asks the board nothing: exit 2", async () => {

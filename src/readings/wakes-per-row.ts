@@ -18,8 +18,6 @@ import { emptyReadingsOf, placeWakes } from "../wakes-per-row/wake-placement.ts"
 import { refOf, rowRef, rowsClosedInTrackers } from "../wakes-per-row/closing-rows.ts";
 import type { PullRequest, RowRef, TrackerRef, Transcript, UnreadClaims, Instance } from "../wakes-per-row/index.types.ts";
 import type { ClaimEntry, ClaimsRead, ClaimReader, EndedCycle, GhJsonReader, InstancesRead, LiveInstance, MergedRowOfInput, MergedRowState, MeasureInput, ParsedCycle, PullMerge, ReadAndMeasureInput, ReadClaimOfInput, ReadTrackerClaimInput, RowWindow } from "./wakes-per-row.types.ts";
-import { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
-import type { LedgerEntry } from "../wakes-per-row/index.types.ts";
 export { reviewerTarget } from "../ticket-mode/outcomes/session-subject.ts";
 export { DEFINITIONS, compareReadings, dailyMeans, mean, median, renderReading, rowName } from "../wakes-per-row/reading-report.ts";
 export { isWake, parseTranscript } from "../wakes-per-row/transcript-reading.ts";
@@ -328,9 +326,12 @@ export function keyInstanceRows(instances: Instance[], trackers: TrackerRef[]): 
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-   
-  main().catch((error) => {
-    console.error(error);
-    process.exitCode = 1;
-  });
+  void (async () => {
+    try {
+      await main();
+    } catch (error) {
+      console.error(error);
+      process.exitCode = 1;
+    }
+  })();
 }

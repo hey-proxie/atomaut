@@ -12,12 +12,12 @@ import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
 const SWEEP = fileURLToPath(new URL("../../../src/close-rows-sweep.ts", import.meta.url));
 
 test("the 4xx clause, end to end: a 404 exits CANNOT ASK after one read, switch ON, and is not retried", () => {
-  const dir = temporaryDirectory("close-rows-sweep-retry-");
-  const calls = join(dir, "calls.log");
+  const directory = temporaryDirectory("close-rows-sweep-retry-");
+  const calls = join(directory, "calls.log");
   appendFileSync(calls, "");
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in *"pullRequests("*) echo list >> "${calls}"; echo 'gh: HTTP 404' >&2 ;; esac\nexit 1\n`);
-  chmodSync(join(dir, "gh"), 0o755);
-  const run = spawnSync(process.execPath, [SWEEP], { cwd: dir, encoding: "utf8", env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, GITHUB_REPOSITORY: "a11ign/agent-org", SWEEP_RETRY_TRANSIENT: "1" } });
+  writeFileSync(join(directory, "gh"), `#!/bin/sh\ncase "$*" in *"pullRequests("*) echo list >> "${calls}"; echo 'gh: HTTP 404' >&2 ;; esac\nexit 1\n`);
+  chmodSync(join(directory, "gh"), 0o755);
+  const run = spawnSync(process.execPath, [SWEEP], { cwd: directory, encoding: "utf8", env: { ...process.env, PATH: `${directory}:${process.env.PATH}`, GITHUB_REPOSITORY: "a11ign/agent-org", SWEEP_RETRY_TRANSIENT: "1" } });
   assert.equal(run.status, 2, run.stderr + run.stdout);
   assert.equal(readFileSync(calls, "utf8"), "list\n", "one read");
 });

@@ -157,7 +157,8 @@ async function cloneUncloned(context: PoolContext): Promise<number> {
     return 0;
   }
   let cloned = 0;
-  for (const repository of untilStop(unclonedOf(organisation.repositories, context.settings.clones, context.codeHost))) if (await cloneSaying(context, repository)) cloned++;
+  const pending = untilStop(unclonedOf(organisation.repositories, context.settings.clones, context.codeHost));
+  for (const repository of pending) if (await cloneSaying(context, repository)) cloned++;
   return cloned;
 }
 

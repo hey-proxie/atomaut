@@ -6,6 +6,7 @@ import { answeringPrograms, type StandIn } from "../../../src/lib/stand-in-progr
 import { main } from "../../../src/close-rows-sweep.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
 import { temporaryDirectory } from "../../../src/lib/tmp-fixture.ts";
+import type { SweepScript } from "./close-rows-sweep-retry-process.types.ts";
 
 const SWEEP = new URL("../../../src/close-rows-sweep.ts", import.meta.url);
 
@@ -16,15 +17,15 @@ const LISTED = JSON.stringify({ data: { repository: { pullRequests: { nodes: [],
  * set to `on` (or unset when `on` is false). Returns the exit, what it printed, and how many merged-list reads `gh` was asked.
  * It runs the sweep's own entry, so the plugin's refusal, which carries the HTTP 502 the retry reads, is what the sweep sees.
  */
-async function runSweep({ seq, on }: { seq: string[]; on: boolean; }) {
+async function runSweep({ seq, on }: SweepScript) {
   let listed = 0;
   const gh: StandIn = ({ file, args }) => {
-    if (file !== "gh" || !args.some((a) => a.startsWith("query=") && a.includes("pullRequests("))) return { status: 1 };
+    if (file !== "gh" || args.every((a) => !(a.startsWith("query=") && a.includes("pullRequests(")))) return { status: 1 };
     const answer = seq[Math.min(listed++, seq.length - 1)];
     return answer === "ok" ? { stdout: LISTED } : { status: 1, stderr: `gh: HTTP ${answer}\n` };
   };
-  const env = { GITHUB_REPOSITORY: "a11ign/agent-org", SWEEP_RETRY_TRANSIENT: on ? "1" : undefined };
-  const run = await answeringPrograms(gh, () => inProcess(asProgram(SWEEP, [], () => main()), env, temporaryDirectory("close-rows-sweep-retry-")));
+  const environment = { GITHUB_REPOSITORY: "a11ign/agent-org", SWEEP_RETRY_TRANSIENT: on ? "1" : undefined };
+  const run = await answeringPrograms(gh, () => inProcess(asProgram(SWEEP, [], () => main()), environment, temporaryDirectory("close-rows-sweep-retry-")));
   return { run, listed };
 }
 
