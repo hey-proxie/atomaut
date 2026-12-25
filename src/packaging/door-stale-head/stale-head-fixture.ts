@@ -1,5 +1,5 @@
 /**
- * The commits, diffs and checkout folder `door-refuses-stale-head.e2e.test.ts` runs the verdict door against. Nothing here starts a program.
+ * The commits, diffs and checkout folder `door-refuses-stale-head.test.ts` runs the verdict door against. Nothing here starts a program.
  */
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

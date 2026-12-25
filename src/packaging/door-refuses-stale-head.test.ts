@@ -11,19 +11,16 @@
  * over API-shaped JSON, and `git patch-id` is real, so the fixtures are real unified diffs. THE CASES ARE FUNCTIONS OF THE DOOR'S PATH, so the same
  * cases run against the door and against each mutant of it: a mutant that breaks only its own case is the proof the case can fail, and a
  * mutation whose marker is not in the door fails here, so a rewording of the door cannot leave a mutant that mutates nothing.
- *
- * A CASE IS THE RUNS IT NEEDS AND WHAT IT CHECKS OF THEM, so that all the runs of a step go through one driver shell (`shell-batch.test.support.ts`)
- * and the whole mutant table costs this process one program, not one per run.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
 import { DIFFS, MOVED_ON, REVIEWED, REVIEWED_PLUS_MAIN, writeCheckout } from "./door-stale-head/stale-head-fixture.ts";
-import { runLanes, type Call, type Ran } from "./shell-batch.test.support.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh applies the door's --jq filters with it");
 
@@ -86,50 +83,43 @@ interface Run { status: number | null; calls: string[]; stderr: string; verdictA
 const posted = (calls: string[]): string[] => calls.filter((c) => c.startsWith("pr review"));
 const compares = (calls: string[]): string[] => calls.filter((c) => c.includes("/compare/"));
 
-/** One run of one door script against one scenario. */
-interface Planned { door: string; scenario: Scenario }
-/** The runs a case needs of the door it is given, and what it checks of them. */
-interface Case { plan: (door: string) => Planned[]; check: (runs: Run[]) => void }
-
-/** A case of one run: the `scenario` it needs and the `check` of what that run did. */
-const oneRun = (scenario: Scenario, check: (run: Run) => void): Case => ({ plan: (door) => [{ door, scenario }], check: ([run]) => check(run!) });
+type Case = (door: string) => void;
 
 /**
- * (a) CONTROL, FIRST: the verdict names the head, so it posts, and nothing needed comparing. In the full sha and in its short form.
+ * (a) CONTROL, FIRST: the verdict names the head, so it posts, and nothing needed comparing.
+ * @param door the door script the case runs against
  */
-const namedIsHead: Case = {
-  plan: (door) => [MOVED_ON, short(MOVED_ON)].map((named) => ({ door, scenario: { head: MOVED_ON, opener: openerNaming(named) } })),
-  check: (runs) => [MOVED_ON, short(MOVED_ON)].forEach((named, i) => assertVerdictNamingHeadPosts(runs[i]!, named)),
+const namedIsHead: Case = (door) => {
+  for (const named of [MOVED_ON, short(MOVED_ON)]) assertVerdictNamingHeadPosts(door, named);
 };
 
 /**
  * A verdict naming the head, in the full sha or in its short form, posts and compares nothing.
  *
- * @param run the door's run
+ * @param door the door script the case runs against
  * @param named the commit the verdict names, in full or short form
  */
-function assertVerdictNamingHeadPosts(run: Run, named: string): void {
-  const { status, calls, stderr } = run;
+function assertVerdictNamingHeadPosts(door: string, named: string): void {
+  const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: openerNaming(named) });
   assert.equal(status, 0, `${named}: ${stderr}`);
   assert.equal(posted(calls).length, 1, `${named}: the review posted`);
   assert.deepEqual(compares(calls), [], `${named}: the same commit is not compared with itself`);
 }
 
-const runDoor = (door: string, scenario: Scenario): Run => runDoors([{ door, scenario }])[0]!;
-
 /**
- * Runs each door once against a stub `gh` that answers from files in a temporary directory of its own, all of them in one driver.
+ * Runs the door once against a stub `gh` that answers from files in a temporary directory.
  * The stub resolves an abbreviated sha as `gh` does, since the door reads the commit a body names, which is 8 characters.
- * @param planned each door script with its scenario
+ * @param door the door script to run
+ * @param scenario the head, the verdict's opener, the reviews and whether the compare read fails
  */
-function runDoors(planned: Planned[]): Run[] {
-  const prepared = planned.map(({ door, scenario }) => {
-    const dir = tmpDir("door-stale-");
+function runDoor(door: string, scenario: Scenario): Run {
+  const dir = mkdtempSync(join(tmpdir(), "door-stale-"));
+  try {
     writeStubFixtures(dir, scenario);
-    return { dir, call: callOfDoor(dir, door, scenario) };
-  });
-  const ran = runLanes(prepared.map(({ call }) => [call]));
-  return prepared.map(({ dir }, i) => runRead(dir, ran[i]![0]!));
+    return runStubbedDoor(dir, door, scenario);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /**
@@ -170,7 +160,7 @@ esac
 }
 
 /**
- * The door's run against the stand-in `gh` written by `writeStubFixtures`.
+ * Runs the door once against the stand-in `gh` written by `writeStubFixtures`, and reads back the calls it made.
  *
  * @param dir the directory holding the fixtures and the stand-in `gh`
  * @param door the door script to run
@@ -179,7 +169,7 @@ esac
  * @param scenario.gitDirAt the commit of the checkout `GIT_DIR` names
  * @param scenario.bashCompat the `bash` compatibility level
  */
-function callOfDoor(dir: string, door: string, { checkout, gitDirAt, bashCompat }: Scenario): Call {
+function runStubbedDoor(dir: string, door: string, { checkout, gitDirAt, bashCompat }: Scenario): Run {
   const env: NodeJS.ProcessEnv = { ...process.env, PATH: `${dir}:${process.env.PATH}`, A11Y_REVIEWER_SESSION: "reviewer-7" };
   delete env.GH_REPO;
   if (bashCompat !== undefined) env.BASH_COMPAT = bashCompat;
@@ -187,108 +177,122 @@ function callOfDoor(dir: string, door: string, { checkout, gitDirAt, bashCompat 
     writeCheckout(join(dir, "elsewhere"), gitDirAt);
     env.GIT_DIR = join(dir, "elsewhere", ".git");
   }
-  const cwd = checkout === undefined ? process.cwd() : join(dir, "checkout");
-  return { argv: ["bash", door, "7", "convinced", join(dir, "verdict.md")], cwd, env };
-}
-
-/**
- * What a run left behind: its status and stderr, the `gh` calls it made, and the verdict file with its `refused-` copy.
- *
- * @param dir the directory the run was made in
- * @param ran the run itself
- */
-function runRead(dir: string, ran: Ran): Run {
+  const cwd = checkout === undefined ? undefined : join(dir, "checkout");
+  const run = spawnSync("bash", [door, "7", "convinced", join(dir, "verdict.md")], { cwd, env, encoding: "utf8" });
   const log = join(dir, "log");
   const kept = join(dir, "refused-verdict.md");
-  return { status: ran.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: ran.stderr,
+  return { status: run.status, calls: existsSync(log) ? readFileSync(log, "utf8").split("\n").filter(Boolean) : [], stderr: run.stderr,
     verdictAfter: readFileSync(join(dir, "verdict.md"), "utf8"), kept: existsSync(kept) ? readFileSync(kept, "utf8") : null };
 }
 
 /**
  * (b) the verdict names an earlier head with a DIFFERENT patch: nothing posts, and the exit says the head moved.
+ * @param door the door script the case runs against
  */
-const namedIsAnEarlierDifferentPatch: Case = oneRun({ head: MOVED_ON, opener: openerNaming(REVIEWED) }, ({ status, calls, stderr }) => {
+const namedIsAnEarlierDifferentPatch: Case = (door) => {
+  const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: openerNaming(REVIEWED) });
   assert.equal(status, EXIT_HEAD_MOVED, stderr);
   assert.deepEqual(posted(calls), [], "NOTHING was posted");
   assert.deepEqual(calls.filter((c) => c.includes("/statuses/")), [], "and nothing was attributed");
   assert.match(stderr, /head moved since you reviewed it/);
   assert.ok(stderr.includes(`Review \`${MOVED_ON}\``), `it names the FULL head to review: ${stderr}`);
-});
+};
 
 /**
  * (b), when the diff of the commit it names will not read: COULD-NOT-TELL, never "unchanged".
+ * @param door the door script the case runs against
  */
-const namedDiffWillNotRead: Case = oneRun({ head: MOVED_ON, opener: openerNaming(REVIEWED), compareFails: true }, ({ status, calls }) => {
+const namedDiffWillNotRead: Case = (door) => {
+  const { status, calls } = runDoor(door, { head: MOVED_ON, opener: openerNaming(REVIEWED), compareFails: true });
   assert.equal(status, EXIT_UNDETERMINED);
   assert.deepEqual(posted(calls), []);
-});
+};
 
 /**
  * (c) the verdict names an earlier head whose patch EQUALS the head's (a merge of `main`, #3033): the work is the same, so it posts.
+ * @param door the door script the case runs against
  */
-const namedIsAnEarlierEqualPatch: Case = oneRun({ head: REVIEWED_PLUS_MAIN, opener: openerNaming(REVIEWED) }, ({ status, calls, stderr }) => {
+const namedIsAnEarlierEqualPatch: Case = (door) => {
+  const { status, calls, stderr } = runDoor(door, { head: REVIEWED_PLUS_MAIN, opener: openerNaming(REVIEWED) });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1);
-});
+};
 
 /**
  * (d) a review HEADED at an old commit but attached to the new head does not block a fresh review of the new head, the patches differing.
+ * @param door the door script the case runs against
  */
-const secondReviewReadsTheNamedCommit: Case = oneRun({ head: MOVED_ON, opener: openerNaming(MOVED_ON),
-  reviews: [reviewAt({ commit: MOVED_ON, named: REVIEWED, when: "2026-10-05T07:46:04Z" })] }, ({ status, calls, stderr }) => {
+const secondReviewReadsTheNamedCommit: Case = (door) => {
+  const attachedToTheNewHead = reviewAt({ commit: MOVED_ON, named: REVIEWED, when: "2026-10-05T07:46:04Z" });
+  const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: openerNaming(MOVED_ON), reviews: [attachedToTheNewHead] });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1, "the fresh review of the real head posted");
-});
-
-/** A case whose review, in `scenario`, is refused as a second one: the exit says so and nothing posts. */
-const refusedAsSecond = (scenario: Scenario): Case => oneRun(scenario, ({ status, calls }) => {
-  assert.equal(status, EXIT_SECOND_REVIEW);
-  assert.deepEqual(posted(calls), []);
-});
+};
 
 /**
  * (d) CONTROL: a review that names the head AND sits on it is the duplicate the refusal exists for.
+ * @param door the door script the case runs against
  */
-const secondReviewAtTheHeadIsRefused: Case = refusedAsSecond({ head: MOVED_ON, opener: openerNaming(MOVED_ON),
-  reviews: [reviewAt({ commit: MOVED_ON, when: "2026-10-05T07:46:04Z" })] });
+const secondReviewAtTheHeadIsRefused: Case = (door) => {
+  const { status, calls } = runDoor(door, { head: MOVED_ON, opener: openerNaming(MOVED_ON),
+    reviews: [reviewAt({ commit: MOVED_ON, when: "2026-10-05T07:46:04Z" })] });
+  assert.equal(status, EXIT_SECOND_REVIEW);
+  assert.deepEqual(posted(calls), []);
+};
 
 /**
  * (d) CONTROL: a review whose body names an EARLIER commit of an equal patch is a second review at one patch, wherever GitHub attached it.
+ * @param door the door script the case runs against
  */
-const secondReviewAtAnEqualNamedPatchIsRefused: Case = refusedAsSecond({ head: REVIEWED_PLUS_MAIN, opener: openerNaming(REVIEWED_PLUS_MAIN),
-  reviews: [reviewAt({ commit: REVIEWED_PLUS_MAIN, named: REVIEWED, when: "2026-10-05T07:46:04Z" })] });
+const secondReviewAtAnEqualNamedPatchIsRefused: Case = (door) => {
+  const { status, calls } = runDoor(door, { head: REVIEWED_PLUS_MAIN, opener: openerNaming(REVIEWED_PLUS_MAIN),
+    reviews: [reviewAt({ commit: REVIEWED_PLUS_MAIN, named: REVIEWED, when: "2026-10-05T07:46:04Z" })] });
+  assert.equal(status, EXIT_SECOND_REVIEW);
+  assert.deepEqual(posted(calls), []);
+};
 
 /**
  * (d) FALLBACK: a body that names no commit is read at `commit_id`, so the old refusal still stands for it.
+ * @param door the door script the case runs against
  */
-const bodyNamingNothingFallsBackToCommitId: Case = refusedAsSecond({ head: MOVED_ON, opener: openerNaming(MOVED_ON),
-  reviews: [{ commit: MOVED_ON, state: "APPROVED", when: "2026-10-05T07:46:04Z", body: "**Review of #7 at head: convinced**\n\nbody" }] });
+const bodyNamingNothingFallsBackToCommitId: Case = (door) => {
+  const { status, calls } = runDoor(door, { head: MOVED_ON, opener: openerNaming(MOVED_ON),
+    reviews: [{ commit: MOVED_ON, state: "APPROVED", when: "2026-10-05T07:46:04Z", body: "**Review of #7 at head: convinced**\n\nbody" }] });
+  assert.equal(status, EXIT_SECOND_REVIEW);
+  assert.deepEqual(posted(calls), []);
+};
 
 /**
  * A verdict that names no commit cannot be shown to be about the head, and the gate would never count it: refused before any `gh` call.
+ * @param door the door script the case runs against
  */
-const namingNothingIsMalformed: Case = oneRun({ head: MOVED_ON, opener: "**Review of #7 at head, by reviewer-7: convinced**" }, ({ status, calls, stderr }) => {
+const namingNothingIsMalformed: Case = (door) => {
+  const { status, calls, stderr } = runDoor(door, { head: MOVED_ON, opener: "**Review of #7 at head, by reviewer-7: convinced**" });
   assert.equal(status, EXIT_MALFORMED, stderr);
   assert.deepEqual(calls, [], "nothing was sent to `gh`");
   assert.match(stderr, /names no commit/);
-});
+};
 
 /** (e) `GH_REPO` unset: the door reads the repository from the declaration beside its parent. The fixture names a repository that is NOT the
  * literal the door used to carry (`a11ign/a11ign`), so a door that falls back to that literal posts to the wrong repository and fails here. */
 const DECLARED_FIXTURE = "fixture-owner/declared-repo";
 
-const postsToTheDeclaredRepository: Case = {
-  plan: (door) => [{ door: doorBeside(door, DECLARED_FIXTURE), scenario: { head: MOVED_ON, opener: openerNaming(MOVED_ON) } }],
-  check: ([run]) => assertPostsToDeclaredRepository(run!),
+const postsToTheDeclaredRepository: Case = (door) => {
+  const { copy, dir } = doorBeside(door, DECLARED_FIXTURE);
+  try {
+    assertPostsToDeclaredRepository(copy);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 /**
  * With `GH_REPO` unset, the review posts to the repository the copied door's declaration names.
  *
- * @param run the run of the door copied beside the declaration
+ * @param copy the door script copied beside the declaration
  */
-function assertPostsToDeclaredRepository(run: Run): void {
-  const { status, calls, stderr } = run;
+function assertPostsToDeclaredRepository(copy: string): void {
+  const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
   assert.equal(status, 0, stderr);
   assert.equal(posted(calls).length, 1, "the review posted");
   assert.match(posted(calls)[0], new RegExp(`^pr review 7 --repo ${DECLARED_FIXTURE} `), "to the repository the declaration names");
@@ -298,29 +302,32 @@ function assertPostsToDeclaredRepository(run: Run): void {
  * Copies the door under `<tmp>/reviewer/`, beside a `project-config.ts` that names `declared` (and no such file when `declared` is undefined).
  * @param door the door script to copy
  * @param declared the repository the declaration names, or undefined for no declaration
- * @returns the path of the copy
  */
-function doorBeside(door: string, declared: string | undefined): string {
-  const dir = tmpDir("door-repo-");
+function doorBeside(door: string, declared: string | undefined): { copy: string; dir: string } {
+  const dir = mkdtempSync(join(tmpdir(), "door-repo-"));
   mkdirSync(join(dir, "reviewer"));
   const copy = join(dir, "reviewer", "pr-review-verdict.sh");
   writeFileSync(copy, readFileSync(door, "utf8"));
   if (declared !== undefined) writeFileSync(join(dir, "project-config.ts"), `export function homeProjectDeclaration() { return { tracker: [{ repo: "${declared}" }] }; }\n`);
-  return copy;
+  return { copy, dir };
 }
 
-const refusesWithoutADeclaration: Case = {
-  plan: (door) => [{ door: doorBeside(door, undefined), scenario: { head: MOVED_ON, opener: openerNaming(MOVED_ON) } }],
-  check: ([run]) => assertRefusesWithoutDeclaration(run!),
+const refusesWithoutADeclaration: Case = (door) => {
+  const { copy, dir } = doorBeside(door, undefined);
+  try {
+    assertRefusesWithoutDeclaration(copy);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 };
 
 /**
  * With no declaration beside the copied door, it refuses before sending anything to `gh`.
  *
- * @param run the run of the door copied beside no declaration
+ * @param copy the door script copied beside no declaration
  */
-function assertRefusesWithoutDeclaration(run: Run): void {
-  const { status, calls, stderr } = run;
+function assertRefusesWithoutDeclaration(copy: string): void {
+  const { status, calls, stderr } = runDoor(copy, { head: MOVED_ON, opener: openerNaming(MOVED_ON) });
   assert.equal(status, EXIT_MALFORMED, stderr);
   assert.match(stderr, /the project declaration cannot be read/);
   assert.deepEqual(calls, [], "nothing was sent to `gh`");
@@ -342,7 +349,7 @@ const CASES: Record<string, Case> = {
 
 /** The cases that end before the door reads anything, so they run with no `jq`. */
 const CASES_WITHOUT_JQ: ReadonlySet<Case> = new Set([namingNothingIsMalformed, refusesWithoutADeclaration]);
-for (const [name, assertCase] of Object.entries(CASES)) test(name, { skip: CASES_WITHOUT_JQ.has(assertCase) ? false : NEEDS_JQ }, () => assertCase.check(runDoors(assertCase.plan(DOOR))));
+for (const [name, assertCase] of Object.entries(CASES)) test(name, { skip: CASES_WITHOUT_JQ.has(assertCase) ? false : NEEDS_JQ }, () => assertCase(DOOR));
 
 test("the new code is its own: not 0, and none of the codes the door already had", () => {
   for (const other of [0, EXIT_MALFORMED, EXIT_SECOND_REVIEW, EXIT_UNDETERMINED]) assert.notEqual(EXIT_HEAD_MOVED, other);
@@ -445,55 +452,40 @@ test("every mutant's marker is in the door exactly once, so none mutates nothing
   for (const { name, from } of MUTANTS) assert.equal(source.split(from).length - 1, 1, `${name}: marker not found exactly once`);
 });
 
-/** Every case's runs against every mutant of `source`, made in one driver and handed back by mutant and by case. */
-function runsAgainstMutants(source: string): Run[][][] {
-  const planned = MUTANTS.map((mutant) => {
-    const door = mutatedDoor(source, mutant);
-    return Object.values(CASES).map((assertCase) => assertCase.plan(door));
-  });
-  const ran = runDoors(planned.flat().flat())[Symbol.iterator]();
-  return planned.map((cases) => cases.map((runs) => runs.map(() => ran.next().value as Run)));
-}
-
 /**
- * One copy of the door with one mutation, in a directory of its own with the declaration and the library linked beside it.
+ * Links the declaration and the library beside a copy of the door, under `dir/reviewer`.
  *
- * @param source the text of the real door
- * @param mutant the mutation
- * @returns the path of the mutated door
+ * @param dir the empty temporary directory the copy is made in
  */
-function mutatedDoor(source: string, mutant: Mutant): string {
-  const dir = tmpDir("door-mutant-");
+function linkDoorFixtures(dir: string): void {
   mkdirSync(join(dir, "reviewer"));
   symlinkSync(PROJECT_CONFIG, join(dir, "project-config.ts"));
   symlinkSync(PROJECT_LIB, join(dir, "lib"));
-  const mutated = join(dir, "reviewer", "pr-review-verdict.sh");
-  writeFileSync(mutated, source.replace(mutant.from, () => mutant.to));
-  return mutated;
 }
 
-test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", { skip: NEEDS_JQ }, () => {
-  const runs = runsAgainstMutants(readFileSync(DOOR, "utf8"));
-  MUTANTS.forEach((mutant, m) => assertMutantBreaksItsCases(mutant, runs[m]!));
-});
-
 /**
- * Checks that exactly the cases which guard a mutant's place fail on it.
+ * Writes the door with one mutation and checks that exactly the cases which guard that place fail.
  *
+ * @param dir the directory holding the copy of the door
+ * @param source the text of the real door
  * @param mutant the mutation and the case names it must break
- * @param runs the runs of each case against that mutant, in the cases' order
  */
-function assertMutantBreaksItsCases(mutant: Mutant, runs: Run[][]): void {
-  const failing = Object.entries(CASES).filter(([, assertCase], c) => fails(assertCase, runs[c]!)).map(([caseName]) => caseName).sort();
+function assertMutantBreaksItsCases(dir: string, source: string, mutant: Mutant): void {
+  const mutated = join(dir, "reviewer", "pr-review-verdict.sh");
+  writeFileSync(mutated, source.replace(mutant.from, () => mutant.to));
+  const failing = Object.entries(CASES).filter(([, run]) => {
+    try { run(mutated); return false; } catch { return true; }
+  }).map(([caseName]) => caseName).sort();
   assert.deepEqual(failing, [...new Set(mutant.breaks)].sort(), `mutant "${mutant.name}"`);
 }
 
-/** Whether the check of `assertCase` refuses these `runs`. */
-function fails(assertCase: Case, runs: Run[]): boolean {
+test("each mutant breaks exactly the cases that guard its place, and the cases pass on the real door", { skip: NEEDS_JQ }, () => {
+  const source = readFileSync(DOOR, "utf8");
+  const dir = mkdtempSync(join(tmpdir(), "door-mutant-"));
   try {
-    assertCase.check(runs);
-    return false;
-  } catch {
-    return true;
+    linkDoorFixtures(dir);
+    for (const mutant of MUTANTS) assertMutantBreaksItsCases(dir, source, mutant);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
-}
+});
