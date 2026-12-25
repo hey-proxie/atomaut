@@ -11,8 +11,8 @@ const runsOf = (event: string) => (event === "push" ? [{ id: TRUNK_RUN, head_sha
 const CHECK_RUNS = { total_count: 2, check_runs: [{ name: "gate", conclusion: "success" },
   { name: LEG, conclusion: "failure", details_url: `https://github.com/${LAB}/actions/runs/${PR_RUN}/job/114504845032` }] };
 
-/** Each read by a piece of its arguments, the first that matches answering. */
-const answers = ({ body = BODY, existingComment = "" }: Lab81): [string, string][] => [
+/** The reads of the pull request itself, by a piece of the arguments: its `body` and the `existingComment` it carries. */
+const pullAnswers = ({ body = BODY, existingComment = "" }: Lab81): [string, string][] => [
   ["issue view 5078 ", '{"blockedBy":{"nodes":[],"totalCount":0}}\n'],
   ["timelineItems", '{"mergeQueueEntry":null,"timelineItems":{"nodes":[]}}\n'],
   ["api graphql", '[{"number":81,"isDraft":false,"merged":false,"autoMergeRequest":null,"mergeQueueEntry":null}]\n'],
@@ -21,6 +21,10 @@ const answers = ({ body = BODY, existingComment = "" }: Lab81): [string, string]
   ["--json labels", "[]\n"],
   ["--json author", "worker-1\n"],
   ["--json headRefOid", `${PR_HEAD}\n`],
+];
+
+/** The reads of the runs: the head's check runs, the leg's log, and the trunk's runs and jobs. */
+const RUN_ANSWERS: [string, string][] = [
   ["check-runs?per_page=100", JSON.stringify(CHECK_RUNS)],
   ["check-runs", "2\n"],
   ["event=push", JSON.stringify({ workflow_runs: runsOf("push") })],
@@ -37,7 +41,7 @@ const answers = ({ body = BODY, existingComment = "" }: Lab81): [string, string]
  */
 export function ghSays(args: readonly string[], world: Lab81): Said {
   const asked = args.join(" ");
-  const found = answers(world).find(([piece]) => asked.includes(piece));
+  const found = [...pullAnswers(world), ...RUN_ANSWERS].find(([piece]) => asked.includes(piece));
   if (found) return { stdout: found[1] };
   return asked.includes("issue view") ? { status: 1, stderr: "HTTP 404\n" } : {};
 }

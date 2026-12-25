@@ -44,7 +44,7 @@ function fronting(name: string, original: Start): Start {
   return Object.assign(front, promisedBy(original, answeringNow));
 }
 
-/** `promisify` of a front answers as the function it stands for does. */
+/** `promisify` of the front of `original` answers as the function `answeringNow` gives does. */
 function promisedBy(original: object, answeringNow: () => object): object {
   if (!(promisify.custom in original)) return {};
   const custom = promisify.custom as symbol;

@@ -288,21 +288,6 @@ test("11. A11-539: `planClosesNone` reads a reason whose number is a PULL REQUES
 });
 
 /**
- * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749): `issue(number: 5749)` is GitHub's
- * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for is refused, so a read the path should not make shows as a refusal.
- * @param typename the `__typename` that `issueOrPullRequest` answers with
- * @param args the call's arguments
- */
-function dispatchAnswer(typename: string, args: string[]): Said {
-  const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
-  const answer = (body: object): Said => ({ stdout: `${JSON.stringify(body)}\n` });
-  if (query.includes("rateLimit")) return answer({});
-  if (query.includes("pullRequest(number:")) return answer({ merged: true, baseRefName: "main", mergedAt: MERGED, headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
-  if (query.includes("issueOrPullRequest(number:")) return answer({ __typename: typename });
-  return { status: 1, stderr: query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : `fake gh: unexpected call ${args.join(" ")}` };
-}
-
-/**
  * The real dispatch `main()` against a `gh` whose `issueOrPullRequest` read answers `typename`: its exit, its stdout, and the calls it made.
  * @param typename the `__typename` the `gh` answers with
  */
@@ -316,6 +301,21 @@ async function dispatchRun(typename: string) {
   const script = new URL("./close-rows-for-merged-pr.ts", import.meta.url);
   const ran = await answeringPrograms(gh, () => inProcess(asProgram(script, ["5751"], () => main()), { GITHUB_REPOSITORY: "a11ign/a11ign" }));
   return { status: ran.status, out: ran.stdout, calls };
+}
+
+/**
+ * A `gh` that answers the dispatch path's reads for merged PR 5751 of a11ign/a11ign (its `Closes: none` reason names #5749, the branch ends in 5749): `issue(number: 5749)` is GitHub's
+ * "Could not resolve to an Issue", and `issueOrPullRequest(number: 5749)` answers `typename`. A call it was not written for is refused, so a read the path should not make shows as a refusal.
+ * @param typename the `__typename` that `issueOrPullRequest` answers with
+ * @param args the call's arguments
+ */
+function dispatchAnswer(typename: string, args: string[]): Said {
+  const query = (args.find((a) => a.startsWith("query=")) ?? "").slice(6);
+  const answer = (body: object): Said => ({ stdout: `${JSON.stringify(body)}\n` });
+  if (query.includes("rateLimit")) return answer({});
+  if (query.includes("pullRequest(number:")) return answer({ merged: true, baseRefName: "main", mergedAt: MERGED, headRefName: "agent/bump-5749", body: "Closes: none -- the bump in #5749 is not a row\n", mergeCommit: { oid: "abc1234" }, closingIssuesReferences: { nodes: [] } });
+  if (query.includes("issueOrPullRequest(number:")) return answer({ __typename: typename });
+  return { status: 1, stderr: query.includes("issue(number:") ? "gh: Could not resolve to an Issue with the number of 5749." : `fake gh: unexpected call ${args.join(" ")}` };
 }
 
 test("12. A11-539, the dispatch path's `main()`: a `Closes: none` reason naming a PULL REQUEST prints the skip line, exits 0 and reads nothing else of that number (no orphan-row report)", async () => {

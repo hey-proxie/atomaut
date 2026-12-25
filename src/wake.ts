@@ -60,6 +60,7 @@ export { orderStallOrdersNow, panePromptOrdersNow, PROMPT_SCREENS, promptOnScree
  * A seat the first delivery found ended is ended for the second, so a tick says `agent_not_found` once per label rather than once per order.
  * A live reviewer's token is refreshed before it expires, so the `gh` wrapper in its sandbox never has to mint with the key; an outside reviewer has no app, so it gets none, and a failed refresh keeps the token until it runs out.
  * What the provider is told about an order beside its cause is asked of every gate order, not of the candidates, so a red main whose order went out minutes ago still reads red.
+ * `stdin` reads the orders the gate printed.
  */
 export async function main(stdin: () => string = () => readFileSync(0, "utf8")) {
   const paths = startTick(process.argv);

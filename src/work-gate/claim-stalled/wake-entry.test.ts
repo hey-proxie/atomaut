@@ -113,7 +113,7 @@ afterEach(() => forgetActivation());
  */
 const WAKE_ENTRY = new URL("../../wake.ts", import.meta.url);
 
-/** `herdr` lists one idle worker-7 and refuses to close its workspace, and `gh` answers the row's labels. */
+/** Of the programs, by `file` and `args`: `herdr` lists one idle worker-7 and refuses to close its workspace, and `gh` answers the row's labels. */
 const unlandedPrograms: StandIn = ({ file, args }) => {
   const asked = args.join(" ");
   if (file === "gh") return { stdout: '{"labels":[{"name":"in-progress"},{"name":"session:worker-7"}]}\n' };

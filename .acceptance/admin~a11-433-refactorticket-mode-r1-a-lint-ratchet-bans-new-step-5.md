@@ -6,7 +6,7 @@ Its two users are CLI commands. `merge-flow-command.ts` and `stack-live-check-co
 
 ## Acceptance
 
-- `plugins/github/command-exec.test.ts`:
+- `plugins/github/command-exec.e2e.test.ts`:
   - the loop turns while the program runs, and the status and output come back (fails on base: 0 ticks);
   - the env is laid over this process's;
   - stdin is closed at once;
@@ -18,10 +18,10 @@ Acceptance:
 ```bash
 bash -c 'set -euo pipefail
 npm run typecheck
-npx eslint plugins/github/command-exec.ts plugins/github/command-exec.test.ts plugins/github/merge-flow-command.ts plugins/github/stack-live-check.ts plugins/github/stack-live-check-command.ts --quiet
+npx eslint plugins/github/command-exec.ts plugins/github/command-exec.e2e.test.ts plugins/github/merge-flow-command.ts plugins/github/stack-live-check.ts plugins/github/stack-live-check-command.ts --quiet
 ! grep -n "command-exec" blocking-calls.baseline.json
 ! grep -nE "\b(spawnSync|execFileSync|execSync)\b" plugins/github/command-exec.ts
-AGENT_ORG_HOST= npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/command-exec.test.ts plugins/github/stack-live-check.test.ts plugins/github/stack-live-check-command.test.ts plugins/github/sync-gh-guard.test.ts src/packaging/blocking-calls-ratchet.test.ts src/packaging/blocking-calls-commands.test.ts src/ticket-mode/board-thread-sync-guard.test.ts'
+AGENT_ORG_HOST= npx rstest run --config scripts/rstest/rstest.config.ts plugins/github/command-exec.e2e.test.ts plugins/github/stack-live-check.test.ts plugins/github/stack-live-check-command.test.ts plugins/github/sync-gh-guard.test.ts src/packaging/blocking-calls-ratchet.test.ts src/packaging/blocking-calls-commands.test.ts src/ticket-mode/board-thread-sync-guard.test.ts'
 ```
 
 Mutations:

@@ -9,14 +9,13 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { answeringPrograms, type Said, type StandIn } from "../../../src/lib/stand-in-programs.test.support.ts";
 import { main } from "../../../src/close-rows-for-merged-pr.ts";
 import { asProgram, inProcess } from "../../../src/lib/in-process-command.test.support.ts";
 import { tmpDir } from "../../../src/lib/tmp-fixture.ts";
 
-const SRC = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "src");
 const PROJECT = process.env.A11IGN_CHECKOUT ?? "/home/agent/repos/a11y-witness";
 /**
  * The host file that names the project. The project is found through it, never by counting directories up from `src`, and the default is set only when the file is there, since a CI runner has no primary checkout.

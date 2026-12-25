@@ -17,7 +17,7 @@ let calls: string[] = [];
 let unreadableLabels = false;
 let answering = () => {};
 
-/** The release's child process makes its own calls; here it is the `node` the parent asks for, which fails where the labels cannot be read. */
+/** The release's child process makes its own calls; here it is the `node` the parent asks for, the `file` that is not `gh`, which fails where the labels cannot be read. A `gh` call is logged with its `args` and the repository its `env` names. */
 const programs: StandIn = ({ file, args, env }) => {
   if (file !== "gh") return { status: unreadableLabels ? 1 : 0 };
   calls.push(`${env.GH_REPO ?? ""}|${args.join(" ")}`);

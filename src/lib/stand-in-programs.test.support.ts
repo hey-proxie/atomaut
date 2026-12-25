@@ -91,19 +91,7 @@ function failedToRun(asked: Asked, code: string | undefined): { error?: NodeJS.E
   return code === undefined ? {} : { error: Object.assign(new Error(`spawnSync ${asked.file} ${code}`), { code }) };
 }
 
-/** The arguments and options of a call whose arguments or options may be left out, as `node:child_process` allows. */
-function callOf(rest: unknown[]): Call {
-  const args = Array.isArray(rest[0]) ? (rest.shift() as string[]) : [];
-  const done = typeof rest.at(-1) === "function" ? (rest.pop() as Call["done"]) : undefined;
-  return { args, options: (rest[0] ?? {}) as Options, done };
-}
-
 const asOutput = (text: string, options: Options): string | Buffer => (options.encoding && options.encoding !== "buffer" ? text : Buffer.from(text));
-
-/** The stderr a synchronous call without its own `stdio` lets through to this process's, as node does. */
-function letThrough(said: Answered, options: Options): void {
-  if (options.stdio === undefined && said.stderr !== "") process.stderr.write(said.stderr);
-}
 
 function replacements(answer: Answer): Record<string, unknown> {
   return { spawnSync: spawnSyncBy(answer), execFileSync: execFileSyncBy(answer), execFile: execFileBy(answer) };
@@ -118,6 +106,13 @@ function spawnSyncBy(answer: Answer): unknown {
   };
 }
 
+/** The arguments and options of a call: `rest` is what follows the program, where either may be left out, as `node:child_process` allows. */
+function callOf(rest: unknown[]): Call {
+  const args = Array.isArray(rest[0]) ? (rest.shift() as string[]) : [];
+  const done = typeof rest.at(-1) === "function" ? (rest.pop() as Call["done"]) : undefined;
+  return { args, options: (rest[0] ?? {}) as Options, done };
+}
+
 function execFileSyncBy(answer: Answer): unknown {
   return (file: string, ...rest: unknown[]) => {
     const { args, options } = callOf(rest);
@@ -128,12 +123,17 @@ function execFileSyncBy(answer: Answer): unknown {
   };
 }
 
+/** The stderr of `said` that a synchronous call whose `options` name no `stdio` lets through to this process's, as node does. */
+function letThrough(said: Answered, options: Options): void {
+  if (options.stdio === undefined && said.stderr !== "") process.stderr.write(said.stderr);
+}
+
 function thrownBy(command: string, said: Answered, options: Options): Error {
   const failed = said.error ?? new Error(`Command failed: ${command}\n${said.stderr}`);
   return Object.assign(failed, { status: said.status, signal: null, stdout: asOutput(said.stdout, options), stderr: asOutput(said.stderr, options) });
 }
 
-/** `execFile`, whose callback is called on a later turn as a real child's is, and which `promisify` answers `{ stdout, stderr }` as the real one does. */
+/** `execFile`, answered by `answer`, whose callback is called on a later turn as a real child's is, and which `promisify` answers `{ stdout, stderr }` as the real one does. */
 function execFileBy(answer: Answer): unknown {
   const start = (file: string, ...rest: unknown[]) => {
     const { args, options, done } = callOf(rest);

@@ -8,11 +8,11 @@
  * seams do with a fake provider: no network, no real key.
  */
 import assert from "node:assert/strict";
-import { afterEach, test } from "node:test";
+import { after, afterEach, test } from "node:test";
 import { cpSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { answeringPrograms, type StandIn } from "./lib/stand-in-programs.test.support.ts";
+import { answeringPrograms, standInForFile, type StandIn } from "./lib/stand-in-programs.test.support.ts";
 import { asProgram, inProcess } from "./lib/in-process-command.test.support.ts";
 import { tmpDir, tmpDirForFile } from "./lib/tmp-fixture.ts";
 import type { CiFailure } from "./ci/ci-failure-class.ts";
@@ -45,6 +45,9 @@ const { freshState } = await import("./routes/triage-provider.ts");
 const { main } = await import("./wake.ts");
 
 const WAKE_ENTRY = new URL("./wake.ts", import.meta.url);
+/** Outside the cases that answer for it, the program whose `file` is `gh` is refused, as the run's own `gh` refuses it. */
+const ghRefused: StandIn = ({ file }) => (file === "gh" ? { status: 1, stderr: "gh: refused\n" } : undefined);
+after(standInForFile(ghRefused));
 const SHA = "abcdef12".padEnd(40, "0");
 const NOW = Date.parse("2026-10-10T12:00:00Z");
 const HOUR_AGO = "2026-10-10T11:00:00Z";
