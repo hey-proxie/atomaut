@@ -4,6 +4,9 @@ import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts
 import type { ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RunChange } from "../../ticket-mode/board-routes/run-changes-route.ts";
 import type { RepeatedError } from "../../ticket-mode/failure-alerts/errors.ts";
+import { holderWords } from "../../ticket-mode/jobserver/elastic.ts";
+import type { WaitingAsk } from "../../ticket-mode/jobserver/waiting.ts";
+import { runUnitName } from "../../ticket-mode/run-scope/scope.ts";
 import { type AttentionLane, countsOf } from "../attention/lanes.ts";
 import { liveRuns, type QueueRead } from "../board-reads.ts";
 import type { PaperworkHold } from "../../ticket-mode/paperwork/held-now.ts";
@@ -18,12 +21,19 @@ export type RunningRow = Readonly<{ key: string; title: string; status: string; 
 /** A queued run that cannot start, and why. */
 export type QueuedRow = Readonly<{ key: string; why: string }>;
 
+/** A command's ask that the runs now live hold off (HEY-395): the ticket or batch of its run, else who holds it, the command's `name`, and why. */
+export type AskRow = Readonly<{ key: string; name: string; why: string }>;
+
+/** How long such an ask waits before it is listed. */
+const CANNOT_START_MS = 600_000;
+
 /** The lanes, their items and counts; null when the queue or the session asks could not be read. */
 export type Attention = Readonly<{ items: readonly LanedItem[]; counts: Readonly<Record<AttentionLane, number>> }>;
 
 /** The whole answer. `holding` is why the board holds every queued run on purpose, with how many it holds, or null. */
 export type CheckIn = Readonly<{
   since: number; attention: Attention | null; changes: readonly RunChange[]; running: readonly RunningRow[]; queued: readonly QueuedRow[];
+  asks: readonly AskRow[];
   holding: Readonly<{ why: string; runs: number }> | null; errors: readonly RepeatedError[];
   /** The send-backs by kind and the heads held back, null when the board cannot give them. */
   sendBacks: SendBackCounts | null;
@@ -43,7 +53,23 @@ export function checkInOf(reads: CheckInReads, since: number, now: number): Chec
     since, attention: attentionOf(reads, now), changes: reads.changes.value?.changes ?? [], errors: reads.errors.value?.errors ?? [], sendBacks: reads.changes.value?.sendBacks ?? null, paperworkHolds: reads.changes.value?.paperworkHolds,
     running: queue === null ? [] : liveRuns(queue).map((entry) => runningRow(entry, reads, now)),
     ...queuedOf(reads),
+    asks: askRows(reads),
   };
+}
+
+/**
+ * The waiting asks that cannot start and have waited {@link CANNOT_START_MS}. PURE.
+ * @param reads every source's answer
+ */
+function askRows(reads: CheckInReads): AskRow[] {
+  const entries = reads.queue.value?.entries ?? [];
+  return (reads.budget.value?.waiting ?? []).flatMap((ask) => (ask.cannotStart === undefined || ask.waitedMs < CANNOT_START_MS ? [] : [{ key: askerKey(ask, entries), name: ask.name, why: ask.cannotStart }]));
+}
+
+/** The ticket or batch of `entries` whose run made `ask`, else who holds it. PURE. */
+function askerKey(ask: WaitingAsk, entries: readonly ViewEntry[]): string {
+  const keys = entries.map((entry) => entry.batch ?? entry.ticket.key);
+  return keys.find((key) => runUnitName(key) === ask.unit) ?? holderWords(ask);
 }
 
 /**

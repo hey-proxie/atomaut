@@ -70,7 +70,7 @@ test("HEY-143: an acquire that waits says why, and is answered when it fits", as
   assert.ok(first.answers[0]!.ok);
   desk.release(first.answers[0]!.lease.id);
   assert.equal(leaseOf(await pending).jobs, 4);
-  assert.deepEqual(said, ["waits for CPU: asks for 4 jobs, 1 free"]);
+  assert.deepEqual(said, ["4 jobs need 3 of the 12 cores that leases hold; 1 can start now"]);
 });
 
 test("HEY-143: a connection that closes while it waits is given nothing", async () => {

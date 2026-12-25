@@ -16,9 +16,10 @@
  */
 import { commandKey, expectedPeak, expectedPerJob, type Peaks } from "../host-pressure/peaks.ts";
 import { type Asker, type Budget, budgetFor, BYTES_PER_GB, gigabytes, type Look, memoryRoom, neverFits, shortOfMemory, tokensFor, type Wanted, waitReason } from "./budget.ts";
-import { CALM_BEFORE_GROWTH_MS, type ElasticLease, isElastic, owedJobs, shareNow, smallLeases, type SmallLease } from "./elastic.ts";
+import { CALM_BEFORE_GROWTH_MS, isElastic, owedJobs, resizedTo, shareNow, smallLeases, type SmallLease, withMost } from "./elastic.ts";
 import { shortReason } from "./floor.ts";
 import { type Elastic, holderBytes, holderOf, type Lease, type Ledger, loansReturned, serviceBytes } from "./ledger.ts";
+import { isShortOfCpu, type QueueWords, queueWords, waitingReason } from "./queue-words.ts";
 import { capacityOf, isOneJob, leastOf, MEMORY_KEPT_MS, PASSED_OVER_MS, roomPast } from "./reservation.ts";
 import { keptWords, type WaitingAsk } from "./waiting.ts";
 
@@ -88,17 +89,6 @@ function narrowest(ask: Ask): Wanted {
   const { jobs, minJobs, memoryBytes } = ask;
   if (jobs === undefined) return { jobs: 0, memoryBytes: memoryBytes ?? 0 };
   return { jobs: isElasticAsk(ask) ? 0 : (minJobs ?? jobs), memoryBytes: ((memoryBytes ?? 0) / jobs) * (minJobs ?? 1) };
-}
-
-/** `lease` with the most it can use from now on set by `jobs`, when named: never over the `--jobs` it asked for. PURE. */
-function withMost(lease: ElasticLease, jobs: number | undefined): ElasticLease {
-  return jobs === undefined ? lease : { ...lease, elastic: { ...lease.elastic, most: Math.min(jobs, lease.asked ?? jobs) } };
-}
-
-/** `lease` holding `jobs`, with their memory, and the most it has held. A lease that keeps its jobs keeps its memory. PURE. */
-function resizedTo(lease: ElasticLease, jobs: number): ElasticLease {
-  if (jobs === lease.jobs) return lease;
-  return { ...lease, jobs, memoryBytes: Math.round(jobs * lease.elastic.perJobBytes), mostJobs: Math.max(lease.mostJobs ?? lease.jobs, jobs) };
 }
 
 export class Desk {
@@ -282,7 +272,12 @@ export class Desk {
     if (reason === null) return this.#grant(waiter, wanted, this.#reservation() === null ? {} : PASSED);
     if (never !== null || ask.wait !== true) return reply({ ok: false, reason });
     this.#waiters.push(waiter);
-    reply({ ok: false, waiting: true, reason });
+    reply({ ok: false, waiting: true, reason: waitingReason(reason, this.#queueWords(waiter)) });
+  }
+
+  /** What would let a waiter start on the host now, by its `ask` and `asker`, or null when the cores it needs are there. */
+  #queueWords({ ask, asker }: Waiter): QueueWords | null {
+    return queueWords(asker, { ...ask, elastic: isElasticAsk(ask) }, this.#look());
   }
 
   /** The fewest jobs a waiter may start with now, by its `ask` and `since` when it has waited, or null when it names no count to cut. */
@@ -363,9 +358,11 @@ export class Desk {
     const least = this.#leastOf(waiter);
     const short = this.#shortage(waiter, this.#wantedBy(waiter));
     const free = this.#freeWhenShort(waiter, short);
+    const words = this.#queueWords(waiter);
     return {
       ...this.#namedAsk(waiter), ...(least === null || least === waiter.ask.jobs ? {} : { least }), reason: short ?? this.#heldBack(waiter) ?? NEXT_LOOK,
       ...(free === null ? {} : { freeJobs: free }), ...(waiter === kept ? { reserved: true as const } : {}),
+      ...(words === null || words.stuck === null ? {} : { cannotStart: words.sentence }),
     };
   }
 
@@ -379,7 +376,7 @@ export class Desk {
   #freeWhenShort(waiter: Waiter, short: string | null): number | null {
     const look = this.#look();
     const { sample } = look;
-    if ("unavailable" in sample || short?.startsWith("waits for CPU") !== true) return null;
+    if ("unavailable" in sample || short === null || !isShortOfCpu(short)) return null;
     return tokensFor(waiter.asker, { ...look, sample });
   }
 

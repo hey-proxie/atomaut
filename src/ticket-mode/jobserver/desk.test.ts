@@ -320,3 +320,41 @@ test("HEY-339: an elastic lease that hold put back is corrected by the next shar
   assertCorrected({ startedJobs: 2, running: 8 });
   assertCorrected({ startedJobs: 8, running: 1 });
 });
+
+const CANNOT = "13 jobs need 5 of the 6 cores that live runs and services hold; 8 can start now; this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic";
+const HEAVY_TWO = [{ service: "a", bytes: 2 * GB, recentBytes: 2 * GB }, { service: "b", bytes: 2 * GB, recentBytes: 2 * GB }];
+
+/** A desk whose 4 live runs and 2 heavy services leave 8 cores, asked for 13 jobs and no fewer, to wait. */
+function heldOffByRuns() {
+  const made = madeUpDesk();
+  made.world.runs = 4;
+  made.world.sample = hostSample({ services: HEAVY_TWO });
+  return { ...made, ask: asked(made.desk, { pid: 1, jobs: 13, minJobs: 13, wait: true }) };
+}
+
+test("HEY-395: an ask the live runs hold off is told so, waits, and is given once enough of them end", () => {
+  const { desk, world, ask } = heldOffByRuns();
+  assert.deepEqual(ask.answers, [{ ok: false, waiting: true, reason: CANNOT }]);
+  assert.equal(desk.waiting()[0]!.cannotStart, CANNOT);
+  world.runs = 1;
+  world.sample = hostSample();
+  assert.equal(desk.waiting()[0]!.cannotStart, undefined);
+  desk.sweep();
+  assert.equal(granted(ask).jobs, 13);
+});
+
+test("HEY-395: under pressure the reason it waits for comes first, and that it cannot start follows", () => {
+  const { desk, world } = madeUpDesk();
+  world.runs = 4;
+  world.sample = hostSample({ services: HEAVY_TWO });
+  world.state = PRESSED;
+  const { answers } = asked(desk, { pid: 1, jobs: 13, minJobs: 13, wait: true });
+  assert.deepEqual(answers, [{ ok: false, waiting: true, reason: "waits while the host is under pressure (memory some 12.0%); this cannot start while the runs now live are live: ask for 8 or fewer, or use --elastic" }]);
+  assert.equal(desk.waiting()[0]!.cannotStart, CANNOT);
+});
+
+test("HEY-395: an ask above what the host can ever give a run is refused as before", () => {
+  const { desk } = madeUpDesk();
+  const { answers } = asked(desk, { pid: 1, jobs: 14, minJobs: 14, wait: true });
+  assert.deepEqual(answers, [{ ok: false, reason: "asks for 14 jobs, and a run can be given at most 13: the host has 16 cores and the run holds one, and 2 are kept for short work" }]);
+});
