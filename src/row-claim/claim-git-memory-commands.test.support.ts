@@ -145,6 +145,7 @@ function worktree(state: State, folder: string, [action, ...args]: string[]): st
   if (action === "list") return [...state.trees].map(([path, head]) => listed(state, path, head)).join("\n");
   if (action === "add") return addTree(state, folder, args);
   if (action === "remove") return removeTree(state, folder, args);
+  if (action === "prune") return "";
   throw new Error(`the in-memory git does not know \`git worktree ${action}\``);
 }
 

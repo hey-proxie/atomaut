@@ -87,7 +87,6 @@
     "src/ticket-mode/worktree-command.test.ts": 157,
     "src/ticket-mode/worktree-ready/worktree.test.ts": 174,
     "src/tmp-fixtures-are-removed.test.ts": 269,
-    "src/trace/headless-pilot.test.ts": 373,
     "src/wake-reviewer-dead.test.ts": 63,
     "src/work-tick-cost.test.ts": 139,
     "src/work-tick-cost/gate-spans.test.ts": 78,

@@ -303,7 +303,6 @@
     "src/trace/clock-feed.test.ts",
     "src/trace/freshness-cli.test.ts",
     "src/trace/growth.test.ts",
-    "src/trace/headless-pilot.test.ts",
     "src/trace/otel-receiver.test.ts",
     "src/trace/triage-jev.test.ts",
     "src/trace/triage-sample.test.ts",
