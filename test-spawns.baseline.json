@@ -63,7 +63,6 @@
     "src/install/paths.test.ts",
     "src/install/service/service-cli.test.ts",
     "src/install/service/unit-text.test.ts",
-    "src/install/settings-uncommitted.test.ts",
     "src/install/shell-command/command-exit.test.ts",
     "src/install/shell-command/launcher.test.ts",
     "src/install/update/ui-build-fallback.test.ts",
