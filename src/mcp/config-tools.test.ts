@@ -104,3 +104,14 @@ test("a set needs a path and a ticket, refused before the board is called", asyn
   assert.deepEqual(await tool.call({ path: LABEL, set: "x" }), { text: "ticket must be a ticket's key, such as A11-467", isError: true });
   assert.deepEqual(board.calls, []);
 });
+
+test("a set names each list of runs on its own line, in the preview and in the written answer", async () => {
+  const set = { key: LABEL, old: "not set", new: "x", changed: true, applies: "now", inForce: "in force now.", dangerous: null, ticket: "A11-504",
+    runsWithoutIt: [{ run: "HEY-1", version: "v0.467.5" }, { run: "HEY-2", version: "v0.464.0" }], runsNotRead: [{ run: "HEY-3", version: "v0.459.5" }] };
+  const lines = ["not known to the version of these live runs: HEY-1 (v0.467.5), HEY-2 (v0.464.0). A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands",
+    "could not tell whether these live runs know it: HEY-3 (v0.459.5)"].join("\n");
+  for (const written of [false, true]) {
+    const [tool] = configTools({ board: fakeBoard({ "POST /api/settings/set": { ...set, written } as unknown as Routes[string] }) });
+    assert.ok((await tool.call({ path: LABEL, set: "x", ticket: "A11-504", confirm: written })).text.includes(lines), `written: ${written}`);
+  }
+});

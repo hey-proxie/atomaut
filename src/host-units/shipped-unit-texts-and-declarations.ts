@@ -5,7 +5,7 @@ import { HOME_CHECKOUT, HOME_SETTINGS, PROJECT_DECLARATION_PATH } from "../proje
 import { hostModeOf, type HostModeReading } from "./host-mode.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import { exposureSettings } from "../plugins/exposure-settings.ts";
-import { isActive, resolveProviders } from "../ticket-mode/providers/providers.ts";
+import { isActive, resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { agentOrgHome, hostFilePath } from "../install/paths.ts";
 import { installedToolLink, toolDir } from "../install/tool-copy/tool-versions.ts";
 import { HostConfigRefusal, LONG_RUNNING_TEMPLATES, TEMPLATE_SUFFIX, homeHostConfig, hostConfigPath, primarySettingsOf, settingsOf, leadsWorkspacesText, readBeforeTick, readUnitsDeclaration, renderTemplate, renderedName, templateValues } from "../host/host-config.ts";
@@ -182,7 +182,7 @@ function modeRefusal(name: string, reads: RefusalReads): string | null {
  * `undefined` when a host file cannot be read: the unit is then shipped, and refuses by name.
  */
 function exposureProviderOf(host: HostConfig, env: NodeJS.ProcessEnv): string | undefined {
-  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
+  const read = (named: Readonly<Record<string, string | undefined>>) => ({ providers: resolveKnownProviders(JSON.parse(readFileSync(hostFilePath(named, host.home), "utf8"))) });
   try {
     const { exposure } = exposureSettings(read, { ...env, ATOMAUT_HOST: hostFileTold(host, hostConfigPath({ env })) }, host.home).providers.blocks;
     return isActive(exposure) ? exposure.provider : "local";

@@ -1,5 +1,6 @@
 // @ts-check
 import type { Applies } from "../ticket-mode/config-schema/config-schema.ts";
+import type { NamedRun } from "../ticket-mode/settings-view/run-knowledge.ts";
 import type { KeyRow, KeySet, KeysRead } from "../ticket-mode/settings-view/settings-key-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { type Args, DETAIL_SCHEMA, KEY_SCHEMA, keyArg, objectSchema, optionalFlag, optionalText, textArg, wantsDetail } from "./args.ts";
@@ -65,9 +66,18 @@ async function setKey(deps: ConfigDeps, args: Args): Promise<ToolAnswer> {
 function conciseSet(set: KeySet): string {
   const change = `${set.key} in host.json from ${set.old} to ${set.new}`;
   if (!set.changed) return `${set.key} is already ${set.new}: nothing was written, and no decision was recorded`;
-  if (set.written) return [`set ${change}`, `recorded the decision in ${set.ticket}'s Decisions under "${set.heading ?? ""}"; the old file is kept at ${set.backup ?? "host.json.bak"}`, afterSet(set)].join("\n");
-  return [`would set ${change}`, ...(set.dangerous === null ? [] : [`dangerous: ${set.dangerous}`]), set.inForce,
+  if (set.written) return [`set ${change}`, `recorded the decision in ${set.ticket}'s Decisions under "${set.heading ?? ""}"; the old file is kept at ${set.backup ?? "host.json.bak"}`, afterSet(set), ...runLines(set)].join("\n");
+  return [`would set ${change}`, ...(set.dangerous === null ? [] : [`dangerous: ${set.dangerous}`]), set.inForce, ...runLines(set),
     `nothing written: call again with confirm: true, which records the change in ${set.ticket}'s Decisions first`].join("\n");
+}
+
+/** One line for each list of runs the set names, `runsWithoutIt` and `runsNotRead` (HEY-399), none when it names none. PURE. */
+function runLines({ runsWithoutIt, runsNotRead }: KeySet): string[] {
+  const named = (runs: readonly NamedRun[]) => runs.map(({ run, version }) => `${run} (${version})`).join(", ");
+  return [
+    ...(runsWithoutIt === undefined ? [] : [`not known to the version of these live runs: ${named(runsWithoutIt)}. A version from before unknown settings were ignored may refuse the whole host file in the run's ticket:* and pr:* commands`]),
+    ...(runsNotRead === undefined ? [] : [`could not tell whether these live runs know it: ${named(runsNotRead)}`]),
+  ];
 }
 
 /**

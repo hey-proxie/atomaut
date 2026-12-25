@@ -16,7 +16,7 @@
  */
 import { isAbsolute, join } from "node:path";
 import type { Env } from "./paths.ts";
-import { resolveProviders } from "../ticket-mode/providers/providers.ts";
+import { resolveKnownProviders } from "../ticket-mode/providers/providers.ts";
 import { DEFAULT_HERDR_SESSION, HERDR_SESSION_NAME } from "../seat/seat-session.ts";
 import { pluginEntries } from "./herdr/herdr-plugins.ts";
 
@@ -111,7 +111,7 @@ export function terminalTarget(host: unknown): { session: string; port: number }
  */
 function exposureTerminal(host: unknown): unknown {
   try {
-    return resolveProviders(host).blocks.exposure.settings.terminal?.value;
+    return resolveKnownProviders(host).blocks.exposure.settings.terminal?.value;
   } catch {
     return undefined;
   }

@@ -23,6 +23,7 @@
  * the validators in `settings.ts` check it under the name the person wrote, and so a refusal names where the bad value is.
  */
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
+import { knownHostFile } from "../settings/unknown-settings.ts";
 import { PROVIDER_BLOCKS, type ProviderBlock } from "../../plugins/concerns.ts";
 import type { Catalog } from "../../plugins/manifest.ts";
 import { blockSettings, defaultCatalog, isTrackerConnector, pluginNamed } from "../../plugins/registry.ts";
@@ -64,10 +65,19 @@ export const PUBLISHER_SHAPE = "must be { \"run\": \"<the publish run's instruct
  */
 export function providersOfText(text: string | null, catalog: Catalog = defaultCatalog()): Providers {
   try {
-    return resolveProviders(JSON.parse(text ?? "{}"), catalog);
+    return resolveKnownProviders(JSON.parse(text ?? "{}"), catalog);
   } catch {
     return resolveProviders({}, catalog);
   }
+}
+
+/**
+ * {@link resolveProviders} of the host file without the settings this version does not know (HEY-399): what a command or the board runs on. `doctor` and `config` read strictly.
+ * @param host the parsed host file
+ * @param catalog the registry the plugins are named in
+ */
+export function resolveKnownProviders(host: unknown, catalog: Catalog = defaultCatalog()): Providers {
+  return resolveProviders(knownHostFile(host, catalog).host, catalog);
 }
 
 /**
