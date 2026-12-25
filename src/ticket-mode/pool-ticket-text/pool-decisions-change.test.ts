@@ -315,6 +315,42 @@ test("HEY-348: a decision added while a run is at work or in a talk session is o
   for (const over of [{}, { waiting: true }, { talk: true }, { talk: true, phase: "queued" }] as const) await assertListedAfterSession(over);
 });
 
+const PLANNERS: readonly Partial<Entry>[] = [{ capRound: { latest: "still red" } }, { standoff: { stage: "planner" } as Entry["standoff"] }];
+const PLANNERS_ROUNDS: readonly Partial<Entry>[] = PLANNERS.flatMap((planner) => [planner, { ...planner, phase: "queued" as const }]);
+
+test("HEY-380: a decision added during a planner's round, queued or running, is one item when its pull request merges before the round ends", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertListedAfterSession(over);
+});
+
+test("HEY-380: a decision held during a planner's round says so, and the planner is not told of it", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertHeldUntold(over);
+});
+
+/** A planner's round left as `over` holds the new Decisions with its own reason, and nothing is sent to its agent. */
+async function assertHeldUntold(over: Partial<Entry>): Promise<void> {
+  const { fixture, entry } = await mergedDuring(over);
+  const held = (fixture.store.get().runLog?.["NBF-1"] ?? []).flatMap((event) => (event.kind === "decision-held" && event.step === "held" ? [[event.why, event.atWork]] : []));
+  assert.deepEqual(held, [["a planner's round was open on its run", undefined]], JSON.stringify(over));
+  assert.deepEqual(fixture.herdr.calls.filter((call) => call.includes("prompt")), []);
+  assert.equal(entry().briefedAgainst?.description, BEFORE);
+}
+
+test("HEY-380: a decision taken back during a planner's round leaves nothing", async () => {
+  for (const over of PLANNERS_ROUNDS) await assertTakenBack(over);
+});
+
+/** A decision held during the round `over` leaves and then taken back is listed by no merge. */
+async function assertTakenBack(over: Partial<Entry>): Promise<void> {
+  const { entry, listed, end, merge, text, pool } = await mergedDuring(over);
+  assert.ok(entry().decisionsPending, `POSITIVE CONTROL: it was held: ${JSON.stringify(over)}`);
+  text.description = BEFORE;
+  await pool.refreshTracker();
+  assert.equal(entry().decisionsPending, undefined, JSON.stringify(over));
+  end();
+  merge();
+  assert.deepEqual(listed(), [], JSON.stringify(over));
+}
+
 test("HEY-348: a talk session is not told of a change, and a decision taken back during one leaves nothing", async () => {
   const { fixture, listed, end, merge, text, pool } = await mergedDuring({ talk: true });
   assert.deepEqual(fixture.herdr.calls.filter((call) => call.includes("prompt")), []);
