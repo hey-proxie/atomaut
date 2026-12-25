@@ -185,7 +185,8 @@ test("stopping any ticket of a batch stops its whole run, and a retried ticket i
   await pool.tick();
   assert.deepEqual([entry("NBF-2").phase, entry("NBF-2").batch, entry("NBF-2").workspace], ["running", undefined, "w2"]);
   assert.ok(fakeHerdr.calls.findLast((commandArguments) => commandArguments.includes("start"))!.includes(herdrName("NBF-2")), "its own run, named after it");
-  assert.match(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8"), /^# Plan NBF-2: NBF-2\n/);
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.match(readFileSync(nbf2BriefPath, "utf8"), /^# Plan NBF-2: NBF-2\n/);
 });
 
 test("a machine whose planner names only {key} plans each ticket of a batch alone, and a batch left with one ticket to plan plans it alone", async () => {
@@ -279,7 +280,8 @@ test("a batch whose start fails crashes every ticket of it, and a stop while it 
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => broken.entry(key).outcome), Array.from({ length: 2 }, () => ({ kind: "crashed", reason: "Linear answered 500" })));
   const root = tmpDir("ticket-batch-race-");
   const settings = parseTicketSettings({ clones: { "nbl-ui-netbox": "/repos/nbl-ui-netbox" }, stateDir: root, tickets: BATCH_PLANNER });
-  const racing = stopDuringStart(resumeQueue(enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true } })), "NBF-2", {
+  const queuedRuns = enqueue(emptyQueue(1), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "sonnet", effort: "high" }, now: 0, planFirst: { keys: new Set(["NBF-1", "NBF-2"]), choice: { model: "opus", effort: "max" }, batch: true } });
+  const racing = stopDuringStart(resumeQueue(queuedRuns), "NBF-2", {
     settings, source: batchTracker().tracker, codeHost: createFakeCodeHost(), ...programStandIns(), hook: { node: "n", bin: "b" }, wait: async () => {}, load: () => ({ load: 0, cores: 1 }),
     pluginRecord: join(root, "none.json"),
   });

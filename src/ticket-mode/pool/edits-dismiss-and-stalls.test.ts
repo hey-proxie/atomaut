@@ -111,7 +111,8 @@ test("Dismiss takes a finished run off the board, closing its workspace when it 
   await closed.pool.dismiss("NBF-1");
   assert.equal(closed.fakeHerdr.calls.length, calls, "a run whose workspace is closed already asks nothing of herdr");
   assert.deepEqual(closed.store.get().entries, []);
-  assert.ok(existsSync(join(ticketDir(closed.settings, "NBF-1"), "outcome.json")), "the run's files stay: only the board's record goes");
+  const outcomePath = join(ticketDir(closed.settings, "NBF-1"), "outcome.json");
+  assert.ok(existsSync(outcomePath), "the run's files stay: only the board's record goes");
 });
 
 test("Dismiss is refused for a queued or live run, and a refused close leaves a parked run on the board, parked", async () => {

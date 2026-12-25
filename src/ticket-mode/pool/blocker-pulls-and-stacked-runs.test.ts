@@ -41,13 +41,15 @@ test("HEY-184: a run whose blocker has an open pull request in its planned repos
   }
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
   assert.equal(waitNote(entry("NBF-3"), store.get().entries), "Waits for NBF-1: no repository is planned for this ticket, so it cannot stack");
-  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief names a stack");
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(existsSync(nbf2BriefPath), false, "no brief names a stack");
   pulls[draft] = "merged";
   await pool.refreshTracker();
   await pool.tick();
   assert.equal(entry("NBF-2").phase, "running", "once the blocker's pull request has merged, the run starts on the default branch");
   assert.equal(entry("NBF-2").stackBase, undefined);
-  assert.equal(readFileSync(join(ticketDir(settings, "NBF-2"), "brief.md"), "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
+  const nbf2BriefPathAfter = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(readFileSync(nbf2BriefPathAfter, "utf8").includes("ticket:worktree nbl-ui-netbox --from <branch>"), false, "and is told to stack on nothing");
 });
 
 test("HEY-184: a ticket in a project that names a repository is planned for it, and still waits for its blocker once that branch is pushed, with no pull request: it does not start on it", async () => {
@@ -70,7 +72,8 @@ test("HEY-184: a ticket in a project that names a repository is planned for it, 
   assert.equal(entry("NBF-2").stackBase, undefined);
   assert.equal(runStatus(entry("NBF-2"), store.get().entries), "blocked");
   assert.equal(waitNote(entry("NBF-2"), store.get().entries), "Waits for NBF-1 to push its branch");
-  assert.equal(existsSync(join(ticketDir(settings, "NBF-2"), "brief.md")), false, "no brief is written for it");
+  const nbf2BriefPath = join(ticketDir(settings, "NBF-2"), "brief.md");
+  assert.equal(existsSync(nbf2BriefPath), false, "no brief is written for it");
 });
 
 /** Nothing was merged into the branch of the `swept` run or pushed, its blocker's head is only seen, and no round or note came of it. */

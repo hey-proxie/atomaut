@@ -122,7 +122,8 @@ test("Publish starts one publish run in a folder of its own, on haiku at low eff
   const tail = start.slice(start.indexOf("--") + 1);
   assert.equal(tail[0], `Read ${pdir}/brief.md and follow it.`);
   assert.ok(tail.join(" ").includes("--model haiku --effort low"));
-  assert.deepEqual(JSON.parse(readFileSync(join(pdir, "publish-run"), "utf8")), { connectors: PUBLISH.publish.connectors });
+  const publishRunPath = join(pdir, "publish-run");
+  assert.deepEqual(JSON.parse(readFileSync(publishRunPath, "utf8")), { connectors: PUBLISH.publish.connectors });
   assert.ok(readFileSync(join(pdir, "brief.md"), "utf8").includes(`all in one go: ${approvedPr.url}. Then write ${pdir}/published.json`));
 });
 
@@ -239,7 +240,8 @@ test("a drafts-off run's ticket dir carries the ready mark and a brief that open
 test("with no tickets.publish, Publish starts no run and posts nothing: the request fails saying so, and the runs stay Ready to merge", async () => {
   const gh = ghFor({});
   const context = await readyRun(gh);
-  const queued = pauseQueue(queuePublish(readRatherReady(context.store.get()), ["NBF-1"], { now: 300 }));
+  const ready = readRatherReady(context.store.get());
+  const queued = pauseQueue(queuePublish(ready, ["NBF-1"], { now: 300 }));
   context.store.set({ ...queued, publish: { ...queued.publish!, ...RETRY_SPENT } });
   context.fakeHerdr.calls.length = 0;
   gh.host.calls.length = 0;
@@ -247,7 +249,8 @@ test("with no tickets.publish, Publish starts no run and posts nothing: the requ
   const publish = context.store.get().publish!;
   assert.match(publish.failure ?? "", /tickets\.publish/, "the failure names the setting");
   assert.equal(context.fakeHerdr.calls.some((commandArguments) => commandArguments.includes("start")), false, "no publish agent starts");
-  assert.equal(existsSync(join(publishDirectory(context.settings, publish.id), "brief.md")), false, "no publish run folder is written");
+  const publishBriefPath = join(publishDirectory(context.settings, publish.id), "brief.md");
+  assert.equal(existsSync(publishBriefPath), false, "no publish run folder is written");
   assert.deepEqual([gh.host.calls.filter((call) => !/^(holdFromQueue|refreshPull|readPullRecord) /.test(call)), gh.host.reviewRequests, gh.host.armed, gh.host.retargets, gh.host.checksAndClaims.reruns], [[], [], [], [], []], "GitHub is not asked or written to: no call, no review requested, no merge armed, no base moved, no check rerun; the lift of a round's merge hold (HEY-305) is not Publish's");
   assert.equal(runStatus(context.entry("NBF-1")), "ready-to-merge", "the run stays Ready to merge, unpublished");
 });

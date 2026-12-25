@@ -131,10 +131,11 @@ test("a re-plan detaches the stale plan and the files its stamp lists, and no ot
   assert.deepEqual(world.detached, [{ key: "NBF-2", titles: ["NBF-2-adr-0001-zoom.md", PLAN_NAME("NBF-2")] }], "the two files its stamp lists, the stamped plan last");
   assert.deepEqual(world.files.get("NBF-2")!.keys().toArray(), ["notes.md"], "a person's own attachment is left alone");
   const directory = ticketDir(made.settings, "NBF-2");
-  assert.equal(readFileSync(join(directory, "previous-plan", PLAN_NAME("NBF-2")), "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
+  const previousPlanPath = join(directory, "previous-plan", PLAN_NAME("NBF-2"));
+  assert.equal(readFileSync(previousPlanPath, "utf8"), stampedPlan(PLAN_BODY, { updatedAt: T09, hash: descriptionHash(FIT), files: [PLAN_NAME("NBF-2"), "NBF-2-adr-0001-zoom.md"], description: FIT }), "the planner is given a copy");
   assert.equal(readFileSync(join(directory, "previous-plan", "NBF-2-adr-0001-zoom.md"), "utf8"), "# ADR\n");
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
-  assert.ok(brief.includes(`- \`${join(directory, "previous-plan", PLAN_NAME("NBF-2"))}\``) && brief.includes("+ Done-when: it fits, and it replays."));
+  assert.ok(brief.includes(`- \`${previousPlanPath}\``) && brief.includes("+ Done-when: it fits, and it replays."));
   assert.equal(made.entry("NBF-2").plan !== undefined && made.entry("NBF-2").phase === "running", true);
 });
 
@@ -149,7 +150,8 @@ test("an unstamped plan is never marked stale or re-planned: nothing records the
   await freeTheSlot(made);
   assert.deepEqual([made.entry("NBF-2").phase, made.entry("NBF-2").plan], ["running", undefined], "worked from the plan it has, on the new text");
   assert.deepEqual(world.detached, []);
-  assert.ok(readFileSync(join(ticketDir(made.settings, "NBF-2"), "brief.md"), "utf8").includes(FIT_AND_REPLAY));
+  const nbf2BriefPath = join(ticketDir(made.settings, "NBF-2"), "brief.md");
+  assert.ok(readFileSync(nbf2BriefPath, "utf8").includes(FIT_AND_REPLAY));
 });
 
 test("the mark of a stale plan goes when the ticket holds the text the plan was written against again, and a tracker that cannot give texts or detach a plan marks nothing", async () => {

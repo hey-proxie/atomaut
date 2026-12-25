@@ -51,7 +51,8 @@ test("A11-207: the planning brief lists every blocker and pull request with its 
   }
   assert.deepEqual(formAddresses(brief), [ANNOUNCEMENT_PULL], "the form holds the check's own list");
   assert.deepEqual(made.entry("NBF-1").findingsGiven, formAddresses(brief), "which is what the settle step checks");
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [ANNOUNCEMENT_PULL] }], "and what the stop hook checks");
+  const givenPath = join(directory, FINDINGS_GIVEN_FILE);
+  assert.deepEqual(JSON.parse(readFileSync(givenPath, "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [ANNOUNCEMENT_PULL] }], "and what the stop hook checks");
 });
 /**
  * The planner writing its outcome again after the hook's retry, as the refusal tells it to: a file newer than the stale mark the retry left.
@@ -108,12 +109,14 @@ test("A11-207: a new planning run of the same ticket gets its own single retry: 
   assert.equal(stopVerdict(directory).code, 2);
   assert.ok(existsSync(join(directory, FINDINGS_RETRIED_FILE)));
   made.pool.stop("NBF-1");
-  made.store.set(resumeQueue(retry(made.store.get(), "NBF-1", { now: 200 })));
+  const retried = retry(made.store.get(), "NBF-1", { now: 200 });
+  made.store.set(resumeQueue(retried));
   await made.pool.refreshTracker();
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").phase, "running");
   assert.equal(existsSync(join(directory, FINDINGS_RETRIED_FILE)), false, "the new run starts without it");
-  assert.deepEqual((JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")) as GivenUrls[]).map(({ urls }) => urls), [[ANNOUNCEMENT_PULL]], "and with the list its brief wrote");
+  const givenPath = join(directory, FINDINGS_GIVEN_FILE);
+  assert.deepEqual((JSON.parse(readFileSync(givenPath, "utf8")) as GivenUrls[]).map(({ urls }) => urls), [[ANNOUNCEMENT_PULL]], "and with the list its brief wrote");
   writeFileSync(join(directory, "plan", PLAN_NAME("NBF-1")), PLAN_BODY);
   writeFileSync(join(directory, "outcome.json"), JSON.stringify({ kind: "planned" }));
   assert.equal(stopVerdict(directory).code, 2, "so the planner is sent back once again");
@@ -121,7 +124,8 @@ test("A11-207: a new planning run of the same ticket gets its own single retry: 
 
 test("A11-207: a blocker with no pull requests needs no line: its plan with no section is neither sent back nor refused", async () => {
   const { made, world, dir: directory, end } = await plannedWithFindings("", [blocks("A11-165", "completed", { status: "Done" })]);
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, FINDINGS_GIVEN_FILE), "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [] }]);
+  const givenPath = join(directory, FINDINGS_GIVEN_FILE);
+  assert.deepEqual(JSON.parse(readFileSync(givenPath, "utf8")), [{ key: "NBF-1", planDir: join(directory, "plan"), urls: [] }]);
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.ok(brief.includes("- A11-165, Done: no pull request linked: needs no line.") && brief.includes("the plan needs no `## What the blockers found` section"));
   assert.equal(stopVerdict(directory).code, 0, "not sent back");
@@ -141,7 +145,8 @@ test("A11-207: a batch's run writes one list entry per ticket with its own plan 
   await made.pool.tick();
   const run = batchDirectory(made.settings, BATCH);
   const plan = join(run, "plan");
-  assert.deepEqual(JSON.parse(readFileSync(join(run, FINDINGS_GIVEN_FILE), "utf8")), [
+  const givenPath = join(run, FINDINGS_GIVEN_FILE);
+  assert.deepEqual(JSON.parse(readFileSync(givenPath, "utf8")), [
     { key: "NBF-1", planDir: join(plan, "NBF-1"), urls: [ANNOUNCEMENT_PULL] }, { key: "NBF-2", planDir: join(plan, "NBF-2"), urls: [ANNOUNCEMENT_PULL] }]);
   assert.ok(readFileSync(join(run, "brief.md"), "utf8").includes("### Its blockers and what they found"));
   put(join(plan, "NBF-1", PLAN_NAME("NBF-1")), PLAN_BODY.replace("## Paths", () => `${NAMES_PULL}## Paths`));

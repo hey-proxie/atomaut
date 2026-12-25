@@ -169,10 +169,12 @@ test("A11-159: a new-ticket run is granted the tools of the tracker the host nam
   const { pool, dir: directory, run, settings } = writing({}, { tickets: { ...WRITER, providers: { tracker: { provider: "fake-tracker" } } } });
   await pool.tick();
   assert.equal(run().phase, "running");
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, "writer-run"), "utf8")), { mode: "quick", tools: ["mcp__fake__create_ticket", "mcp__fake__prepare_upload", "mcp__fake__attach_upload"] });
+  const writerRunPath = join(directory, "writer-run");
+  assert.deepEqual(JSON.parse(readFileSync(writerRunPath, "utf8")), { mode: "quick", tools: ["mcp__fake__create_ticket", "mcp__fake__prepare_upload", "mcp__fake__attach_upload"] });
   const brief = readFileSync(join(directory, "brief.md"), "utf8");
   assert.match(brief, /create the ticket with `mcp__fake__create_ticket`, with no `id`\. Attach files with `mcp__fake__prepare_upload` and `mcp__fake__attach_upload`/);
-  const sessionSettings = JSON.parse(readFileSync(join(writerFolder(settings, "w1"), ".claude", "settings.local.json"), "utf8")) as SessionHooks;
+  const localSettingsPath = join(writerFolder(settings, "w1"), ".claude", "settings.local.json");
+  const sessionSettings = JSON.parse(readFileSync(localSettingsPath, "utf8")) as SessionHooks;
   assert.deepEqual(sessionSettings.hooks.PostToolUse.map(({ matcher }) => matcher), ["mcp__fake__create_ticket"]);
 });
 
@@ -206,7 +208,8 @@ test("a new-ticket run starts on a free slot, with the writer's model, its brief
   assert.match(brief, /for this request: Show the requests a person made, in \//, "the instruction, with the request and the folder filled in");
   assert.match(brief, /> Show the requests a person made/, "the request, quoted");
   assert.match(brief, /- Repository: `nbl-ui-netbox`/, "the choices the form made are requirements");
-  assert.deepEqual(JSON.parse(readFileSync(join(directory, "writer-run"), "utf8")), { mode: "quick", tools: ["mcp__linear__save_issue", "mcp__linear__prepare_attachment_upload", "mcp__linear__create_attachment_from_upload"] },
+  const writerRunPath = join(directory, "writer-run");
+  assert.deepEqual(JSON.parse(readFileSync(writerRunPath, "utf8")), { mode: "quick", tools: ["mcp__linear__save_issue", "mcp__linear__prepare_attachment_upload", "mcp__linear__create_attachment_from_upload"] },
     "the mark names the run's mode, and the three tools the board grants it, which lets a grill run end its turn");
   const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   assert.ok(deny.some(({ pattern }) => pattern.includes("ticket:worktree")), "a writer changes no repository: the planning refusals apply to it");
@@ -214,7 +217,8 @@ test("a new-ticket run starts on a free slot, with the writer's model, its brief
   assert.ok(start.includes("opus") && start.includes("high"), "the writer's default model and effort");
   assert.equal(settings.writer?.model, "opus");
   assert.ok(existsSync(join(settings.stateDir, "tickets", "writer", "w1")));
-  const sessionSettings = JSON.parse(readFileSync(join(writerFolder(settings, "w1"), ".claude", "settings.local.json"), "utf8")) as LocalSettings;
+  const localSettingsPath = join(writerFolder(settings, "w1"), ".claude", "settings.local.json");
+  const sessionSettings = JSON.parse(readFileSync(localSettingsPath, "utf8")) as LocalSettings;
   assert.ok("PostToolUse" in sessionSettings.hooks, "its settings record each ticket it files, as the creation returns");
 });
 
@@ -299,7 +303,8 @@ test("a new-ticket run starts on the model and effort it was queued with, whatev
   await stamped.pool.tick();
   const start = stamped.fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start") && commandArguments.includes(stamped.name))!;
   assert.ok(start.includes("sonnet") && start.includes("max") && !start.includes("haiku"), "the stamp is in the agent's flags, and the host file's is not");
-  const settingsFile = JSON.parse(readFileSync(join(writerFolder(stamped.settings, "w1"), ".claude", "settings.local.json"), "utf8")) as ModelSettings;
+  const localSettingsPath = join(writerFolder(stamped.settings, "w1"), ".claude", "settings.local.json");
+  const settingsFile = JSON.parse(readFileSync(localSettingsPath, "utf8")) as ModelSettings;
   assert.equal(settingsFile.model, "sonnet", "and in the run's settings file");
   const unstamped = writing({}, { tickets: host });
   await unstamped.pool.tick();
@@ -348,7 +353,8 @@ test("after a restart, a new-ticket run herdr still lists is adopted, and one it
 
 test("at most one new-ticket run starts at a time on a machine with one slot, and a second waits for the first", async () => {
   const context = setup(1, [], { tickets: WRITER });
-  context.store.set(queueWriter(queueWriter(context.store.get(), WRITER_REQUEST, 0), { ...WRITER_REQUEST, id: "w6" }, 0));
+  const queuedFirst = queueWriter(context.store.get(), WRITER_REQUEST, 0);
+  context.store.set(queueWriter(queuedFirst, { ...WRITER_REQUEST, id: "w6" }, 0));
   await context.pool.tick();
   assert.deepEqual(context.store.get().writers?.map((r) => r.phase), ["running", "queued"]);
 });

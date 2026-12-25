@@ -103,7 +103,8 @@ test("a ticket queued to be planned first starts a planning run: it plans and ch
   assert.match(brief, /\{ "kind": "planned" \}/);
   const tail = fakeHerdr.calls.find((commandArguments) => commandArguments.includes("start"))!;
   assert.deepEqual([tail[tail.indexOf("--model") + 1], tail[tail.indexOf("--effort") + 1]], ["opus", "max"], "the planning model and effort, not the run's");
-  assert.equal(JSON.parse(readFileSync(join(ticketFolder(settings, "NBF-1"), ".claude", "settings.local.json"), "utf8")).model, "opus");
+  const localSettingsPath = join(ticketFolder(settings, "NBF-1"), ".claude", "settings.local.json");
+  assert.equal(JSON.parse(readFileSync(localSettingsPath, "utf8")).model, "opus");
   const deny = JSON.parse(readFileSync(join(directory, "deny.json"), "utf8")) as DenyRule[];
   for (const command of ["git commit -m plan", "gh pr create --draft", "node bin.ts ticket:worktree nbl-ui-netbox"]) {
     assert.ok(deny.some(({ pattern }) => new RegExp(pattern).test(command)), `a planning run is refused ${command}`);
@@ -272,7 +273,8 @@ test("a ticket whose plan reached it after it was queued is worked from that pla
   assert.deepEqual([entry("NBF-1").phase, entry("NBF-1").plan, entry("NBF-1").planned], ["queued", undefined, undefined], "not marked as a plan nobody agreed");
   await pool.tick();
   assert.equal(entry("NBF-1").phase, "running");
-  assert.match(readFileSync(join(ticketDir(settings, "NBF-1"), "brief.md"), "utf8"), /^# NBF-1: NBF-1\n/);
+  const nbf1BriefPath = join(ticketDir(settings, "NBF-1"), "brief.md");
+  assert.match(readFileSync(nbf1BriefPath, "utf8"), /^# NBF-1: NBF-1\n/);
 });
 
 test("a plan attached without the planner's state still sends the ticket to be worked, and the board's log says why its state stayed", async () => {

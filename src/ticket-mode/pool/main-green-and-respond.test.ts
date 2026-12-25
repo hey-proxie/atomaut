@@ -49,7 +49,8 @@ async function twoRunsHeldOnMain() {
   ci.host.seedDefaultBranch(MAIN, ["ui"], { passing: ["typecheck"], pending: [] });
   const context = setup(2, ["NBF-1", "NBF-2"], { tickets: {}, gh: ci });
   await context.pool.tick();
-  context.store.set(finish(finish(context.store.get(), "NBF-1", { outcome: { kind: "reviewed", prs: [approvedPr] }, now: 100 }), "NBF-2", { outcome: { kind: "reviewed", prs: [PR_2] }, now: 100 }));
+  const firstFinished = finish(context.store.get(), "NBF-1", { outcome: { kind: "reviewed", prs: [approvedPr] }, now: 100 });
+  context.store.set(finish(firstFinished, "NBF-2", { outcome: { kind: "reviewed", prs: [PR_2] }, now: 100 }));
   await watchRound(context.pool);
   for (const [key, pr, head] of [["NBF-1", approvedPr, FIRST_HEAD], ["NBF-2", PR_2, SECOND_HEAD]] as const) {
     assert.deepEqual(context.entry(key).checkHeads, { [pr.url]: { head, step: "not-ours", note: HELD_NOTE, notOurs: { ui: null }, waitingOnMain: ["ui"], unowned: { ui: ["not ok 3 - git spawn classification", "AssertionError: expected 1 to equal 2"] } } }, `${key} is held as red on main, and records which check it waits on, and, with no owner named, its error lines for a fix ticket (A11-428)`);
