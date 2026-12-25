@@ -38,7 +38,7 @@ const shippedText = (host: ReturnType<typeof hostWith>) => shippedUnitText(UNIT,
 function assertReceiverNotShipped(name: string, host: ReturnType<typeof hostWith>, withReceiver: string[]) {
   const without = listed(host);
   assert.equal(without.includes(UNIT), false, `NEGATIVE CONTROL: a ${name} host is not shipped the unit`);
-  assert.deepEqual(withReceiver.filter((unit) => unit !== UNIT), without, `${name}: the declaration adds the one service and changes nothing else`);
+  assert.deepEqual(withReceiver.filter((unit) => unit !== UNIT && unit !== "a11ign-event-receiver.socket"), without, `${name}: the declaration adds the service and its socket, and changes nothing else`);
 }
 
 test("agent-org#980: with `events.source: webhook` the receiver's unit is in `shippedUnits`; with `poll` and with no `events` block it is not, and nothing else moves", () => {
@@ -52,7 +52,7 @@ test("agent-org#980: the template is classified as the tool's, long-running with
   assert.ok(TOOL_ENTRIES.includes(TEMPLATE));
   assert.ok(LONG_RUNNING_TEMPLATES.includes(TEMPLATE), "`enable --now` on the SERVICE is what starts it: no clock does");
   assert.ok(!TOOL_ENTRIES.includes("event-receiver.timer.in"));
-  assert.deepEqual(Object.keys(HOST_OPTIONAL_UNITS), [TEMPLATE, "event-tunnel.service.in"], "the receiver's template and, since a11ign/a11ign#5197, the funnel's");
+  assert.deepEqual(Object.keys(HOST_OPTIONAL_UNITS), [TEMPLATE, "event-receiver.socket.in", "event-tunnel.service.in"], "the receiver's two templates and, since a11ign/a11ign#5197, the funnel's");
   assert.ok(Object.keys(HOST_OPTIONAL_UNITS).every((name) => existsSync(join(SHIPPED_DIR, name))), "every host-optional template is a file that is there");
   assert.deepEqual(unclassifiedEntries({ shippedDir: SHIPPED_DIR, projectUnitsDir: null, units: UNITS, host: pollHost() }), []);
 });
@@ -150,4 +150,24 @@ test("agent-org#980: an installed copy on a poll host is reported an orphan, and
     assert.deepEqual(orphanedUnits({ ...dependencies, host: pollHost() }).map((finding) => finding.unit), [UNIT], "NEGATIVE CONTROL: once the host reverts to poll it is an orphan");
     assert.deepEqual(readdirSync(installedDir), [UNIT]);
   });
+});
+
+test("HEY-414: the socket ships exactly where the service does, holds the declared port on loopback, and the service wants it", () => {
+  const socket = "a11ign-event-receiver.socket";
+  assert.ok(TOOL_ENTRIES.includes("event-receiver.socket.in"));
+  assert.ok(!LONG_RUNNING_TEMPLATES.includes("event-receiver.socket.in"), "a socket has no process to restart");
+  assert.ok(listed(webhookHost()).includes(socket));
+  assert.equal(listed(pollHost()).includes(socket), false);
+  assert.equal(listed(noEventsHost()).includes(socket), false);
+
+  const host = hostWith({ events: { ...WEBHOOK, receiver: { ...WEBHOOK.receiver, port: 9100 } } });
+  const text = shippedUnitText(socket, { host, units: UNITS, projectUnitsDir: null }) ?? "";
+  assert.match(text, /^ListenStream=127\.0\.0\.1:9100$/m);
+  assert.match(text, /^Accept=no$/m);
+  assert.match(text, /^WantedBy=sockets\.target$/m);
+  assert.doesNotMatch(text, /@@/);
+  assert.match(shippedText(host), /^Wants=a11ign-event-receiver\.socket$/m);
+  assert.match(shippedText(host), /^After=network\.target a11ign-event-receiver\.socket$/m);
+  assert.match(shippedText(host), /^TimeoutStopSec=10$/m);
+  assert.doesNotMatch(shippedText(host), /^Requires=/m);
 });

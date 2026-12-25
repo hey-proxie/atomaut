@@ -13,3 +13,17 @@ export type UnitStartSeams = ShippedDependencies & { installedDir: string; syste
 
 /** The seams an undo of a failed pass is made with: the installed directory, and the writer and remover of a unit's file. */
 export type UndoSeams = { installedDir: string; write: typeof writeFileSync; rm: typeof rmSync };
+
+/** A socket that could not be handed over, and why. */
+export type SocketFailure = Readonly<{ socket: string; reason: string }>;
+
+/** Asks the manager one thing, and gives what it printed. */
+export type SystemctlCall = (commandArguments: string[]) => string;
+
+/** What a pass knows of the sockets it starts. */
+export type SocketWrites = Readonly<{
+  /** The sockets whose text the pass replaced. */
+  changedSockets: readonly string[];
+  /** The units an unattended pass installed for the first time, or nothing for a person's install, which enables every service. */
+  unattendedFresh?: readonly string[];
+}>;

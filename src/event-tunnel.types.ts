@@ -9,8 +9,8 @@ export type Fetch = (url: string, init: { method: string, headers: Record<string
 /** The GitHub App the tunnel acts as: its id, and the path of its private key. */
 export type App = { appId: string, keyPath: string };
 
-/** One webhook delivery as GitHub lists it: its id and GUID, its event and action, and how it went. */
-export type Delivery = { id: number, guid: string, event: string, action: string | null, status: string, statusCode: number, deliveredAt: string, redelivery: boolean };
+/** One webhook delivery as GitHub lists it: its id and GUID, its event and action, and how it went. `id` is a string: GitHub's delivery ids do not all fit a JavaScript number, and a redelivery names one exactly. */
+export type Delivery = { id: string, guid: string, event: string, action: string | null, status: string, statusCode: number, deliveredAt: string, redelivery: boolean };
 
 /** What a call to GitHub is made with: the App, its key, the clock, the fetch, and the API base when it is not GitHub's. */
 export type Call = { fetch: Fetch, app: App, privateKey: string, now: number, apiBase?: string };
@@ -66,14 +66,14 @@ export type WaitDependencies = { out: OutLine, sleep: Sleeper };
 /** How many deliveries to list, at most. */
 export type RecentDeliveriesOptions = { count?: number };
 
-/** A request to GitHub's API: its method, its path, and the JSON body when there is one. */
-export type RequestSpec = { method: string, path: string, body?: unknown };
+/** A request to GitHub's API: its method, its path, and the JSON body when there is one. `answers` is the status that means the call was done, 200 unless said; a call answered 202 has no body worth reading. */
+export type AppRequest = { method: string, path: string, body?: unknown, answers?: number };
 
 /** The method and path of a request, without its body. */
 export type RequestTarget = { method: string, path: string };
 
 /** What one request is sent with: the fetch, the API base, the headers, and the request. */
-export type SendRequestInput = { fetch: Fetch, apiBase: string, headers: Record<string, string>, request: RequestSpec };
+export type SendRequestInput = { fetch: Fetch, apiBase: string, headers: Record<string, string>, request: AppRequest };
 
 /** The inputs of signing the App's token: its id, its private key, and the time. */
 export type AppJwtInput = { appId: string, privateKey: string, now: number };

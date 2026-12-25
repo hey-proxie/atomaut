@@ -3,7 +3,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // requires: history
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PROJECT_ROOT } from "../packaging/host-units-project.ts";
@@ -12,9 +11,10 @@ import { temporaryDirectory } from "../lib/temporary-fixture.ts";
 import { SHIPPED_DIR, TOOL_ENTRIES, shippedUnits } from "./shipped-unit-texts-and-declarations.ts";
 import { UNIT_MODES } from "./unit-asks.ts";
 import type { DeclaredHostConfig } from "./unit-asks.types.ts";
+import assert from "node:assert/strict";
 
 test("HEY-296: every unit template the tool ships says which modes use it, so a new unit has to choose", () => {
-  const templates = TOOL_ENTRIES.filter((entry) => /\.(service|timer)\.in$/.test(entry));
+  const templates = TOOL_ENTRIES.filter((entry) => /\.(service|socket|timer)\.in$/.test(entry));
   assert.deepEqual(Object.keys(UNIT_MODES).toSorted((a, b) => a.localeCompare(b)), [...templates].toSorted((a, b) => a.localeCompare(b)));
 });
 

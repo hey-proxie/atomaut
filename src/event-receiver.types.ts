@@ -27,13 +27,15 @@ export type ServeOptions = {
   log?: (line: string) => void; now?: () => Date;
   /** The heartbeat's timer, injectable so a test needs no 30 seconds. Returns what stops it. */
   every?: (run: () => void, ms: number) => () => void;
+  /** The environment a socket is handed in (`LISTEN_PID`, `LISTEN_FDS`), and the pid it has to name. */
+  env?: NodeJS.ProcessEnv; pid?: number;
 };
 
 /** The flags the receiver takes from its command line. */
 export type ReceiverArguments = { port: number; secretFile: string; queue: string; };
 
-/** A started receiver: the server, the port it listens on, and the way to stop it. */
-export type ReceiverHandle = { server: Server; port: number; stop: () => Promise<void>; };
+/** A started receiver: the server, the port it listens on, the way to stop it, and the way to stop it once what it accepted is answered. */
+export type ReceiverHandle = { server: Server; port: number; stop: () => Promise<void>; drain: () => Promise<void>; };
 
 /** One step of the heartbeat, run on every beat. */
 export type HeartbeatStep = () => void;

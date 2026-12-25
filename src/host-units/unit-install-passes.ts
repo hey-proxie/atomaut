@@ -5,10 +5,11 @@ import { rowReviewSkillInstall } from "./row-review-skill.ts";
 import { projectUnitsLine } from "./host-check-report.ts";
 import { projectUnitsDirectoryOf, writeAllShippedUnits } from "./unit-writes.ts";
 import { reloadAndStart, startUnits } from "./unit-startup-and-undo.ts";
-import type { UpkeepStep, UnitsInstallDependencies } from "./unit-install-types.types.ts";
-import { readdirSync, rmSync, writeFileSync } from "node:fs";
+import type { UnitWrites, UnitsInstallDependencies, UpkeepStep } from "./unit-install-types.types.ts";
+import { readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
+import { textIfThere } from "./keep-previous.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, shippedContext, startedByEnable, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
 import { restartStaleLongRunning } from "./long-running-restart.ts";
 import type { RestartDependencies } from "./long-running-restart.types.ts";
 import { removeUnaskedUnits } from "./unit-removal.ts";
@@ -104,10 +105,16 @@ export function upkeepSteps(dependencies: UnitsInstallDependencies = {}): Upkeep
 export function hostUnitsUpkeep(dependencies: UnitsInstallDependencies = {}): string[] {
   const { installedDir: installedDirectory = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync } = dependencies;
   const { units, writes } = writeAllShippedUnits(dependencies, { onlyChanged: true });
-  const upkept = reloadAndStart(writes, units, { ...dependencies, installedDir: installedDirectory, systemctl, write: dependencies.write ?? writeFileSync, rm });
-  restartStaleLongRunning(upkept, restartDependenciesOf({ ...dependencies, installedDir: installedDirectory, systemctl }));
+  const failed = reloadAndStart(writes, { ...dependencies, installedDir: installedDirectory, systemctl, write: dependencies.write ?? writeFileSync, rm });
+  restartStaleLongRunning(units, restartDependenciesOf({ ...dependencies, installedDir: installedDirectory, systemctl }));
   removeUnaskedUnits({ ...dependencies, installedDir: installedDirectory, systemctl });
-  return upkept;
+  refuseFailed(failed);
+  return units;
+}
+
+/** Throws what `failed` says, once everything else the pass does is done. */
+function refuseFailed(failed: readonly string[]): void {
+  if (failed.length > 0) throw new Error(failed.join("; "));
 }
 
 /**
@@ -148,14 +155,20 @@ export function hostUnitsInstall(dependencies: UnitsInstallDependencies = {}): s
   const { installedDir: installedDirectory = INSTALLED_DIR, systemctl = defaultSystemctl, rm = rmSync, out = (text) => process.stdout.write(text) } = dependencies;
   const { shippedDir: shippedDirectory = SHIPPED_DIR, readDir: readDirectory = readdirSync, git = defaultGit } = dependencies;
   out(projectUnitsLine(projectUnitsDirectoryOf(dependencies), { read: readDirectory }));
-  const { units } = writeAllShippedUnits(dependencies, { onlyChanged: false });
+  const { units, writes } = writeAllShippedUnits(dependencies, { onlyChanged: false });
   const orphans = orphanedUnits({ ...dependencies, shippedDir: shippedDirectory, installedDir: installedDirectory, readDir: readDirectory, git });
   removeOrphans(orphans, dependencies, { shippedDir: shippedDirectory, installedDir: installedDirectory, systemctl, rm, out });
   systemctl(["daemon-reload"]);
-  startUnits(units, { ...dependencies, installedDir: installedDirectory, systemctl });
+  const failed = startUnits(units, { ...dependencies, installedDir: installedDirectory, systemctl }, { changedSockets: socketsRewritten(writes, installedDirectory, dependencies.read) });
+  refuseFailed(failed.map(({ reason }) => reason));
   return units;
 }
 
+
+/** The sockets whose text the pass replaced: of those it lists as `changed`, the ones whose text in `installedDirectory`, read by `read`, differs from the one `before` it. A person's install writes every unit, so it lists those it wrote as they were. */
+function socketsRewritten({ changed, before }: UnitWrites, installedDirectory: string, read: typeof readFileSync = readFileSync): string[] {
+  return changed.filter((unit) => unit.endsWith(".socket") && before.get(unit) !== textIfThere(join(installedDirectory, unit), read));
+}
 
 /**
  * Says each orphan, then removes each one.
@@ -166,7 +179,7 @@ export function hostUnitsInstall(dependencies: UnitsInstallDependencies = {}): s
 function removeOrphans(orphans: Finding[], dependencies: UnitsInstallDependencies, place: OrphanPlace): void {
   const compared = `${place.shippedDir} and ${projectUnitsDirectoryOf(dependencies) ?? "no project units directory"}`;
   for (const { unit } of orphans) place.out(`ORPHAN ${unit} -- not shipped by the directories compared: ${compared}\n`);
-  for (const { unit } of orphans) removeOrphan(unit, dependencies, place);
+  for (const { unit } of orphans.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit))) removeOrphan(unit, dependencies, place);
 }
 
 /**

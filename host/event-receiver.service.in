@@ -8,11 +8,14 @@
 #
 # A LONG-RUNNING SERVICE NO CLOCK STARTS, like `otel-receiver.service` (`LONG_RUNNING_TEMPLATES`): `enable --now` on the SERVICE is what runs it.
 # IT LISTENS ON 127.0.0.1:@@eventsPort@@ and nowhere else, with no flag to change the address.
+# `@@prefix@@event-receiver.socket` HOLDS THAT PORT and hands it to this service (HEY-414), so a delivery that arrives during a restart waits for the new process and is not refused. A process handed no socket
+# listens itself. `Wants=` and not `Requires=`: a socket that cannot start leaves a receiver that is up and only refuses during a restart.
 # THE TUNNEL (`events.receiver.tunnel`: Cloudflare or Tailscale) IS NOT STARTED HERE: it is the host's own step, and it must point at http://127.0.0.1:@@eventsPort@@ for a delivery to reach this process.
 #
 # THE SECRET IS A PATH, NEVER A VALUE: `--secret-file` names the file the host keeps it in, which the program reads at start. Nothing about the secret is in the repository or in this text.
 Description=a11ign: receive GitHub's webhook deliveries on loopback, verify their signature and append them to the event queue (agent-org#980)
-After=network.target
+Wants=@@prefix@@event-receiver.socket
+After=network.target @@prefix@@event-receiver.socket
 # 20 starts in an hour, then it stays failed (HEY-296): the store's `stays-failed` alert names it, and `reset-failed` lets it start again.
 StartLimitIntervalSec=3600
 StartLimitBurst=20
@@ -38,6 +41,8 @@ ExecStart=%h/.local/bin/node packages/agent-org/src/event-receiver.ts --port @@e
 # RESTART WHAT FAILED. A port already taken is a failure that mends when the other listener goes, and the program reads the ids it has seen from a ledger it scans again at each start.
 Restart=on-failure
 RestartSec=10
+# The program answers what it has accepted and exits within 3 seconds of SIGTERM.
+TimeoutStopSec=10
 
 [Install]
 WantedBy=default.target

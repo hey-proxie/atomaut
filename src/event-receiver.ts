@@ -5,10 +5,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
-export type { QueueLine } from "./event-receiver.types.ts";
 import type { Delivery, LogLine, Seen, Subject, Verdict, Ports, QueueLine, Reply, ServeOptions, ReceiverArguments, ReceiverHandle, HeartbeatStep, StopHeartbeat, StoredDeliveryInput, IdLogInput } from "./event-receiver.types.ts";
 import { dirname, isAbsolute } from "node:path";
 import { pathToFileURL } from "node:url";
+import type { ListenOptions } from "node:net";
+export type { QueueLine } from "./event-receiver.types.ts";
 
 /** The receiver listens on loopback only, with no flag to change it: the tunnel is what reaches it. */
 export const LOOPBACK = "127.0.0.1";
@@ -21,6 +22,10 @@ export const HEARTBEAT_MS = 30_000;
 export const MAX_QUEUE_BYTES = 16 * 1024 * 1024;
 /** The event types the gate reads (design item 3). */
 export const STORED_EVENTS = Object.freeze(["pull_request", "pull_request_review", "check_suite", "check_run", "workflow_run", "issues", "issue_comment", "merge_group"]);
+/** The descriptor systemd hands a socket on: the first after stdin, stdout and stderr (`sd_listen_fds`). */
+const HANDED_FD = 3;
+/** How long a stop waits for the requests already accepted. GitHub gives up on a delivery after 10 seconds, which the drain and the next start both have to fit in. */
+export const DRAIN_MS = 3_000;
 const HTTP = { ok: 200, accepted: 202, badRequest: 400, unauthorized: 401, methodNotAllowed: 405, tooLarge: 413, failed: 500 };
 const SIGNATURE = /^sha256=([0-9a-f]{64})$/i;
 const USAGE = "node src/event-receiver.ts --port <n> --secret-file <abs path> --queue <abs path>";
@@ -47,7 +52,18 @@ async function main() {
 async function startReceiver(argv: string[]) {
   const options = parseArguments(argv);
   const started = await serve(options);
+  process.once("SIGTERM", () => void drainAndExit(started.drain));
   process.stdout.write(`event-receiver: listening on http://${LOOPBACK}:${started.port}, appending to ${options.queue}\n`);
+}
+
+/**
+ * Ends the process with status 0 once what it accepted is answered, or after {@link DRAIN_MS}. A socket it was handed stays open in systemd, so what arrives meanwhile waits for the next process.
+ * @param drain stops accepting, and resolves when the last accepted request is answered
+ */
+async function drainAndExit(drain: () => Promise<void>) {
+  setTimeout(() => process.exit(0), DRAIN_MS).unref();
+  await drain();
+  process.exit(0);
 }
 
 /**
@@ -86,7 +102,7 @@ function storeFlagAt(values: Map<string, string>, argv: string[], index: number)
 }
 
 /**
- * Starts the receiver on 127.0.0.1. The secret is read FIRST: a start that refuses has written no heartbeat and bound no port.
+ * Starts the receiver on 127.0.0.1, on the socket it is handed where there is one. The secret is read FIRST: a start that refuses has written no heartbeat and bound no port.
  * It writes a heartbeat file at start and every 30 seconds, so a reader can tell a quiet queue from a dead receiver.
  * @param options the port, secret file and queue, with the optional log, clock and heartbeat timer
  * @throws {Error} naming the secret file's path when it is missing or empty
@@ -98,10 +114,41 @@ export async function serve(options: ServeOptions): Promise<ReceiverHandle> {
   const seen = openLedger(`${queue}.seen`);
   const beat = () => writeAtomically(`${queue}.alive`, `${now().toISOString()}\n`);
   const server = createServer(deliveryListener({ secret, seen, append: (line) => appendQueueLine(queue, line), now }, log));
-  await listening(server, port);
+  await listenWhereTold(server, options);
   beat();
   const stopBeating = every(beat, HEARTBEAT_MS);
-  return { server, port: boundPort(server, port), stop: () => stopServer(server, stopBeating) };
+  return { server, port: boundPort(server, port), stop: () => stopServer(server, stopBeating), drain: () => drainServer(server, stopBeating) };
+}
+
+/** Makes `server` listen on the socket the process was handed, else on {@link LOOPBACK} and `port` itself. `env` and `pid` say whether one was handed; a test gives its own. */
+async function listenWhereTold(server: Server, { port, env = process.env, pid = process.pid }: ServeOptions): Promise<void> {
+  const handed = handedSocket(env, pid);
+  await listening(server, handed === null ? { port, host: LOOPBACK } : { fd: handed });
+  if (handed !== null) refuseForeignSocket(server.address(), port);
+}
+
+/**
+ * The descriptor of a socket this process was handed, or null when it has to listen itself (macOS, or a start by hand). `LISTEN_PID` names whom the descriptors are for: another pid's are not ours.
+ * @param env the environment
+ * @param pid this process
+ * @throws {Error} when more than one socket is handed, since which of them is the receiver's is not said
+ */
+export function handedSocket(env: NodeJS.ProcessEnv, pid: number): number | null {
+  if (env.LISTEN_PID !== String(pid) || env.LISTEN_FDS === undefined || env.LISTEN_FDS === "0") return null;
+  if (env.LISTEN_FDS !== "1") throw new Error(`LISTEN_FDS is ${env.LISTEN_FDS}, and the receiver takes exactly one socket`);
+  return HANDED_FD;
+}
+
+/**
+ * "Loopback only" holds whoever opened the socket: a handed one on another address or port is refused.
+ * @param address where the handed socket listens
+ * @param port the port `--port` declares
+ * @throws {Error} naming both addresses
+ */
+export function refuseForeignSocket(address: ReturnType<Server["address"]>, port: number): void {
+  if (typeof address === "object" && address?.address === LOOPBACK && address.port === port) return;
+  const held = typeof address === "object" && address !== null ? `${address.address}:${address.port}` : String(address);
+  throw new Error(`the handed socket listens on ${held}, not ${LOOPBACK}:${port}: refusing it`);
 }
 
 function readSecret(secretFile: string): string {
@@ -144,10 +191,10 @@ function respond(response: ServerResponse, log: LogLine, { status, body, log: li
   response.writeHead(status, { "content-type": "application/json", connection: "close" }).end(JSON.stringify(body));
 }
 
-function listening(server: Server, port: number): Promise<void> {
+function listening(server: Server, at: ListenOptions | { fd: number }): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     server.once("error", reject);
-    server.listen(port, LOOPBACK, resolve);
+    server.listen(at, resolve);
   });
 }
 
@@ -156,12 +203,19 @@ function boundPort(server: Server, port: number): number {
   return typeof address === "object" && address !== null ? address.port : port;
 }
 
-function stopServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
+/** Stops `server` accepting and its heartbeat (`stopBeating`), and resolves once every accepted connection is answered and closed: each answer says `connection: close`. */
+function drainServer(server: Server, stopBeating: StopHeartbeat): Promise<void> {
   return new Promise<void>((resolve) => {
     stopBeating();
     server.close(() => resolve());
-    server.closeAllConnections();
   });
+}
+
+/** As {@link drainServer} of `server` and `stopBeating`, but what is still open is cut off. */
+function stopServer(server: Server, stopBeating: () => void): Promise<void> {
+  const closed = drainServer(server, stopBeating);
+  server.closeAllConnections();
+  return closed;
 }
 
 /**

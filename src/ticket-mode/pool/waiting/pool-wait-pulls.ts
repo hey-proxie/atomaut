@@ -23,6 +23,7 @@ import type { PullTrouble } from "../../wait-on/wait-pulls.types.ts";
 import type { FedTrouble } from "../../wait-on/index.types.ts";
 import { withoutHeldJobs } from "../../merge-holds/ask.ts";
 import { recordedHolds } from "../../merge-holds/store.ts";
+import { tellPaperworkHold } from "../../paperwork/waiting-note.ts";
 
 /** The least time between two reads of the pull requests of one run: one minute, as the wait's own reads are. */
 const MINUTE_MS = 60_000;
@@ -82,7 +83,7 @@ const isIdleOnWorkingNote = (entry: Entry, seen: string): boolean => entry.phase
 
 /**
  * Watch the pull requests an idle run waits on or opened. Called for a running run on each pass that finds its agent idle or done with a `working` note; at most one read a minute. The worker is told, with one prompt for all of them, of every
- * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes gets the run one fresh agent, and after that ends the run `needs-human`, naming
+ * pull request that has trouble at a head it has not been told of; a prompt herdr refuses is offered again on the next read. A read that sends no such prompt tells the worker what paperwork holds back its own pull requests (HEY-415, `paperwork/waiting-note.ts`). A review asking for changes that has stood for {@link WAITED_BLOCK_MINUTES} minutes gets the run one fresh agent, and after that ends the run `needs-human`, naming
  * the pull request and what was done, so it reads Needs you. A pull request that is clear of its trouble drops its record.
  * The feedback watch reads the pull requests of finished runs only, so a run that has not finished gets this watch.
  * The host's reads answer a promise, so the pass does not hold for them, and a read still under way is not started again.
@@ -95,7 +96,7 @@ export function watchWaitedPulls(context: PoolContext, entry: Entry, seen: strin
   if (!isIdleOnWorkingNote(entry, seen)) return;
   const place = runPlace(context, entry);
   const last = pullReadAt.get(place.name);
-  if (waitReading.has(place.name) || watchedPulls(entry).size === 0 || wasReadRecently(last, now())) return;
+  if (waitReading.has(place.name) || !hasPullsToRead(entry) || wasReadRecently(last, now())) return;
   pullReadAt.set(place.name, now());
   waitReading.add(place.name);
   settleReading(context, entry, place.name);
@@ -118,6 +119,12 @@ async function settleReading(context: PoolContext, entry: Entry, name: string): 
     waitReading.delete(name);
   }
 }
+
+/**
+ * Whether an idle run has a pull request to look at: one the watch reads, or one of its own that may be held for paperwork (HEY-415).
+ * @param entry the running run
+ */
+const hasPullsToRead = (entry: Entry): boolean => watchedPulls(entry).size > 0 || openPulls(entry).length > 0;
 
 /**
  * The pull requests to read for an idle worker, by address: those its `working` note waits on, and those it opened that are not known to have merged or closed. A wait `until: "reviewed"` is marked `reviewIsTheWait`, since its review is the wait's own end.
@@ -147,8 +154,10 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
   const entry = context.store.get().entries.find((each) => each.ticket.key === started.ticket.key);
   if (entry === undefined || !isStillWaiting(context, entry)) return;
   startOwedReviews(context, entry, troubles.reads);
-  const fed = await tellWorkerAndRecord(context, entry, troubles);
-  endOnStandingBlock({ context, entry, troubles, fed });
+  const { fed, prompted } = await tellWorkerAndRecord(context, entry, troubles);
+  const acted = endOnStandingBlock({ context, entry, troubles, fed });
+  if (prompted || acted) return;
+  await tellPaperworkHold({ context, entry, reads: troubles.reads, isStillWaiting: () => isSameRun(context, entry) && isStillWaiting(context, entry) });
 }
 
 /**
@@ -157,14 +166,14 @@ async function readAndTell(context: PoolContext, started: Entry): Promise<void> 
  * @param entry the running run
  * @param troubles the read of the run's pull requests
  */
-async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles: Troubles): Promise<Record<string, FedTrouble>> {
+async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles: Troubles): Promise<{ fed: Record<string, FedTrouble>; prompted: boolean }> {
   const { now } = context;
   const before = entry.working?.fed ?? {};
   const fresh = [...troubles.found].filter(([url, trouble]) => !wasTold(before[url], trouble));
   const refusal = await tellWorker(context, entry, fresh);
   const fed = fedAfter(troubles, { before, now: now(), delivery: { told: fresh.length > 0 && refusal === null, refusal } });
   if (JSON.stringify(fed) !== JSON.stringify(before)) updateEach(context, runMembers(context, entry), (queue, key) => recordFed(queue, key, fed));
-  return fed;
+  return { fed, prompted: fresh.length > 0 && refusal === null };
 }
 
 /**
@@ -174,13 +183,15 @@ async function tellWorkerAndRecord(context: PoolContext, entry: Entry, troubles:
  * @param options.entry the running run
  * @param options.troubles the read of the run's pull requests
  * @param options.fed what the board records for each pull request after this pass
+ * @returns whether the run was given a fresh agent or ended
  */
-function endOnStandingBlock({ context, entry, troubles, fed }: StandingBlockGiven): void {
+function endOnStandingBlock({ context, entry, troubles, fed }: StandingBlockGiven): boolean {
   const { now } = context;
   const block = standingBlock(troubles, fed, now());
   const current = context.store.get().entries.find((each) => each.ticket.key === entry.ticket.key);
-  if (block === null || current === undefined || !isSameRun(context, entry)) return;
+  if (block === null || current === undefined || !isSameRun(context, entry)) return false;
   if (!freshAgentOnce(context, current, { site: "standing-block", why: block })) end(context, current, { kind: "needs-human", reason: escalationReason(undefined, block) });
+  return true;
 }
 
 /**

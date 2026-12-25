@@ -15,8 +15,7 @@ import type { PoolReads } from "./pool-reads.types.ts";
 import { readRequests } from "./read-requests.ts";
 import type { SourceBook } from "./source-book.types.ts";
 import { webhookSource } from "./webhook-source.ts";
-import type { SourceDependencies } from "./start.types.ts";
-import type { WithReads, Stop, HostFile } from "./start.types.ts";
+import type { SourceDependencies, WithReads, Stop, HostFile } from "./start.types.ts";
 
 /** What ticket mode's cursor in the receiver's queue is called, under the board's state directory. */
 export const CURSOR_ENTRY = "tickets/github-events.cursor";
@@ -31,10 +30,44 @@ export async function startChangeHints({ reads, ...dependencies }: SourceDepende
   const report = readRequests({ reads, log: dependencies.log, later });
   const source = await changeHintSourceOf(dependencies);
   const stops = [source.start(report)];
+  if (source.name === "webhook") stops.push(await redeliveryOf(dependencies));
   if (reads.listening !== undefined) stops.push(startListening(dependencies, reads.listening, report));
   return () => {
     for (const stop of stops) stop();
   };
+}
+
+/**
+ * Starts asking for failed deliveries again on a `webhook` host, and returns what stops it. A start that fails is said, and stops no other source.
+ * @param deps the environment that names the host file, the log, the home directory and the clock
+ */
+async function redeliveryOf(dependencies: SourceDependencies): Promise<() => void> {
+  const started = await attemptAsync(() => startedRedelivery(dependencies));
+  if (started.ok) return started.value;
+  dependencies.log(`change hints: failed deliveries are not asked for again: ${messageOf(started.error)}`);
+  return () => {};
+}
+
+/**
+ * The look for failed deliveries, with the scheduler App the host file declares, and the receiver's queue.
+ * @param dependencies the sources' dependencies
+ * @param dependencies.env the environment that names the host file
+ * @param dependencies.log the log
+ * @param dependencies.home the home directory
+ * @param dependencies.now the clock
+ */
+async function startedRedelivery({ env: environment, log, home = homedir(), now = Date.now }: SourceDependencies): Promise<() => void> {
+  const app = await schedulerApp(hostFilePath(environment, home));
+  const { startRedelivery } = await import("./redelivery.ts");
+  return startRedelivery({ app, queuePath: (await queuePathOf(environment, home))!, log, now, every: everyMs });
+}
+
+/** The App of `github.identity.scheduler` in the host file at `path`, or null when that role is not an App's. */
+async function schedulerApp(path: string): Promise<{ appId: string; keyPath: string } | null> {
+  const host = JSON.parse(await readFile(path, "utf8")) as Record<string, unknown>;
+  const { readGithub } = await import("../../host-config/github-identity.ts");
+  const { scheduler } = readGithub(host, path).identity;
+  return scheduler.mode === "github-apps" ? scheduler : null;
 }
 
 /**

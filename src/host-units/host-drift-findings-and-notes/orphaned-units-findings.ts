@@ -2,7 +2,7 @@
  * The findings for installed units this repository no longer ships, each with the origin that says why it is an orphan.
  */
 import { readdirSync } from "node:fs";
-import { INSTALLED_DIR, SHIPPED_DIR, shippedUnitNames, unitPrefix } from "../shipped-unit-texts-and-declarations.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, shippedUnitNames, unitPrefix, isUnit } from "../shipped-unit-texts-and-declarations.ts";
 import type { Finding, OrphanOrigin } from "./index.types.ts";
 import type { OrphanedUnitsDependencies, UnknownOriginInput } from "./orphaned-units-findings.types.ts";
 import { defaultGit, orphanOrigin } from "./orphan-origin-git.ts";
@@ -54,7 +54,7 @@ export function orphanedUnits(dependencies: OrphanedUnitsDependencies = {}): Fin
 }
 
 function isOwnUnitFile(name: string, prefix: string): boolean {
-  return name.startsWith(prefix) && (name.endsWith(".service") || name.endsWith(".timer"));
+  return name.startsWith(prefix) && isUnit(name);
 }
 
 /**

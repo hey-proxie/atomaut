@@ -15,7 +15,6 @@ import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
 import { endReviewHolds, retryReviewHolds, didSettleClosedReviewHold, reconcileHolds, withBoardHolds } from "../merge-holds/review.ts";
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
-import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, decisionsChangeSince, adoptRememberedReviewers, rereviewKey } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
 import { lookAt } from "./reviewer-look.ts";
@@ -25,6 +24,7 @@ import { forgetUnlistedReads, forgetMendedClaimProblems } from "./pool-reviewers
 import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
 import { isBoardStopping, untilStop } from "../pool/board-stop.ts";
+import { askToMendAcceptance } from "../review-blocks/ask-worker.ts";
 export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers, isStillBlockedAt } from "./reviewer-start-attempts.ts";
 export { namedCommitOf, sayOnce, oneLookAtATime, isBodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
@@ -106,7 +106,7 @@ function addWord(word: ReviewerWord, more: ReviewerWord): void {
  */
 function verdictWord(context: PoolContext, url: string, state: ReviewState): ReviewerWord {
   const key = `${url}@${state.head}`;
-  const mend = askToMendAcceptance(context, url, key);
+  const mend = askToMendAcceptance(context, url, state.head);
   if (reviewVerdict(state.reviews, state.head) !== "not-convinced" || context.reviewerResumed.has(key)) return { lines: mend, requested: [] };
   context.reviewerResumed.add(key);
   rememberReviewers(context);
@@ -122,18 +122,6 @@ function notPostedOf(unposted: readonly UnpostedLine[]): Readonly<SaidAndRetry> 
   const lines = [...owed, ...unposted.filter(({ blocked }) => blocked)].map(({ said }) => said);
   const retries = owed.flatMap(({ retryAt }) => (retryAt === undefined ? [] : [retryAt]));
   return { said: lines.length > 0 ? lines.join("; ") : undefined, retryAt: retries.length > 0 && retries.length === owed.length ? Math.min(...retries) : undefined };
-}
-
-/**
- * What a round asks of the worker of the pull request at `url` whose acceptance stops the review of its head `key` (HEY-275): one line, once for the head, recorded in the pool `ctx` before it is asked; none for a block that is not the acceptance's.
- * @param context The pool context.
- */
-function askToMendAcceptance(context: PoolContext, url: string, key: string): string[] {
-  const repost = context.reviewerReposts.get(key);
-  if (repost?.blocked?.fault !== "acceptance" || repost.blocked.asked !== undefined) return [];
-  context.reviewerReposts.set(key, { ...repost, blocked: { ...repost.blocked, asked: context.now() } });
-  rememberReviewers(context);
-  return [acceptanceRoundLine(url, repost.blocked)];
 }
 
 /**

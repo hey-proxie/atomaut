@@ -8,10 +8,8 @@ import { join } from "node:path";
 import { renderedName } from "../host/host-config.ts";
 import { forgetFailures } from "./forget-failures.ts";
 import { keepPrevious, textIfThere } from "./keep-previous.ts";
-import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix } from "./shipped-unit-texts-and-declarations.ts";
-import type { RemovalDependencies } from "./unit-removal.types.ts";
-import type { Unwanted } from "./unit-removal.types.ts";
-import type { Removal } from "./unit-removal.types.ts";
+import { INSTALLED_DIR, SHIPPED_DIR, TOOL_ENTRIES, isUnit, shippedUnitNames, startedByEnable, templateRefusals, unitPrefix, removalRank } from "./shipped-unit-texts-and-declarations.ts";
+import type { RemovalDependencies, Unwanted, Removal } from "./unit-removal.types.ts";
 import type { TemplateRefusal } from "./shipped-unit-texts-and-declarations.types.ts";
 
 
@@ -34,7 +32,7 @@ export function removeUnaskedUnits(dependencies: RemovalDependencies): string[] 
 }
 
 /**
- * The installed units of the tool's own templates that a rule of the host of `dependencies` refuses, timers first so that none starts its service again.
+ * The installed units of the tool's own templates that a rule of the host of `dependencies` refuses, timers and sockets first so that none starts its service again.
  * @param dependencies the host, its units and the seams that read them
  */
 function unwantedUnits(dependencies: RemovalDependencies): Unwanted[] {
@@ -45,7 +43,7 @@ function unwantedUnits(dependencies: RemovalDependencies): Unwanted[] {
   const found = TOOL_ENTRIES.map((template) => ({ unit: renderedName(template, prefix), template }))
     .filter(({ unit }) => isUnit(unit) && !shipped.has(unit) && isUnitFile(join(installedDirectory, unit), lstat))
     .flatMap(({ unit, template }) => refusedUnit(unit, template, whyNot));
-  return found.toSorted((a, b) => Number(b.unit.endsWith(".timer")) - Number(a.unit.endsWith(".timer")));
+  return found.toSorted((a, b) => removalRank(a.unit) - removalRank(b.unit));
 }
 
 /**

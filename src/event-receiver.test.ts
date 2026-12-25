@@ -5,7 +5,8 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, test } from "node:test";
-import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, serve, SEEN_LIMIT } from "./event-receiver.ts";
+import { HEARTBEAT_MS, MAX_BODY_BYTES, MAX_QUEUE_BYTES, openLedger, parseArguments, receiveDelivery, serve, SEEN_LIMIT, handedSocket, refuseForeignSocket } from "./event-receiver.ts";
+import { parseArguments as parseArgs } from "./event-receiver.ts";
 import type { HeartbeatFiles, HeartbeatStep, PostReply, QueueLine, RefusalCase, RefusedStartCase, ReceiverHandle, ServeAnswerCase, SetClock } from "./event-receiver.types.ts";
 
 const SECRET = "s3cr3t-DISTINCTIVE-value-0451";
@@ -307,3 +308,26 @@ async function received() {
   const post = (id: string) => fetch(`http://127.0.0.1:${receiver.port}/`, { method: "POST", headers: delivery(PULL_REQUEST, { "x-github-delivery": id }).headers as Record<string, string>, body: PULL_REQUEST });
   return { queue, post, receiver };
 }
+
+test("HEY-414: with no socket handed, or one handed to another process, the receiver binds the port itself", async () => {
+  assert.equal(handedSocket({}, 42), null);
+  assert.equal(handedSocket({ LISTEN_PID: "41", LISTEN_FDS: "1" }, 42), null);
+  assert.equal(handedSocket({ LISTEN_PID: "42", LISTEN_FDS: "0" }, 42), null);
+  assert.equal(handedSocket({ LISTEN_PID: "42", LISTEN_FDS: "1" }, 42), 3, "POSITIVE CONTROL: its own pid takes fd 3");
+
+  const directory = scratch();
+  const secretFile = join(directory, "secret");
+  writeFileSync(secretFile, `${SECRET}\n`);
+  const started = await serve({ port: 0, secretFile, queue: join(directory, "q"), log: () => {}, env: { LISTEN_PID: "1", LISTEN_FDS: "1" } });
+  const address = started.server.address();
+  assert.ok(typeof address === "object" && address?.address === "127.0.0.1" && address.port > 0);
+  await started.stop();
+});
+
+test("HEY-414: more than one handed socket, and one on another address or port, are refused by name", () => {
+  assert.throws(() => handedSocket({ LISTEN_PID: "42", LISTEN_FDS: "2" }, 42), /LISTEN_FDS is 2/);
+  assert.throws(() => refuseForeignSocket({ address: "0.0.0.0", family: "IPv4", port: 8787 }, 8787), /listens on 0\.0\.0\.0:8787, not 127\.0\.0\.1:8787/);
+  assert.throws(() => refuseForeignSocket({ address: "127.0.0.1", family: "IPv4", port: 9000 }, 8787), /listens on 127\.0\.0\.1:9000/);
+  assert.throws(() => refuseForeignSocket("/run/some.sock", 8787), /some\.sock/);
+  assert.doesNotThrow(() => refuseForeignSocket({ address: "127.0.0.1", family: "IPv4", port: 8787 }, 8787));
+});
