@@ -88,7 +88,6 @@
     "src/test-host/test-host-project-tree.test.ts": 134,
     "src/test-host/test-host.test.ts": 90,
     "src/test-titles/ci-job-script.test.ts": 91,
-    "src/test-titles/test-titles-cli.test.ts": 307,
     "src/ticket-mode/board-filing/other-board.test.ts": 72,
     "src/ticket-mode/hook/check-gate.test.ts": 108,
     "src/ticket-mode/project-checkout/mover.test.ts": 158,
