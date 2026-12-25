@@ -71,7 +71,8 @@ function unitWithoutHostVariable({ unit, text, dropIns, tools }: UnitHostVariabl
  * @param unitText @returns {string | null}
  */
 export function workingDirectoryOf(unitText: string | null): string | null {
-  const matches = (unitText ?? "").matchAll(/^WorkingDirectory=(.*)$/gm)
+  if (unitText === null) return null;
+  const matches = unitText.matchAll(/^WorkingDirectory=(.*)$/gm)
     .map((m) => m[1].trim().replace(/^-/, "").trim()).toArray();
   const last = matches.at(-1) ?? null;
   return last === null || last === "" ? null : last;
