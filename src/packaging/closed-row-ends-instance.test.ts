@@ -324,7 +324,7 @@ test("#3535 the gate's `main` hands the follow-ups' closed claims to the orders:
   const main = workGateSource();
   assert.match(main, /const \{[^}]*\bclosedClaims\b[^}]*\} = readOpenRowFollowUps\(allOpen\)/, "read in the follow-ups' wave");
   assert.match(main, /withClosedClaims\(claimStallsWithFacts\(lanes\.openRowsRead, lanes\.claimedComments, \{ prs: lanes\.prs, otherScopes: lanes\.otherScopes, seams: \{ openRowsPaced: !lanes\.primaryRead \}, waitFacts: lanes\.waitReads\?\.facts \?\? null \}\), lanes\.closedClaims\)/, "and handed to the orders");
-  assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repoNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
+  assert.match(main, /\.\.\.closedClaimsNow\(closedClaims, \{ trackerRepo: repositoryNow\(\), stateDir: REVIEWER_STATE_DIR \}\)/, "which turns them into orders beside the open claims' own");
 });
 
 test("#745 (8) the follow-ups' wave reads each declared tracker once, from the one listing", () => {
