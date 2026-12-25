@@ -10,6 +10,9 @@ export type UnitSeams = Readonly<{
 /** A lock file that was taken. */
 export type Lock = Readonly<{ release: () => void }>;
 
+/** A lock file that a live process holds: the pid of its holder. */
+export type LockHeld = Readonly<{ holder: number }>;
+
 /** What `atomaut process` reads and does on the machine. */
 export type ProcessMachine = UnitSeams & Readonly<{
   /** `systemd-run --user` with `args`; rejects with what it said. */
@@ -23,7 +26,7 @@ export type ProcessMachine = UnitSeams & Readonly<{
   /** The run's unit of the scope the caller is in, or null outside every run's scope. */
   callerUnit: () => string | null;
   /** Take the lock file at `path`, or say which live process has it; one whose holder is gone is taken over. */
-  lock: (path: string) => Lock | Readonly<{ holder: number }>;
+  lock: (path: string) => Lock | LockHeld;
   wait: (ms: number) => Promise<void>;
   now: () => number;
 }>;

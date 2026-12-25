@@ -81,6 +81,7 @@ export function newSteps(record: ProcessRecord, live: ReadonlySet<string>, now: 
 }
 
 /** The step a process in `status` ended with, or null while it lives. PURE. */
+// eslint-disable-next-line unicorn/prefer-includes-over-repeated-comparisons -- the chain narrows status to the steps a process ends with, which includes() would not
 const endOf = (status: ProcessStatus): TicketProcessStep | null => (status === "starting" || status === "running" || status === "retrying" ? null : status);
 
 /**
@@ -123,7 +124,8 @@ async function stopEnded({ ctx, seams, live, memory }: Pass, records: readonly P
   const seenBefore = new Set(memory.ended);
   memory.ended.clear();
   for (const { key } of left) memory.ended.add(key);
-  for (const record of left.filter(({ key }) => seenBefore.has(key))) {
+  const seenLeft = left.filter(({ key }) => seenBefore.has(key));
+  for (const record of seenLeft) {
     if (await isStopped({ seams, memory }, unitOf(record), record.key) && isLiveStatus(record.state.status)) logStep(ctx, record, "ticket-ended");
   }
 }
@@ -142,7 +144,8 @@ export function hasEnded(entry: Entry | undefined): boolean {
 async function stopUnrecorded({ ctx, seams, live, memory }: Pass, { records, unreadable }: AllRecords): Promise<void> {
   const recorded = new Set(records.map(unitOf));
   const keys = new Map(ticketKeysIn(ctx.settings.stateDir).map((key) => [unitKeyOf(key), key]));
-  for (const unit of [...live].filter((each) => !recorded.has(each))) {
+  const unrecorded = [...live].filter((each) => !recorded.has(each));
+  for (const unit of unrecorded) {
     const key = keys.get(TICKET_UNIT.exec(unit)?.[1] ?? "");
     if (key === undefined) sayOnce(memory, `${unit} is a process of a ticket this board does not have; it is left alone`);
     else if (!unreadable.has(key) && await isStopped({ seams, memory }, unit, key)) log(`${key}: stopped ${unit}, which had no record`);

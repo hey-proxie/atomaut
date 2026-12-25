@@ -16,13 +16,14 @@ import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
 import { ticketFilesDirectory } from "./record.ts";
 import type { ProcessState } from "./record.types.ts";
+import type { BoardOptions, EntryChange, EntryChangeOrRemoval, ProcessStateCase } from "./pass.types.ts";
 
 const KEY = "NBF-1";
 const UNIT = "atomaut-ticket-NBF_1-web.service";
 const PULL = { repo: "o/r", url: "https://github.com/o/r/pull/1" };
 
 /** A board whose ticket NBF-1 runs, with a live process `web`, and the machine it is on; its herdr answers nothing when `herdrFails`. `over` changes the ticket's entry; `pass` is one minute's sweep of a board, by default this one. */
-async function boardWith({ herdrFails = false }: Readonly<{ herdrFails?: boolean }> = {}) {
+async function boardWith({ herdrFails = false }: BoardOptions = {}) {
   const machine = fakeMachine();
   const made = poolFixture({ now: () => machine.clock.now });
   await made.pool.tick();
@@ -34,10 +35,10 @@ async function boardWith({ herdrFails = false }: Readonly<{ herdrFails?: boolean
   const pool = board();
   const change = (over: Partial<Entry> | null): void => {
     const queue = made.store.get();
-    made.store.set({ ...queue, entries: queue.entries.flatMap((entry) => (over === null ? [] : [{ ...entry, ...over }])) });
+    made.store.set({ ...queue, entries: over === null ? [] : queue.entries.map((entry) => ({ ...entry, ...over })) });
   };
   const say = (state: Partial<ProcessState>): void => void recorded(made.settings.stateDir, KEY, { state: stateWith(state) });
-  const steps = () => logOf(made.store.get(), KEY).flatMap((event) => (event.kind === "ticket-process" ? [[event.step, event.detail]] : []));
+  const steps = () => logOf(made.store.get(), KEY).filter((event) => event.kind === "ticket-process").map((event) => [event.step, event.detail]);
   const prompts = () => made.herdr.calls.filter((commandArguments) => commandArguments.includes("prompt")).map((commandArguments) => commandArguments.join(" ")).filter((text) => text.includes("process web"));
   return { ...made, machine, dir: directory, board, change, say, steps, prompts, pass: async (on = pool) => { await logged(() => on.keepRunsCapped()); } };
 }
@@ -49,7 +50,7 @@ testEach("HEY-261: a ticket that has ended has its process stopped on the second
   { name: "merged", over: finished({ outcome: { kind: "ready-pr", prs: [PULL] }, pullStates: { [PULL.url]: "merged" } }) },
   { name: "cancelled with a pull request still open", over: finished({ outcome: { kind: "ready-pr", prs: [PULL] }, trackerState: "canceled" }) },
   { name: "done with nothing to merge", over: finished({ outcome: { kind: "checked", reason: "" } }) },
-] as { name: string; over: Partial<Entry> | null }[], async ({ over }) => {
+] as EntryChangeOrRemoval[], async ({ over }) => {
   const made = await boardWith();
   made.change(over);
   await made.pass();
@@ -70,7 +71,7 @@ testEach("HEY-261: a ticket that goes on keeps its process", [
   { name: "queued for its next step", over: { phase: "queued", workspace: undefined } },
   { name: "queued again on another model", over: { phase: "queued", workspace: undefined, model: "opus" } },
   { name: "with a pull request open", over: finished({ outcome: { kind: "ready-pr", prs: [PULL] } }) },
-] as { name: string; over: Partial<Entry> }[], async ({ over }) => {
+] as EntryChange[], async ({ over }) => {
   const made = await boardWith();
   made.change(over);
   for (let pass = 0; pass < 3; pass += 1) await made.pass();
@@ -110,7 +111,7 @@ testEach("HEY-261: an end the run did not ask for is one event and one message t
   { name: "the limit", state: { status: "limit" }, step: ["limit", ""], says: /process web was stopped at its time limit\./ },
   { name: "its own end", state: { status: "ended", detail: "exit 0" }, step: ["ended", "exit 0"], says: /process web ended by itself \(exit 0\)\./ },
   { name: "a unit that is gone", state: {}, step: ["lost", ""], says: /process web is gone/ },
-] as { name: string; state: Partial<ProcessState>; step: string[]; says: RegExp }[], async ({ state, step, says }) => {
+] as ProcessStateCase[], async ({ state, step, says }) => {
   const made = await boardWith();
   await made.pass();
   writeFileSync(join(made.dir, "output.log"), "listening\nError: no such\tfile\n");

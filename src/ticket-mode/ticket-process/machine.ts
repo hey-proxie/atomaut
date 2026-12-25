@@ -8,7 +8,7 @@ import { acquireLock, ListenerLockHeld } from "../../messaging/listener-lock.ts"
 import { assertServiceManagerAllowed } from "../../plugins/service-manager-under-tests.ts";
 import { unitOfProcess } from "../jobserver/service.ts";
 import { TICKET_UNIT } from "./record.ts";
-import type { UnitSeams, Lock, ProcessMachine } from "./machine.types.ts";
+import type { UnitSeams, Lock, LockHeld, ProcessMachine } from "./machine.types.ts";
 
 /** The longest a call of systemd's is waited for: a stop takes up to its unit's `TimeoutStopSec`, 10 seconds. */
 const SYSTEMD_MS = 30_000;
@@ -35,7 +35,7 @@ export function liveMachine(): ProcessMachine {
   return {
     ...liveUnitSeams(),
     launch: async (commandArguments) => void (await run("systemd-run", ["--user", ...commandArguments])),
-    portProblem, accepts, isHealthy,
+    portProblem, accepts: isAccepting, isHealthy,
     callerUnit: () => unitOfProcess(process.pid),
     lock: lockAt,
     wait: (ms) => wait(ms),
@@ -44,7 +44,7 @@ export function liveMachine(): ProcessMachine {
 }
 
 /** Take the lock file at `path`, or answer who has it. */
-function lockAt(path: string): Lock | Readonly<{ holder: number }> {
+function lockAt(path: string): Lock | LockHeld {
   const taken = attempt(() => acquireLock(path));
   if (taken.ok) return taken.value;
   if (taken.error instanceof ListenerLockHeld) return { holder: taken.error.holder };
@@ -64,7 +64,7 @@ export function liveUnitsIn(shown: string): string[] {
   return shown.split("\n\n").flatMap((block) => {
     const unit = /^Id=(.+)$/m.exec(block)?.[1] ?? "";
     const isOver = /^ActiveState=(?:inactive|failed)$/m.test(block);
-    return TICKET_UNIT.test(unit) && !isOver ? [unit] : [];
+    return !isOver && TICKET_UNIT.test(unit) ? [unit] : [];
   });
 }
 
@@ -76,7 +76,7 @@ export const portProblem = (port: number): Promise<string | null> => new Promise
 });
 
 /** Whether `port` accepts a connection on 127.0.0.1. */
-const accepts = (port: number): Promise<boolean> => new Promise((done) => {
+const isAccepting = (port: number): Promise<boolean> => new Promise((done) => {
   const socket = connect({ port, host: "127.0.0.1", timeout: CONNECT_MS });
   socket.once("connect", () => done(true)).once("error", () => done(false)).once("timeout", () => done(false));
   socket.once("connect", () => socket.destroy()).once("timeout", () => socket.destroy());

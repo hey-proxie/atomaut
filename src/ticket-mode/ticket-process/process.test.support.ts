@@ -4,6 +4,7 @@
 import type { ProcessMachine } from "./machine.types.ts";
 import { processDirectory, ticketFilesDirectory, writeSpec, writeState } from "./record.ts";
 import type { ProcessSpec, ProcessState } from "./record.types.ts";
+import type { OnLaunch, RecordedOptions } from "./process.types.ts";
 
 export const MINUTE = 60_000;
 export const HOUR = 60 * MINUTE;
@@ -18,15 +19,12 @@ export const specWith = (over: Partial<ProcessSpec> = {}): ProcessSpec =>
 export const stateWith = (over: Partial<ProcessState> = {}): ProcessState => ({ status: "running", begun: START, at: START, failures: 0, detail: "", ...over });
 
 /** Write the record of the process `spec` in `state` for the ticket `key` under `stateDirectory`, and answer its folder. */
-export function recorded(stateDirectory: string, key: string, { spec = specWith(), state = stateWith() }: Readonly<{ spec?: ProcessSpec; state?: ProcessState }> = {}): string {
+export function recorded(stateDirectory: string, key: string, { spec = specWith(), state = stateWith() }: RecordedOptions = {}): string {
   const directory = processDirectory(ticketFilesDirectory(stateDirectory, key), spec.name);
   writeSpec(directory, spec);
   writeState(directory, state);
   return directory;
 }
-
-/** What a test's `systemd-run` does once the unit of the process in `dir` lives. */
-type OnLaunch = (directory: string) => void;
 
 /** A machine in memory whose units, ports and clock a test sets, with what it changes in `over`. `launched` holds what `systemd-run` was given, and `stopped` each unit that was stopped. A launch makes its unit live and then does `onLaunch`. */
 export function fakeMachine(over: Partial<ProcessMachine> = {}, onLaunch: OnLaunch = () => {}) {

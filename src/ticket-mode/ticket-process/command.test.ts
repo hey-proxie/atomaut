@@ -8,6 +8,7 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { main } from "./command.ts";
+import type { ListedProcess, RunOptions } from "./command.types.ts";
 import type { ProcessMachine } from "./machine.types.ts";
 import { fakeMachine, HOUR, MINUTE, recorded, specWith, START, stateWith } from "./process.test.support.ts";
 import { processDirectory, readSpec, readState, ticketFilesDirectory, writeState } from "./record.ts";
@@ -19,7 +20,7 @@ const START_WEB = ["start", "--name=web", "--limit=6h", "--port=8080", "--", "no
  * The command for a run of HEY-1, on a machine changed by `over`, with `env` in its shell, whose supervisor writes `launchedAs` as it starts; HEY-2 is a ticket of the same board.
  * @param options what the machine, the start and the environment are changed to
  */
-function runOf(options: Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }> = {}) {
+function runOf(options: RunOptions = {}) {
   const { over = {}, launchedAs = "running", env: environment = {} } = options;
   const stateDirectory = tmpDir("ticket-process-");
   const cwd = tmpDir("ticket-process-cwd-");
@@ -53,7 +54,8 @@ test("HEY-261: a variable is passed by name, and its value is neither recorded n
   const made = runOf({ env: { API_KEY: "s3cret" } });
   assert.equal(await made.run("start", "--name=web", "--limit=30m", "--env=API_KEY", "--", "node", "x.mjs"), 0);
   assert.ok(made.launched[0]!.includes("--setenv=API_KEY"));
-  assert.doesNotMatch(made.launched[0]!.join(" ") + readFileSync(join(made.directoryOf("web"), "spec.json"), "utf8") + made.said.join(""), /s3cret/);
+  const written = readFileSync(join(made.directoryOf("web"), "spec.json"), "utf8");
+  assert.doesNotMatch(made.launched[0]!.join(" ") + written + made.said.join(""), /s3cret/);
 });
 
 testEach("HEY-261: start refuses what it cannot start, and starts nothing", [
@@ -62,6 +64,7 @@ testEach("HEY-261: start refuses what it cannot start, and starts nothing", [
   { name: "a limit under a minute", args: ["--name=web", "--limit=0m"], says: /--limit is needed/ },
   { name: "a name that is a path", args: ["--name=../web", "--limit=1h"], says: /--name is needed/ },
   { name: "a port that is none", args: ["--name=web", "--limit=1h", "--port=http"], says: /--port must be a port number/ },
+  // eslint-disable-next-line unicorn/prefer-https -- the case is a plain http address of another host, which the command must refuse as not on this host
   { name: "a health address of another host", args: ["--name=web", "--limit=1h", "--health=http://example.com/"], says: /--health must be an http:/ },
   { name: "the ticket's own variable", args: ["--name=web", "--limit=1h", "--env=ATOMAUT_TICKET"], says: /--env may not name ATOMAUT_TICKET/ },
   { name: "the run's TMPDIR", args: ["--name=web", "--limit=1h", "--env=TMPDIR"], says: /--env may not name/ },
@@ -129,7 +132,8 @@ test("HEY-261: a name that lives is refused, and one that has ended is used agai
   writeFileSync(join(made.directoryOf("web"), "output.log"), "the first life\n");
   await made.run("stop", "web");
   assert.equal(await made.run(...START_WEB), 0);
-  assert.equal(readFileSync(join(made.directoryOf("web"), "output.log.1"), "utf8"), "the first life\n");
+  const firstLife = readFileSync(join(made.directoryOf("web"), "output.log.1"), "utf8");
+  assert.equal(firstLife, "the first life\n");
 });
 
 test("HEY-261: a ticket has at most 8 live processes, and another ticket's do not count", async () => {
@@ -211,7 +215,8 @@ test("HEY-261: list shows how each process is, and one whose unit is gone as los
   await made.run("list");
   assert.equal(made.said.at(-1), "api: lost\nweb: running, port 8080, 5h 59m left");
   await made.run("list", "--json");
-  assert.deepEqual(JSON.parse(made.said.at(-1)!).map(({ name, status }: { name: string; status: string }) => [name, status]), [["api", "lost"], ["web", "running"]]);
+  const listed: ListedProcess[] = JSON.parse(made.said.at(-1)!);
+  assert.deepEqual(listed.map(({ name, status }) => [name, status]), [["api", "lost"], ["web", "running"]]);
 });
 
 test("HEY-261: log prints the end of the output, over the file that was moved aside", async () => {

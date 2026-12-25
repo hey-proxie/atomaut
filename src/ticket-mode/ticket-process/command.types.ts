@@ -19,3 +19,9 @@ export type Task<T> = () => Promise<T>;
 
 /** What a unit's start arguments are read at: the time, and the environment the caller's shell gives. */
 export type UnitArgumentsOptions = Readonly<{ now: number; env: NodeJS.ProcessEnv }>;
+
+/** The options of one run of the command in a test: what the machine, the start and the environment are changed to. */
+export type RunOptions = Readonly<{ over?: Partial<ProcessMachine>; launchedAs?: "running" | "failed"; env?: NodeJS.ProcessEnv }>;
+
+/** A process as `list --json` shows it: its name and its status. */
+export type ListedProcess = { name: string; status: string };
