@@ -2,7 +2,7 @@
  * (#3232) THE RATCHET (`lib/pin-ratchet.ts`) SHOWN ON THE FAILURE IT EXISTS FOR: two pull requests that each add ONE entry to a pinned
  * population are each green against their own base and must still be green merged, in EITHER order.
  *
- * A throwaway repository holds a population (`pop/<name>`), its declarations (`declared.txt`, one `name: reason` per line, sorted, so two
+ * A repository (in memory, `lib/memory-repository.test.support.ts`; the pairs that need git's own merge are in `pin-ratchet.e2e.test.ts`) holds a population (`pop/<name>`), its declarations (`declared.txt`, one `name: reason` per line, sorted, so two
  * branches that insert at different places merge without a textual conflict) and the OLD form's shared total (`count.txt`). Two branches add a
  * different entry each, declared, and bump the total the way each author honestly would. They are merged in both orders and each merge result
  * is judged against ITS first parent, which is what `merge_group` hands the gate (`HEAD^1`).
@@ -22,344 +22,239 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
-import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV, type Declaration } from "../lib/pin-ratchet.ts";
-import { withGitSandbox, type GitSandbox } from "../lib/git-sandbox.ts";
-import { TOOL_ROOT } from "./copied-tool-fixture.ts";
+import { changedSince, judgePin, resolveBase, TOOL_REPO_ENV } from "../lib/pin-ratchet.ts";
+import { MemoryRepository } from "../lib/memory-repository.test.support.ts";
+import { memoryPinGit } from "../lib/pin-git-memory.test.support.ts";
+import type { PinGit } from "../lib/pin-git.ts";
+import { tmpDir } from "../lib/tmp-fixture.ts";
+import { declarationsIn, LEGACY_EXACT, QUEUE, scan, SEED, write, writeEntry, writeSeed } from "./pin-ratchet.test.support.ts";
 
-const QUEUE = { GITHUB_EVENT_NAME: "merge_group" };
-const SEED = ["b", "m", "y"];
+type Box = { dir: string; repo: MemoryRepository; git: PinGit };
 
-const scan = (root: string): string[] => readdirSync(join(root, "pop")).sort();
+function box(): Box {
+  const dir = tmpDir("pin-ratchet-");
+  const repo = new MemoryRepository(dir);
+  return { dir, repo, git: memoryPinGit(repo) };
+}
+
+/** In `at`, seeds `main`, then merges a branch adding the entry `q` under `reason` (null declares nothing). */
+function mergeAddingQ(at: Box, reason: string | null): void {
+  seed(at);
+  branchAdding(at, "q", reason);
+  at.repo.checkout("main");
+  at.repo.merge("adds-q");
+}
+
+function seed({ dir, repo }: Box): void {
+  writeSeed(dir);
+  repo.commit("seed");
+}
 
 /**
- * The OLD form, kept so the pair above can be shown red under it: the population must EQUAL the shared total.
- * @param dir the throwaway repository whose population and `count.txt` are compared
+ * A branch off `main` adding ONE entry.
+ * @param at the repository
+ * @param name the entry to add
+ * @param reason the declared reason, or null to leave it undeclared
  */
-const LEGACY_EXACT = (dir: string): string[] =>
-  scan(dir).length === Number(readFileSync(join(dir, "count.txt"), "utf8")) ? [] : [`${scan(dir).length} entries, ${readFileSync(join(dir, "count.txt"), "utf8").trim()} recorded`];
-
-/**
- * Seeds `main`, then merges a branch adding the entry `q` under `reason` (null declares nothing).
- * @param box the sandbox holding the repository
- * @param reason the declared reason for `q`, or null to declare nothing
- */
-function mergeAddingQ(box: GitSandbox, reason: string | null): void {
-  seed(box);
-  branchAdding({ box, branch: "adds-q", name: "q", reason });
-  box.run(["checkout", "-q", "main"]);
-  merge(box, "adds-q");
+function branchAdding(at: Box, name: string, reason?: string | null): void {
+  at.repo.branch(`adds-${name}`, "main");
+  writeEntry(at.dir, name, reason);
+  at.repo.commit(`add ${name}`);
 }
 
 /**
- * A branch off `main` adding ONE entry, declared unless `reason` is null, and bumping the shared total as its author honestly would.
- * @param options the sandbox, the branch, the entry and its reason
- * @param options.box the sandbox holding the repository
- * @param options.branch the name of the branch to create
- * @param options.name the entry to add to the population
- * @param options.reason the declared reason for the entry, or null to leave it undeclared; by default a reason that names the entry
- */
-function branchAdding({ box, branch, name, reason = `reason for ${name}` }: { box: GitSandbox; branch: string; name: string; reason?: string | null }): void {
-  box.run(["checkout", "-q", "-b", branch, "main"]);
-  write(box, `pop/${name}`, "");
-  declare(box, [...declarationsIn(box.dir).map((d) => `${d.name}: ${d.reason}`), ...(reason === null ? [] : [`${name}: ${reason}`])]);
-  write(box, "count.txt", `${scan(box.dir).length}\n`);
-  box.run(["add", "-A"]);
-  box.commit(`add ${name}`);
-}
-
-function declarationsIn(dir: string): Declaration[] {
-  return readFileSync(join(dir, "declared.txt"), "utf8").split("\n").filter(Boolean).map((line) => {
-    const [name, ...reason] = line.split(": ");
-    return { name, reason: reason.join(": ") };
-  });
-}
-
-function write(box: GitSandbox, path: string, text: string): void {
-  mkdirSync(join(box.dir, path, ".."), { recursive: true });
-  writeFileSync(join(box.dir, path), text);
-}
-
-function declare(box: GitSandbox, lines: string[]): void {
-  write(box, "declared.txt", `${[...lines].sort().join("\n")}\n`);
-}
-
-/**
- * `main` holds `SEED`, each declared with a reason, and a total of 3.
- * The branch is named by hand: the sandbox has already run `git init`, and a re-init ignores `-b`, so where `init.defaultBranch` is unset (CI) the unborn branch would stay `master`.
- * @param box the sandbox to seed
- */
-function seed(box: GitSandbox): void {
-  box.run(["symbolic-ref", "HEAD", "refs/heads/main"]);
-  for (const name of SEED) write(box, `pop/${name}`, "");
-  declare(box, SEED.map((name) => `${name}: reason for ${name}`));
-  write(box, "count.txt", "3\n");
-  box.run(["add", "-A"]);
-  box.commit("seed");
-}
-
-function merge(box: GitSandbox, branch: string): void {
-  box.run(["-c", "user.name=Git Sandbox Test", "-c", "user.email=git-sandbox-test@example.invalid", "merge", "-q", "--no-ff", "-m", `merge ${branch}`, branch]);
-}
-
-/**
- * Merge `branches` into `main` one after another, returning each merge result's verdicts.
- * @param box the sandbox holding the repository
- * @param branches the branches to merge, in order
- */
-function mergeInOrder(box: GitSandbox, branches: string[]) {
-  box.run(["checkout", "-q", "main"]);
-  return branches.map((branch) => {
-    merge(box, branch);
-    return { branch, ratchet: ratchetAt(box.dir), legacy: LEGACY_EXACT(box.dir), population: scan(box.dir) };
-  });
-}
-
-/**
- * The converted check at the tree `dir` holds, against its first parent.
- * @param dir the repository whose tree is judged
+ * The converted check at the tree `at` holds, against its first parent.
+ * @param at the repository whose tree is judged
  * @param env the environment variables the judgement reads, such as `GITHUB_EVENT_NAME`
  */
-function ratchetAt(dir: string, env: NodeJS.ProcessEnv = QUEUE) {
-  return judgePin({ repo: dir, paths: ["pop"], scan, current: scan(dir), declared: declarationsIn(dir), env });
-}
-
-function twoBranches(box: GitSandbox): void {
-  seed(box);
-  branchAdding({ box, branch: "adds-c", name: "c" });
-  branchAdding({ box, branch: "adds-p", name: "p" });
+function ratchetAt(at: Box, env: NodeJS.ProcessEnv = QUEUE) {
+  const { dir, git } = at;
+  return judgePin({ repo: dir, paths: ["pop"], scan, current: scan(dir), declared: declarationsIn(dir), env, git });
 }
 
 test("POSITIVE CONTROL: the seed is green under both forms, and the ratchet read a BASE", () => {
-  withGitSandbox((box) => {
-    seed(box);
-    commitNoteOnNext(box, "a change that adds nothing to the population");
-    const verdict = ratchetAt(box.dir);
+  const at = box();
+    seed(at);
+    commitNoteOnNext(at, "a change that adds nothing to the population");
+    const verdict = ratchetAt(at);
     assert.deepEqual(verdict.undeclared, []);
     assert.match(verdict.judged, /^as a ratchet against /, "the base was not read, so the green below would be the strict form");
-    assert.deepEqual(LEGACY_EXACT(box.dir), []);
-    assert.deepEqual(scan(box.dir), SEED, "an empty population would make every verdict here vacuously green");
-  });
+    assert.deepEqual(LEGACY_EXACT(at.dir), []);
+    assert.deepEqual(scan(at.dir), SEED, "an empty population would make every verdict here vacuously green");
 });
 
-for (const order of [["adds-c", "adds-p"], ["adds-p", "adds-c"]]) {
-  test(`two changes that each add one declared entry: the RATCHET is green at both merges, ${order.join(" then ")}`, () => {
-    withGitSandbox((box) => {
-      twoBranches(box);
-      const results = mergeInOrder(box, order);
-      assert.deepEqual(results.map((r) => r.population.length), [4, 5], "the second merge must hold BOTH additions");
-      for (const { branch, ratchet } of results) {
-        assert.deepEqual(ratchet.undeclared, [], `merge of ${branch}: ${ratchet.judged}`);
-        assert.match(ratchet.judged, /^as a ratchet against /);
-      }
-    });
-  });
-
-  test(`the same pair under LEGACY_EXACT is green at the first merge and RED at the second, ${order.join(" then ")}`, () => {
-    withGitSandbox((box) => {
-      twoBranches(box);
-      const [first, second] = mergeInOrder(box, order);
-      assert.deepEqual(first.legacy, [], "the first merge is an honest single change, green under the old form too");
-      assert.equal(second.legacy.length, 1, "both authors changed the total 3 to 4 identically, so it merged to 4 beside a population of 5");
-      assert.match(second.legacy[0], /5 entries, 4 recorded/);
-    });
-  });
-}
-
 test("POSITIVE CONTROL: ONE change adding an UNDECLARED entry is red under the ratchet, naming it", () => {
-  withGitSandbox((box) => {
-    mergeAddingQ(box, null);
-    assert.deepEqual(ratchetAt(box.dir).undeclared, ["q"]);
-  });
+  const at = box();
+    mergeAddingQ(at, null);
+    assert.deepEqual(ratchetAt(at).undeclared, ["q"]);
 });
 
 test("POSITIVE CONTROL: a declaration with no reason does not declare", () => {
-  withGitSandbox((box) => {
-    mergeAddingQ(box, "  ");
-    assert.deepEqual(ratchetAt(box.dir).undeclared, ["q"]);
-  });
+  const at = box();
+    mergeAddingQ(at, "  ");
+    assert.deepEqual(ratchetAt(at).undeclared, ["q"]);
 });
 
 test("POSITIVE CONTROL: a change that REMOVES an entry is green under the ratchet and red under LEGACY_EXACT", () => {
-  withGitSandbox((box) => {
-    seed(box);
-    box.run(["checkout", "-q", "-b", "removes-b", "main"]);
-    rmSync(join(box.dir, "pop/b"));
-    box.run(["add", "-A"]);
-    box.commit("remove b");
-    box.run(["checkout", "-q", "main"]);
-    merge(box, "removes-b");
-    assert.deepEqual(scan(box.dir), ["m", "y"]);
-    assert.deepEqual(ratchetAt(box.dir).undeclared, []);
-    assert.equal(LEGACY_EXACT(box.dir).length, 1, "the old form fails on a shrink, which is a fault nobody has");
-  });
+  const at = box();
+    seed(at);
+    at.repo.branch("removes-b", "main");
+    rmSync(join(at.dir, "pop/b"));
+    at.repo.commit("remove b");
+    at.repo.checkout("main");
+    at.repo.merge("removes-b");
+    assert.deepEqual(scan(at.dir), ["m", "y"]);
+    assert.deepEqual(ratchetAt(at).undeclared, []);
+    assert.equal(LEGACY_EXACT(at.dir).length, 1, "the old form fails on a shrink, which is a fault nobody has");
 });
 
-function legacyEntryHeldAtBase(box: GitSandbox): void {
-  seed(box);
-  write(box, "pop/legacy-entry", "");
-  box.run(["add", "-A"]);
-  box.commit("an entry that predates the ratchet, undeclared");
-  commitNoteOnNext(box, "a later change");
-  box.run(["update-ref", "refs/remotes/origin/main", "main"]);
+function legacyEntryHeldAtBase(at: Box): void {
+  seed(at);
+  write(at.dir, "pop/legacy-entry", "");
+  at.repo.commit("an entry that predates the ratchet, undeclared");
+  commitNoteOnNext(at, "a later change");
+  at.repo.refs.set("origin/main", at.repo.resolve("main"));
 }
 
 /**
  * Branches `next` off the current commit and commits a note with `message`; the note adds nothing to the population.
- * @param box the sandbox holding the repository
+ * @param at the repository
  * @param message the commit message of the note
  */
-function commitNoteOnNext(box: GitSandbox, message: string): void {
-  box.run(["checkout", "-q", "-b", "next"]);
-  write(box, "note", "x");
-  box.run(["add", "-A"]);
-  box.commit(message);
+function commitNoteOnNext(at: Box, message: string): void {
+  at.repo.branch("next");
+  write(at.dir, "note", "x");
+  at.repo.commit(message);
 }
 
 test("an entry the BASE already held needs no declaration, because the base was read", () => {
-  withGitSandbox((box) => {
-    legacyEntryHeldAtBase(box);
-    const ratchet = ratchetAt(box.dir, {});
+  const at = box();
+    legacyEntryHeldAtBase(at);
+    const ratchet = ratchetAt(at, {});
     assert.match(ratchet.judged, /^as a ratchet against /);
     assert.deepEqual(ratchet.undeclared, [], ratchet.judged);
-  });
 });
 
 test("POSITIVE CONTROL: the STRICT form, where no base can be read, grandfathers nothing and says why it ran", () => {
-  withGitSandbox((box) => {
-    legacyEntryHeldAtBase(box);
-    const inside = join(box.dir, "pop");
-    const strict = judgePin({ repo: inside, paths: ["pop"], scan, current: scan(box.dir), declared: declarationsIn(box.dir), env: QUEUE });
+  const at = box();
+    legacyEntryHeldAtBase(at);
+    const inside = join(at.dir, "pop");
+    const strict = judgePin({ repo: inside, paths: ["pop"], scan, current: scan(at.dir), declared: declarationsIn(at.dir), env: QUEUE, git: at.git });
     assert.match(strict.judged, /^strictly, with nothing grandfathered \(.*not a repository of its own/);
     assert.ok(strict.undeclared.includes("legacy-entry"), "an entry nobody declared is refused when there is no base to excuse it");
-  });
 });
 
 test("resolveBase: HEAD^1 on merge_group, the merge-base with origin/main on a pull request, and a REASON where neither can be read", () => {
-  withGitSandbox((box) => {
-    twoBranches(box);
-    box.run(["update-ref", "refs/remotes/origin/main", "main"]);
-    const main = box.run(["rev-parse", "main"]).trim();
-    box.run(["checkout", "-q", "adds-c"]);
-    assert.deepEqual(resolveBase(box.dir, {}), { ref: main }, "a pull request branch's base is where it left origin/main");
-    box.run(["checkout", "-q", "main"]);
-    merge(box, "adds-c");
-    const afterC = box.run(["rev-parse", "HEAD"]).trim();
-    merge(box, "adds-p");
-    assert.deepEqual(resolveBase(box.dir, QUEUE), { ref: afterC }, "the queue's merge commit names the tip it merged into as its first parent");
-    box.run(["update-ref", "-d", "refs/remotes/origin/main"]);
-    const unreadable = resolveBase(box.dir, {});
+  const at = box();
+  seed(at);
+  branchAdding(at, "c");
+  at.repo.refs.set("origin/main", at.repo.resolve("main"));
+  const main = at.repo.resolve("main");
+  assert.deepEqual(resolveBase(at.dir, {}, at.git), { ref: main }, "a pull request branch's base is where it left origin/main");
+  at.repo.checkout("main");
+  at.repo.merge("adds-c");
+  const afterC = at.repo.resolve("HEAD");
+  writeEntry(at.dir, "p");
+  at.repo.commit("add p");
+  assert.deepEqual(resolveBase(at.dir, QUEUE, at.git), { ref: afterC }, "the queue's merge commit names the tip it merged into as its first parent");
+  at.repo.refs.delete("origin/main");
+  const unreadable = resolveBase(at.dir, {}, at.git);
     assert.ok("unreadable" in unreadable && /origin\/main/.test(unreadable.unreadable), JSON.stringify(unreadable));
-  });
 });
 
 /**
  * Judges the laid-out copy under `env`, where the strict form must run and grandfather nothing.
- * @param box the sandbox whose `pop` directory stands for the laid-out copy
+ * @param at the repository whose `pop` directory stands for the laid-out copy
  * @param label the case being judged, named in a failure
  * @param env the environment variables to judge under, added to the queue's
  */
-function assertGrandfathersNothing(box: GitSandbox, label: string, env: NodeJS.ProcessEnv): void {
-  const strict = judgedFromLaidOutCopy(box, env);
+function assertGrandfathersNothing(at: Box, label: string, env: NodeJS.ProcessEnv): void {
+  const strict = judgedFromLaidOutCopy(at, env);
   assert.match(strict.judged, /^strictly, with nothing grandfathered \(/, label);
   assert.ok(strict.undeclared.includes("legacy-entry"), `${label}: nothing is grandfathered where no base was read`);
 }
 
 /**
- * A pin whose tool directory is NOT a repository (it sits inside `box`'s, as the gate's laid-out copy sits inside the project's), judged under `env`.
- * @param box the sandbox whose `pop` directory stands for the laid-out copy
+ * A pin whose tool directory is NOT a repository (it sits inside `at`'s, as the gate's laid-out copy sits inside the project's), judged under `env`.
+ * @param at the repository whose `pop` directory stands for the laid-out copy
  * @param env the environment variables to judge under, added to the queue's
  */
-function judgedFromLaidOutCopy(box: GitSandbox, env: NodeJS.ProcessEnv) {
-  const laidOut = join(box.dir, "pop");
-  return judgePin({ repo: laidOut, paths: ["pop"], scan, current: scan(box.dir), declared: declarationsIn(box.dir), env: { ...QUEUE, ...env } });
+function judgedFromLaidOutCopy(at: Box, env: NodeJS.ProcessEnv) {
+  const laidOut = join(at.dir, "pop");
+  return judgePin({ repo: laidOut, paths: ["pop"], scan, current: scan(at.dir), declared: declarationsIn(at.dir), env: { ...QUEUE, ...env }, git: at.git });
 }
 
 test("#3245: where ATOMAUT_TOOL_REPO names the checkout, a laid-out copy is judged as a ratchet and the base grandfathers what it held", () => {
-  withGitSandbox((box) => {
-    legacyEntryHeldAtBase(box);
-    const ratchet = judgedFromLaidOutCopy(box, { [TOOL_REPO_ENV]: box.dir });
+  const at = box();
+    legacyEntryHeldAtBase(at);
+    const ratchet = judgedFromLaidOutCopy(at, { [TOOL_REPO_ENV]: at.dir });
     assert.match(ratchet.judged, /^as a ratchet against /);
     assert.deepEqual(ratchet.undeclared, [], "an entry the base held is not demanded a declaration, which only a read base can say");
-  });
 });
 
 test("POSITIVE CONTROL (#3245): the variable unset, empty, absent or naming a directory inside another repository leaves the STRICT form, with its reason", () => {
-  withGitSandbox((box) => {
-    legacyEntryHeldAtBase(box);
-    const missing = join(box.dir, "no-such-directory");
-    const inside = join(box.dir, "pop");
+  const at = box();
+    legacyEntryHeldAtBase(at);
+    const missing = join(at.dir, "no-such-directory");
+    const inside = join(at.dir, "pop");
     for (const [label, env] of [["unset", {}], ["empty", { [TOOL_REPO_ENV]: "" }], ["absent", { [TOOL_REPO_ENV]: missing }], ["inside another repository", { [TOOL_REPO_ENV]: inside }]] as const) {
-      assertGrandfathersNothing(box, label, env);
+      assertGrandfathersNothing(at, label, env);
     }
-  });
-});
-
-test("#3245: the tool's real tree, under the environment this run was given, reads a base in `gate` (and prints which form ran elsewhere)", () => {
-  const real = judgePin({ repo: TOOL_ROOT, paths: ["src"], scan: () => [], current: [], declared: [] });
-  console.log(`# pin-ratchet judged: ${real.judged}`);
-  if (process.env.GITHUB_ACTIONS === "true") assert.match(real.judged, /^as a ratchet against /, `${TOOL_REPO_ENV}=${process.env[TOOL_REPO_ENV] ?? "(unset)"}`);
 });
 
 /**
  * The base `changedSince` is asked against: the seed commit on `main`, then `next` branches off it.
- * @param box the sandbox to seed and branch from
+ * @param at the repository to seed and branch from
  */
-function branchFromSeed(box: GitSandbox): string {
-  seed(box);
-  const base = box.run(["rev-parse", "HEAD"]).trim();
-  box.run(["checkout", "-q", "-b", "next"]);
+function branchFromSeed(at: Box): string {
+  seed(at);
+  const base = at.repo.resolve("HEAD");
+  at.repo.branch("next");
   return base;
 }
 
 test("#3549 changedSince: a committed edit, a committed addition, an uncommitted edit and an untracked file are each named, and nothing else", () => {
-  withGitSandbox((box) => {
-    const base = branchFromSeed(box);
-    write(box, "pop/b", "edited");
-    write(box, "pop/added", "");
-    box.run(["add", "-A"]);
-    box.commit("an edit and an addition");
-    write(box, "pop/m", "edited, uncommitted");
-    write(box, "pop/untracked", "");
-    assert.deepEqual([...(changedSince(box.dir, base) ?? [])].sort(), ["pop/added", "pop/b", "pop/m", "pop/untracked"],
+  const at = box();
+    const base = branchFromSeed(at);
+  write(at.dir, "pop/b", "edited");
+  write(at.dir, "pop/added", "");
+  at.repo.commit("an edit and an addition");
+  write(at.dir, "pop/m", "edited, uncommitted");
+  write(at.dir, "pop/untracked", "");
+  assert.deepEqual([...(changedSince(at.dir, base, at.git) ?? [])].sort(), ["pop/added", "pop/b", "pop/m", "pop/untracked"],
       "the paths this change touches, and not `pop/y`, which it left alone");
-  });
 });
 
 test("#3549 changedSince: a deletion or a rename is `null`, because the base held a file the live tree no longer shows", () => {
-  withGitSandbox((box) => {
-    const base = branchFromSeed(box);
-    rmSync(join(box.dir, "pop/b"));
-    box.run(["add", "-A"]);
-    box.commit("remove b");
-    assert.equal(changedSince(box.dir, base), null, "a deletion: scan the whole base");
-    box.run(["checkout", "-q", "main"]);
-    box.run(["checkout", "-q", "-b", "renames"]);
-    box.run(["mv", "pop/m", "pop/m-renamed"]);
-    box.run(["add", "-A"]);
-    box.commit("rename m");
-    assert.equal(changedSince(box.dir, base), null, "a rename is a deletion of the old path");
-  });
-  assert.equal(changedSince("/nonexistent-repository", "HEAD"), null, "where git cannot say, it is `null` (scan it all), never an empty set");
+  const at = box();
+    const base = branchFromSeed(at);
+  rmSync(join(at.dir, "pop/b"));
+  at.repo.commit("remove b");
+  assert.equal(changedSince(at.dir, base, at.git), null, "a deletion: scan the whole base");
+  at.repo.checkout("main");
+  at.repo.branch("renames");
+  rmSync(join(at.dir, "pop/m"));
+  write(at.dir, "pop/m-renamed", "");
+  at.repo.commit("rename m");
+  assert.equal(changedSince(at.dir, base, at.git), null, "a rename is a deletion of the old path");
+  assert.equal(changedSince("/nonexistent-repository", "HEAD", at.git), null, "where git cannot say, it is `null` (scan it all), never an empty set");
 });
 
 test("#3549 judgePin: the scan of the base is handed the paths the change touched, and `null` after a deletion", () => {
-  withGitSandbox((box) => {
-    branchFromSeed(box);
-    box.run(["update-ref", "refs/remotes/origin/main", "main"]);
-    write(box, "pop/b", "edited");
-    box.run(["add", "-A"]);
-    box.commit("edit b");
+  const at = box();
+  branchFromSeed(at);
+  at.repo.refs.set("origin/main", at.repo.resolve("main"));
+  write(at.dir, "pop/b", "edited");
+  at.repo.commit("edit b");
     const seen: (Set<string> | null)[] = [];
     const record = (root: string, { changed }: { changed: Set<string> | null }): string[] => { seen.push(changed); return scan(root); };
-    judgePin({ repo: box.dir, paths: ["pop"], scan: record, current: scan(box.dir), declared: declarationsIn(box.dir), env: {} });
+    judgePin({ repo: at.dir, paths: ["pop"], scan: record, current: scan(at.dir), declared: declarationsIn(at.dir), env: {}, git: at.git });
     assert.deepEqual(seen.map((changed) => changed && [...changed]), [["pop/b"]], "the scan of the base saw the one path this change edited");
-    rmSync(join(box.dir, "pop/y"));
-    box.run(["add", "-A"]);
-    box.commit("remove y");
+  rmSync(join(at.dir, "pop/y"));
+  at.repo.commit("remove y");
     seen.length = 0;
-    judgePin({ repo: box.dir, paths: ["pop"], scan: record, current: scan(box.dir), declared: declarationsIn(box.dir), env: {} });
+    judgePin({ repo: at.dir, paths: ["pop"], scan: record, current: scan(at.dir), declared: declarationsIn(at.dir), env: {}, git: at.git });
     assert.deepEqual(seen, [null], "after a deletion the scan is told to read the whole base");
-  });
 });

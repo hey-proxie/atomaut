@@ -1,69 +1,22 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- throwaway git repositories in temporary directories, and the CLI run as a child process; nothing reaches `gh`
-/** HEY-356: the check over git revisions, as CI runs it: moved titles are green, and each row of the verdict table holds. */
+/** HEY-356: the check over revisions held in memory, and each row of the verdict table. The command over real git is in `test-titles-cli.e2e.test.ts`. */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
-import { sandboxGitEnv } from "../lib/git-env.ts";
 import { testEach } from "../lib/test-each.ts";
-import { tmpDir } from "../lib/tmp-fixture.ts";
+import { readSides, runCli } from "./test-titles-cli.ts";
+import { memoryTitles, type TitlesRepository } from "../packaging/titles-git-memory.test.support.ts";
 
-const CLI = fileURLToPath(new URL("./test-titles-cli.ts", import.meta.url));
+const repository = memoryTitles;
 
-type Files = Record<string, string | null>;
-
-const git = (cwd: string, ...args: string[]): string => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { cwd, env: sandboxGitEnv(), encoding: "utf8" }).trim();
-
-/** A repository whose `main` holds `base` and whose branch `change` holds `head` on top of it. */
-function repository(base: Files, head: Files): string {
-  const dir = tmpDir("test-titles-");
-  git(dir, "init", "-q", "-b", "main");
-  commit(dir, base);
-  git(dir, "checkout", "-q", "-b", "change");
-  commit(dir, head);
-  return dir;
-}
-
-/**
- * Writes `files` (`null` deletes one) in the repository and commits them.
- * @param dir the repository
- * @param files each file's new text, by path
- */
-function commit(dir: string, files: Files): void {
-  for (const [path, text] of Object.entries(files)) {
-    if (text === null) rmSync(join(dir, path));
-    else {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      writeFileSync(join(dir, path), text);
-    }
-  }
-  git(dir, "add", "-A");
-  git(dir, "commit", "-q", "--allow-empty", "-m", "change");
-}
-
-function check(dir: string, body?: string, args: string[] = ["--base", "main", "--head", "change"]): { status: number | null; out: string } {
-  const env = { ...sandboxGitEnv(), PR_BODY: body };
-  if (body === undefined) delete env.PR_BODY;
-  const ran = spawnSync(process.execPath, [CLI, ...args, "--checkout", dir], { env, encoding: "utf8" });
-  return { status: ran.status, out: `${ran.stdout}${ran.stderr}`.trimEnd() };
+function check(at: TitlesRepository, body?: string, args: string[] = ["--base", "main", "--head", "change"]): { status: number; out: string } {
+  const said: string[] = [];
+  const status = runCli({ argv: [...args, "--checkout", at.dir], body: body ?? "", read: (run) => readSides(run, at.git), say: (line) => said.push(line) });
+  return { status, out: said.join("\n").trimEnd() };
 }
 
 const THREE = { "src/a.test.ts": `test("one", f);\ntest("two", f);\ntest("three", f);\n` };
 const ONE_LEFT = { "src/a.test.ts": `test("one", f);\n` };
-
-test("HEY-356: moving plain, templated and helper-registered tests between files, a fixture included, is green", () => {
-  const dir = repository(
-    { "src/big.test.ts": `test("plain", f);\nfor (const n of N) test(\`row \${n}\`, f);\nconst both = (name) => test(name, f);\n`, "src/other.test.ts": `test("stays", f);\n` },
-    { "src/big.test.ts": null, "src/split.test.ts": `test("plain", f);\n`, "src/rows.test.ts": "for (const n of N) test(`row ${n}`, f);\n", "src/fixtures/both.ts": "export const both = (name) => test(name, f);\n" },
-  );
-  const { status, out } = check(dir);
-  assert.equal(status, 0, out);
-  assert.match(out, /green: no test title is gone$/);
-  assert.match(out, /note: src\/big\.test\.ts: titles that are not plain strings fell from 2 to 0/, "a file whose count falls is said, and does not fail the check");
-});
 
 const HOSTED = `(name, body) => test(name, { skip }, body);\n`;
 
@@ -90,13 +43,6 @@ test("HEY-356: a test removed from a file that imports its wrapper is gone, thou
   const { status, out } = check(dir);
   assert.equal(status, 1, out);
   assert.match(out, /^gone: src\/a\.test\.ts: two$/m);
-});
-
-test("HEY-356: a title that is gone is printed with its file, and the output ends with the exact line to add", () => {
-  const { status, out } = check(repository(THREE, ONE_LEFT));
-  assert.equal(status, 1);
-  assert.deepEqual(out.split("\n").slice(0, 2), ["gone: src/a.test.ts: two", "gone: src/a.test.ts: three"]);
-  assert.match(out, /\nTests-removed: 2 -- <why>$/);
 });
 
 test("HEY-356: one of two copies of a title removed is one gone, named from the file that lost it", () => {
@@ -147,8 +93,8 @@ test("HEY-356: a Tests-removed: line with nothing gone is red", () => {
 
 test("HEY-356: the merge base is compared, so a test added to the base since the branch left is not gone", () => {
   const dir = repository(THREE, {});
-  git(dir, "checkout", "-q", "main");
-  commit(dir, { "src/later.test.ts": `test("added on main", f);\n` });
+  dir.history.checkout("main");
+  dir.commit({ "src/later.test.ts": `test("added on main", f);\n` });
   assert.equal(check(dir).status, 0);
 });
 
@@ -159,4 +105,10 @@ test("HEY-356: a revision git cannot compare exits 2, and arguments it does not 
   assert.match(missing.out, /could not compare main with no-such-rev/);
   assert.equal(check(dir, undefined, ["--base", "main"]).status, 64);
   assert.equal(check(dir, undefined, ["--base", "main", "--head", "change", "--body", "x"]).status, 64);
+});
+
+test("HEY-356: a source file that is executable is read too, and a symbolic link is not", () => {
+  const at = repository(THREE, { "src/a.test.ts": "" });
+  const mode = (wanted: string) => readSides({ base: "main", head: "change", checkout: at.dir }, { ...at.git, filesOf: (rev) => at.git.filesOf(rev).map((entry) => ({ ...entry, mode: wanted })) }).base.length;
+  assert.deepEqual([mode("100755"), mode("120000")], [3, 0]);
 });

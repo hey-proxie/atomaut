@@ -144,4 +144,15 @@ describe("a slot run that is sent SIGTERM", () => {
     assert.deepEqual(runsLog(dir), []);
     for (const holder of holders) holder.kill("SIGKILL");
   });
+
+  test("never reports 0 for a command that exits 0 when it is told to end", async () => {
+    const dir = fresh("trapped");
+    const ready = join(dir, "ready");
+    const run = wrapper(dir, "sh", ["-c", "trap 'exit 0' TERM; sleep 30 & echo $! > \"$0.tmp\"; mv \"$0.tmp\" \"$0\"; wait", ready]);
+    await until("the command to set its trap", () => existsSync(ready));
+    pids.push(Number(readFileSync(ready, "utf8")));
+    run.run.kill("SIGTERM");
+    await run.ended;
+    assert.equal(run.said(), "143");
+  });
 });

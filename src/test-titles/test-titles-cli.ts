@@ -7,6 +7,7 @@
  * Every `.ts`, `.tsx`, `.mts`, `.mjs` and `.js` file is read, not only `*.test.*`: a helper in a fixture registers tests too.
  *
  * EXIT 0 green, 1 red, 2 could not compare (git failed, no merge base), 64 wrong arguments.
+ * What is asked of git is {@link TitlesGit}, declared here for that reason; `src/packaging/titles-git-memory.test.support.ts` answers it from memory, and `test-titles-cli.e2e.test.ts` holds the two to one list of cases.
  * THE ONLY IMPORTS OF THIS REPOSITORY ARE THIS FOLDER AND `../lib/git-env.ts`: the CI job copies them into a scratch folder with `typescript`.
  */
 import { execFileSync } from "node:child_process";
@@ -24,6 +25,19 @@ const MAX_OUTPUT = 512 * 1024 * 1024;
 type Args = Readonly<{ base: string; head: string; checkout: string }>;
 
 type Git = (argv: readonly string[], input?: string) => Buffer;
+
+/** One entry of a revision's tree: its mode, the object it names and its path. */
+export type TreeEntry = Readonly<{ mode: string; sha: string; path: string }>;
+
+/** What the check asks git. Each throws when git cannot answer. */
+export type TitlesGit = Readonly<{
+  /** The commit `base` and `head` both come from. */
+  mergeBase: (base: string, head: string) => string;
+  /** Every file of the revision `rev`. */
+  filesOf: (rev: string) => readonly TreeEntry[];
+  /** The text of each blob of `shas`, by sha. */
+  textsOfBlobs: (shas: readonly string[]) => ReadonlyMap<string, string>;
+}>;
 
 /** The source files of one revision: each file's blob, by path. */
 type Tree = ReadonlyMap<string, string>;
@@ -81,25 +95,38 @@ function parseArgs(argv: readonly string[]): Args | null {
  * @param args.base the revision the pull request merges into
  * @param args.head the pull request's head
  * @param args.checkout the folder of the checkout that holds both
+ * @param git answers what is asked of the checkout
  * @returns each side's titles
  */
-export function readSides({ base, head, checkout }: Args): Sides {
-  const git: Git = (argv, input) => execFileSync("git", argv, { cwd: checkout, env: sandboxGitEnv(), input, maxBuffer: MAX_OUTPUT, stdio: ["pipe", "pipe", "pipe"] });
-  const mergeBase = git(["merge-base", base, head]).toString().trim();
-  const before = sourceBlobsOf(git(["ls-tree", "-r", "-z", "--full-tree", mergeBase]));
-  const after = sourceBlobsOf(git(["ls-tree", "-r", "-z", "--full-tree", head]));
+export function readSides({ base, head, checkout }: Args, git: TitlesGit = titlesGitOf(checkout)): Sides {
+  const mergeBase = git.mergeBase(base, head);
+  const before = sourceBlobsOf(git.filesOf(mergeBase));
+  const after = sourceBlobsOf(git.filesOf(head));
   const differing = (tree: Tree, other: Tree): string[] => [...tree].filter(([path, sha]) => other.get(path) !== sha).map(([path]) => path);
   return { base: titlesOfFiles(git, before, differing(before, after)), head: titlesOfFiles(git, after, differing(after, before)) };
 }
 
 /**
+ * The adapter that runs git in the folder `checkout`.
+ * @param checkout the folder of the checkout
+ */
+export function titlesGitOf(checkout: string): TitlesGit {
+  const git: Git = (argv, input) => execFileSync("git", argv, { cwd: checkout, env: sandboxGitEnv(), input, maxBuffer: MAX_OUTPUT, stdio: ["pipe", "pipe", "pipe"] });
+  return {
+    mergeBase: (base, head) => git(["merge-base", base, head]).toString().trim(),
+    filesOf: (rev) => entriesOf(git(["ls-tree", "-r", "-z", "--full-tree", rev])),
+    textsOfBlobs: (shas) => blobTexts(git, shas),
+  };
+}
+
+/**
  * The titles of some files of one revision. The files they import from are read too, for the wrappers they declare.
- * @param git runs git in the checkout
+ * @param git answers what is asked of the checkout
  * @param tree the revision's source files
  * @param paths the files whose titles are wanted
  * @returns their titles
  */
-function titlesOfFiles(git: Git, tree: Tree, paths: readonly string[]): Title[] {
+function titlesOfFiles(git: TitlesGit, tree: Tree, paths: readonly string[]): Title[] {
   const sources = [...textsOf(git, tree, paths)].map(([path, source]) => parseSource(path, source)).map((file) => ({ file, imports: relativeImportsOf(file) }));
   const targets = sources.flatMap(({ imports }) => imports.map(({ target }) => target)).filter((target) => tree.has(target));
   const wrappers = new Map([...textsOf(git, tree, targets)].map(([path, source]) => [path, new Set(wrappersOf(parseSource(path, source)))]));
@@ -108,30 +135,36 @@ function titlesOfFiles(git: Git, tree: Tree, paths: readonly string[]): Title[] 
 
 /**
  * The text of some files of one revision.
- * @param git runs git in the checkout
+ * @param git answers what is asked of the checkout
  * @param tree the revision's source files
  * @param paths the files wanted, each in `tree`; a path may repeat
  * @returns each file's text, by path
  */
-function textsOf(git: Git, tree: Tree, paths: readonly string[]): Map<string, string> {
+function textsOf(git: TitlesGit, tree: Tree, paths: readonly string[]): Map<string, string> {
   const wanted = [...new Set(paths)].map((path) => [path, tree.get(path) ?? ""] as const);
-  const texts = blobTexts(git, [...new Set(wanted.map(([, sha]) => sha))]);
+  const texts = git.textsOfBlobs([...new Set(wanted.map(([, sha]) => sha))]);
   return new Map(wanted.map(([path, sha]) => [path, texts.get(sha) ?? ""]));
 }
 
 /**
- * The source files of one `git ls-tree -r -z` listing, symbolic links and submodules left out.
- * @param listing the output, `<mode> <type> <sha>\t<path>` records ended by a zero byte
+ * The source files of a revision's entries, symbolic links and submodules left out.
+ * @param entries the revision's files
  * @returns each file's blob, by path
  */
-function sourceBlobsOf(listing: Buffer): Map<string, string> {
-  const entries = listing.toString().split("\0").flatMap((record): [string, string][] => {
+function sourceBlobsOf(entries: readonly TreeEntry[]): Map<string, string> {
+  return new Map(entries.filter(({ mode, path }) => mode.startsWith("100") && SOURCE_FILE.test(path)).map(({ path, sha }) => [path, sha]));
+}
+
+/**
+ * The entries of one `git ls-tree -r -z` listing.
+ * @param listing the output, `<mode> <type> <sha>\t<path>` records ended by a zero byte
+ */
+function entriesOf(listing: Buffer): TreeEntry[] {
+  return listing.toString().split("\0").filter(Boolean).map((record) => {
     const tab = record.indexOf("\t");
     const [mode = "", , sha = ""] = record.slice(0, tab).split(" ");
-    const path = record.slice(tab + 1);
-    return mode.startsWith("100") && SOURCE_FILE.test(path) ? [[path, sha]] : [];
+    return { mode, sha, path: record.slice(tab + 1) };
   });
-  return new Map(entries);
 }
 
 /**

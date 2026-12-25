@@ -19,11 +19,10 @@
  * `ATOMAUT_TOOL_REPO` names the checkout the tool was laid out FROM (`$GITHUB_WORKSPACE`); `judgePin` reads the base and the base's files
  * there, and nowhere else reads the variable. Unset, or naming something that is not a repository of its own, the strict form runs as before.
  */
-import { execFileSync } from "node:child_process";
 import { mkdtempSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sandboxGitEnv } from "./git-env.ts";
+import { pinGitCli, type PinGit } from "./pin-git.ts";
 
 export type Declaration = { name: string; reason: string };
 export type Base = { ref: string } | { unreadable: string };
@@ -32,8 +31,6 @@ export type Scan = (root: string, base: { changed: Set<string> | null }) => stri
 const MERGE_GROUP = "merge_group";
 /** The checkout a laid-out copy of the tool came from, for the one reader that needs a repository (`judgePin`). */
 export const TOOL_REPO_ENV = "ATOMAUT_TOOL_REPO";
-/** An archive of `src` is a few MB; node's 1 MiB default would truncate it into a tar error that names nothing. */
-const ARCHIVE_BUFFER_BYTES = 256 * 1024 * 1024;
 
 /**
  * The whole ratchet for one pinned population.
@@ -47,13 +44,14 @@ const ARCHIVE_BUFFER_BYTES = 256 * 1024 * 1024;
  * @param pin.current `current` is what the live tree holds.
  * @param pin.declared the list of Declaration
  * @param pin.env the env
+ * @param pin.git answers what is asked of the repository; real git unless a test gives another
  * @returns `judged` says WHICH form ran, for the assertion message
  */
-export function judgePin({ repo, paths, scan, current, declared, env = process.env }: { repo: string; paths: string[]; scan: Scan; current: string[]; declared: Declaration[]; env?: NodeJS.ProcessEnv; }): { undeclared: string[]; judged: string; } {
+export function judgePin({ repo, paths, scan, current, declared, env = process.env, git = pinGitCli }: { repo: string; paths: string[]; scan: Scan; current: string[]; declared: Declaration[]; env?: NodeJS.ProcessEnv; git?: PinGit; }): { undeclared: string[]; judged: string; } {
   const repository = env[TOOL_REPO_ENV] || repo;
-  const base = resolveBase(repository, env);
+  const base = resolveBase(repository, env, git);
   if ("unreadable" in base) return { undeclared: undeclaredGrowth({ current, base: null, declared }), judged: `strictly, with nothing grandfathered (${base.unreadable})` };
-  const atBase = scanAtBase({ repo: repository, ref: base.ref, paths, scan, changed: changedSince(repository, base.ref) });
+  const atBase = scanAtBase({ repo: repository, ref: base.ref, paths, scan, changed: changedSince(repository, base.ref, git), git });
   return { undeclared: undeclaredGrowth({ current, base: atBase, declared }), judged: `as a ratchet against ${base.ref.slice(0, 9)}` };
 }
 
@@ -79,20 +77,16 @@ export function undeclaredGrowth({ current, base, declared }: { current: string[
  * @param given.paths the repository-relative paths to extract
  * @param given.scan the scan that lists the population
  * @param given.changed the paths the change touches, or null to scan everything
+ * @param given.git answers what is asked of the repository
  */
-export function scanAtBase({ repo, ref, paths, scan, changed = null }: { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; }): string[] {
+export function scanAtBase({ repo, ref, paths, scan, changed = null, git = pinGitCli }: { repo: string; ref: string; paths: string[]; scan: Scan; changed?: Set<string> | null; git?: PinGit; }): string[] {
   const root = mkdtempSync(join(tmpdir(), "pin-ratchet-"));
   try {
-    extractAt(root, { repo, ref, paths });
+    git.extract(root, { repo, ref, paths });
     return scan(root, { changed });
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
-}
-
-function extractAt(root: string, { repo, ref, paths }: { repo: string; ref: string; paths: string[] }): void {
-  const archive = execFileSync("git", ["archive", ref, ...paths], { cwd: repo, env: sandboxGitEnv(), maxBuffer: ARCHIVE_BUFFER_BYTES });
-  execFileSync("tar", ["-x", "-C", root], { input: archive });
 }
 
 /**
@@ -100,28 +94,18 @@ function extractAt(root: string, { repo, ref, paths }: { repo: string; ref: stri
  * uncommitted tracked edits) plus every untracked file. `null` when the answer is not a plain set of edits and additions: a DELETION or a rename
  * removes a file the base held and the live tree no longer shows, so "no visited file was touched" no longer proves a base entry unchanged, and the
  * caller must scan the whole base. Never a guess: when git cannot say, it is `null` too.
- * @param repo @param {string} ref
+ * @param repo the repository asked
+ * @param ref the commit the live tree is compared with
+ * @param git answers what is asked of the repository
  * @returns
  */
-export function changedSince(repo: string, ref: string): Set<string> | null {
+export function changedSince(repo: string, ref: string, git: PinGit = pinGitCli): Set<string> | null {
   try {
-    const rows = git(repo, ["diff", "--name-status", "--no-renames", ref]).split("\n").filter(Boolean);
-    return rows.some((row) => row.startsWith("D")) ? null : new Set([...rows.map((row) => row.split("\t")[1]), ...untrackedIn(repo)]);
+    const rows = git.changedPaths(repo, ref);
+    return rows.some((row) => row.status.startsWith("D")) ? null : new Set([...rows.map((row) => row.path), ...git.untracked(repo)]);
   } catch {
     return null;
   }
-}
-
-function untrackedIn(repo: string): string[] {
-  return git(repo, ["ls-files", "--others", "--exclude-standard"]).split("\n").filter(Boolean);
-}
-
-/**
- * @param repo the repository to run git in
- * @param args the git arguments
- */
-function git(repo: string, args: string[]): string {
-  return execFileSync("git", args, { cwd: repo, encoding: "utf8", env: sandboxGitEnv(), stdio: ["ignore", "pipe", "pipe"] }).trim();
 }
 
 /**
@@ -129,17 +113,18 @@ function git(repo: string, args: string[]): string {
  * the tool laid out under a project's `packages/agent-org` sits inside the PROJECT's repository, whose first parent is not the tool's base.
  * @param repo the directory the base is read from, which must be a repository of its own
  * @param env the environment, whose `GITHUB_EVENT_NAME` picks the base
+ * @param git answers what is asked of the repository
  */
-export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env): Base {
+export function resolveBase(repo: string, env: NodeJS.ProcessEnv = process.env, git: PinGit = pinGitCli): Base {
   try {
-    const top = realpathSync(git(repo, ["rev-parse", "--show-toplevel"]));
-    return top === realpathSync(repo) ? { ref: baseCommit(repo, env) } : { unreadable: `\`${repo}\` is inside the repository at \`${top}\`, not a repository of its own` };
+    const top = realpathSync(git.topLevelOf(repo));
+    return top === realpathSync(repo) ? { ref: baseCommit(repo, env, git) } : { unreadable: `\`${repo}\` is inside the repository at \`${top}\`, not a repository of its own` };
   } catch (cause) {
     return { unreadable: `git could not name the base in \`${repo}\`: ${String(cause instanceof Error ? cause.message : cause).split("\n")[0]}` };
   }
 }
 
-function baseCommit(repo: string, env: NodeJS.ProcessEnv): string {
-  const ref = env.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git(repo, ["merge-base", "HEAD", "origin/main"]);
-  return git(repo, ["rev-parse", "--verify", `${ref}^{commit}`]);
+function baseCommit(repo: string, env: NodeJS.ProcessEnv, git: PinGit): string {
+  const ref = env.GITHUB_EVENT_NAME === MERGE_GROUP ? "HEAD^1" : git.mergeBaseWithOriginMain(repo);
+  return git.commitOf(repo, ref);
 }
