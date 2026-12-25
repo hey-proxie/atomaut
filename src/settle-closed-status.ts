@@ -7,7 +7,7 @@ export const PROJECT_UNREADABLE = "project-unreadable";
 
 export type Refusal = { row: number, cause: "project-unreadable" | "other", message: string };
 export type SettleOutcome = { settled: boolean, refused: Refusal[] };
-export type BoardItem = import("./board/board-status-health.ts").BoardItem;
+export type BoardItem = import("./board/board-status-health.types.ts").BoardItem;
 export type SettleableRow = { number: number, status: string | null };
 
 /**

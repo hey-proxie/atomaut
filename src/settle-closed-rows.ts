@@ -9,7 +9,7 @@ import { settleBoardRows, settleClosedStatus, boardReadRefusal, shortReadRefusal
 import { rows } from "./plugins/rows.ts";
 import { REPO } from "./project/project-identity.ts";
 import { fetchBoardItems, PROJECT_NUMBER } from "./board/board-snapshot.ts";
-import type { BoardItem } from "./board/board-snapshot.ts";
+import type { BoardItem } from "./board/board-snapshot.types.ts";
 import { closeRowsExit, EXIT, LIVE_SETTLE_DEPS } from "./close-rows-for-merged-pr.ts";
 
 export const LOG_PREFIX = "SETTLE-BOARD";

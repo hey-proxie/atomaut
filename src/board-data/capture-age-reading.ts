@@ -26,7 +26,7 @@ export function realPageCaptureAge(gateOutput: string | undefined): string | nul
  * @param gateOutput the gate's verbatim output
  */
 function computedCaptureSpread(gateOutput: string | undefined) {
-  const stamps = [...String(gateOutput).matchAll(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/g)].map((m) => Date.parse(m[1]));
+  const stamps = String(gateOutput).matchAll(/(\d{4}-\d{2}-\d{2}T[\d:.]+Z)/g).map((m) => Date.parse(m[1])).toArray();
   const usable = stamps.filter((t) => Number.isFinite(t));
   if (usable.length < 2) return null;
   const ms = Math.max(...usable) - Math.min(...usable);
