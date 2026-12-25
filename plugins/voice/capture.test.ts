@@ -104,7 +104,7 @@ test("a frame with any sound is hearing, told once and not for each frame, and a
   const { processes, controller, told, done } = watched();
   const first = await running(processes.started, 1);
   first.stdout.write(framesOf(3, 1));
-  while (told.length < 1) await settle();
+  while (told.length === 0) await settle();
   first.stdout.write(framesOf(5, 40));
   await settle();
   assert.deepEqual(told, ["hearing"]);

@@ -29,10 +29,10 @@ const STORE = [
 test("checkKindOf classifies each kind of check, and none of another command", () => {
   const kinds = (heads: string[]) => heads.map(checkKindOf);
   assert.deepEqual(kinds(["pnpm run check:changed", "npm run check:changed"]), ["check-changed", "check-changed"]);
-  assert.deepEqual(kinds(["pnpm test", "pnpm run test", "npm test", "npm run ui:test", "pnpm ui:test", "rstest run", "npx vitest", "pnpm exec rstest"]), Array(8).fill("test"));
-  assert.deepEqual(kinds(["pnpm run lint", "npm run lint", "eslint src", "npx eslint --fix", "npm exec eslint"]), Array(5).fill("lint"));
-  assert.deepEqual(kinds(["pnpm run typecheck", "npm run ui:typecheck", "tsc --noEmit", "npx tsc", "pnpm tsc"]), Array(5).fill("typecheck"));
-  assert.deepEqual(kinds(["pnpm install", "git status", "test -f x", "npm run build", "grep check:changed AGENTS.md", "pnpm --dir ui", ""]), Array(7).fill(null));
+  assert.deepEqual(kinds(["pnpm test", "pnpm run test", "npm test", "npm run ui:test", "pnpm ui:test", "rstest run", "npx vitest", "pnpm exec rstest"]), Array.from({ length: 8 }, () => "test"));
+  assert.deepEqual(kinds(["pnpm run lint", "npm run lint", "eslint src", "npx eslint --fix", "npm exec eslint"]), Array.from({ length: 5 }, () => "lint"));
+  assert.deepEqual(kinds(["pnpm run typecheck", "npm run ui:typecheck", "tsc --noEmit", "npx tsc", "pnpm tsc"]), Array.from({ length: 5 }, () => "typecheck"));
+  assert.deepEqual(kinds(["pnpm install", "git status", "test -f x", "npm run build", "grep check:changed AGENTS.md", "pnpm --dir ui", ""]), Array.from({ length: 7 }, () => null));
 });
 
 test("the medians are per measured run, a turn counts once toward its first check, and an unmeasured run is in no figure", () => {

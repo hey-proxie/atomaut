@@ -63,7 +63,7 @@ export function verifyOutcomeLine(rowNumber: number, outcome: VerifyOutcome): st
   if (outcome.kind === "none") return outcome.declined?.length ? `VERIFY-ROW: #${rowNumber} NONE FILED --${declinedClause(outcome.declined)}` : null;
   if (outcome.kind === "already") return `VERIFY-ROW: #${rowNumber} already has verify row #${outcome.number} -- none filed.`;
   if (outcome.kind === "failed") return `VERIFY-ROW: #${rowNumber} NOT FILED -- ${outcome.reason}.`;
-  const problems = outcome.problems.length ? ` BUT ${outcome.problems.join("; ")}` : "";
+  const problems = outcome.problems.length > 0 ? ` BUT ${outcome.problems.join("; ")}` : "";
   return `VERIFY-ROW: #${rowNumber} verify row #${outcome.number} FILED (${outcome.plan.notBefore === null ? "no Not-before" : `Not-before ${outcome.plan.notBefore}`})${problems}.${declinedClause(outcome.declined)}`;
 }
 

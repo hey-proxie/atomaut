@@ -26,7 +26,7 @@ test("A11-174: an edit confirmation is a safety prompt too, with no warning", ()
 test("A11-174: a command is cut to 200 characters", () => {
   const long = BOX("Bash command", "", `  echo ${"x".repeat(300)}`, "", "Do you want to proceed?", "❯ 1. Yes", "  2. No (esc)");
   const prompt = readSafetyPrompt(long);
-  assert.equal(prompt?.kind === "safety" && prompt.command.length, 200);
+  assert.equal(prompt?.kind === "safety" ? prompt.command.length : null, 200);
 });
 
 test("A11-174: NEGATIVE CONTROLS: a dialog that is not Claude Code's permission prompt is unrecognised, with its first line, and anything that is not a dialog is null", () => {
@@ -55,7 +55,7 @@ test("A11-496: an unrecognised dialog's text is cut to 1000 characters", () => {
   const long = [`Which database should the migration use? ${"Postgres or SQLite ".repeat(80)}`, "❯ 1. Postgres", "  2. SQLite", "Enter to confirm"].join("\n");
   const prompt = readSafetyPrompt(long);
   assert.equal(prompt?.kind, "unrecognised");
-  assert.equal(prompt?.kind === "unrecognised" && prompt.text.length, DIALOG_TEXT_CHARS);
+  assert.equal(prompt?.kind === "unrecognised" ? prompt.text.length : null, DIALOG_TEXT_CHARS);
   assert.equal(DIALOG_TEXT_CHARS, 1000);
 });
 

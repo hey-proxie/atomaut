@@ -226,7 +226,7 @@ test("A11-272: a run that holds none of a queued run's files, is its own ticket,
     assert.equal(overlapWait(queuedRun("A", { paths: [`${REPO}:src/a.ts`] }), [working("B")])?.repoWide, REPO, "a run that names files meets the run that names none");
     assert.equal(overlapWait(queuedRun("A", { paths: [`${REPO}:src/a.ts`] }), [working("B", { paths: [`${REPO}:src/b.ts`] })]), null, "but not a run that names others");
     assert.equal(overlapWait(queuedRun("A"), [working("B", { projectRepo: "lab" })]), null, "and not a run in another repository");
-    assert.equal(overlapHolders(queuedRun("A"), [working("B")]).join(), "B", "the wait cycles see the same overlap");
+    assert.equal(overlapHolders(queuedRun("A"), [working("B")]).join(','), "B", "the wait cycles see the same overlap");
   });
 
   test("A11-452: a run at work whose worktree has commits holds those files (and its plan's paths), and not its repository", () => {

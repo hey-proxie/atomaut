@@ -76,7 +76,7 @@ function assertRefusedReadReplays(word: string): void {
 function assertOnlyPullRequestExtras(all: string[], today: string[]): void {
   assert.deepEqual(today.filter((key) => !all.includes(key)), [], "no read the one-at-a-time claim made is dropped");
   const extra = all.filter((key) => !today.includes(key));
-  assert.ok(extra.length >= 1 && extra.every((key) => key.startsWith('["pr","list"')), "the extra reads are the later repositories' pull-request lists, nothing else");
+  assert.ok(extra.length > 0 && extra.every((key) => key.startsWith('["pr","list"')), "the extra reads are the later repositories' pull-request lists, nothing else");
 }
 
 /**
@@ -188,7 +188,7 @@ test("POSITIVE CONTROL: the one-at-a-time claim reads the body, the edge, the he
   assert.ok(reads.some((read) => read.startsWith("issue view") && read.split(" ").pop()?.split(",").includes("body")), "the body is read");
   assert.ok(reads.some((read) => read.endsWith("blockedBy")), "the edge is read");
   assert.ok(beforeFirstWrite(seen).some((call) => readsRowsByLabel(call.args)?.label === CLAIM_LABEL), "the held rows are listed");
-  assert.ok(reads.filter((read) => read.startsWith("pr list")).length >= 1, "each declared repository's pull requests are listed");
+  assert.ok(reads.some((read) => read.startsWith("pr list")), "each declared repository's pull requests are listed");
   assert.ok(isWrite(seen[beforeFirstWrite(seen).length].args), "the write follows the reads");
 });
 
@@ -210,7 +210,7 @@ test("the pre-write reads go out in ONE batch, and they are the calls the one-at
   const batched = batches[0].map(keyOf);
   const wanted = beforeFirstWrite(sequential).slice(1).map(keyOf);
   assert.deepEqual([...batched].sort(), [...wanted].sort(), "the same reads, none added and none dropped");
-  assert.ok(batches[0].filter((call) => call.args[0] === "pr").length >= 1, "the pull-request lists are in it");
+  assert.ok(batches[0].some((call) => call.args[0] === "pr"), "the pull-request lists are in it");
   assert.equal(batches[0].filter((call) => has(call.args, "view")).length, 2, "the row's body and its edge, once each");
   assert.deepEqual(left.filter((call) => batched.includes(keyOf(call))), [], "a read the batch answered is not asked again");
 });

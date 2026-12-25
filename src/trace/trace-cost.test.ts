@@ -98,7 +98,7 @@ test("PRODUCT-MANAGER: a turn that WROTE to a row is on that row, whatever its w
   const pm3 = events.find((event) => event.id === "turn:pm_3");
   assert.ok(pm3);
   assert.deepEqual([pm3.row, pm3.touchedRows], [null, [9003, 9004]]);
-  assert.equal(touchesOf([], ROW_REPO) && Object.keys(touchesOf([], ROW_REPO)).length, 0, "a turn that wrote to nothing carries no field");
+  assert.deepEqual(touchesOf([], ROW_REPO), {}, "a turn that wrote to nothing carries no field");
 });
 
 const storedTurn = ({ id, model, costUsd, extra = {} }: { id: string; model: string; costUsd: number | null; extra?: object; }): TraceEvent => ({ id, kind: "turn", source: "transcript", at: at("2026-10-04T11:00:00Z"), session: "reviewer-9100", row: null, pr: 9100, repo: null, cause: null, causeKey: null,

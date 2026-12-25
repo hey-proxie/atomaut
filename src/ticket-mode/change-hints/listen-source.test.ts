@@ -96,7 +96,7 @@ test("HEY-287: a listener that exits is started again, and three failures in a r
   run.fail(pull(1), "not enabled for this account");
   assert.equal(run.started.filter((url) => url === pull(1)).length, 3, "each exit was followed by a new start");
   assert.deepEqual(run.source.listening().get("hey-proxie/atomaut"), { open: 1, attached: 0, failure: "not enabled for this account" });
-  assert.match(run.logged.join(), /failed 3 times in a row, so hey-proxie\/atomaut is polled.*not enabled for this account/);
+  assert.match(run.logged.join(','), /failed 3 times in a row, so hey-proxie\/atomaut is polled.*not enabled for this account/);
   run.clock.now += GIVE_UP_MS - 1;
   run.look();
   assert.equal(run.started.filter((url) => url === pull(1)).length, 3, "nothing is started while it is given up");

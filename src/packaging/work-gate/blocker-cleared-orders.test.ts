@@ -159,7 +159,7 @@ testEach("#2780: a CLAIMED row that is WAITING, so its cleared blockers order no
       assert.equal(blockerClearedOrders([control], { today: TODAY }).length, 1,
         "POSITIVE CONTROL: without `parked` the same claimed row still reaches its holder");
       assert.equal(blockerClearedOrders([parked, heldRow(2569, "worker-2569", blockedByClosed)], { today: TODAY })
-        .map((o) => o.session).join(), "worker-2569", "only the labelled row of a mixed set is dropped");
+        .map((o) => o.session).join(','), "worker-2569", "only the labelled row of a mixed set is dropped");
     },
   },
 ], (scenario) => {

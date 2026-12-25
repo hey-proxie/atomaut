@@ -170,7 +170,7 @@ function assertThirdOrderEscalates(path: string) {
   const where = causes.map((cause) => {
     const { got, fakeHerdr } = tick([gateOrder("worker-4070", cause)], path);
     assert.deepEqual(got.refused, [], cause);
-    return fakeHerdr.typed("worker-4070").length ? "worker-4070" : fakeHerdr.typed(CONTINUATION_ESCALATE_TO).length ? CONTINUATION_ESCALATE_TO : "nowhere";
+    return fakeHerdr.typed("worker-4070").length > 0 ? "worker-4070" : fakeHerdr.typed(CONTINUATION_ESCALATE_TO).length > 0 ? CONTINUATION_ESCALATE_TO : "nowhere";
   });
   assert.equal(MAX_CONTINUATIONS, 3);
   assert.deepEqual(where, ["worker-4070", "worker-4070", CONTINUATION_ESCALATE_TO, CONTINUATION_ESCALATE_TO],

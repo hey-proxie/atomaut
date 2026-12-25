@@ -299,6 +299,6 @@ function seatedRuns(ctx: PoolContext): Seated[] {
     return { name: runPlace(ctx, entry).name, runId, label: runId };
   });
   const boardRun = (name: string, label: string): Seated => ({ name, runId: name, label });
-  const reviewers = [...ctx.deps.reviewerHeads?.keys() ?? []].map((label) => boardRun(label, "the reviewer"));
+  const reviewers = [...(ctx.deps.reviewerHeads?.keys() ?? [])].map((label) => boardRun(label, "the reviewer"));
   return [...tickets, ...(publish === undefined ? [] : [boardRun(publishPlace(ctx, publish).name, "the publish run")]), ...writers.map((run) => boardRun(writerPlace(ctx, run).name, "the new-ticket run")), ...reviewers];
 }

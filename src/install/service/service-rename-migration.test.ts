@@ -197,7 +197,7 @@ test("HEY-280: an update run inside an old unit, as in a herdr pane, does not st
   const inside = { ...host.services, read: (path: string) => (path === "/proc/self/cgroup" ? cgroup : host.services.read(path)) };
   assert.deepEqual(migrateRenamedUnits(inside, { warn: (line) => warned.push(line) }), []);
   assert.deepEqual(host.calls, []);
-  assert.match(warned.join(), /runs inside the old instance unit/);
+  assert.match(warned.join(','), /runs inside the old instance unit/);
   const mac = machine("darwin", launchdDomain());
   writeFileSync(mac.plistFile("io.github.agent-org.instance"), "<plist/>\n");
   const inJob = { ...mac.services, env: { ...mac.services.env, XPC_SERVICE_NAME: "io.github.agent-org.instance" } };

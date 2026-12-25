@@ -212,7 +212,7 @@ export function livenessVerdict({ lastDay, now, hasSummary }: { lastDay: string 
     return { code: EXIT.ALIVE, headline: `the last edition is ${lastDay}`, detail: "" };
   }
   const since = sinceText(lastDay, now);
-  if (!withSummary.length) {
+  if (withSummary.length === 0) {
     return pipelineRefusedVerdict(since);
   }
   return stoppedAfterSummaryVerdict(since, withSummary);
@@ -282,7 +282,7 @@ export function missedDays({ lastDay, now, hasSummary }: { lastDay: string | nul
  */
 export function newestEditionDay(bodies: string[]): string | null {
   const days = bodies.map((body) => body.match(EDITION_HEADING)?.[1]).filter((d) => typeof d === "string");
-  return days.length ? (days.sort().at(-1) ?? null) : null;
+  return days.length > 0 ? (days.sort().at(-1) ?? null) : null;
 }
 
 /**

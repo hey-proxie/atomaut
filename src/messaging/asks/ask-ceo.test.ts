@@ -145,7 +145,7 @@ describe("chairman:ask-ceo, its target and what `prompt:session` answers", () =>
     }
     assert.deepEqual(seen, [], "none of them reached the runner");
     await run(GOOD);
-    assert.equal((seen)[0].args.filter((arg: string) => !arg.startsWith("-") && !["run", "prompt:session"].includes(arg)).join(), "ceo", "the one session named in the invocation is ceo");
+    assert.equal((seen)[0].args.filter((arg: string) => !arg.startsWith("-") && !["run", "prompt:session"].includes(arg)).join(','), "ceo", "the one session named in the invocation is ceo");
   });
 
   hosted("4b. the source names ceo once, as the constant, and takes no target from argv", () => {

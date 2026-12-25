@@ -129,7 +129,7 @@ function secretsIn(text: string): string[] {
 
 test("#2358/#4198/#4486: neither nightly.yml nor auto-arm.yml reads a stored secret at all", { skip: SKIP_FIXTURE }, () => {
   for (const [workflow, uses] of [["auto-arm.yml", 0], ["nightly.yml", 0]] as const) {
-    assert.deepEqual(secretsRead(workflow), Array(uses).fill(SECRET_NAME),
+    assert.deepEqual(secretsRead(workflow), Array.from({ length: uses }, () => SECRET_NAME),
       `${workflow} must read exactly ${uses} x secrets.${SECRET_NAME} and nothing else. A rename moves CI onto `
       + `another credential without a red test; \`${SECRET_HOLDER}\` holds ${SECRET_NAME} (#2358), so a `
       + "change of name is a change of who acts, and belongs on a row");

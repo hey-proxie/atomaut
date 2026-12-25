@@ -49,7 +49,7 @@ test("POSITIVE CONTROL: the window readers answer while every search argv is ref
   calls.length = 0;
   const merged = rows().readMergedPullRequests({ repo: TRACKER, select: "number", run, base: "main", window: { since: new Date(Date.now() - 45 * 60_000).toISOString() } });
   assert.ok(Array.isArray(merged), "the sweep's window read answered");
-  assert.ok(calls.length >= 1 && calls.every((args) => !args.includes("--search") && !args.includes("--label")), "and none of its calls was a search");
+  assert.ok(calls.length > 0 && calls.every((args) => !args.includes("--search") && !args.includes("--label")), "and none of its calls was a search");
   assert.ok(Array.isArray(rows().readRowsSince({ ask: { kind: "issues", states: ["CLOSED"], orderBy: "UPDATED_AT", repo: TRACKER, select: "number closedAt", since: SINCE_ISO }, run })), "the haiku report's closed rows answered");
   assert.equal(rows().readMergedPullRequests({ repo: TRACKER, select: "number createdAt", run, window: { since: SINCE_ISO, maxPages: 10 } }).length, 1, "the retrospective's merged list answered: only the row MERGED in the window");
   assert.deepEqual(rows().readRowsByLabel({ label: "ready", state: "OPEN", select: "number", repo: TRACKER, run }).map((row) => row.number), [3, 2, 1], "the board snapshot's ready list answered, from the by-label connection");

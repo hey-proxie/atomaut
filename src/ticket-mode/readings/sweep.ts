@@ -100,7 +100,7 @@ function recordOrNone(stateDir: string, say: (line: string) => void): ReadingsRe
 
 /** The valid readings of `ctx`'s board that `reads` finds, oldest period first, one for each name and period: those queued on the host, then each served repository's artifacts. A reading that is not valid is said and left out. */
 async function readingsOf(ctx: PoolContext, reads: ReadingReads): Promise<Reading[]> {
-  const sources = [...reads.queued(ctx.settings.stateDir), ...await artifactsOf(ctx, reads)];
+  const sources = [...reads.queued(ctx.settings.stateDir), ...(await artifactsOf(ctx, reads))];
   const found = sources.flatMap((source) => readingFrom(source, { say: sayingOnce(ctx, reads.say), now: ctx.now() }));
   return oneForEach(found).sort((first, second) => first.period.localeCompare(second.period) || first.name.localeCompare(second.name));
 }
@@ -140,7 +140,7 @@ function oneForEach(readings: readonly Reading[]): Reading[] {
 async function artifactsOf(ctx: PoolContext, reads: ReadingReads): Promise<QueuedFile[]> {
   if (ctx.codeHost.readArtifactFiles === undefined && ctx.codeHost.readArtifactFile === undefined) return [];
   const found: QueuedFile[] = [];
-  for (const repository of await reads.repositories(ctx)) found.push(...await artifactsIn(ctx, repository));
+  for (const repository of await reads.repositories(ctx)) found.push(...(await artifactsIn(ctx, repository)));
   return found;
 }
 

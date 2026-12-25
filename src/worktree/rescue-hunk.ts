@@ -80,7 +80,7 @@ function readRescueSources(from: string, file: string) {
 function reportGained(texts: { base: string; main: string; branch: string; }): void {
   const gained = linesGained(texts.base, texts.main);
   process.stdout.write(`  main has gained ${gained.length} line(s) in this file since the base`
-    + `${gained.length ? ":" : "."}\n`);
+    + `${gained.length > 0 ? ":" : "."}\n`);
   for (const line of gained.slice(0, GAINED_SHOWN)) process.stdout.write(`    + ${line.slice(0, GAINED_LINE_WIDTH)}\n`);
   if (gained.length > GAINED_SHOWN) process.stdout.write(`    ... and ${gained.length - GAINED_SHOWN} more\n`);
   process.stdout.write("\n");

@@ -120,7 +120,7 @@ test("(c) acceptanceSourceOf hands the reader the author it was given, and `unde
 test("(c) runCiBodyReports reads the source once and the reader is handed the author", () => {
   const spy = spyReader();
   runCiBodyReports({ body: BODY, run: () => 0, diff: NO_FILE, readFile: read, author: "a-person", resolveSource: spy.resolveSource });
-  assert.ok(spy.seen.length >= 1, "the reader ran");
+  assert.ok(spy.seen.length > 0, "the reader ran");
   assert.ok(spy.seen.every((input) => input.author === "a-person"), JSON.stringify(spy.seen.map((input) => input.author)));
 });
 

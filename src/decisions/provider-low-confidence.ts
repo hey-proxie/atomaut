@@ -88,7 +88,7 @@ async function main(): Promise<void> {
   if (key !== undefined) printCheck(reading, key);
   const uses = await liveUses();
   if (uses.size === 0) exitNoProvider();
-  await runModeOf(argv, reading, { uses, ...await liveTracker(argv) });
+  await runModeOf(argv, reading, { uses, ...(await liveTracker(argv)) });
   process.exit(EXIT.OK);
 }
 

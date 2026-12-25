@@ -120,11 +120,11 @@ describe("main with the registry it SHIPS (no `providers` argument)", () => {
     const telegram = fakeTelegram();
     const result = await run(world, telegram.fetchImpl);
     assert.equal(result.code, EXIT.ok, result.lines);
-    assert.ok(telegram.requests.length >= 1, "something was sent: the declared summary is due");
+    assert.ok(telegram.requests.length > 0, "something was sent: the declared summary is due");
     for (const url of telegram.requests) assert.match(url, /\/sendMessage$/);
     assert.ok(telegram.requests[0].includes(`/bot${TOKEN}/`), "the token is in the URL by Telegram's design, and so it is the only place");
     assert.doesNotMatch(result.lines, new RegExp(TOKEN.split(":")[1]), "no line carries the token");
-    assert.ok(readLedgerLines(defaultLedgerPath(world.home)).length >= 1, "the delivery was recorded");
+    assert.ok(readLedgerLines(defaultLedgerPath(world.home)).length > 0, "the delivery was recorded");
   });
 
   test("a token file at mode 0644 is refused with a line naming the file, exit 1, nothing fetched, the token in no line", async () => {

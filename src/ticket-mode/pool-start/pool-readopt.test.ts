@@ -70,7 +70,7 @@ test("a batch caught `starting` with its run listed is adopted for every ticket,
   for (const key of ["NBF-1", "NBF-2"]) made.store.set(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })));
   made.status.set(herdrName("b1"), "working");
   await made.restart({}).reconcile();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).workspace, made.entry(key).readopted?.from]), Array(2).fill(["running", "w1", "starting"]));
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).workspace, made.entry(key).readopted?.from]), Array.from({ length: 2 }, () => ["running", "w1", "starting"]));
   assert.deepEqual(touched(made), []);
 });
 
@@ -114,7 +114,7 @@ test("a batch caught `starting` with nothing listed is queued again for every ti
   const made = await caughtStarting({ keys: ["NBF-1", "NBF-2"] });
   for (const key of ["NBF-1", "NBF-2"]) made.store.set(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })));
   await made.restart({}).reconcile();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).outcome, made.entry(key).lostInRestart, made.entry(key).batch]), Array(2).fill(["queued", undefined, undefined, "b1"]), "still one batch");
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).outcome, made.entry(key).lostInRestart, made.entry(key).batch]), Array.from({ length: 2 }, () => ["queued", undefined, undefined, "b1"]), "still one batch");
 });
 
 test("a talk session caught `starting` keeps its version-folder pin; a work run's start records go, with the stale marks of the start", async () => {
@@ -231,7 +231,7 @@ test("a crashed batch whose run is working is re-adopted for every ticket", asyn
   for (const key of ["NBF-1", "NBF-2"]) made.store.set(finish(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })), key, { outcome: RESTART_CRASH, now: 50 }));
   made.status.set(herdrName("b1"), "working");
   await made.pool.tick();
-  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).readopted?.from]), Array(2).fill(["running", "crashed"]));
+  assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).readopted?.from]), Array.from({ length: 2 }, () => ["running", "crashed"]));
 });
 
 test("a run re-adopted from crashed is lost for good if its worker goes: it ends crashed again, and nothing re-adopts an ended pane", async () => {

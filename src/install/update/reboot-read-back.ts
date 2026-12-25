@@ -19,7 +19,7 @@ export type ReadBackDeps = { run: (argv: string[]) => string, host: () => Reboot
  */
 export async function readBack(deps: ReadBackDeps): Promise<string[]> {
   const kernel = [attempt("uname -r", () => deps.uname().trim()), ...SYSCTLS.map((name) => attempt(`kernel.${name}`, () => deps.proc(name).trim()))];
-  return [...kernel, ...await hostLines(deps)];
+  return [...kernel, ...(await hostLines(deps))];
 }
 
 function attempt(label: string, read: () => string): string {

@@ -488,7 +488,7 @@ async function observeInto({ events, notes, unanswered }: Gathered, source: Sour
   const observed = await source.observe(context);
   events.push(...observed.events);
   notes.push(...observed.notes);
-  unanswered.push(...observed.unanswered ?? []);
+  unanswered.push(...(observed.unanswered ?? []));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

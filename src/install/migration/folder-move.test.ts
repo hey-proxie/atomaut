@@ -53,7 +53,7 @@ test("HEY-280: a folder the filesystem will not rename is reached at its new pat
   const folder = oldFolder();
   mkdirSync(`${folder.old}.moved-link`);
   assert.deepEqual(folder.move(), []);
-  assert.match(folder.warned.join(), /was not moved to/);
+  assert.match(folder.warned.join(','), /was not moved to/);
   assert.equal(readlinkSync(folder.next), folder.old);
   assert.equal(readFileSync(join(folder.next, "marker"), "utf8"), "here");
   renameSync(`${folder.old}.moved-link`, join(folder.root, "out-of-the-way"));

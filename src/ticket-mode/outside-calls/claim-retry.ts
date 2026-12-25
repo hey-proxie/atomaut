@@ -40,7 +40,7 @@ export type TakeLook = (url: string, look: () => Promise<void>) => Promise<void>
 export async function goingOnWhileClaimsWait(pool: object, sweep: (take: TakeLook) => Promise<void>): Promise<void> {
   const left: Promise<Ended>[] = [];
   const swept = await endOf(() => sweep(takeLookOf(pool, left)));
-  const [first, ...others] = [swept, ...await Promise.all(left)].filter((ended) => ended.failed);
+  const [first, ...others] = [swept, ...(await Promise.all(left))].filter((ended) => ended.failed);
   for (const { error } of others) log(`a sweep of open pull requests also failed: ${messageOf(error)}`);
   if (first !== undefined) throw first.error;
 }

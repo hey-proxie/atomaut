@@ -450,7 +450,7 @@ export type SeatDeps = { seats?: string[] | null, agents?: ReturnType<typeof rea
  */
 export function persistentSeatNotes(deps: SeatDeps = {}): Finding[] {
   const { seats, agents } = readSeats(deps);
-  const unread = [...seats === null ? ["the roster (sessions.json)"] : [], ...agents === null ? ["herdr's workspace listing"] : []];
+  const unread = [...(seats === null ? ["the roster (sessions.json)"] : []), ...(agents === null ? ["herdr's workspace listing"] : [])];
   return unread.length === 0 ? [] : [{ unit: "persistent seats", problem: "UNKNOWN",
     detail: `${unread.join(" and ")} could not be read, so whether every persistent seat is running is unknown rather than yes.` }];
 }

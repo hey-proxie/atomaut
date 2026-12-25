@@ -35,7 +35,7 @@ describe("a queue that cannot load is told, not dropped (done-when 2)", () => {
     await assert.rejects(tellingWhenUndelivered({ ledger, send, converse: converse.forward })(mint(inbound, messageUpdate(7, "hello"))), /queue could not be reached/);
     assert.equal(provider.sent[0].text, "Got it, looking.", "the acknowledgement went first, before the queue threw");
     assert.equal(provider.sent[1].text, notReached());
-    assert.equal(readLedgerLines(ledger.path).filter((entry) => entry.origin === "converse").map((entry) => entry.verdict).join(), "refused");
+    assert.equal(readLedgerLines(ledger.path).filter((entry) => entry.origin === "converse").map((entry) => entry.verdict).join(','), "refused");
   });
 
   test("a failure converse DID ledger keeps its own line: the listener neither re-tells the chairman nor ledgers a second", async () => {

@@ -62,7 +62,7 @@ const scriptChangesets = (): string | undefined => /@changesets\/cli@(\d+\.\d+\.
 function callProblems(workflow: Workflow): string[] {
   const names = Object.keys(workflow.jobs);
   const job = callJob(workflow);
-  if (names.join() !== "consumer-check,release,ui-build,ui-attach") return [`jobs are [${names}], not exactly consumer-check, the call named release, and the UI build's two jobs`];
+  if (names.join(',') !== "consumer-check,release,ui-build,ui-attach") return [`jobs are [${names}], not exactly consumer-check, the call named release, and the UI build's two jobs`];
   const problems: string[] = [];
   if (!SHARED.test(job.uses ?? "")) problems.push(`uses is '${job.uses}', not the shared per-merge workflow pinned by a full sha`);
   if (job.steps !== undefined) problems.push("the call job has steps of its own: a called job runs none, so they would not run, and a reader would think they did");
