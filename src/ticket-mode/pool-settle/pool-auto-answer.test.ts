@@ -9,6 +9,11 @@ import { answerFixture } from "../pool/pool-answer-fixture.ts";
 import { interventionsView } from "../queue/interventions.ts";
 import { logOf } from "../queue/run-log.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
+import type { AskedPrompt, SourcedEvent } from "./pool-auto-answer.types.ts";
+
+/** The state a test makes of the answer fixture before it settles: the fixture it is handed. */
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the state a test makes of the answer fixture names its return type, which stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
+type BeforeSettle = (made: ReturnType<typeof answerFixture>) => void;
 
 const QUESTION = "Which repository does this change belong in: atomaut or a11y-witness?";
 /** The question as the worker writes it: it names no item of the escalation list, so the board marks it off the list. */
@@ -25,7 +30,7 @@ async function assertReplyParksForPerson(reply: string | Error): Promise<void> {
   assert.equal(made.prompts().length, 0);
 }
 
-async function assertLookupParksWithoutAsking(why: string, beforeSettle: (made: ReturnType<typeof answerFixture>) => void): Promise<void> {
+async function assertLookupParksWithoutAsking(why: string, beforeSettle: BeforeSettle): Promise<void> {
   const made = await asking(SURE, { beforeSettle });
   assert.equal(made.asked.length, 0, `${why}: the model is not asked`);
   assert.equal(made.entry("NBF-1").phase, "finished", why);
@@ -57,10 +62,10 @@ async function settled(): Promise<void> {
 
 /** An answerer that answers `reply` and records each prompt and model it was asked with. */
 function answering(reply: string | Error) {
-  const asked: { prompt: string; model: string }[] = [];
+  const asked: AskedPrompt[] = [];
   const answerer = async (prompt: string, model: string): Promise<string> => {
     asked.push({ prompt, model });
-    if (reply instanceof Error) throw reply;
+    if (Error.isError(reply)) throw reply;
     return reply;
   };
   return { asked, answerer };
@@ -81,7 +86,7 @@ test("A11-438: with the key on, a question the parent ticket settles is answered
   assert.equal(decisionsOf(made.held.description), null, "nothing is written into the ticket's Decisions: no person decided it");
   const events = logOf(made.store.get(), "NBF-1");
   assert.equal(events.some((event) => event.kind === "needs-you"), false, "it never went to Needs you");
-  assert.deepEqual(events.filter((event) => event.kind === "auto-answered").map((event) => (event as { sources?: readonly string[] }).sources), [["the parent ticket NBF-0"]]);
+  assert.deepEqual(events.filter((event) => event.kind === "auto-answered").map((event) => (event as SourcedEvent).sources), [["the parent ticket NBF-0"]]);
 });
 
 test("A11-438: the run's old outcome is not read again once it is answered, and an agent still idle before it takes the answer is not ended for having no outcome", async () => {
@@ -180,7 +185,7 @@ test("A11-438: an overrule herdr will not take to the run is still recorded as t
 });
 
 test("A11-438: a ticket or parent the tracker cannot give fresh, or has no longer, parks the question for a person without the model being asked, never answered from the run's older copy", async () => {
-  const cases: readonly [string, (made: ReturnType<typeof answerFixture>) => void][] = [
+  const cases: readonly [string, BeforeSettle][] = [
     ["the ticket's read fails", (made) => made.control.refuseReadsOf("NBF-1")],
     ["the parent's read fails", (made) => made.control.refuseReadsOf("NBF-0")],
     ["the parent is gone", (made) => made.control.loseTicket("NBF-0")],

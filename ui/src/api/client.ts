@@ -1,15 +1,13 @@
 import type { EventSourceRow } from "../../../src/ticket-mode/change-hints/event-source.ts";
 import type { Answer } from "./answer.ts";
 import { mutate } from "./mutate.ts";
-import { send, type Fetch, type Target } from "./request.ts";
-import type {
-  Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice,
-  SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView,
-} from "./types.ts";
+import { send } from "./request.ts";
+import type { Fetch, Target } from "./request.ts";
+import type { Change, CheckAnswer, ChoiceView, CiWeeksView, CloseRequest, ConfigView, OutcomesView, ConnectionsView, EditFile, FilingsView, FlakesView, InterventionsView, People, PickView, ProjectView, PluginActionDone, PluginActionRequest, PluginsAnswer, SecretDone, QueueChildrenView, QueueEntryView, QueueView, RunAction, RunChoice, SavedChoice, SettingsPreview, SettingsRestored, SettingsSaved, SettingsView, SuggestionView, Ticket, TicketsPageView, TicketView, ViewConnection, WritersView } from "./types.ts";
 import type { PageDraw } from "../../../src/ticket-mode/page-reports/page-draws.types.ts";
 import type { PageReport } from "../../../src/ticket-mode/page-reports/page-reports.types.ts";
-import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.ts";
 import type { LessonsView } from "../../../src/ticket-mode/retro/lessons-route.ts";
+import type { ReadinessAnswer } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 
 /** What a queued run is started with: the model and effort, and whether it is planned first. */
 export type QueueRequest = RunChoice & Readonly<{ plan?: boolean }>;

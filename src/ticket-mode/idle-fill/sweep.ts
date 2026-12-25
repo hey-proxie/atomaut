@@ -8,12 +8,13 @@ import type { BoardSignal } from "../board-signals/store.types.ts";
 import { firstLine } from "../dependency-updates/context.ts";
 import { inWork, takenState } from "../ticket-picking/pick-taken.ts";
 import { find } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueuedOrigin } from "../queue/run-log.ts";
-import { leftToAPerson } from "../queue/run-log.ts";
 import type { Blocker, Ticket } from "../ticket-source/source.ts";
 import { chooseFill, IDLE_AFTER_MS, idleSlots, inFillOrder, isOpenBlocker, notReadyReason } from "./detect.ts";
 import { queuedToday, withQueued } from "./ledger.ts";
 import type { CappedRound, IdleFillDependencies, IdleFillSweep, Memory, Queuing, ReadRound, ReadyRead, Round } from "./sweep.types.ts";
+import type { QueuedOrigin } from "../queue/run-log.types.ts";
+import { isLeftToAPerson } from "../queue/run-log.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 
 /** Who the board says queued a run the fill added. */
 export const IDLE_FILL_ORIGIN: QueuedOrigin = { by: "board", reason: "idle-fill" };
@@ -112,7 +113,7 @@ function queueAll(dependencies: IdleFillDependencies, queuing: Queuing): void {
 async function readyTickets(dependencies: IdleFillDependencies, read: ReadyRead): Promise<Ticket[]> {
   const listed = (await dependencies.source.labelled?.(read.label)) ?? [];
   const parked = dependencies.parked();
-  const own = listed.filter((ticket) => !parked.has(ticket.key) && notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !leftToAPerson(read.queue, ticket.key));
+  const own = listed.filter((ticket) => !parked.has(ticket.key) && notReadyReason(ticket, read.label) === null && find(read.queue, ticket.key) === undefined && !isLeftToAPerson(read.queue, ticket.key));
   const keys = own.map(({ key }) => key);
   const blockers: ReadonlyMap<string, readonly Blocker[]> = dependencies.source.blockers === undefined || keys.length === 0 ? new Map() : await dependencies.source.blockers(keys);
   const unblocked = own.filter((ticket) => !(blockers.get(ticket.key) ?? []).some(isOpenBlocker));

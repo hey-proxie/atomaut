@@ -1,8 +1,9 @@
 // @ts-check
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
-import type { AutoAnswer } from "./auto-answer-record.ts";
+import type { AutoAnswer } from "./auto-answer-record.types.ts";
 import { replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
+import type { AfterAutoOutcome } from "./queue-answer.types.ts";
 
 /**
  * Record that ticket `key`'s description is now `read`, in the run's copy of the ticket. A key not on the queue changes nothing. The reviewer's brief reads the description, so without this a review after the answer would be briefed without the decision.
@@ -49,7 +50,7 @@ export const logAnswered = (queue: Queue, key: string, now: number): Queue => lo
  * @param answered the answer the answerer gave, with its confidence and sources
  */
 export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer): Queue {
-  if (!queue.entries.some((entry) => entry.ticket.key === key)) return queue;
+  if (queue.entries.every((entry) => entry.ticket.key !== key)) return queue;
   const recorded = replace(queue, key, (entry) => ({ ...entry, autoAnswer: answered, seenWorking: false }));
   return logEvent(recorded, key, { at: answered.at, body: { kind: "auto-answered", answer: shortReason(answered.answer) ?? answered.answer, confidence: answered.confidence, sources: answered.sources.map(({ label }) => label) } });
 }
@@ -64,7 +65,7 @@ export function recordAutoAnswer(queue: Queue, key: string, answered: AutoAnswer
  * @param options.now the time the person answered, in milliseconds
  * @param options.how `overruled` or `closed`, as the person's answer replaced or followed the automatic one
  */
-export function recordPersonAfterAuto(queue: Queue, key: string, { now, how }: { now: number; how: "overruled" | "closed" }): Queue {
+export function recordPersonAfterAuto(queue: Queue, key: string, { now, how }: AfterAutoOutcome): Queue {
   return replace(queue, key, (entry) => {
     const answered = entry.autoAnswer;
     if (answered === undefined || answered.overruledAt !== undefined || answered.closedAt !== undefined) return entry;

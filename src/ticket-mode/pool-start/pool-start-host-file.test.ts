@@ -11,6 +11,9 @@ import { createFakePublisher } from "../../plugins/fakes/publisher.ts";
 import { afterMergeChecksPath, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
+import type { EmptyHostWork } from "./pool-start-host-file.types.ts";
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture type stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
+type HostFileFixture = ReturnType<typeof poolFixture>;
 import { hostFileReadable } from "../run-environment/host-file-check.ts";
 import { queueWriter } from "../queue-store/queue.ts";
 
@@ -20,16 +23,15 @@ const TICKETS = { writer: { run: "Run the a11ign:create-ticket skill for this re
 
 const CHECK: CheckRecord = { id: "NBF-9#1", key: "NBF-9", url: "https://linear.app/x/NBF-9", line: "It works.", owner: null, runner: "agent", evidence: "run it", listedAt: 1, state: "open" };
 
-type Fixture = ReturnType<typeof poolFixture>;
 
 /** The `--settings` values of each `agent start` the herdr of `fixture` was asked for. */
-const settingsGiven = (fixture: Fixture): string[][] => fixture.herdr.calls.filter((args) => args.includes("start") && args.includes("agent"))
-  .map((args) => args.flatMap((arg, at) => (args[at - 1] === "--settings" ? [arg] : [])));
-const workspacesAsked = (fixture: Fixture): number => fixture.herdr.calls.filter((args) => args.includes("workspace") && args.includes("create")).length;
+const settingsGiven = (fixture: HostFileFixture): string[][] => fixture.herdr.calls.filter((arguments_) => arguments_.includes("start") && arguments_.includes("agent"))
+  .map((arguments_) => arguments_.flatMap((argument, at) => (arguments_[at - 1] === "--settings" ? [argument] : [])));
+const workspacesAsked = (fixture: HostFileFixture): number => fixture.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("create")).length;
 const GIVEN = [[JSON.stringify({ env: { ATOMAUT_HOST: HOST_FILE } })]];
 
 /** Run `work` with `ATOMAUT_HOST` set to nothing, and put it back however `work` ends. */
-async function withEmptyHostEnv(work: () => Promise<void>): Promise<void> {
+async function withEmptyHostEnvironment(work: EmptyHostWork): Promise<void> {
   const before = process.env.ATOMAUT_HOST;
   process.env.ATOMAUT_HOST = "";
   const done = await attemptAsync(work);
@@ -37,10 +39,10 @@ async function withEmptyHostEnv(work: () => Promise<void>): Promise<void> {
   if (!done.ok) throw done.error;
 }
 
-const newTicketRun = (fixture: Fixture, mode: "quick" | "verify" = "quick"): void => {
+const newTicketRun = (fixture: HostFileFixture, mode: "quick" | "verify" = "quick"): void => {
   fixture.store.set(queueWriter(fixture.store.get(), { id: "w1", request: "file it", mode, placement: "auto", form: {}, ...(mode === "verify" ? { checks: ["NBF-9#1"] } : {}) }, 0));
 };
-const publishRun = (fixture: Fixture): void => {
+const publishRun = (fixture: HostFileFixture): void => {
   fixture.store.set({ ...fixture.store.get(), publish: { id: "p1", keys: [], prs: [], phase: "queued", queuedAt: 0 } });
 };
 const publisher = createFakePublisher(TICKETS.publish.connectors, { model: "haiku", effort: "low" });
@@ -90,7 +92,7 @@ test("a host file that can be read starts the run", async () => {
 });
 
 test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings", async () => {
-  await withEmptyHostEnv(async () => {
+  await withEmptyHostEnvironment(async () => {
     const fixture = poolFixture({ keys: ["NBF-1"] });
     await fixture.restart({ hostFile: undefined, hostFileReadable: () => false }).tick();
     assert.deepEqual(settingsGiven(fixture), [[]]);
@@ -98,7 +100,7 @@ test("an empty ATOMAUT_HOST is no host file: the run starts, with no --settings"
 });
 
 test("the read the instance passes is true for a file, and false for a missing path and a directory", () => {
-  const dir = tmpDir("ticket-host-file-");
-  writeFileSync(join(dir, "host.json"), "{}\n");
-  assert.deepEqual([hostFileReadable(join(dir, "host.json")), hostFileReadable(join(dir, "absent.json")), hostFileReadable(dir)], [true, false, false]);
+  const directory = tmpDir("ticket-host-file-");
+  writeFileSync(join(directory, "host.json"), "{}\n");
+  assert.deepEqual([hostFileReadable(join(directory, "host.json")), hostFileReadable(join(directory, "absent.json")), hostFileReadable(directory)], [true, false, false]);
 });

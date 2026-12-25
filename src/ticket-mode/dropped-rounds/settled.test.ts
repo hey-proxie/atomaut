@@ -15,11 +15,11 @@ import { detectorId } from "../board-filing/ledger.ts";
 import { loadMarks, saveMarks } from "../board-filing/marks.ts";
 import { filingsRoute } from "../board-filing/route.ts";
 import { loadSignals } from "../board-signals/store.ts";
-import type { RunEvent } from "../queue/run-log.ts";
 import { takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
 import { syncDroppedRounds } from "./sweep.ts";
 import type { Case, Dismissed, Said } from "./settled.types.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const REPOSITORY = "example/app";
 const SELF = "atomaut-scheduler[bot]";

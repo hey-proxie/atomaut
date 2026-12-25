@@ -10,8 +10,7 @@ import { sandboxGitEnv } from "../lib/git-env.ts";
 import { checkGate } from "./hook/check-gate.ts";
 import { ciWaitRefusal } from "./hook/ci-wait.ts";
 import { commandBaseRefusal, defaultBranchOf } from "./pull-opening/pr-base-rule.ts";
-import { createdPullOf, createsPull, readOpenedRecord, recordOpenedPull } from "./pull-reading/opened-record.ts";
-import type { OpenedPull } from "./pull-reading/opened-record.ts";
+import { createdPullOf, readOpenedRecord, recordOpenedPull, doesCreatePull } from "./pull-reading/opened-record.ts";
 import { readCreated, createdTicketOf } from "./run-filing/writer.ts";
 import { mayRun, readCommand } from "./shell-reading/unread-commands.ts";
 import { zshSyntaxRefusal } from "./shell-reading/zsh-syntax.ts";
@@ -36,6 +35,7 @@ import type { ToolVerdictOptions } from "./hook/tool-verdicts.types.ts";
 import type { HookResult, Refusal } from "./hook/refusal.types.ts";
 import type { StopOptions } from "./hook/stop-types.types.ts";
 import type { PaperworkAnswer } from "./paperwork/command-read.types.ts";
+import type { OpenedPull } from "./pull-reading/opened-record.types.ts";
 export { MAX_STOP_REFUSALS } from "./hook/stop-types.ts";
 export { prReviewEvent, prReviewRefusal, prReviewSetting, isHeldCommand } from "./hook/pre-pr-review.ts";
 export { publisherSkills } from "./hook/tool-verdicts.ts";
@@ -365,7 +365,7 @@ export function recordOpened(call: RecordOpenedCall): HookResult {
 
 function recordBashOpening(ticketDir: string, command: string, response: unknown): HookResult {
   const pull = createdPullOf(command, response);
-  if (pull === null) return createsPull(command) ? { code: 0, say: [UNREAD_ADDRESS] } : ALLOW;
+  if (pull === null) return doesCreatePull(command) ? { code: 0, say: [UNREAD_ADDRESS] } : ALLOW;
   return recordPull(ticketDir, pull);
 }
 

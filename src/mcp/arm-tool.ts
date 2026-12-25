@@ -11,7 +11,6 @@
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
 import type { PullRecord } from "../plugins/contracts/code-host-pull-record.types.ts";
-import type { AlreadyArmed, Armed } from "../ticket-mode/pull-routes/pull-arm-route.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, KEY_SCHEMA, keyArgument, objectSchema, optionalText, textArgument } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
@@ -20,6 +19,7 @@ import type { ArmToolDependencies, Reached } from "./arm-tool.types.ts";
 import { oneLine } from "./cap.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
+import type { AlreadyArmed, Armed } from "../ticket-mode/pull-routes/pull-arm-route.types.ts";
 
 /** How often the pull request is read after the ask, and how many times at most: 90 s in all. */
 export const POLL_EVERY_MS = 10_000;

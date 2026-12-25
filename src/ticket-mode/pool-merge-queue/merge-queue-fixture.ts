@@ -3,14 +3,15 @@
  */
 import assert from "node:assert/strict";
 import { createFakeCodeHost, queueFailureKey } from "../../plugins/fakes/code-host.ts";
-import { type PullFeedback, type QueueRemoval } from "../../plugins/contracts/code-host.ts";
+import type { PullFeedback, QueueRemoval } from "../../plugins/contracts/code-host.ts";
 import type { QueueFailure } from "../../plugins/contracts/code-host.types.ts";
-import { type Flake, flakesView } from "../pull-reading/flakes.ts";
+import { flakesView } from "../pull-reading/flakes.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { type Entry, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Act, FakeHost, FinishedRunOptions, WatchablePool, WorldOptions } from "./merge-queue-fixture.types.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
 
 export const REPO = "a11ign/announcement-emulator";
 export const URL = `https://github.com/${REPO}/pull/18`;

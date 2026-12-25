@@ -3,7 +3,7 @@
 /**
  * The rebuilt events are never written to the queue file, so every stored event is one that was recorded. This file stays in `board-view/`, since the page runs only what that folder holds.
  */
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { pullsOf, type ViewEntry } from "./view-types-and-filters.ts";
 import type { TimelineEvent } from "./run-timeline.types.ts";
 

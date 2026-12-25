@@ -22,16 +22,19 @@ const NAME = herdrName("NBF-1");
 const RESTART_CRASH = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const LOST = { kind: "crashed", reason: "lost in a restart: its herdr workspace is gone" } as const;
 const pr = { repo: "nbl-ui-netbox", url: "https://github.com/x/nbl-ui-netbox/pull/1" };
+// eslint-disable-next-line clean-code/ts-types-in-types-file -- the fixture type stays beside the fixture import that only tests load, so the no-project-names scan keeps it out of product code
+type ReadoptFixture = ReturnType<typeof poolFixture>;
+const startingPublish = () => ({ id: "p1", keys: ["NBF-1"], prs: [pr], phase: "starting" as const, queuedAt: 0, startedAt: 1 });
+const startingWriter = () => ({ id: "w5", request: "r", mode: "quick" as const, placement: "auto" as const, form: {}, phase: "starting" as const, queuedAt: 0, startedAt: 1, tickets: [] });
 /** The verbs that would touch a pane: an adopted run is sent none of them. */
 const TOUCHES = ["send-keys", "prompt", "start", "create", "close"];
 
-type Fixture = ReturnType<typeof poolFixture>;
 
 /**
  * `keys` started, then put back as a restart in their first moments leaves them: `starting`, with no workspace or pane on record.
  * @param options what the pool fixture is made with, such as the ticket keys
  */
-async function caughtStarting(options: Parameters<typeof poolFixture>[0] = {}): Promise<Fixture> {
+async function caughtStarting(options: Parameters<typeof poolFixture>[0] = {}): Promise<ReadoptFixture> {
   const made = poolFixture(options);
   await made.pool.tick();
   for (const { ticket } of made.store.get().entries) {
@@ -41,7 +44,7 @@ async function caughtStarting(options: Parameters<typeof poolFixture>[0] = {}): 
   return made;
 }
 
-const touched = (made: Fixture) => made.herdr.calls.filter((args) => TOUCHES.some((verb) => args.includes(verb)));
+const touched = (made: ReadoptFixture) => made.herdr.calls.filter((arguments_) => TOUCHES.some((verb) => arguments_.includes(verb)));
 
 test("a restart during `starting` with the pane alive re-adopts the run, sends its pane nothing, and reads its outcome", async () => {
   const made = await caughtStarting();
@@ -184,19 +187,20 @@ test("a listed workspace whose pane herdr no longer has is lost, and its leftove
   await made.pool.tick();
   made.status.set(NAME, "unknown");
   made.herdr.calls.length = 0;
-  const gone = (args: string[]) => {
-    if (args.includes("pane") && args.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stderr: JSON.stringify({ error: { code: "pane_not_found" } }) });
-    return made.herdr.run(args);
+  const gone = (arguments_: string[]) => {
+    if (arguments_.includes("pane") && arguments_.includes("read")) throw Object.assign(new Error("herdr exited 1"), { stderr: JSON.stringify({ error: { code: "pane_not_found" } }) });
+    return made.herdr.run(arguments_);
   };
   await made.restart({ herdr: gone }).reconcile();
   assert.equal(made.entry("NBF-1").phase, "queued");
-  assert.equal(made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close") && args.includes("w1")).length, 1);
+  assert.equal(made.herdr.calls.filter((arguments_) => arguments_.includes("workspace") && arguments_.includes("close") && arguments_.includes("w1")).length, 1);
 });
 
 test("a run already crashed with a live pane is re-adopted on the next watch pass, and the card says so", async () => {
   const made = poolFixture();
   await made.pool.tick();
-  made.store.set(replace(finish(made.store.get(), "NBF-1", { outcome: RESTART_CRASH, now: 50 }), "NBF-1", (entry) => ({ ...entry, trackerState: "started", handedBack: "h" })));
+  const finished = finish(made.store.get(), "NBF-1", { outcome: RESTART_CRASH, now: 50 });
+  made.store.set(replace(finished, "NBF-1", (entry) => ({ ...entry, trackerState: "started", handedBack: "h" })));
   assert.deepEqual([made.entry("NBF-1").phase, made.entry("NBF-1").workspace], ["finished", undefined]);
   made.status.set(NAME, "working");
   made.herdr.calls.length = 0;
@@ -228,7 +232,10 @@ async function crashedRunWithPane(seen: string): Promise<ReturnType<typeof poolF
 test("a crashed batch whose run is working is re-adopted for every ticket", async () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"] });
   await made.pool.tick();
-  for (const key of ["NBF-1", "NBF-2"]) made.store.set(finish(replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" })), key, { outcome: RESTART_CRASH, now: 50 }));
+  for (const key of ["NBF-1", "NBF-2"]) {
+    const batched = replace(made.store.get(), key, (entry) => ({ ...entry, batch: "b1" }));
+    made.store.set(finish(batched, key, { outcome: RESTART_CRASH, now: 50 }));
+  }
   made.status.set(herdrName("b1"), "working");
   await made.pool.tick();
   assert.deepEqual(["NBF-1", "NBF-2"].map((key) => [made.entry(key).phase, made.entry(key).readopted?.from]), Array.from({ length: 2 }, () => ["running", "crashed"]));
@@ -248,22 +255,20 @@ test("a run re-adopted from crashed is lost for good if its worker goes: it ends
 
 test("a publish run and a new-ticket run caught `starting` are adopted when herdr lists them, and fail when it does not (their one automatic retry spent, A11-494)", async () => {
   const made = poolFixture({ keys: [] });
-  const publish = (phase: "starting" | "running") => ({ id: "p1", keys: ["NBF-1"], prs: [pr], phase, queuedAt: 0, startedAt: 1 });
-  made.store.set({ ...made.store.get(), publish: publish("starting") });
+  made.store.set({ ...made.store.get(), publish: startingPublish() });
   made.status.set(herdrName("publish-p1"), "working");
   await made.restart({}).reconcile();
   assert.deepEqual([made.store.get().publish?.phase, made.store.get().publish?.workspace], ["running", "w1"]);
-  made.store.set({ ...made.store.get(), publish: { ...publish("starting"), retried: { failure: "earlier", at: 0 } } });
+  made.store.set({ ...made.store.get(), publish: { ...startingPublish(), retried: { failure: "earlier", at: 0 } } });
   made.status.delete(herdrName("publish-p1"));
   await made.restart({}).reconcile();
   assert.deepEqual([made.store.get().publish?.phase, made.store.get().publish?.failure], ["finished", "the pool restarted while it was running"]);
 
-  const writer = (phase: "starting") => ({ id: "w5", request: "r", mode: "quick" as const, placement: "auto" as const, form: {}, phase, queuedAt: 0, startedAt: 1, tickets: [] });
-  made.store.set({ ...made.store.get(), writers: [writer("starting")] });
+  made.store.set({ ...made.store.get(), writers: [startingWriter()] });
   made.status.set(herdrName("writer-w5"), "working");
   await made.restart({}).reconcile();
   assert.deepEqual([made.store.get().writers?.[0]?.phase, made.store.get().writers?.[0]?.workspace], ["running", "w5"]);
-  made.store.set({ ...made.store.get(), writers: [{ ...writer("starting"), retryOf: { id: "w4", failure: "earlier" } }] });
+  made.store.set({ ...made.store.get(), writers: [{ ...startingWriter(), retryOf: { id: "w4", failure: "earlier" } }] });
   made.status.delete(herdrName("writer-w5"));
   await made.restart({}).reconcile();
   assert.deepEqual([made.store.get().writers?.[0]?.phase, made.store.get().writers?.[0]?.failure], ["finished", "the pool restarted while it was running"]);
@@ -310,7 +315,7 @@ test("HEY-292: a restarted board ends a finished ticket's left scope in `reconci
   mkdirSync(ticketDir(made.settings, "NBF-9"), { recursive: true });
   const calls: (readonly string[])[] = [];
   const left = "agent-org-run-NBF_9-1797800000000.scope";
-  const runScopes = { ...fakeHost({}).seams, busctl: async (args: readonly string[]) => { calls.push(args); }, scopes: async () => [{ name: left, processes: 1 }] };
+  const runScopes = { ...fakeHost({}).seams, busctl: async (arguments_: readonly string[]) => { calls.push(arguments_); }, scopes: async () => [{ name: left, processes: 1 }] };
   await made.restart({ runScopes }).reconcile();
-  assert.deepEqual(calls.filter((args) => args.includes("StopUnit")).map((args) => args[args.indexOf("StopUnit") + 2]), [left]);
+  assert.deepEqual(calls.filter((arguments_) => arguments_.includes("StopUnit")).map((arguments_) => arguments_[arguments_.indexOf("StopUnit") + 2]), [left]);
 });

@@ -25,7 +25,6 @@ import { fileURLToPath } from "node:url";
 import { agentStartArguments, closedNoteAsync, herdrRefusal, openPaneAsync, readAgentsAsync, rootPaneOf } from "../../agents/herdr-agents.ts";
 import type { ListedAgent } from "../../agents/herdr-agents.ts";
 import { MCP_SERVER_NAME } from "../../mcp/tool-names.ts";
-import { paneShellNotReady } from "../pool-start/pool-start.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
 import { compactThresholdFor } from "../seat-prompt/compact-threshold.ts";
 import { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
@@ -35,6 +34,7 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ParsedHost } from "./index.types.ts";
 import { readHost, wantedSeat } from "./seat-host.ts";
 import type { AgentListAnswer, AgentListRow, HerdrCall, LiaisonMcpConfig, LiaisonTier, OpenedPane, ShippedRoster, ShippedSeat, TicketsWithAssistant, TicketsWithTier } from "./seat.types.ts";
+import { isPaneShellNotReady } from "../pool-start/pool-start.ts";
 export { LIAISON_CONTEXT, LIAISON_IDLE_BEFORE_COMPACT_MS } from "./seat-transcript.ts";
 
 /** The seat's name: its workspace's label and its agent's name, and the recipient `messaging/converse.ts` addresses (`RECIPIENT`; a test pins the two together). */
@@ -289,7 +289,7 @@ class SeatKeeper {
    */
   async #startAgent(commandArguments: string[]): Promise<unknown> {
     let refused = await this.#tryStart(commandArguments);
-    for (let attempt = 1; refused !== null && paneShellNotReady(refused) && attempt < SHELL_TRIES; attempt++) {
+    for (let attempt = 1; refused !== null && isPaneShellNotReady(refused) && attempt < SHELL_TRIES; attempt++) {
       await this.#ctx.wait(SHELL_TRY_MS);
       refused = await this.#tryStart(commandArguments);
     }

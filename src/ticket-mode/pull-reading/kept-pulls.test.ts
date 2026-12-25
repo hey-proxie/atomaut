@@ -3,7 +3,9 @@
 import { test } from "node:test";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { unlistedPulls } from "../queue-view/board-view.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { boardPullsOf, keptPullsOf, unwatchedPullsOf } from "./kept-pulls.ts";
+import type { AddressedPull } from "./kept-pulls.types.ts";
 import { pullReviewsOf } from "../pool-reviewers/pool-reviewers.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { finishedWith, ticketOf } from "./kept-pulls-fixture.ts";
@@ -19,7 +21,7 @@ const NOW = 1_000;
 const NONE: ReadonlySet<string> = new Set();
 const STEP_ONE = fakePullUrl("a11ign/agent-org", 1921);
 const OTHER = fakePullUrl("a11ign/control", 7);
-const urls = (pulls: readonly { url: string }[]): string[] => pulls.map(({ url }) => url);
+const urls = (pulls: readonly AddressedPull[]): string[] => pulls.map(({ url }) => url);
 
 /** A11-1 queued, run, and finished on a ready pull request, #1921: step 1 of its plan, partial. */
 const stepOneFinished = (): Queue => finishedWith("A11-1", { kind: "ready-pr", prs: [{ repo: "agent-org", url: STEP_ONE }] }, { at: NOW });
@@ -33,14 +35,16 @@ test("A11-286: a step's pull request is kept while the next step is queued, and 
   assert.deepEqual(keptPullsOf(queued, "A11-1", NONE)[0], { repo: "agent-org", url: STEP_ONE }, "the repository is the name the pull request's address carries");
   const running = markRunning(markStarting(queued, "A11-1", { now: NOW + 2 }), "A11-1", { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(urls(keptPullsOf(running, "A11-1", NONE)), [STEP_ONE], "and the run in its workspace keeps it");
-  assert.deepEqual(urls(unwatchedPullsOf(running, find(running, "A11-1")!, NONE)), [STEP_ONE], "no finished run's watch reads it");
+  const runningEntry = find(running, "A11-1")!;
+  assert.deepEqual(urls(unwatchedPullsOf(running, runningEntry, NONE)), [STEP_ONE], "no finished run's watch reads it");
 });
 
 test("A11-286: a re-queue keeps the ticket's pull requests: Remove then Queue, a retry, and a run that ended needs-human", () => {
   const finished = stepOneFinished();
   const needsHuman = finish(finished, "A11-1", { outcome: { kind: "needs-human", reason: "which colour?", escalation: "reserved" }, now: NOW + 1 });
   assert.deepEqual(urls(keptPullsOf(needsHuman, "A11-1", NONE)), [STEP_ONE], "a run that ended needs-human keeps the pull request an earlier outcome opened");
-  assert.deepEqual(urls(unwatchedPullsOf(needsHuman, find(needsHuman, "A11-1")!, NONE)), [STEP_ONE], "though its outcome names none, so the watch of a finished run does not read it");
+  const needsHumanEntry = find(needsHuman, "A11-1")!;
+  assert.deepEqual(urls(unwatchedPullsOf(needsHuman, needsHumanEntry, NONE)), [STEP_ONE], "though its outcome names none, so the watch of a finished run does not read it");
 
   const retried = retry(needsHuman, "A11-1", { now: NOW + 2 });
   assert.deepEqual([find(retried, "A11-1")?.phase, find(retried, "A11-1")?.outcome], ["queued", undefined]);
@@ -55,8 +59,10 @@ test("A11-286: a re-queue keeps the ticket's pull requests: Remove then Queue, a
 test("A11-286: a merged event, the entry's pull request states and a read that found it settled each drop a pull request", () => {
   const finished = stepOneFinished();
   const queued = queueNextStep(finished, "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
-  assert.deepEqual(urls(keptPullsOf(queued, "A11-1", new Set([STEP_ONE]))), [], "a read of the code host found it merged or closed");
-  assert.deepEqual(urls(keptPullsOf(queued, "A11-1", new Set([OTHER]))), [STEP_ONE], "another pull request's settling leaves it");
+  const settledStepOne: ReadonlySet<string> = new Set([STEP_ONE]);
+  const settledOther: ReadonlySet<string> = new Set([OTHER]);
+  assert.deepEqual(urls(keptPullsOf(queued, "A11-1", settledStepOne)), [], "a read of the code host found it merged or closed");
+  assert.deepEqual(urls(keptPullsOf(queued, "A11-1", settledOther)), [STEP_ONE], "another pull request's settling leaves it");
 
   const logged = recordPullStates(finished, new Map([["A11-1", { [STEP_ONE]: "merged" as const }]]), NOW + 2);
   assert.deepEqual(urls(keptPullsOf(logged, "A11-1", NONE)), [], "a merge the tracker's read saw is logged, and the entry's state says merged");
@@ -68,17 +74,20 @@ test("A11-286: each pull request is kept once, whether the entry holds it, the l
   const finished = stepOneFinished();
   assert.deepEqual(urls(keptPullsOf(finished, "A11-1", NONE)), [STEP_ONE], "held by the outcome and opened in the log, kept once");
   const second = finish(finished, "A11-1", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 1 });
-  assert.deepEqual(urls(keptPullsOf(second, "A11-1", NONE)).sort(), [OTHER, STEP_ONE].sort(), "the later outcome's pull request and the earlier one both");
-  assert.deepEqual(urls(unwatchedPullsOf(second, find(second, "A11-1")!, NONE)), [STEP_ONE], "the watch of a finished run reads the pull request its outcome names, and no other");
+  assert.deepEqual(urls(keptPullsOf(second, "A11-1", NONE)).toSorted(compareCodeUnits), [OTHER, STEP_ONE].toSorted(compareCodeUnits), "the later outcome's pull request and the earlier one both");
+  const secondEntry = find(second, "A11-1")!;
+  assert.deepEqual(urls(unwatchedPullsOf(second, secondEntry, NONE)), [STEP_ONE], "the watch of a finished run reads the pull request its outcome names, and no other");
 });
 
 test("A11-286: the board's pulls map lists every kept pull request of every ticket on the queue, each once, and none of a ticket that is off it", () => {
   const first = queueNextStep(stepOneFinished(), "A11-1", { step: { step: 1, of: 2, prs: [STEP_ONE] }, now: NOW + 1 });
   const second = enqueue(first, [ticketOf("A11-2")], { choice: { model: "sonnet", effort: "high" }, now: NOW + 2 });
   const withOther = finish(second, "A11-2", { outcome: { kind: "ready-pr", prs: [{ repo: "control", url: OTHER }] }, now: NOW + 3 });
-  assert.deepEqual(urls(boardPullsOf(withOther, NONE)).sort(), [OTHER, STEP_ONE].sort());
-  assert.deepEqual(urls(boardPullsOf(withOther, new Set([OTHER]))), [STEP_ONE], "a settled one is left out");
-  assert.deepEqual(urls(boardPullsOf(emptyQueue(3), NONE)), []);
+  const settledOther: ReadonlySet<string> = new Set([OTHER]);
+  assert.deepEqual(urls(boardPullsOf(withOther, NONE)).toSorted(compareCodeUnits), [OTHER, STEP_ONE].toSorted(compareCodeUnits));
+  assert.deepEqual(urls(boardPullsOf(withOther, settledOther)), [STEP_ONE], "a settled one is left out");
+  const empty = emptyQueue(3);
+  assert.deepEqual(urls(boardPullsOf(empty, NONE)), []);
 });
 
 test("A11-286: the pulls map lists the kept pull requests in all three reviewer states, a pull request no run holds included", () => {
@@ -97,6 +106,6 @@ test("A11-286: a ticket the tracker settled lists no pull request in the map, an
   const settled = { ...queue, entries: queue.entries.map((entry): Entry => ({ ...entry, trackerState: "completed" })) };
   assert.deepEqual(urls(boardPullsOf(settled, NONE)), []);
   const reviews = { [STEP_ONE]: "not read yet", [OTHER]: "awaiting your review" };
-  assert.deepEqual(unlistedPulls(queue.entries, reviews).map(({ url }) => url), [STEP_ONE, OTHER].sort(), "without the log, the pull request of the queued next step looks like no run's");
+  assert.deepEqual(unlistedPulls(queue.entries, reviews).map(({ url }) => url), [STEP_ONE, OTHER].toSorted(compareCodeUnits), "without the log, the pull request of the queued next step looks like no run's");
   assert.deepEqual(unlistedPulls(queue.entries, reviews, queue.runLog).map(({ url }) => url), [OTHER], "with it, only the one nobody opened for a ticket");
 });

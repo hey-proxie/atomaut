@@ -5,12 +5,12 @@
  * request line says `merged at <ISO> as <sha7>`, from the `merged` event of the run log, which holds the commit and the time.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import type { MergedEvent, StoppedRun } from "./ticket-merged.types.ts";
 import { fakeBoard } from "./fake-board.test.support.ts";
 import { readTools } from "./read-tools.ts";
 import { NOW } from "./board-cases.test.support.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const FIRST_PULL = "https://github.com/a11ign/screenreader-worker/pull/121";
 const SECOND_PULL = "https://github.com/a11ign/screenreader-worker/pull/122";

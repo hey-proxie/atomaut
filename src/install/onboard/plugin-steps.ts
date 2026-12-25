@@ -12,7 +12,6 @@ import { blockOf, CONCERN_LABEL, CONCERN_OF_BLOCK, PROVIDER_BLOCKS } from "../..
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import type { OnboardStepDependencies, StepResult, PluginSettings, OnboardStep, CatalogPlugin } from "../../plugins/manifest.types.ts";
 import type { PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
-import type { BlockReport, Providers } from "../../ticket-mode/providers/providers.ts";
 import { agentOrgHome } from "../paths.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import { OnboardRefusal } from "./run-inputs.ts";
@@ -21,6 +20,8 @@ import { plannedProviders } from "./provider-blocks.ts";
 import type { PlannedBlocks } from "./provider-blocks.types.ts";
 import type { PluginContext, PluginDependencyInput, PluginSayInput, PluginStepInput } from "./plugin-steps.types.ts";
 import type { LoadResult } from "../../plugins/loader.types.ts";
+import type { BlockReport } from "../../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 
 /**
  * What a person named for a plugin's settings, on the command line or in the profile: the tracker's key (`--linear-keychain`, `--linear-key-file`), and the App the profile names for the reviewer

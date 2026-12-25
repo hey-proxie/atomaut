@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure functions over a job log's text, and the fake code host that answers each read
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { errorLinesOfLog } from "../../ci/ci-log-lines.ts";
 import { answerChecks, infrastructureCause } from "./pool-checks.ts";
@@ -11,8 +10,10 @@ import type { HeldAnswerOptions, RerunGiven } from "./pool-checks.types.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type Flake, flakesView } from "../pull-reading/flakes.ts";
+import { flakesView } from "../pull-reading/flakes.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
+import assert from "node:assert/strict";
 
 const ESCAPE = "\u{1B}";
 

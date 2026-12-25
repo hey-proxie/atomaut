@@ -10,13 +10,14 @@
  * `remote-proxy.ts`'s list of what a browser may have passed on stays closed to `/api/tracker/`: this sends with its `httpForward` alone.
  */
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { type Connection, type Connections, type ConnectionsRead, createConnections, readConnections, type Target, via } from "../remote-access/connections.ts";
+import { type Connections, createConnections, readConnections, via } from "../remote-access/connections.ts";
 import type { Entry, Queue, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { redact } from "../remote-access/remote.ts";
 import { type Forward, httpForward } from "../remote-access/remote-proxy.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import type { Priority } from "../ticket-source/source.ts";
-import { heldRepoOf, reposOfEntry } from "./holds.ts";
+import { heldRepositoryOf, reposOfEntry } from "./holds.ts";
+import type { Connection, ConnectionsRead, Target } from "../remote-access/connections.types.ts";
 
 /** A clone whose repository moved: its key, the hold that says so, and where it went. */
 export type MovedRepo = Readonly<{ repo: string; hold: RepoHold; movedTo: string }>;
@@ -68,7 +69,7 @@ export const owningBoardDeps = (local: Readonly<{ port: number; keyPath: string 
  * @param queue the queue holding the repositories
  */
 export const movedRunOf = (entry: Entry, queue: Pick<Queue, "repoHolds">): MovedRepo | undefined =>
-  entry.phase === "queued" && heldRepoOf(entry, queue) !== undefined ? movedRepoOf(entry, queue) : undefined;
+  entry.phase === "queued" && heldRepositoryOf(entry, queue) !== undefined ? movedRepoOf(entry, queue) : undefined;
 
 /**
  * The first repository `entry` works in that moved, whatever else holds the run and whatever its phase: a finding of a running worker counts too. PURE.

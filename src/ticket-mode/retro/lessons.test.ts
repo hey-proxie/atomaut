@@ -11,7 +11,7 @@ import { passedOn } from "../remote-access/remote-proxy.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
 import { BRIEF_FILE } from "../worker-files/worker-files.ts";
 import { appendOutcome, outcomeRecordOf, outcomesPath } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { briefLessons, lessonsText } from "./lessons-brief.ts";
 import { type Lesson, LESSON_TEXT_MAX, lessonsPath, readLessons, writeLessons } from "./lessons-store.ts";
 import { LESSON_DELETE_PATH, LESSON_EDIT_PATH, LESSONS_PATH, lessonsRoute, type LessonsView } from "./lessons-route.ts";

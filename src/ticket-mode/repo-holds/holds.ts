@@ -88,7 +88,7 @@ export function settledBy(queue: Queue, hold: RepoHold): SettledBy | undefined {
  * @param entry the run
  * @param queue the queue holding the repositories
  */
-export const repoHoldReason = (entry: Entry, queue: Pick<Queue, "repoHolds">): string | null => repoHoldOf(entry, queue)?.reason ?? null;
+export const repoHoldReason = (entry: Entry, queue: Pick<Queue, "repoHolds">): string | null => repositoryHoldOf(entry, queue)?.reason ?? null;
 
 /**
  * The hold a queued run's repository is under, as its card is sent it: the held repository and the hold's sentence, or undefined for a run whose repository is not held, and for one that is not queued. PURE.
@@ -96,8 +96,8 @@ export const repoHoldReason = (entry: Entry, queue: Pick<Queue, "repoHolds">): s
  * @param entry the run
  * @param queue the queue holding the repositories
  */
-export function repoHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; reason: string }> | undefined {
-  const held = entry.phase === "queued" ? heldRepoOf(entry, queue) : undefined;
+export function repositoryHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; reason: string }> | undefined {
+  const held = entry.phase === "queued" ? heldRepositoryOf(entry, queue) : undefined;
   return held === undefined ? undefined : { repo: held.repo, reason: holdWords(held.repo, held.hold) };
 }
 
@@ -108,7 +108,7 @@ export function repoHoldOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Reado
  * @param entry the run
  * @param queue the queue holding the repositories
  */
-export function heldRepoOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; hold: RepoHold }> | undefined {
+export function heldRepositoryOf(entry: Entry, queue: Pick<Queue, "repoHolds">): Readonly<{ repo: string; hold: RepoHold }> | undefined {
   const { repoHolds } = queue;
   if (repoHolds === undefined || isExemptFromHolds(entry)) return undefined;
   const repo = reposOfEntry(entry).find((candidate) => Object.hasOwn(repoHolds, candidate));

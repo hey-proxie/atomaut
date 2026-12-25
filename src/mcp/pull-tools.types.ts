@@ -3,7 +3,7 @@ import type { PullRecord } from "../plugins/contracts/code-host-pull-record.type
 import type { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import type { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import type { QueueRun } from "../ticket-mode/pull-routes/queue-run.ts";
-import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.ts";
+import type { RecordHold } from "../ticket-mode/pull-routes/pull-route.types.ts";
 import type { BoardClient } from "./board-client.types.ts";
 import type { Call } from "./fake-board.test.support.types.ts";
 

@@ -3,12 +3,13 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { Connection } from "./connections.ts";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { passedOn, proxy, type Forward } from "./remote-proxy.ts";
+import { passedOn, proxy } from "./remote-proxy.ts";
+import type { Forward } from "./remote-proxy.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { Connection } from "./connections.types.ts";
+import assert from "node:assert/strict";
 
 test("A11-195: an SSH connection's good read is kept, and each of the three ways it cannot be reached answers its sentence with that read and when it was read", async () => {
   const store = createLastKnown(lastKnownDirectory(tmpDir("proxy-last-known-")), { now: () => Date.parse("2026-10-24T10:00:00.000Z") });

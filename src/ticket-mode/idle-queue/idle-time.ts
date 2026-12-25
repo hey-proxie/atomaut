@@ -5,7 +5,7 @@
  * A RUN THAT STAYED QUEUED BESIDE A FREE SLOT WAS NOT STARTABLE, so the log, which says when each run was queued, started and ended, counts days from before the board kept a figure of its own. What the log does not say is not
  * counted: the publish and new-ticket runs, which hold slots too, and a pause or another deliberate hold.
  */
-import type { RunEvent, RunEventKind } from "../queue/run-log.ts";
+import type { RunEvent, RunEventKind } from "../queue/run-log.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { IdleDay, Phase, Span, Stretch, Walk } from "./idle-time.types.ts";
 

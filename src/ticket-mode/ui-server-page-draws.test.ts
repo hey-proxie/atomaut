@@ -2,18 +2,19 @@
 // no-token: none -- the page's service is a real handler on 127.0.0.1 with a state directory of its own and a forward that records its calls; nothing reaches `gh`, `herdr` or `git`
 /** HEY-30: only a paired page writes how long it took to draw, the report is checked and kept with the time it arrived, and it goes to no instance. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { createConnections } from "./remote-access/connections.ts";
 import { pageDrawsPath } from "./page-reports/page-draws-file.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";
 import { createUi } from "./ui-server.ts";
 import { listen, verdictOf } from "./board-routes/ui-server-fixture.ts";
 import type { ErrorAnswer } from "./secret-route.types.ts";
 import type { DrawsOptions, Service, ServiceCheck } from "./ui-server-page-draws.types.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
+import assert from "node:assert/strict";
 
 const draw = { page: "Plugins", kind: "first-load", ms: 640, skeleton: true };
 

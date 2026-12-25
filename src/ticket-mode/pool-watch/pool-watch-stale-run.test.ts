@@ -3,6 +3,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { MINUTE, settled, standoffRun } from "../pool/standoff/pool-standoff-fixture.ts";
+import type { DuringRun } from "./pool-watch-stale-run.types.ts";
+import type { HostCall } from "./index.types.ts";
 
 test("A11-356: a run with new review feedback is handed a round by the watch (the control of the next test)", async () => {
   const run = await runWithFeedback(() => undefined);
@@ -36,7 +38,7 @@ test("A11-356: a run that is no longer finished when its reviewer has been looke
  * A finished run over a pull request that is behind its base, with nothing else to answer: the watch brings it up to date.
  * @param during what runs once the watch has read the reviewer's state
  */
-async function behindRun(during: (run: Awaited<ReturnType<typeof standoffRun>>) => void) {
+async function behindRun(during: DuringRun) {
   const run = await runWithFeedback(during, "readReviewState");
   run.pull.feedback = { behind: true };
   return run;
@@ -47,13 +49,13 @@ async function behindRun(during: (run: Awaited<ReturnType<typeof standoffRun>>) 
  * @param during what runs once the read named by `reading` has answered
  * @param reading the host read the watch makes, which `during` follows
  */
-async function runWithFeedback(during: (run: Awaited<ReturnType<typeof standoffRun>>) => void, reading: "readPullFeedback" | "readReviewState" = "readPullFeedback") {
+async function runWithFeedback(during: DuringRun, reading: "readPullFeedback" | "readReviewState" = "readPullFeedback") {
   const run = await standoffRun();
   run.pull.feedback = { authors: ["alice"], feedbackAt: 35 * MINUTE };
   run.fixture.store.set({ ...run.fixture.store.get(), paused: true });
-  const read = run.host[reading].bind(run.host) as (...args: unknown[]) => Promise<unknown>;
-  (run.host as unknown as Record<string, unknown>)[reading] = async (...args: unknown[]): Promise<unknown> => {
-    const answer = await read(...args);
+  const read = run.host[reading].bind(run.host) as HostCall;
+  (run.host as unknown as Record<string, unknown>)[reading] = async (...arguments_: unknown[]): Promise<unknown> => {
+    const answer = await read(...arguments_);
     during(run);
     return answer;
   };

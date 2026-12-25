@@ -14,9 +14,17 @@ const clones = { netbox: "/r/netbox" };
 const LINEAR = "^mcp__linear__(get|list)_";
 const SAVE = "^mcp__linear__save_comment$";
 const DESIGN = "^mcp__design__read_";
-const PLAN = "-plan-[^/]*\\.md$";
+const PLAN = String.raw`-plan-[^/]*\.md$`;
 const RUN = "publish {prs} into {dir}";
 const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}";
+
+/**
+ * Asserts that parsing the tickets refuses, and names the setting `field`.
+ * @param tickets the tickets section of a host file
+ * @param field the setting the refusal names
+ */
+const assertRefuses = (tickets: Record<string, unknown>, field: string): void => assert.throws(() => parseTicketSettings({ clones, tickets }), (error: unknown) =>
+  error instanceof TicketSettingsRefusal && error.field === field, JSON.stringify(tickets));
 
 /** A host file as an install from before the provider blocks writes it: loose keys, one per concern. */
 const OLD_KEYS = {
@@ -98,37 +106,33 @@ test("a block that agrees with its alias reads the alias as stale, and a block t
   const agreeing = resolveProviders({ tickets: { linearKey: { path: "/k" }, providers: { tracker: { provider: "linear", key: { path: "/k" } } } } });
   assert.deepEqual(agreeing.aliases, [{ old: "tickets.linearKey", new: "tickets.providers.tracker.key", stale: true }]);
   assert.equal(agreeing.blocks.tracker.from, "block");
-  assert.throws(() => resolveProviders({ tickets: { linearKey: { path: "/k" }, providers: { tracker: { provider: "linear", key: { path: "/other" } } } } }), (err: unknown) =>
-    err instanceof TicketSettingsRefusal && err.field === "tickets.linearKey" && /tickets\.providers\.tracker\.key/.test(err.message));
+  assert.throws(() => resolveProviders({ tickets: { linearKey: { path: "/k" }, providers: { tracker: { provider: "linear", key: { path: "/other" } } } } }), (error: unknown) =>
+    error instanceof TicketSettingsRefusal && error.field === "tickets.linearKey" && /tickets\.providers\.tracker\.key/.test(error.message));
 });
 
 test("a provider is refused by name when it is not one its concern names, or the block is not one of the five", () => {
-  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (err: unknown) =>
-    err instanceof TicketSettingsRefusal && err.field === field, JSON.stringify(tickets));
-  refuses({ providers: { tracker: { provider: "jira" } } }, "tickets.providers.tracker.provider");
-  refuses({ providers: { publish: { provider: "linear" } } }, "tickets.providers.publish.provider");
-  refuses({ providers: { exposure: { provider: "funnel" } } }, "tickets.providers.exposure.provider");
-  refuses({ providers: { jira: { provider: "jira" } } }, "tickets.providers.jira");
-  refuses({ providers: { tracker: "linear" } }, "tickets.providers.tracker");
-  refuses({ providers: { tracker: { key: { path: "/k" } } } }, "tickets.providers.tracker.provider");
-  refuses({ providers: { exposure: { port: 5000 } } }, "tickets.providers.exposure.provider");
+  assertRefuses({ providers: { tracker: { provider: "jira" } } }, "tickets.providers.tracker.provider");
+  assertRefuses({ providers: { publish: { provider: "linear" } } }, "tickets.providers.publish.provider");
+  assertRefuses({ providers: { exposure: { provider: "funnel" } } }, "tickets.providers.exposure.provider");
+  assertRefuses({ providers: { jira: { provider: "jira" } } }, "tickets.providers.jira");
+  assertRefuses({ providers: { tracker: "linear" } }, "tickets.providers.tracker");
+  assertRefuses({ providers: { tracker: { key: { path: "/k" } } } }, "tickets.providers.tracker.provider");
+  assertRefuses({ providers: { exposure: { port: 5000 } } }, "tickets.providers.exposure.provider");
 });
 
 test("a setting its provider does not take is refused by name, and so is a bad value of one", () => {
-  const refuses = (tickets: Record<string, unknown>, field: string) => assert.throws(() => parseTicketSettings({ clones, tickets }), (err: unknown) =>
-    err instanceof TicketSettingsRefusal && err.field === field, JSON.stringify(tickets));
-  refuses({ providers: { reviewer: { provider: "atomic", model: "opus" } } }, "tickets.providers.reviewer.model");
-  refuses({ providers: { publish: { provider: "none", run: RUN } } }, "tickets.providers.publish.run");
-  refuses({ providers: { exposure: { provider: "local", tailnetPorts: { ui: 9443 } } } }, "tickets.providers.exposure.tailnetPorts");
-  refuses({ providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9443, terminal: 9443 } } } }, "tickets.providers.exposure.tailnetPorts");
-  refuses({ providers: { exposure: { provider: "tailscale", port: 0 } } }, "tickets.providers.exposure.port");
-  refuses({ providers: { exposure: { provider: "local" } }, servePorts: { ui: 9443 } }, "tickets.servePorts");
-  refuses({ providers: { tracker: { provider: "linear", connectors: ["slack"] } } }, "tickets.providers.tracker.connectors[0]");
-  refuses({ providers: { tracker: { provider: "linear", workingState: "  " } } }, "tickets.providers.tracker.workingState");
-  refuses({ providers: { codeHost: { provider: "github", stack: "yes" } } }, "tickets.providers.codeHost.stack");
-  refuses({ providers: { publish: { provider: "slack", run: "post" } } }, "tickets.providers.publish.run");
-  refuses({ providers: { exposure: { provider: "tailscale" } }, serve: "funnel" }, "tickets.serve");
-  refuses({ providers: { reviewer: { provider: "none" } }, reviewer: "atomic" }, "tickets.reviewer");
+  assertRefuses({ providers: { reviewer: { provider: "atomic", model: "opus" } } }, "tickets.providers.reviewer.model");
+  assertRefuses({ providers: { publish: { provider: "none", run: RUN } } }, "tickets.providers.publish.run");
+  assertRefuses({ providers: { exposure: { provider: "local", tailnetPorts: { ui: 9443 } } } }, "tickets.providers.exposure.tailnetPorts");
+  assertRefuses({ providers: { exposure: { provider: "tailscale", tailnetPorts: { ui: 9443, terminal: 9443 } } } }, "tickets.providers.exposure.tailnetPorts");
+  assertRefuses({ providers: { exposure: { provider: "tailscale", port: 0 } } }, "tickets.providers.exposure.port");
+  assertRefuses({ providers: { exposure: { provider: "local" } }, servePorts: { ui: 9443 } }, "tickets.servePorts");
+  assertRefuses({ providers: { tracker: { provider: "linear", connectors: ["slack"] } } }, "tickets.providers.tracker.connectors[0]");
+  assertRefuses({ providers: { tracker: { provider: "linear", workingState: "  " } } }, "tickets.providers.tracker.workingState");
+  assertRefuses({ providers: { codeHost: { provider: "github", stack: "yes" } } }, "tickets.providers.codeHost.stack");
+  assertRefuses({ providers: { publish: { provider: "slack", run: "post" } } }, "tickets.providers.publish.run");
+  assertRefuses({ providers: { exposure: { provider: "tailscale" } }, serve: "funnel" }, "tickets.serve");
+  assertRefuses({ providers: { reviewer: { provider: "none" } }, reviewer: "atomic" }, "tickets.reviewer");
 });
 
 test("a provider's defaults are the ones a host file with no block takes, so an absent block changes nothing", () => {
@@ -221,7 +225,7 @@ test("A11-158: `enabled` that is not true or false is refused by name", () => {
 
 test("A11-158: a disabled plugin's settings are still validated, so `enable` cannot restore what the reader refuses", () => {
   assert.throws(() => parseTicketSettings({ clones, tickets: { providers: { exposure: { provider: "tailscale", enabled: false, port: 0 } } } }),
-    (err: unknown) => err instanceof TicketSettingsRefusal && err.field === "tickets.providers.exposure.port");
+    (error: unknown) => error instanceof TicketSettingsRefusal && error.field === "tickets.providers.exposure.port");
   assert.equal(refusalOf({ tickets: { providers: { reviewer: { provider: "atomic", enabled: false, model: "opus" } } } }).field, "tickets.providers.reviewer.model");
 });
 

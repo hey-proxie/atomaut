@@ -3,30 +3,22 @@
  * A rerun joins the workflow's concurrency group and cancels a run of it that is still running, so nothing is rerun while the host says one is going at the head, or cannot say. A host without `runsInProgress` is read as one that
  * cannot tell, as the board's own reruns read it, and is not asked.
  */
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { firstLine } from "../decisions/decision-route.ts";
-
-/** What is rerun: the addresses of failed jobs, at the head their runs are of. */
-export type RerunAsk = Readonly<{ head: string; addresses: readonly string[] }>;
-
-/** What came of it: asked and taken; held for a run that is going (`why`, given the pull request's name); refused by the host, with its first line; or withdrawn by `claim`. */
-export type RerunOutcome = Readonly<{ kind: "rerun" } | { kind: "withdrawn" } | { kind: "going"; why: (pull: string) => string } | { kind: "refused"; why: string }>;
-
-type Host = Pick<CodeHost, "runsInProgress" | "rerunFailedChecks">;
+import type { GoingWhy, RerunAsk, RerunClaim, RerunCodeHost, RerunOutcome } from "./rerun-failed.types.ts";
 
 /**
- * Rerun the failed jobs of `ask` through `codeHost`. `claim` is called once nothing is going, just before the host is asked: what a caller must have on record first goes there, and false asks nothing.
+ * Rerun the failed jobs of `ask` through `codeHost`. `canClaim` is called once nothing is going, just before the host is asked: what a caller must have on record first goes there, and false asks nothing.
  */
-export async function rerunFailed(codeHost: Host, ask: RerunAsk, claim: () => boolean = () => true): Promise<RerunOutcome> {
+export async function rerunFailed(codeHost: RerunCodeHost, ask: RerunAsk, canClaim: RerunClaim = () => true): Promise<RerunOutcome> {
   const going = await goingAt(codeHost, ask);
   if (going !== null) return { kind: "going", why: going };
-  if (!claim()) return { kind: "withdrawn" };
+  if (!canClaim()) return { kind: "withdrawn" };
   const refused = await rerunAddresses(codeHost, ask.addresses);
   return refused === null ? { kind: "rerun" } : { kind: "refused", why: refused };
 }
 
 /** The sentence that says why a rerun of `ask` through `codeHost` would cancel a sibling or cannot be ruled out, given the pull request's name; null when the host says none is going or has no read for it. */
-async function goingAt(codeHost: Host, ask: RerunAsk): Promise<((pull: string) => string) | null> {
+async function goingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<GoingWhy | null> {
   const answer = await runsGoingAt(codeHost, ask);
   if (answer === undefined) return null;
   if (answer === null) return (pull) => `the code host could not say whether a run of the failing checks' workflow is still going at ${pull}'s head, and a rerun would cancel it`;
@@ -34,7 +26,7 @@ async function goingAt(codeHost: Host, ask: RerunAsk): Promise<((pull: string) =
 }
 
 /** Whether `codeHost` says a run behind `ask`'s addresses is still going at its head: undefined when the host has no such read, null when it cannot say or throws. */
-async function runsGoingAt(codeHost: Host, ask: RerunAsk): Promise<boolean | null | undefined> {
+async function runsGoingAt(codeHost: RerunCodeHost, ask: RerunAsk): Promise<boolean | null | undefined> {
   try {
     return await codeHost.runsInProgress?.(ask.addresses, ask.head);
   } catch {
@@ -43,10 +35,10 @@ async function runsGoingAt(codeHost: Host, ask: RerunAsk): Promise<boolean | nul
 }
 
 /** Why `codeHost` would not rerun the runs behind `addresses` (its own first line), or null once they are rerun. A throw is a refusal with its first line. */
-async function rerunAddresses(codeHost: Host, addresses: readonly string[]): Promise<string | null> {
+async function rerunAddresses(codeHost: RerunCodeHost, addresses: readonly string[]): Promise<string | null> {
   try {
     return await codeHost.rerunFailedChecks(addresses);
-  } catch (err) {
-    return firstLine(err);
+  } catch (error) {
+    return firstLine(error);
   }
 }

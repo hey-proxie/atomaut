@@ -6,10 +6,11 @@ import { currentStepOf } from "../../ticket-mode/board-view/plan-steps.ts";
 import { pullLabel } from "../../ticket-mode/board-view/pull-label.ts";
 import { runStatus } from "../../ticket-mode/board-view/pull-status-and-notes.ts";
 import { reasonOf } from "../../ticket-mode/board-view/run-reason.ts";
-import { type PullHead, pullsOf, type ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../../ticket-mode/queue/run-log.ts";
+import type { PullHead, ViewEntry } from "../../ticket-mode/board-view/view-types-and-filters.ts";
+import { pullsOf } from "../../ticket-mode/board-view/view-types-and-filters.ts";
 import type { EntryRead } from "../board-reads.types.ts";
 import { oneLine } from "../cap.ts";
+import type { RunEvent } from "../../ticket-mode/queue/run-log.types.ts";
 
 /**
  * The lines of a run's `entry` without its run log, its card read at `now`: title, phase and outcome, plan step, card, question, blockers and pull requests. PURE.

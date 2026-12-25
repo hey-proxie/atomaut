@@ -10,7 +10,7 @@ import type { pickEmptyText } from "./ticket-picking/pick-scope.ts";
 import type { Queue } from "./queue/queue-entries-and-outcomes.ts";
 import type { TicketSettings } from "./settings/settings.ts";
 import type { Ticket, TicketSource, TrackerProject } from "./ticket-source/source.ts";
-import type { TrackerReads } from "./read-routes/tracker-reads.ts";
+import type { TrackerReads } from "./read-routes/tracker-reads.types.ts";
 
 /** The version this instance runs, the breaking update that drains, if one does (A11-169), and the version an update is moving to while it moves (A11-217). */
 export type UpdateView = Readonly<{ version: string | null; note: UpdateNote | null; next: string | null }>;

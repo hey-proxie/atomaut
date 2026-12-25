@@ -6,14 +6,8 @@ import { pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BlockerPullDeclared, PartialOverruled, PullDeclared } from "../board-view/pull-declared.types.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { declarationOf, pullsNamedIn, saysCompletesOnMerge, saysNothingRemains, type Declaration } from "../ticket-source/ticket-references.ts";
-import type { Keywords } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** One merged pull request's body, read: its address, what the body declares of the ticket (null for nothing), and the step its `Part-of:` line names (HEY-353). */
-export type ReadDeclaration = Readonly<{ url: string; declaration: Declaration | null; partOf?: PlanStep | null }>;
-
-/** A merged pull request that is only a part of a step: what remains, and that step. */
-type Part = Readonly<{ remains: string; partOf: PlanStep }>;
+import type { ReadDeclaration, Part, PartialDeclaration, BlockerDeclarationRead, RecordedDeclaration } from "./queue-declarations.types.ts";
 
 /**
  * The part of a step that `declaration` and the `Part-of:` step `partOf` make, or null: a partial declaration that names that step and is no pass of a repeating step, which keeps its own rule. PURE.
@@ -21,11 +15,11 @@ type Part = Readonly<{ remains: string; partOf: PlanStep }>;
  * @param partOf the step its `Part-of:` line names, or null for none
  */
 const partIn = (declaration: Declaration | null, partOf: PlanStep | null | undefined): Part | null =>
-  declaration?.kind === "partial" && partOf && passOf(declaration) === null ? { remains: declaration.remains, partOf } : null;
+  partOf && declaration?.kind === "partial" && passOf(declaration) === null ? { remains: declaration.remains, partOf } : null;
 
 /** The part of the latest step among `read`, or null when none is a part. PURE. */
 const latestPartOf = (read: readonly ReadDeclaration[]): Part | null =>
-  read.map(({ declaration, partOf }) => partIn(declaration, partOf)).filter((part) => part !== null).sort((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
+  read.map(({ declaration, partOf }) => partIn(declaration, partOf)).filter((part) => part !== null).toSorted((a, b) => b.partOf.step - a.partOf.step)[0] ?? null;
 
 /**
  * The merged pull requests of a run, in the order the run lists them. PURE.
@@ -66,7 +60,7 @@ export function runPullUrls(entry: Entry): string[] {
  * @param pullCount how many pull requests the run has
  */
 const remainsOf = (declaration: Declaration | null, pullCount: number): string | null =>
-  declaration?.kind === "partial" && partialWordsStand(declaration, pullCount) ? declaration.remains : null;
+  declaration?.kind === "partial" && isPartialWordsStanding(declaration, pullCount) ? declaration.remains : null;
 
 /**
  * Whether a partial declaration's `Partial:` words make the run partial: the run has exactly one pull request, or
@@ -75,7 +69,7 @@ const remainsOf = (declaration: Declaration | null, pullCount: number): string |
  * @param pullCount how many pull requests the run has
  * @returns whether the words make the run partial
  */
-function partialWordsStand(declaration: Extract<Declaration, { kind: "partial" }>, pullCount: number): boolean {
+function isPartialWordsStanding(declaration: PartialDeclaration, pullCount: number): boolean {
   return pullCount === 1 || stepNamed(declaration.remains) !== null;
 }
 
@@ -89,7 +83,7 @@ const passOf = (declaration: Declaration | null): string | null => (declaration?
  * Whether the words name a plan step that is not the last: `step 1 of 3`. The last step (`step 2 of 2`) is the run's own.
  * @param words the declaration's words
  */
-const namesLaterStep = (words: string): boolean => {
+const doesNameLaterStep = (words: string): boolean => {
   const step = stepNamed(words);
   return step !== null && step.step !== step.of;
 };
@@ -100,7 +94,7 @@ const namesLaterStep = (words: string): boolean => {
  * `Partial:` line names a plan step, or when the run has exactly one pull request and its body has a `Partial:` line; else `partial` when a body is a pass of a repeating step, with the last such body's words; else `none`. A run of several pull requests whose bodies say `Refs` with a `Partial:` line in free words is the brief's own
  * convention for pull requests that finish the ticket together (`worker-files.ts`: each `Partial:` names the run's other pull requests), so that is `none`, not a remainder.
  * A body with a `Part-of:` line (HEY-353) is a part of a step: it is `partial` with that step as `partOf`, however many pull requests the run has, and its words never read as `Closes`. A sibling that names a step and is no part finishes that step, so it wins. `merged` is what the tracker records merged;
- * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link finishesRun}), is read as `Closes`. PURE.
+ * a `Partial:` line that only describes the run's own pull requests, all of which are in it ({@link doesFinishRun}), is read as `Closes`. PURE.
  * @param read the merged pull requests' bodies, as read
  * @param pullCount how many pull requests the run has
  * @param merged the addresses the tracker records merged
@@ -108,13 +102,13 @@ const namesLaterStep = (words: string): boolean => {
 export function declare(read: readonly ReadDeclaration[], pullCount: number, merged: ReadonlySet<string> = new Set()): PullDeclared {
   const urls = read.map(({ url }) => url);
   const notParts = read.filter(({ declaration, partOf }) => partIn(declaration, partOf) === null);
-  const declarations = notParts.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && finishesRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
+  const declarations = notParts.map(({ declaration }): Declaration | null => declaration?.kind === "partial" && doesFinishRun(declaration.remains, merged) ? { kind: "closes" } : declaration);
   if (declarations.some((declaration) => declaration?.kind === "closes")) return { kind: "closes", urls };
   const remains = declarations.map((declaration) => remainsOf(declaration, pullCount)).find((words) => words !== null);
   if (remains !== undefined && remains !== null) return { kind: "partial", remains, urls };
   const part = latestPartOf(read);
   if (part !== null) return { kind: "partial", ...part, urls };
-  const pass = declarations.map(passOf).filter((words) => words !== null).at(-1);
+  const pass = declarations.map(passOf).findLast((words) => words !== null);
   return pass === undefined ? { kind: "none", urls } : { kind: "partial", remains: pass, urls };
 }
 
@@ -125,8 +119,8 @@ export function declare(read: readonly ReadDeclaration[], pullCount: number, mer
  * @param words the `Partial:` line's words
  * @param merged the addresses the tracker records merged
  */
-function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
-  if (merged.size === 0 || !saysCompletesOnMerge(words) || namesLaterStep(words)) return false;
+function doesFinishRun(words: string, merged: ReadonlySet<string>): boolean {
+  if (merged.size === 0 || !saysCompletesOnMerge(words) || doesNameLaterStep(words)) return false;
   return pullsNamedIn(words).every((url) => merged.has(url));
 }
 
@@ -139,7 +133,7 @@ function finishesRun(words: string, merged: ReadonlySet<string>): boolean {
  * @param options.pullCount how many pull requests the blocker has
  * @param options.keywords the closing keywords the body is read with
  */
-export function declaredByBlockerPull(body: string, key: string, { pullCount, keywords }: { pullCount: number; keywords: Keywords }): BlockerPullDeclared {
+export function declaredByBlockerPull(body: string, key: string, { pullCount, keywords }: BlockerDeclarationRead): BlockerPullDeclared {
   const declaration = declarationOf(body, key, keywords);
   const remains = partIn(declaration, partOfStepOf(body))?.remains ?? remainsOf(declaration, pullCount) ?? passOf(declaration);
   if (remains !== null) return { kind: "partial", remains };
@@ -156,7 +150,7 @@ export function declaredByBlockerPull(body: string, key: string, { pullCount, ke
  * @param options.declared what the merged pull requests declared
  * @param options.closing the closing keyword the card names a `closes` declaration with
  */
-export function recordDeclared(queue: Queue, key: string, { declared, closing }: { declared: PullDeclared; closing: string }): Queue {
+export function recordDeclared(queue: Queue, key: string, { declared, closing }: RecordedDeclaration): Queue {
   return replace(queue, key, (entry) => {
     if (entry.phase !== "finished") return entry;
     const rest = withoutKeys(entry, "partialOverruled");
@@ -169,7 +163,7 @@ export function recordDeclared(queue: Queue, key: string, { declared, closing }:
  * Whether an outcome's `partial` words agree with a body that closes the ticket: nothing remains, or the ticket completes when the run's pull requests merge and no earlier step is named.
  * @param outcome the outcome's `partial` words
  */
-const agreesWithClose = (outcome: string): boolean => saysNothingRemains(outcome) || (saysCompletesOnMerge(outcome) && !namesLaterStep(outcome));
+const doesAgreeWithClose = (outcome: string): boolean => saysNothingRemains(outcome) || (saysCompletesOnMerge(outcome) && !doesNameLaterStep(outcome));
 
 /**
  * `entry` with its `partial` as the declaration says. A disagreement is a `Closes` against an outcome that has a `partial` naming work to do (not one that says nothing remains), or a `Partial:` against an outcome with none or one that names another step;
@@ -183,10 +177,10 @@ function followed(entry: Entry, declared: PullDeclared, pull: string): Entry {
   const overruled = (words: string | null): PartialOverruled => ({ outcome: words, pull, urls: declared.urls });
   switch (declared.kind) {
     case "none": return entry;
-    case "closes": return outcome === undefined || agreesWithClose(outcome) ? whole : { ...whole, partialOverruled: overruled(outcome) };
+    case "closes": return outcome === undefined || doesAgreeWithClose(outcome) ? whole : { ...whole, partialOverruled: overruled(outcome) };
     case "partial": {
-      const agrees = outcome !== undefined && !namesOtherStep(outcome, declared.remains);
-      return { ...whole, partial: declared.remains, ...(agrees ? {} : { partialOverruled: overruled(outcome ?? null) }) };
+      const isAgrees = outcome !== undefined && !doesNameOtherStep(outcome, declared.remains);
+      return { ...whole, partial: declared.remains, ...(isAgrees ? {} : { partialOverruled: overruled(outcome ?? null) }) };
     }
   }
 }
@@ -196,7 +190,7 @@ function followed(entry: Entry, declared: PullDeclared, pull: string): Entry {
  * @param outcome the outcome's `partial` words
  * @param pull the declaration's `Partial:` words
  */
-function namesOtherStep(outcome: string, pull: string): boolean {
+function doesNameOtherStep(outcome: string, pull: string): boolean {
   const [fromOutcome, fromPull] = [stepNamed(outcome), stepNamed(pull)];
   return fromOutcome === null || fromPull === null ? fromOutcome !== fromPull : fromOutcome.step !== fromPull.step || fromOutcome.of !== fromPull.of;
 }

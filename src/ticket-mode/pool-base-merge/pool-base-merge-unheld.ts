@@ -9,7 +9,6 @@
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { sayOnce } from "../pool-reviewers/pool-reviewers.ts";
-
 import { hasWorkspace, MERGE_GRACE_MS, needOf } from "./pool-base-merge.ts";
 import { baseMergeWords, unheldConflictWords } from "../board-view/base-merge-words.ts";
 import { pullLabel } from "../board-view/pull-label.ts";
@@ -20,8 +19,10 @@ import { log, messageOf, runPlace } from "../pool/pool-state.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
-import { configuredUrl, reviewedRepositories, type WatchedRepositories } from "../ticketless-pulls/sweep.ts";
+import { configuredUrl, reviewedRepositories } from "../ticketless-pulls/sweep.ts";
+import type { WatchedRepositories } from "../ticketless-pulls/sweep.ts";
 import type { Listed, Need, Report } from "./pool-base-merge-unheld.types.ts";
+
 
 /** The key under which the pool remembers, among the lines it says once, that it said it cannot list. */
 const UNLISTABLE = "unheld-unlistable";

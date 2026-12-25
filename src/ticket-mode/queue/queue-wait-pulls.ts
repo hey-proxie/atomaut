@@ -10,7 +10,7 @@ import { withoutKeys } from "../../lib/without-keys.ts";
  */
 export function recordOpened(queue: Queue, key: string, pulls: readonly PullRequest[]): Queue {
   return replace(queue, key, (entry) => {
-    const fresh = pulls.filter(({ url }) => !(entry.opened ?? []).some((held) => held.url === url));
+    const fresh = pulls.filter(({ url }) => (entry.opened ?? []).every((held) => held.url !== url));
     return fresh.length === 0 ? entry : { ...entry, opened: [...(entry.opened ?? []), ...fresh] };
   });
 }

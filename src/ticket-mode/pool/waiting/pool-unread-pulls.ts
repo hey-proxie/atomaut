@@ -13,66 +13,62 @@ import { openPulls } from "../../board-view/view-types-and-filters.ts";
 import type { PoolContext } from "../pool-context.types.ts";
 import { log, messageOf } from "../pool-state.ts";
 import type { Entry } from "../../queue/queue-entries-and-outcomes.ts";
+import type { TrackedUnreadPulls, UnreadWatch } from "./pool-unread-pulls.types.ts";
 
 /** How many watches in a row a pull request may be unread before it is a signal: about 21 minutes at the 3-minute watch, in line with `needs_attention`'s 20 minutes for a run that is stuck. */
 export const UNREAD_WATCHES = 7;
 
-/** How long one address has been unread: the watches running, and the time of the first. */
-type Run = Readonly<{ watches: number; since: number }>;
+const TRACKED = new WeakMap<PoolContext, TrackedUnreadPulls>();
 
-type Tracked = { runs: Map<string, Map<string, Run>>; written: string | undefined };
-
-const TRACKED = new WeakMap<PoolContext, Tracked>();
-
-const trackedOf = (ctx: PoolContext): Tracked => {
-  const held = TRACKED.get(ctx);
+const trackedOf = (context: PoolContext): TrackedUnreadPulls => {
+  const held = TRACKED.get(context);
   if (held !== undefined) return held;
-  const fresh: Tracked = { runs: new Map(), written: undefined };
-  TRACKED.set(ctx, fresh);
+  const fresh: TrackedUnreadPulls = { runs: new Map(), written: undefined };
+  TRACKED.set(context, fresh);
   return fresh;
 };
 
 /**
  * Record one watch's read of `entry`'s pull requests: `unread` are the addresses it could not read (none when every one was read, which clears the run's counts). An address that was unread before and is not now loses its count. Then the signals
- * are brought up to date ({@link syncUnreadPulls}). `ctx` is the pool's.
+ * are brought up to date ({@link syncUnreadPulls}). `context` is the pool's.
  */
-export function noteUnreadPulls(ctx: PoolContext, entry: Entry, unread: readonly string[]): void {
-  const { runs } = trackedOf(ctx);
+export function noteUnreadPulls(context: PoolContext, entry: Entry, unread: readonly string[]): void {
+  const { runs } = trackedOf(context);
   const before = runs.get(entry.ticket.key);
   const next = new Map(unread.map((url) => {
     const was = before?.get(url);
-    return [url, { watches: (was?.watches ?? 0) + 1, since: was?.since ?? ctx.now() }] as const;
+    return [url, { watches: (was?.watches ?? 0) + 1, since: was?.since ?? context.now() }] as const;
   }));
   if (next.size === 0) runs.delete(entry.ticket.key);
   else runs.set(entry.ticket.key, next);
-  syncUnreadPulls(ctx);
+  syncUnreadPulls(context);
 }
 
 /**
- * Write the `unread-pulls` signals of `ctx`'s board: one for each finished run with an address unread for {@link UNREAD_WATCHES} watches running or more. A run that is no longer finished, or has no open pull request left, loses its counts. The file
+ * Write the `unread-pulls` signals of `context`'s board: one for each finished run with an address unread for {@link UNREAD_WATCHES} watches running or more. A run that is no longer finished, or has no open pull request left, loses its counts. The file
  * is written only when the signals changed since this board last wrote them, and the first call after a start writes, so a signal left by an earlier start is cleared.
  */
-export function syncUnreadPulls(ctx: PoolContext): void {
-  const tracked = trackedOf(ctx);
-  const watched = new Set(ctx.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0).map(({ ticket }) => ticket.key));
+export function syncUnreadPulls(context: PoolContext): void {
+  const tracked = trackedOf(context);
+  const watched = new Set(context.store.get().entries.filter((entry) => entry.phase === "finished" && openPulls(entry).length > 0).map(({ ticket }) => ticket.key));
   for (const key of tracked.runs.keys()) if (!watched.has(key)) tracked.runs.delete(key);
   const signals = [...tracked.runs].flatMap(([key, urls]) => signalOf(key, urls));
-  if (JSON.stringify(signals) !== tracked.written) tracked.written = writeSignals(ctx, signals);
+  if (JSON.stringify(signals) !== tracked.written) tracked.written = writeSignals(context, signals);
 }
 
-/** Write `signals` as the `unread-pulls` source's list in `ctx`'s state directory, and answer what was written, or undefined for a failed write, which is logged: nothing is then kept as written, so the next call tries again. */
-function writeSignals(ctx: PoolContext, signals: readonly BoardSignal[]): string | undefined {
+/** Write `signals` as the `unread-pulls` source's list in `context`'s state directory, and answer what was written, or undefined for a failed write, which is logged: nothing is then kept as written, so the next call tries again. */
+function writeSignals(context: PoolContext, signals: readonly BoardSignal[]): string | undefined {
   try {
-    setSignals(ctx.settings.stateDir, "unread-pulls", signals);
+    setSignals(context.settings.stateDir, "unread-pulls", signals);
     return JSON.stringify(signals);
-  } catch (err) {
-    log(`board signals: the pull requests the board cannot read could not be written (${messageOf(err).split("\n")[0]}); the next watch tries again`);
+  } catch (error) {
+    log(`board signals: the pull requests the board cannot read could not be written (${messageOf(error).split("\n", 1)[0]}); the next watch tries again`);
     return undefined;
   }
 }
 
 /** The signal for the run `key`'s unread addresses `urls`, as a list of none or one: none until an address has been unread for {@link UNREAD_WATCHES} watches. PURE. */
-function signalOf(key: string, urls: ReadonlyMap<string, Run>): readonly BoardSignal[] {
+function signalOf(key: string, urls: ReadonlyMap<string, UnreadWatch>): readonly BoardSignal[] {
   const stale = [...urls].filter(([, { watches }]) => watches >= UNREAD_WATCHES);
   if (stale.length === 0) return [];
   const watches = Math.max(...stale.map(([, run]) => run.watches));

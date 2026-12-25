@@ -12,13 +12,15 @@ import { currentText } from "../pool-reviewers/pool-held-text.ts";
 import { feedbackSince } from "../pool-settle/pool-outcome.ts";
 import { log, messageOf, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { endSettledRound, lastEndOf, queuedRounds, type Settlement, waitsOnlyForDecision } from "../queue/queue-round-pulls.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import { endSettledRound, lastEndOf, queuedRounds, isWaitingOnlyForDecision } from "../queue/queue-round-pulls.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { newestReviewOn, reviewVerdict, startOfLook } from "../reviewer-port/reviewer-port.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { type TicketRead, ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
+import { ticketReadOf } from "../ticket-source/ticket-read.ts";
 import type { Judged, ReadAttempt } from "./settled-by-approval.types.ts";
+import type { Settlement } from "../queue/queue-round-pulls.types.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 
 /**
  * End every queued Decisions round whose open pull requests a reviewer has approved since reading the newest decision. A round with no such approval on the pool's last read costs no request. Nothing is done while a pass is filling slots, which
@@ -40,7 +42,7 @@ export async function settleApprovedDecisionRounds(context: PoolContext): Promis
 function canBeSettled(context: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
   const decisions = decisionsOf(entry.ticket.description) ?? "";
-  return waitsOnlyForDecision(context.store.get(), entry) && open.length > 0 && open.every(({ url }) => {
+  return isWaitingOnlyForDecision(context.store.get(), entry) && open.length > 0 && open.every(({ url }) => {
     const read = context.pullReads.get(url);
     return read?.verdict === "approved" && context.reviewerMemory.looks.get(`${url}@${read.head}`)?.briefed === decisions;
   });

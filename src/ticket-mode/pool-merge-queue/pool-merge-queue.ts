@@ -241,7 +241,7 @@ async function perform(context: PoolContext, entry: Entry, { url, step }: QueueS
     case "record-flakes": return flakesWritten(context, entry, { url, step });
     case "ask-arm-bot": return { on: "armed", record: step.record, because: step.because, refused: await armBotRefusal(context, url), now: context.now() };
     // eslint-disable-next-line unicorn/no-thenable -- the queue state machine names this event's key then, so the key stays
-    case "hold": return { on: "held", record: step.record, count: step.count, then: step.then, why: await holdRefusal(context, url) };
+    case "hold": return { on: "held", record: step.record, count: step.count, followUp: step.followUp, why: await holdRefusal(context, url) };
   }
 }
 
@@ -253,7 +253,7 @@ async function readJobsEvent(context: PoolContext, url: string, step: ReadJobsSt
 function flakesWritten(context: PoolContext, entry: Entry, { url, step }: FlakesInput): QueueEvent {
   recordFlakes(context, entry, { url, step });
   // eslint-disable-next-line unicorn/no-thenable -- the queue state machine names this event's key then, so the key stays
-  return { on: "flakes-written", then: step.then };
+  return { on: "flakes-written", followUp: step.followUp };
 }
 
 /**

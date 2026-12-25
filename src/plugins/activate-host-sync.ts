@@ -2,14 +2,13 @@
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import { messageOf } from "../lib/attempt.ts";
-import { type BlockReport, providersOfText } from "../ticket-mode/providers/providers.ts";
+import { providersOfText } from "../ticket-mode/providers/providers.ts";
 import type { CodeHost } from "./contracts/code-host.types.ts";
 import { isPluginModule, refusalOf, settingsOfBlock } from "./loader.ts";
-import type { PluginModule } from "./manifest.types.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import type { PluginModule, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import type { CodeHostLoadOptions, HostPlugin, PluginDependenciesSource } from "./activate-host-sync.types.ts";
 import { defaultCatalog, pluginNamed } from "./registry.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 
 /** A code host that cannot be loaded here: the reason, naming the plugin. */
 export class CodeHostLoadRefusal extends Error {}

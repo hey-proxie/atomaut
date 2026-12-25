@@ -35,7 +35,6 @@ import { hostFactsOf } from "../plugin-settings/plugin-contract.ts";
 import { openedPullsOf } from "../pull-reading/opened-pulls.ts";
 import { pluginCopiesOf } from "./pool-pin.ts";
 import { recordPluginCopy } from "../queue/queue-pins.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { lostBeforeThisStart } from "../queue/queue-readopt.ts";
 import { replacedThisStart } from "../outside-calls/fallback-once.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "../plan-claims/path-claims.ts";
@@ -55,6 +54,7 @@ import type { RunPlace } from "../pool/pool-paths.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FindingsGiven } from "../plan-claims/blocker-findings-check.types.ts";
 import type { HeldClaim } from "../plan-claims/path-claims.types.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
 
 const SETTINGS_FILE = ".claude/settings.local.json";
 
@@ -104,7 +104,7 @@ export async function gatherRun(context: PoolContext, entry: Entry) {
   const parent = await parentOf(context, ticket, directory);
   const notes = notesFile(context.settings.brief, "tickets.brief");
   const replaced = replacedThisStart(entry);
-  const resume = resumesStoppedSession(entry) ? sessionToResume(context, entry) : undefined;
+  const resume = doesResumeStoppedSession(entry) ? sessionToResume(context, entry) : undefined;
   return { ticket, read, findings, dir: directory, folder, closed: isClosed, attachments, parent, notes, connectors: context.settings.connectors, replaced, resume };
 }
 

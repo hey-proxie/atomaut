@@ -4,6 +4,8 @@ import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "../pool-herdr.ts";
 import { clock, HEAD, MINUTE, settled, standoffRun } from "./pool-standoff-fixture.ts";
+import type { Run } from "./index.types.ts";
+import type { WorkerReply } from "./pool-feedback-round-fixture.types.ts";
 import { feedbackRound } from "../../queue/queue-transitions.ts";
 import { logOf } from "../../queue/run-log.ts";
 import { REVIEWER_LOGIN } from "../../reviewer-port/reviewer-port.ts";
@@ -13,14 +15,12 @@ export const NAME = herdrName("NBF-1");
 export const FINDING = "Blocker: the round-one fleet records are missing (`docs/evidence.md:12`).";
 const review = (finding: string, head: string) => `**Review of #1 at \`${head}\`, by reviewer: not convinced.**\n\nAcceptance: 4 of 4 passed.\n\n## Spec\n\n${finding}\n\n## Standards\n\nNo CI workflow is changed.`;
 
-export type Run = Awaited<ReturnType<typeof standoffRun>>;
-
 export const reasonOf = (run: Run): string => {
   const { outcome } = run.entry();
   return outcome?.kind === "needs-human" ? outcome.reason : "";
 };
 
-export const needsYou = (run: Run): boolean => logOf(run.fixture.store.get(), "NBF-1").some((event) => event.kind === "needs-you");
+export const hasNeedsYou = (run: Run): boolean => logOf(run.fixture.store.get(), "NBF-1").some((event) => event.kind === "needs-you");
 
 /** The run of A11-583: blocked since before its round, which the board has just started, with `options` for the run it is made from. */
 export async function feedbackRun(options: Parameters<typeof standoffRun>[0] = {}): Promise<Run> {
@@ -66,6 +66,6 @@ export function moveHead({ pull }: Run, head: string): void {
 }
 
 /** The pull request of `run` gets the reply `text`, posted at `minute` as the workers' App, whose account is not the board's own. */
-export function workerReplies(run: Run, { text, minute = 41.5 }: Readonly<{ text: string; minute?: number }>): void {
+export function workerReplies(run: Run, { text, minute = 41.5 }: WorkerReply): void {
   Object.assign(run.pull, { replies: [...run.pull.replies, { author: "x-workers[bot]", at: minute * MINUTE, url: `${run.url}#c${minute}`, text }] });
 }

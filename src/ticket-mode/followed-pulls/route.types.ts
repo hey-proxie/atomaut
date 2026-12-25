@@ -1,4 +1,4 @@
-import type { PullRouteDependencies } from "../pull-routes/pull-route.ts";
+import type { PullRouteDependencies } from "../pull-routes/index.types.ts";
 import type { Following } from "./following.types.ts";
 
 /** What a route answers: its status and its body. */

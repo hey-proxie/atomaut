@@ -7,25 +7,8 @@ import { workStatus } from "../board-view/pull-status-and-notes.ts";
 import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { find, replace, reviewRound, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
-import type { ConflictOn } from "./queue-conflict-rounds.ts";
-import type { Finding } from "./queue-finding-rounds.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-
-/** What the planner decided about a run at the round cap (A11-343): `round` records a Decision (`reason`, in words) and starts one more round with it; `waiting` marks the run as waiting on the ticket `ticket`. */
-export type CapDecision = Readonly<{ decision: "round"; reason: string } | { decision: "waiting"; ticket: string; reason: string }>;
-
-/** Set on the review round that starts as the planner for a run at its cap (A11-343): the feedback that reached the cap, which the planner decides on and the worker's round answers after it. The planner reads the rounds, the ticket's Decisions and the open blockers before it decides. */
-export type CapRound = Readonly<{ latest: string }>;
-
-/** Set on a finished run that waits on another ticket (A11-343): the ticket, why, and when the board marked it. The run reads Waiting, and a round starts when the ticket's pull request merges. */
-export type TicketWait = Readonly<{ key: string; reason: string; since: number }>;
-
-/**
- * How the board answers a trigger for a round (A11-343). A watched run that used up its rounds goes to the cap round's deciding agent ({@link capPlannerRound}), which is not a person, on every machine, with or without a configured planner (A11-495). `uncounted`: the feedback answers nothing but a check that the
- * ticket's Decisions call unrelated or that the board already reran and found red again, so the round is not one of the board's own and the cap does not apply to it. `conflictOnly` (A11-374): the feedback answers nothing but these pull requests' conflicts with their base, which
- * is no review, so the round counts toward no cap unless the base has not moved since the last one (`conflictRoundLeft`). `findings` (HEY-83): the reviewer's blocks the feedback asks the worker to answer; a finding that has had its rounds hands the run to a person instead. `stateOnly` (HEY-305): the feedback is nobody's words, only states a merge settles.
- */
-export type RoundOptions = Readonly<{ uncounted?: boolean; conflictOnly?: ConflictOn; findings?: readonly Finding[]; stateOnly?: boolean }>;
+import type { WaitingInput, CapPlannerFeedback, CapDecisionAt, TicketWaitEndAt, OpenTicketWait } from "./queue-cap.types.ts";
 
 /** The most times the board asks the planner about one run at its round cap and lets it start one more round (A11-343): past it the planner may only mark the run as waiting on a ticket, or escalate. */
 export const MAX_CAP_PLANS = 3;
@@ -61,7 +44,7 @@ const queuedLast = (queue: Queue, round: Entry): Queue => ({ ...queue, entries: 
  * @param options.feedback the feedback that reached the cap
  * @param options.now the time of the routing
  */
-export function capPlannerRound(queue: Queue, entry: Entry, { feedback, now }: { feedback: string; now: number }): Queue {
+export function capPlannerRound(queue: Queue, entry: Entry, { feedback, now }: CapPlannerFeedback): Queue {
   const round: Entry = { ...reviewRound(entry, openPulls(entry), now), feedback, rounds: entry.rounds ?? 0, capRound: { latest: feedback }, capPlans: (entry.capPlans ?? 0) + 1 };
   return logEvent(queuedLast(queue, round), entry.ticket.key, { at: now, body: { kind: "round", cause: "cap-planner", reason: shortReason(feedback) } });
 }
@@ -83,7 +66,7 @@ const afterDecision = (latest: string, reason: string): string =>
  * @param options.decision what the planner decided
  * @param options.now the time of the decision
  */
-export function capDecided(queue: Queue, key: string, { decision, now }: { decision: CapDecision; now: number }): Queue {
+export function capDecided(queue: Queue, key: string, { decision, now }: CapDecisionAt): Queue {
   const entry = find(queue, key);
   const cap = entry?.capRound;
   if (entry === undefined || cap === undefined || entry.phase !== "finished") return queue;
@@ -93,8 +76,6 @@ export function capDecided(queue: Queue, key: string, { decision, now }: { decis
   const decided = logEvent(queuedLast(queue, round), key, { at: now, body: { kind: "cap", step: "decided", detail: shortReason(decision.reason) ?? "no reason given" } });
   return logEvent(decided, key, { at: now, body: { kind: "round", cause: "cap-round", reason: shortReason(cap.latest) } });
 }
-
-type WaitingInput = Readonly<{ queue: Queue; key: string; entry: Entry; decision: Extract<CapDecision, { decision: "waiting" }>; now: number }>;
 
 function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queue {
   const without = withoutKeys(entry, "capRound");
@@ -111,7 +92,7 @@ function markedWaiting({ queue, key, entry, decision, now }: WaitingInput): Queu
  * @param options.why what ended the wait, in words
  * @param options.now the time the wait ended
  */
-export function ticketWaitEnded(queue: Queue, key: string, { why, now }: { why: string; now: number }): Queue {
+export function ticketWaitEnded(queue: Queue, key: string, { why, now }: TicketWaitEndAt): Queue {
   const entry = find(queue, key);
   const wait = entry?.waitingOnTicket;
   if (entry === undefined || wait === undefined || !isWaiting(entry)) return queue;
@@ -132,5 +113,10 @@ const isWaiting = (entry: Entry): boolean => entry.phase === "finished" && workS
  * The finished runs that wait on a ticket (a run the tracker or its pull requests settled waits on none), with the ticket they wait on and since when. PURE.
  * @param queue the queue to read
  */
-export const ticketWaits = (queue: Queue): readonly Readonly<{ key: string; on: string; since: number }>[] =>
-  queue.entries.flatMap((entry) => (entry.waitingOnTicket !== undefined && isWaiting(entry) ? [{ key: entry.ticket.key, on: entry.waitingOnTicket.key, since: entry.waitingOnTicket.since }] : []));
+export const ticketWaits = (queue: Queue): readonly OpenTicketWait[] => {
+  const waits: OpenTicketWait[] = [];
+  for (const entry of queue.entries) {
+    if (entry.waitingOnTicket !== undefined && isWaiting(entry)) waits.push({ key: entry.ticket.key, on: entry.waitingOnTicket.key, since: entry.waitingOnTicket.since });
+  }
+  return waits;
+};

@@ -3,7 +3,6 @@
  */
 
 import type { OriginRun } from "../reviewer-port/reviewer-port.ts";
-import type { DrainStore } from "../pool-start/pool-drain.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
 import type { HookCommand } from "../worker-files/worker-files.ts";
 import type { HostAlertReads } from "../run-environment/host-alerts.ts";
@@ -13,7 +12,6 @@ import type { TicketSource } from "../ticket-source/source.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import type { ProcessSeams } from "../run-scope/end-left-processes.ts";
 import type { Publisher } from "../../plugins/contracts/publisher.types.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import type { Reviewer } from "../../plugins/contracts/reviewer.types.ts";
 import type { RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { ScopeSeams } from "../run-scope/scope.ts";
@@ -36,6 +34,8 @@ import type { PaneEnv as PaneEnvironment } from "../run-environment/run-env.ts";
 import type { PreflightExec } from "./preflight.types.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import type { RestartReads } from "../pool-resume/restart-reading.types.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 
 /** What {@link PoolDeps.queueWritten} answers (A11-420): how many tickets it queued, or the sentence its refusal gave. */
 export type QueuedWritten = Readonly<{ queued: number } | { refused: string }>;

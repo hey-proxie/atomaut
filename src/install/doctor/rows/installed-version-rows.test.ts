@@ -6,8 +6,8 @@ import type { DoctorDeps as DoctorDependencies } from "../doctor-dependencies.ty
 import { byName, dependencies, NOW, HOUR } from "../fake-machine-fixture.ts";
 import { diagnose } from "../diagnose.ts";
 import { test } from "node:test";
-import type { RunVersion } from "../../../ticket-mode/queue/queue-pins.ts";
 import type { UpdateStatus, StatusFile } from "../../update/update-safety.types.ts";
+import type { RunVersion } from "../../../ticket-mode/queue/queue-pins.types.ts";
 import assert from "node:assert/strict";
 
 const checksOf = async (over: Partial<DoctorDependencies> = {}) => byName(await diagnose(dependencies(over)));

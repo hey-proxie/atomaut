@@ -3,7 +3,6 @@ import { readEach } from "../pool-settle/pool-reads.ts";
 import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { sweepUnheldPulls } from "./pool-base-merge-unheld.ts";
 import { baseMergeLines } from "../pool-settle/pool-outcome.ts";
-import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
 import { baseMergeWords } from "../board-view/base-merge-words.ts";
 import { isRestackProblemNote } from "../stacked-pulls/stack-restack.ts";
 import { isParked, doesResumeOnConflict } from "../board-view/pull-status-and-notes.ts";
@@ -17,15 +16,17 @@ import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { find, reviewRound, SETTLED } from "../queue/queue-entries-and-outcomes.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { conflictFields, conflictRoundFeedback, conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import { conflictFields, conflictRoundFeedback, isConflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
+import { isConflictRoundLeft as conflictRoundLeft } from "../queue/queue-conflict-rounds.ts";
 import { onStepBelow } from "../queue/queue-stacked-step.ts";
 import { restoreStep } from "../queue/queue-round-restore.ts";
-import type { BaseMergeStep } from "../queue/run-log.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import { listedWithin } from "./pool-base-merge-listing.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { OpenPull, HeadedPull, Listing, ListingPlace, ConflictListing, BaseMergeSettle, KeptMergeInput, KeptListingInput, KeptRoundInput, StopBeforeAskInput, RefusalInput, RememberInput, DecideAfterListingInput, DecideRoundInput, ExecFailure, WasTriedInput, ReadOpenKeptInput } from "./pool-base-merge.types.ts";
+import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
+import type { BaseMergeStep } from "../queue/run-log.types.ts";
 export { restoreAfterRound } from "../queue/queue-round-restore.ts";
 
 
@@ -189,7 +190,7 @@ function startRound(context: PoolContext, key: string, ready: readonly OpenPull[
 export function keptPullRound(queue: Queue, key: string, given: Readonly<KeptRoundInput>): Queue {
   const { pulls, feedback, now, on } = given;
   const entry = find(queue, key);
-  if (entry === undefined || !doesTakeRound(entry) || !conflictRoundLeft(entry, on)) return queue;
+  if (entry === undefined || !doesTakeRound(entry) || !isConflictRoundLeft(entry, on)) return queue;
   const { stepBase } = entry;
   const below = stepBase !== undefined && entry.phase === "queued" && stepBase.started !== true && pulls.some(({ url }) => url === stepBase.url);
   const review = [...(entry.phase === "finished" ? openPulls(entry) : []), ...pulls].filter(({ url }, at, all) => all.findIndex((pull) => pull.url === url) === at);
@@ -477,7 +478,7 @@ function wasTriedAt({ known, head, entry, url, now }: Readonly<WasTriedInput>): 
   if (known === undefined || known.head !== head || ["waiting", "refused"].includes(known.step)) return false;
   if (known.step === "held") return !doesResumeOnConflict(entry);
   if (known.step !== "capped") return true;
-  return !conflictRoundLeft(entry, { [url]: { base: known.baseSha ?? null } }) && now - (known.at ?? now) < MERGE_GRACE_MS;
+  return !isConflictRoundLeft(entry, { [url]: { base: known.baseSha ?? null } }) && now - (known.at ?? now) < MERGE_GRACE_MS;
 }
 
 /**

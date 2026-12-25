@@ -3,27 +3,11 @@
  */
 import type { ProviderBlock } from "../../plugins/concerns.ts";
 import { TicketSettingsRefusal } from "../settings/settings-refusal.ts";
-import { DEFAULT_PROVIDER, isObject, type Named } from "./provider-naming.ts";
-
-/** Where a block's settings came from: the block itself, an alias, or no key at all, which is the provider's default. */
-export type Source = "block" | "aliases" | "default";
-
-/** A setting's value as the file holds it (`undefined` when no key of it is in the file), and the key the value was read from. */
-export type Setting = Readonly<{ value: unknown; at: string }>;
-
-/**
- * An old key a setting is still read from, and the place it moves to. `stale` is set when the block already holds the same value, so moving the old key
- * changes nothing: `doctor --fix` then only removes it.
- */
-export type AliasRead = Readonly<{ old: string; new: string; stale: boolean }>;
-
-/**
- * One block: its plugin's name, whether it is enabled (`enabled` absent is true), where its settings came from, and each setting by its name in the block.
- * `provider` names `none` for a publisher or reviewer with no plugin, which is never enabled in any sense that matters: see {@link isActive}.
- */
-export type BlockReport = Readonly<{ provider: string; enabled: boolean; from: Source; settings: Readonly<Record<string, Setting>> }>;
-
-export const sameValue = (left: unknown, right: unknown): boolean => canonical(left) === canonical(right);
+import { DEFAULT_PROVIDER, isObject } from "./provider-naming.ts";
+import type { Named } from "./provider-naming.types.ts";
+import type { AliasRead, BlockReport, Choice, Found, Setting, Source } from "./setting-reads.types.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+export const isSameValue = (left: unknown, right: unknown): boolean => canonical(left) === canonical(right);
 
 /**
  * A JSON value with its object keys sorted, so two values that hold the same entries are the same whatever order they were written in.
@@ -31,7 +15,7 @@ export const sameValue = (left: unknown, right: unknown): boolean => canonical(l
  */
 function canonical(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  if (isObject(value)) return `{${Object.keys(value).sort().map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
+  if (isObject(value)) return `{${Object.keys(value).toSorted(compareCodeUnits).map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`).join(",")}}`;
   return JSON.stringify(value) ?? "undefined";
 }
 
@@ -40,17 +24,17 @@ function canonical(value: unknown): string {
  * @param left the first list
  * @param right the second list
  */
-export const sameList = (left: unknown, right: unknown): boolean => {
-  const sorted = (list: unknown) => (Array.isArray(list) ? [...list].map(canonical).sort() : list);
-  return sameValue(sorted(left), sorted(right));
-};
+export const isSameList = (left: unknown, right: unknown): boolean => isSameValue(sortedCanonical(left), sortedCanonical(right));
 
-/** What a key of the file holds, and where: `undefined` when the file holds none of it. */
-export type Found = Readonly<{ value: unknown; at: string }>;
+/**
+ * A list's items as canonical texts in code-unit order, so two lists of the same items are the same; any other value is kept as it is.
+ * @param list the value to sort
+ */
+function sortedCanonical(list: unknown): unknown {
+  return Array.isArray(list) ? [...list].map(canonical).toSorted(compareCodeUnits) : list;
+}
+
 export const found = (value: unknown, at: string): Found | undefined => (value === undefined ? undefined : { value, at });
-
-/** Where one setting may be named: the block's key, the old key it still stands for, and the place it moves to. */
-export type Choice = Readonly<{ own: Found | undefined; alias: Found | undefined; newAt: string; same?: (left: unknown, right: unknown) => boolean }>;
 
 /**
  * A setting the block holds, with no alias for it: its value at its own key, or none.
@@ -72,7 +56,7 @@ export const ownOf = (value: unknown, block: ProviderBlock, name: string): Found
  * @param block the block's value, or none
  * @param read the old keys read so far
  */
-export const sourceOf = (block: unknown, read: readonly AliasRead[]): Source => (block !== undefined ? "block" : read.length > 0 ? "aliases" : "default");
+export const sourceOf = (block: unknown, read: readonly AliasRead[]): Source => (block === undefined ? (read.length > 0 ? "aliases" : "default") : "block");
 
 /**
  * A concern's default plugin, enabled: what a block that is missing, with no alias, is.
@@ -99,7 +83,7 @@ export function reportOf(named: Named, settings: Record<string, Setting>, from: 
  * @param options.same compares the block's value with the old key's
  * @param read the old keys read so far, which this adds to
  */
-export function choose({ own, alias, newAt, same = sameValue }: Choice, read: AliasRead[]): Setting {
+export function choose({ own, alias, newAt, same = isSameValue }: Choice, read: AliasRead[]): Setting {
   if (own === undefined) return aliasOrNone({ alias, newAt }, read);
   if (alias === undefined) return own;
   if (!same(own.value, alias.value)) {

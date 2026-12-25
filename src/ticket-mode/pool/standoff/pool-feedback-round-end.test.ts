@@ -8,8 +8,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { attentionItems } from "../../../mcp/needs-attention.ts";
 import { fakePullUrl } from "../../../plugins/fakes/code-host.ts";
-import { block, FINDING, feedbackRun, moveHead, NAME, needsYou, reasonOf, type Run, startQueuedRound, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
+import { block, FINDING, feedbackRun, moveHead, NAME, hasNeedsYou, reasonOf, startQueuedRound, workerReplies, workerStops } from "./pool-feedback-round-fixture.ts";
 import { BODY, clock, HEAD, MINUTE, REPO, settled, standoffRun } from "./pool-standoff-fixture.ts";
+import type { ReviewedCase, RunAction } from "./pool-feedback-round-end.types.ts";
+import type { Run } from "./index.types.ts";
 import { runStatus, workingNote } from "../../board-view/pull-status-and-notes.ts";
 import { STALE_BLOCK_MINUTES } from "../../board-view/stale-block.ts";
 import { approve, respond } from "../../queue/queue-transitions.ts";
@@ -26,7 +28,7 @@ test("HEY-83: a feedback round that ends with no push and no reply at the blocke
   assert.equal(runStatus(run.entry()), "needs-you");
   assert.ok(reasonOf(run).startsWith("The feedback round ended with no new push and no reply, and the reviewer still requests changes on a11ign/nbl-ui-netbox #1 at `h1`."), reasonOf(run));
   assert.ok(reasonOf(run).includes(`> ${FINDING}`), "the reviewer's blocking finding is quoted");
-  assert.equal(needsYou(run), true, "the person's notification");
+  assert.equal(hasNeedsYou(run), true, "the person's notification");
   const items = attentionItems({ asks: [], queue: run.fixture.store.get(), health: { notStarting: null, queueStalled: false } as never }, clock.ms);
   const item = items.find((each) => each.kind === "needs-you" && each.key === "NBF-1");
   assert.ok(item?.reason.includes(FINDING), JSON.stringify(items));
@@ -75,7 +77,7 @@ test("HEY-83: a round a person asked for with Respond to review is held to the s
   assert.equal(run.entry().outcome?.kind, "needs-human");
 });
 
-const ANSWERED: readonly Readonly<{ how: string; act: (run: Run) => unknown }>[] = [
+const ANSWERED: readonly ReviewedCase[] = [
   { how: "pushed", act: (run) => moveHead(run, "h2") },
   { how: "pushed, and was blocked again at the new head", act: (run) => block(run, "h2") },
   { how: "replied", act: (run) => run.reply("Not a defect: the records are gone, see the log.", 41.5) },
@@ -92,12 +94,12 @@ for (const { how, act } of ANSWERED) {
   test(`HEY-83: a feedback round that ${how} ends reviewed`, () => assertEndsReviewed(act));
 }
 
-async function assertEndsReviewed(act: (run: Run) => unknown): Promise<void> {
+async function assertEndsReviewed(act: RunAction): Promise<void> {
   const run = await feedbackRun();
   act(run);
   await workerStops(run, { kind: "reviewed" });
   assert.equal(run.entry().outcome?.kind, "reviewed");
-  assert.equal(needsYou(run), false);
+  assert.equal(hasNeedsYou(run), false);
 }
 
 test("HEY-83: a finding that has had two rounds starts no third: the run reads Needs you, quoting it", async () => {
@@ -109,7 +111,7 @@ test("HEY-83: a finding that has had two rounds starts no third: the run reads N
   assert.equal(runStatus(run.entry()), "needs-you");
   assert.ok(run.entry().handedBack?.startsWith(`The reviewer has blocked ${run.url} on the same finding through 2 rounds: the board stopped.`), run.entry().handedBack);
   assert.ok(run.entry().handedBack?.includes("> Blocker: the round-one fleet records are missing"), run.entry().handedBack);
-  assert.equal(needsYou(run), true);
+  assert.equal(hasNeedsYou(run), true);
 });
 
 test("HEY-83: a different finding after two rounds on one starts its round, under the same sections and boilerplate", async () => {
@@ -224,7 +226,7 @@ async function waitingRound(wait: Record<string, unknown>, minutes: number) {
   run.fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], opened: [{ repo: REPO, url: fakePullUrl(REPO, 1) }] }] });
   await workerStops(run, { kind: "working", reason: "the finding asks for records that do not exist", waitingOn: [wait], until: new Date(clock.ms + 24 * 60 * MINUTE).toISOString() });
   await idleFor(run, minutes);
-  const prompted = () => run.fixture.herdr.calls.filter((args) => args.includes("prompt") && String(args.at(-1)).includes("asking for changes"));
+  const prompted = () => run.fixture.herdr.calls.filter((arguments_) => arguments_.includes("prompt") && String(arguments_.at(-1)).includes("asking for changes"));
   return { ...run, prompted };
 }
 
@@ -246,5 +248,5 @@ test("HEY-245: an ordinary reply by the workers' App, on a board that acts as an
   workerReplies(run, { text: "Not a defect: the records are gone, see the log." });
   await workerStops(run, { kind: "reviewed" });
   assert.equal(run.entry().outcome?.kind, "reviewed");
-  assert.equal(needsYou(run), false);
+  assert.equal(hasNeedsYou(run), false);
 });

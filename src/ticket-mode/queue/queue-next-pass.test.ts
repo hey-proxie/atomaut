@@ -16,13 +16,15 @@ import { recordPullStates } from "./queue-transitions.ts";
 import { continuationOf, queueToContinue } from "./queue-next-step.ts";
 import { queueOnChoice } from "./queue-rechoose.ts";
 import { retryRefusal } from "./queue-retry-refusal.ts";
-import { logOf, type RunEvent } from "./run-log.ts";
+import { logOf } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
+import type { RefusedContinuation, CheckedOptions } from "./queue-next-pass.types.ts";
 
 const url = (number: number): string => `https://github.com/a11ign/a/pull/${number}`;
 const pull = (number: number) => ({ repo: "a", url: url(number) });
 const EARLIER = url(7);
 const OWN = url(8);
-const words = (pass: number, rest = ": keep measuring"): string => `pass ${pass} of step 3 (repeats)${rest}`;
+const words = (pass: number): string => `pass ${pass} of step 3 (repeats): keep measuring`;
 const STEPS = [{ step: 1, of: 4, prs: [] }, { step: 2, of: 4, prs: [] }];
 const QUEUED: RunEvent = { kind: "queued", model: "opus", effort: "high", planFirst: false, at: 1 };
 
@@ -34,9 +36,12 @@ const merged = (over: Record<string, unknown> = {}): Entry => ({
   continues: { prs: [EARLIER], remains: words(2) }, ...over,
 }) as unknown as Entry;
 
-/** Pass 3 of step 3, which ended `checked` with the loop going on, with `over` on the run and `outcome` on its outcome. */
-const checked = (over: Record<string, unknown> = {}, outcome: Record<string, unknown> = {}): Entry => ({
-  ...RUN, outcome: { kind: "checked", reason: "Nothing left to fix today.", finished: false, left: "the loop goes on", ...outcome }, continues: { prs: [EARLIER], remains: words(3) }, ...over,
+/**
+ * Pass 3 of step 3, which ended `checked` with the loop going on.
+ * @param options `over` holds fields for the run, and `outcome` fields for its outcome
+ */
+const checked = (options: CheckedOptions = {}): Entry => ({
+  ...RUN, outcome: { kind: "checked", reason: "Nothing left to fix today.", finished: false, left: "the loop goes on", ...options.outcome }, continues: { prs: [EARLIER], remains: words(3) }, ...options.over,
 }) as unknown as Entry;
 
 /** Pass 3 of step 3, whose pull request a person closed, with `over` on top. */
@@ -47,7 +52,11 @@ const closed = (over: Record<string, unknown> = {}): Entry => ({
 const queueOf = (entry: Entry, events: readonly RunEvent[] = [QUEUED]): Queue => ({ entries: [entry], max: 3, paused: false, runLog: { "HEY-1": events } }) as unknown as Queue;
 
 /** The queue after one sweep over `queue`. */
-const swept = (queue: Queue): Queue => passesDue(queue).reduce((next, due) => queueNextPass(next, due, 10), queue);
+const swept = (queue: Queue): Queue => {
+  let next = queue;
+  for (const due of passesDue(queue)) next = queueNextPass(next, due, 10);
+  return next;
+};
 
 /** `queue` after its queued pass ended as `ended` and the sweep ran. */
 const afterPass = (queue: Queue, ended: Entry): Queue => swept({ ...queue, entries: [{ ...ended, continues: queue.entries[0].continues }] });
@@ -74,35 +83,39 @@ test("HEY-301: between the merge and the sweep the card says the board queues th
 });
 
 test("HEY-301: the sweep leaves a merged pass whose bodies are unread, that is parked, or whose ticket is canceled", () => {
-  for (const over of [{ declared: undefined }, { workspace: "w1" }, { trackerState: "canceled" }]) assert.deepEqual(passesDue(queueOf(merged(over))), [], JSON.stringify(over));
+  for (const over of [{ declared: undefined }, { workspace: "w1" }, { trackerState: "canceled" }]) {
+    const mergedQueue = queueOf(merged(over));
+    assert.deepEqual(passesDue(mergedQueue), [], JSON.stringify(over));
+  }
 });
 
 test("HEY-301: a `checked` that names the next step ends the loop: it is queued, with every pass's pull request on the step's record", () => {
-  const [next] = swept(queueOf(checked({}, { left: "step 3 of 4 is done; the docs remain" }))).entries;
+  const [next] = swept(queueOf(checked({ over: {}, outcome: { left: "step 3 of 4 is done; the docs remain" } }))).entries;
   assert.deepEqual([next.phase, next.continues, next.steps?.at(-1)], ["queued", undefined, { step: 3, of: 4, prs: [EARLIER] }]);
 });
 
 test("HEY-301: a `checked` that says the ticket is finished queues nothing and is no continuation", () => {
-  const entry = checked({}, { finished: true, left: undefined });
+  const entry = checked({ over: {}, outcome: { finished: true, left: undefined } });
   assert.deepEqual(passesDue(queueOf(entry)), []);
   assert.equal(continuationOf(entry), null);
 });
 
 test("HEY-301: a `checked` naming another step, or the plan's last one, is a pass with no progress and not the end of the loop", () => {
   for (const left of ["step 2 of 4", "step 3 of 3"]) {
-    const [next] = swept(queueOf(checked({}, { left }))).entries;
+    const [next] = swept(queueOf(checked({ over: {}, outcome: { left } }))).entries;
     assert.equal(next.continues?.remains, `pass 4 of step 3 (repeats): ${left}`);
   }
 });
 
 test("HEY-301: a `checked` pass with no `left` keeps the words of the pass before it", () => {
-  const [next] = swept(queueOf(checked({}, { left: undefined }))).entries;
+  const [next] = swept(queueOf(checked({ over: {}, outcome: { left: undefined } }))).entries;
   assert.equal(next.continues?.remains, words(4));
 });
 
 test("HEY-301: the sweep leaves a pass with no progress that a person, a planner or a review holds", () => {
   for (const over of [{ workspace: "w1" }, { review: [pull(9)] }, { talk: true }, { plan: { model: "opus" } }, { handedBack: "h" }, { trackerState: "completed" }]) {
-    assert.deepEqual(passesDue(queueOf(checked(over))), [], JSON.stringify(over));
+    const checkedQueue = queueOf(checked({ over: over }));
+    assert.deepEqual(passesDue(checkedQueue), [], JSON.stringify(over));
   }
 });
 
@@ -123,7 +136,7 @@ function assertLimit(ended: Entry, why: string): void {
 }
 
 test("HEY-301: the third `checked` pass in a row asks a person", () => {
-  assertLimit(checked({}, { left: undefined }), "Nothing left to fix today");
+  assertLimit(checked({ over: {}, outcome: { left: undefined } }), "Nothing left to fix today");
 });
 
 test("HEY-301: the third pass in a row whose pull requests closed unmerged asks a person", () => {
@@ -132,14 +145,17 @@ test("HEY-301: the third pass in a row whose pull requests closed unmerged asks 
 
 test("HEY-301: a merge starts the count of passes with no progress again", () => {
   const spent: RunEvent[] = [QUEUED, { kind: "requeued", why: "next-pass", at: 2 }, { kind: "requeued", why: "next-pass", at: 3 }];
-  assert.equal(swept(queueOf(checked(), spent)).entries[0].phase, "finished", "the control: the limit is reached");
+  const sweptSpent = swept(queueOf(checked(), spent));
+  assert.equal(sweptSpent.entries[0].phase, "finished", "the control: the limit is reached");
   const afterMerge: RunEvent[] = [...spent, { kind: "merged", url: OWN, at: 4 }, { kind: "requeued", why: "next-pass", at: 5 }];
-  assert.equal(swept(queueOf(checked(), afterMerge)).entries[0].phase, "queued");
+  const sweptAfterMerge = swept(queueOf(checked(), afterMerge));
+  assert.equal(sweptAfterMerge.entries[0].phase, "queued");
 });
 
 test("HEY-301: retries and review rounds are no passes", () => {
   const events: RunEvent[] = [QUEUED, { kind: "requeued", why: "retry", at: 2 }, { kind: "requeued", why: "retry", at: 3 }, { kind: "round", cause: "feedback", reason: null, at: 4 }];
-  assert.equal(swept(queueOf(checked(), events)).entries[0].phase, "queued");
+  const sweptEvents = swept(queueOf(checked(), events));
+  assert.equal(sweptEvents.entries[0].phase, "queued");
 });
 
 const CHOICE = { tickets: [{ key: "HEY-1" } as never], choice: { model: "opus", effort: "high" }, now: 20, planFirst: null, keepExisting: true };
@@ -152,7 +168,7 @@ test("HEY-301: queue starts the next pass on a merged pass", () => {
 
 test("HEY-301: queue starts the next pass at the limit, and the count starts again", () => {
   const spent: RunEvent[] = [QUEUED, { kind: "requeued", why: "next-pass", at: 2 }, { kind: "requeued", why: "next-pass", at: 3 }];
-  const handed = swept(queueOf(checked({}, { left: undefined }), spent));
+  const handed = swept(queueOf(checked({ over: {}, outcome: { left: undefined } }), spent));
   assert.equal(queueToContinue(handed.entries[0]), `HEY-1's last pass merged nothing: queue it to start what remains (${words(4)})`);
   assert.equal(retryRefusal(closed()), `HEY-1's last pass merged nothing: queue it to start what remains (${words(4)})`);
   const { queue, choices } = queueOnChoice(handed, CHOICE);
@@ -162,8 +178,8 @@ test("HEY-301: queue starts the next pass at the limit, and the count starts aga
 });
 
 test("HEY-301: queue refuses a parked or canceled pass with no progress", () => {
-  assert.match((continuationOf(checked({ workspace: "w1" })) as { refused: string }).refused, /still holds its workspace/);
-  assert.match((continuationOf(closed({ trackerState: "canceled" })) as { refused: string }).refused, /canceled/);
+  assert.match((continuationOf(checked({ over: { workspace: "w1" } })) as RefusedContinuation).refused, /still holds its workspace/);
+  assert.match((continuationOf(closed({ trackerState: "canceled" })) as RefusedContinuation).refused, /canceled/);
 });
 
 test("HEY-301: an earlier pass's merged pull request the tracker still links is no pull request of the new pass", () => {
@@ -177,13 +193,13 @@ test("HEY-301: an earlier pass's merge the log no longer holds is not logged as 
 });
 
 test("HEY-301: a `checked` pass that left a pull request open is left as it is", () => {
-  const entry = checked({ opened: [pull(8)], pullStates: { [OWN]: "open" } });
+  const entry = checked({ over: { opened: [pull(8)], pullStates: { [OWN]: "open" } } });
   assert.deepEqual(passesDue(queueOf(entry)), []);
   assert.equal(continuationOf(entry), null);
 });
 
 /** Pass 3 of step 3, whose run ended with no outcome. */
-const CRASHED = checked({ outcome: { kind: "no-outcome" } });
+const CRASHED = checked({ over: { outcome: { kind: "no-outcome" } } });
 
 test("HEY-301: a pass a person or the board retries is still that pass", () => {
   for (const why of ["retry", "crash-retry", "network-recovered", "fallback"] as const) {

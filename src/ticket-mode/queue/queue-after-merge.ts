@@ -4,18 +4,20 @@ import { settledByPulls } from "../board-view/pull-settled.ts";
 import type { AfterMergeLine } from "../board-view/view-types-and-filters.ts";
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { replace, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import type { AfterMergeDue } from "./queue-after-merge.types.ts";
 
 /**
  * The finished runs whose After-merge lines the board lists and posts (A11-173), each with the lines: Completed, not declared partial, whose pull requests merged, whose
  * lines were not recorded yet, and whose ticket text has some. A run that ended on `done` with no pull request merged is not one: the worker verified every Done-when item. PURE.
  * @param queue the queue whose entries are checked
  */
-export function afterMergeDue(queue: Queue): { entry: Entry; lines: AfterMergeLine[] }[] {
-  return queue.entries.flatMap((entry) => {
-    const merged = entry.phase === "finished" && entry.partial === undefined && entry.afterMerge === undefined && runStatus(entry) === "completed" && settledByPulls(entry) === "completed";
-    const lines = merged ? afterMergeLines(entry.ticket.description) : [];
-    return lines.length === 0 ? [] : [{ entry, lines }];
-  });
+export function afterMergeDue(queue: Queue): AfterMergeDue[] {
+  return queue.entries
+    .map((entry) => {
+      const isMerged = entry.phase === "finished" && entry.partial === undefined && entry.afterMerge === undefined && runStatus(entry) === "completed" && settledByPulls(entry) === "completed";
+      return { entry, lines: isMerged ? afterMergeLines(entry.ticket.description) : [] };
+    })
+    .filter(({ lines }) => lines.length > 0);
 }
 
 /**

@@ -11,7 +11,7 @@
 import { mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { attempt, messageOf } from "../../lib/attempt.ts";
-import type { TicketProcessStep } from "../queue/run-log.ts";
+import type { TicketProcessStep } from "../queue/run-log.types.ts";
 import { runUnitName } from "../run-scope/scope.ts";
 
 /** What was asked for: the command and where it runs, its ports, its health address, the names of the variables it is given, and when it must end. */

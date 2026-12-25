@@ -3,13 +3,15 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../../lib/tmp-fixture.ts";
-import { createFakeCodeHost, type FakePull } from "../../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost } from "../../../plugins/fakes/code-host.ts";
 import { createFakeReviewer } from "../../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../../plugins/fakes/tracker.ts";
 import type { Pool } from "../pool.ts";
 import { poolFixture } from "../pool-fixture.ts";
 import type { Outcome } from "../../queue/queue-entries-and-outcomes.ts";
 import { loadReviewerGate, readReviewerMemory, REVIEWER_LOGIN, reviewerMemoryPath, takeReviewerApp, writeReviewerMemory } from "../../reviewer-port/reviewer-port.ts";
+import type { FinishedRound, Fixture, FirstReviewGiven, FirstReviewed, Host, PostedFirstReview, RereviewHandlesGiven, Reviewer, StandoffFixtureOptions, StandoffSeed, Tracker } from "./pool-standoff-fixture.types.ts";
+import type { VerdictRef } from "./index.types.ts";
 import { recordAnswer } from "../../queue/queue-answer.ts";
 import { ticketDir } from "../../ticket-source/ticket-paths.ts";
 import { ticketReadOf } from "../../ticket-source/ticket-read.ts";
@@ -43,10 +45,8 @@ export function doorRefusedCopy(): string {
 /** The login of the reviewer App a host declares, where it is not the default account. */
 export const APP_LOGIN = "atomaut-reviewer";
 
-type Options = Readonly<{ login?: string; plan?: string; held?: boolean; rounds?: number; descriptions?: Readonly<Record<string, string>>; tickets?: Record<string, unknown>; tracker?: ReturnType<typeof createFakeTracker>; first?: Readonly<{ state: string; body: string }>; pullBody?: string }>;
-
 /** The machine's planner and its plan pattern, which a stand-off round needs to go to the planner. */
-export const PLANNER = { plan: "-plan-[^/]*\\.md$", planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
+export const PLANNER = { plan: String.raw`-plan-[^/]*\.md$`, planner: { run: "Run the planner with: unattended: plan {key} into {dir}", state: "Planned" } };
 
 /** A tracker that holds NBF-1 with `description`, for a test that has the planner's round attach a plan. */
 export const trackerWith = (description = ""): ReturnType<typeof createFakeTracker> => createFakeTracker([fakeTicket("NBF-1", { description })]);
@@ -69,7 +69,7 @@ const BLOCK = { state: "CHANGES_REQUESTED", body: "The bundle is over the plan's
  * @param given.pullBody the pull request's description
  * @param given.login the account the reviewer posts as
  */
-export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY, login = REVIEWER_LOGIN }: Options = {}) {
+export async function standoffRun({ plan, held = true, rounds = 0, descriptions = {}, tickets = {}, tracker, first = BLOCK, pullBody = BODY, login = REVIEWER_LOGIN }: StandoffFixtureOptions = {}) {
   const { fixture, host, reviewer, url } = await seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login });
   const { pull, ref } = await firstReview({ fixture, host, reviewer, url, first, login });
   const pool = fixture.restart({ codeHost: host, reviewer });
@@ -79,13 +79,7 @@ export async function standoffRun({ plan, held = true, rounds = 0, descriptions 
   return { fixture, host, reviewer, pool, pull, url, ref, ...handles };
 }
 
-type Fixture = ReturnType<typeof poolFixture>;
-type Host = ReturnType<typeof createFakeCodeHost>;
-type Reviewer = ReturnType<typeof createFakeReviewer>;
-type Tracker = ReturnType<typeof createFakeTracker>;
-type Seed = Readonly<{ plan?: string; held: boolean; rounds: number; descriptions: Readonly<Record<string, string>>; tickets: Record<string, unknown>; tracker?: Tracker; pullBody: string; login: string }>;
-
-async function seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login }: Seed) {
+async function seedRun({ plan, held, rounds, descriptions, tickets, tracker, pullBody, login }: StandoffSeed) {
   await reviewerPostsAs(login);
   clock.ms = 10 * MINUTE;
   const fixture = poolFixture({ keys: ["NBF-1"], tickets: { reviewer: "atomic", drafts: false, ...tickets }, now: () => clock.ms, descriptions, ...(tracker === undefined ? {} : { source: tracker }) });
@@ -103,13 +97,13 @@ function writePlanFile(paths: string, plan: string): void {
   writeFileSync(join(paths, "NBF-1-0001-plan-first.md"), plan);
 }
 
-function finishRun(fixture: Fixture, url: string, given: Readonly<{ held: boolean; rounds: number }>): void {
+function finishRun(fixture: Fixture, url: string, given: FinishedRound): void {
   const queue = fixture.store.get();
   const outcome = { kind: "ready-pr", prs: [{ repo: "nbl-ui-netbox", url }] } as Outcome;
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15 * MINUTE, rounds: given.rounds, ...(given.held ? { outcome } : {}) }] });
 }
 
-async function firstReview(given: { fixture: Fixture; host: Host; reviewer: Reviewer; url: string; first: Readonly<{ state: string; body: string }>; login: string }): Promise<{ pull: FakePull; ref: { pr: string; head: string } }> {
+async function firstReview(given: FirstReviewGiven): Promise<FirstReviewed> {
   const { fixture, host, reviewer, url, first, login } = given;
   const pool = fixture.restart({ codeHost: host, reviewer });
   const pull = host.pullAt(url)!;
@@ -122,21 +116,21 @@ async function firstReview(given: { fixture: Fixture; host: Host; reviewer: Revi
   return { pull, ref };
 }
 
-function postFirstReview({ host, url, login, first }: { host: Host; url: string; login: string; first: Readonly<{ state: string; body: string }> }): void {
+function postFirstReview({ host, url, login, first }: PostedFirstReview): void {
   const pull = host.pullAt(url)!;
   clock.ms = 20 * MINUTE;
   pull.reviews = [{ author: login, state: first.state, commit: HEAD, at: clock.ms, body: first.body }];
   pull.view = { reviews: [{ author: { login }, state: first.state, body: first.body }] };
 }
 
-function rememberResumed(stateDir: string, key: string): void {
-  const memoryPath = reviewerMemoryPath(stateDir);
+function rememberResumed(stateDirectory: string, key: string): void {
+  const memoryPath = reviewerMemoryPath(stateDirectory);
   const { memory } = readReviewerMemory(memoryPath);
   memory.resumed.add(key);
   writeReviewerMemory(memoryPath, memory);
 }
 
-function rereviewHandles(given: { fixture: Fixture; pool: Pool; host: Host; url: string; ref: { pr: string; head: string }; reviewer: Reviewer; tracker: Tracker | undefined }) {
+function rereviewHandles(given: RereviewHandlesGiven) {
   const { fixture, pool, host, url, ref, reviewer, tracker } = given;
   const reply = replyOn(host, url);
   return {
@@ -170,7 +164,7 @@ function startRereviewWith(pool: Pool, reply: ReturnType<typeof replyOn>) {
   };
 }
 
-function refuseRereviewWith(pool: Pool, reviewer: Reviewer, ref: { pr: string; head: string }) {
+function refuseRereviewWith(pool: Pool, reviewer: Reviewer, ref: VerdictRef) {
   return async (text: string | null = refusedFile("not convinced"), name = "refused-verdict.md"): Promise<void> => {
     let file: string | null = null;
     if (text !== null) {

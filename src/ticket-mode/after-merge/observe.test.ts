@@ -1,14 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure readers over facts in memory
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import type { Entry as DependencyEntry } from "../dependency-updates/filed.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSweepWatched, watchStep, withFiledBaselines, type ObserveFacts, type ObserveSpec } from "./observe.ts";
-import { emptyChecks, EVIDENCE_CHARS, type CheckRecord, type ChecksFile } from "./checks.ts";
+import { closeObserved, filedKeys, observed, observedChecks, parseObserve, isSweepWatched, watchStep, withFiledBaselines } from "./observe.ts";
+import type { ObserveFacts, ObserveSpec } from "./observe.ts";
+import { emptyChecks, EVIDENCE_CHARS } from "./checks.ts";
+import type { CheckRecord, ChecksFile } from "./checks.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import type { WakeRunEvent } from "./observe.test.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const LISTED = 10_000;
 const PULL = "https://github.com/a11ign/lab/pull/12";

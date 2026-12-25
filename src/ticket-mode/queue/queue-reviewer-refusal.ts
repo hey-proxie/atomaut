@@ -2,6 +2,7 @@
 import { find, replace, type Queue } from "./queue-entries-and-outcomes.ts";
 import { logEvent, shortReason } from "./run-log.ts";
 import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes.ts";
+import type { ReviewerNoteAt } from "./index.types.ts";
 
 /**
  * The board's note on a finished run whose pull request's reviewer herdr refused to start twice for the same reason: it becomes the run's `reviewerRefused`, which reads Needs you, and a null note (herdr started
@@ -13,7 +14,7 @@ import { WAITS_ON_REVIEW, workStatus } from "../board-view/pull-status-and-notes
  * @param options.note the reviewer's refusal in words, or null once herdr started it or the head moved
  * @param options.now the time the Needs you event is logged at
  */
-export function recordReviewerRefusal(queue: Queue, key: string, { note, now }: { note: string | null; now?: number }): Queue {
+export function recordReviewerRefusal(queue: Queue, key: string, { note, now }: ReviewerNoteAt): Queue {
   const before = find(queue, key);
   if (before === undefined) return queue;
   if (note === null) return before.reviewerRefused === undefined ? queue : replace(queue, key, ({ reviewerRefused: _cleared, ...rest }) => rest);

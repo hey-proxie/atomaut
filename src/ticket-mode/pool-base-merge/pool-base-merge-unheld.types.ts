@@ -1,6 +1,6 @@
 // @ts-check
 
-import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
+import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
 
 /** An open pull request, and the repository it was listed under. */
 export type Listed = Readonly<{ repository: string; url: string }>;

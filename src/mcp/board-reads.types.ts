@@ -1,7 +1,7 @@
 import type { IdleFillFigure } from "../ticket-mode/board-view/idle-fill-text.types.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
 import type { RepoHold, WriterRun } from "../ticket-mode/queue/queue-entries-and-outcomes.ts";
-import type { LiveRun } from "../ticket-mode/queue/live-runs.ts";
+import type { LiveRun } from "../ticket-mode/queue/live-runs.types.ts";
 import type { BoardLoadView } from "../ticket-mode/board-load/board-load.types.ts";
 import type { EventSourceRow } from "../ticket-mode/change-hints/event-source.types.ts";
 import type { ShortRunTurn } from "../ticket-mode/short-run-turn/turn.ts";

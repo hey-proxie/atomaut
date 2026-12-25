@@ -13,12 +13,24 @@ import { emptyQueue, loadQueue, nextStarts, saveQueue } from "./queue.ts";
 import type { Blocker } from "../ticket-source/source.ts";
 import { batched, choice, keys, planChoice, queuedA, readyToMerge, ticket } from "../queue/queue-fixture.ts";
 
+const at = (q: Queue, key: string) => q.entries.find((entry) => entry.ticket.key === key)!;
+
+const replaceEntry = (queue: Queue, fields: Partial<Queue["entries"][number]>): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ...fields })) });
+
+const blockedBy = (state: string) => new Map([["A", [{ key: "LIB-1", state, status: state, pulls: {} }]], ["B", []]]);
+
+/** A queue of one ticket, A, started and running in workspace w1, pane w1:p1. */
+const runningOne = (): Queue => {
+  const enqueued = enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 });
+  return markRunning(markStarting(enqueued, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+};
+
 test("enqueue adds what you selected, in order, once each, with no repository until the worker chooses", () => {
   let queue = enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1 });
   queue = enqueue(queue, [ticket("B"), ticket("C")], { choice: { ...choice, model: "sonnet" }, now: 2 });
   assert.deepEqual(keys(queue), ["A", "B", "C"]);
   assert.equal(queue.entries[1].model, "opus", "B kept the choice it was first queued with");
-  assert.deepEqual(queue.entries.map((e) => e.repos), [[], [], []]);
+  assert.deepEqual(queue.entries.map((entry) => entry.repos), [[], [], []]);
 });
 
 test("a ticket queued to be planned first carries the planning model and effort, and the others do not", () => {
@@ -36,7 +48,7 @@ test("once its plan is attached, a planned ticket is queued again where it was, 
   assert.deepEqual(keys(queue), ["A", "B"]);
   assert.deepEqual({ phase: first.phase, plan: first.plan, planned: first.planned, workspace: first.workspace, pane: first.pane, startedAt: first.startedAt, seenWorking: first.seenWorking, queuedAt: first.queuedAt },
     { phase: "queued", plan: undefined, planned: true, workspace: undefined, pane: undefined, startedAt: undefined, seenWorking: undefined, queuedAt: 1 });
-  assert.deepEqual(nextStarts(resumeQueue(queue), { load: 0, cores: 4 }).map((e) => e.ticket.key), ["A", "B"], "it starts in its old place");
+  assert.deepEqual(nextStarts(resumeQueue(queue), { load: 0, cores: 4 }).map((entry) => entry.ticket.key), ["A", "B"], "it starts in its old place");
 });
 
 test("a retried planning run plans again, and a retried planned run keeps its mark", () => {
@@ -52,7 +64,7 @@ test("the tickets one press of Queue plans first are one batch, of 8 at most in 
   const tickets = Array.from({ length: 10 }, (_, i) => ticket(`T${i + 1}`));
   let queue = enqueue(emptyQueue(3), [ticket("OLD")], { choice, now: 1, planFirst: { keys: new Set(["OLD"]), ...batched } });
   queue = enqueue(queue, [ticket("OLD"), ...tickets, ticket("WORK")], { choice, now: 2, planFirst: { keys: new Set(["OLD", ...tickets.map((t) => t.key)]), ...batched } });
-  const batchOf = (key: string) => queue.entries.find((e) => e.ticket.key === key)!.batch;
+  const batchOf = (key: string) => queue.entries.find((entry) => entry.ticket.key === key)!.batch;
   assert.equal(PLAN_BATCH_MAX, 8);
   assert.deepEqual(tickets.slice(0, 8).map((t) => batchOf(t.key)), Array.from({ length: 8 }, () => "b2-0"), "the first 8, in queue order");
   assert.deepEqual(tickets.slice(8).map((t) => batchOf(t.key)), ["b2-1", "b2-1"], "the rest are the next run");
@@ -61,16 +73,16 @@ test("the tickets one press of Queue plans first are one batch, of 8 at most in 
   const nine = enqueue(emptyQueue(3), tickets.slice(0, 9), { choice, now: 3, planFirst: { keys: new Set(tickets.map((t) => t.key)), ...batched } });
   assert.equal(nine.entries[8].batch, undefined, "the ninth of nine is planned alone");
   const alone = enqueue(emptyQueue(3), tickets.slice(0, 2), { choice, now: 4, planFirst: { keys: new Set(["T1", "T2"]), choice: planChoice } });
-  assert.deepEqual(alone.entries.map((e) => e.batch), [undefined, undefined], "a planner that does not batch plans each alone");
+  assert.deepEqual(alone.entries.map((entry) => entry.batch), [undefined, undefined], "a planner that does not batch plans each alone");
 });
 
 test("a batch is one run: its tickets take one slot between them, starting or running, and a full queue starts none of a new batch", () => {
   const plan = { keys: new Set(["A", "B", "C"]), ...batched };
   let queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A"), ticket("B"), ticket("C"), ticket("D")], { choice, now: 1, planFirst: plan }));
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A", "B", "C"], "one slot holds the whole batch, and D waits");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A", "B", "C"], "one slot holds the whole batch, and D waits");
   queue = setMax(markStarting(markStarting(queue, "A", { now: 2 }), "B", { now: 2 }), 3);
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["C", "D"], "two tickets of a starting batch take one slot of three, and C, left behind, takes one of its own");
-  queue = ["A", "B"].reduce((q, key) => markRunning(q, key, { workspace: "w1", pane: "w1:p1" }), queue);
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["C", "D"], "two tickets of a starting batch take one slot of three, and C, left behind, takes one of its own");
+  for (const key of ["A", "B"]) queue = markRunning(queue, key, { workspace: "w1", pane: "w1:p1" });
   assert.deepEqual(nextStarts(setMax(queue, 1), { load: 0, cores: 14 }), [], "a running batch fills the only slot");
 });
 
@@ -79,20 +91,19 @@ test("A11-77: a batch's planned ticket keeps the blockers its planner said to wa
   const pull = "https://github.com/acme/nbl-ui-netbox/pull/12";
   const open: Blocker = { key: "A", state: "started", status: "In Review", branch: "a", pulls: { [pull]: "open" } };
   const merged: Blocker = { ...open, pulls: { [pull]: "merged" } };
-  const at = (q: Queue, key: string) => q.entries.find((e) => e.ticket.key === key)!;
   let queue = enqueue({ ...emptyQueue(3), paused: false }, [ticket("A"), ticket("B"), ticket("C")], { choice, now: 1, planFirst: plan });
   queue = batchPlanDone(queue, "B", { repo: "nbl-ui-netbox", waitMerged: ["A"] });
   queue = batchPlanDone(queue, "C", { repo: "nbl-ui-netbox" });
   assert.deepEqual([at(queue, "B").waitMerged, at(queue, "C").waitMerged], [["A"], undefined], "set only when the planner named one to wait on");
   assert.equal(at(queue, "B").plannedRepo, "nbl-ui-netbox");
   queue = recordBlockers(queue, new Map([["B", [open]]]));
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A", "C"], "B holds no slot while its blocker's pull request is open, though both are in one repository");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A", "C"], "B holds no slot while its blocker's pull request is open, though both are in one repository");
   queue = recordBlockers(queue, new Map([["B", [merged]]]));
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A", "C"], "its merged pull request is not read yet (A11-206)");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A", "C"], "its merged pull request is not read yet (A11-206)");
   queue = recordBlockerDeclared(queue, "B", { url: pull, declared: { kind: "none" } });
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A", "C"], "A is still queued, so its merged pull request does not let B go (A11-206)");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A", "C"], "A is still queued, so its merged pull request does not let B go (A11-206)");
   queue = finish(queue, "A", { outcome: { kind: "ready-pr", prs: [] }, now: 2 });
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["B"], "once A's run has ended, its pull request has merged and been read, B starts, and C waits to stack on it");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B"], "once A's run has ended, its pull request has merged and been read, B starts, and C waits to stack on it");
   const retried = retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 });
   assert.deepEqual([at(retried, "B").plannedRepo, at(retried, "B").waitMerged], [undefined, undefined], "a retried run has no planned repository, so it has no mark either");
 });
@@ -100,7 +111,7 @@ test("A11-77: a batch's planned ticket keeps the blockers its planner said to wa
 function assertGoneBlockerHoldsNothing(state: string): void {
   const gone: Blocker = { key: "LIB-1", state, status: state, branch: "lib-1", head: "b".repeat(40), pulls: { "https://github.com/acme/app/pull/3": "open" } };
   const queue = recordBlockers({ ...enqueue(emptyQueue(2), [ticket("A")], { choice, now: 1 }), paused: false }, new Map([["A", [gone]]]));
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A"], `its ${state} blocker will never finish, so nothing holds the run`);
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A"], `its ${state} blocker will never finish, so nothing holds the run`);
   const held = recordBlockers(queue, new Map([["A", [gone, { key: "LIB-2", state: "started", status: "In Progress", pulls: {} }]]]));
   assert.deepEqual(nextStarts(held, { load: 0, cores: 14 }), [], `a ${state} blocker beside one that may still finish: the other still holds it`);
 }
@@ -114,21 +125,20 @@ test("a ticket of a batch leaves it when it starts alone, when its plan is attac
   let queue = enqueue(emptyQueue(3), [ticket("A"), ticket("B")], { choice, now: 1, planFirst: plan });
   assert.deepEqual([leaveBatch(queue, "A").entries[0].batch, leaveBatch(queue, "A").entries[1].batch], [undefined, "b1-0"]);
   queue = recordBlockers(queue, new Map([["A", []], ["B", []]]));
-  queue = ["A", "B"].reduce((q, key) => markRunning(markStarting(q, key, { now: 2 }), key, { workspace: "w1", pane: "w1:p1" }), queue);
+  for (const key of ["A", "B"]) queue = markRunning(markStarting(queue, key, { now: 2 }), key, { workspace: "w1", pane: "w1:p1" });
   const done = batchPlanDone(queue, "A", { repo: "nbl-ui-netbox" });
   const [first] = done.entries;
   assert.deepEqual({ phase: first.phase, batch: first.batch, plan: first.plan, planned: first.planned, plannedRepo: first.plannedRepo, blockers: first.blockers },
     { phase: "queued", batch: undefined, plan: undefined, planned: true, plannedRepo: "nbl-ui-netbox", blockers: undefined });
   assert.deepEqual(unreadBlockerKeys(done), ["A"], "its blockers are read again, since its batch's order was just recorded");
   assert.equal(batchPlanDone(queue, "B", { repo: null }).entries[1].plannedRepo, null, "a ticket the planner named no repository for records none");
-  const retried = retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 }).entries.find((e) => e.ticket.key === "B")!;
+  const retried = retry(finish(queue, "B", { outcome: { kind: "crashed", reason: "gone" }, now: 3 }), "B", { now: 4 }).entries.find((entry) => entry.ticket.key === "B")!;
   assert.deepEqual([retried.batch, retried.plan], [undefined, planChoice], "a retried ticket of a batch is planned again, alone");
 });
 
 test("a retried review round goes on with its run's outcome record, and a retried first run starts a fresh one (A11-430)", () => {
-  const replaceEntry = (queue: Queue, fields: Partial<Queue["entries"][number]>): Queue => ({ ...queue, entries: queue.entries.map((entry) => ({ ...entry, ...fields })) });
   const outcomeRun = { since: 2, rounds: [{ startedAt: 2, endedAt: 3, outcome: "ready-pr" }] };
-  const started = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const started = runningOne();
   const first = finish(started, "A", { outcome: { kind: "crashed", reason: "gone" }, now: 3, record: { session: "s1", outcomeRun } });
   assert.equal(retry(first, "A", { now: 4 }).entries[0].outcomeRun, undefined, "a fresh worker is a fresh run");
   const review = finish(replaceEntry(started, { review: [{ repo: "r", url: "https://github.com/x/r/pull/1" }] }), "A", { outcome: { kind: "crashed", reason: "gone" }, now: 3, record: { session: "s1", outcomeRun } });
@@ -146,7 +156,8 @@ test("amend and remove touch a queued entry only", () => {
   queue = amend(amend(queue, "A", { model: "sonnet" }), "B", { model: "sonnet", effort: "max" });
   assert.equal(queue.entries[0].model, "opus", "A started with opus and keeps it");
   assert.deepEqual([queue.entries[1].model, queue.entries[1].effort], ["sonnet", "max"]);
-  assert.deepEqual(keys(remove(remove(queue, "A"), "B")), ["A"], "a started entry is not removed");
+  const left = remove(remove(queue, "A"), "B");
+  assert.deepEqual(keys(left), ["A"], "a started entry is not removed");
 });
 
 test("a new queue is paused, and nothing starts until it is started; pausing again stops new starts", () => {
@@ -154,38 +165,37 @@ test("a new queue is paused, and nothing starts until it is started; pausing aga
   assert.equal(queue.paused, true, "queueing is never also starting");
   assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }), []);
   queue = resumeQueue(queue);
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A"]);
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A"]);
   assert.deepEqual(nextStarts(pauseQueue(queue), { load: 0, cores: 14 }), []);
 });
 
 test("nextStarts fills free slots in queue order, counts starting and running alike, and starts nothing past the host's cores", () => {
   let queue = resumeQueue(enqueue(emptyQueue(2), [ticket("A"), ticket("B"), ticket("C")], { choice, now: 1 }));
-  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }).map((e) => e.ticket.key), ["A", "B"]);
+  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }).map((entry) => entry.ticket.key), ["A", "B"]);
   queue = markStarting(queue, "A", { now: 2 });
-  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }).map((e) => e.ticket.key), ["B"]);
+  assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }).map((entry) => entry.ticket.key), ["B"]);
   queue = markRunning(markStarting(queue, "B", { now: 3 }), "B", { workspace: "w2", pane: "w2:p1" });
   assert.deepEqual(nextStarts(queue, { load: 1, cores: 14 }), [], "both slots are taken");
   queue = setMax(queue, 3);
-  assert.deepEqual(nextStarts(queue, { load: 14, cores: 14 }).map((e) => e.ticket.key), ["C"], "exactly equal to the cores does not refuse");
+  assert.deepEqual(nextStarts(queue, { load: 14, cores: 14 }).map((entry) => entry.ticket.key), ["C"], "exactly equal to the cores does not refuse");
   assert.deepEqual(nextStarts(queue, { load: 14.01, cores: 14 }), [], "past them it does");
   assert.throws(() => setMax(queue, 0), /1 or more/);
 });
 
 test("nextStarts passes over a run waiting on a blocker, which holds no slot, and starts it once the blocker is done", () => {
-  const blockedBy = (state: string) => new Map([["A", [{ key: "LIB-1", state, status: state, pulls: {} }]], ["B", []]]);
   let queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A"), ticket("B")], { choice, now: 1 }));
   assert.deepEqual(unreadBlockerKeys(queue), ["A", "B"], "nothing read yet");
   queue = recordBlockers(queue, blockedBy("started"));
   assert.deepEqual(unreadBlockerKeys(queue), []);
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["B"], "B starts first though it was queued after A");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B"], "B starts first though it was queued after A");
   queue = recordBlockers(queue, blockedBy("completed"));
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["A"]);
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["A"]);
   const started = recordBlockers(markStarting(queue, "A", { now: 2 }), blockedBy("started"));
   assert.deepEqual(started.entries[0].blockers, [{ key: "LIB-1", state: "completed", status: "completed", pulls: {} }], "a run that has started keeps what it started with");
 });
 
 test("observe marks working, and a status that is none of the four ordinary ones as waiting on a person", () => {
-  let queue = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  let queue = runningOne();
   queue = observe(queue, "A", { status: "idle" });
   assert.equal(queue.entries[0].seenWorking, false, "idle before the first prompt is taken is not a finished turn");
   queue = observe(observe(queue, "A", { status: "working" }), "A", { status: "idle" });
@@ -220,8 +230,8 @@ test("finished runs are read from the tracker until it settles their ticket, and
   queue = finish(queue, "NBF-2", { outcome: { kind: "needs-human", reason: "r" }, now: 5 });
   assert.deepEqual(unsettledKeys(queue), ["NBF-1", "NBF-2"], "NBF-3 is still queued");
   queue = recordTrackerStates(queue, new Map([["NBF-1", "completed"], ["NBF-2", "started"], ["NBF-3", "completed"]]));
-  assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-1")!.trackerState, "completed");
-  assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-3")!.trackerState, undefined, "a queued run takes no tracker state");
+  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.trackerState, "completed");
+  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-3")!.trackerState, undefined, "a queued run takes no tracker state");
   assert.deepEqual(unsettledKeys(queue), ["NBF-2"], "a completed ticket is not asked about again");
 });
 
@@ -230,10 +240,10 @@ test("a finished run records its pull requests' states, and one they settle is n
   let queue: Queue = enqueue(emptyQueue(3), [ticket("NBF-1"), ticket("NBF-2")], { choice: { model: "opus", effort: "high" }, now: 0 });
   queue = finish(queue, "NBF-1", { outcome: { kind: "draft-pr", prs: [{ repo: "nbl-ui-platform-libs", url }] }, now: 5 });
   queue = recordPullStates(queue, new Map([["NBF-1", { [url]: "open" as const }], ["NBF-2", { [url]: "merged" as const }]]));
-  assert.equal(queue.entries.find((e) => e.ticket.key === "NBF-2")!.pullStates, undefined, "a queued run takes no pull request states");
+  assert.equal(queue.entries.find((entry) => entry.ticket.key === "NBF-2")!.pullStates, undefined, "a queued run takes no pull request states");
   assert.deepEqual(unsettledKeys(queue), ["NBF-1"], "an open pull request is asked about again");
   queue = recordPullStates(queue, new Map([["NBF-1", { [url]: "merged" as const }]]));
-  assert.deepEqual(queue.entries.find((e) => e.ticket.key === "NBF-1")!.pullStates, { [url]: "merged" });
+  assert.deepEqual(queue.entries.find((entry) => entry.ticket.key === "NBF-1")!.pullStates, { [url]: "merged" });
   assert.deepEqual(unsettledKeys(queue), [], "a merged one is not");
 });
 
@@ -241,9 +251,9 @@ test("a parked run keeps its workspace and pane, holds no slot, and is not retri
   let queue = resumeQueue(enqueue(emptyQueue(1), [ticket("A"), ticket("B")], { choice, now: 1 }));
   queue = markRunning(markStarting(queue, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   queue = park(queue, "A", { outcome: { kind: "needs-human", reason: "which colour?" }, now: 5 });
-  const entryA = () => queue.entries.find((e) => e.ticket.key === "A")!;
+  const entryA = () => queue.entries.find((entry) => entry.ticket.key === "A")!;
   assert.deepEqual([entryA().phase, entryA().workspace, entryA().pane, isParked(entryA()), isLive(entryA())], ["finished", "w1", "w1:p1", true, false]);
-  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((e) => e.ticket.key), ["B"], "a parked run holds no slot");
+  assert.deepEqual(nextStarts(queue, { load: 0, cores: 14 }).map((entry) => entry.ticket.key), ["B"], "a parked run holds no slot");
   assert.equal(retry(queue, "A", { now: 9 }), queue, "a second workspace would take the same herdr name");
   queue = unpark(queue, "A");
   assert.deepEqual([entryA().workspace, entryA().pane, entryA().outcome?.kind, isParked(entryA())], [undefined, undefined, "needs-human", false], "closing keeps the outcome");
@@ -251,7 +261,7 @@ test("a parked run keeps its workspace and pane, holds no slot, and is not retri
 });
 
 test("finish drops the workspace and pane, and markResumed makes a parked run live again without its old outcome or tracker state", () => {
-  const running = markRunning(markStarting(enqueue(emptyQueue(1), [ticket("A")], { choice, now: 1 }), "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
+  const running = runningOne();
   const finished = finish(running, "A", { outcome: { kind: "stopped" }, now: 5 });
   assert.deepEqual([finished.entries[0].workspace, finished.entries[0].pane], [undefined, undefined]);
   assert.equal(markResumed(finished, "A").entries[0].phase, "finished", "a run with no workspace has nothing to resume in");
@@ -286,7 +296,8 @@ test("a checked run is not retried: a second worker would check the same thing a
 test("a run the publish run under way is posting is not dismissed until the publish run has ended", () => {
   const publishing = queuePublish(readyToMerge(), ["A"], { now: 36 });
   assert.equal(dismiss(publishing, "A"), publishing);
-  assert.deepEqual(keys(dismiss(publishDone(publishing, ["https://slack/1"], 40), "A")), ["B"]);
+  const dismissed = dismiss(publishDone(publishing, ["https://slack/1"], 40), "A");
+  assert.deepEqual(keys(dismissed), ["B"]);
 });
 
 test("A11-76: the queue refuses a parent, a ticket with open sub-issues, whole and naming why, and takes it once its sub-issues are all done", () => {
@@ -297,7 +308,8 @@ test("A11-76: the queue refuses a parent, a ticket with open sub-issues, whole a
   assert.throws(() => refuseParents([{ ...ticket("A11-9"), children: ["A11-10"] }]), /A11-9 has 1 open sub-issue \(A11-10\)/);
   const settled = enqueue(before, [ticket("B"), { ...epic, children: [] }], { choice, now: 2 });
   assert.deepEqual(keys(settled), ["A", "B", "A11-24"], "an epic whose sub-issues are all done or canceled is queued as any ticket is");
-  assert.deepEqual(keys(enqueue(before, [ticket("C")], { choice, now: 2 })), ["A", "C"], "a ticket read before sub-issues were (no children field) is ordinary");
+  const after = enqueue(before, [ticket("C")], { choice, now: 2 });
+  assert.deepEqual(keys(after), ["A", "C"], "a ticket read before sub-issues were (no children field) is ordinary");
 });
 
 test("A11-76: a parent's children are queued in their blocking order, siblings first, and by identifier where nothing orders them", () => {
@@ -322,7 +334,7 @@ test("the live runs are the starting and running ones, a batch counted once, and
   queue = markRunning(markStarting(queue, "A", { now: 2 }), "A", { workspace: "w1", pane: "w1:p1" });
   queue = markStarting(queue, "B", { now: 3 });
   assert.equal(liveRunCount(queue), 2);
-  queue = { ...queue, entries: queue.entries.map((e) => (e.ticket.key === "A" || e.ticket.key === "C" ? { ...e, phase: "running" as const, batch: "b1" } : e)) };
+  queue = { ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === "A" || entry.ticket.key === "C" ? { ...entry, phase: "running" as const, batch: "b1" } : entry)) };
   assert.equal(liveRunCount(queue), 2, "A and C are one batch's run");
   queue = { ...queue, publish: { id: "p1", keys: [], prs: [], phase: "running", queuedAt: 4 } };
   assert.equal(liveRunCount(queue), 3);
@@ -332,6 +344,8 @@ test("the live runs are the starting and running ones, a batch counted once, and
 
 test("A11-257: the queue holds a ticket with an open decision or an ungrilled screen like any other: its planner settles it", () => {
   const open = { ...ticket("A"), description: "## Acceptance\n\n- Decide whether the list sorts.\n" };
-  assert.deepEqual(keys(enqueue(emptyQueue(2), [open], { choice, now: 1 })), ["A"]);
-  assert.deepEqual(keys(enqueue(emptyQueue(2), [{ ...ticket("B"), description: "**Screen:** yes\n" }], { choice, now: 1 })), ["B"]);
+  const enqueued = enqueue(emptyQueue(2), [open], { choice, now: 1 });
+  assert.deepEqual(keys(enqueued), ["A"]);
+  const screened = enqueue(emptyQueue(2), [{ ...ticket("B"), description: "**Screen:** yes\n" }], { choice, now: 1 });
+  assert.deepEqual(keys(screened), ["B"]);
 });

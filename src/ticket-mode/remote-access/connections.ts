@@ -2,24 +2,12 @@
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
-import { readBoardKey, type KeyRemedies } from "./board-key.ts";
-import { createRemotes, localTerminal, redact, Unreachable, type Link, type Remotes } from "./remote.ts";
+import { readBoardKey } from "./board-key.ts";
+import type { KeyRemedies } from "./board-key.types.ts";
+import { createRemotes, localTerminal, redact, Unreachable, type Link } from "./remote.ts";
+import type { Connection, ConnectionFileSource, ConnectionsOptions, ConnectionsRead, FileReader, HttpsConnection, KeyIn, LocalConnection, OwnedRepos, ParsedConnectionsFile, Reaching, SshConnection, Target, UnknownFieldsRefusal } from "./connections.types.ts";
 
-export type LocalConnection = Readonly<{ name: string; kind: "local" }>;
-export type SshConnection = Readonly<{ name: string; kind: "ssh"; ssh: string; agentOrg: string; repos?: readonly string[] }>;
-export type HttpsConnection = Readonly<{ name: string; kind: "https"; origin: string; keyFile: string; repos?: readonly string[] }>;
-export type Connection = LocalConnection | SshConnection | HttpsConnection;
-
-/** The connections read, why the file was refused or null, and the profiles file read in its place or null. */
-export type ConnectionsRead = Readonly<{ connections: readonly Connection[]; refusal: string | null; migrated: string | null }>;
-
-/** How the page's call reaches an instance: its key, the `Host` it answers to, where to send, and the terminal address the page is given. */
-export type Target = Readonly<{
-  key: string;
-  host: string;
-  address: Readonly<{ socket: string } | { origin: string }>;
-  terminal: (template: string | null) => string | null;
-}>;
+export type { Connection } from "./connections.types.ts";
 
 const NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const SSH_TARGET = /^[A-Za-z0-9_.@:/[\]%][A-Za-z0-9_.@:/[\]%-]*$/;
@@ -27,27 +15,27 @@ const COMMAND = /^[A-Za-z0-9_./~][A-Za-z0-9_./~-]*$/;
 const REPOSITORY = /^[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9._-]+$/;
 const DEFAULT_AGENT_ORG = "atomaut";
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
-const FIELDS = ["local", "ssh", "agentOrg", "https", "keyFile", "repos"];
+const FIELDS = new Set(["local", "ssh", "agentOrg", "https", "keyFile", "repos"]);
 const IMPLICIT: readonly Connection[] = [{ name: "local", kind: "local" }];
 const KEY_FILE_REMEDIES = { missing: "copy that instance's board.key there, with mode 600", remake: "copy that instance's board.key there again, with mode 600" };
 
 /**
- * The connections in `dir`'s `connections.json`, or in its `profiles.json` when there is no `connections.json`. No file reads as this
+ * The connections in `directory`'s `connections.json`, or in its `profiles.json` when there is no `connections.json`. No file reads as this
  * machine's instance alone. A file that cannot be parsed or breaks a rule is refused naming why, and leaves this machine's instance alone.
  * `profiles.json` is read in its place until the next major version, and the log says so.
- * @param dir the directory agent-org's config files are in
+ * @param directory the directory agent-org's config files are in
  * @param read reads a file's text, given its path
  * @param home the home directory `~/` is read against
  */
-export function readConnections(dir: string = configDir(), read: (path: string) => string = (file) => readFileSync(file, "utf8"), home: string = homedir()): ConnectionsRead {
+export function readConnections(directory: string = configDirectory(), read: FileReader = (file) => readFileSync(file, "utf8"), home: string = homedir()): ConnectionsRead {
   for (const file of ["connections.json", "profiles.json"]) {
-    const found = readConnectionsFile({ path: join(dir, file), file, read, home });
+    const found = readConnectionsFile({ path: join(directory, file), file, read, home });
     if (found !== null) return found;
   }
   return { connections: IMPLICIT, refusal: null, migrated: null };
 }
 
-function readConnectionsFile(source: { path: string; file: string; read: (path: string) => string; home: string }): ConnectionsRead | null {
+function readConnectionsFile(source: ConnectionFileSource): ConnectionsRead | null {
   const text = readOneFile(source.path, source.read);
   if (text === null) return null;
   if (typeof text !== "string") return text;
@@ -55,21 +43,21 @@ function readConnectionsFile(source: { path: string; file: string; read: (path: 
   return parseConnectionsFile({ text, path: source.path, migrated }, source.home);
 }
 
-function parseConnectionsFile(source: { text: string; path: string; migrated: string | null }, home: string): ConnectionsRead {
+function parseConnectionsFile(source: ParsedConnectionsFile, home: string): ConnectionsRead {
   try {
     return { connections: parseConnections(JSON.parse(source.text), home), refusal: null, migrated: source.migrated };
-  } catch (err) {
-    const reason = err instanceof SyntaxError ? "it is not valid JSON" : String((err as Error).message);
+  } catch (error) {
+    const reason = error instanceof SyntaxError ? "it is not valid JSON" : String((error as Error).message);
     return { connections: IMPLICIT, refusal: `${source.path} is refused, so only this machine's instance is shown: ${reason}`, migrated: source.migrated };
   }
 }
 
-function readOneFile(path: string, read: (path: string) => string): string | ConnectionsRead | null {
+function readOneFile(path: string, read: FileReader): string | ConnectionsRead | null {
   try {
     return read(path);
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
-    return { connections: IMPLICIT, refusal: `${path} cannot be read, so only this machine's instance is shown: ${String((err as Error)?.message ?? err)}`, migrated: null };
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
+    return { connections: IMPLICIT, refusal: `${path} cannot be read, so only this machine's instance is shown: ${String((error as Error)?.message ?? error)}`, migrated: null };
   }
 }
 
@@ -105,7 +93,7 @@ function parseConnection(name: string, entry: unknown, home: string): Connection
  * @param fields the entry's fields as read
  */
 function refuseUnknownFields(name: string, fields: Record<string, unknown>): void {
-  const unknown = Object.keys(fields).filter((field) => !FIELDS.includes(field));
+  const unknown = Object.keys(fields).filter((field) => !FIELDS.has(field));
   if (unknown.length > 0) throw new Error(`connection ${name} has a field no connection takes: ${unknown.join(", ")}`);
 }
 
@@ -129,7 +117,7 @@ function parseLocal(name: string, fields: Record<string, unknown>): LocalConnect
  * @param refusal.allowed the fields this kind takes
  * @param refusal.kind the kind's words for the message
  */
-function takesOnly(refusal: { name: string; fields: Record<string, unknown>; allowed: readonly string[]; kind: string; }): void {
+function takesOnly(refusal: UnknownFieldsRefusal): void {
   const others = Object.keys(refusal.fields).filter((field) => !refusal.allowed.includes(field));
   if (others.length > 0) throw new Error(`connection ${refusal.name} is ${refusal.kind}, so it takes no ${others.join(" or ")}`);
 }
@@ -171,9 +159,9 @@ function parseHttps(name: string, fields: Record<string, unknown>, home: string)
  * @param name the connection's name
  * @param value its entry's `repos`
  */
-function ownedRepos(name: string, value: unknown): Readonly<{ repos?: readonly string[] }> {
+function ownedRepos(name: string, value: unknown): OwnedRepos {
   if (value === undefined) return {};
-  if (!Array.isArray(value) || !value.every((repo): repo is string => typeof repo === "string" && REPOSITORY.test(repo))) {
+  if (!Array.isArray(value) || !value.every((repository): repository is string => typeof repository === "string" && REPOSITORY.test(repository))) {
     throw new Error(`connection ${name}: repos must be a list of the repositories its board owns, each as "owner/name"`);
   }
   return { repos: value };
@@ -192,7 +180,7 @@ function keyFilePath(name: string, value: unknown, home: string): string {
  */
 function instanceOrigin(name: string, value: unknown): string {
   const url = parseAddressOrNull(value);
-  if (!httpsUrl(url)) {
+  if (!isHttpsUrl(url)) {
     throw new Error(`connection ${name}: https must be the instance's address, such as "https://agents.example.com"`);
   }
   refuseAddressParts(name, url);
@@ -226,7 +214,7 @@ function refuseClearHttp(name: string, url: URL): void {
  * @param url the connection's address as it was parsed, when it parsed
  * @returns whether the URL is one a connection may be reached at
  */
-function httpsUrl(url: URL | null): url is URL {
+function isHttpsUrl(url: URL | null): url is URL {
   return url !== null && (url.protocol === "https:" || url.protocol === "http:");
 }
 
@@ -235,7 +223,7 @@ function httpsUrl(url: URL | null): url is URL {
  * @param env the environment variables, `process.env` by default
  * @param home the home directory, which `~/.config` is under
  */
-export function configDir(env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {
+export function configDirectory(env: Readonly<Record<string, string | undefined>> = process.env, home: string = homedir()): string {
   const base = env.XDG_CONFIG_HOME;
   return join(base !== undefined && isAbsolute(base) ? base : join(home, ".config"), "agent-org");
 }
@@ -249,35 +237,24 @@ export function via(connection: Connection): string {
   return connection.kind === "ssh" ? "over SSH" : `at ${connection.origin}`;
 }
 
-type Options = Readonly<{
-  /** This machine's instance: its port, and the file its key is in. */
-  local: Readonly<{ port: number; keyPath: string }>;
-  remotes?: Remotes;
-  readKey?: typeof readBoardKey;
-}>;
-
 /**
  * What reaches each of `connections`. An ssh connection's tunnel is opened the first time it is reached, and held open until `close`. A key file's key is read on each reach, so a key that changed is used at once, and a file another user owns or can read is refused, as the instance's own key file is.
  * @param connections the connections the page can reach
  * @param options this machine's instance, and the seams a test replaces
  */
-export function createConnections(connections: readonly Connection[], options: Options) {
-  const ctx = reachingFor(connections, options);
+export function createConnections(connections: readonly Connection[], options: ConnectionsOptions) {
+  const context = reachingFor(connections, options);
   return {
-    get: (name: string): Connection | undefined => ctx.byName.get(name),
-    reach: (name: string): Promise<Target> => reachConnection(ctx, name),
-    restart: (name: string, failed: Target): Promise<Target> => restartConnection(ctx, name, failed),
-    answered: (name: string, target: Target): void => answeredConnection(ctx, name, target),
-    forget: (name: string): void => forgetConnection(ctx, name),
-    close: (): void => ctx.remotes.close(),
+    get: (name: string): Connection | undefined => context.byName.get(name),
+    reach: (name: string): Promise<Target> => reachConnection(context, name),
+    restart: (name: string, failed: Target): Promise<Target> => restartConnection(context, name, failed),
+    answered: (name: string, target: Target): void => answeredConnection(context, name, target),
+    forget: (name: string): void => forgetConnection(context, name),
+    close: (): void => context.remotes.close(),
   };
 }
 
-type Reaching = Readonly<{ byName: ReadonlyMap<string, Connection>; remotes: Remotes; local: Options["local"]; keyIn: KeyIn }>;
-
-type KeyIn = (path: string, remedies?: KeyRemedies) => string;
-
-function reachingFor(connections: readonly Connection[], options: Options): Reaching {
+function reachingFor(connections: readonly Connection[], options: ConnectionsOptions): Reaching {
   const byName = new Map(connections.map((connection) => [connection.name, connection]));
   const remotes = options.remotes ?? createRemotes(connections.filter((connection): connection is SshConnection => connection.kind === "ssh"));
   return { byName, remotes, local: options.local, keyIn: keyReader(options.readKey ?? readBoardKey) };
@@ -286,22 +263,22 @@ function reachingFor(connections: readonly Connection[], options: Options): Reac
 function keyReader(readKey: typeof readBoardKey): KeyIn {
   return (path: string, remedies?: KeyRemedies): string => {
     try {
-      return readKey(path, process.getuid?.(), remedies);
-    } catch (err) {
-      throw new Unreachable(redact(String((err as Error)?.message ?? err)));
+      return readKey(path, { owner: process.getuid?.(), remedies });
+    } catch (error) {
+      throw new Unreachable(redact(String((error as Error)?.message ?? error)));
     }
   };
 }
 
-async function reachConnection(ctx: Reaching, name: string): Promise<Target> {
-  const connection = ctx.byName.get(name);
+async function reachConnection(context: Reaching, name: string): Promise<Target> {
+  const connection = context.byName.get(name);
   if (connection === undefined) throw new Unreachable(`no connection ${name}`);
-  if (connection.kind === "local") return reachLocal(ctx.local, ctx.keyIn);
-  if (connection.kind === "https") return reachHttps(connection, ctx.keyIn);
-  return throughTunnel(await ctx.remotes.reach(name));
+  if (connection.kind === "local") return reachLocal(context.local, context.keyIn);
+  if (connection.kind === "https") return reachHttps(connection, context.keyIn);
+  return throughTunnel(await context.remotes.reach(name));
 }
 
-function reachLocal(local: Options["local"], keyIn: KeyIn): Target {
+function reachLocal(local: ConnectionsOptions["local"], keyIn: KeyIn): Target {
   const { port, keyPath } = local;
   return { key: keyIn(keyPath), host: `127.0.0.1:${port}`, address: { origin: `http://127.0.0.1:${port}` }, terminal: (template) => template };
 }
@@ -311,17 +288,17 @@ function reachHttps(connection: HttpsConnection, keyIn: KeyIn): Target {
     terminal: (template) => localTerminal(template, null) };
 }
 
-async function restartConnection(ctx: Reaching, name: string, failed: Target): Promise<Target> {
-  if (ctx.byName.get(name)?.kind !== "ssh" || !("socket" in failed.address)) return reachConnection(ctx, name);
-  return throughTunnel(await ctx.remotes.restart(name, failed.address.socket));
+async function restartConnection(context: Reaching, name: string, failed: Target): Promise<Target> {
+  if (context.byName.get(name)?.kind !== "ssh" || !("socket" in failed.address)) return reachConnection(context, name);
+  return throughTunnel(await context.remotes.restart(name, failed.address.socket));
 }
 
-function answeredConnection(ctx: Reaching, name: string, target: Target): void {
-  if (ctx.byName.get(name)?.kind === "ssh" && "socket" in target.address) ctx.remotes.answered(name, target.address.socket);
+function answeredConnection(context: Reaching, name: string, target: Target): void {
+  if (context.byName.get(name)?.kind === "ssh" && "socket" in target.address) context.remotes.answered(name, target.address.socket);
 }
 
-function forgetConnection(ctx: Reaching, name: string): void {
-  if (ctx.byName.get(name)?.kind === "ssh") ctx.remotes.forget(name);
+function forgetConnection(context: Reaching, name: string): void {
+  if (context.byName.get(name)?.kind === "ssh") context.remotes.forget(name);
 }
 
 /** How a request reaches an ssh connection's instance through `link`, its tunnel: as its own host on the remote's loopback. */

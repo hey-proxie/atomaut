@@ -1,8 +1,7 @@
 // @ts-check
-import type { BlockReport } from "../ticket-mode/providers/providers.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
-import type { NotEntered, SecretPlaceOptions, HeldOrFallbackInput, SettingPointer } from "./secret-place.types.ts";
-import type { SecretPlace } from "./secret-place.types.ts";
+import type { NotEntered, SecretPlaceOptions, HeldOrFallbackInput, SettingPointer, SecretPlace } from "./secret-place.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 
 
 

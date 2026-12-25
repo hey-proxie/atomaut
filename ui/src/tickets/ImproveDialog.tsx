@@ -1,4 +1,4 @@
-import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.ts";
+import type { ReadinessView } from "../../../src/ticket-mode/readiness/readiness.types.ts";
 import type { ConfigView, TicketView } from "../api/types.ts";
 import { NewTicketDialog } from "../new-ticket/NewTicketDialog.tsx";
 import { manualOptionsOf } from "../new-ticket/new-ticket-model.ts";

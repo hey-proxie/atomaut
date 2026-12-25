@@ -4,10 +4,11 @@
  */
 import { levelLine } from "../../lib/level-line.ts";
 import type { QueueHead } from "../board-view/queue-head.types.ts";
-import type { On, QueueEvent, QueuePull, QueueStep } from "./merge-queue-types.ts";
 import { MAX_REARMS } from "./merge-queue-types.ts";
-import { afterHold, answer, atHead, holdStep, removedNote, sayingFirst, startedRound } from "./merge-queue-removals.ts";
+import { afterHold, answer, atHead, holdStep, removedNote, sayingFirst, hasStartedRound } from "./merge-queue-removals.ts";
 import { onFailure, onRerunJobs, onRuns } from "./merge-queue-reruns.ts";
+import type { On, QueueEvent, QueuePull, QueueStep } from "./merge-queue-types.types.ts";
+import type { LaterEvent } from "./merge-queue-transition.types.ts";
 
 /**
  * The jobs of the newest removal's run, for the hold, or the ones already known when the code host cannot say. PURE.
@@ -18,7 +19,7 @@ import { onFailure, onRerunJobs, onRuns } from "./merge-queue-reruns.ts";
  * @param event.names the names of the newest removal's failed jobs, or null when the run could not be read
  */
 const onJobs = (pull: QueuePull, { known, count, names }: On<"jobs">): QueueStep =>
-  holdStep({ pull, record: { ...known, jobs: names ?? known.jobs ?? [] }, count, then: { repeated: known } });
+  holdStep({ pull, record: { ...known, jobs: names ?? known.jobs ?? [] }, count, followUp: { repeated: known } });
 
 /**
  * THE TRANSITION OF A PULL REQUEST'S REMOVALS FROM THE MERGE QUEUE (A11-264, A11-295, A11-371). `pull` is the pull request as the watch read it; `event` is the watch, with the record the entry holds, or the answer to the step before. The step says what to do next, and a step
@@ -38,10 +39,10 @@ export function queueStep(pull: QueuePull, event: QueueEvent): QueueStep {
   }
 }
 
-function onLaterEvent(pull: QueuePull, event: Extract<QueueEvent, { on: "rerun-jobs" | "flakes-written" | "armed" | "held" }>): QueueStep {
+function onLaterEvent(pull: QueuePull, event: LaterEvent): QueueStep {
   switch (event.on) {
     case "rerun-jobs": return onRerunJobs(pull, event);
-    case "flakes-written": return event.then;
+    case "flakes-written": return event.followUp;
     case "armed": return onArmed(pull, event);
     case "held": return onHeld(pull, event);
   }
@@ -78,15 +79,15 @@ function onReleased(pull: QueuePull, { record, why }: On<"released">): QueueStep
  * @param event the held event
  * @param event.record the record the entry holds for the head
  * @param event.count the removals for failed checks at the head
- * @param event.then what follows the hold
+ * @param event.followUp what follows the hold
  * @param event.why why the hold could not be put on, or null when it was
  */
-function onHeld(pull: QueuePull, { record, count, then, why }: On<"held">): QueueStep {
+function onHeld(pull: QueuePull, { record, count, followUp, why }: On<"held">): QueueStep {
   const removed = `${pull.url} was removed from the merge queue ${count} times with no push between`;
-  const said = why !== null ? [levelLine(`${removed}, and could not be held from the arm bot (${why}); the next watch asks again`, "error")]
-    : record.held === true ? [] : [levelLine(`${removed}: held from the arm bot until its head changes`, "error")];
+  const said = why === null ? (record.held === true ? [] : [levelLine(`${removed}: held from the arm bot until its head changes`, "error")])
+    : [levelLine(`${removed}, and could not be held from the arm bot (${why}); the next watch asks again`, "error")];
   const held: QueueHead = { ...record, step: "held", removals: count, held: why === null, note: removedNote(count, record.jobs ?? [], why === null ? undefined : `could not be held from the queue (${why})`) };
-  return sayingFirst(said, afterHold(pull, held, then));
+  return sayingFirst(said, afterHold(pull, held, followUp));
 }
 
 /**
@@ -132,5 +133,5 @@ function onRearmed(pull: QueuePull, { record, because, refused, now }: On<"armed
   }
   const rearms = (record.rearms ?? 0) + 1;
   const note = `removed from the merge queue: ${because}; the arm bot was asked to arm it again (${rearms} of ${MAX_REARMS})`;
-  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(startedRound(record) ? { roundEnded: true } : {}), note }, [levelLine(`${pull.url} was ${note}`, "info")]);
+  return answer({ ...rest, step: "rearmed", rearms, rearmAskedAt: now, ...(hasStartedRound(record) ? { roundEnded: true } : {}), note }, [levelLine(`${pull.url} was ${note}`, "info")]);
 }

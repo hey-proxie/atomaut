@@ -4,15 +4,16 @@
  * HEY-188: HEY-184's run sent its branch up while its pull request sat in the merge queue; GitHub refused, the board read it as lost access and held the whole repository for hours. A queued or merged pull request holds nothing: the worker is told.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { herdrName } from "../pool/pool.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logEvent, logOf } from "../queue/run-log.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
-import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { Git } from "../worktree-ready/index.types.ts";
+import type { HandedBackOutcome } from "./plan-attach.types.ts";
+import type { MergeRecord } from "./pool-settle-lost-push.types.ts";
+import assert from "node:assert/strict";
 
 const KEY = "NBF-1";
 const REPO = "nbl-ui-netbox";
@@ -30,14 +31,14 @@ const settled = async () => { for (let i = 0; i < 5; i += 1) await new Promise((
 const steps = (run: Awaited<ReturnType<typeof handedBack>>) => run.log().flatMap((event) => (event.kind === "push-check" ? [[event.step, event.detail]] : []));
 
 /** NBF-1's run, which has a pull request open as `PULL` and a checkout of `REPO`, handing back on `CLAIM` over a git whose pushes are refused with `refusal`; with `merged`, the board has recorded the pull request's merge. */
-async function handedBack(refusal: string | undefined, { merged = false }: { merged?: boolean } = {}) {
+async function handedBack(refusal: string | undefined, { merged = false }: MergeRecord = {}) {
   const made = poolFixture({ keys: [KEY], max: 1 });
   const sent: string[][] = [];
   let branch = "";
-  const git: Git = async (_cwd, args) => {
-    if (args[0] === "rev-parse") return `${branch}\n`;
-    if (args[0] === "push") {
-      sent.push(args);
+  const git: Git = async (_cwd, arguments_) => {
+    if (arguments_[0] === "rev-parse") return `${branch}\n`;
+    if (arguments_[0] === "push") {
+      sent.push(arguments_);
       if (refusal !== undefined) throw Object.assign(new Error("Command failed"), { stderr: refusal });
     }
     return "";
@@ -56,7 +57,7 @@ async function handedBack(refusal: string | undefined, { merged = false }: { mer
   made.status.set(herdrName(KEY), "idle");
   await pool.tick();
   await settled();
-  return { ...made, pool, sent, log: () => logOf(made.store.get(), KEY), prompts: () => made.herdr.calls.filter((args) => args.includes("prompt")) };
+  return { ...made, pool, sent, log: () => logOf(made.store.get(), KEY), prompts: () => made.herdr.calls.filter((arguments_) => arguments_.includes("prompt")) };
 }
 
 test("a send refused because its pull request is in the merge queue holds no repository, logs pull-queued, and tells the worker to finish or refile from main", async () => {
@@ -84,7 +85,7 @@ test("a worker handing back again after it was told its pull request is queued k
   run.status.set(herdrName(KEY), "idle");
   await run.pool.tick();
   await settled();
-  const outcome = run.entry(KEY).outcome as Extract<Outcome, { kind: "needs-human" }> | undefined;
+  const outcome = run.entry(KEY).outcome as HandedBackOutcome | undefined;
   assert.equal(outcome?.kind, "needs-human");
   assert.equal(run.prompts().length, 1, "woken once");
   assert.equal(run.store.get().repoHolds, undefined);

@@ -12,12 +12,12 @@ import { askUpdate } from "../pool-checks/pool-checks.ts";
 import { followHead } from "./pool-restack-close.ts";
 import { log } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ConflictAt } from "../queue/queue-conflict-rounds.ts";
 import { numberOf } from "../stacked-pulls/stack-restack.ts";
 import type { ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
 import { conflictLine } from "../worker-files/worker-files.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { FollowSweep, Followed, FollowInput, Below, Asked, MemberInput, WithBelow, Ask } from "./pool-follow-below.types.ts";
+import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
 
 
 /** The feedback is read for its state and its head, which no account's own words change, so it names no account as the board's own. */

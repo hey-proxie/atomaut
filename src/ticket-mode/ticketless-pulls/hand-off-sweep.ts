@@ -14,7 +14,7 @@ import { loadLedger, filedToday } from "../board-filing/ledger.ts";
 import type { QueuedWritten } from "../pool/pool-seams.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import { movedRepoOfRepository } from "../repo-holds/owning-board.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
 import { filingRoom } from "../tracker-upkeep/filing-room.ts";

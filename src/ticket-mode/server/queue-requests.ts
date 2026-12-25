@@ -1,7 +1,7 @@
 /**
  * The POST routes that queue tickets: the keys a person names, and a parent's open sub-issues queued in its place (A11-76).
  */
-import { type QueuedOrigin } from "../queue/run-log.ts";
+import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import { childOrder, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
 import type { Ticket } from "../ticket-source/source.ts";

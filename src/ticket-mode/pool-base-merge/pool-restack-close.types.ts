@@ -4,7 +4,7 @@ import type { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { StackMergeFacts, UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { RestackBelow, RestackDone, EmptyMemberInput, ConflictRound } from "../stacked-pulls/stack-restack.types.ts";
-import type { ConflictAt } from "../queue/queue-conflict-rounds.ts";
+import type { ConflictAt } from "../queue/queue-conflict-rounds.types.ts";
 
 /** What closing an empty member of a stack is asked with. */
 export type CloseInput = Readonly<{ url: string; below: RestackBelow; done: RestackDone; read: Pick<StackMergeFacts, "base" | "defaultBranch" | "head" | "settled">; previousNote: string | undefined; mayWrite: () => boolean }>;

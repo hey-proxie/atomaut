@@ -23,8 +23,9 @@ import { runningToolVersion, toolDirectory } from "../../install/tool-copy/tool-
 import { nextVersion, toolFolderReads } from "../ui-server/update-next.ts";
 import { queueOnChoice } from "../queue/queue-rechoose.ts";
 import { markQueuedBy } from "../queue/run-log.ts";
-import { enqueue, find, type PlanFirst } from "../queue/queue-entries-and-outcomes.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
+import { enqueue, find } from "../queue/queue-entries-and-outcomes.ts";
+import type { PlanFirst } from "../queue/queue-entries-and-outcomes.types.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
 import { claimantOf, hostFilePath, plansInBatches, type TicketSettings } from "../settings/settings.ts";
 import { pluginsApi } from "../plugin-settings/plugins-api.ts";
 import type { Json } from "../board-routes/local-http.types.ts";

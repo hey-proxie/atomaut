@@ -9,4 +9,4 @@ export const MAX_FEEDBACK_ROUNDS = 3;
  * Whether the board may start one more round of its own on `entry`: it has started fewer than {@link MAX_FEEDBACK_ROUNDS} since a person approved.
  * @param entry the run's board entry
  */
-export const roundsLeft = (entry: Entry): boolean => (entry.rounds ?? 0) < MAX_FEEDBACK_ROUNDS;
+export const hasRoundsLeft = (entry: Entry): boolean => (entry.rounds ?? 0) < MAX_FEEDBACK_ROUNDS;

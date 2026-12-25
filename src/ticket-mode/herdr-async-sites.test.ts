@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, the tracker, the code host and the clock are injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
@@ -10,8 +9,6 @@ import { poolFixture } from "./pool/pool-fixture.ts";
 import { herdrName } from "./pool/pool.ts";
 import { newPoolContext } from "./pool/pool-context.ts";
 import type { PoolContext } from "./pool/pool-context.types.ts";
-import { closedOrGone } from "./pool-start/pool-drain.ts";
-import { answerStartDialog } from "./pool-start/pool-start.ts";
 import { readPane } from "./pool-resume/pool-decline.ts";
 import { readScreen } from "./pool-resume/pool-resume.ts";
 import { runTemporaryName } from "../test-host/session-tmp.ts";
@@ -19,6 +16,10 @@ import { ticketDir } from "./ticket-source/ticket-paths.ts";
 import { SWEEP_GRACE_MS } from "./run-environment/run-isolation.ts";
 import type { Entry } from "./queue/queue-entries-and-outcomes.ts";
 import { programStandIns } from "./pool/program-stand-ins.test.support.ts";
+import { isClosedOrGone } from "./pool-start/pool-drain.ts";
+import { isClosedOrGone as closedOrGone } from "./pool-start/pool-drain.ts";
+import { didAnswerStartDialog } from "./pool-start/pool-start.ts";
+import assert from "node:assert/strict";
 
 const SYNCHRONOUS = "synchronous herdr called";
 /** A synchronous herdr call holds the board's loop, which the board counts for calls of 100 ms or more, so this throws to catch any site still making one. */
@@ -65,12 +66,12 @@ test("A11-282: closing a workspace to stop a run (closedOrGone) waits for herdr 
   const made = poolFixture({ keys: [KEY], max: 1 });
   const context = contextOver(made);
   const entry = { ticket: { key: KEY }, workspace: "w9" } as unknown as Entry;
-  assert.equal(await closedOrGone(context, entry, "for the update"), true);
+  assert.equal(await isClosedOrGone(context, entry, "for the update"), true);
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["workspace", "close", "w9"]);
   made.herdr.closing.refusal = "workspace_not_found";
-  assert.equal(await closedOrGone(context, entry, "for the update"), true, "a workspace herdr no longer has is gone");
+  assert.equal(await isClosedOrGone(context, entry, "for the update"), true, "a workspace herdr no longer has is gone");
   made.herdr.closing.refusal = "the pane is busy";
-  assert.equal(await closedOrGone(context, entry, "for the update"), false, "any other refusal leaves the run running");
+  assert.equal(await isClosedOrGone(context, entry, "for the update"), false, "any other refusal leaves the run running");
 });
 
 /** A run just started whose pane shows the trust dialog of its folder. */
@@ -93,13 +94,13 @@ test("A11-282: a pane is read for a start dialog, a safety prompt and its screen
   const { made, ctx, place } = dialogOnScreen();
   assert.equal(await readScreen(ctx, place), made.herdr.screens.get("w1:p1"), "the screen read comes through herdrCall");
   assert.deepEqual(await readPane(ctx, place), { read: "shown", pane: made.herdr.screens.get("w1:p1") ?? "", prompt: null }, "a screen with no safety prompt reads as shown, with none");
-  assert.equal(await answerStartDialog(ctx, place), true, "the start dialog is answered");
+  assert.equal(await didAnswerStartDialog(ctx, place), true, "the start dialog is answered");
   assert.deepEqual(made.herdr.calls.at(-1)?.slice(-3), ["w1:p1", "down", "enter"], "with its keys, through the same seam");
 });
 
 test("A11-282: a start dialog both the settling after a start and the watch have read is answered once", async () => {
   const { made, ctx, place } = dialogOnScreen();
-  const answered = await Promise.all([answerStartDialog(ctx, place), answerStartDialog(ctx, place)]);
+  const answered = await Promise.all([didAnswerStartDialog(ctx, place), didAnswerStartDialog(ctx, place)]);
   assert.deepEqual(answered.toSorted((left, right) => Number(left) - Number(right)), [false, true]);
   assert.equal(made.herdr.calls.filter((commandArguments) => commandArguments.includes("send-keys")).length, 1, "the keys went once");
 });

@@ -12,12 +12,13 @@ import { isAwaitingNextPass } from "../board-view/plan-steps.ts";
 import { reservedBy } from "../board-view/overlap-reserve.ts";
 import { deadlineOf } from "../board-view/wait-deadline.ts";
 import { waitsOn } from "../board-view/pull-status-and-notes.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { blockersFailureNote } from "../queue/start-reads.ts";
-import { logOf, type RunEvent } from "../queue/run-log.ts";
+import { logOf } from "../queue/run-log.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 3_600_000;
@@ -178,7 +179,7 @@ const newest = (events: readonly LastEvent[]): LastEvent | null => events.reduce
  */
 function isOwned(entry: Entry, reads: StallReads): boolean {
   if (isOnWait(entry, reads.now)) return true;
-  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepoOf(entry, reads.queue) !== undefined);
+  return entry.phase === "queued" && (entry.fitWait !== undefined || isHeldOnPurpose(reads.queue) || isHeldByWait(entry, reads.queue) || heldRepositoryOf(entry, reads.queue) !== undefined);
 }
 
 /** Whether the run's wait is still ahead at `now`: the `until` its `working` note gave, or for a waiting note without one, the board's own deadline for it. PURE. */

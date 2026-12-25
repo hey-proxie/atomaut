@@ -13,12 +13,10 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writerStatus } from "../queue/queue-entries-and-outcomes.ts";
 import type { QueuedWritten } from "./pool-seams.types.ts";
-import type { QueueAfter } from "../queue/queue-after-writing.ts";
 import { writerOf } from "../queue-store/queue.ts";
 import { REVIEWER_LOGIN } from "../reviewer-port/reviewer-port.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
@@ -28,6 +26,8 @@ import { unpostedReviewer, reviewOn, trackerOf, writing, WRITER, recordFiled, le
 import { readyRun, ghFor, feedbackPull, REVIEWING, roundStarted } from "./pull-and-reviewer-fixture.test.support.ts";
 import { agentIs, source } from "./run-setup-fixture.test.support.ts";
 import type { NotQueuedNote, StillWanted, StopRun } from "./reviewer-waits-and-queued-writes.types.ts";
+import type { QueueAfter } from "../queue/queue-after-writing.types.ts";
+import assert from "node:assert/strict";
 
 test("a reviewer still working is left alone: no repost, prompt or line on the run, and a review already at the head triggers nothing", async () => {
   const working = unpostedReviewer({ settled: "working" });

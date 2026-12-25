@@ -18,7 +18,6 @@
  */
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { isBeingPublished } from "../board-view/pull-status-and-notes.ts";
-import type { ConnectionsRead } from "../remote-access/connections.ts";
 import { firstLine, recordDecision } from "../decisions/decision-route.ts";
 import { nameOf } from "../pool/pool-answer.ts";
 import { clearMove, type Entry, find, isLive, type Queue } from "../queue/queue-entries-and-outcomes.ts";
@@ -29,6 +28,7 @@ import { dropMoveRecord, moveRecordOf, type Refiled, saveMoveRecord } from "./mo
 import { dropUnconfirmed, noteUnconfirmed } from "./unconfirmed-moves.ts";
 import { type ElsewhereFiling, fileOnOwningBoard, mayHaveFiled, movedRepoOf, type OwnerAnswer, ownerWanted, type OwningBoardDeps, owningConnection, startedWorkOf } from "./owning-board.ts";
 import { type Elsewhere, hasMoved, namedRepositories, repositoryOwner } from "./repository-owner.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 
 /** What the route acts on: the queue, the tracker, the clock, the pool's Remove, Dismiss and hold on starts, the pool's wake, the owning board, and the state directory. */
 export type MoveRouteDeps = Readonly<{

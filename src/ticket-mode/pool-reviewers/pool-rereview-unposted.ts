@@ -16,7 +16,7 @@ import { attempt } from "../../lib/attempt.ts";
 import { reviewVerdict as readVerdict } from "../../review/review-verdict.ts";
 import type { Review } from "../../plugins/contracts/code-host.types.ts";
 import type { ReviewerRef } from "../../plugins/contracts/reviewer.types.ts";
-import { heldBy, refusedSince, rereviewRecorded } from "../pool/standoff/pool-standoff.ts";
+import { heldBy, wasRefusedSince, isRereviewRecorded } from "../pool/standoff/pool-standoff.ts";
 import { decisionVerdict, mayBeAnswered, reviewPostedSince, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
 import type { Look, ReviewerPort, ReviewState } from "../reviewer-port/reviewer-port.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -53,7 +53,7 @@ const canOwe = ({ ctx: context, state }: PullAtHead, key: string): boolean =>
  * @param context.ctx The pool context.
  * @param context.state The head's review state.
  */
-const isSettled = ({ ctx: context, state }: PullAtHead, began: Began): boolean => reviewPostedSince(state.reviews, began.head, began.since) || rereviewRecorded(context, began);
+const isSettled = ({ ctx: context, state }: PullAtHead, began: Began): boolean => reviewPostedSince(state.reviews, began.head, began.since) || isRereviewRecorded(context, began);
 
 /**
  * Whether the re-review `began` is no longer the one to ask: the pool `ctx` found its verdict to be another's to post, or the stand-off has the head.
@@ -91,7 +91,7 @@ function owedBy(on: PullAtHead, began: Began, look: Look): UnpostedRereview {
  * @param context.ctx The pool context.
  */
 function isHandedOver({ ctx: context, reviewer, state }: PullAtHead, began: Began, file: string | null): boolean {
-  const over = refusedSince(reviewer, { pr: began.url, head: began.head }, began.since) || doesRepeatStandingQuestion(file, state);
+  const over = wasRefusedSince(reviewer, { pr: began.url, head: began.head }, began.since) || doesRepeatStandingQuestion(file, state);
   if (over) context.refusedHeads.add(handedKey(began));
   return over;
 }

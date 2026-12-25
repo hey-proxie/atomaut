@@ -5,16 +5,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- the hook decides on text; nothing here starts a process, so nothing reaches gh, git or the network
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { stopVerdict, toolVerdict } from "../hook.ts";
 import { FINDINGS_GIVEN_FILE, FINDINGS_RETRIED_FILE, QUESTION_FILE } from "../worker-files/worker-files.ts";
 import { lineForm } from "../plan-claims/blocker-findings-check.ts";
-import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { bash } from "./tool-call-fixture.ts";
 import type { GivenRow, RetriedMark, MissingMark } from "./planning-retry.types.ts";
+import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
+import assert from "node:assert/strict";
 
 const PULL_A = "https://github.com/a11ign/agent-org/pull/1841";
 const PULL_B = "https://github.com/a11ign/agent-org/pull/1843";
@@ -70,10 +70,10 @@ test("A11-207: a planned stop whose plan misses a blocker pull request is refuse
   assert.deepEqual(mark.missing, { "A11-191": [PULL_A] });
   assert.equal(typeof mark.at, "number");
   assert.equal(existsSync(join(directory, "stop-refusals")), false, "the retry does not use the outcome refusal count");
-  assert.equal(outcomeWritten(directory), false, "the refused outcome is stale, so the board does not settle the plan while the planner fixes it");
+  assert.equal(isOutcomeWritten(directory), false, "the refused outcome is stale, so the board does not settle the plan while the planner fixes it");
   writeFileSync(join(planDirectory("A11-191"), "plan.md"), PLAN_WITH(PULL_A, PULL_B));
   writeOutcomeAgain(directory);
-  assert.equal(outcomeWritten(directory), true, "the outcome the planner writes again is the board's to read");
+  assert.equal(isOutcomeWritten(directory), true, "the outcome the planner writes again is the board's to read");
   assert.equal(stopVerdict(directory).code, 0, "a plan that now names both is allowed");
 });
 

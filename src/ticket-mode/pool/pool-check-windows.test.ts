@@ -1,7 +1,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, the tracker, the clock and the restart reads are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
@@ -9,10 +8,11 @@ import type { CheckRecord } from "../after-merge/checks.ts";
 import { CHECK_RUNNERS, parkCheck } from "../after-merge/capability.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDirectory as writerDirectory } from "../ticket-source/ticket-paths.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
 import type { WorldOptions, AsyncBody } from "./pool-check-windows.types.ts";
 import type { Release } from "./index.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";

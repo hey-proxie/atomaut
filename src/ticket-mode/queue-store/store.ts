@@ -7,54 +7,35 @@
  * answers a write (`flush`), and as the process exits (`flushAtExit`), so only a SIGKILL loses readings, and the board reads those again.
  */
 import { attempt, attemptAsync, messageOf } from "../../lib/attempt.ts";
-import type { QueueStore } from "../pool/pool-context.types.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOnlyReadings } from "./readings.ts";
 import { settleQueue } from "./settle.ts";
+import type { Behind, CallOff, LineSink, QueueSaverDependencies, SavingStore, Task } from "./store.types.ts";
 
 /** The longest a change of readings alone waits to be saved, and so the least time between two joined saves, in ms. */
 export const JOIN_MS = 2_000;
 
-/** A store that can be told to save what still waits. `flush` writes nothing when nothing waits, and throws when the save fails. */
-export type SavingStore = QueueStore & Required<Pick<QueueStore, "retry">> & Readonly<{ flush: () => void }>;
-
-export type QueueSaverDeps = Readonly<{
-  /** Saves the queue; throws when it cannot. */
-  save: (queue: Queue) => void;
-  /** Told each queue that differs from the one before it. */
-  changed?: (queue: Queue) => void;
-  /** Where a joined save that failed is said. */
-  err: (line: string) => void;
-  /** Runs `run` once after `ms`, and answers how to call it off: a timer that keeps no process alive, unless a test drives it. */
-  later?: (run: () => void, ms: number) => () => void;
-}>;
-
 /**
- * The store of the queue `first`, saved through `deps`.
+ * The store of the queue `first`, saved through `dependencies`.
  *
  * @param first the queue as it was loaded
- * @param deps how the queue is written, and who is told of a change
+ * @param dependencies how the queue is written, and who is told of a change
  */
-export function createQueueStore(first: Queue, deps: QueueSaverDeps): SavingStore {
-  const saver = new QueueSaver(first, deps);
+export function createQueueStore(first: Queue, dependencies: QueueSaverDependencies): SavingStore {
+  const saver = new QueueSaver(first, dependencies);
   return { get: () => saver.get(), set: (next) => saver.set(next), retry: () => saver.retry(), flush: () => saver.flush() };
 }
-
-/**
- * Where the file stands against the queue in memory: as it was `loaded`, when there may be no file, or one that leaves out what the load filled in from the host's settings, so the first `set` is saved even when it changes nothing; `saved`, behind it by `readings` alone, or behind it by an `owed` change, one to be saved at once. It stays owed only when that save failed.
- */
-type Behind = "loaded" | "saved" | "readings" | "owed";
 
 class QueueSaver {
   #queue: Queue;
   #behind: Behind = "loaded";
   /** Calls the joined save that is due off; null when none is due. */
-  #callOff: (() => void) | null = null;
-  readonly #deps: QueueSaverDeps;
+  #callOff: CallOff | null = null;
+  readonly #deps: QueueSaverDependencies;
 
-  constructor(first: Queue, deps: QueueSaverDeps) {
+  constructor(first: Queue, dependencies: QueueSaverDependencies) {
     this.#queue = first;
-    this.#deps = deps;
+    this.#deps = dependencies;
   }
 
   get(): Queue {
@@ -113,7 +94,7 @@ class QueueSaver {
 }
 
 /** `run` once after `ms`, by a timer that keeps no process alive: what still waits at exit is `flushAtExit`'s. */
-function timerOf(run: () => void, ms: number): () => void {
+function timerOf(run: Task, ms: number): CallOff {
   const timer = setTimeout(run, ms).unref();
   return () => clearTimeout(timer);
 }
@@ -126,6 +107,7 @@ function timerOf(run: () => void, ms: number): () => void {
  */
 export async function onceSaved<T>(store: Pick<SavingStore, "flush">, answer: Promise<T>): Promise<T> {
   const routed = await attemptAsync(() => answer);
+  // eslint-disable-next-line unicorn/no-declarations-before-early-exit -- the flush runs even when the write failed, so what waits is saved before the failure is thrown
   const saved = attempt(() => store.flush());
   if (!routed.ok) throw routed.error;
   if (!saved.ok) throw saved.error;
@@ -136,11 +118,11 @@ export async function onceSaved<T>(store: Pick<SavingStore, "flush">, answer: Pr
  * Save what still waits in `store` as this process exits: an `exit` handler may do synchronous work alone, which the save is. A save that fails is said through `err`, and the process ends as it was ending.
  *
  * @param store the store to flush
- * @param err where a failed save is said
+ * @param error where a failed save is said
  */
-export function flushAtExit(store: Pick<SavingStore, "flush">, err: (line: string) => void): void {
+export function flushAtExit(store: Pick<SavingStore, "flush">, error: LineSink): void {
   process.once("exit", () => {
     const saved = attempt(() => store.flush());
-    if (!saved.ok) err(`the queue could not be saved as the instance stopped: ${messageOf(saved.error)}`);
+    if (!saved.ok) error(`the queue could not be saved as the instance stopped: ${messageOf(saved.error)}`);
   });
 }

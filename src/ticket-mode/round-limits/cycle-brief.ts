@@ -5,7 +5,7 @@ import { relationsWords } from "./cycle-decision.ts";
 import { CYCLE_DECISION_FILE } from "./cycle-files.ts";
 import { ESCALATION_RULE } from "../decisions/escalation.ts";
 import { outcomeExamples } from "../ticket-source/outcome.ts";
-import type { CycleEdge } from "../queue/queue-cycle.ts";
+import type { CycleEdge } from "../queue/queue-cycle.types.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
 
 /** What the planner reads of a wait cycle: the board's sentence for it, its blocker relations, and each of its tickets as the board holds them. */

@@ -7,7 +7,7 @@ import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
 import type { PluginCheck } from "../../plugins/manifest.types.ts";
 import type { MessagingState } from "../../plugins/view.types.ts";
-import type { Providers } from "../providers/providers.ts";
+import type { Providers } from "../providers/providers.types.ts";
 import type { EditFile } from "../settings-view/settings-edit.ts";
 import type { SecretDeps as SecretDependencies, Stored } from "../settings-view/secrets.ts";
 import type { TicketSettings } from "../settings/settings.ts";

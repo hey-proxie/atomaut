@@ -1,4 +1,4 @@
-import type { Providers } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { Environment } from "./index.types.ts";
 
 /** A host file's settings as far as the exposure choice reads them: the providers it names. */

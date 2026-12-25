@@ -3,15 +3,17 @@ import { CORE_MESSAGING_SETTINGS } from "../messaging/config.ts";
 import { attempt } from "../lib/attempt.ts";
 import { singleQuoted } from "../lib/single-quoted.ts";
 import type { Change } from "../ticket-mode/settings-view/settings-edit.ts";
-import { concernSettingsOf, DEFAULT_PROVIDER, isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
-import { blockOf, CONCERN_LABEL, type Concern, type ProviderBlock } from "./concerns.ts";
-import type { CatalogPlugin } from "./manifest.types.ts";
-import type { Catalog } from "./manifest.types.ts";
+import { concernSettingsOf, DEFAULT_PROVIDER, isActive } from "../ticket-mode/providers/providers.ts";
+import { blockOf, CONCERN_LABEL } from "./concerns.ts";
+import type { Concern, ProviderBlock } from "./concerns.ts";
+import type { CatalogPlugin, Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
 import { enableRefusal, fakeRefusal, onlyOneSentence } from "./rules.ts";
 import { messagingPlaceOf } from "./view.ts";
 import type { MessagingState } from "./view.types.ts";
 import type { ConfigOptions, GivenSettings, InstallOptions, Plan, PlanContext, Place, ReplacementOf, Target, UninstalledSaid } from "./manage.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 
 /** A command the plugin CLI refuses, with the sentence that says why and what to do. */
 export class PluginCommandRefusal extends Error {}

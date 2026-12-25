@@ -1,4 +1,5 @@
-import { resolveProviders, type AliasRead, type ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import { resolveProviders, type ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import type { AliasRead } from "../../ticket-mode/providers/setting-reads.types.ts";
 import { parseTicketSettings } from "../../ticket-mode/settings/settings.ts";
 import type { Catalog } from "../../plugins/manifest.types.ts";
 import { defaultCatalog, isTrackerConnector } from "../../plugins/registry.ts";

@@ -1,5 +1,5 @@
 import type { BoardSignal } from "../board-signals/store.ts";
-import type { QueuedOrigin } from "../queue/run-log.ts";
+import type { QueuedOrigin } from "../queue/run-log.types.ts";
 import type { Queue, RunChoice } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import type { LedgerStore } from "./ledger.types.ts";

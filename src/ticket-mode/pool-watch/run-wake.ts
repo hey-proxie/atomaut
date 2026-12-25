@@ -2,14 +2,16 @@
 // @ts-check
 
 import { log, runMembers, runPlace, isSameRun, updateEach } from "../pool/pool-state.ts";
-import { type Entry, type Queue, replace, type WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue, WorkingNote } from "../queue/queue-entries-and-outcomes.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { deadlineOf, wakeRefused } from "../wait-on/wait-note.ts";
 import { wakePrompt } from "../wait-on/wait-prompt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { type Judged } from "../wait-on/wait-verdict.ts";
-import { askCut, WAIT_ITEM_SEPARATOR, waitLabel, type Woke } from "../wait-on/wait-types.ts";
+import { askCut, WAIT_ITEM_SEPARATOR, waitLabel } from "../wait-on/wait-types.ts";
+import type { Woke } from "../wait-on/wait-types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { logEvent, shortReason } from "../queue/run-log.ts";
+import type { WakeWorkerInput, SentWake } from "./run-wake.types.ts";
 
 /** What the board tells a worker whose run is idle with no background work to wake it, once (A11-85). */
 const BACKGROUND_GONE_PROMPT = "your background work is gone; check it and carry on";
@@ -25,33 +27,31 @@ const wakeLine = (who: string, woke: Woke): string =>
  * Prompt a run's worker, once, for the wait the note's `woke` says ended or passed its deadline (A11-245). `woke` was written to the note before this is called, so a restart or a repeated tick never sends it twice. A prompt herdr
  * refuses is counted and the wake is offered again on the next pass, up to {@link MAX_WAKE_TRIES}, after which the run is marked stalled with the refusal. Each prompt, taken or refused, is a `wake` event in the log of every ticket of the run (HEY-43):
  * the note that says `woke` goes with the run, and the log is kept when its card is dismissed. A run a person stopped while herdr answered has ended, and logs none: its end stays the newest event, which its Timeline words.
- * @param ctx the pool
+ * @param context the pool
  * @param wake the wake to prompt for, with the run and its note
  * @param wake.entry the run as the queue holds it
  * @param wake.note the run's working note
  * @param wake.woke the wake the note holds
  * @param wake.judged the wait's latest reading, or null
  */
-export async function wakeWorker(ctx: PoolContext, { entry, note, woke, judged }: { entry: Entry; note: WorkingNote; woke: Woke; judged: Judged | null }): Promise<void> {
+export async function wakeWorker(context: PoolContext, { entry, note, woke, judged }: WakeWorkerInput): Promise<void> {
   const who = entry.batch ?? entry.ticket.key;
   const text = wakePrompt(woke, note.waits === undefined ? null : judged?.verdict ?? null, deadlineOf(note));
-  const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), text);
-  recordWake(ctx, entry, { note, woke, refusal });
+  const refusal = await sendToAgentAsync(context, runPlace(context, entry), text);
+  recordWake(context, entry, { note, woke, refusal });
   log(refusal === null ? wakeLine(who, woke) : `${who} could not be prompted for its wait: ${refusal}`);
 }
 
-/** One wake prompt as sent: the note it was sent for, why, and herdr's refusal of it, or null when herdr took it. */
-type SentWake = Readonly<{ note: WorkingNote; woke: Woke; refusal: string | null }>;
 
-/** Records the prompt `sent` on each ticket of the run of `entry` that `ctx` still holds as that run: its `wake` event, and, for a refusal, the try counted on the ticket's note. */
-function recordWake(ctx: PoolContext, entry: Entry, sent: SentWake): void {
+/** Records the prompt `sent` on each ticket of the run of `entry` that `context` still holds as that run: its `wake` event, and, for a refusal, the try counted on the ticket's note. */
+function recordWake(context: PoolContext, entry: Entry, sent: SentWake): void {
   const { woke, refusal } = sent;
-  const members = runMembers(ctx, entry).filter((member) => isSameRun(ctx, member));
-  const at = ctx.now();
+  const members = runMembers(context, entry).filter((member) => isSameRun(context, member));
+  const at = context.now();
   const event = wakeEvent(sent);
   const marked = (queue: Queue, member: string): Queue =>
     (refusal === null ? queue : replace(queue, member, (held) => (held.working === undefined ? held : { ...held, working: wakeRefused(held.working, refusal, woke) })));
-  updateEach(ctx, members, (queue, member) => logEvent(marked(queue, member), member, { at, body: event }));
+  updateEach(context, members, (queue, member) => logEvent(marked(queue, member), member, { at, body: event }));
 }
 
 /** The `wake` event of a sent prompt: its `woke`, what its `note` waited on, and herdr's `refusal` of it. PURE. */
@@ -72,10 +72,10 @@ function wakeWaitOf({ waits, waitingOn }: WorkingNote): string {
 const oneItem = (label: string): string => label.replaceAll(";", ",");
 
 /** Tell a run's worker, once, that its background work is gone: it checks it and carries on. A refusal is said, and nothing else is sent.
- * @param ctx the pool
+ * @param context the pool
  * @param entry the run whose worker is told
  */
-export async function promptBackgroundGone(ctx: PoolContext, entry: Entry): Promise<void> {
-  const refusal = await sendToAgentAsync(ctx, runPlace(ctx, entry), BACKGROUND_GONE_PROMPT);
+export async function promptBackgroundGone(context: PoolContext, entry: Entry): Promise<void> {
+  const refusal = await sendToAgentAsync(context, runPlace(context, entry), BACKGROUND_GONE_PROMPT);
   if (refusal !== null) log(`${entry.batch ?? entry.ticket.key} could not be told its background work is gone: ${refusal}`);
 }

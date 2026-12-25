@@ -4,12 +4,12 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { escalationItem } from "./escalation.ts";
-import type { AutoAnswer } from "../queue/auto-answer-record.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import type { AutoAnswerSettings } from "../settings/settings.ts";
 import { decisionsOf } from "./ticket-decisions.ts";
 import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import type { Answerer, Decided, NeedsHuman, Reply, ReplyFields, ResultFields, Source, SourceReads } from "./auto-answer.types.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 
 /** The items of the escalation list a question may name and still be answered automatically: decisions a person may have written down already. Every other item reaches a person. */
 export const ANSWERABLE_ITEMS: ReadonlySet<string> = new Set(["reserved", "contradicts"]);

@@ -11,6 +11,7 @@ import type { Keywords } from "../ticket-source/source.ts";
 import { declarationOf, referencesIn } from "../ticket-source/ticket-references.ts";
 import type { NamingPull } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { Candidate } from "./opened-pulls.types.ts";
 
 /**
  * Whether `body` has a `Closes` or `Refs` line that names `key`: the pull request is the ticket's, not a mention of it. PURE.
@@ -19,44 +20,41 @@ import type { PoolContext } from "../pool/pool-context.types.ts";
  * @param key the ticket key
  * @param keywords the keywords the source reads references with
  */
-const referencesTicket = (body: string, key: string, keywords: Keywords): boolean =>
+const doesReferenceTicket = (body: string, key: string, keywords: Keywords): boolean =>
   referencesIn(body, keywords).some(({ names }) => names.some((name) => name.toLowerCase() === key.toLowerCase()));
 
 const keywordsOf = ({ source }: PoolContext): Keywords => source.keywords ?? DEFAULT_KEYWORDS;
-
-/** A pull request the lookup is about, before the board reads the open ones: its state and body as the host listed them, or as the board recorded them (`body` is unknown then). */
-type Candidate = Readonly<{ url: string; repo: string; state: OpenedPull["state"]; body: string | null }>;
 
 /**
  * Every pull request `entry`'s ticket has that the brief of a work run should name: the host's list (narrowed to the ticket's) and the board's own record, each once, by address. An open one is read for its head and
  * its failing checks, and every one for what its body declares of the ticket. A pull request of a merged plan step is left out: the brief lists the steps already. It reads the host and writes nothing.
  * A failed read of the host must not fail the brief, which only gains from it.
- * @param ctx the pool context, with the code host and the settings
+ * @param context the pool context, with the code host and the settings
  * @param entry the queued run whose ticket's pull requests are read
  */
-export async function openedPullsOf(ctx: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
+export async function openedPullsOf(context: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
   const key = entry.ticket.key;
   try {
-    return await readOpened(ctx, entry);
-  } catch (err) {
-    log(`${key}: the pull requests its ticket has could not be read: ${messageOf(err).split("\n")[0]}`);
+    return await readOpened(context, entry);
+  } catch (error) {
+    log(`${key}: the pull requests its ticket has could not be read: ${messageOf(error).split("\n", 1)[0]}`);
     return [];
   }
 }
 
 /**
  * {@link openedPullsOf}, over the reads of the code host, which may throw.
- * @param ctx the pool context, with the code host and the settings
+ * @param context the pool context, with the code host and the settings
  * @param entry the queued run whose ticket's pull requests are read
  */
-async function readOpened(ctx: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
-  const { codeHost } = ctx;
+async function readOpened(context: PoolContext, entry: Entry): Promise<readonly OpenedPull[]> {
+  const { codeHost } = context;
   const key = entry.ticket.key;
-  const keywords = keywordsOf(ctx);
-  const candidates = candidatesOf(entry, await ticketPullsOf(ctx, key));
-  const self = ctx.ownLogin.value ?? (candidates.some(({ state }) => state === "open") ? await ctx.ownLogin.readOnce(codeHost) : null);
+  const keywords = keywordsOf(context);
+  const candidates = candidatesOf(entry, await ticketPullsOf(context, key));
+  const self = context.ownLogin.value ?? (candidates.some(({ state }) => state === "open") ? await context.ownLogin.readOnce(codeHost) : null);
   return Promise.all(candidates.map(async ({ url, repo, state, body }): Promise<OpenedPull> => {
-    const read = state === "open" && self !== null ? await readFeedbackOf(ctx, url, self) : null;
+    const read = state === "open" && self !== null ? await readFeedbackOf(context, url, self) : null;
     const text = read?.body ?? body ?? "";
     return { url, repo, state: read?.state ?? state, head: read?.head ?? null, failing: read?.failing ?? [], declared: declarationOf(text, key, keywords) };
   }));
@@ -81,40 +79,41 @@ function candidatesOf(entry: Entry, listed: readonly NamingPull[]): Candidate[] 
 /**
  * The pull requests of the repositories the board reviews that are `key`'s, in any state, as the code host lists them. None when the host cannot be asked, and the reason is said in the log: the board must not
  * stop a start or a Respond for it. A run queued again may find its own record emptied by a crash, so the host is asked instead.
- * @param ctx the pool context, with the code host and the settings
+ * @param context the pool context, with the code host and the settings
  * @param key the ticket key whose pull requests are listed
  */
-export async function ticketPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
-  return namingPullsOf(ctx, key);
+export async function ticketPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
+  return namingPullsOf(context, key);
 }
 
-async function namingPullsOf(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
+async function namingPullsOf(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
   try {
-    return await listNamingPulls(ctx, key);
-  } catch (err) {
-    log(`${key}: the pull requests that name it could not be listed: ${messageOf(err).split("\n")[0]}`);
+    return await listNamingPulls(context, key);
+  } catch (error) {
+    log(`${key}: the pull requests that name it could not be listed: ${messageOf(error).split("\n", 1)[0]}`);
     return [];
   }
 }
 
-async function listNamingPulls(ctx: PoolContext, key: string): Promise<readonly NamingPull[]> {
-  const { codeHost, settings } = ctx;
+async function listNamingPulls(context: PoolContext, key: string): Promise<readonly NamingPull[]> {
+  const { codeHost, settings } = context;
   if (codeHost.pullsNaming === undefined) return [];
-  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, ctx.deps.originRun)));
+  const found = await codeHost.pullsNaming(key, reviewedRepositoriesOf(settings.clones, await warmOrigins(settings.clones, context.deps.originRun)));
   if (found === null) {
     log(`${key}: the pull requests that name it could not be listed, so none is told to its worker or answered by Respond`);
     return [];
   }
-  return found.filter(({ body }) => referencesTicket(body, key, keywordsOf(ctx)));
+  return found.filter(({ body }) => doesReferenceTicket(body, key, keywordsOf(context)));
 }
 
 /**
  * The open pull requests the code host holds for `entry`'s ticket that its own record does not, as the review round Respond queues takes them. Respond is refused for "no pull request open" when the record
  * holds none, so this is what it answers by instead. A pull request the record holds, whatever state the record has it in, is the record's to judge, and is not found again.
- * @param ctx the pool context, with the code host and the settings
+ * @param context the pool context, with the code host and the settings
  * @param entry the queued run whose record is compared with the host's list
  */
-export async function openPullsFound(ctx: PoolContext, entry: Entry): Promise<PullRequest[]> {
+export async function openPullsFound(context: PoolContext, entry: Entry): Promise<PullRequest[]> {
   const recorded = new Set(pullsOf(entry).map(({ url }) => url));
-  return (await ticketPullsOf(ctx, entry.ticket.key)).filter(({ url, state }) => state === "open" && !recorded.has(url)).map(({ repo, url }) => ({ repo, url }));
+  const listed = await ticketPullsOf(context, entry.ticket.key);
+  return listed.filter(({ url, state }) => state === "open" && !recorded.has(url)).map(({ repo, url }) => ({ repo, url }));
 }

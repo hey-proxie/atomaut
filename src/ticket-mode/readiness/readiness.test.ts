@@ -1,14 +1,18 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
-import { createReadiness, LOW_READINESS, type ReadinessAnswer, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
-import { headlessArgs } from "./headless-claude.ts";
+import { createReadiness, LOW_READINESS, READINESS_BOUNDS, readinessPath, readinessPrompt, readinessRoute, recordFault, scoreOf } from "./readiness.ts";
 import type { Ticket } from "../ticket-source/source.ts";
+import type { ReadinessAnswer, AnswerWaiter, KeptFile, LowOnlyView, PostOptions, ReasonOnlyView, ScoreOnlyView, ScorerOptions } from "./readiness.types.ts";
+import { headlessArguments } from "./headless-claude.ts";
+import assert from "node:assert/strict";
 
 const NOW = Date.UTC(2026, 10, 14, 6);
+
+/** The score kept for ticket A11-1 in the state directory `directory`. */
+const keptScore = (directory: string): number => JSON.parse(readFileSync(readinessPath(directory), "utf8")).scores["A11-1"].score;
 
 /**
  * A ticket as the page lists it, with `description`.
@@ -43,10 +47,10 @@ test("A11-443: a ticket whose description has not changed since it was scored is
   post(first.readiness, [VAGUE]);
   post(first.readiness, [VAGUE]);
   assert.equal(first.prompts.length, 1, "opened again: no model call");
-  const restarted = scorer({ dir: first.dir });
-  assert.equal((post(restarted.readiness, [VAGUE])[1].scores["A11-1"] as { score?: number }).score, 20);
+  const restarted = scorer({ directory: first.directory });
+  assert.equal((post(restarted.readiness, [VAGUE])[1].scores["A11-1"] as ScoreOnlyView).score, 20);
   assert.equal(restarted.prompts.length, 0, "the score is kept in the state directory, by the description's hash");
-  assert.equal(JSON.parse(readFileSync(readinessPath(first.dir), "utf8")).scores["A11-1"].score, 20);
+  assert.equal(keptScore(first.directory), 20);
 });
 
 test("A11-443: a changed description is scored again, once", async () => {
@@ -79,7 +83,7 @@ test("A11-443: a ticket asked for again while its score is being made starts no 
 });
 
 test("A11-443: an answer for an older description that ends after the newer one's is dropped, so the newer score stands and is not asked for again", async () => {
-  const slow = new Map<string, (answer: ExecResult) => void>();
+  const slow = new Map<string, AnswerWaiter>();
   const { readiness, prompts } = scorer({ reply: (prompt) => new Promise((done) => { slow.set(prompt.includes("first") ? "old" : "new", done); }) });
   post(readiness, [ticketOf("A11-1", "The first text.")]);
   post(readiness, [ticketOf("A11-1", "The second text.")]);
@@ -96,7 +100,7 @@ test("A11-443: a score under LOW_READINESS is low", async () => {
   const { readiness } = scorer({ reply: () => answered({ score: LOW_READINESS - 1, reasons: [] }) });
   post(readiness, [VAGUE]);
   await readiness.idle();
-  assert.equal((post(readiness, [VAGUE])[1].scores["A11-1"] as { low?: boolean }).low, true);
+  assert.equal((post(readiness, [VAGUE])[1].scores["A11-1"] as LowOnlyView).low, true);
 });
 
 test("A11-443: a call that fails is kept as failed and said, and is not tried again until the description changes", async () => {
@@ -110,33 +114,35 @@ test("A11-443: a call that fails is kept as failed and said, and is not tried ag
 });
 
 async function assertMalformedRecordFailsClosed(what: string, record: unknown, why: RegExp) {
-  const dir = keptFile(JSON.stringify({ scores: { "A11-9": SCORED, "A11-1": record } }));
-  await assertFailsClosed(dir, why).catch((error: unknown) => {
+  const directory = keptFile(JSON.stringify({ scores: { "A11-9": SCORED, "A11-1": record } }));
+  try {
+    await assertFailsClosed(directory, why);
+    await assertFailsClosed(directory, /bad record for A11-1/);
+  } catch (error) {
     throw new Error(`${what}: ${(error as Error).message}`);
-  });
-  await assertFailsClosed(dir, /bad record for A11-1/);
+  }
 }
 
 /** A state directory whose kept scores file holds `contents`, written as is. */
 function keptFile(contents: string): string {
-  const dir = tmpDir("readiness-");
-  mkdirSync(dirname(readinessPath(dir)), { recursive: true });
-  writeFileSync(readinessPath(dir), contents);
-  return dir;
+  const directory = tmpDir("readiness-");
+  mkdirSync(dirname(readinessPath(directory)), { recursive: true });
+  writeFileSync(readinessPath(directory), contents);
+  return directory;
 }
 
 /**
- * Asks the scorer over `dir` for a ticket with a description and one without, twice, and checks it fails closed: each failed with why, no model call, the file unchanged, said once.
- * @param dir the state directory whose kept scores file is read
+ * Asks the scorer over `directory` for a ticket with a description and one without, twice, and checks it fails closed: each failed with why, no model call, the file unchanged, said once.
+ * @param directory the state directory whose kept scores file is read
  * @param why the reason the failure must give
  */
-async function assertFailsClosed(dir: string, why: RegExp): Promise<void> {
-  const before = readFileSync(readinessPath(dir));
-  const { readiness, prompts, said } = scorer({ dir });
+async function assertFailsClosed(directory: string, why: RegExp): Promise<void> {
+  const before = readFileSync(readinessPath(directory));
+  const { readiness, prompts, said } = scorer({ directory });
   const empty = ticketOf("A11-2", "");
   for (let ask = 0; ask < 2; ask += 1) await assertAskFailsBothWith(readiness, empty, why);
   assert.equal(prompts.length, 0, "the model is not asked");
-  assert.deepEqual(readFileSync(readinessPath(dir)), before, "the file is left byte for byte as it was");
+  assert.deepEqual(readFileSync(readinessPath(directory)), before, "the file is left byte for byte as it was");
   assert.equal(said.length, 1, "the unreadable file is said once, not on every ask");
   assert.match(said[0]!, why);
 }
@@ -150,15 +156,15 @@ async function assertAskFailsBothWith(readiness: ReturnType<typeof scorer>["read
 function assertFailedWithReason(answer: ReadinessAnswer, key: string, why: RegExp) {
   const view = answer.scores[key];
   assert.equal(view?.state, "failed", `${key} is failed, not scored again`);
-  assert.match((view as { reason: string }).reason, why);
+  assert.match((view as ReasonOnlyView).reason, why);
 }
 
-/** A scorer over a fresh state directory (or `dir`), asking a model that answers `reply` to every prompt, and what it was asked and said. */
-function scorer({ reply = (): ExecResult => answered(LOW), dir = tmpDir("readiness-") }: { reply?: (prompt: string) => ExecResult | Promise<ExecResult>; dir?: string } = {}) {
+/** A scorer over a fresh state directory (or `directory`), asking a model that answers `reply` to every prompt, and what it was asked and said. */
+function scorer({ reply = (): ExecResult => answered(LOW), directory = tmpDir("readiness-") }: ScorerOptions = {}) {
   const prompts: string[] = [];
   const said: string[] = [];
-  const readiness = createReadiness({ stateDir: dir, now: () => NOW, log: (line) => { said.push(line); }, ask: async (prompt) => { prompts.push(prompt); return reply(prompt); } });
-  return { readiness, prompts, said, dir };
+  const readiness = createReadiness({ stateDir: directory, now: () => NOW, log: (line) => { said.push(line); }, ask: async (prompt) => { prompts.push(prompt); return reply(prompt); } });
+  return { readiness, prompts, said, directory };
 }
 
 /**
@@ -169,7 +175,7 @@ function scorer({ reply = (): ExecResult => answered(LOW), dir = tmpDir("readine
  * @param options.keys the ticket keys the page asks for
  * @param options.on whether tickets.readiness is on
  */
-function post(readiness: ReturnType<typeof scorer>["readiness"], tickets: readonly Ticket[], { keys = tickets.map(({ key }) => key), on = true }: { keys?: readonly string[]; on?: boolean } = {}): [number, ReadinessAnswer] {
+function post(readiness: ReturnType<typeof scorer>["readiness"], tickets: readonly Ticket[], { keys = tickets.map(({ key }) => key), on = true }: PostOptions = {}): [number, ReadinessAnswer] {
   const answer = readinessRoute({ on, readiness, known: new Map(tickets.map((ticket) => [ticket.key, ticket])) }, { method: "POST", path: "/api/readiness", body: { keys } });
   assert.ok(answer !== undefined, "the route answers POST /api/readiness");
   return answer;
@@ -222,26 +228,27 @@ test("A11-443: a kept scores file holding one malformed record, at any depth, fa
 });
 
 test("A11-443: every record the scorer writes (scored, failed, and the empty description's) reads back as good", async () => {
-  const dir = tmpDir("readiness-");
+  const directory = tmpDir("readiness-");
   let call = 0;
-  const { readiness } = scorer({ dir, reply: () => (call++ === 0 ? answered(LOW) : { status: 1, stdout: "", stderr: "claude: down" }) });
+  const { readiness } = scorer({ directory, reply: () => (call++ === 0 ? answered(LOW) : { status: 1, stdout: "", stderr: "claude: down" }) });
   const tickets = [VAGUE, ticketOf("A11-2", "Another vague one."), ticketOf("A11-3", "")];
   post(readiness, tickets);
   await readiness.idle();
-  const kept = JSON.parse(readFileSync(readinessPath(dir), "utf8")) as { scores: Record<string, unknown> };
+  const kept = JSON.parse(readFileSync(readinessPath(directory), "utf8")) as KeptFile;
   const records = Object.values(kept.scores);
   assert.equal(records.length, tickets.length, "a scored, a failed and an empty description's record are written");
   assert.ok(records.some((record) => "failed" in (record as object)), "one record is failed");
   for (const record of records) assert.ok(recordFault(record) === null, `${JSON.stringify(record)} reads back as good`);
-  const again = scorer({ dir });
-  for (const [key, view] of Object.entries(post(again.readiness, tickets)[1].scores)) assert.notEqual(view.state, "pending", `${key} is answered from the file`);
+  const again = scorer({ directory });
+  const answeredScores = post(again.readiness, tickets)[1].scores;
+  for (const [key, view] of Object.entries(answeredScores)) assert.notEqual(view.state, "pending", `${key} is answered from the file`);
   assert.equal(again.prompts.length, 0, "a file the scorer wrote is read back with no model call");
 });
 
 test("A11-443: a kept scores file that cannot be read fails closed", async () => {
-  const dir = tmpDir("readiness-");
-  mkdirSync(readinessPath(dir), { recursive: true });
-  const { readiness, prompts, said } = scorer({ dir });
+  const directory = tmpDir("readiness-");
+  mkdirSync(readinessPath(directory), { recursive: true });
+  const { readiness, prompts, said } = scorer({ directory });
   assert.equal(post(readiness, [VAGUE])[1].scores["A11-1"]?.state, "failed", "a path that cannot be read as a file (here a directory, EISDIR, whoever runs the test) is failed");
   await readiness.idle();
   assert.equal(prompts.length, 0, "the model is not asked");
@@ -249,14 +256,14 @@ test("A11-443: a kept scores file that cannot be read fails closed", async () =>
 });
 
 test("A11-443: a kept scores file put right is used without a restart", async () => {
-  const dir = keptFile("not json");
-  const { readiness, prompts } = scorer({ dir });
+  const directory = keptFile("not json");
+  const { readiness, prompts } = scorer({ directory });
   assert.equal(post(readiness, [VAGUE])[1].scores["A11-1"]?.state, "failed");
-  rmSync(readinessPath(dir));
+  rmSync(readinessPath(directory));
   assert.deepEqual(post(readiness, [VAGUE])[1].scores["A11-1"], { state: "pending" }, "with the file gone, nothing is scored yet, so the call starts");
   await readiness.idle();
   assert.equal(prompts.length, 1);
-  assert.equal(JSON.parse(readFileSync(readinessPath(dir), "utf8")).scores["A11-1"].score, 20);
+  assert.equal(keptScore(directory), 20);
 });
 
 test("A11-443: a ticket with no description is scored 0 without asking the model", () => {
@@ -287,6 +294,6 @@ test("A11-443: a score is a whole number from 0 to 100 with at most three one-li
 });
 
 test("A11-443: the score is asked of the cheap model, headless, with no tool and a spend bound", () => {
-  assert.deepEqual(headlessArgs(READINESS_BOUNDS), ["-p", "--output-format", "json", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--permission-prompts", "none", "--max-turns", "2", "--max-budget-usd", "0.1"]);
+  assert.deepEqual(headlessArguments(READINESS_BOUNDS), ["-p", "--output-format", "json", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--no-session-persistence", "--permission-prompts", "none", "--max-turns", "2", "--max-budget-usd", "0.1"]);
   assert.match(readinessPrompt(VAGUE), /^Ticket A11-1: Title of A11-1$/m);
 });

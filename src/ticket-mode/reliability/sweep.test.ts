@@ -6,6 +6,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
@@ -13,12 +14,16 @@ import { emptyQueue } from "../queue-store/queue.ts";
 import { enqueue, find, type Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { loadWatches, reliabilityWatchesPath } from "./store.ts";
 import { HAND_FIX_AFTER_MS, syncReliabilityWatches } from "./sweep.ts";
+import type { ServedHolder, ToolFolder, WithDependencies, WithHook, WithRestoreState, WithSource, WithStateTypes, WithStore, WorldOptions } from "./sweep.types.ts";
 import { TOOL_REPOSITORY, toolRelease } from "../after-merge/tool-release-fixture.ts";
 
 const DESCRIPTION = "## Done-when\n\n### After merge (who runs it)\n\n* Figure: synchronous holds under 10 an hour, for 7d\n";
 const LABELLED = { description: DESCRIPTION, labels: [{ name: "board-reliability", group: null }] };
 
-const figures = (holds: number, linear = { calls: 100, failures: 0, failuresPer100: 0 }): HealthFigures => ({
+const QUIET_CALLS = { calls: 100, failures: 0, failuresPer100: 0 };
+const neverAnswers = <T>(): Promise<T> => new Promise<T>(() => undefined);
+
+const figures = (holds: number, linear = QUIET_CALLS): HealthFigures => ({
   at: 0, uptimeMs: 0, loop: { lastMinute: { p50Ms: 1, p99Ms: 9 }, lastHour: { p50Ms: 1, p99Ms: 40 } }, syncHolds: { lastHour: holds, holdMs: 100 },
   calls: { linear, github: { calls: 0, failures: 0, failuresPer100: 0 }, herdr: { calls: 0, failures: 0, failuresPer100: 0 } },
   outsideCalls: linear,
@@ -40,25 +45,26 @@ async function breachAfterClose(harness: ReturnType<typeof world>): Promise<void
 /**
  * A sweep over a temporary state directory, the fake tracker and a queue holding `keys`' tickets; `serve` sets the figures `/api/health` serves, and `advance` moves the clock.
  * `finishRun` ends a run before its ticket is closed, as the fix's run does.
- * @param keys the keys of the tickets the queue holds
- * @param over the fields merged into each fake ticket, its description and labels by default
+ * @param options the keys of the tickets the queue holds (A11-900 by default), and the fields merged into each fake ticket (its description and labels by default)
  */
-function world(keys: readonly string[] = ["A11-900"], over: Parameters<typeof fakeTicket>[1] = LABELLED) {
-  const stateDir = tmpDir("reliability-sweep-");
+function world(options: WorldOptions = {}) {
+  const keys = options.keys ?? ["A11-900"];
+  const over = options.over ?? LABELLED;
+  const stateDirectory = tmpDir("reliability-sweep-");
   const tracker = createFakeTracker(keys.map((key) => fakeTicket(key, { status: "In Progress", statusType: "started", ...over })));
   const clock = { at: 1_000_000 };
-  const served: { figures: HealthFigures | null } = { figures: figures(0) };
+  const served: ServedHolder = { figures: figures(0) };
   let queue: Queue = enqueue(emptyQueue(3), keys.map((key) => tracker.ticketOf(key)!), { choice: { model: "sonnet", effort: "high" }, now: 0 });
   const store = { get: () => queue, set: (next: Queue) => { queue = next; } };
-  const ctx = { settings: { stateDir, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
+  const context = { settings: { stateDir: stateDirectory, workingState: "In Progress" }, readMs: 50, store, source: tracker, now: () => clock.at, hook: { bin: "/tool/src/bin.ts" },
     deps: { healthFigures: () => served.figures, runChoice: () => ({ model: "opus", effort: "max" }) } } as never;
-  const path = reliabilityWatchesPath(stateDir);
+  const path = reliabilityWatchesPath(stateDirectory);
   const finishRun = (key: string) => store.set({ ...queue, entries: queue.entries.map((entry) => (entry.ticket.key === key ? { ...entry, phase: "finished" as const } : entry)) });
   const replaceStateTypes = (replacement: (original: NonNullable<typeof tracker.stateTypes>) => typeof tracker.stateTypes): void => {
-    (tracker as { stateTypes: unknown }).stateTypes = replacement(tracker.stateTypes!);
+    (tracker as WithStateTypes).stateTypes = replacement(tracker.stateTypes!);
   };
   return {
-    stateDir, tracker, ctx, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(ctx), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
+    stateDir: stateDirectory, tracker, ctx: context, path, finishRun, store, replaceStateTypes, sweep: () => syncReliabilityWatches(context), queue: () => queue, watch: (key = keys[0]) => loadWatches(path).watches[key],
     now: () => clock.at,
     advance: (ms: number): void => { clock.at += ms; },
     serve: (next: HealthFigures | null): void => { served.figures = next; },
@@ -107,7 +113,7 @@ test("a ticket whose figure breaches after release is reopened once, with the re
 
 test("a tracker that cannot comment leaves the readings owed: the ticket is reopened and queued, but never recorded as commented", async () => {
   const harness = world();
-  (harness.ctx as { source: unknown }).source = { ...harness.tracker, comment: undefined };
+  (harness.ctx as WithSource).source = { ...harness.tracker, comment: undefined };
   await breachAfterClose(harness);
   await harness.sweep();
 
@@ -126,8 +132,8 @@ const mergeRecorder = (w: ReturnType<typeof world>, key: string) => (at: number)
 
 test("a ticket the board reopened is watched again only from a release installed after its second fix merged, not from the first fix's files", async () => {
   const harness = world();
-  const tool = toolFolder("1.0.0");
-  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(tool.root, "src", "bin.ts") };
+  const tool = toolFolder();
+  (harness.ctx as WithHook).hook = { bin: join(tool.root, "src", "bin.ts") };
   const merge = mergeRecorder(harness, "A11-900");
   merge(1);
   await breachAfterClose(harness);
@@ -147,9 +153,9 @@ test("a ticket the board reopened is watched again only from a release installed
 });
 
 test("a backfilled ticket the board reopened is watched again only from a release installed after its second fix merged (A11-345)", async () => {
-  const harness = world(["A11-345"], {});
-  const tool = toolFolder("1.0.0", "A11-345");
-  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(tool.root, "src", "bin.ts") };
+  const harness = world({ keys: ["A11-345"], over: {} });
+  const tool = toolFolder("A11-345");
+  (harness.ctx as WithHook).hook = { bin: join(tool.root, "src", "bin.ts") };
   const merge = mergeRecorder(harness, "A11-345");
   const outage = figures(0, { calls: 133, failures: 11, failuresPer100: 8.3 });
   const closeFix = () => closeAndRead(harness, "A11-345");
@@ -171,9 +177,9 @@ test("a backfilled ticket the board reopened is watched again only from a releas
 });
 
 test("a reopened ticket closed with no fix merged on its run log is watched from the next release after the close, not left unwatched for ever (A11-345)", async () => {
-  const harness = world(["A11-345"], {});
-  const tool = toolFolder("1.0.0", "A11-345");
-  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(tool.root, "src", "bin.ts") };
+  const harness = world({ keys: ["A11-345"], over: {} });
+  const tool = toolFolder("A11-345");
+  (harness.ctx as WithHook).hook = { bin: join(tool.root, "src", "bin.ts") };
   const watch = () => harness.watch("A11-345");
   await harness.sweep();
   harness.serve(figures(0, { calls: 133, failures: 11, failuresPer100: 8.3 }));
@@ -216,9 +222,9 @@ async function sweepAfter(harness: ReturnType<typeof world>, ms: number): Promis
 
 /** A backfilled A11-345 the board reopened, closed again with no merge on its run log, and swept {@link HAND_FIX_AFTER_MS} after the close: its close is taken for the fix at release 1.0.0. */
 async function closedAgainWithNoMerge() {
-  const harness = world(["A11-345"], {});
-  const tool = toolFolder("1.0.0", "A11-345");
-  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(tool.root, "src", "bin.ts") };
+  const harness = world({ keys: ["A11-345"], over: {} });
+  const tool = toolFolder("A11-345");
+  (harness.ctx as WithHook).hook = { bin: join(tool.root, "src", "bin.ts") };
   await harness.sweep();
   harness.serve(figures(0, { calls: 133, failures: 11, failuresPer100: 8.3 }));
   await closeAndRead(harness, "A11-345");
@@ -228,11 +234,11 @@ async function closedAgainWithNoMerge() {
 }
 
 /**
- * A tool folder installed from atomaut at `version`, holding the acceptance file of `key`'s branch, as a release that carries its first fix does.
- * @param version the release the folder is installed at
+ * A tool folder installed from atomaut at 1.0.0, holding the acceptance file of `key`'s branch, as a release that carries its first fix does.
  * @param key the ticket whose acceptance file the folder holds
  */
-function toolFolder(version: string, key = "A11-900"): { root: string; release: (next: string) => void } {
+function toolFolder(key = "A11-900"): ToolFolder {
+  const version = "1.0.0";
   const root = tmpDir("reliability-tool-");
   const release = (next: string) => writeFileSync(join(root, "package.json"), JSON.stringify({ version: next, repository: "https://github.com/a11ign/agent-org" }));
   release(version);
@@ -266,7 +272,7 @@ test("a ticket put back to work after its close was taken for the fix forgets th
 
 test("a tracker that cannot say whether the ticket is completed does not have its close taken for a fix (A11-345)", async () => {
   const { harness } = await closedAgainWithNoMerge();
-  (harness.ctx as { source: unknown }).source = { ...harness.tracker, stateTypes: undefined };
+  (harness.ctx as WithSource).source = { ...harness.tracker, stateTypes: undefined };
   await sweepAfter(harness, HAND_FIX_AFTER_MS);
   assert.equal(harness.watch("A11-345").releaseAtFix, undefined);
 });
@@ -286,7 +292,7 @@ test("the figure of the week before the fix is installed is no breach", async ()
   harness.tracker.completeAs("A11-900", "person");
   harness.serve(figures(500));
   const merged = { ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: "https://github.com/a11ign/agent-org/pull/1", at: 1 }] } } as unknown as Queue;
-  (harness.ctx as { store: { set: (q: Queue) => void } }).store.set(merged);
+  (harness.ctx as WithStore).store.set(merged);
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().began, harness.tracker.ticketOf("A11-900")?.status], ["watching", undefined, "Done"], "its pull request is in a repository whose release has had no time to install");
 });
@@ -294,7 +300,7 @@ test("the figure of the week before the fix is installed is no breach", async ()
 test("HEY-355: a fix whose acceptance file does not name its ticket is installed when the running version holds its merge commit", async () => {
   const harness = world();
   const { root, released } = await toolRelease();
-  (harness.ctx as { hook: { bin: string } }).hook = { bin: join(root, "src", "bin.ts") };
+  (harness.ctx as WithHook).hook = { bin: join(root, "src", "bin.ts") };
   harness.store.set({ ...harness.queue(), runLog: { "A11-900": [{ kind: "merged", url: `https://github.com/${TOOL_REPOSITORY}/pull/2323`, commit: released, at: 1 }] } });
   harness.tracker.completeAs("A11-900", "person");
   await harness.sweep();
@@ -315,7 +321,7 @@ test("a ticket the person reopened is not reopened by the board, and is watched 
 });
 
 test("a ticket labelled board-reliability with no Figure line is listed with why, and is never reopened", async () => {
-  const harness = world(["A11-901"], { description: "## Done-when\n\n* Merged.\n", labels: [{ name: "board-reliability", group: null }] });
+  const harness = world({ keys: ["A11-901"], over: { description: "## Done-when\n\n* Merged.\n", labels: [{ name: "board-reliability", group: null }] } });
   harness.tracker.completeAs("A11-901", "person");
   harness.serve(figures(500));
   await harness.sweep();
@@ -323,23 +329,23 @@ test("a ticket labelled board-reliability with no Figure line is listed with why
 });
 
 test("a ticket without the label is not watched", async () => {
-  const harness = world(["A11-902"], { description: DESCRIPTION, labels: [] });
+  const harness = world({ keys: ["A11-902"], over: { description: DESCRIPTION, labels: [] } });
   await harness.sweep();
   assert.equal(harness.watch("A11-902"), undefined);
 });
 
 test("A11-282 and A11-345 get their figures backwards: each is reopened now when its figure is already over", async () => {
-  const harness = world(["A11-282", "A11-345"], { description: "No figure here.", labels: [] });
+  const harness = world({ keys: ["A11-282", "A11-345"], over: { description: "No figure here.", labels: [] } });
   harness.tracker.completeAs("A11-282", "person");
   harness.tracker.completeAs("A11-345", "person");
   harness.serve(figures(755, { calls: 300, failures: 30, failuresPer100: 10 }));
   await harness.sweep();
   assert.deepEqual(["A11-282", "A11-345"].map((key) => [harness.watch(key).state, harness.tracker.ticketOf(key)?.status]), [["reopened", "In Progress"], ["reopened", "In Progress"]]);
-  assert.deepEqual(harness.tracker.comments.map(({ key }) => key).sort(), ["A11-282", "A11-345"]);
+  assert.deepEqual(harness.tracker.comments.map(({ key }) => key).toSorted(compareCodeUnits), ["A11-282", "A11-345"]);
 });
 
 test("A11-345's failure rate over fewer than 20 calls reads nothing, so it is neither a breach nor a hold", async () => {
-  const harness = world(["A11-345"], { description: "", labels: [] });
+  const harness = world({ keys: ["A11-345"], over: { description: "", labels: [] } });
   harness.tracker.completeAs("A11-345", "person");
   harness.serve(figures(0, { calls: 3, failures: 3, failuresPer100: 100 }));
   await harness.sweep();
@@ -356,10 +362,10 @@ test("a board that serves no figures reads nothing; a tracker that refuses the r
   assert.deepEqual([harness.watch().state, harness.watch().reads], ["watching", 0]);
   harness.serve(figures(40));
   const restore = harness.tracker.restoreState!;
-  (harness.tracker as { restoreState: unknown }).restoreState = async () => { throw new Error("Linear is down"); };
+  (harness.tracker as WithRestoreState).restoreState = async () => { throw new Error("Linear is down"); };
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.tracker.ticketOf("A11-900")?.status], ["breached", "Done"]);
-  (harness.tracker as { restoreState: unknown }).restoreState = restore;
+  (harness.tracker as WithRestoreState).restoreState = restore;
   await harness.sweep();
   assert.deepEqual([harness.watch().state, harness.watch().reopens, harness.tracker.ticketOf("A11-900")?.status], ["reopened", 1, "In Progress"]);
 });
@@ -375,7 +381,7 @@ test("two refreshes that overlap reopen a breached ticket once", async () => {
 
 test("a pool given no source of the figures watches nothing and asks the tracker nothing", async () => {
   const harness = world();
-  (harness.ctx as { deps: object }).deps = {};
+  (harness.ctx as WithDependencies).deps = {};
   harness.tracker.calls.length = 0;
   await harness.sweep();
   assert.deepEqual([harness.watch(), harness.tracker.calls], [undefined, []]);
@@ -405,7 +411,7 @@ test("a tracker call that never answers ends the sweep as a failure of its step,
   const harness = world();
   harness.tracker.completeAs("A11-900", "person");
   const original = harness.tracker.stateTypes!;
-  harness.replaceStateTypes(() => () => new Promise(() => undefined));
+  harness.replaceStateTypes(() => neverAnswers);
   await harness.sweep();
   assert.equal(harness.watch().state, "open", "the states could not be read in time, so nothing moved");
   harness.replaceStateTypes(() => original);

@@ -5,19 +5,17 @@ import { isTicketWriter } from "../queue/writer-modes.ts";
 import type { CiView } from "../board-view/ci-note.types.ts";
 import { ENDED_TICKETS } from "../board-view/overlap-hold.ts";
 import { doesWaitEndIn } from "../board-view/waits-on.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-import type { ReadBoard } from "../read-routes.types.ts";
 import { ciViewOf } from "../ci-spend/view.ts";
 import { afterMergeQueueView, afterMergeTicketView } from "../after-merge/route.ts";
 import { idleFillQueueView } from "../idle-fill/figures.ts";
 import { startPlaces } from "../start-order/start-place.ts";
 import { shortRunTurns } from "../short-run-turn/turn.ts";
 import type { StartPlace } from "../board-view/view-types-and-filters.ts";
-import type { TicketCheck } from "./board-view.ts";
-import type { Ticket } from "../ticket-source/source.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
 import { rereviewedBlocks } from "../board-view/rereviewing.ts";
-import { repoHoldOf } from "../repo-holds/holds.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { ListTicket, QueueEntryView, RepositoryHoldField, RereviewingField, StartPlaceField, ViewBoard } from "./queue-view.types.ts";
+import { repositoryHoldOf } from "../repo-holds/holds.ts";
 
 /**
  * The fields of a run the list pages read. It is the fields of `ViewEntry` (`board-view/view-types-and-filters.ts`), which every function the pages run on a run is typed by, and `tokens`, which a row draws. The UI's types
@@ -31,8 +29,6 @@ export const LIST_FIELDS = [
   "published", "worker", "handedBack", "readopted", "lostInRestart", "working", "verdictNotPosted", "reviewerRefused", "mergeNote", "retargets", "stackBase", "checkHeads", "queueHeads", "cancelledRerunStopped", "outcomeHeads", "outcomeBlocks", "pullHeads", "decisionsSettled", "tokens", "waitingOnTicket", "opened", "crashRetry", "autoAnswer", "brokenBlockers", "cycleRound",
 ] as const satisfies readonly (keyof Entry)[];
 
-/** What a list draws of a run's ticket. The description and the rest of its text are in the run's full read. */
-export type ListTicket = Pick<Ticket, "key" | "title" | "url" | "branch">;
 
 /** A run as the list is sent it. */
 export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[number]>, "ticket" | "talkFrom" | "cycleRound"> & {
@@ -49,11 +45,7 @@ export type QueueListEntry = Readonly<Omit<Pick<Entry, (typeof LIST_FIELDS)[numb
   startPlace?: StartPlace;
 }>;
 
-/** A run in full, as its own page reads it: the list's fields, and whichever of the rest the board holds. A list entry is one, so a page can draw from the list until the full read answers. */
-export type RunDetailEntry = Omit<QueueListEntry, "ticket"> & Readonly<Partial<Omit<Entry, keyof QueueListEntry | "ticket">> & { ticket: ListTicket & Partial<Ticket> }>;
 
-/** What `GET /api/queue/<key>` answers: the run in full, its log, oldest event first, and the ticket's After-merge checks of every runner (A11-302; absent on an instance from before). */
-export type QueueEntryView = Readonly<{ entry: RunDetailEntry; runLog: readonly RunEvent[]; afterMergeChecks?: readonly TicketCheck[]; afterMergeUnreadable?: string }>;
 
 /** The phases in which a run holds or contests paths. */
 const PATH_PHASES: ReadonlySet<string> = new Set(["queued", "starting", "running"]);
@@ -63,7 +55,7 @@ const PATH_PHASES: ReadonlySet<string> = new Set(["queued", "starting", "running
  * is no wait. PURE.
  * @param entry the run
  */
-const claimsNothing = (entry: Entry): boolean => !PATH_PHASES.has(entry.phase) && ENDED_TICKETS.has(entry.trackerState ?? "");
+const isClaimingNothing = (entry: Entry): boolean => !PATH_PHASES.has(entry.phase) && ENDED_TICKETS.has(entry.trackerState ?? "");
 
 /**
  * A step-by-step plan's `stepPaths` keeps its keys, since which step a run is on is told by them (`currentStepOf`), and loses the files.
@@ -71,7 +63,6 @@ const claimsNothing = (entry: Entry): boolean => !PATH_PHASES.has(entry.phase) &
  */
 const withoutFiles = (stepPaths: NonNullable<Entry["stepPaths"]>): NonNullable<Entry["stepPaths"]> => Object.fromEntries(Object.keys(stepPaths).map((step) => [step, []]));
 
-type ViewBoard = Pick<ReadBoard, "store" | "pool" | "update" | "settings" | "now">;
 
 /**
  * The CI of a run for the page, from the runs the board holds (A11-261).
@@ -99,7 +90,7 @@ export function queueView(board: ViewBoard) {
   const now = (board.now ?? Date.now)();
   const places = startPlaces(stored, now);
   const shortRuns = shortRunTurns(stored, now);
-  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repoHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
+  const entries = queue.entries.map((entry) => ({ ...listEntry(entry, ciOf(board, board.store.get(), entry)), ...repositoryHoldField(entry, stored), ...rereviewingField(entry, pulls), ...startPlaceField(places.get(entry.ticket.key)) }));
   return { ...queue, entries, shortRuns, live: liveRunsOf(board.store.get()), publishWhen: board.settings.publishWhen, openedPullLog: openedPullLog(stored.runLog), writers: (queue.writers ?? []).filter(isTicketWriter).map(shownWriter), held: board.pool.held?.() ?? null, pulls, claimWarning: board.pool.claimWarning?.() ?? null, hostAlerts: board.pool.hostAlerts?.() ?? [], update: board.update(),
     ...afterMergeQueueView(board.settings.stateDir, (board.now ?? Date.now)()), ...idleFillQueueView(board.settings, (board.now ?? Date.now)()) };
 }
@@ -110,9 +101,9 @@ export function queueView(board: ViewBoard) {
  * @param entry the run
  * @param queue the queue holding the repositories
  */
-function repoHoldField(entry: Entry, queue: Queue): { repoHold?: { repo: string; reason: string } } {
-  const repoHold = repoHoldOf(entry, queue);
-  return repoHold === undefined ? {} : { repoHold };
+function repositoryHoldField(entry: Entry, queue: Queue): RepositoryHoldField {
+  const repositoryHold = repositoryHoldOf(entry, queue);
+  return repositoryHold === undefined ? {} : { repoHold: repositoryHold };
 }
 
 /**
@@ -121,7 +112,7 @@ function repoHoldField(entry: Entry, queue: Queue): { repoHold?: { repo: string;
  * @param entry the run
  * @param pulls the review line of each open pull request, by its address
  */
-function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>): { rereviewing?: readonly string[] } {
+function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>): RereviewingField {
   const rereviewing = rereviewedBlocks(entry, pulls);
   return rereviewing.length === 0 ? {} : { rereviewing };
 }
@@ -131,14 +122,14 @@ function rereviewingField(entry: Entry, pulls: Readonly<Record<string, string>>)
  *
  * @param startPlace the run's place, when it can start or keeps its planner's slot
  */
-const startPlaceField = (startPlace: StartPlace | undefined): { startPlace?: StartPlace } => (startPlace === undefined ? {} : { startPlace });
+const startPlaceField = (startPlace: StartPlace | undefined): StartPlaceField => (startPlace === undefined ? {} : { startPlace });
 
 /**
  * The events of each run's log that say the board opened a pull request for it, by ticket key: the whole of the log the Runs page reads (`unlistedPulls`, A11-286), which is the run's own page's to read in full.
  * @param runLog the log of each run, by ticket key
  */
-function openedPullLog(runLog: Queue["runLog"]): Readonly<Record<string, readonly RunEvent[]>> {
-  return Object.fromEntries(Object.entries(runLog ?? {}).flatMap(([key, events]) => {
+function openedPullLog(runLog: Queue["runLog"] = {}): Readonly<Record<string, readonly RunEvent[]>> {
+  return Object.fromEntries(Object.entries(runLog).flatMap(([key, events]) => {
     const opened = events.filter(({ kind }) => kind === "pr-opened");
     return opened.length === 0 ? [] : [[key, opened]];
   }));
@@ -163,7 +154,7 @@ export function listEntry(entry: Entry, ci?: CiView): QueueListEntry {
     ...kept, ticket: { key, title, url, branch },
     ...(cycleRound ? { cycleRound: { id: cycleRound.id } } : {}),
     ...(ticketChanges ? { ticketChanges: ticketChanges.slice(-1) } : {}),
-    ...(stepPaths ? { stepPaths: claimsNothing(entry) ? withoutFiles(stepPaths) : stepPaths } : {}),
+    ...(stepPaths ? { stepPaths: isClaimingNothing(entry) ? withoutFiles(stepPaths) : stepPaths } : {}),
     ...(talkFrom ? { talkFrom: listEntry(talkFrom as Entry) } : {}),
     ...(ci === undefined ? {} : { ci }),
   };
@@ -181,7 +172,7 @@ function listedFieldsOf(entry: Entry): Entry {
  * @param entry the run
  */
 function unreadFields(entry: Entry): readonly (keyof Entry)[] {
-  const filesUnread: readonly (keyof Entry)[] = claimsNothing(entry) ? ["paths", "pullFiles"] : [];
+  const filesUnread: readonly (keyof Entry)[] = isClaimingNothing(entry) ? ["paths", "pullFiles"] : [];
   const learnedUnread: readonly (keyof Entry)[] = entry.phase === "queued" ? [] : ["learned"];
   const declaredUnread: readonly (keyof Entry)[] = (entry.blockers ?? []).every(({ state }) => doesWaitEndIn(state)) ? ["blockersDeclared"] : [];
   return [...filesUnread, ...learnedUnread, ...declaredUnread];

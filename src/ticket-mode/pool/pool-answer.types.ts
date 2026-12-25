@@ -1,4 +1,4 @@
-import type { AutoAnswer } from "../queue/auto-answer-record.ts";
+import type { AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 /** What the route is given: the answer, and the name the entry is headed with when the person gives one. */

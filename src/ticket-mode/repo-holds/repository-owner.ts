@@ -7,12 +7,12 @@
  */
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { escapeRegExp } from "../../lib/escape-regexp.ts";
-import type { ConnectionsRead } from "../remote-access/connections.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { currentSlug } from "../repo-moves/moves.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { movedRepoNamed, movedRepoOfRepository, owningConnection } from "./owning-board.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 
 /** A repository another board owns: what this board calls it, and the `owner/name` to find its board by. The two differ when it moved. */
 export type Elsewhere = Readonly<{ repo: string; movedTo: string }>;

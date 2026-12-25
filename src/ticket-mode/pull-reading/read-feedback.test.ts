@@ -9,16 +9,17 @@ import assert from "node:assert/strict";
 import { createFakeCodeHost, fakePullUrl, type FakePull } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { readFeedbackOf } from "./read-feedback.ts";
+import type { FilteredRead } from "./read-feedback.types.ts";
 
 test("readFeedbackOf reads with the accounts to ignore and the review comments the host file names", async () => {
   const calls: unknown[][] = [];
   const reviewComments = [{ author: "ci-bot", startsWith: "Review finished" }];
-  const ctx = {
-    codeHost: { readPullFeedback: async (...args: unknown[]) => { calls.push(args); return null; } },
+  const context = {
+    codeHost: { readPullFeedback: async (...arguments_: unknown[]) => { calls.push(arguments_); return null; } },
     feedbackIgnores: ["reviewer-bot"],
     settings: { reviewComments },
   } as unknown as Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;
-  assert.equal(await readFeedbackOf(ctx, "https://github.com/example/app/pull/1", "worker-bot"), null);
+  assert.equal(await readFeedbackOf(context, "https://github.com/example/app/pull/1", "worker-bot"), null);
   assert.deepEqual(calls, [["https://github.com/example/app/pull/1", "worker-bot", { alsoIgnore: ["reviewer-bot"], reviewComments }]]);
 });
 
@@ -27,12 +28,13 @@ const NOTICE = "**Mutation (non-blocking): 7 survivors.**";
 const iso = (at: number): string => new Date(at).toISOString();
 const reply = (author: string, at: number, text: string) => ({ author, at, text, url: `${PULL}#${at}` });
 const reviewOf = (author: string, state: string, at: number) => ({ author, state, at: iso(at), commit: "head", body: "", url: `${PULL}#r${at}` });
+const comment = (at: number, body: string) => ({ author: "carol", at: iso(at), body, path: "a.ts", line: 1, url: `${PULL}#c${at}`, resolved: false });
 
 /**
  * `feedbackAt` and `authors` as read from a pull request seeded with `seed`, whose newest feedback is at 3000 by ci and carol.
  * @param seed the pull request's fields to override in the fake code host
  */
-async function filtered(seed: Partial<FakePull>): Promise<{ feedbackAt: number | null | undefined; authors: readonly string[] | undefined }> {
+async function filtered(seed: Partial<FakePull>): Promise<FilteredRead> {
   const host = createFakeCodeHost("worker-bot");
   host.seedPull("example/app", 1, { feedback: { feedbackAt: 3000, authors: ["ci", "carol"] }, ...seed });
   const read = await readFeedbackOf({ codeHost: host, feedbackIgnores: [], settings: {} } as unknown as Parameters<typeof readFeedbackOf>[0], PULL, "worker-bot");
@@ -55,8 +57,7 @@ test("HEY-327: a notice over an older review with no text, or one that requests 
 });
 
 test("HEY-327: an inline comment counts unless it is a notice", async () => {
-  const comment = (author: string, at: number, body: string) => ({ author, at: iso(at), body, path: "a.ts", line: 1, url: `${PULL}#c${at}`, resolved: false });
-  const record = { inlineComments: [comment("carol", 2000, "Rename this."), comment("carol", 2500, "nit (non-blocking): spacing")] };
+  const record = { inlineComments: [comment(2000, "Rename this."), comment(2500, "nit (non-blocking): spacing")] };
   assert.deepEqual(await filtered({ replies: [reply("ci", 3000, NOTICE)], record }), { feedbackAt: 2000, authors: ["carol"] });
 });
 

@@ -1,10 +1,10 @@
 /** The queue as a whole (`Queue`): its entries and the records kept beside them, with the publish run and the repository holds it carries. Types only. */
-import type { RunEvent } from "../run-log.ts";
 import type { TicketCi } from "../../ci-spend/store.types.ts";
-import type { Interventions } from "../interventions.ts";
-import type { PullRequest } from "./run-outcome-types.ts";
-import type { Entry, Phase } from "./queue-entry.ts";
-import type { WriterRun } from "./writer-run.ts";
+import type { RunEvent } from "../run-log.types.ts";
+import type { Interventions } from "../interventions.types.ts";
+import type { PullRequest } from "./run-outcome.types.ts";
+import type { Entry, Phase } from "./queue-entry.types.ts";
+import type { WriterRun } from "./writer-run.types.ts";
 
 /**
  * The board's PUBLISH RUN: a short run that posts the pull requests of the runs a person ticked, all in one go, with the host file's

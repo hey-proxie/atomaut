@@ -10,6 +10,7 @@ import { SOURCES } from "../board-signals/sweep.ts";
 import { loadSignals } from "../board-signals/store.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { ACT, READ_EVERY_MS, syncReleaseRuns, UNREAD_LINE } from "./sweep.ts";
+import type { ReasonOptions } from "./sweep.types.ts";
 
 const NOW = Date.parse("2026-12-23T00:00:00.000Z");
 const REPOSITORY = "hey-proxie/atomaut";
@@ -44,16 +45,20 @@ test("HEY-303: a standing that could not be read keeps the item as it was, and s
 
 test("HEY-303: a failed release is listed when its log cannot be read, has no error line, or names no failed job", async () => {
   const unread = `release / version: ${UNREAD_LINE} (${RUN})`;
-  assert.ok((await reasonWith({ log: null })).includes(unread), "no log");
-  assert.ok((await reasonWith({ log: "nothing marked" })).includes(unread), "no error line");
-  assert.ok((await reasonWith({ log: new Error("gh: HTTP 502") })).includes(unread), "a rejected read");
-  assert.ok((await reasonWith({ log: LOG, standing: { ...FAILED, jobs: [] } })).includes(`in no job it lists: ${UNREAD_LINE}`), "no failed job");
+  const noLog = await reasonWith({ log: null });
+  assert.ok(noLog.includes(unread), "no log");
+  const noErrorLine = await reasonWith({ log: "nothing marked" });
+  assert.ok(noErrorLine.includes(unread), "no error line");
+  const rejectedRead = await reasonWith({ log: new Error("gh: HTTP 502") });
+  assert.ok(rejectedRead.includes(unread), "a rejected read");
+  const noFailedJob = await reasonWith({ log: LOG, standing: { ...FAILED, jobs: [] } });
+  assert.ok(noFailedJob.includes(`in no job it lists: ${UNREAD_LINE}`), "no failed job");
 });
 
 /** The reason listed for a failed release, `standing`, when the read of its job's log answers `log`: its text, none, or a rejection. */
-async function reasonWith({ log, standing = FAILED }: Readonly<{ log: string | null | Error; standing?: WorkflowStanding }>): Promise<string> {
+async function reasonWith({ log, standing = FAILED }: ReasonOptions): Promise<string> {
   const board = boardOver();
-  Object.assign(board.host, { readCheckLog: () => (log instanceof Error ? Promise.reject(log) : Promise.resolve(log)) });
+  Object.assign(board.host, { readCheckLog: () => (Error.isError(log) ? Promise.reject(log) : Promise.resolve(log)) });
   await board.sweep(standing);
   return loadSignals(board.dir)[0]?.reason ?? "";
 }
@@ -62,21 +67,21 @@ async function reasonWith({ log, standing = FAILED }: Readonly<{ log: string | n
 function boardOver() {
   const host = createFakeCodeHost();
   host.checksAndClaims.logs.set(JOB, LOG);
-  const dir = tmpDir("release-runs-");
+  const directory = tmpDir("release-runs-");
   const clock = { ms: NOW };
   const said: string[] = [];
-  const ctx = { codeHost: host, settings: { stateDir: dir }, now: () => clock.ms } as unknown as PoolContext;
+  const context = { codeHost: host, settings: { stateDir: directory }, now: () => clock.ms } as unknown as PoolContext;
   const reads = { repositories: async () => [REPOSITORY], say: (line: string) => { said.push(line); } };
   const stands = (standing: WorkflowStanding | null): void => {
     host.workflowStandings.standings.set(REPOSITORY, new Map([["release.yml", standing]]));
   };
   const sweep = async (standing: WorkflowStanding | null): Promise<void> => {
     stands(standing);
-    await syncReleaseRuns(ctx, reads);
+    await syncReleaseRuns(context, reads);
     clock.ms += READ_EVERY_MS;
   };
-  const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(dir) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
-  return { host, dir, clock, said, ctx, reads, stands, sweep, items };
+  const items = () => attentionItems({ asks: [], queue: { entries: [] }, health: null, signals: loadSignals(directory) } as unknown as Parameters<typeof attentionItems>[0], clock.ms);
+  return { host, dir: directory, clock, said, ctx: context, reads, stands, sweep, items };
 }
 
 test("HEY-303: a repository with no release workflow gives no item", async () => {

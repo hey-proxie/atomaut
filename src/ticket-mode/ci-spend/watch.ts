@@ -1,8 +1,8 @@
 import { attemptAsync, messageOf } from "../../lib/attempt.ts";
 import { sendToAgentAsync } from "../pool-resume/pool-resume.ts";
-import { closedOrGone } from "../pool-start/pool-drain.ts";
 import { forgetRun, log, runPlace, update } from "../pool/pool-state.ts";
-import { find, isLive, type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import { find, isLive } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { openPulls, pullsOf } from "../board-view/view-types-and-filters.ts";
 import type { BranchCiRun } from "../../plugins/contracts/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
@@ -14,6 +14,7 @@ import { mergedRuns, recordAdvisory, recordBudgetStep, recordClosedRead, recordR
 import type { TicketCi } from "./store.types.ts";
 import { ticketFiguresOf } from "./total.ts";
 import type { HoldFacts, ReadBranchCi, ReadOfRepositories, RepositoryNames, RepositoryRead, Spending, TimeNote } from "./watch.types.ts";
+import { isClosedOrGone } from "../pool-start/pool-drain.ts";
 
 /** The sweeps under way, so a slow one is not started a second time beside itself. */
 const sweeping = new WeakSet<PoolContext>();
@@ -249,7 +250,7 @@ async function hold(context: PoolContext, { entry, weighted, budget }: Spending,
   const key = entry.ticket.key;
   const facts: HoldFacts = { key, reason: holdReason(weighted, budget, multiple), recorded: { warned: weighted, held: multiple, heldBudget: budget, heldAt: now() } };
   if (entry.phase === "finished") return holdFinishedRun(context, facts);
-  if (!isActable(entry) || !await closedOrGone(context, entry, "for its CI spend") || !isActable(find(context.store.get(), key) ?? entry)) return;
+  if (!isActable(entry) || !await isClosedOrGone(context, entry, "for its CI spend") || !isActable(find(context.store.get(), key) ?? entry)) return;
   requeueRun(context, entry, facts);
 }
 

@@ -6,12 +6,12 @@ import { readOrNull } from "../../install/paths.ts";
 import { localTerminalPort } from "../../install/terminal.ts";
 import { mintTerminalCode } from "../remote-access/terminal-pair.ts";
 import { countFix, interventionsView } from "../queue/interventions.ts";
-import type { InterventionsView } from "../queue/interventions.ts";
 import { queuePublish, setMax, pauseQueue, resumeQueue } from "../queue/queue-transitions.ts";
 import type { Exposure } from "../../plugins/contracts/exposure.types.ts";
 import { queueView } from "../queue-view/queue-view.ts";
 import type { Board } from "./board-types.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
+import type { InterventionsView } from "../queue/interventions.types.ts";
 
 /** How long herdr web ui may take to mint a terminal pairing code before the link goes out plain (A11-93). */
 const TERMINAL_PAIR_MS = 5_000;

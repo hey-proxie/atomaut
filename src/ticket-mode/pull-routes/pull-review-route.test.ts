@@ -11,7 +11,9 @@ import { test } from "node:test";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { testEach } from "../../lib/test-each.ts";
 import { boardLogOf } from "../board-log/board-log-capture.ts";
-import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, type Said, SHA } from "./pull-review-route-fixture.ts";
+import { askedBoard, blockedBoard, board, copyMoved, HEAD, NAMED, NAMES, SHA } from "./pull-review-route-fixture.ts";
+import type { Said } from "./pull-review-route-fixture.types.ts";
+import type { MovedPull, RetireHow, ReviewGateField } from "./pull-review-route.types.ts";
 import { pullRoute } from "./pull-route.ts";
 import { QUIET_MS } from "../reviewer-stall/decide.ts";
 import { REVIEWER_LOGIN, writeReviewerMemory } from "../reviewer-port/reviewer-port.ts";
@@ -23,7 +25,7 @@ import { sessionAnswersPath } from "../session-asks/session-answers.ts";
  * @param run the board
  * @param now what the pull request has become once the retire is over
  */
-function moveDuringRetire(run: Awaited<ReturnType<typeof board>>, now: Readonly<{ head: string; settled: boolean }>): void {
+function moveDuringRetire(run: Awaited<ReturnType<typeof board>>, now: MovedPull): void {
   const retire = run.reviewer.retire.bind(run.reviewer);
   Object.assign(run.reviewer, {
     retire: async (url: string) => {
@@ -47,10 +49,12 @@ test("HEY-5: a review starts the reviewer at the pull request's head, told what 
 test("HEY-5: a second review starts nothing, while the reviewer is there and after it has gone", async () => {
   const run = await board();
   await run.ask();
-  assert.match((await run.ask())[1].said ?? "", /^a reviewer is already on .+ at h1; if it is stuck, restart: true retires it/);
+  const [, { said: stuck = "" }] = await run.ask();
+  assert.match(stuck, /^a reviewer is already on .+ at h1; if it is stuck, restart: true retires it/);
   run.reviewer.wrote(run.ref, null);
   await run.reviewer.close(run.ref);
-  assert.match((await run.ask())[1].said ?? "", /^a reviewer was already started for .+ at h1, so none is started again; if it is stuck, restart: true/);
+  const [, { said: startedAgain = "" }] = await run.ask();
+  assert.match(startedAgain, /^a reviewer was already started for .+ at h1, so none is started again; if it is stuck, restart: true/);
   assert.equal(run.reviewer.started.length, 1);
 });
 
@@ -59,7 +63,8 @@ test("HEY-5: a start another process recorded in the memory file is seen", async
   const written = run.memory();
   written.started.add(`${run.url}@${HEAD}`);
   writeReviewerMemory(run.file, written);
-  assert.match((await run.ask())[1].said ?? "", /already started/);
+  const [, { said: answerSaid = "" }] = await run.ask();
+  assert.match(answerSaid, /already started/);
   assert.equal(run.reviewer.started.length, 0);
 });
 
@@ -103,15 +108,16 @@ test("HEY-260: restart: true works on a stalled reviewer, which is replaced on t
   const run = await board({ now: () => clock.now });
   await run.ask();
   const retire = run.reviewer.retire.bind(run.reviewer);
-  Object.assign(run.reviewer, { retire: async (url: string, how?: { stalled?: true }) => (how?.stalled === true ? retire(url, how) : { refusal: "reviewer-11 is still working, and is retired once it is not" }) });
+  Object.assign(run.reviewer, { retire: async (url: string, how?: RetireHow) => (how?.stalled === true ? retire(url, how) : { refusal: "reviewer-11 is still working, and is retired once it is not" }) });
   run.reviewer.progressing(run.ref, { output: "a", error: null });
   await run.pool.recoverStalledReviewers();
-  const [status, { error }] = await run.ask({ restart: true });
+  const [status, { error = "" }] = await run.ask({ restart: true });
   assert.equal(status, 409);
-  assert.match(error ?? "", /is still working/);
+  assert.match(error, /is still working/);
   clock.now += QUIET_MS;
   await run.pool.recoverStalledReviewers();
-  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: started fake-reviewer-2 /);
+  const [, { said: restarted = "" }] = await run.ask({ restart: true });
+  assert.match(restarted, /^restarted: started fake-reviewer-2 /);
   assert.deepEqual(run.reviewer.startedHow.at(-1), { fallback: true });
 });
 
@@ -158,15 +164,17 @@ function holdFirstStateRead(host: ReturnType<typeof createFakeCodeHost>) {
  * @param listed the repositories the sweep lists, for the failure to name
  */
 function reachedDuring(reached: Promise<void>, sweep: Promise<void>, listed: readonly string[]): Promise<void> {
-  const missed = sweep.then(() => assert.fail(`the sweep ended without reading the pull request's state; it listed ${listed.join(", ")}`));
+  const missed = (async () => {
+    await sweep;
+    assert.fail(`the sweep ended without reading the pull request's state; it listed ${listed.join(", ")}`);
+  })();
   return Promise.race([reached, missed]);
 }
 
 /** A promise, and what settles it. */
 function signal() {
-  let fire = () => {};
-  const fired = new Promise<void>((done) => { fire = done; });
-  return { fired, fire: () => fire() };
+  const { promise: fired, resolve } = Promise.withResolvers<void>();
+  return { fired, fire: () => resolve() };
 }
 
 test("HEY-5: a review asked while a sweep is about to start the head waits for it, so one reviewer is started between them", async () => {
@@ -179,16 +187,18 @@ test("HEY-5: a review asked while a sweep is about to start the head waits for i
   read.release();
   await Promise.all([sweep, asked]);
   assert.equal(run.reviewer.started.length, 1);
-  assert.match((await asked)[1].said ?? "", /^a reviewer is already on /);
+  const [, askedAnswer] = await asked;
+  assert.match(askedAnswer.said ?? "", /^a reviewer is already on /);
 });
 
 test("HEY-207: without restart, a block whose ticket's Decisions changed since says restart re-reads them; with it, the head is re-reviewed with them and no round is counted", async () => {
   const run = await blockedBoard();
-  assert.deepEqual((await run.ask())[1], { said: `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}; the ticket's Decisions changed since: restart: true starts a re-review that reads them` });
+  const [, firstAnswer] = await run.ask();
+  assert.deepEqual(firstAnswer, { said: `already reviewed at ${HEAD}: changes requested, so nothing is started for ${run.url}; the ticket's Decisions changed since: restart: true starts a re-review that reads them` });
   assert.equal(run.reviewer.started.length, 1);
-  const [status, { said }] = await run.ask({ restart: true });
+  const [status, { said = "" }] = await run.ask({ restart: true });
   assert.equal(status, 200);
-  assert.match(said ?? "", /^restarted: re-review of the block: started /);
+  assert.match(said, /^restarted: re-review of the block: started /);
   assert.match(run.reviewer.briefs.at(-1)?.decisions ?? "", /Keep it\./);
   assert.ok(run.reviewer.briefs.at(-1)?.rereview?.decisions?.some(({ text }) => text === "* **Decision:** Keep it."));
   assert.equal(run.fixture.store.get().entries[0].rounds ?? 0, 0);
@@ -203,10 +213,12 @@ test("HEY-207: a block whose ticket's Decisions are unchanged is left alone, res
 
 test("HEY-207: a review whose body names another commit is compared with that commit's look, and the answer names it", async () => {
   const run = await blockedBoard({ head: SHA, briefed: NAMED, body: NAMES });
-  const said = (await run.ask())[1].said ?? "";
+  const [, answered] = await run.ask();
+  const said = answered.said ?? "";
   assert.ok(said.startsWith(`already reviewed at ${SHA.slice(0, 8)} (the review names ${NAMED.slice(0, 8)}): changes requested`), said);
   assert.match(said, /Decisions changed since: restart: true/);
-  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: re-review of the block: /);
+  const [, restartAnswer] = await run.ask({ restart: true });
+  assert.match(restartAnswer.said ?? "", /^restarted: re-review of the block: /);
 });
 
 test("HEY-207: the sweep re-reviews such a block without a person, once", async () => {
@@ -225,14 +237,17 @@ test("HEY-207: a block the board has no look for allows a person's restart when 
   copyMoved(run);
   await run.pool.reviewNewHeads();
   assert.equal(run.reviewer.started.length, 1);
-  assert.match((await run.ask())[1].said ?? "", /the board cannot tell whether the ticket's Decisions changed since/);
-  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: re-review of the block: /);
+  const [, blindAnswer] = await run.ask();
+  assert.match(blindAnswer.said ?? "", /the board cannot tell whether the ticket's Decisions changed since/);
+  const [, restartAnswer] = await run.ask({ restart: true });
+  assert.match(restartAnswer.said ?? "", /^restarted: re-review of the block: /);
 });
 
 test("HEY-207: an approved head is left alone though the ticket's Decisions changed", async () => {
   const run = await blockedBoard();
   run.pull.reviews = [{ author: REVIEWER_LOGIN, state: "APPROVED", commit: HEAD, at: 60 }];
-  assert.equal((await run.ask({ restart: true }))[1].said, `already reviewed at ${HEAD}: approved, so nothing is started for ${run.url}`);
+  const [, approvedAnswer] = await run.ask({ restart: true });
+  assert.equal(approvedAnswer.said, `already reviewed at ${HEAD}: approved, so nothing is started for ${run.url}`);
   assert.deepEqual(run.reviewer.retired, []);
 });
 
@@ -251,17 +266,17 @@ test("HEY-5: a pull request that is not open, or cannot be read, has nothing sta
   const run = await board();
   run.pull.state = "merged";
   assert.deepEqual(await run.ask({ restart: true }), [409, { error: `${run.url} is merged, so nothing reviews it` }]);
-  const [status, { error }] = await run.ask({ pull: `https://github.com/${run.repo}/pull/99`, restart: true });
+  const [status, { error = "" }] = await run.ask({ pull: `https://github.com/${run.repo}/pull/99`, restart: true });
   assert.equal(status, 503);
-  assert.match(error ?? "", /pull\/99 could not be read from the code host/);
+  assert.match(error, /pull\/99 could not be read from the code host/);
   assert.deepEqual([run.reviewer.started, run.reviewer.retired], [[], []]);
 });
 
 test("HEY-5: a board that starts no reviewer says so", async () => {
   const run = await board({ reviewer: undefined });
-  const [status, { error }] = await run.ask();
+  const [status, { error = "" }] = await run.ask();
   assert.equal(status, 409);
-  assert.match(error ?? "", /^this board starts no reviewer/);
+  assert.match(error, /^this board starts no reviewer/);
 });
 
 testEach("HEY-5: a request that may not be asked is refused before anything is read", [
@@ -279,7 +294,8 @@ testEach("HEY-5: a request that may not be asked is refused before anything is r
 test("HEY-5: a board whose pool reviews nothing answers 501, and a repo#n names the board's repository", async () => {
   const run = await board();
   assert.deepEqual(await run.postWithoutReview({ pull: run.url, confirm: true }), [501, { error: "this board's pool starts no review by hand" }]);
-  assert.equal((await run.post({ pull: "nbl-ui-netbox#11", confirm: true }))[0], 200);
+  const [postStatus] = await run.post({ pull: "nbl-ui-netbox#11", confirm: true });
+  assert.equal(postStatus, 200);
   assert.deepEqual(run.reviewer.started, [run.ref]);
 });
 
@@ -302,7 +318,7 @@ test("HEY-329: the pull request record and the refused review give one reason fo
   run.pull.settled = false;
   run.pull.view = GATE_RUNNING;
   const routes = { source: {} as never, now: () => 100, codeHost: run.host, repositories: async () => [run.repo] };
-  const [, record] = (await pullRoute(routes, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: run.url }) })) as [number, { reviewGate?: string }];
+  const [, record] = (await pullRoute(routes, "GET", { path: "/api/pulls/record", body: {}, query: new URLSearchParams({ pull: run.url }) })) as [number, ReviewGateField];
   const [, { error }] = await run.ask();
   assert.equal(record.reviewGate, "not settled green (gate is running)");
   assert.ok(error?.includes("(gate is running)"), error);
@@ -312,7 +328,8 @@ test("HEY-5: a restart on a head whose checks are not green keeps the reviewer a
   const run = await board();
   await run.ask();
   run.pull.settled = false;
-  assert.equal((await run.ask({ restart: true }))[0], 409);
+  const [restartStatus] = await run.ask({ restart: true });
+  assert.equal(restartStatus, 409);
   assert.deepEqual(run.reviewer.retired, []);
   assert.deepEqual([...run.memory().started], [`${run.url}@${HEAD}`]);
 });
@@ -321,7 +338,8 @@ test("HEY-5: a restart starts on the head the pull request has once the retire i
   const run = await board();
   await run.ask();
   moveDuringRetire(run, { head: "h2", settled: true });
-  assert.match((await run.ask({ restart: true }))[1].said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
+  const [, movedAnswer] = await run.ask({ restart: true });
+  assert.match(movedAnswer.said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
   assert.deepEqual(run.reviewer.started.at(-1), { pr: run.url, head: "h2" });
 });
 
@@ -336,9 +354,9 @@ test("HEY-5: a head that stops being green during the retire is not started, and
 
 test("HEY-100: restart on a head whose only review is needs-a-decision retires the reviewer and starts a re-review of it", async () => {
   const run = await askedBoard();
-  const [status, { said }] = await run.ask({ restart: true });
+  const [status, { said = "" }] = await run.ask({ restart: true });
   assert.equal(status, 200);
-  assert.match(said ?? "", /^restarted: re-review of the request for a decision: started fake-reviewer-2 for .+ at h1;/);
+  assert.match(said, /^restarted: re-review of the request for a decision: started fake-reviewer-2 for .+ at h1;/);
   assert.deepEqual(run.reviewer.retired, [run.url]);
   assert.deepEqual(run.reviewer.started.at(-1), run.ref);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview?.askedDecision, true);
@@ -372,7 +390,7 @@ test("HEY-100: a restart of a needs-a-decision head whose re-review is refused s
 test("HEY-100: a head that moves while the needs-a-decision reviewer is retired gets a first review of the new head", async () => {
   const run = await askedBoard();
   moveDuringRetire(run, { head: "h2", settled: true });
-  const [, { said }] = await run.ask({ restart: true });
-  assert.match(said ?? "", /^restarted: started fake-reviewer-2 for .+ at h2;/);
+  const [, { said = "" }] = await run.ask({ restart: true });
+  assert.match(said, /^restarted: started fake-reviewer-2 for .+ at h2;/);
   assert.equal(run.reviewer.briefs.at(-1)?.rereview, undefined);
 });

@@ -1,5 +1,5 @@
 // @ts-check
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { declinedPrompt, toldDeclined } from "../queue/queue-declined.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
 import { log, runMembers, updateEach } from "../pool/pool-state.ts";
@@ -20,7 +20,7 @@ export const TELL_WINDOW_MS = 5 * 60_000;
 
 /**
  * Read the pane of the run's agent, saying which it was: a read herdr refused (with its reason), or a pane that was read (with its text and any dialog in it).
- * The start dialogs are answered first, by `answerStartDialog`, so they are never read here as safety prompts.
+ * The start dialogs are answered first, by `didAnswerStartDialog`, so they are never read here as safety prompts.
  * @param context the pool
  * @param place where the run's files are
  */

@@ -2,8 +2,8 @@
 import { open, stat } from "node:fs/promises";
 import { LIMIT_UNREADABLE_HOLD_MS, TRANSCRIPT_TAIL_BYTES, lastSaidInTail, spentIn, spentOnPane } from "../../accounts/account-limit-message.ts";
 import type { SpentAllowance } from "../../accounts/account-limit-message.types.ts";
-import { replace, type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
-import { stillSpent } from "../queue-store/queue.ts";
+import { replace } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { findTranscript } from "../pool/pool-transcripts.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { RunPlace } from "../pool/pool-paths.types.ts";
@@ -11,6 +11,7 @@ import { agentTargetAsync, readScreen, sendToAgentAsync } from "../pool-resume/p
 import { HERDR_CALL_MS } from "../pool/pool-herdr.ts";
 import { log } from "../pool/pool-state.ts";
 import type { AllowanceHold, AllowanceRead, ResumeDue, RunSeen, SpentHold, TranscriptMemory, TranscriptRead, TranscriptSearch } from "./allowance.types.ts";
+import { isStillSpent } from "../queue-store/queue.ts";
 
 /** The two lines of Claude Code's limit menu that say it is the limit menu, not another dialog (captured 2026-10-14, Claude Code 2.1.299). */
 const MENU_LINES = [/stop and wait for limit to reset/i, /switch to usage credits/i];
@@ -192,7 +193,7 @@ function searchTranscript({ context, id, paths, misses }: TranscriptSearch): str
  * @param said what the transcript read says of the allowance
  * @param now the clock, in milliseconds
  */
-const isSaidStillSpent = (said: AllowanceRead, now: number): boolean => said.state === "spent" && stillSpent(said.spent.until, now);
+const isSaidStillSpent = (said: AllowanceRead, now: number): boolean => said.state === "spent" && isStillSpent(said.spent.until, now);
 
 /** Whether holding `entry` on `spent` would change it: a run already held on the same message and reset, with no dialog marked, is left as it is, so a pass writes nothing for it. PURE. */
 export const isHoldChanging = (entry: Entry, spent: SpentAllowance): boolean =>
@@ -268,7 +269,7 @@ function resumesOf(context: PoolContext): Map<string, number> {
  * @param slot the run's entry on the queue, the allowance it is held on, the agent's status as herdr reads it, the clock in milliseconds, and when the board last told the run, if it has
  */
 function isDueForResume(slot: ResumeDue): boolean {
-  if (slot.entry.talk === true || slot.seen === "working" || stillSpent(slot.hold.until, slot.now)) return false;
+  if (slot.entry.talk === true || slot.seen === "working" || isStillSpent(slot.hold.until, slot.now)) return false;
   return slot.last === undefined || slot.now - slot.last >= ALLOWANCE_RETRY_MS;
 }
 

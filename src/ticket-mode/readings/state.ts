@@ -10,13 +10,11 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { BoardSignal } from "../board-signals/store.types.ts";
-import { daysBetween, type Miss, periodStart, type Reading } from "./reading.ts";
-
-/** What is kept of one period's reading: the period, how long a period lasts, and the targets it missed. */
-export type SeenReading = Readonly<{ period: string; cadenceDays: number; misses: readonly Miss[] }>;
-
-/** The last two periods seen of each reading, by its name, oldest first. */
-export type ReadingsRecord = Readonly<Record<string, readonly SeenReading[]>>;
+import { daysBetween, periodStart } from "./reading.ts";
+import type { Reading } from "./reading.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { Miss } from "./reading.types.ts";
+import type { PeriodDates, ReadingsRecord, SeenReading } from "./state.types.ts";
 
 /** How many periods are kept of a reading: two is all the rule needs. */
 export const PERIODS_KEPT = 2;
@@ -30,21 +28,21 @@ export const ACT = "no board action: a target the chairman set; the reading is i
 
 const MS_PER_DAY = 86_400_000;
 
-/** The file the record is kept in, in the board's state directory `stateDir`. */
-export const readingsStatePath = (stateDir: string): string => join(stateDir, "readings-state.json");
+/** The file the record is kept in, in the board's state directory `stateDirectory`. */
+export const readingsStatePath = (stateDirectory: string): string => join(stateDirectory, "readings-state.json");
 
-/** The record in `stateDir`, or none when there is no file. A file that cannot be read THROWS, and the caller says so: it is not read as an empty record without a word. */
-export function loadReadings(stateDir: string): ReadingsRecord {
-  const path = readingsStatePath(stateDir);
+/** The record in `stateDirectory`, or none when there is no file. A file that cannot be read THROWS, and the caller says so: it is not read as an empty record without a word. */
+export function loadReadings(stateDirectory: string): ReadingsRecord {
+  const path = readingsStatePath(stateDirectory);
   if (!existsSync(path)) return {};
   const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
   if (!isRecord(parsed)) throw new Error(`${path} is not a record of the readings seen`);
   return parsed;
 }
 
-/** Replace the record in `stateDir` with `record`: written beside the old file, then renamed over it. */
-export function saveReadings(stateDir: string, record: ReadingsRecord): void {
-  const path = readingsStatePath(stateDir);
+/** Replace the record in `stateDirectory` with `record`: written beside the old file, then renamed over it. */
+export function saveReadings(stateDirectory: string, record: ReadingsRecord): void {
+  const path = readingsStatePath(stateDirectory);
   const next = `${path}.next`;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(next, `${JSON.stringify(record, null, 2)}\n`);
@@ -57,7 +55,7 @@ export function saveReadings(stateDir: string, record: ReadingsRecord): void {
 export function recordReading(record: ReadingsRecord, reading: Reading): ReadingsRecord {
   const seen: SeenReading = { period: reading.period, cadenceDays: reading.cadenceDays, misses: reading.misses };
   const others = (record[reading.name] ?? []).filter((each) => each.period !== reading.period);
-  const latest = [...others, seen].sort((first, second) => first.period.localeCompare(second.period)).slice(-PERIODS_KEPT);
+  const latest = [...others, seen].toSorted((first, second) => first.period.localeCompare(second.period)).slice(-PERIODS_KEPT);
   return latest.includes(seen) ? { ...record, [reading.name]: latest } : record;
 }
 
@@ -66,7 +64,7 @@ export function recordReading(record: ReadingsRecord, reading: Reading): Reading
  * <value later> (<period later>); target <target>`, dated from the later period. A period with a gap before it, a single period, a target met in the later period, and a later period whose next period has ended with no reading give none. Each reading of `record` is judged on its own. PURE.
  */
 export function repeatedMisses(record: ReadingsRecord, now: number): BoardSignal[] {
-  return Object.keys(record).sort().flatMap((name) => repeatedIn(record[name], now));
+  return Object.keys(record).toSorted(compareCodeUnits).flatMap((name) => repeatedIn(record[name], now));
 }
 
 /** The signals of one reading's `seen` periods at `now`: those of its last two, when they are consecutive and fresh. PURE. */
@@ -93,7 +91,7 @@ const areConsecutive = (earlier: SeenReading, later: SeenReading): boolean => da
 const isStale = (later: SeenReading, now: number): boolean => now - (periodStart(later.period) ?? 0) > (STALE_AFTER_CADENCES * later.cadenceDays + LATE_GRACE_DAYS) * MS_PER_DAY;
 
 /** The signal for a target missed as `before` in the earlier period and as `miss` in the later, named by the later reading's words; `periods` are the two periods' dates. PURE. */
-function signalOf(before: Miss, miss: Miss, periods: Readonly<{ earlier: string; later: string }>): BoardSignal {
+function signalOf(before: Miss, miss: Miss, periods: PeriodDates): BoardSignal {
   const reason = `${miss.label} missed two readings running: ${before.value} (${periods.earlier}), ${miss.value} (${periods.later}); target ${miss.target}`;
   return { kind: "target-missed", key: null, reason, since: periodStart(periods.later), act: ACT };
 }
@@ -107,7 +105,7 @@ function isRecord(value: unknown): value is ReadingsRecord {
 function isSeen(value: unknown): value is SeenReading {
   if (typeof value !== "object" || value === null) return false;
   const { period, cadenceDays, misses } = value as Record<string, unknown>;
-  return typeof period === "string" && periodStart(period) !== null && Number.isInteger(cadenceDays) && Array.isArray(misses) && misses.every(isMiss);
+  return typeof period === "string" && periodStart(period) !== null && Number.isSafeInteger(cadenceDays) && Array.isArray(misses) && misses.every(isMiss);
 }
 
 function isMiss(value: unknown): value is Miss {

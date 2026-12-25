@@ -6,7 +6,7 @@ import { attempt, messageOf } from "../lib/attempt.ts";
 import type { SchemaEntry } from "../ticket-mode/config-schema/config-schema.types.ts";
 import { blockOf, CONCERNS, type Concern } from "./concerns.ts";
 import { FAKES } from "./built-in.ts";
-import type { Providers } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { PRIORITIES, type TrackerWriting } from "./contracts/tracker.ts";
 import { renamedToolsRefusal } from "./renamed-tools.ts";
 import type { RenamedTools } from "./renamed-tools.types.ts";

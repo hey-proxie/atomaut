@@ -9,7 +9,7 @@ import type { Env as Environment } from "../paths.types.ts";
 import type { CodeHost } from "../../plugins/contracts/code-host.ts";
 import type { LoadResult } from "../../plugins/loader.ts";
 import type { Catalog, PluginDeps as PluginDependencies } from "../../plugins/manifest.ts";
-import type { Providers } from "../../ticket-mode/providers/providers.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
 import type { Prompts } from "../prompts.types.ts";
 import type { OnboardOutput } from "./onboard-output.types.ts";
 import type { RunResult, ServiceName, UpdateChannel } from "../service.ts";

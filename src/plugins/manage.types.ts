@@ -1,5 +1,6 @@
 import type { Change, EditFile } from "../ticket-mode/settings-view/settings-edit.ts";
-import type { BlockReport, Providers } from "../ticket-mode/providers/providers.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { PluginSettings } from "./manifest.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";

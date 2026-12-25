@@ -1,13 +1,16 @@
 // @ts-check
 import { afterMergeLines } from "../brief-text/done-when.ts";
 import { ESCALATION_IDS } from "../decisions/escalation.ts";
-import { isBoardMoved, type Move } from "../pool-ticket-text/after-merge-move.ts";
+import { isBoardMoved } from "../pool-ticket-text/after-merge-move.ts";
 import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
-import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS, type ObserveSpec } from "./observe.ts";
-import { lineKey, doesNameLine, isPlannedRunnerNeeded, type Runner } from "./checks.ts";
+import { OBSERVE_FORMS, parseObserve, parseWindow, WINDOWED_KINDS } from "./observe.ts";
+import type { ObserveSpec } from "./observe.ts";
+import { lineKey, doesNameLine, isPlannedRunnerNeeded } from "./checks.ts";
+import type { Runner } from "./checks.ts";
 import type { PlannedCheck } from "./checks.types.ts";
 import type { BulletRead, CheckFields, CheckInput, Cursor, FieldValue, ObserveRefusalNeed, PlannedCheckFields, PlannedCheckInput, PlannedChecksReading, Written } from "./plan-section.types.ts";
+import type { Move } from "../pool-ticket-text/after-merge-move.types.ts";
 
 /** The plan section the planner names each After-merge check's runner in. */
 export const AFTER_MERGE_CHECKS_HEADING = "## After-merge checks";

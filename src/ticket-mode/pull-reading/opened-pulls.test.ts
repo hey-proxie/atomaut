@@ -10,12 +10,10 @@ import { loadReviewerGate, reviewedRepositoriesOf, warmOrigins, realOriginRun } 
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { replace, type Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { finish } from "../queue/queue-transitions.ts";
+import type { Fixture, Host, HostWithRepository } from "./opened-pulls.types.ts";
 
 const CRASHED = { kind: "crashed", reason: "the pool restarted while it was running" } as const;
 const SECTION = "## Pull requests already opened for this ticket";
-
-type Fixture = ReturnType<typeof poolFixture>;
-type Host = ReturnType<typeof createFakeCodeHost>;
 
 /**
  * A host that holds one open pull request naming NBF-1.
@@ -31,13 +29,13 @@ async function hostWithOpenPull(made: Fixture): Promise<Host> {
  * A fake code host that can be asked about every repository the board reviews, and the first of them.
  * @param made the pool fixture whose clones name the reviewed repositories
  */
-async function hostOf(made: Fixture): Promise<{ host: Host; repo: string }> {
+async function hostOf(made: Fixture): Promise<HostWithRepository> {
   await loadReviewerGate();
   const host = createFakeCodeHost("worker-bot");
   const remote = await warmOrigins(made.settings.clones, realOriginRun);
-  const [repo] = reviewedRepositoriesOf(made.settings.clones, remote);
+  const [repository] = reviewedRepositoriesOf(made.settings.clones, remote);
   for (const repository of reviewedRepositoriesOf(made.settings.clones, remote)) host.seedRepository(repository);
-  return { host, repo };
+  return { host, repo: repository };
 }
 
 const briefOf = (made: Fixture, key = "NBF-1"): string => readFileSync(join(ticketDir(made.settings, key), "brief.md"), "utf8");
@@ -60,8 +58,8 @@ test("a brief for a run started again lists an open pull request the board never
   const brief = await started(made, host);
   const section = brief.slice(brief.indexOf(SECTION), brief.indexOf("## Where the work lands"));
   assert.ok(section.startsWith(SECTION), "the section is in the brief");
-  assert.match(section, new RegExp(`- ${open.url} \\(${repo}\\): open; head 012345678; failing checks: lint, types; Partial: step 1 of 2: the second half`));
-  assert.match(section, new RegExp(`- ${merged.url} \\(${repo}\\): merged; completes the ticket`));
+  assert.match(section, new RegExp(String.raw`- ${open.url} \(${repo}\): open; head 012345678; failing checks: lint, types; Partial: step 1 of 2: the second half`));
+  assert.match(section, new RegExp(String.raw`- ${merged.url} \(${repo}\): merged; completes the ticket`));
   assert.match(section, /continue from there: fix an open pull request on its own branch, and never do again a step whose pull request merged\. A closed one was not merged/);
 });
 
@@ -78,9 +76,11 @@ test("a pull request that only mentions the key, or names another ticket, is not
 test("a brief with no pull request found has no such section, and neither has one written when the code host cannot be asked", async () => {
   const made = poolFixture();
   const { host } = await hostOf(made);
-  assert.equal((await started(made, host)).includes(SECTION), false, "none names the ticket");
+  const brief = await started(made, host);
+  assert.equal(brief.includes(SECTION), false, "none names the ticket");
   const unaskable = poolFixture();
-  assert.equal((await started(unaskable, createFakeCodeHost("worker-bot"))).includes(SECTION), false, "a repository the host cannot read: null, and the run still starts");
+  const unaskableBrief = await started(unaskable, createFakeCodeHost("worker-bot"));
+  assert.equal(unaskableBrief.includes(SECTION), false, "a repository the host cannot read: null, and the run still starts");
   assert.equal(unaskable.entry("NBF-1").phase, "running");
 });
 
@@ -90,7 +90,8 @@ test("a code host without the read gives no list, and the run starts as it did",
   host.seedPull(repo, 140, { body: "Refs NBF-1" });
   const { pullsNaming, ...older } = host;
   assert.equal(typeof pullsNaming, "function");
-  assert.equal((await started(made, older as unknown as Host)).includes(SECTION), false);
+  const olderBrief = await started(made, older as unknown as Host);
+  assert.equal(olderBrief.includes(SECTION), false);
   assert.equal(made.entry("NBF-1").phase, "running");
 });
 

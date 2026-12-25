@@ -11,7 +11,7 @@ import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import { stepPausedLine } from "../board-view/step-stack.ts";
 import { loginSentence } from "../claude-account/claude-login.ts";
 import { isDecidingRound, writerRole } from "./roles.ts";
-import { allowanceHolds, walkStarts, writerToStart } from "../queue-store/queue.ts";
+import { isAllowanceHolding, walkStarts, writerToStart } from "../queue-store/queue.ts";
 import type { Entry, PublishRun, Queue, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { startReadHold } from "../queue/start-reads.ts";
 import { repoHoldReason } from "../repo-holds/holds.ts";
@@ -85,7 +85,7 @@ function writerHold(queue: Queue, run: WriterRun, now: number): string | null {
 function boardHold(queue: Queue, now: number): string | null {
   const { paused, allowance, claudeLogin } = queue;
   if (paused) return PAUSED_HOLD;
-  if (allowance !== undefined && allowanceHolds(queue, now)) return `the Claude allowance is spent until ${new Date(allowance.until).toISOString()}`;
+  if (allowance !== undefined && isAllowanceHolding(queue, now)) return `the Claude allowance is spent until ${new Date(allowance.until).toISOString()}`;
   return claudeLogin === undefined ? null : loginSentence(claudeLogin.host);
 }
 
@@ -112,5 +112,5 @@ export function readyDecidingRound(queue: Queue, key: string, now: number): Entr
 
 /** What holds the queued `entry` of `queue` at `now` for a reason of its own, in the words its card uses. A wait for room on the host is left out, since the host read says it. PURE. */
 function cardHold(queue: Queue, entry: Entry, now: number): string {
-  return startReadHold(entry, now) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
+  return startReadHold(entry, { now }) ?? repoHoldReason(entry, queue) ?? waitNote(withoutKeys(entry, "fitWait"), queue.entries) ?? stepPausedLine(entry) ?? "another run holds the files it works on";
 }

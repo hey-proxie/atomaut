@@ -11,90 +11,40 @@ import type { BodyReport, DiffReading } from "../../acceptance-commands/acceptan
 import { regionPassLine, regionRefusalText, regionScopeOf, standingAgainstRegion } from "../../pulls/pr-open-region.ts";
 import { readTreeRoot } from "../../region-paths/tree-root.ts";
 import { declaredRegionFiles } from "../../specs/region-paths.ts";
-import { activatePlugins, realPluginDeps } from "../../plugins/active.ts";
+import { activatePlugins, realPluginDeps as realPluginDependencies } from "../../plugins/active.ts";
 import { defaultCatalog } from "../../plugins/registry.ts";
 import { pathsAsRegion } from "../plan-claims/overlap.ts";
 import { refuse, ticketClosesReport } from "../ticket-source/ticket-references.ts";
 import type { TicketSettings } from "../settings/settings.ts";
 import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
-import type { Keywords, Ticket, TicketSource } from "../ticket-source/source.ts";
+import type { Ticket, TicketSource } from "../ticket-source/source.ts";
 import { ticketDir, ticketFolder } from "../ticket-source/ticket-paths.ts";
 import { READY_FILE } from "../worker-files/worker-files.ts";
 import { LOCAL_REVIEW_FILE, LOCAL_REVIEW_RECORD_FILE, localReviewCheck, readLocalReviews } from "./local-review-record.ts";
-import type { LocalReviewRecord } from "./local-review-record.ts";
 import { hostSettingsOf, TICKET_ENV } from "../worktree-command.ts";
 import { baseRefusal, defaultBranchOf, namedBaseOf } from "./pr-base-rule.ts";
 import { gateHelpers } from "../../plugins/reviewing-gate.ts";
 import { afterMergeRunsOf } from "../after-merge/body-part.ts";
-import type { AfterMergeRun } from "../after-merge/body-part.types.ts";
 import type { TicketFacts } from "../paperwork/misses.types.ts";
-
-/**
- * A ticket-mode run's facts, read once before anything is checked: the ticket, the tree `pr:open` runs in, and the machine's drafts setting. Plain
- * data, so `main` stays synchronous and a test hands it in.
- */
-export type TicketContext = Readonly<{
-  /** The ticket's key, which is also the run's owner (`ATOMAUT_TICKET`). */
-  key: string;
-  /** The branch the ticket's worktrees are made on (`ATOMAUT_TICKET_BRANCH`). */
-  branch: string;
-  /** Where the ticket's worktrees are made: `<worktreeRoot>/<key>`. */
-  folder: string;
-  /** The clone name of the repository this tree is, as its folder under `folder` names it, or null when the tree is not one of them. */
-  treeKey: string | null;
-  /**
-   * Where its Region is read: each plan's `## Paths` as a Region first (`pathsAsRegion`), then the ticket's description, then the text of each plan file
-   * attached to it. The first Region in it is the one read, so a plan's paths win over a Region the description names (A11-125).
-   */
-  regionText: string;
-  /** Which section the Region in `regionText` came from, as the pass line says: a plan's `## Paths`, or a `## Region`. */
-  regionFrom: string;
-  /** Whether the machine opens pull requests ready (`tickets.drafts: false`), which the pool marks beside the run's outcome file. */
-  readyRun: boolean;
-  /** The pre-PR review skill the machine names (`tickets.prReview`), which the body must say ran, or null for none. */
-  prReview: string | null;
-  /** Whether the tree is a repository that releases with changesets: it has `.changeset/config.json`. */
-  hasChangesets: boolean;
-  /** The two words the tracker reads a pull request's body by, which name the ticket and say whether it completes it (A11-92). */
-  keywords: Keywords;
-  /**
-   * The review of the local diff a create needs (A11-440), present when the pool marked the run with `tickets.localReview` on: the last review recorded for this tree, or null for none.
-   * Absent is off, and nothing is checked.
-   */
-  localReview?: Readonly<{ record: LocalReviewRecord | null }>;
-  /** The ticket's After-merge lines and who runs each, which the body must name (HEY-343). Absent is none. */
-  afterMerge?: readonly AfterMergeRun[];
-}>;
-
-/** The environment a ticket-mode run is started with, as the pool sets it. */
-export type TicketEnv = Readonly<Record<string, string | undefined>>;
-
-/** What `readTicketContext` reads, each a seam a test replaces. The defaults read the host file named by the run, and the Linear key it names. */
-export type TicketReadDeps = Readonly<{
-  settings?: () => TicketSettings;
-  source?: (settings: TicketSettings) => TicketSource | Promise<TicketSource>;
-  /** `git` in the tree `pr:open` runs in. */
-  git: (args: string[]) => string;
-  exists?: (path: string) => boolean;
-  /** Reads the local review's record beside the outcome file. */
-  read?: (path: string) => string;
-}>;
+import type { GitSync } from "./index.types.ts";
+import type { BodyReportsOptions, ChangesetOptions, ContextInputs, DiffNames, LocalReviewStepInputs, PreReviewReport, RegionCheckInputs, RegionFilesInputs, RegionVerdictInputs, StepCheck, StepVerdict, TicketChecks, TicketChecksInputs, TicketContext, TicketEnvironment, TicketPlaceInputs, TicketReadDependencies, TicketRegion, TrackerOpener } from "./pr-open-ticket.types.ts";
+export { ticketClosesReport } from "../ticket-source/ticket-references.ts";
 
 /**
  * THE TICKET, READ: the run's key and branch from the environment, the ticket and its files from the tracker, and the tree from `git`. Throws when
  * the ticket cannot be read or the run's branch is unset, and the caller refuses the create with the reason, as it does for an unreadable row.
  * The tracker's key is read only to make the two reads; nothing is written to the tracker and the key is never printed. Absence is not proof that the diff is inside its Region, so an unreadable ticket refuses the create.
- * @param env the environment the run was started with
- * @param deps the seams the reads go through, each replaced by a test
- * @param deps.settings the host settings
- * @param deps.source the tracker, built from the settings
- * @param deps.git runs `git` in the tree `pr:open` runs in
- * @param deps.exists whether a file exists
- * @param deps.read reads the local review's record
+ * @param environment the environment the run was started with
+ * @param dependencies the seams the reads go through, each replaced by a test
+ * @param dependencies.settings the host settings
+ * @param dependencies.source the tracker, built from the settings
+ * @param dependencies.git runs `git` in the tree `pr:open` runs in
+ * @param dependencies.exists whether a file exists
+ * @param dependencies.read reads the local review's record
  */
-export async function readTicketContext(env: TicketEnv, { settings = () => hostSettingsOf(env), source = trackerOf, git, exists = existsSync, read }: TicketReadDeps): Promise<TicketContext> {
-  const key = env[TICKET_ENV.key] ?? "";
-  const branch = env[TICKET_ENV.branch] ?? "";
+export async function readTicketContext(environment: TicketEnvironment, { settings = () => hostSettingsOf(environment), source = trackerOf, git, exists = existsSync, read }: TicketReadDependencies): Promise<TicketContext> {
+  const key = environment[TICKET_ENV.key] ?? "";
+  const branch = environment[TICKET_ENV.branch] ?? "";
   if (branch === "") throw new Error(`${TICKET_ENV.branch} is unset, so the branch the ticket's worktrees are made on is not known`);
   const host = settings();
   const tracker = await source(host);
@@ -105,34 +55,31 @@ export async function readTicketContext(env: TicketEnv, { settings = () => hostS
   return contextOf({ key, branch, host, tracker, region, tree, exists, read });
 }
 
-/** What the ticket and its plan say of a run's Region, and the After-merge lines they name. */
-type TicketRegion = Pick<TicketContext, "regionText" | "regionFrom" | "afterMerge">;
-
 /**
  * What a run's pull request is read against, as `pr:open` reads it: the Region (the plans' `## Paths`, then the ticket's description, then each plan), the After-merge lines and the tracker's words. Throws when the ticket cannot be read.
  * @param key the ticket's key
  * @param host the host settings
  * @param source the tracker, built from the settings
  */
-export async function ticketPaperworkOf(key: string, host: TicketSettings, source: (settings: TicketSettings) => TicketSource | Promise<TicketSource> = trackerOf): Promise<TicketFacts> {
+export async function ticketPaperworkOf(key: string, host: TicketSettings, source: TrackerOpener = trackerOf): Promise<TicketFacts> {
   const tracker = await source(host);
   const ticket = await tracker.read(key);
   if (ticket === null) throw new Error(`the tracker has no ticket ${key}`);
-  const { regionText, afterMerge } = await regionOf(tracker, ticket, host.plan);
-  return { regionText, afterMerge: afterMerge ?? [], keywords: tracker.keywords ?? DEFAULT_KEYWORDS };
+  const { regionText, afterMerge = [] } = await regionOf(tracker, ticket, host.plan);
+  return { regionText, afterMerge, keywords: tracker.keywords ?? DEFAULT_KEYWORDS };
 }
 
 async function regionOf(tracker: TicketSource, ticket: Ticket, plan: string | null): Promise<TicketRegion> {
-  const dir = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
+  const directory = mkdtempSync(join(tmpdir(), "pr-open-ticket-"));
   try {
-    return await regionFilesOf({ tracker, ticket, plan, dir });
+    return await regionFilesOf({ tracker, ticket, plan, directory });
   } finally {
-    rmSync(dir, { recursive: true, force: true });
+    rmSync(directory, { recursive: true, force: true });
   }
 }
 
-async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSource; ticket: Ticket; plan: string | null; dir: string }): Promise<TicketRegion> {
-  const files = await tracker.download(ticket, dir);
+async function regionFilesOf({ tracker, ticket, plan, directory }: RegionFilesInputs): Promise<TicketRegion> {
+  const files = await tracker.download(ticket, directory);
   const plans = files.filter((file) => plan !== null && new RegExp(plan).test(titleOf(file)));
   const texts = plans.map((file) => readFileSync(file, "utf8"));
   const derived = texts.map(pathsAsRegion).filter((region) => region !== null);
@@ -143,12 +90,12 @@ async function regionFilesOf({ tracker, ticket, plan, dir }: { tracker: TicketSo
   };
 }
 
-function contextOf({ key, branch, host, tracker, region, tree, exists, read }: { key: string; branch: string; host: TicketSettings; tracker: TicketSource; region: TicketRegion; tree: string | null; exists: (path: string) => boolean; read?: (path: string) => string }): TicketContext {
-  const runDir = ticketDir(host, key);
-  const localReview = exists(join(runDir, LOCAL_REVIEW_FILE)) ? { localReview: { record: tree === null ? null : readLocalReviews(join(runDir, LOCAL_REVIEW_RECORD_FILE), read)[tree] ?? null } } : {};
+function contextOf({ key, branch, host, tracker, region, tree, exists, read }: ContextInputs): TicketContext {
+  const runDirectory = ticketDir(host, key);
+  const localReview = exists(join(runDirectory, LOCAL_REVIEW_FILE)) ? { localReview: { record: tree === null ? null : readLocalReviews(join(runDirectory, LOCAL_REVIEW_RECORD_FILE), read)[tree] ?? null } } : {};
   return {
     ...ticketPlaceOf({ key, branch, host, tree, region }),
-    readyRun: exists(join(runDir, READY_FILE)),
+    readyRun: exists(join(runDirectory, READY_FILE)),
     hasChangesets: tree !== null && exists(join(tree, ".changeset", "config.json")),
     keywords: tracker.keywords ?? DEFAULT_KEYWORDS,
     ...localReview,
@@ -156,7 +103,7 @@ function contextOf({ key, branch, host, tracker, region, tree, exists, read }: {
   };
 }
 
-function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branch: string; host: TicketSettings; tree: string | null; region: TicketRegion }) {
+function ticketPlaceOf({ key, branch, host, tree, region }: TicketPlaceInputs) {
   return {
     key,
     branch,
@@ -172,8 +119,10 @@ function ticketPlaceOf({ key, branch, host, tree, region }: { key: string; branc
  * The tracker the host file names: the enabled tracker plugin's source, built with the key its block names. It alone is built: a command that reads one ticket needs no publisher or reviewer, whose plugin a broken package must not refuse it for. The ticket is read through ticket mode's tracker, not the port of ADR 0046, which belongs to the gate and is synchronous.
  * @param host the host settings the run reads
  */
-const trackerOf = async (host: TicketSettings): Promise<TicketSource> =>
-  (await activatePlugins(host.providers, defaultCatalog(), { deps: realPluginDeps({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), blocks: ["tracker"] })).tracker();
+const trackerOf = async (host: TicketSettings): Promise<TicketSource> => {
+  const active = await activatePlugins(host.providers, defaultCatalog(), { deps: realPluginDependencies({ reviewing: gateHelpers(), env: process.env, stateDir: host.stateDir, pick: host.pick }), blocks: ["tracker"] });
+  return active.tracker();
+};
 
 /**
  * A downloaded file's name without the `attachment-<n>-` the download puts before the title the file was uploaded under.
@@ -188,9 +137,9 @@ const titleOf = (file: string): string => basename(file).replace(/^attachment-\d
  * @param tree the tree's path, as git names it
  */
 export function treeKeyUnder(folder: string, tree: string): string | null {
-  const rel = relative(realpathOf(folder), realpathOf(tree));
-  const isInsideRoot = rel !== "" && rel !== ".." && !rel.includes(sep) && !isAbsolute(rel);
-  return isInsideRoot ? rel : null;
+  const relativePath = relative(realpathOf(folder), realpathOf(tree));
+  const isInsideRoot = relativePath !== "" && relativePath !== ".." && !relativePath.includes(sep) && !isAbsolute(relativePath);
+  return isInsideRoot ? relativePath : null;
 }
 
 const realpathOf = (path: string): string => {
@@ -204,11 +153,11 @@ const realpathOf = (path: string): string => {
 /**
  * `git`'s answer, or null when git cannot give one: an unreadable answer is "cannot say", never a value.
  * @param git runs `git` with the given args and returns its output
- * @param args the arguments to `git`
+ * @param commandArguments the arguments to `git`
  */
-const gitOrNull = (git: (args: string[]) => string, args: string[]): string | null => {
+const gitOrNull = (git: GitSync, commandArguments: string[]): string | null => {
   try {
-    return git(args).trim() || null;
+    return git(commandArguments).trim() || null;
   } catch {
     return null;
   }
@@ -218,13 +167,7 @@ const gitOrNull = (git: (args: string[]) => string, args: string[]): string | nu
  * The first line of an error, as the refusals print it.
  * @param error the thrown value
  */
-const firstLine = (error: unknown): string => (error instanceof Error ? error.message : String(error)).split("\n")[0];
-
-/** One check's verdict: the refusal that stops the create, or the line a passing check prints. */
-type StepVerdict = { refusal: string | null; note: string | null };
-
-/** What the ticket's checks say about one create: the refusal that stops it (the first one), and the lines the passing checks print. */
-export type TicketChecks = { refusal: string | null; notes: string[] };
+const firstLine = (error: unknown): string => (Error.isError(error) ? error.message : String(error)).split("\n", 1)[0];
 
 /**
  * THE CHECKS OF A TICKET'S PULL REQUEST, in the order a row's are made: the owner, the draft policy, the review of the local diff (A11-440), the Region, and the changeset. The first refusal
@@ -240,7 +183,7 @@ export type TicketChecks = { refusal: string | null; notes: string[] };
  * @param given.diff the local tree's changed files, read the way the body's checks read them
  * @param given.rootFiles the files at the root of the tree, when the caller has listed them
  */
-export function ticketChecks(mode: string, rest: string[], given: { body: string; ticket: TicketContext; git: (args: string[]) => string; base: string; diff: DiffReading; rootFiles?: Set<string>; }): TicketChecks {
+export function ticketChecks(mode: string, rest: string[], given: TicketChecksInputs): TicketChecks {
   const { body, ticket, git, base, diff, rootFiles } = given;
   const early = ownerRefusal(ticket, git) ?? ticketDraftRefusal(mode, rest, ticket) ?? ticketBaseRefusal(mode, rest, git);
   if (early !== null) return { refusal: early, notes: [] };
@@ -255,7 +198,7 @@ export function ticketChecks(mode: string, rest: string[], given: { body: string
  * Run the checks in order, each only when the ones before it passed: the first refusal stops them, and the notes of every check run so far are kept.
  * @param steps the checks, each made when its turn comes
  */
-function firstRefusal(steps: readonly (() => StepVerdict)[]): TicketChecks {
+function firstRefusal(steps: readonly StepCheck[]): TicketChecks {
   const notes: string[] = [];
   for (const step of steps) {
     const verdict = noteOf(notes, step());
@@ -280,14 +223,14 @@ function noteOf(notes: string[], verdict: StepVerdict): StepVerdict {
  * @param ticket the ticket run's context: its key, folder and branch
  * @param git runs `git` in the tree `pr:open` runs in
  */
-function ownerRefusal(ticket: TicketContext, git: (args: string[]) => string): string | null {
+function ownerRefusal(ticket: TicketContext, git: GitSync): string | null {
   if (ticket.treeKey === null) {
     return `pr-open: REFUSED -- this working tree is not a repository's worktree under ${ticket.folder}, so it is not ${ticket.key}'s, and the pull request `
       + `would name no owner (A11-74). Run pr:open from the worktree ticket:worktree made for ${ticket.key}. Nothing was sent to GitHub.`;
   }
   const branch = gitOrNull(git, ["rev-parse", "--abbrev-ref", "HEAD"]);
   if (branch === ticket.branch) return null;
-  const where = branch === null ? "a checkout git could not read" : branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``;
+  const where = branch === null ? "a checkout git could not read" : (branch === "HEAD" ? "a detached HEAD" : `\`${branch}\``);
   return `pr-open: REFUSED -- ${ticket.key}'s branch is \`${ticket.branch}\`, but this working tree is on ${where}. Run pr:open from that branch's worktree. `
     + "Nothing was sent to GitHub (A11-74).";
 }
@@ -296,7 +239,7 @@ function ownerRefusal(ticket: TicketContext, git: (args: string[]) => string): s
  * THE BASE (HEY-184): a ticket run's pull request is based on the repository's default branch, read in the tree `git` runs in. A `--base` among the `rest` of the args handed to `gh pr <mode>` (`mode` is `create` or `edit`) that names another branch makes GitHub treat the pull request as a stack, which it will not
  * auto-merge, so a create or an edit of one is refused and says to rebase onto the default branch. `null` is "go on".
  */
-export function ticketBaseRefusal(mode: string, rest: string[], git: (args: string[]) => string): string | null {
+export function ticketBaseRefusal(mode: string, rest: string[], git: GitSync): string | null {
   const named = mode === "create" || mode === "edit" ? namedBaseOf(rest) : null;
   const why = named === null ? null : baseRefusal(named, defaultBranchOf(git));
   return why === null ? null : `pr-open: REFUSED -- ${why} Nothing was sent to GitHub (HEY-184).`;
@@ -312,7 +255,7 @@ export function ticketBaseRefusal(mode: string, rest: string[], git: (args: stri
  * @param options.git runs `git` in the tree
  * @param options.base `base` is the `origin/<base>` the create's diff is read against
  */
-function localReviewStep({ mode, body, ticket, git, base }: { mode: string; body: string; ticket: TicketContext; git: (args: string[]) => string; base: string }): StepVerdict {
+function localReviewStep({ mode, body, ticket, git, base }: LocalReviewStepInputs): StepVerdict {
   if (mode !== "create" || ticket.localReview === undefined) return { refusal: null, note: null };
   return localReviewCheck({ record: ticket.localReview.record, head: gitOrNull(git, ["rev-parse", "HEAD"]), base, body, key: ticket.key });
 }
@@ -327,12 +270,12 @@ function localReviewStep({ mode, body, ticket, git, base }: { mode: string; body
  */
 export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketContext): string | null {
   if (mode !== "create") return null;
-  const draft = rest.includes("--draft");
+  const isDraft = rest.includes("--draft");
   if (ticket.readyRun) {
-    return draft ? "pr-open: REFUSED -- `--draft` on a run whose machine opens pull requests ready (`tickets.drafts: false`). Drop `--draft`; the "
+    return isDraft ? "pr-open: REFUSED -- `--draft` on a run whose machine opens pull requests ready (`tickets.drafts: false`). Drop `--draft`; the "
       + "reviewer and the merge queue are the gate (A11-74). Nothing was sent to GitHub." : null;
   }
-  return draft ? null : "pr-open: REFUSED -- open the pull request as a draft: this machine's runs open drafts (`tickets.drafts` is true), so pass "
+  return isDraft ? null : "pr-open: REFUSED -- open the pull request as a draft: this machine's runs open drafts (`tickets.drafts` is true), so pass "
     + "`--draft`. Nothing was sent to GitHub (A11-74).";
 }
 
@@ -348,7 +291,7 @@ export function ticketDraftRefusal(mode: string, rest: string[], ticket: TicketC
  * @param deps.base the `origin/<base>` the diff is read against
  * @param deps.rootFiles the files at the root of the tree, when the caller has listed them
  */
-function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: { git: (args: string[]) => string; base: string; rootFiles?: Set<string>; }): StepVerdict {
+function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles }: RegionCheckInputs): StepVerdict {
   const declared = declaredRegionFiles(ticket.regionText, readTreeRoot(git, ["HEAD", base], rootFiles));
   if (declared === null) return { refusal: null, note: "REGION: not checked -- the ticket has no Region section" };
   const scope = regionScopeOf(ticket.treeKey ?? "", declared, body);
@@ -358,8 +301,7 @@ function regionCheck(body: string, ticket: TicketContext, { git, base, rootFiles
   return regionVerdict({ ticket, base, declared, scope, changed: diff.files });
 }
 
-
-function readDiffNames(git: (args: string[]) => string, base: string): { ok: true; files: string[] } | { ok: false; why: string } {
+function readDiffNames(git: GitSync, base: string): DiffNames {
   try {
     return { ok: true, files: git(["diff", "--name-only", "--no-renames", "-z", `${base}...HEAD`]).split("\0").filter(Boolean) };
   } catch (error) {
@@ -367,7 +309,7 @@ function readDiffNames(git: (args: string[]) => string, base: string): { ok: tru
   }
 }
 
-function regionVerdict({ ticket, base, declared, scope, changed }: { ticket: TicketContext; base: string; declared: string[]; scope: ReturnType<typeof regionScopeOf>; changed: string[] }): StepVerdict {
+function regionVerdict({ ticket, base, declared, scope, changed }: RegionVerdictInputs): StepVerdict {
   const standing = changed.map((file) => standingAgainstRegion(file, { region: scope.region, declared: scope.escaped, treeKey: scope.tree }));
   const outside = changed.filter((_file, index) => standing[index] === "outside");
   if (outside.length > 0) {
@@ -387,7 +329,7 @@ const NO_RELEASE_LINE = /^\s*no-release:[ \t]*(\S.*)$/m;
  * @param options the repository's changeset facts
  * @param options.hasChangesets whether the tree has a `.changeset/config.json`
  */
-function changesetCheck(body: string, diff: DiffReading, { hasChangesets }: { hasChangesets: boolean; }): StepVerdict {
+function changesetCheck(body: string, diff: DiffReading, { hasChangesets }: ChangesetOptions): StepVerdict {
   if (!hasChangesets) return { refusal: null, note: "CHANGESET: not checked -- this repository has no .changeset/config.json" };
   if (!diff.ok) {
     return { refusal: `pr-open: REFUSED -- could not read the diff to check for a changeset (${diff.why}). Nothing was sent to GitHub (A11-74).`, note: null };
@@ -399,8 +341,6 @@ function changesetCheck(body: string, diff: DiffReading, { hasChangesets }: { ha
   return { refusal: "pr-open: REFUSED -- this repository releases its packages with changesets, and this diff adds none. Add one under `.changeset/`, or "
     + "say why none is due with a `no-release: <reason>` line in the body. Nothing was sent to GitHub (A11-74).", note: null };
 }
-
-export { ticketClosesReport };
 
 /** A `Pre-PR review:` line, at the start of a line or after a list marker, as a worker writes it: the skill's name and what it changed. */
 const PRE_REVIEW_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Pre-PR review:(?:\*\*|__)?\s*(\S.*)$/gm;
@@ -416,7 +356,7 @@ const PRE_REVIEW_LINE = /^\s*(?:[-*]\s+)?(?:\*\*|__)?Pre-PR review:(?:\*\*|__)?\
  * @param given.keywords the tracker's two words
  * @param given.acceptance whether the acceptance report is listed, true by default
  */
-export function ticketBodyReports(key: string, given: { prReview: string | null; keywords: Keywords; acceptance?: boolean }): BodyReport[] {
+export function ticketBodyReports(key: string, given: BodyReportsOptions): BodyReport[] {
   const { prReview, keywords, acceptance = true } = given;
   const reports: BodyReport[] = CI_BODY_REPORTS.filter((report) => acceptance || report.name !== "acceptance").map((report) => (report.name === "closes" ? { name: report.name, report: ({ body }) => ticketClosesReport(body, key, keywords) } : report));
   return prReview === null ? reports : [...reports, { name: "pr-review", report: ({ body }) => preReviewReport(body, prReview) }];
@@ -428,9 +368,9 @@ export function ticketBodyReports(key: string, given: { prReview: string | null;
  * @param body the ticket run's body
  * @param skill the skill the machine names
  */
-export function preReviewReport(body: string, skill: string): { ok: boolean; lines: string[]; } {
-  const named = [...body.matchAll(PRE_REVIEW_LINE)].some(([, rest]) => rest.replace(/[`*]/g, "").split(/[\s;,()]+/).some((word) => word.replace(/\.$/, "") === skill));
-  if (named) return { ok: true, lines: [`PR-REVIEW: ${skill} -- the body records that it ran`] };
+export function preReviewReport(body: string, skill: string): PreReviewReport {
+  const isNamed = body.matchAll(PRE_REVIEW_LINE).some(([, rest]) => rest.replaceAll(/[`*]/g, "").split(/[\s;,()]+/).some((word) => word.replace(/\.$/, "") === skill));
+  if (isNamed) return { ok: true, lines: [`PR-REVIEW: ${skill} -- the body records that it ran`] };
   return refuse(`PR-REVIEW: MISSING -- the body needs a \`Pre-PR review: ${skill} ran on the whole diff; it changed: <what, or nothing>\` line, since this machine `
     + `requires that review before a pull request (A11-86). Nothing was sent to GitHub.`);
 }

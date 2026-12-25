@@ -1,7 +1,7 @@
 // @ts-check
 import { pullLabel } from "../board-view/pull-label.ts";
 import type { Verdict } from "../../review/review-verdict.types.ts";
-import type { PlannerDecision, Standoff } from "../queue/standoff-types.ts";
+import type { PlannerDecision, Standoff } from "../queue/queue-standoff.types.ts";
 
 /**
  * How a comment that records a refused re-review starts. The gate (`review-verdict.ts`) reads a comment as a verdict only when it opens `Review of` or `Re-read of`, so this one is read as none. The board posts it from its own account, whose replies start a re-review, so {@link isRereviewComment} leaves them out.

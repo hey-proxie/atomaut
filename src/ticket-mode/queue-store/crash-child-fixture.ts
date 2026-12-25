@@ -12,12 +12,12 @@ import { parseTicketSettings } from "../settings/settings.ts";
 import { queueOf, ticketOf, withFields } from "./queue-fixture.ts";
 import { flushAtExit } from "./store.ts";
 
-const [dir, mode] = process.argv.slice(2);
-const queuePath = join(dir, "queue.json");
+const [directory, mode] = process.argv.slice(2);
+const queuePath = join(directory, "queue.json");
 saveQueue(queuePath, queueOf("NBF-1"));
 const pool = { tick: async () => undefined } as unknown as NonNullable<BoardDeps["pool"]>;
-const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/demo" }, stateDir: dir, tickets: {} }), source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48),
-  queuePath, choicePath: join(dir, "choice.json"), pool, version: null, next: () => null });
+const board = createBoard({ settings: parseTicketSettings({ clones: { demo: "/r/demo" }, stateDir: directory, tickets: {} }), source: createFakeTracker([]), codeHost: createFakeCodeHost(), key: "a".repeat(48),
+  queuePath, choicePath: join(directory, "choice.json"), pool, version: null, next: () => null });
 flushAtExit(board.store, (line) => void process.stderr.write(`${line}\n`));
 process.on("SIGTERM", () => process.exit(143));
 board.store.set(board.store.get());

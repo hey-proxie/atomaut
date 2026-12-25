@@ -1,4 +1,4 @@
-import type { Providers } from "../ticket-mode/providers/providers.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import type { ProviderBlock } from "./concerns.ts";
 import type { Failure } from "./health.types.ts";
 import type { LoadResult } from "./loader.types.ts";

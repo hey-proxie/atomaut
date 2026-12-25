@@ -1,6 +1,6 @@
 import type { PoolDeps as PoolDependencies } from "./pool-seams.types.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
-import type { DrainStore } from "../pool-start/pool-drain.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 export type FixtureOptions = Readonly<{
   keys?: readonly string[];

@@ -9,7 +9,6 @@ import { createFakeTracker } from "../plugins/fakes/tracker.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
 import { createConnections } from "./remote-access/connections.ts";
-import type { ConnectionsRead } from "./remote-access/connections.ts";
 import { measuredOver } from "./instance-health/health-fixture.ts";
 import type { HealthView } from "./health-route.types.ts";
 import { passedOn } from "./remote-access/remote-proxy.ts";
@@ -19,6 +18,7 @@ import { createUi } from "./ui-server.ts";
 import type { ListeningPort } from "./ui-server.types.ts";
 import type { ListenHandler, LoopReader } from "./ui-server-health.types.ts";
 import type { LoopReading } from "./instance-health/loop-delay.types.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
 import assert from "node:assert/strict";
 
 const PAGE: LoopReading = { p50Ms: 0, p99Ms: 1.2, maxMs: 3, windowMs: 60_000, sinceStartMaxMs: 9, at: 1_761_400_000_000 };

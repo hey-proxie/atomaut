@@ -13,7 +13,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { stopVerdict } from "../hook.ts";
@@ -31,6 +30,7 @@ import { blockedByMerged, ANNOUNCEMENT_PULL, plannedWithFindings, PLAN_BODY, NAM
 import { blocks, setup, PLANNER, BATCH_PLANNER, BATCH, put, settled, captureStderr } from "./run-setup-fixture.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 import { sentBackWords, endWith } from "./tracker-and-writer-fixture.test.support.ts";
+import assert from "node:assert/strict";
 
 /**
  * The addresses a brief's fenced line form holds: the ones the plan must name.

@@ -6,7 +6,7 @@
  *
  * A RUN NEVER REACHES IT: the server refuses to start under `ATOMAUT_TICKET`, the hook refuses every tool of the `agent-org` server, and the route's path.
  */
-import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../ticket-mode/pull-routes/pull-disarm-route.ts";
+import type { AlreadyDisarmed, Disarmed, RecordedWhy } from "../ticket-mode/pull-routes/pull-disarm-route.types.ts";
 import { actionTool } from "./action-tools.ts";
 import { CONFIRM_SCHEMA, confirmRefusal, objectSchema, optionalText, textArgument, WHO_SCHEMA } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";

@@ -3,13 +3,15 @@
  */
 
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { Connection, Connections, Target } from "./connections.ts";
+import type { Connections } from "./connections.ts";
 import { createLastKnown, lastKnownDirectory } from "./last-known.ts";
-import { proxy, type Forward } from "./remote-proxy.ts";
+import { proxy } from "./remote-proxy.ts";
+import type { Forward } from "./remote-proxy.ts";
 import { Unreachable } from "./remote.ts";
 import { CANNOT_REACH_INSTANCE, PERSONAL, TERMINAL, fixed, flaky, overSsh } from "./remote-proxy-fixture.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
+import type { Connection, Target } from "./connections.types.ts";
+import assert from "node:assert/strict";
 
 /** Connections whose one ssh connection's tunnel is `before` until it is restarted, then `after`, or fails to open again with `reopenFails`. */
 function restartable(before: Target, after: Target, reopenFails: string | null = null) {

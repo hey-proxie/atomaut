@@ -1,15 +1,15 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- every scenario runs on a fixture instance of in-memory fakes; fetch is replaced so a call that tried to leave would be counted
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { faultInjection } from "./command.ts";
 import { KEYS, runScenario, SCENARIOS } from "./scenarios.ts";
 import { stuckOf } from "./stuck-runs.ts";
 import type { AsyncWork, CommandRun, CountedFetchValue, FetchCounter, Scenario } from "./scenarios.types.ts";
 import type { ScenarioResult } from "./stuck-runs.types.ts";
-import type { RunEvent } from "../queue/run-log.ts";
 import { fakePullUrl } from "../../plugins/fakes/code-host.ts";
 import { FIXTURE_REPOSITORY } from "./fault-pulls.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const scenarioNamed = (name: string): Scenario => SCENARIOS.find((scenario) => scenario.name === name)!;
 

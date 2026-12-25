@@ -13,7 +13,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
@@ -26,6 +25,7 @@ import { stateTracker } from "./tracker-and-writer-fixture.test.support.ts";
 import type { DenyRule } from "./index.types.ts";
 import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
+import assert from "node:assert/strict";
 
 /**
  * A run that asked a person a question and parked, on a machine that moves its ticket to In Progress; its workspace is closed and a retry is queued.

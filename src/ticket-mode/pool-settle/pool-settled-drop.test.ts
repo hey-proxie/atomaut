@@ -6,26 +6,39 @@ import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { logOf } from "../queue/run-log.ts";
 import type { TicketSource } from "../ticket-source/source.ts";
+import type { CapturedAct, Restore } from "./pool-settled-drop.types.ts";
 
 /** Run `act` with the board's log captured, and return the lines it wrote. */
-async function captureStderr(act: () => Promise<void>): Promise<string[]> {
+async function captureStderr(act: CapturedAct): Promise<string[]> {
   const written: string[] = [];
-  const write = process.stderr.write;
-  process.stderr.write = ((chunk: string) => { written.push(String(chunk)); return true; }) as typeof process.stderr.write;
-  await act().finally(() => { process.stderr.write = write; });
+  await whileRecording(recordStderr(written), act);
   return written;
+}
+
+function recordStderr(written: string[]): Restore {
+  const write = process.stderr.write;
+  process.stderr.write = ((chunk: string) => { written.push(chunk); return true; }) as typeof process.stderr.write;
+  return () => { process.stderr.write = write; };
+}
+
+async function whileRecording(restore: Restore, act: CapturedAct): Promise<void> {
+  try {
+    await act();
+  } finally {
+    restore();
+  }
 }
 
 const dropLine = (key: string, type: string): string => `ticket:serve: ${key}: its ticket is ${type} in the tracker, so the board dropped its queued run instead of starting it\n`;
 const tracker = (...keys: string[]) => createFakeTracker(keys.map((key) => fakeTicket(key)));
-const onQueue = (made: ReturnType<typeof poolFixture>, key: string): boolean => made.store.get().entries.some((e) => e.ticket.key === key);
+const isOnQueue = (made: ReturnType<typeof poolFixture>): boolean => made.store.get().entries.some((entry) => entry.ticket.key === "NBF-1");
 
 test("HEY-158: a queued ticket moved to Done is dropped on the next tick, not started, with `removed` in its run log and a board-log line", async () => {
   const fake = tracker("NBF-1");
   const made = poolFixture({ keys: ["NBF-1"], source: fake });
   await fake.setState?.("NBF-1", "Done");
   const written = await captureStderr(() => made.pool.tick());
-  assert.equal(onQueue(made, "NBF-1"), false);
+  assert.equal(isOnQueue(made), false);
   assert.equal(made.herdr.envs.size, 0, "no pane was opened");
   assert.equal(logOf(made.store.get(), "NBF-1").at(-1)?.kind, "removed");
   assert.deepEqual(written.filter((line) => line.includes("dropped its queued run")), [dropLine("NBF-1", "completed")]);
@@ -37,8 +50,8 @@ test("HEY-158: a Canceled ticket is dropped too, and so is a queued planning run
   await fake.setState?.("NBF-1", "Canceled");
   await fake.setState?.("NBF-2", "Done");
   const written = await captureStderr(() => made.pool.tick());
-  assert.deepEqual(made.store.get().entries.map((e) => e.ticket.key), []);
-  assert.deepEqual(written.filter((line) => line.includes("dropped its queued run")).sort(), [dropLine("NBF-1", "canceled"), dropLine("NBF-2", "completed")]);
+  assert.deepEqual(made.store.get().entries.map((entry) => entry.ticket.key), []);
+  assert.deepEqual(written.filter((line) => line.includes("dropped its queued run")).toSorted((left, right) => Number(left > right) - Number(left < right)), [dropLine("NBF-1", "canceled"), dropLine("NBF-2", "completed")]);
 });
 
 test("HEY-158: of two tickets queued together, only the one still open is started", async () => {
@@ -46,7 +59,7 @@ test("HEY-158: of two tickets queued together, only the one still open is starte
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], source: fake });
   await fake.setState?.("NBF-1", "Done");
   await made.pool.tick();
-  assert.equal(onQueue(made, "NBF-1"), false);
+  assert.equal(isOnQueue(made), false);
   assert.equal(made.entry("NBF-2").phase, "running");
 });
 
@@ -75,7 +88,7 @@ test("HEY-158: a source with no `stateTypes` is asked ticket by ticket", async (
   const made = poolFixture({ keys: ["NBF-1"], source: bare });
   await fake.setState?.("NBF-1", "Done");
   await made.pool.tick();
-  assert.equal(onQueue(made, "NBF-1"), false);
+  assert.equal(isOnQueue(made), false);
 });
 
 test("HEY-158: a later step of a partial run on a ticket the integration completed is not dropped: its start puts the ticket back", async () => {
@@ -95,5 +108,5 @@ test("HEY-158: a review round on a partial run, holding the steps that remain, i
   made.store.set({ ...made.store.get(), entries: [{ ...entry, review: [], steps: [{ step: 1, of: 3, prs: ["https://github.com/a11ign/agent-org/pull/1"] }] }] });
   await fake.setState?.("NBF-1", "Done");
   await made.pool.tick();
-  assert.equal(onQueue(made, "NBF-1"), true);
+  assert.equal(isOnQueue(made), true);
 });

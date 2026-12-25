@@ -5,11 +5,11 @@
  * `merged` event; a `merged` event with no commit is amended once; and the code host is asked sparingly.
  */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import type { CodeHost } from "../../plugins/contracts/code-host.types.ts";
 import { logEvent } from "../queue/run-log.ts";
 import { board, COMMIT, mergedEvents, MINUTE, pullUrl, REPOSITORY, T0 } from "./fixture.ts";
 import { MAX_READS, OPEN_READ_MS, syncPullMerges } from "./sweep.ts";
+import type { HostWithOptionalRead } from "./record.types.ts";
+import assert from "node:assert/strict";
 
 const MERGED_AT = "2026-12-17T11:42:10Z";
 const asked = (made: ReturnType<typeof board>): string[] => made.codeHost.calls.filter((call) => call.startsWith("readPullMerge") || call.startsWith("readPullState"));
@@ -80,13 +80,13 @@ test("HEY-171: a read that fails is tried again after ten minutes, and one that 
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT } });
   made.store.set(logEvent(made.store.get(), "A-1", { at: T0 - 20 * MINUTE, body: { kind: "merged", url: pullUrl(121) } }));
   const real = made.codeHost.readPullMerge!.bind(made.codeHost);
-  let failing = true;
-  made.codeHost.readPullMerge = async (url) => (failing ? null : real(url));
+  let isFailing = true;
+  made.codeHost.readPullMerge = async (url) => (isFailing ? null : real(url));
   await syncPullMerges(made.ctx);
   assert.equal(mergedEvents(made.store, "A-1")[0].commit, undefined, "a failed read leaves the event as it was");
   await syncPullMerges(made.ctx);
   assert.equal(made.codeHost.calls.length, 0, "a read that failed is not asked again within ten minutes, so it cannot take the budget of the pass from the pull requests behind it");
-  failing = false;
+  isFailing = false;
   made.clock.now += OPEN_READ_MS;
   await syncPullMerges(made.ctx);
   assert.deepEqual([mergedEvents(made.store, "A-1")[0].commit, mergedEvents(made.store, "A-1")[0].mergedAt], [null, MERGED_AT]);
@@ -98,7 +98,7 @@ test("HEY-171: a read that fails is tried again after ten minutes, and one that 
 test("HEY-171: a host without readPullMerge is asked readPullState for an open pull request, and records null for the commit and the time", async () => {
   const made = board([{ key: "A-1", pulls: [121] }]);
   made.codeHost.seedPull(REPOSITORY, 121, { state: "merged", ended: { mergedAt: MERGED_AT, mergeCommit: COMMIT } });
-  (made.codeHost as { readPullMerge?: CodeHost["readPullMerge"] }).readPullMerge = undefined;
+  (made.codeHost as HostWithOptionalRead).readPullMerge = undefined;
   await syncPullMerges(made.ctx);
   assert.deepEqual(mergedEvents(made.store, "A-1").map(({ at: _at, ...event }) => event), [{ kind: "merged", url: pullUrl(121), commit: null, mergedAt: null }]);
   assert.deepEqual(asked(made), [`readPullState ${pullUrl(121)}`]);

@@ -1,5 +1,6 @@
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RoundCause, RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.ts";
+import type { RoundCause } from "../queue/run-log.types.ts";
 
 /** A round the run log has, as the log writes it. */
 export type Round = Extract<RunEvent, { kind: "round" }>;

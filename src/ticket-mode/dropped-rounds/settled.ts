@@ -11,7 +11,7 @@ import { isNotice } from "../pull-reading/board-notices.ts";
 import { errorLine } from "../failure-alerts/error-line.ts";
 import { readEach } from "../pool-settle/pool-reads.ts";
 import { log } from "../pool/pool-state.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { readFeedbackOf } from "../pull-reading/read-feedback.ts";
 import { accountNameOf, isWorkersAuthor } from "../reviewer-port/reviewer-port.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";

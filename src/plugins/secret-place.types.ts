@@ -1,4 +1,4 @@
-import type { BlockReport } from "../ticket-mode/providers/providers.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 /** Why the page does not take a secret, as a sentence that ends in what to do instead. */
 export type NotEntered = Readonly<{ why: string }>;

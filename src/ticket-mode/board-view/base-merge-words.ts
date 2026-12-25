@@ -1,5 +1,5 @@
 // @ts-check
-import type { BaseMergeStep } from "../queue/run-log.ts";
+import type { BaseMergeStep } from "../queue/run-log.types.ts";
 import { pullLabel } from "./pull-label.ts";
 
 /**

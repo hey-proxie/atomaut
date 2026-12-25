@@ -1,11 +1,11 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- pure
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { runTimeline } from "./board-view/run-timeline.ts";
 import type { ViewEntry } from "./board-view/view-types-and-filters.ts";
-import type { RunEvent } from "./queue/run-log.ts";
 import type { StartedRunEvent } from "./run-timeline.types.ts";
+import type { RunEvent } from "./queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const PULL = "https://github.com/a11ign/agent-org/pull/1";
 const stored = (over: Partial<ViewEntry> = {}): ViewEntry => ({ ticket: { key: "A" }, phase: "finished", model: "opus", effort: "high", queuedAt: 10, startedAt: 20, finishedAt: 30,

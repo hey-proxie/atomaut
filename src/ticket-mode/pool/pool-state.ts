@@ -1,6 +1,6 @@
 // @ts-check
 
-import { type Entry, type Outcome, type PublishRun, type RunChoice, type WriterRun } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Outcome, PublishRun, RunChoice, WriterRun } from "../queue/queue-entries-and-outcomes.ts";
 import { batchDirectory, batchFolder, publishDirectory, publishFolder } from "./pool-paths.ts";
 import type { RunPlace } from "./pool-paths.types.ts";
 import { herdrName } from "./pool-herdr.ts";

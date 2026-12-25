@@ -8,7 +8,6 @@
  */
 import { runStatus } from "../ticket-mode/board-view/pull-status-and-notes.ts";
 import type { ViewEntry } from "../ticket-mode/board-view/view-types-and-filters.ts";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
 import { DETAIL_SCHEMA, KEY_SCHEMA, keyArgument, objectSchema, optionalFlag, optionalPositive, optionalText, textArgument, timeArgument, timeSchema, isDetailWanted } from "./tool-arguments.ts";
 import type { Args } from "./tool-arguments.types.ts";
 import { failureText } from "./board-client.ts";
@@ -28,6 +27,7 @@ import { isForMany, KEYS_SCHEMA, manyTickets } from "./ticket-keys.ts";
 import { conciseTicketText, detailTicketText, noRunLines, readTicketText } from "./ticket-text.ts";
 import { runLines } from "./read-tools/run-lines.ts";
 import { statusText } from "./read-tools/status-text.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 
 export const READ_ONLY = { readOnlyHint: true, openWorldHint: false } as const;
 const LOG_TAIL = 10;

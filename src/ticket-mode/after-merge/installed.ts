@@ -3,11 +3,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { log } from "../pool/pool-state.ts";
 import { hasAcceptanceFile } from "./acceptance-file.ts";
-import type { RunEvent } from "../queue/run-log.ts";
 import { commitsHeld } from "../unrouted-waits/running.ts";
 import type { InstalledReads, Merge, MergedRunEvent, PackageManifestRepository } from "./installed.types.ts";
-
+import type { RunEvent } from "../queue/run-log.types.ts";
 export { hasAcceptanceFile } from "./acceptance-file.ts";
+
 
 /** How long a change merged into a repository other than the tool's has to be released and installed before it reads as installed. */
 export const OTHER_REPOSITORY_GRACE_MS = 60 * 60_000;

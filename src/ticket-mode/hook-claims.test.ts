@@ -5,11 +5,11 @@ import { existsSync, mkdirSync, readFileSync, rmSync, utimesSync, writeFileSync 
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { stopVerdict } from "./hook.ts";
-import { outcomeWritten } from "./pool-settle/pool-outcome.ts";
 import { CLAIMS_GIVEN_FILE, CLAIMS_RETRIED_FILE } from "./plan-claims/path-claims.ts";
 import type { PlanningRunOptions, RetriedClaims } from "./hook-claims.types.ts";
 import { FINDINGS_GIVEN_FILE, ORDER_FILE, QUESTION_FILE } from "./worker-files/worker-files.ts";
 import type { HeldClaim } from "./plan-claims/path-claims.types.ts";
+import { isOutcomeWritten } from "./pool-settle/pool-outcome.ts";
 import assert from "node:assert/strict";
 
 const PLANNED = { kind: "planned" };
@@ -67,10 +67,10 @@ test("A11-212: a planned stop whose plan claims a folder another ticket writes i
   const retried = JSON.parse(readFileSync(join(directory, CLAIMS_RETRIED_FILE), "utf8")) as RetriedClaims;
   assert.deepEqual(retried.folders, ["atomaut:ui/test/"]);
   assert.equal(existsSync(join(directory, "stop-refusals")), false, "the retry does not use the outcome refusal count");
-  assert.equal(outcomeWritten(directory), false, "the refused outcome is stale, so the board does not settle the plan while the planner narrows it");
+  assert.equal(isOutcomeWritten(directory), false, "the refused outcome is stale, so the board does not settle the plan while the planner narrows it");
   writeFileSync(join(planDir("A11-200"), "plan.md"), planWith("atomaut:ui/test/settings/", "atomaut:ui/src/pages/settings/"));
   writeOutcomeAgain(directory);
-  assert.equal(outcomeWritten(directory), true, "the outcome the planner writes again is the board's to read");
+  assert.equal(isOutcomeWritten(directory), true, "the outcome the planner writes again is the board's to read");
   assert.equal(stopVerdict(directory).code, 0, "a plan that now claims its own folders is allowed");
 });
 

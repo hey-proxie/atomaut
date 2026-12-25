@@ -7,15 +7,12 @@ import type { HerdrPlace } from "../herdr/herdr-place.types.ts";
 import type { ShellReading } from "../shell-command/shell-command.types.ts";
 import type { HerdrCopies } from "../herdr/herdr-copies.types.ts";
 import type { HerdrStatusFile } from "../herdr-upkeep.ts";
-import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.ts";
 import type { WaitDaysRead } from "./doctor-wait-days.types.ts";
 import type { SpansRead } from "./doctor-spans.types.ts";
-import type { Watch } from "../../ticket-mode/reliability/watch.ts";
-import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.ts";
 import type { FolderPaths } from "../migration/folder-move.types.ts";
 import type { ChromiumReport } from "../programs/chromium.types.ts";
 import type { EventTunnelReading } from "./doctor-event-tunnel.types.ts";
-import type { Providers, ProviderBlock } from "../../ticket-mode/providers/providers.ts";
+import type { ProviderBlock } from "../../ticket-mode/providers/providers.ts";
 import type { Check } from "./rows/check-row.types.ts";
 import type { Restarting } from "../restart-watch/finding.types.ts";
 import type { RepairSeams } from "./doctor-repair.types.ts";
@@ -32,6 +29,10 @@ import type { HealthFigures } from "../../ticket-mode/instance-health/health-fig
 import type { WatchdogView } from "../../ticket-mode/instance-health/watchdog-record.types.ts";
 import type { HostFacts } from "../../ticket-mode/plugin-settings/plugin-contract.types.ts";
 import type { PluginProblems } from "../../ticket-mode/plugin-settings/plugins.types.ts";
+import type { RunVersion, PluginCopy } from "../../ticket-mode/queue/queue-pins.types.ts";
+import type { FlakesView } from "../../ticket-mode/pull-reading/flakes.types.ts";
+import type { Providers } from "../../ticket-mode/providers/providers.types.ts";
+import type { Watch } from "../../ticket-mode/reliability/watch.types.ts";
 
 /** The board UI's build as this machine has it (A11-191): the folder `/` is served from, or null; whether the running version's release ships one; and where it is looked for. */
 export type UiBuildReading = Readonly<{ found: string | null; declared: boolean; looked: string; version: string | null }>;

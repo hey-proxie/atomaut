@@ -14,8 +14,8 @@ import type { Args } from "./tool-arguments.types.ts";
 import { oneLine } from "./cap.ts";
 import { PULL_SCHEMA } from "./pull-tools.ts";
 import type { Tool, ToolAnswer } from "./protocol.types.ts";
-import type { Rebase, Rerun } from "../ticket-mode/pull-routes/pull-rerun-route.ts";
 import type { PullRerunToolDependencies } from "./pull-rerun-tools.types.ts";
+import type { Rebase, Rerun } from "../ticket-mode/pull-routes/pull-rerun-route.types.ts";
 
 /** The writes reach the code host, which is outside the board, and change nothing that cannot be done again. */
 const WRITES_HOST = { readOnlyHint: false, destructiveHint: false, openWorldHint: true } as const;

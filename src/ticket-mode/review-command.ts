@@ -15,7 +15,7 @@ import { activatePlugins, realPluginDeps } from "../plugins/active.ts";
 import { reviewingBeforeActivation } from "../plugins/reviewing-helpers.ts";
 import type { Catalog } from "../plugins/manifest.types.ts";
 import { defaultCatalog } from "../plugins/registry.ts";
-import type { Providers } from "./providers/providers.ts";
+import type { Providers } from "./providers/providers.types.ts";
 import { enableReviewerCommand } from "./reviewer-port/concern-states.ts";
 import { gateReviewJudge, readReviewerMemory, reviewerMemoryPath, reviewPostedAt, reviewWordAt, startedWords, writeReviewerMemory } from "./reviewer-port/reviewer-port.ts";
 import type { ReviewerMemory } from "./reviewer-port/reviewer-port.ts";

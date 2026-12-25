@@ -8,7 +8,7 @@ import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
 import type { Blocker, Keywords, Ticket } from "../ticket-source/source.ts";
 import type { StackBase } from "../board-view/pull-status-and-notes.ts";
 import type { Continues } from "../queue/queue-entries-and-outcomes.ts";
-import type { ReleasedWait } from "../queue/queue-blocker-wait.ts";
+import type { ReleasedWait } from "../queue/queue-blocker-wait.types.ts";
 import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import type { CommentsRead } from "../ticket-source/ticket-comments.ts";
 import { CHECK_CHANGED_RULE, heldText, PUSH_ONCE_RULE } from "../ci-spend/rules.ts";

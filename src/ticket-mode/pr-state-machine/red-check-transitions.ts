@@ -2,16 +2,10 @@
 /**
  * The transitions of a pull request's red checks (A11-154, A11-300): what the board does next, from what it read and when it read it. PURE: it reads no file, network or clock.
  */
-import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { CheckHead } from "../board-view/view-types-and-filters.ts";
-import type { FlakeCandidate, RerunRecord } from "../board-view/check-rerun-record.types.ts";
+import type { FlakeCandidate } from "../board-view/check-rerun-record.types.ts";
 import { failedTestOf } from "./failure-words.ts";
-
-/**
- * A failing check with what its job's log says of it: the lines to quote, and why it is the infrastructure's and not the code's, when it is. `refusals` are the log's lines that say the check refused
- * (A11-179): a refusal names the ticket that owns what it refuses, and its words are not an error line's.
- */
-export type ReadCheck = Readonly<{ name: string; lines: readonly string[]; refusals: readonly string[]; infrastructure: string | null; readable: boolean; detailsUrl: string | null }>;
+import type { CheckEvent, CheckStep, ChecksRead, HeadedRead, NotedHead, ReadCheck, RedsAtHead, RerunReason, RerunRecordOptions, RerunStep, RerunningHead } from "./red-check-transitions.types.ts";
 
 /** The longest a red check that has others still running waits for its run to finish before the board reruns it anyway: GitHub reruns the failed jobs of a run only once the whole run has finished (A11-300). */
 export const RERUN_WAIT_MS = 45 * 60_000;
@@ -20,10 +14,7 @@ export const RERUN_WAIT_MS = 45 * 60_000;
 export const RERUN_SETTLE_MS = 5 * 60_000;
 
 /** The reasons a red check is rerun for at one head: the code failed it, the worker's reply says it is not the change's, or the infrastructure failed it. */
-export const RERUN_REASONS = ["code", "reply", "infrastructure"] as const;
-
-/** Why a red check was rerun. */
-export type RerunReason = (typeof RERUN_REASONS)[number];
+export const RERUN_REASONS = ["code", "reply", "infrastructure"] as const satisfies readonly RerunReason[];
 
 /**
  * The most reruns of one red check at one head, as many as there are reasons: the property tests of `pr-state-machine.test.ts` hold every random sequence to it. A head's record keeps only its last answer, so an infrastructure rerun can come again after the rerun a reply asked for, but a round's replies are read once for a head (`PoolContext.repliesRead`).
@@ -47,47 +38,6 @@ export const checkNames = (checks: readonly Pick<ReadCheck, "name">[]): string =
 
 const reasons = (checks: readonly ReadCheck[]): string => [...new Set(checks.map((check) => check.infrastructure))].join(" and ");
 
-/** What the machine reads of a pull request at a watch: the parts of the code host's feedback the check rules turn on. */
-export type ChecksRead = Pick<PullFeedback, "head" | "failing" | "failures" | "failedAt" | "pendingRequired"> & Partial<Pick<PullFeedback, "state">>;
-
-/** The red checks of a head once their logs are read: the code's own, the infrastructure's, and how many fail where the run's files are not (A11-179). */
-export type ReadReds = Readonly<{ own: readonly ReadCheck[]; infrastructure: readonly ReadCheck[]; outside: number }>;
-
-/**
- * What the board has found, fed to {@link checkStep}: a watch's read of the pull request; the logs of its red checks, once a step asked for them; the checks a worker's reply calls unrelated (A11-300); or a rerun the code host refused, with its reason.
- * `now` is the caller's clock, read once, so the machine reads none.
- */
-export type CheckEvent =
-  | Readonly<{ on: "watch"; read: ChecksRead; now: number }>
-  | Readonly<{ on: "logs"; head: string; reds: ReadReds; now: number }>
-  | Readonly<{ on: "unrelated-reply"; head: string; checks: readonly ReadCheck[]; now: number }>
-  | Readonly<{ on: "refused"; head: string; rerun: Extract<CheckStep, { do: "rerun" }>; why: string }>;
-
-/**
- * What the board does next, from {@link checkStep}:
- * - `nothing`: no head, nothing red, or the head is answered already;
- * - `end`: the pull request merged or was closed, and its record goes;
- * - `wait`: not yet, and `reason` says why;
- * - `record-pass`: the rerun of the code's checks came out green: write its `flakes` and keep `record`, or, when the flake log cannot be written, do `otherwise`;
- * - `read-replies`: a round ended with the head where it was and the checks still red: read the worker's replies (A11-300);
- * - `read-logs`: read the red checks' logs and the checks red elsewhere, and feed them back as `logs`; `reran` is the head's record when the board reran at it already;
- * - `rerun`: rerun the jobs behind `checks` and keep `record`, whose note the log says, or feed a refusal back;
- * - `round`: brief a worker on `own`, naming `infrastructure`;
- * - `name`: a person decides, and `record` says why;
- * - `hold`: every red check fails where the run's files are not (A11-179): the hold rules answer it.
- */
-export type CheckStep =
-  | Readonly<{ do: "nothing" }>
-  | Readonly<{ do: "end"; as: "merged" | "closed" }>
-  | Readonly<{ do: "wait"; reason: string }>
-  | Readonly<{ do: "record-pass"; record: CheckHead & { rerun: RerunRecord }; flakes: readonly FlakeCandidate[]; otherwise: CheckStep }>
-  | Readonly<{ do: "read-replies" }>
-  | Readonly<{ do: "read-logs"; reran: CheckHead | undefined }>
-  | Readonly<{ do: "rerun"; for: RerunReason; checks: readonly ReadCheck[]; record: CheckHead & { note: string }; own: readonly ReadCheck[]; infrastructure: readonly ReadCheck[] }>
-  | Readonly<{ do: "round"; own: readonly ReadCheck[]; infrastructure: readonly ReadCheck[]; record: CheckHead }>
-  | Readonly<{ do: "name"; record: CheckHead & { note: string } }>
-  | Readonly<{ do: "hold" }>;
-
 const NOTHING: CheckStep = { do: "nothing" };
 
 /**
@@ -95,7 +45,7 @@ const NOTHING: CheckStep = { do: "nothing" };
  * @param known the record the board holds for the pull request
  * @param head the head the watch read, or null
  */
-export const isUnsettledRerun = (known: CheckHead | undefined, head: string | null): known is CheckHead & { rerun: RerunRecord } =>
+export const isUnsettledRerun = (known: CheckHead | undefined, head: string | null): known is RerunningHead =>
   known?.step === "rerun" && known.head === head && known.rerun !== undefined && known.rerun.passed !== true && known.rerun.candidates.length > 0;
 
 /**
@@ -103,15 +53,15 @@ export const isUnsettledRerun = (known: CheckHead | undefined, head: string | nu
  * @param record the rerun's record
  * @param read the watch's read of the pull request
  */
-const rerunCameOutGreen = (record: RerunRecord, read: ChecksRead): boolean =>
-  read.pendingRequired !== undefined && read.pendingRequired.length === 0 && !record.candidates.some(({ check }) => read.failures.some(({ name }) => name === check));
+const isRerunCameOutGreen = (record: RerunningHead["rerun"], read: ChecksRead): boolean =>
+  read.pendingRequired !== undefined && read.pendingRequired.length === 0 && record.candidates.every(({ check }) => read.failures.every(({ name }) => name !== check));
 
 /**
  * Whether the pull request has checks still running, and the failure is recent enough to wait for them: the failed jobs of a run can be rerun only once the run has finished. A failure with no time is not waited for. PURE.
  * @param read the watch's read of the pull request
  * @param now the caller's clock
  */
-const runStillGoing = (read: ChecksRead, now: number): boolean => (read.pendingRequired ?? []).length > 0 && read.failedAt !== null && now - read.failedAt < RERUN_WAIT_MS;
+const isRunStillGoing = (read: ChecksRead, now: number): boolean => (read.pendingRequired ?? []).length > 0 && read.failedAt !== null && now - read.failedAt < RERUN_WAIT_MS;
 
 /**
  * Whether a rerun's red check is still the failure that was rerun, not yet replaced on the host by the rerun's own run (A11-300): it finished before the rerun, shortly after it. PURE.
@@ -119,7 +69,7 @@ const runStillGoing = (read: ChecksRead, now: number): boolean => (read.pendingR
  * @param read the watch's read of the pull request
  * @param now the caller's clock
  */
-const stillTheRerunFailure = (known: CheckHead | undefined, read: ChecksRead, now: number): boolean =>
+const isStillTheRerunFailure = (known: CheckHead | undefined, read: ChecksRead, now: number): boolean =>
   known?.rerun !== undefined && read.failedAt !== null && read.failedAt <= known.rerun.at && now - known.rerun.at < RERUN_SETTLE_MS;
 
 /**
@@ -127,7 +77,7 @@ const stillTheRerunFailure = (known: CheckHead | undefined, read: ChecksRead, no
  * @param checks the red checks the rerun is for
  */
 const candidatesOf = (checks: readonly ReadCheck[]): FlakeCandidate[] =>
-  checks.flatMap((check) => (check.detailsUrl === null ? [] : [{ test: failedTestOf(check), check: check.name, run: check.detailsUrl }]));
+  checks.flatMap((check) => (check.detailsUrl === null ? [] : { test: failedTestOf(check), check: check.name, run: check.detailsUrl }));
 
 /**
  * The record of a rerun of the code's own red checks (A11-300), with what failed kept for the flake log. PURE.
@@ -138,7 +88,7 @@ const candidatesOf = (checks: readonly ReadCheck[]): FlakeCandidate[] =>
  * @param options.at when the rerun was decided
  * @param options.checks the red checks rerun, with what failed in each
  */
-const rerunRecord = (options: { head: string; note: string; kind: "code" | "reply"; at: number; checks: readonly ReadCheck[] }): CheckHead & { note: string } => {
+const rerunRecord = (options: RerunRecordOptions): NotedHead => {
   const { head, note, kind, at, checks } = options;
   return { head, step: "rerun", note, rerun: { for: kind, at, candidates: candidatesOf(checks) } };
 };
@@ -157,7 +107,7 @@ const named = (head: string, note: string, extra: Partial<CheckHead> = {}): Chec
  * @param step the rerun step the code host was asked to make
  * @param now the time the board read when the host took it
  */
-export function takenRerun(step: Extract<CheckStep, { do: "rerun" }>, now: number): Extract<CheckStep, { do: "rerun" }> {
+export function takenRerun(step: RerunStep, now: number): RerunStep {
   const { record } = step;
   return step.for === "reply" && record.rerun !== undefined ? { ...step, record: { ...record, rerun: { ...record.rerun, at: now } } } : step;
 }
@@ -183,7 +133,7 @@ export function checkStep(known: CheckHead | undefined, event: CheckEvent): Chec
  * @param rerun the rerun step the host refused
  * @param why why the host refused it
  */
-function onRefused(head: string, rerun: Extract<CheckStep, { do: "rerun" }>, why: string): CheckStep {
+function onRefused(head: string, rerun: RerunStep, why: string): CheckStep {
   const { checks } = rerun;
   if (rerun.for === "code") return { do: "round", own: rerun.own, infrastructure: rerun.infrastructure, record: { head, step: "round" } };
   if (rerun.for === "reply") return named(head, `${checkNames(checks)} failed on ${shortHead(head)}, and the worker's reply says the failure is not from the change, but it could not be rerun (${why}): a person decides`);
@@ -205,12 +155,8 @@ function onUnrelatedReply(head: string, checks: readonly ReadCheck[], now: numbe
 /**
  * The red checks of a head once their logs are read. A rerun still under way keeps its record: it is not replaced by a hold or an infrastructure rerun, which would forget what to record if the rerun passes. PURE.
  * @param options the logs' parts
- * @param options.known the record the board holds for the pull request
- * @param options.head the head the logs were read at
- * @param options.reds the red checks, once their logs are read
- * @param options.now the caller's clock
  */
-function onLogs(options: { known: CheckHead | undefined; head: string; reds: ReadReds; now: number }): CheckStep {
+function onLogs(options: RedsAtHead): CheckStep {
   const { known, head, reds, now } = options;
   const { own, infrastructure, outside } = reds;
   if (own.length > 0) return onOwn({ known, head, reds, now });
@@ -222,12 +168,8 @@ function onLogs(options: { known: CheckHead | undefined; head: string; reds: Rea
 /**
  * The code's own red checks at a head (A11-300): rerun once before any worker is asked, unless one has no job to rerun or the head was rerun at already; red again after a rerun the worker's reply asked for, a person decides; else a round. PURE.
  * @param options the reds' parts
- * @param options.known the record the board holds for the pull request
- * @param options.head the head the reds are at
- * @param options.reds the red checks, once their logs are read
- * @param options.now the caller's clock
  */
-function onOwn(options: { known: CheckHead | undefined; head: string; reds: ReadReds; now: number }): CheckStep {
+function onOwn(options: RedsAtHead): CheckStep {
   const { known, head, reds, now } = options;
   const { own, infrastructure } = reds;
   const reran = known?.head === head && known.step === "rerun" ? known : undefined;
@@ -246,8 +188,8 @@ function onOwn(options: { known: CheckHead | undefined; head: string; reds: Read
  * @param checks the checks that failed for an infrastructure reason
  */
 function onInfrastructure(known: CheckHead | undefined, head: string, checks: readonly ReadCheck[]): CheckStep {
-  const reranForIt = known?.head === head && known.step === "rerun" && known.rerun === undefined;
-  if (reranForIt) return named(head, `${checkNames(checks)} failed again on ${shortHead(head)} after a rerun (${reasons(checks)}): a person decides`);
+  const isRerunForIt = known?.head === head && known.step === "rerun" && known.rerun === undefined;
+  if (isRerunForIt) return named(head, `${checkNames(checks)} failed again on ${shortHead(head)} after a rerun (${reasons(checks)}): a person decides`);
   const note = `Reran ${checkNames(checks)} on ${shortHead(head)}: ${reasons(checks)}`;
   return { do: "rerun", for: "infrastructure", checks, record: { head, step: "rerun", note }, own: [], infrastructure: checks };
 }
@@ -273,7 +215,7 @@ function onWatch(known: CheckHead | undefined, read: ChecksRead, now: number): C
  * @param otherwise the step to take when no pass is recorded
  */
 function passOnRerun(known: CheckHead | undefined, read: ChecksRead, otherwise: CheckStep): CheckStep | null {
-  if (!isUnsettledRerun(known, read.head) || !rerunCameOutGreen(known.rerun, read)) return null;
+  if (!isUnsettledRerun(known, read.head) || !isRerunCameOutGreen(known.rerun, read)) return null;
   const note = `${known.rerun.candidates.map(({ check }) => check).join(", ")} failed on ${shortHead(known.head)} and passed on rerun: recorded as a flake`;
   return { do: "record-pass", record: { ...known, note, rerun: { ...known.rerun, passed: true } }, flakes: known.rerun.candidates, otherwise };
 }
@@ -284,13 +226,13 @@ function passOnRerun(known: CheckHead | undefined, read: ChecksRead, otherwise: 
  * @param read the watch's read of the pull request, at its head
  * @param now the caller's clock
  */
-function afterPass(known: CheckHead | undefined, read: ChecksRead & { head: string }, now: number): CheckStep {
+function afterPass(known: CheckHead | undefined, read: HeadedRead, now: number): CheckStep {
   if (read.failing.length === 0) return NOTHING;
-  const atHead = known?.head === read.head;
-  const reran = atHead && known.step === "rerun";
-  const looked = atHead && known.step === "not-ours";
-  if (atHead && !reran && !looked) return known.step === "round" ? { do: "read-replies" } : NOTHING;
-  if (reran && stillTheRerunFailure(known, read, now)) return { do: "wait", reason: `the rerun at ${shortHead(read.head)} has not replaced the failure it reran on the code host yet` };
-  if (!reran && !looked && runStillGoing(read, now)) return { do: "wait", reason: `${read.failing.join(", ")} failed at ${shortHead(read.head)} while the run's other checks are still running: the failed jobs are rerun once it finishes` };
-  return { do: "read-logs", reran: reran ? known : undefined };
+  const isAtHead = known?.head === read.head;
+  const isReran = isAtHead && known.step === "rerun";
+  const isLooked = isAtHead && known.step === "not-ours";
+  if (isAtHead && !isReran && !isLooked) return known.step === "round" ? { do: "read-replies" } : NOTHING;
+  if (isReran && isStillTheRerunFailure(known, read, now)) return { do: "wait", reason: `the rerun at ${shortHead(read.head)} has not replaced the failure it reran on the code host yet` };
+  if (!isReran && !isLooked && isRunStillGoing(read, now)) return { do: "wait", reason: `${read.failing.join(", ")} failed at ${shortHead(read.head)} while the run's other checks are still running: the failed jobs are rerun once it finishes` };
+  return { do: "read-logs", reran: isReran ? known : undefined };
 }

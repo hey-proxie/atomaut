@@ -15,7 +15,6 @@ import { newPoolContext } from "../pool/pool-context.ts";
 import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import { loadReviewerGate } from "../reviewer-port/reviewer-port.ts";
 import { syncAwayMoves } from "./away-moves.ts";
 import { moveRecordOf, saveMoveRecord } from "./move-record.ts";
@@ -23,6 +22,7 @@ import { syncRepoMoves } from "./moved-signals.ts";
 import type { OwningBoardDeps } from "./owning-board.ts";
 import { checkTransfers } from "./transfer-check.ts";
 import { unconfirmedMoves } from "./unconfirmed-moves.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 
 const CLONE = "agent-org";
 const NAME = "hey-proxie/atomaut";

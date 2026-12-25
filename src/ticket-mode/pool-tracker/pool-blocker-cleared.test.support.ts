@@ -4,14 +4,16 @@
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
-import type { PullState, TicketSource } from "../ticket-source/source.ts";
+import type { TicketSource } from "../ticket-source/source.ts";
+import type { AsyncStep } from "./index.types.ts";
+import type { Parked, Restore, SeededPull, WorldClock } from "./pool-blocker-cleared.types.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 export const PR = "https://github.com/a11ign/agent-org/pull/1885";
 export const QUESTION = "the reviewer's CHANGES_REQUESTED at e0adb383 stands: a person must dismiss that review so the merge can proceed";
 
 /** NBF-1 over the in-memory tracker, in progress, with the operations the sweep uses; the pool reads time from `now`. */
-export function world(now: () => number = () => 100) {
+export function world(now: WorldClock = () => 100) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { status: "In Progress", statusType: "started" })]);
   const { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState } = tracker;
   const source: TicketSource = { assigned, read, download, keywords, stateTypes, pullStates, claim, claims, complete, comment, moveToWorkingState };
@@ -22,7 +24,6 @@ export function world(now: () => number = () => 100) {
 
 export type World = ReturnType<typeof world>;
 
-export type Parked = Readonly<{ reason?: string; held?: boolean; state?: PullState; body?: string | null; linked?: boolean }>;
 
 /**
  * NBF-1's run, finished `needs-human` and parked in workspace w1, as `end` leaves it. It holds the pull request at {@link PR} as a round's `review` (A11-248's shape), unless `parked.held` is false; the tracker links it in `parked.state`
@@ -43,7 +44,7 @@ export function seedMerged(codeHost: World["codeHost"], url: string, body: strin
 }
 
 /** The pull request at `url`, as `codeHost` holds it in the `state` of `held`, with the `body` of `held`. */
-export function seedPullAt(codeHost: World["codeHost"], url: string, held: Readonly<{ body: string; state: "open" | "merged" | "closed" }>): void {
+export function seedPullAt(codeHost: World["codeHost"], url: string, held: SeededPull): void {
   const [, repository, number] = /github\.com\/(.+)\/pull\/(\d+)$/.exec(url)!;
   const { body, state } = held;
   codeHost.seedPull(repository, Number(number), { state, body, findings: { title: `Pull request ${number}`, number: Number(number), body, sections: [] } });
@@ -56,17 +57,17 @@ export const run = (made: World): Entry => made.store.get().entries[0];
 export const kept = (made: World): string => JSON.stringify((({ trackerState: _state, pullStates: _pulls, ...rest }) => rest)(run(made)));
 
 /** The calls of `made`'s herdr that closed a workspace. */
-export const closed = (made: World): string[][] => made.herdr.calls.filter((args) => args.includes("workspace") && args.includes("close"));
+export const closed = (made: World): string[][] => made.herdr.calls.filter((commandArguments) => commandArguments.includes("workspace") && commandArguments.includes("close"));
 
 /** What the board writes to its log while `act` runs. */
-export async function logged(act: () => Promise<void>): Promise<string[]> {
+export async function logged(act: AsyncStep): Promise<string[]> {
   const lines: string[] = [];
   await actWhileCapturing(lines, act);
   return lines;
 }
 
 /** Run `act` with what is written to stderr put in `lines`. */
-async function actWhileCapturing(lines: string[], act: () => Promise<void>): Promise<void> {
+async function actWhileCapturing(lines: string[], act: AsyncStep): Promise<void> {
   const restore = captureStderr(lines);
   try {
     await act();
@@ -76,7 +77,7 @@ async function actWhileCapturing(lines: string[], act: () => Promise<void>): Pro
 }
 
 /** Put what is written to stderr in `lines`, until the function returned is called. */
-function captureStderr(lines: string[]): () => void {
+function captureStderr(lines: string[]): Restore {
   const write = process.stderr.write.bind(process.stderr);
   process.stderr.write = ((chunk: string | Uint8Array) => { lines.push(String(chunk)); return true; }) as typeof process.stderr.write;
   return () => { process.stderr.write = write; };

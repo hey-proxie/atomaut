@@ -2,19 +2,21 @@
 // no-token: none -- reads and writes temporary directories, and serves the board's page on 127.0.0.1; nothing here reaches `gh`, `herdr` or `git`
 /** HEY-17: a run without the board key says which UI the board serves at `/`, `atomaut ticket:ui-served`, so an After-merge check about the build can be verified. */
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../lib/tmp-fixture.ts";
 import { boardKey, boardKeyPath } from "./remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "./remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "./remote-access/connections.ts";
+import { createConnections } from "./remote-access/connections.ts";
 import { main } from "./ui-served-command.ts";
 import type { ReleaseOptions, ServedCheck, UiServed } from "./ui-served-command.types.ts";
 import type { ListeningPort } from "./ui-server.types.ts";
 import { compareCodeUnits } from "../lib/code-unit-order.ts";
 import { createUi } from "./ui-server.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
+import assert from "node:assert/strict";
 
 const ATOMAUT = "<!doctype html><html><head><title>Atomaut: Tickets</title></head><body></body></html>";
 

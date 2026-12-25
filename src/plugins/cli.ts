@@ -13,7 +13,6 @@ import { listenerWanted } from "../messaging/listener-wanted.ts";
 import type { ListenerWanted } from "../messaging/listener-wanted.types.ts";
 import { attempt, messageOf } from "../lib/attempt.ts";
 import { resolveProviders } from "../ticket-mode/providers/providers.ts";
-import type { Providers } from "../ticket-mode/providers/providers.ts";
 import type { Change, ChangeShown, EditFile } from "../ticket-mode/settings-view/settings-edit.ts";
 import { previewEdit, saveEdit, SettingsEditRefusal } from "../ticket-mode/settings-view/settings-edit.ts";
 import { TicketSettingsRefusal } from "../ticket-mode/settings/settings-refusal.ts";
@@ -28,6 +27,7 @@ import type { ImportModule } from "./loader.types.ts";
 import type { StepResult, PluginSettings, PluginModule, PluginDeps as PluginDependencies, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import type { Plan, PlanContext, PlanMaker } from "./manage.types.ts";
 import type { ChangeInput, MachineNamed, Outgoing, PlanWrite, PluginCliDependencies, ReleaseStep, SaveOrRestoreInput, Consent, Invocation, Release, WriteOptions, Written } from "./cli.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 
 const OK = 0;
 const REFUSED = 1;

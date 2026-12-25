@@ -13,10 +13,12 @@ const LIVE = 22;
 const TICKETS = 620;
 const KIB = 1024;
 
+/** A string of `bytes` bytes, for a ticket description. */
+const text = (bytes: number): string => "x".repeat(bytes);
+
 /** A queue the size of the a11ign board's on 2026-12-22: 620 runs of which 22 are not finished, with 6.6 MB of runs, 3.2 MB of CI and 1.1 MB of logs. */
 function a11ignSized(): Queue {
   const queue = queueOf(...Array.from({ length: TICKETS }, (_, n) => `NBF-${n}`));
-  const text = (bytes: number): string => "x".repeat(bytes);
   const keys = queue.entries.map(({ ticket }) => ticket.key);
   const entries = queue.entries.map((entry, n): Entry => ({ ...entry, phase: n < TICKETS - LIVE ? "finished" : "queued", ticket: { ...entry.ticket, description: text(10 * KIB) } }));
   const job = { labels: [text(100)], startedAt: "2026-12-22T10:00:00Z", completedAt: "2026-12-22T10:01:00Z" };

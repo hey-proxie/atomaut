@@ -1,6 +1,8 @@
 // @ts-check
 import { basename } from "node:path";
-import { isActive, type BlockReport, type Providers } from "../ticket-mode/providers/providers.ts";
+import { isActive } from "../ticket-mode/providers/providers.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 import { blockOf, CONCERN_LABEL, CONCERNS, type Concern } from "./concerns.ts";
 import type { CatalogPlugin } from "./manifest.types.ts";
 import type { Catalog } from "./manifest.types.ts";

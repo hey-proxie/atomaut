@@ -13,6 +13,7 @@ import { log } from "../pool/pool-state.ts";
 import { servedRepositories } from "../workflow-startups/sweep.ts";
 import type { BoardSignal } from "../board-signals/store.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
+import type { FailedStanding, ReleaseReads, RepositoryRead, SignalAbout } from "./sweep.types.ts";
 
 /** How often each repository's release runs are read. */
 export const READ_EVERY_MS = 10 * 60 * 1000;
@@ -25,37 +26,56 @@ export const ACT = "no board action: fix what the line names on the default bran
 
 const KIND = "release-failed";
 
-/** What the sweep reads beside the code host: the repositories the board serves (`owner/name`), and where a line is said. A test gives its own. */
-export type ReleaseReads = Readonly<{ repositories: (ctx: PoolContext) => Promise<readonly string[]>; say: (line: string) => void }>;
+/** What the sweep reads beside the code host by default: the repositories the board serves, and the board's log. */
+const defaultReads: ReleaseReads = { repositories: servedRepositories, say: log };
 
 /** When each board last read to the end: in memory, so a restarted board reads at its first refresh. */
 const lastRead = new WeakMap<PoolContext, number>();
 /** The boards whose read is under way: a refresh that starts meanwhile leaves it to finish. */
 const running = new WeakSet<PoolContext>();
 
-/** Write the release-runs signals of `ctx`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives. */
-export async function syncReleaseRuns(ctx: PoolContext, reads: ReleaseReads = { repositories: servedRepositories, say: log }): Promise<void> {
-  if (ctx.codeHost.readWorkflowStanding === undefined || running.has(ctx) || !isDue(lastRead.get(ctx), ctx.now())) return;
-  running.add(ctx);
-  await readAll(ctx, reads).finally(() => running.delete(ctx));
+/**
+ * Write the release-runs signals of `ctx`'s board, when a read is due and none is under way, from the repositories and through the log `reads` gives.
+ * @param context the board whose release runs are read
+ * @param reads what the sweep reads beside the code host, and where it says a line
+ */
+export async function syncReleaseRuns(context: PoolContext, reads: ReleaseReads = defaultReads): Promise<void> {
+  if (context.codeHost.readWorkflowStanding === undefined || running.has(context) || !isDue(lastRead.get(context), context.now())) return;
+  running.add(context);
+  await readAllWhileRunning(context, reads);
+}
+
+/**
+ * One read of `ctx`'s board, with the board marked as running for as long as it takes, even when the read fails.
+ * @param context the board whose release runs are read
+ * @param reads what the sweep reads beside the code host, and where it says a line
+ */
+async function readAllWhileRunning(context: PoolContext, reads: ReleaseReads): Promise<void> {
+  try {
+    await readAll(context, reads);
+  } finally {
+    running.delete(context);
+  }
 }
 
 /** Whether a read is due at `now`, the last one having ended its read at `last` (ms, or undefined for none since the board started). PURE. */
 const isDue = (last: number | undefined, now: number): boolean => last === undefined || now - last >= READ_EVERY_MS;
 
-/** One read of every repository of `ctx`'s board, through `reads`: the signals written from it, and the time of the read kept. */
-async function readAll(ctx: PoolContext, reads: ReleaseReads): Promise<void> {
-  const { settings: { stateDir }, now } = ctx;
+/**
+ * One read of every repository of `ctx`'s board, through `reads`: the signals written from it, and the time of the read kept.
+ * @param context the board whose release runs are read
+ * @param reads what the sweep reads beside the code host, and where it says a line
+ */
+async function readAll(context: PoolContext, reads: ReleaseReads): Promise<void> {
+  const { settings: { stateDir: stateDirectory }, now } = context;
   const at = now();
-  const before = loadSignals(stateDir).filter(({ kind }) => kind === KIND);
+  const before = loadSignals(stateDirectory).filter(({ kind }) => kind === KIND);
   const signals: BoardSignal[] = [];
-  for (const repository of await reads.repositories(ctx)) signals.push(...(await signalsOf({ codeHost: ctx.codeHost, say: reads.say, before }, repository)));
-  setSignals(stateDir, "release-runs", signals);
-  lastRead.set(ctx, at);
+  const repositories = await reads.repositories(context);
+  for (const repository of repositories) signals.push(...(await signalsOf({ codeHost: context.codeHost, say: reads.say, before }, repository)));
+  setSignals(stateDirectory, "release-runs", signals);
+  lastRead.set(context, at);
 }
-
-/** What one read takes a repository with: the code host, where a line is said, and the signals the source held `before` the read. */
-type RepositoryRead = Readonly<{ codeHost: CodeHost; say: ReleaseReads["say"]; before: readonly BoardSignal[] }>;
 
 /** The signals of `repository` after its release is read through `codeHost`: one for a failed release, those held `before` for one that could not be read, which `say` is told, and none otherwise. */
 async function signalsOf({ codeHost, say, before }: RepositoryRead, repository: string): Promise<readonly BoardSignal[]> {
@@ -78,8 +98,9 @@ async function standingOf(codeHost: CodeHost, repository: string): Promise<Workf
 }
 
 /** The signal of a `failed` release of the repository of `about`, with the first error line of its first failed job, read through `codeHost`. */
-async function signalOf(codeHost: CodeHost, about: Readonly<{ repository: string; target: string }>, failed: Extract<WorkflowStanding, { kind: "failed" }>): Promise<BoardSignal> {
-  const { since, streak, runUrl, jobs: [job] } = failed;
+async function signalOf(codeHost: CodeHost, about: SignalAbout, failed: FailedStanding): Promise<BoardSignal> {
+  const { since, streak, runUrl } = failed;
+  const [job] = failed.jobs;
   const where = job === undefined ? `in no job it lists: ${UNREAD_LINE}` : `in ${job.name}: ${await errorLineOf(codeHost, job)}`;
   const reason = `${about.repository} has not released since ${new Date(since).toISOString()}: ${streak} release run(s) failed, the newest ${where} (${runUrl})`;
   return { kind: KIND, key: null, reason, since, act: ACT, target: about.target };

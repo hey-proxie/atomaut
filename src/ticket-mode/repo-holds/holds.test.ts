@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { enqueue, type Entry, type Queue, type RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import { resumeQueue } from "../queue/queue-transitions.ts";
-import { heldRepoOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
+import { heldRepositoryOf, holdRepo, holdWords, releaseRepo, releaseRepos, releaseSettledPushHolds, reposOfEntry, repoHoldReason } from "./holds.ts";
 import { isAccessRefusal } from "../pool-settle/pool-push-check.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 
@@ -48,11 +48,11 @@ test("an entry's repositories are its planner's, its project's, its worktrees', 
 
 test("heldRepoOf finds the first held repository an entry works in, and nothing when none is held or none is known", () => {
   const entry = { plannedRepo: null, projectRepo: "b", repos: ["c"] } as unknown as Entry;
-  assert.deepEqual(heldRepoOf(entry, { repoHolds: { c: PUSH, b: TRANSFER } }), { repo: "b", hold: TRANSFER });
-  assert.equal(heldRepoOf(entry, { repoHolds: { other: PUSH } }), undefined);
-  assert.equal(heldRepoOf(entry, {}), undefined);
-  assert.equal(heldRepoOf({ plannedRepo: null, projectRepo: null, repos: [] } as unknown as Entry, { repoHolds: { b: PUSH } }), undefined, "a run whose repository is not known yet plans first");
-  assert.equal(heldRepoOf({ ...entry, talk: true } as Entry, { repoHolds: { b: PUSH } }), undefined, "a talk session is a person at a terminal");
+  assert.deepEqual(heldRepositoryOf(entry, { repoHolds: { c: PUSH, b: TRANSFER } }), { repo: "b", hold: TRANSFER });
+  assert.equal(heldRepositoryOf(entry, { repoHolds: { other: PUSH } }), undefined);
+  assert.equal(heldRepositoryOf(entry, {}), undefined);
+  assert.equal(heldRepositoryOf({ plannedRepo: null, projectRepo: null, repos: [] } as unknown as Entry, { repoHolds: { b: PUSH } }), undefined, "a run whose repository is not known yet plans first");
+  assert.equal(heldRepositoryOf({ ...entry, talk: true } as Entry, { repoHolds: { b: PUSH } }), undefined, "a talk session is a person at a terminal");
 });
 
 test("holdWords says what holds the repository and how it is cleared", () => {
@@ -85,7 +85,7 @@ test("a push refusal does not replace a transfer hold, and a transfer found over
 
 test("a held repository does not hold the planner's round for a wait cycle, which nextStarts starts whatever the repository", () => {
   const queue = queueOf(["NBF-1"], { plannedRepo: "x", cycleRound: { id: "c1", sentence: "a waits on b", edges: [] } } as unknown as Partial<Entry>, { x: PUSH });
-  assert.equal(heldRepoOf(queue.entries[0], queue), undefined);
+  assert.equal(heldRepositoryOf(queue.entries[0], queue), undefined);
   assert.equal(repoHoldReason(queue.entries[0], queue), null);
   assert.deepEqual(nextStarts(queue, { load: 0, cores: 4, now: 100 }).map((entry) => entry.ticket.key), ["NBF-1"]);
 });
@@ -114,6 +114,6 @@ test("HEY-188: releaseSettledPushHolds keeps a hold whose ticket is open with an
 
 test("HEY-211: heldRepoOf holds a work run of a held repository, and not a planning run of it", () => {
   const work = { ...queueOf(["NBF-1"]).entries[0], projectRepo: "b" } as Entry;
-  assert.deepEqual(heldRepoOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });
-  assert.equal(heldRepoOf({ ...work, plan: { dir: "/plan" } } as unknown as Entry, { repoHolds: { b: TRANSFER } }), undefined);
+  assert.deepEqual(heldRepositoryOf(work, { repoHolds: { b: TRANSFER } }), { repo: "b", hold: TRANSFER });
+  assert.equal(heldRepositoryOf({ ...work, plan: { dir: "/plan" } } as unknown as Entry, { repoHolds: { b: TRANSFER } }), undefined);
 });

@@ -13,7 +13,6 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
@@ -35,6 +34,7 @@ import { batchTracker } from "./plan-and-ci-fixture.test.support.ts";
 import { eachCaseAsync } from "./each-case.test.support.ts";
 import type { BeforeIdle, Clock } from "./batch-runs-and-outcome-watch.types.ts";
 import { programStandIns } from "./program-stand-ins.test.support.ts";
+import assert from "node:assert/strict";
 
 /**
  * Writes each file of a batch's plan folder, keyed by its path under the folder.

@@ -9,12 +9,15 @@ import { test } from "node:test";
 import { testEach } from "../../lib/test-each.ts";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
 import type { PullRecord } from "../../plugins/contracts/code-host-pull-record.types.ts";
-import { createFakeCodeHost, type FakePull } from "../../plugins/fakes/code-host.ts";
+import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import type { Hold, Holds } from "../merge-holds/decide.types.ts";
 import { mergeHoldsPath, readHolds, writeHolds } from "../merge-holds/store.ts";
-import { type PullDisarmDeps, pullDisarmRoute } from "./pull-disarm-route.ts";
+import { pullDisarmRoute } from "./pull-disarm-route.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { compareCodeUnits } from "../../lib/code-unit-order.ts";
+import type { PullDisarmDependencies, Refusal, WhyField, World } from "./pull-disarm-route.types.ts";
+import type { ErrorBody } from "./index.types.ts";
 
 const NOW = Date.parse("2026-12-05T12:00:00.000Z");
 const URL = "https://github.com/a11ign/lab/pull/7";
@@ -32,22 +35,24 @@ const QUEUED: Partial<PullRecord> = { merge: merge(), checks: CHECKS, labels: []
 const OUT: Partial<PullRecord> = { merge: merge({ armed: false, queued: false }), checks: CHECKS, labels: ["hold:board"] };
 const RUN = { ticket: { key: "A11-1" }, phase: "finished", review: [{ repo: "lab", url: URL }] } as unknown as Entry;
 
-type World = Readonly<{ record?: Partial<PullRecord> | null; pull?: Partial<FakePull>; entries?: readonly Entry[]; holds?: Holds }>;
-
 /** A code host holding pull request 7 (`record` over it and `pull` over its seed), queued third by default, a tracker holding A11-1, a state directory with `holds`, a queue of `entries`, and the route over them. */
 function board({ record = QUEUED, pull = {}, entries = [], holds }: World = {}) {
   const tracker = createFakeTracker([fakeTicket("A11-1", { description: DESCRIPTION })]);
   const host = createFakeCodeHost();
   host.seedPull("a11ign/lab", 7, { head: HEAD, record, ...pull });
-  const stateDir = tmpDir("disarm-");
-  if (holds !== undefined) writeHolds(stateDir, holds);
-  const deps: PullDisarmDeps = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir, queue: () => ({ entries }) as unknown as Queue };
-  const disarm = async (body: Record<string, unknown> = DISARM, over: Partial<PullDisarmDeps> = {}) => (await pullDisarmRoute({ ...deps, ...over }, { method: "POST", path: ROUTE, body }))!;
-  const held = async (): Promise<string> => (await tracker.read("A11-1"))?.description ?? "";
-  return { tracker, host, deps, stateDir, disarm, held };
+  const stateDirectory = tmpDir("disarm-");
+  if (holds !== undefined) writeHolds(stateDirectory, holds);
+  const dependencies: PullDisarmDependencies = { source: tracker, now: () => NOW, codeHost: host, repositories: async () => ["a11ign/lab"], stateDir: stateDirectory, queue: () => ({ entries }) as unknown as Queue };
+  const disarm = async (body: Record<string, unknown> = DISARM) => (await pullDisarmRoute(dependencies, { method: "POST", path: ROUTE, body }))!;
+  const disarmWith = async (over: Partial<PullDisarmDependencies>, body: Record<string, unknown>) => (await pullDisarmRoute({ ...dependencies, ...over }, { method: "POST", path: ROUTE, body }))!;
+  const held = async (): Promise<string> => {
+    const ticket = await tracker.read("A11-1");
+    return ticket?.description ?? "";
+  };
+  return { tracker, host, deps: dependencies, stateDir: stateDirectory, disarm, disarmWith, held };
 }
 
-const errorOf = ([status, answer]: [number, unknown]): [number, string] => [status, (answer as { error: string }).error];
+const errorOf = ([status, answer]: [number, unknown]): [number, string] => [status, (answer as ErrorBody).error];
 
 test("HEY-368: a queued pull request is recorded as held, then held on the code host, and the answer says its place and checks before", async () => {
   const { host, stateDir, disarm } = board();
@@ -66,15 +71,15 @@ test("HEY-368: a run's pull request is taken out with why, which is recorded in 
   let atCall = "";
   host.holdFromQueue = async (url, on) => { atCall = await held(); return original(url, on); };
   const [status, answer] = await disarm({ ...DISARM, why: "to push a correction" });
-  assert.deepEqual([status, (answer as { why: unknown }).why], [200, { key: "A11-1", heading: "## Decisions (Fake Person, 2026-12-05)" }]);
+  assert.deepEqual([status, (answer as WhyField).why], [200, { key: "A11-1", heading: "## Decisions (Fake Person, 2026-12-05)" }]);
   assert.equal(atCall, DESCRIPTION, "the tracker never delays the dequeue");
   assert.match(await held(), /\* \*\*Decision:\*\* Take https:\/\/github\.com\/a11ign\/lab\/pull\/7 out of the merge queue at 2222222, and leave it held until it is armed again with arm: to push a correction/);
 });
 
 test("HEY-368: a reason that cannot be recorded is said, and the pull request is still taken out", async () => {
-  const { host, deps, disarm } = board({ entries: [RUN] });
-  const [status, answer] = await disarm({ ...DISARM, why: "x" }, { source: { ...deps.source, updateTicketText: undefined } });
-  assert.deepEqual([status, (answer as { why: unknown }).why], [200, { key: "A11-1", notRecorded: "this tracker cannot edit A11-1's text, so the decision cannot be recorded" }]);
+  const { host, deps, disarmWith } = board({ entries: [RUN] });
+  const [status, answer] = await disarmWith({ source: { ...deps.source, updateTicketText: undefined } }, { ...DISARM, why: "x" });
+  assert.deepEqual([status, (answer as WhyField).why], [200, { key: "A11-1", notRecorded: "this tracker cannot edit A11-1's text, so the decision cannot be recorded" }]);
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
 });
 
@@ -97,9 +102,10 @@ testEach("HEY-368: a hand hold on record that is not whole is made again", [
   { name: "the host refused it", record: OUT, hold: { ...HAND, refused: true as const, why: "no" } },
 ], async ({ record, hold }) => {
   const { host, stateDir, disarm } = board({ record, holds: { [URL]: hold } });
-  assert.equal((await disarm())[0], 200);
+  const [status] = await disarm();
+  assert.equal(status, 200);
   assert.deepEqual(host.queues.holds, [{ url: URL, on: true }]);
-  assert.deepEqual(Object.keys(readHolds(stateDir)[URL]).sort(), ["byHand", "forPerson", "key", "since"]);
+  assert.deepEqual(Object.keys(readHolds(stateDir)[URL]).toSorted(compareCodeUnits), ["byHand", "forPerson", "key", "since"]);
 });
 
 test("HEY-368: a round's record keeps its fields and gains byHand", async () => {
@@ -107,8 +113,6 @@ test("HEY-368: a round's record keeps its fields and gains byHand", async () => 
   await disarm();
   assert.deepEqual(readHolds(stateDir)[URL], { key: "A11-1", since: 1, byHand: { who: null, at: "2026-12-05T12:00:00.000Z" } });
 });
-
-type Refusal = World & { name: string; body?: Record<string, unknown>; status: number; said: RegExp };
 
 testEach<Refusal>("HEY-368 refusal: nothing is held and the record is unchanged", [
   { name: "no confirm", body: { pull: "lab#7" }, status: 400, said: /needs confirm: true/ },
@@ -130,14 +134,15 @@ testEach<Refusal>("HEY-368 refusal: nothing is held and the record is unchanged"
 });
 
 testEach("HEY-368 refusal: a code host without an operation is a 400", [{ name: "readPullRecord" as const }, { name: "holdFromQueue" as const }], async ({ name }) => {
-  const { host, deps, disarm } = board();
-  const [status, error] = errorOf(await disarm(DISARM, { codeHost: { ...deps.codeHost, [name]: undefined } }));
+  const { host, deps, disarmWith } = board();
+  const [status, error] = errorOf(await disarmWith({ codeHost: { ...deps.codeHost, [name]: undefined } }, DISARM));
   assert.deepEqual([status, error.includes(`cannot ${name}`), host.queues.holds], [400, true, []]);
 });
 
 testEach("HEY-368 refusal: a board with no state directory or queue is a 501", [{ name: "stateDir" as const }, { name: "queue" as const }], async ({ name }) => {
-  const { host, disarm } = board();
-  assert.deepEqual([(await disarm(DISARM, { [name]: undefined }))[0], host.queues.holds], [501, []]);
+  const { host, disarmWith } = board();
+  const [got] = await disarmWith({ [name]: undefined }, DISARM);
+  assert.deepEqual([got, host.queues.holds], [501, []]);
 });
 
 test("HEY-368 refusal: a record of holds that cannot be read is a 503, and nothing is done", async () => {
@@ -153,8 +158,8 @@ testEach("HEY-368 refusal: a host that does not take the hold is a 502 with its 
   { name: "it throws", over: { holdFromQueue: async () => { throw new Error("HTTP 403: no access\nmore"); } }, said: "HTTP 403: no access" },
   { name: "the read back differs", over: { holdFromQueue: async () => false }, said: "it is not so on the read back" },
 ], async ({ over, said }) => {
-  const { deps, stateDir, disarm } = board();
-  assert.deepEqual(await disarm(DISARM, { codeHost: { ...deps.codeHost, ...over } }), [502, { error: `the code host did not take a11ign/lab#7 out of the merge queue: ${said}. The board records it as held and asks again on its next pass: disarm again to make the hold now, or arm to end it` }]);
+  const { deps, stateDir, disarmWith } = board();
+  assert.deepEqual(await disarmWith({ codeHost: { ...deps.codeHost, ...over } }, DISARM), [502, { error: `the code host did not take a11ign/lab#7 out of the merge queue: ${said}. The board records it as held and asks again on its next pass: disarm again to make the hold now, or arm to end it` }]);
   const { refused, why } = readHolds(stateDir)[URL];
   assert.deepEqual([refused, why], [true, said]);
 });

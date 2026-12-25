@@ -1,7 +1,8 @@
 import type { PullRecordComment, PullRecordReview } from "../../plugins/contracts/code-host-pull-record.types.ts";
 import type { FakePull } from "../../plugins/fakes/code-host.ts";
 import type { PoolContext } from "../pool/pool-context.ts";
-import type { RoundCause, RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.ts";
+import type { RoundCause } from "../queue/run-log.types.ts";
 
 /** What the settled check reads: the code host, the feedback ignores and the settings. */
 export type SettledContext = Pick<PoolContext, "codeHost" | "feedbackIgnores" | "settings">;

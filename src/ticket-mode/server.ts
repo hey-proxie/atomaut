@@ -9,7 +9,8 @@ import { Worker } from "node:worker_threads";
 import { refuseUnknownFlags } from "../lib/cli-flags.ts";
 import { startsReviewers } from "./pool/pool.ts";
 import { loadReviewerGate, warmOrigins, realOriginRun } from "./reviewer-port/reviewer-port.ts";
-import { claimantOf, readTicketSettings, type TicketSettings } from "./settings/settings.ts";
+import { claimantOf, readTicketSettings } from "./settings/settings.ts";
+import type { TicketSettings } from "./settings/settings.ts";
 import { readChoice } from "./read-routes.ts";
 import { BoardLoad } from "./board-load/board-load.ts";
 import { liveUsageSeams } from "./board-load/usage.ts";
@@ -44,14 +45,15 @@ import { agentOrgVersionDefault } from "./plugin-settings/plugin-contract.ts";
 import type { BoardDeps } from "./server/board-types.ts";
 import type { IsStopping, ScheduledRun, StopHints, SweepRun } from "./server.types.ts";
 import { createBoard } from "./server/create-board.ts";
-import { type Instance, makeInstance } from "./server/instance.ts";
+import type { Instance } from "./server/instance.ts";
+import { makeInstance } from "./server/instance.ts";
 import { checkGhWrapperAtStart } from "./server/start-up-check.ts";
-import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
-
-export type { QueueEntryView, QueueListEntry, QueueView, RunDetailEntry } from "./queue-view/queue-view.ts";
-export { hasKey, type ConfigView, type SavedChoice, type WritersView } from "./read-routes.ts";
+import { REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS, FEEDBACK_MS } from "./server/feedback-sweeps.ts";
+export type { QueueListEntry, QueueView } from "./queue-view/queue-view.ts";
+export { hasKey } from "./read-routes.ts";
+export type { ConfigView, SavedChoice, WritersView } from "./read-routes.ts";
 export type { PickView, ProjectView, TicketsPageView, TicketView } from "./read-routes.types.ts";
-export { checkGhWrapperAtStart } from "./server/start-up-check.ts";
+export { checkGhWrapperAtStart, runNodeProgram } from "./server/start-up-check.ts";
 export { createBoard } from "./server/create-board.ts";
 export { FEEDBACK_MS, REVIEW_START_MS, startFeedbackSweeps, TRACKER_MS } from "./server/feedback-sweeps.ts";
 export type { BoardDeps } from "./server/board-types.ts";
@@ -59,7 +61,8 @@ export type { ChoiceView } from "./server/saved-choice.ts";
 export type { QueueChildrenView } from "./server/queue-requests.ts";
 export type { Sweeping } from "./server/feedback-sweeps.ts";
 export { STOPPED_BEFORE_QUEUEING } from "./server/queue-taken.ts";
-export { runNodeProgram } from "./server/start-up-check.ts";
+export type { QueueEntryView, RunDetailEntry } from "./queue-view/queue-view.types.ts";
+
 
 const TICK_MS = 30_000;
 

@@ -18,7 +18,6 @@ import { FEEDBACK_MS, TRACKER_MS } from "../server.ts";
 import { emptyQueue } from "../queue-store/queue.ts";
 import { HOST_FILE_ENV, readTicketSettings } from "../settings/settings.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import type { DrainStore } from "../pool-start/pool-drain.ts";
 import type { Ticket } from "../../plugins/contracts/tracker.ts";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
@@ -30,6 +29,7 @@ import type { FaultSwitch } from "./fault-tracker.types.ts";
 import type { CodeHostWithRerunRuns, FixtureOptions, FixturePartBuilder, FixturePass, FixtureTracker, Clock, InstanceSetup, PoolAccessor, QueueHold, SweepWhenDue, ThrowawaySettings, TicketProviders, WorkersInput } from "./fixture-instance.types.ts";
 import type { CallLedger } from "../outside-calls/call-outcomes.types.ts";
 import type { PoolDeps } from "../pool/pool-seams.types.ts";
+import type { DrainStore } from "../pool-start/pool-drain.types.ts";
 
 /** When every scenario's clock starts: a fixed instant, so two runs of a scenario log the same times. */
 export const FIXTURE_START = Date.UTC(2026, 10, 1, 9, 0, 0);

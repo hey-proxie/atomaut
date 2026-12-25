@@ -24,7 +24,7 @@ function finishedRun() {
   made.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: T0, outcome: { kind: "ready-pr", prs: [{ repo: TOOLCHAIN, url }] }, pullStates: { [url]: "open" } }] });
   const pool = made.restart({ codeHost: host });
   const unreadable = { on: true };
-  host.readPullFeedback = async (...args: Parameters<typeof answer>): Promise<PullFeedback | null> => (unreadable.on ? null : answer(...args));
+  host.readPullFeedback = async (...arguments_: Parameters<typeof answer>): Promise<PullFeedback | null> => (unreadable.on ? null : answer(...arguments_));
   const watch = async () => {
     clock.ms += 5 * MIN;
     await pool.watchFeedback();

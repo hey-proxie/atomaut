@@ -9,11 +9,12 @@ import { isCiHeld } from "../ci-spend/hold.ts";
 import { isStepPaused } from "../board-view/step-stack.ts";
 import { liveRunCount } from "../queue/live-runs.ts";
 import { isCyclePlanner } from "../queue/queue-cycle.ts";
-import { type Entry, isLive, type Queue, writerLive } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { isLive, isWriterLive } from "../queue/queue-entries-and-outcomes.ts";
 import { runOf, slotsHeld } from "../queue/queue-transitions.ts";
 import { startReadHold } from "../queue/start-reads.ts";
-import { allowanceHolds, keptSlots, nextStarts } from "../queue-store/queue.ts";
-import { heldRepoOf as heldRepositoryOf } from "../repo-holds/holds.ts";
+import { keptSlots, nextStarts, isAllowanceHolding } from "../queue-store/queue.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
 import { isHeldByWait } from "../stalls/detect.ts";
 import type { FigureReads, MakeSample, NextPass } from "./figures.types.ts";
 
@@ -52,7 +53,7 @@ const isWaiting = (entry: Entry): boolean => entry.waiting === true || entry.wor
 /** How many live runs of `queue` wait: a run does when any of its members sits on a question or in a declared wait. PURE. */
 function waitingRuns(queue: Queue): number {
   const entries = new Set(queue.entries.filter((entry) => isLive(entry) && isWaiting(entry)).map(runOf)).size;
-  return entries + (queue.writers ?? []).filter((writer) => writerLive(writer) && writer.waiting !== undefined).length;
+  return entries + (queue.writers ?? []).filter((writer) => isWriterLive(writer) && writer.waiting !== undefined).length;
 }
 
 /** The queued tickets of `reads`, and how many each reason holds, made with `sample`. PURE. */
@@ -95,8 +96,8 @@ const isBlocked = (entry: Entry, queue: Queue): boolean => !isCyclePlanner(entry
 /** Whether something of the board's or the run's own, in `reads`, holds the queued `entry`, which is no other ticket and no figure of the host. PURE. */
 function isHeldOtherwise(entry: Entry, reads: FigureReads): boolean {
   const { queue, now } = reads;
-  const isUnread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, now) !== null);
-  const boardShut = entry.talk !== true && (allowanceHolds(queue, now) || hasLoginHold(queue));
+  const isUnread = !isCyclePlanner(entry) && (entry.pathsFailure !== undefined || startReadHold(entry, { now }) !== null);
+  const boardShut = entry.talk !== true && (isAllowanceHolding(queue, now) || hasLoginHold(queue));
   return isUnread || boardShut || reads.isStartShut || entry.sessionWait !== undefined || isCiHeld(entry) || heldRepositoryOf(entry, queue) !== undefined;
 }
 

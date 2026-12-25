@@ -7,15 +7,10 @@
  * reviews that share only that are about two different things.
  */
 import { createHash } from "node:crypto";
+import type { FindingRounds, Finding, Stated } from "./queue-finding-rounds.types.ts";
 
 /** The most rounds the board starts on one blocking finding before it hands the run to a person. */
 export const MAX_ROUNDS_PER_FINDING = 2;
-
-/** The rounds the board has started on each finding of a run, by the finding's key. */
-export type FindingRounds = Readonly<Record<string, number>>;
-
-/** A reviewer's block a round answers: the pull request it stands on, and the review's text. */
-export type Finding = Readonly<{ url: string; body: string }>;
 
 /** The most of a finding a hand-back or a Needs-you reason quotes, in characters: the card stays readable, and the whole review is on the pull request. */
 export const QUOTED_FINDING_CHARS = 600;
@@ -50,9 +45,6 @@ const LABELLED = /^(?:[-*]\s+|\d+\.\s+)?\**(?:prior )?blocker\b/i;
 /** A line that names the file and line it is about. */
 const CITED = /\.\w+:\d+/;
 
-/** One finding of a review: the key it is matched by across rounds, and the lines that state it. */
-type Stated = Readonly<{ key: string; lines: readonly string[] }>;
-
 /**
  * The words that hand a run to a person when a finding of `findings` has had {@link MAX_ROUNDS_PER_FINDING} rounds already (`rounds`), quoting the lines that are back, or null when each may have another. PURE.
  */
@@ -81,7 +73,7 @@ export const findingKeys = (body: string): string[] => [...new Set(statedFinding
 
 /** The findings the review `body` states: each line it marks as one, or, when it marks none, everything it says as one finding, so that one stock sentence two reviews share never makes them the same. PURE. */
 function statedFindings(body: string): readonly Stated[] {
-  const lines = proseOf(body).filter(couldBeFinding);
+  const lines = proseOf(body).filter(canBeFinding);
   const marked = markedOf(lines);
   if (marked.length > 0) return marked.map((line) => ({ key: keyOf(line), lines: [line] }));
   return lines.length === 0 ? [] : [{ key: keyOf(lines.join(" ")), lines }];
@@ -90,7 +82,7 @@ function statedFindings(body: string): readonly Stated[] {
 /** The lines of the review `body` that state its findings, as {@link statedFindings} reads them. PURE. */
 export const findingLines = (body: string): string[] => statedFindings(body).flatMap(({ lines }) => lines);
 
-/** The lines the reviewer marked as findings: those labelled as blockers and the rows of its table, which {@link couldBeFinding} has left only when unmet; with neither, those that name a file and line. `lines` are the review's. PURE. */
+/** The lines the reviewer marked as findings: those labelled as blockers and the rows of its table, which {@link canBeFinding} has left only when unmet; with neither, those that name a file and line. `lines` are the review's. PURE. */
 function markedOf(lines: readonly string[]): string[] {
   const labelled = lines.filter((line) => LABELLED.test(line) || line.startsWith("|"));
   return labelled.length > 0 ? labelled : lines.filter((line) => CITED.test(line));
@@ -100,7 +92,8 @@ function markedOf(lines: readonly string[]): string[] {
 function proseOf(body: string): string[] {
   const kept: string[] = [];
   let skipping: "fence" | "record" | null = null;
-  for (const line of body.split("\n").map((each) => each.trim())) {
+  const trimmedLines = body.split("\n").map((each) => each.trim());
+  for (const line of trimmedLines) {
     if (FENCE.test(line)) skipping = skipping === "fence" ? null : "fence";
     else if (skipping === "record" && line === "") skipping = null;
     else if (skipping === null && RECORD.test(line)) skipping = "record";
@@ -110,7 +103,7 @@ function proseOf(body: string): string[] {
 }
 
 /** Whether `line` of a review could be a finding. A row of its table is one only when it says its item is not met. PURE. */
-const couldBeFinding = (line: string): boolean => !OPENER.test(line) && !NOT_A_FINDING.test(line) && !(PUT_RIGHT.test(line) && !STILL_THERE.test(line))
+const canBeFinding = (line: string): boolean => !OPENER.test(line) && !NOT_A_FINDING.test(line) && (!PUT_RIGHT.test(line) || STILL_THERE.test(line))
   && (!line.startsWith("|") || (UNMET_ROW.test(line) && !EXCUSED.test(line)));
 
 /** `lines` as a markdown quote, cut to {@link QUOTED_FINDING_CHARS} characters with an ellipsis. PURE. */
@@ -127,7 +120,7 @@ const comparableText = (line: string): string => line.toLowerCase()
   .replace(/^(?:[-*]\s+|\d+\.\s+)?\**(?:prior )?blocker\**:?\**/, "")
   .replace(/\s*[—–-]+\s*still present\.?$/, "")
   .replace(/\.$/, "")
-  .replace(/\b[0-9a-f]{7,40}\b/g, "")
-  .replace(/:\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*/g, "")
-  .replace(/\s+/g, " ")
+  .replaceAll(/\b[0-9a-f]{7,40}\b/g, "")
+  .replaceAll(/:\d+(?:-\d+)?(?:,\s*\d+(?:-\d+)?)*/g, "")
+  .replaceAll(/\s+/g, " ")
   .trim();

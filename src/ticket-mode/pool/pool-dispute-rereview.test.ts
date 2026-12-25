@@ -10,7 +10,8 @@ import { attentionItems } from "../../mcp/needs-attention.ts";
 import type { QueueRead } from "../../mcp/board-reads.types.ts";
 import { runStatus } from "../board-view/pull-status-and-notes.ts";
 import { reasonOf as cardOf } from "../board-view/run-reason.ts";
-import { FINDING, feedbackRun, needsYou, reasonOf, type Run, workerReplies, workerStops } from "./standoff/pool-feedback-round-fixture.ts";
+import { FINDING, feedbackRun, hasNeedsYou, reasonOf, workerReplies, workerStops } from "./standoff/pool-feedback-round-fixture.ts";
+import type { Run } from "./standoff/index.types.ts";
 import { clock, HEAD, MINUTE, PLANNER, refusedFile, settled } from "./standoff/pool-standoff-fixture.ts";
 import { queueEntryView, queueView } from "../queue-view/queue-view.ts";
 import { loadReviewerGate, takeWorkersLogin } from "../reviewer-port/reviewer-port.ts";
@@ -76,7 +77,7 @@ for (const phrase of ["Disputes a decision:", "Plan cannot be met:"]) {
   test(`HEY-277: a dispute reply with no push ends reviewed, and the re-review of the same head quotes it (${phrase})`, async () => {
     const run = await answeredRound(`${phrase} the plan keeps the 200 KB limit.`);
     assert.equal(run.entry().outcome?.kind, "reviewed");
-    assert.equal(needsYou(run), false, "no person is notified");
+    assert.equal(hasNeedsYou(run), false, "no person is notified");
     assert.deepEqual(listed(run), []);
     const before = run.reviewer.briefs.length;
     await rereviewStarts(run);
@@ -103,7 +104,7 @@ test("HEY-277: a re-review that repeats the finding sends the review and the rep
   assert.ok(run.entry().feedback?.includes(FINDING), "the review's text");
   assert.ok(run.entry().feedback?.includes(DISPUTE), "the worker's reply");
   assert.equal(statuses.includes("needs-you"), false, statuses.join(", "));
-  assert.equal(needsYou(run), false);
+  assert.equal(hasNeedsYou(run), false);
   await settled();
 });
 

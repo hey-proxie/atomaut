@@ -7,7 +7,8 @@ import type { PullQueue, QueueRemoval } from "../../plugins/contracts/code-host.
 import type { QueueHead } from "../board-view/queue-head.types.ts";
 import { NOT_MERGING_MINUTES } from "../board-view/not-merging.ts";
 import { withoutKeys } from "../../lib/without-keys.ts";
-import type { AfterHold, QueuePull, QueueRound, QueueStep, Step } from "./merge-queue-types.ts";
+import type { AfterHold, QueuePull, QueueRound, QueueStep, Step } from "./merge-queue-types.types.ts";
+import type { HoldStepOptions, OtherAnswer, RearmedWithoutRound } from "./merge-queue-removals.types.ts";
 import { ARM_CONFIRM_MS, HOLD_AFTER, MAX_REARMS } from "./merge-queue-types.ts";
 
 /** The reason the queue gives for a removal after a failed `merge_group` run. */
@@ -68,21 +69,22 @@ export const removedNote = (count: number, jobs: readonly string[], trouble?: st
 
 /**
  * Whether the pull request is approved at its head as the host says: the newest verdict on the head approves and GitHub's decision does not ask for another. The verdict is anyone's but the workers' own, the board's reviewer
- * included (A11-397): `approvedAtHead` leaves the reviewer out, so that its approval is no person's answer to the worker's feedback, and a pull request only the reviewer approved would never be armed again. A newest verdict
+ * included (A11-397): `isApprovedAtHead` leaves the reviewer out, so that its approval is no person's answer to the worker's feedback, and a pull request only the reviewer approved would never be armed again. A newest verdict
  * that asks for changes refuses it, whoever wrote it, as the card and the wait on a pull request read it. PURE.
  * @param read the pull request's read from the code host
  * @param read.approvedAtHead whether a verdict at the head approves it, the board's reviewer aside
  * @param read.verdictAtHead the newest verdict at the head
  * @param read.reviewDecision the code host's review decision for the pull request
  */
-export const approvedAtHead = ({ approvedAtHead: approved, verdictAtHead, reviewDecision }: QueuePull["read"]): boolean =>
+// eslint-disable-next-line unicorn/prefer-default-parameters -- a null review decision reads as approved too, which a destructuring default (for undefined only) would not do
+export const isApprovedAtHead = ({ approvedAtHead: approved, verdictAtHead, reviewDecision }: QueuePull["read"]): boolean =>
   (approved || verdictAtHead === "approved") && verdictAtHead !== "changes-requested" && (reviewDecision ?? "approved") === "approved";
 
 /**
  * Whether a round was started at the record's head: a record written before A11-295 is a round when it says so and names its jobs. PURE.
  * @param record the record the entry holds for the head
  */
-export const startedRound = (record: QueueHead): boolean => record.roundStarted === true || (record.step === "round" && record.jobs !== undefined);
+export const hasStartedRound = (record: QueueHead): boolean => record.roundStarted === true || (record.step === "round" && record.jobs !== undefined);
 
 /**
  * Whether the record only names a removal for another reason: it has no failed job, so no round was ever owed for it. PURE.
@@ -103,15 +105,15 @@ export const carriedFrom = (prior: QueueHead | undefined): Pick<QueueHead, "rear
  * What follows the hold, with the record it left. PURE.
  * @param pull the pull request, as the watch read it
  * @param record the record the hold left
- * @param then what follows the hold
+ * @param followUp what follows the hold
  */
-export const afterHold = (pull: QueuePull, record: QueueHead, then: AfterHold): QueueStep => ("repeated" in then ? repeatedRest(pull, then.repeated, record) : answer(record, [], then.round));
+export const afterHold = (pull: QueuePull, record: QueueHead, followUp: AfterHold): QueueStep => ("repeated" in followUp ? repeatedRest(pull, followUp.repeated, record) : answer(record, [], followUp.round));
 
 /**
  * Whether the card shows nothing for a record: it is no round, and its line was cleared when the pull request went back in the queue. PURE.
  * @param record the record the entry holds for the head
  */
-const showsNothing = (record: QueueHead): boolean => record.note === undefined && record.step !== "round";
+const isShowingNothing = (record: QueueHead): boolean => record.note === undefined && record.step !== "round";
 
 /**
  * The rest of a removal at a head the board answered with a round, once it is counted (`record`): the pull request goes back in the queue when the round ends (the head unmoved, the pull request out of the queue), and again after each removal that follows, until the re-arms
@@ -125,7 +127,7 @@ function repeatedRest(pull: QueuePull, known: QueueHead, record: QueueHead): Que
   const count = failedCount(queue);
   const newest = queue.removals.at(-1)!;
   if (!isFailedChecks(newest)) return namedIfSilent(pull, record, newest);
-  if (!startedRound(known) || !pull.roundOver) return answer(record);
+  if (!hasStartedRound(known) || !pull.roundOver) return answer(record);
   const marked: QueueHead = { ...record, roundStarted: true };
   if (record.roundEnded !== true) return rearmStep(pull, marked, "its round ended with no push and it is still out of the queue");
   if (count <= known.removals && record.refused === undefined) return confirmStep(pull, record);
@@ -140,7 +142,7 @@ function repeatedRest(pull: QueuePull, known: QueueHead, record: QueueHead): Que
  * @param removal the removal the board does not answer
  */
 function namedIfSilent(pull: QueuePull, record: QueueHead, removal: QueueRemoval): QueueStep {
-  if (!showsNothing(record)) return answer(record);
+  if (!isShowingNothing(record)) return answer(record);
   const note = namedNote(removal);
   return answer({ ...record, note }, [`${note} (${pull.url})`]);
 }
@@ -170,7 +172,7 @@ export function rearmStep(pull: QueuePull, record: QueueHead, because: string): 
   const rest = withoutKeys(record, "refused");
   const note = `removed from the merge queue: ${because}; not armed again: ${blocked}`;
   const kept = record.step === "held" && record.note !== undefined ? record.note : note;
-  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(startedRound(record) ? { roundEnded: true } : {}), note: kept }, [levelLine(`${pull.url} was ${note}`, "error")]);
+  return answer({ ...rest, step: record.step === "held" ? "held" : "named", ...(hasStartedRound(record) ? { roundEnded: true } : {}), note: kept }, [levelLine(`${pull.url} was ${note}`, "error")]);
 }
 
 /**
@@ -184,7 +186,7 @@ export function noArmBecause({ canRearm, read }: QueuePull, record: QueueHead): 
   if (!canRearm) return "the code host cannot ask the arm bot";
   if (record.step === "held") return record.held === true ? "it is held from the arm bot" : "it is to be held from the arm bot, which the code host has not done yet";
   if ((record.rearms ?? 0) >= MAX_REARMS) return `the arm bot was asked ${MAX_REARMS} times at this head already`;
-  if (!approvedAtHead(read)) return "it is not approved at this head";
+  if (!isApprovedAtHead(read)) return "it is not approved at this head";
   if (read.conflicting) return "it conflicts with its base";
   return null;
 }
@@ -251,14 +253,14 @@ function onRepeated(pull: QueuePull, recorded: QueueHead): QueueStep {
   const newest = queue.removals.at(-1)!;
   const count = failedCount(queue);
   const known = count > recorded.removals ? withoutKeys(recorded, "rearmAskedAt") : recorded;
-  if (known.step === "rearmed" && !startedRound(known)) return onRearmedWithoutRound({ pull, known, newest, count });
+  if (known.step === "rearmed" && !hasStartedRound(known)) return onRearmedWithoutRound({ pull, known, newest, count });
   if (count < HOLD_AFTER) return repeatedRest(pull, known, known.removals === count ? known : { ...known, removals: count });
   if (known.held === true && known.removals === count) return repeatedRest(pull, known, known);
-  if (known.removals === count) return holdStep({ pull, record: known, count, then: { repeated: known } });
-  return isFailedChecks(newest) ? { do: "read-jobs", known, removal: newest, count } : holdStep({ pull, record: { ...known, jobs: known.jobs ?? [] }, count, then: { repeated: known } });
+  if (known.removals === count) return holdStep({ pull, record: known, count, followUp: { repeated: known } });
+  return isFailedChecks(newest) ? { do: "read-jobs", known, removal: newest, count } : holdStep({ pull, record: { ...known, jobs: known.jobs ?? [] }, count, followUp: { repeated: known } });
 }
 
-function onRearmedWithoutRound({ pull, known, newest, count }: { pull: QueuePull; known: QueueHead; newest: QueueRemoval; count: number }): QueueStep {
+function onRearmedWithoutRound({ pull, known, newest, count }: RearmedWithoutRound): QueueStep {
   if (!isFailedChecks(newest)) return namedIfSilent(pull, known, newest);
   if (count > known.removals) return { do: "read-failure", removal: newest, count, prior: known };
   return known.refused === undefined ? confirmStep(pull, known) : rearmStep(pull, known, STILL_OUT);
@@ -295,12 +297,12 @@ function secondAsk(pull: QueuePull, record: QueueHead): QueueStep {
  * @param options.count the removals for failed checks at the head
  * @param options.retried whether the head's rerun was made already
  */
-function answerOther(options: { pull: QueuePull; removal: QueueRemoval; count: number; retried?: Pick<QueueHead, "retried"> }): QueueStep {
+function answerOther(options: OtherAnswer): QueueStep {
   const { pull, removal, count, retried = {} } = options;
   const head = headOf(pull);
-  if (CONFLICT.test(removal.reason)) return holdStep({ pull, record: { head, step: "round", removals: count, ...retried }, count, then: { round: { kind: "conflict", removal } } });
+  if (CONFLICT.test(removal.reason)) return holdStep({ pull, record: { head, step: "round", removals: count, ...retried }, count, followUp: { round: { kind: "conflict", removal } } });
   const note = namedNote(removal);
-  return sayingFirst([`${note} (${pull.url})`], holdStep({ pull, record: { head, step: "named", removals: count, note, ...retried }, count, then: {} }));
+  return sayingFirst([`${note} (${pull.url})`], holdStep({ pull, record: { head, step: "named", removals: count, note, ...retried }, count, followUp: {} }));
 }
 
 /**
@@ -309,11 +311,11 @@ function answerOther(options: { pull: QueuePull; removal: QueueRemoval; count: n
  * @param options.pull the pull request, as the watch read it
  * @param options.record the record the entry should hold
  * @param options.count the removals for failed checks at the head
- * @param options.then what follows the hold
+ * @param options.followUp what follows the hold
  */
-export function holdStep(options: { pull: QueuePull; record: QueueHead; count: number; then: AfterHold }): QueueStep {
-  const { pull, record, count, then } = options;
-  return count < HOLD_AFTER ? afterHold(pull, record, then) : { do: "hold", record, count, then };
+export function holdStep(options: HoldStepOptions): QueueStep {
+  const { pull, record, count, followUp } = options;
+  return count < HOLD_AFTER ? afterHold(pull, record, followUp) : { do: "hold", record, count, followUp };
 }
 
 /**

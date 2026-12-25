@@ -9,11 +9,12 @@ import { pullLabel } from "../board-view/pull-label.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { log, update } from "../pool/pool-state.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { answersOnlyBlocks, endApprovedRound, lastEndOf, queuedRounds } from "../queue/queue-round-pulls.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
-import { isReviewerAuthor, reviewVerdict, type ReviewState } from "../reviewer-port/reviewer-port.ts";
+import { endApprovedRound, lastEndOf, queuedRounds, doesAnswerOnlyBlocks } from "../queue/queue-round-pulls.ts";
+import { isReviewerAuthor, reviewVerdict } from "../reviewer-port/reviewer-port.ts";
+import type { ReviewState } from "../reviewer-port/reviewer-port.ts";
 import { isAnswered, readOrSay } from "./settled-by-approval.ts";
 import type { ApprovedSettlement, RoundSince } from "./approved-verdict-rounds.types.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 
 /**
  * End every queued round of requested changes whose open pull requests are all approved now. A round with a pull request the pool's last read did not see approved costs no request. Nothing is done while a pass is filling slots.
@@ -33,7 +34,7 @@ export async function settleApprovedVerdictRounds(context: PoolContext): Promise
  */
 function canBeSettled(context: PoolContext, entry: Entry): boolean {
   const open = openPulls(entry);
-  return answersOnlyBlocks(context.store.get(), entry) && open.length > 0 && open.every(({ url }) => context.pullReads.get(url)?.verdict === "approved");
+  return doesAnswerOnlyBlocks(context.store.get(), entry) && open.length > 0 && open.every(({ url }) => context.pullReads.get(url)?.verdict === "approved");
 }
 
 /**

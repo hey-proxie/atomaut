@@ -1,6 +1,6 @@
 import type { queuedBoard } from "../pool/standoff/body-change-fixture.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { ApprovedPull } from "../queue/run-log.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 
 /** A queued round as the approval read judges it: the run's ticket key, and when its last end was written (ms; 0 for none). */
 export type RoundSince = Readonly<{ key: string; since: number }>;

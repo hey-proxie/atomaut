@@ -1,11 +1,9 @@
 // @ts-check
 import type { FailingCheck, PullFeedback } from "../../plugins/contracts/code-host.ts";
 import { readBodyRed } from "../body-checks/read.ts";
-import type { Flake } from "../pull-reading/flakes.ts";
-import { callsUnrelated, saysUnrelated } from "../pr-state-machine/failure-words.ts";
 import { decisionsOf } from "../decisions/ticket-decisions.ts";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
-import { type CheckHead } from "../board-view/view-types-and-filters.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { CheckHead } from "../board-view/view-types-and-filters.ts";
 import { NO_FOREIGN_REDS } from "./pool-foreign-checks.ts";
 import type { ForeignReds, ForeignRedsRead } from "./pool-foreign-checks.types.ts";
 import { log, messageOf } from "../pool/pool-state.ts";
@@ -14,18 +12,20 @@ import { answerOverrun } from "../overrun/answer-overrun.ts";
 import type { WatchedPull } from "../overrun/answer-overrun.types.ts";
 import { carryOverrun, overrunAt, withoutAnotherRerun, withoutHold } from "../overrun/overrun-step.ts";
 import { NO_RERUN_ADVICE } from "../overrun/overrun-words.ts";
-import { checkNames, checkStep, shortHead, takenRerun, type CheckStep, type ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+import { checkNames, checkStep, shortHead, takenRerun } from "../pr-state-machine/pr-state-machine.ts";
+import type { CheckStep, ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 import { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
 import { checksToAnswer, updateHeld, updateOnFix } from "./held-pull-update.ts";
 import { notOursAnswer } from "./held-check-owners.ts";
 import type { AnswerChecksGiven, CheckAnswer, FinishInput, FlakeWrite, LogsRead, OpenPull, PassAnswers, PerformInput, PullAnswer, PullAnswerInput, RedsWatch } from "./pool-checks.types.ts";
-
-export { QUOTED_LINES, readCheck } from "./check-log-reading.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
+import { isCallingUnrelated, hasSaidUnrelated } from "../pr-state-machine/failure-words.ts";
+export { QUOTED_LINES, readCheck, infrastructureCause, registryCause } from "./check-log-reading.ts";
 export { askUpdate } from "./held-pull-update.ts";
-export { infrastructureCause, registryCause } from "./check-log-reading.ts";
+export type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
+
 
 /** A failing check with what its job's log says of it, as `pr-state-machine.ts` defines it: exported here too, where the log is read. */
-export type { ReadCheck } from "../pr-state-machine/pr-state-machine.ts";
 
 /**
  * The line that names the checks a round is not about because they fail where the run's files are not (A11-179). PURE.
@@ -222,7 +222,7 @@ function finish({ entry, url, outside, step, previous }: FinishInput): PullAnswe
 function isUncounted(entry: Entry, name: string, record: CheckHead | undefined): boolean {
   if (record?.redAgain?.includes(name) === true) return true;
   const decisions = decisionsOf(entry.ticket.description);
-  return decisions !== null && decisions.split("\n").some((line) => callsUnrelated(line, name));
+  return decisions !== null && decisions.split("\n").some((line) => isCallingUnrelated(line, name));
 }
 
 /**
@@ -302,7 +302,7 @@ async function areRepliesSayingUnrelated(context: PoolContext, entry: Entry, { u
   const replies = await context.codeHost.readReplies(url, { since: entry.startedAt, authors: await replyingAccounts(self) });
   if (replies === null) return false;
   context.repliesRead.add(asked);
-  return replies.some(({ text }) => saysUnrelated(text));
+  return replies.some(({ text }) => hasSaidUnrelated(text));
 }
 
 /**

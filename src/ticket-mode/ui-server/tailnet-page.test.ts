@@ -7,9 +7,10 @@ import { tmpDir } from "../../lib/tmp-fixture.ts";
 import { createFakeExposure } from "../../plugins/fakes/exposure.ts";
 import { boardKey, boardKeyPath } from "../remote-access/board-key.ts";
 import { browserSessions, browserSessionsPath } from "../remote-access/browser-sessions.ts";
-import { createConnections, type ConnectionsRead } from "../remote-access/connections.ts";
+import { createConnections } from "../remote-access/connections.ts";
 import { createUi } from "../ui-server.ts";
 import { listen } from "./ui-server-fixture.ts";
+import type { ConnectionsRead } from "../remote-access/connections.types.ts";
 
 type Paged = Awaited<ReturnType<typeof pageOver>>;
 

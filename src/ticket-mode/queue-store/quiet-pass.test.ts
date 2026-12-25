@@ -10,6 +10,7 @@ import { markWriterRunning, markWriterStarting, queueWriter } from "./queue.ts";
 import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketOf, withFields } from "./queue-fixture.ts";
 import { settleQueue } from "./settle.ts";
+import type { WatchedStore } from "./quiet-pass.types.ts";
 
 const MINUTE = 60_000;
 const START = 100 * MINUTE;
@@ -45,7 +46,7 @@ async function busyPool() {
 }
 
 /** `store`, with the stack of each `set` that was handed a queue saying what it already held. */
-function watched(store: QueueStore): Readonly<{ store: QueueStore; unchanged: string[] }> {
+function watched(store: QueueStore): WatchedStore {
   const unchanged: string[] = [];
   const set = (next: Queue): void => {
     if (settleQueue(store.get(), next) === store.get()) unchanged.push(String(new Error("a set that changed nothing").stack));
@@ -66,7 +67,8 @@ function withOneOfEach(held: Queue, url: string): Queue {
 test("HEY-274: looks that read the same as the ones before hand the store no unchanged queue", async () => {
   const { store, unchanged, look } = await busyPool();
   await look();
-  const { entries: [working, finished, queued], publish, writers } = store.get();
+  const { entries, publish, writers } = store.get();
+  const [working, finished, queued] = entries;
   assert.deepEqual([working.phase, finished.pullStates !== undefined, queued.blockers?.length, publish?.seenWorking, writers?.[0].seenWorking], ["running", true, 1, true, true], "each run was looked at");
   unchanged.length = 0;
   await look();

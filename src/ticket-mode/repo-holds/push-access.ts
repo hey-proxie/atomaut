@@ -12,10 +12,10 @@
 import { repositoryOfRemoteUrl } from "../../project/declared-clone.ts";
 import { log, update } from "../pool/pool-state.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import type { StartReadsState } from "../pool-start/pool-start-reads.ts";
 import type { Entry, RepoHold } from "../queue/queue-entries-and-outcomes.ts";
 import type { OriginReader } from "../reviewer-port/reviewer-port.ts";
 import { holdRepo, holdWords, isExemptFromHolds, releaseRepo, reposOfEntry, transferHold } from "./holds.ts";
+import type { StartReadsState } from "../pool-start/pool-start-reads.types.ts";
 
 /** How long a yes or a no is kept before the code host is asked again. */
 export const PUSH_CHECK_EVERY_MS = 60 * 60_000;

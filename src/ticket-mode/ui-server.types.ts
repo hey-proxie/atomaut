@@ -1,6 +1,7 @@
 import type { Json } from "./board-routes/local-http.types.ts";
-import type { Connections, ConnectionsRead } from "./remote-access/connections.ts";
-import type { BrowserSessions } from "./remote-access/browser-sessions.ts";
+import type { Connections } from "./remote-access/connections.ts";
+import type { ConnectionsRead } from "./remote-access/connections.types.ts";
+import type { BrowserSessions } from "./remote-access/browser-sessions.types.ts";
 import type { Pairing } from "./remote-access/pairing.ts";
 import type { LastKnown } from "./remote-access/last-known.ts";
 import type { Forward } from "./remote-access/remote-proxy.ts";

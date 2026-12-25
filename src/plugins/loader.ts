@@ -4,7 +4,6 @@ import { join } from "node:path";
 import { attemptAsync, messageOf } from "../lib/attempt.ts";
 import type { Concern, ProviderBlock } from "./concerns.ts";
 import { PROVIDER_BLOCKS } from "./concerns.ts";
-import type { BlockReport, Providers } from "../ticket-mode/providers/providers.ts";
 import { DEFAULT_PROVIDER } from "../ticket-mode/providers/providers.ts";
 import type { PluginSettings, PluginModule, PluginDeps as PluginDependencies, LoadedPlugin, CatalogPlugin, Catalog } from "./manifest.types.ts";
 import { blockSettings, pluginNamed } from "./registry.ts";
@@ -13,6 +12,8 @@ import { doesReadConcernContract, unreadMajorRefusal } from "./version.ts";
 import { outsideClient } from "../ticket-mode/outside-calls/outside-client.ts";
 import type { DefaultLoaded, DefaultLoaderOptions, ImportedEnabled, LoadResult, LoaderOptions, ModuleOfPlugin, Refusal, Enabled, Building, Loading, ImportModule } from "./loader.types.ts";
 import type { OutsideClient, OutsideService } from "../ticket-mode/outside-calls/outside-client.types.ts";
+import type { BlockReport } from "../ticket-mode/providers/setting-reads.types.ts";
+import type { Providers } from "../ticket-mode/providers/providers.types.ts";
 export type { LoadResult } from "./loader.types.ts";
 
 /** The service whose figure a plugin of each concern calls through the outside client: core names no tracker's address, so the tracker's calls are the `linear` figure whichever plugin it is. */

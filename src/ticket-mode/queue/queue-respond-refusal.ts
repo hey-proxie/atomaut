@@ -28,7 +28,7 @@ export function respondRefusal(key: string, entry: Entry | undefined, found: rea
  */
 function queuedRoundRefusal(key: string, entry: Entry): string | null {
   if (entry.phase === "queued" && entry.talk === true) return `a talk session is already queued for ${key}: a round would share its session`;
-  if (entry.phase === "queued") return entry.review !== undefined ? `a round is already queued for ${key}` : `${key} has not run yet, so there is no pull request to answer`;
+  if (entry.phase === "queued") return entry.review === undefined ? `${key} has not run yet, so there is no pull request to answer` : `a round is already queued for ${key}`;
   return null;
 }
 
@@ -45,6 +45,6 @@ function finishedRunRefusal(key: string, entry: Entry, found: readonly PullReque
   if (SETTLED.has(entry.trackerState ?? "")) return queued ?? `${key}'s ticket is ${entry.trackerState === "completed" ? "completed" : "closed"} in the tracker, so there is nothing to respond to`;
   if (openPulls(entry).length === 0 && found.length === 0) return queued ?? `${key} has no pull request open, so there is no feedback to answer`;
   const kind = entry.outcome?.kind ?? "";
-  if (CONCLUDED.has(kind) || kind === "stopped") return `${key} ${kind === "stopped" ? "was stopped" : `concluded (${kind})`}: there is nothing for a worker to answer`;
+  if (kind === "stopped" || CONCLUDED.has(kind)) return `${key} ${kind === "stopped" ? "was stopped" : `concluded (${kind})`}: there is nothing for a worker to answer`;
   return null;
 }

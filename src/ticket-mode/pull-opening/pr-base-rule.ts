@@ -6,9 +6,11 @@
  * @module
  */
 import { baseFrom, ORIGIN_HEAD_ARGS } from "../../lib/diff-base.ts";
+import type { GitSync } from "./index.types.ts";
+import type { DefaultBranchReader } from "./pr-base-rule.types.ts";
 
 /** The default branch of the tree `git` reads (`origin/HEAD`), else `main`, the only branch accepted when the default cannot be read. */
-export function defaultBranchOf(git: (args: string[]) => string): string {
+export function defaultBranchOf(git: GitSync): string {
   try {
     return defaultBranchFrom(git(ORIGIN_HEAD_ARGS));
   } catch {
@@ -27,13 +29,13 @@ export function defaultBranchFrom(originHead: string | null): string {
  * @param command the Bash command
  * @param defaultBranch reads the default branch, which starts a `git`: asked only once a pull request command names a base, and not for a `-B` in some path
  */
-export function commandBaseRefusal(command: string, defaultBranch: () => string): string | null {
+export function commandBaseRefusal(command: string, defaultBranch: DefaultBranchReader): string | null {
   const refusals = simpleCommandsOf(command).map((words) => refusalOfWords(words, defaultBranch));
   return refusals.find((refusal) => refusal !== null) ?? null;
 }
 
 /** The refusal of one simple command's `words`, when it is a pull request create or edit based on a branch other than the one `defaultBranch` reads, else null. */
-function refusalOfWords(words: readonly string[], defaultBranch: () => string): string | null {
+function refusalOfWords(words: readonly string[], defaultBranch: DefaultBranchReader): string | null {
   const gh = words.findIndex((word) => /^gh$/.test(word));
   const at = gh === -1 ? -1 : words.findIndex((word, index) => index > gh && word === "pr" && ["create", "edit"].includes(words[index + 1]));
   const named = at < 0 ? null : namedBaseOf(words.slice(at + 2));
@@ -51,10 +53,13 @@ export function baseRefusal(named: string | null, defaultBranch: string): string
     + "end the round with a `working` outcome that waits on that pull request (`\"waitingOn\": [{ \"pullRequest\": \"<url>\" }]`) and open yours after it merges.";
 }
 
-/** The branch `--base`/`-B` names in the `args` (`--base x`, `--base=x`, `-B x`, `-Bx`, `-B=x`), the last one when it is named twice as `gh` reads it, or null when none is named. PURE. */
-export function namedBaseOf(args: readonly string[]): string | null {
-  const named = args.flatMap((arg, index) => (arg === "--base" || arg === "-B" ? [args[index + 1] ?? null] : [/^(?:--base=|-B=?)(.+)$/.exec(arg)?.[1] ?? null]));
-  return named.filter((base) => base !== null).at(-1) ?? null;
+/**
+ * The branch `--base`/`-B` names in the `commandArguments` (`--base x`, `--base=x`, `-B x`, `-Bx`, `-B=x`), the last one when it is named twice as `gh` reads it, or null when none is named. PURE.
+ * @param commandArguments the words after `gh pr create` or `gh pr edit`
+ */
+export function namedBaseOf(commandArguments: readonly string[]): string | null {
+  const named = commandArguments.flatMap((argument, index) => ([argument === "--base" || argument === "-B" ? commandArguments[index + 1] ?? null : /^(?:--base=|-B=?)(.+)$/.exec(argument)?.[1] ?? null]));
+  return named.findLast((base) => base !== null) ?? null;
 }
 
 /** A word of a command, quotes and escapes kept, or one of the characters that end a simple command. */
@@ -64,14 +69,23 @@ const WORD_OR_BREAK = /(?:[^\s;&|"'\\]|\\.|"(?:[^"\\]|\\.)*"|'[^']*')+|[;&|\n]/g
 const QUOTED_PART = /"((?:[^"\\]|\\.)*)"|'([^']*)'|\\(.)/g;
 
 /** The `token` as the shell reads it: its quotes and escapes removed. PURE. */
-const unquoted = (token: string): string => token.replace(QUOTED_PART, (...part: string[]) => part[1] ?? part[2] ?? part[3] ?? "");
+const unquoted = (token: string): string => token.replaceAll(QUOTED_PART, (...part: string[]) => part[1] ?? part[2] ?? part[3] ?? "");
 
 /** The `command` split into words, quotes removed, and into the simple commands that `;`, `&`, `|` and a newline separate. Quoted text, a body say, is never read as a flag. PURE. */
 function simpleCommandsOf(command: string): string[][] {
-  const commands: string[][] = [[]];
-  for (const token of command.match(WORD_OR_BREAK) ?? []) {
-    if (/^[;&|\n]$/.test(token)) commands.push([]);
-    else commands[commands.length - 1].push(unquoted(token));
+  return splitOnBreaks(command.match(WORD_OR_BREAK) ?? []);
+}
+
+/** The words of each simple command in `tokens`, quotes removed, which a `;`, `&`, `|` or newline token separates. PURE. */
+function splitOnBreaks(tokens: string[]): string[][] {
+  const commands: string[][] = [];
+  let words: string[] = [];
+  for (const token of tokens) {
+    if (/^[;&|\n]$/.test(token)) {
+      commands.push(words);
+      words = [];
+    } else words.push(unquoted(token));
   }
-  return commands.filter((words) => words.length > 0);
+  commands.push(words);
+  return commands.filter((simple) => simple.length > 0);
 }

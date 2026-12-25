@@ -12,33 +12,38 @@
  */
 import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Entry, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { isOlder, ticketTextRead } from "../queue/queue-held-text.ts";
 import type { PullRead } from "../board-view/pull-review-state.types.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
-import { type Learned, markTicketChanged, type PlannedAgainst, recordBlockerDeclared, recordLearned, recordTicketChange, replan, type TicketChange } from "../queue/queue-ticket-text.ts";
+import { markTicketChanged, recordBlockerDeclared, recordLearned, recordTicketChange, replan } from "../queue/queue-ticket-text.ts";
 import { declaredByBlockerPull } from "../queue/queue-declarations.ts";
 import { isPlanning, log, messageOf, runPlace, update } from "../pool/pool-state.ts";
 import { agentTargetAsync } from "../pool-resume/pool-resume.ts";
 import { HERDR_CALL_MS, herdrRefusal } from "../pool/pool-herdr.ts";
-import { descriptionHash, ticketReadOf, type TicketRead } from "../ticket-source/ticket-read.ts";
+import { descriptionHash, ticketReadOf } from "../ticket-source/ticket-read.ts";
+import type { TicketRead } from "../ticket-source/ticket-read.ts";
 import { noteRegion } from "../pool-start/pool-overlap.ts";
 import { diffText, PREVIOUS_PLAN_DIR } from "../brief-text/brief-ticket-text.ts";
 import type { Finding } from "../brief-text/brief-ticket-text.types.ts";
 import { ticketDir } from "../ticket-source/ticket-paths.ts";
-import { DEFAULT_KEYWORDS, type Ticket } from "../ticket-source/source.ts";
+import { DEFAULT_KEYWORDS } from "../ticket-source/source.ts";
+import type { Ticket } from "../ticket-source/source.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { heldRepoOf } from "../repo-holds/holds.ts";
 import type { MergedFindings } from "../../plugins/contracts/code-host.types.ts";
 import type { TicketText } from "../../plugins/contracts/tracker.ts";
-import { releaseWait, resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
-import { followDecisionsOf, followsDecisions, holdsSessionDecisions, holdSessionDecisionsOf, isToldNoChange } from "./pool-decisions-change.ts";
+import { releaseWait, doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import { followDecisionsOf, holdSessionDecisionsOf, isToldNoChange, doesFollowDecisions, doesHoldSessionDecisions } from "./pool-decisions-change.ts";
 import { isAskingForWork, decisionsChange, isPlanKept } from "../decisions/decisions-change.ts";
 import { withoutDecisions } from "../decisions/ticket-decisions.ts";
 import { attemptAsync } from "../../lib/attempt.ts";
-import { textsFollowingPriorities, type TextsRead } from "../start-order/follow-priority.ts";
+import { textsFollowingPriorities } from "../start-order/follow-priority.ts";
+import type { TextsRead } from "../start-order/follow-priority.ts";
 import { planFiles, titleOfDownload } from "./plan-file-reading.ts";
 import { saveFindings } from "./findings-file.ts";
+import type { Learned, PlannedAgainst, TicketChange } from "../queue/queue-ticket-text.types.ts";
+import { heldRepositoryOf } from "../repo-holds/holds.ts";
+import type { Answer, DeclarationRequest, MergedBlockerPull, PassReader, PromptChange, UndeclaredPull } from "./pool-ticket-text.types.ts";
 export { isPlanUnreadable, planDecisions, planFiles, planStepSection, planTexts, planUnreadableWords, plannedAgainstIn } from "./plan-file-reading.ts";
 
 /**
@@ -55,27 +60,24 @@ export const findingsOf = (entry: Pick<Entry, "learned">): Finding[] =>
 export const unnamedFindings = (entry: Pick<Entry, "learned" | "plannedAgainst">): string[] =>
   entry.plannedAgainst === undefined ? [] : Object.keys(entry.learned ?? {}).filter((url) => !entry.plannedAgainst!.named.includes(url));
 
-/** Reads a merged pull request, at most once in a pass: the answer is kept, a `null` among them, and so is a refusal, which is thrown again to whoever asks next in the pass. */
-type PassReader = (url: string) => Promise<MergedFindings | null>;
-
 /**
  * Give each queued run the findings of its blockers' merged pull requests (A11-167): for each merged pull request a run has not learned from, the code host is asked what it found, the answer is saved
  * under the run's folder, and the run records it. A pull request the host cannot read is asked again on the next refresh, and a host that does not read findings gives none. A review round or a talk
  * session continues work that is done, and learns nothing. Every queued run, a round or a session too, also has what each merged pull request declared of its blocker's ticket recorded (A11-206), from
  * the same read, which {@link recordDeclarations} says.
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-export async function learnFromBlockers(ctx: PoolContext): Promise<void> {
-  const read = passReaderOf(ctx);
-  for (const entry of ctx.store.get().entries) {
+export async function learnFromBlockers(context: PoolContext): Promise<void> {
+  const read = passReaderOf(context);
+  for (const entry of context.store.get().entries) {
     if (entry.phase !== "queued") continue;
-    await learnFromRun(ctx, entry, read);
+    await learnFromRun(context, entry, read);
   }
 }
 
-async function learnFromRun(ctx: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
-  await recordDeclarations(ctx, entry, read);
-  if (read !== null && entry.review === undefined && entry.talk !== true) await learnFindings(ctx, entry, read);
+async function learnFromRun(context: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
+  await recordDeclarations(context, entry, read);
+  if (read !== null && entry.review === undefined && entry.talk !== true) await learnFindings(context, entry, read);
 }
 
 /**
@@ -85,7 +87,7 @@ async function learnFromRun(ctx: PoolContext, entry: Entry, read: PassReader | n
  */
 function passReaderOf({ codeHost }: PoolContext): PassReader | null {
   if (codeHost.readMergedFindings === undefined) return null;
-  const read = new Map<string, () => Promise<MergedFindings | null>>();
+  const read = new Map<string, Answer<MergedFindings | null>>();
   return (url) => {
     if (!read.has(url)) read.set(url, answerOf(() => codeHost.readMergedFindings!(url)));
     return read.get(url)!();
@@ -93,8 +95,8 @@ function passReaderOf({ codeHost }: PoolContext): PassReader | null {
 }
 
 /** The answer of `ask`, asked once: what it returned, or what it threw, again on each call. */
-function answerOf<T>(ask: () => Promise<T>): () => Promise<T> {
-  const answer = ask().then((found) => ({ found }), (refusal: unknown) => ({ refusal }));
+function answerOf<T>(ask: Answer<T>): Answer<T> {
+  const answer = (async () => { try { return { found: await ask() }; } catch (error: unknown) { return { refusal: error }; } })();
   return async () => {
     const settled = await answer;
     if ("refusal" in settled) throw settled.refusal;
@@ -104,17 +106,17 @@ function answerOf<T>(ask: () => Promise<T>): () => Promise<T> {
 
 /**
  * Record the findings of the merged pull requests of a queued work run's blockers that it has not learned from yet. A read or a save that fails is said, and asked again on the next refresh.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param read the reader of merged pull requests for this pass
  */
-async function learnFindings(ctx: PoolContext, entry: Entry, read: PassReader): Promise<void> {
+async function learnFindings(context: PoolContext, entry: Entry, read: PassReader): Promise<void> {
   for (const { url, blocker } of unlearned(entry)) {
     const learning = await attemptAsync(async () => {
       const found = await read(url);
       if (found === null) return;
-      const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx, key: entry.ticket.key, blocker, url, found }) };
-      update(ctx, (queue) => recordLearned(queue, entry.ticket.key, { url, learned }));
+      const learned: Learned = { key: blocker, number: found.number, title: found.title, file: saveFindings({ ctx: context, key: entry.ticket.key, blocker, url, found }) };
+      update(context, (queue) => recordLearned(queue, entry.ticket.key, { url, learned }));
       log(`${entry.ticket.key}: learns from ${blocker} (#${found.number} merged)`);
     });
     if (!learning.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request found could not be read: ${messageOf(learning.error)}`);
@@ -125,7 +127,7 @@ async function learnFindings(ctx: PoolContext, entry: Entry, read: PassReader): 
  * The merged pull requests of a run's blockers that it has not learned from yet, each with its address and its blocker's key. PURE.
  * @param entry the queued run
  */
-function unlearned(entry: Entry): { url: string; blocker: string }[] {
+function unlearned(entry: Entry): MergedBlockerPull[] {
   const merged = (entry.blockers ?? []).flatMap(({ key, pulls }) => Object.entries(pulls).filter(([, state]) => state === "merged").map(([url]) => ({ url, blocker: key })));
   return merged.filter(({ url }) => entry.learned?.[url] === undefined);
 }
@@ -134,254 +136,253 @@ function unlearned(entry: Entry): { url: string; blocker: string }[] {
  * Record what each merged pull request of a queued run's blockers declared of its blocker's ticket (A11-206), once for each: a blocker whose pull request said `Partial:` has more to come, so the run waits for it
  * (`board-view/pull-status-and-notes.ts`). A pull request the code host cannot read (`null`, or a refusal) records nothing, so the run keeps waiting and the next refresh asks again. A code host that reads no bodies
  * (`read` is null) cannot say, so every merged pull request records `none`, and the run follows A11-154's rule on the pull requests' states alone.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param read the reader of merged pull requests for this pass, or null when the code host reads none
  */
-async function recordDeclarations(ctx: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
+async function recordDeclarations(context: PoolContext, entry: Entry, read: PassReader | null): Promise<void> {
   const due = undeclared(entry);
-  if (read === null) recordUnreadable(ctx, entry, due);
-  else for (const pull of due) await recordDeclaration({ ctx, entry, pull, read });
+  if (read === null) recordUnreadable(context, entry, due);
+  else for (const pull of due) await recordDeclaration({ context, entry, pull, read });
 }
 
 /**
  * The merged pull requests of a run's blockers whose declaration it has not recorded yet, each with its address, its blocker's key and how many pull requests that blocker links. PURE.
  * @param entry the queued run
  */
-function undeclared(entry: Entry): { url: string; blocker: string; pullCount: number }[] {
+function undeclared(entry: Entry): UndeclaredPull[] {
   const merged = (entry.blockers ?? []).flatMap(({ key, pulls }) => Object.entries(pulls).filter(([, state]) => state === "merged").map(([url]) => ({ url, blocker: key, pullCount: Object.keys(pulls).length })));
   return merged.filter(({ url }) => entry.blockersDeclared?.[url] === undefined);
 }
 
-/** A merged pull request of a blocker whose declaration a run has not recorded: its address, its blocker's key and how many pull requests that blocker links. */
-type DueDeclaration = ReturnType<typeof undeclared>[number];
 
 /**
  * Record `none` for each of `due`, and say once that this code host reads no body, which is why.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param due the merged pull requests whose declaration is not recorded
  */
-function recordUnreadable(ctx: PoolContext, entry: Entry, due: readonly DueDeclaration[]): void {
+function recordUnreadable(context: PoolContext, entry: Entry, due: readonly UndeclaredPull[]): void {
   if (due.length === 0) return;
   log(`${entry.ticket.key}: this code host cannot read a pull request's body, so ${[...new Set(due.map(({ blocker }) => blocker))].join(", ")}'s merged pull requests count as complete`);
-  for (const { url } of due) update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared: { kind: "none" } }));
+  for (const { url } of due) update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared: { kind: "none" } }));
 }
 
 /**
  * Record what one merged pull request of a blocker declared, read through `read`. A refusal is said, and asked again on the next refresh.
  * @param where the run and the merged pull request
- * @param where.ctx the pool's context
+ * @param where.context the pool's context
  * @param where.entry the queued run
  * @param where.pull the merged pull request whose declaration is due
  * @param where.read the reader of merged pull requests for this pass
  */
-async function recordDeclaration({ ctx, entry, pull, read }: { ctx: PoolContext; entry: Entry; pull: DueDeclaration; read: PassReader }): Promise<void> {
+async function recordDeclaration({ context, entry, pull, read }: DeclarationRequest): Promise<void> {
   const { url, blocker, pullCount } = pull;
   const recorded = await attemptAsync(async () => {
     const found = await read(url);
     if (found === null) return;
-    const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: ctx.source.keywords ?? DEFAULT_KEYWORDS });
-    update(ctx, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
+    const declared = declaredByBlockerPull(found.body, blocker, { pullCount, keywords: context.source.keywords ?? DEFAULT_KEYWORDS });
+    update(context, (queue) => recordBlockerDeclared(queue, entry.ticket.key, { url, declared }));
   });
   if (!recorded.ok) log(`${entry.ticket.key}: what ${blocker}'s pull request declared could not be read, and is asked again at the next refresh: ${messageOf(recorded.error)}`);
 }
 
 /**
  * The change from the text `from` to the text `to`, noticed now.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param from the text before the change
  * @param to the text after the change
  */
-const changeOf = (ctx: PoolContext, from: string, to: string): TicketChange => ({ at: ctx.now(), from, to });
+const changeOf = (context: PoolContext, from: string, to: string): TicketChange => ({ at: context.now(), from, to });
 
 /**
  * Whether this machine can write a stale plan again: it has a planner, and the tracker detaches a plan.
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-const canReplan = (ctx: PoolContext): boolean => ctx.settings.planner !== null && ctx.source.detachPlan !== undefined;
+const canReplan = (context: PoolContext): boolean => context.settings.planner !== null && context.source.detachPlan !== undefined;
 
 /** Whether the reviewer waits on the ticket's Decisions for the head `read` found: it blocked it, or asks a decision on it (HEY-82), posted or not. PURE. */
-const awaitsDecisions = (read: PullRead | undefined): boolean => read?.verdict === "changes requested" || read?.verdict === "needs a decision" || read?.decision !== undefined;
+const isAwaitingDecisions = (read: PullRead | undefined): boolean => read?.verdict === "changes requested" || read?.verdict === "needs a decision" || read?.decision !== undefined;
 
 /**
  * Whether a finished run holds an open pull request whose head the reviewer has blocked (A11-250) or asks a decision on (HEY-82): a change to its ticket's Decisions may answer that, so the run's copy of the text is kept current.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the run
  */
-const holdsBlockedPull = (ctx: PoolContext, entry: Entry): boolean =>
-  entry.phase === "finished" && openPulls(entry).some(({ url }) => awaitsDecisions(ctx.pullReads.get(url)));
+const hasBlockedPull = (context: PoolContext, entry: Entry): boolean =>
+  entry.phase === "finished" && openPulls(entry).some(({ url }) => isAwaitingDecisions(context.pullReads.get(url)));
 
 /**
- * Read with `read` the tickets of the watched runs of `ctx` ({@link watchedKeys}) and of every unfinished one, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
+ * Read with `read` the tickets of the watched runs of `context` ({@link watchedKeys}) and of every unfinished one, each following its ticket's priority (HEY-312). For the watched runs alone a changed description is acted on (A11-167): a stamped plan is
  * marked stale (and the mark goes when the planned text is back), and a live run is sent the change. A text older than the run's copy changes nothing, nor does a source that cannot give texts. Throws when the tracker cannot be asked; the next refresh asks again.
  * Read again now the await is over: a run may have started, been stopped or been planned again meanwhile.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param read reads the tickets' texts, none when the tracker cannot give them
  */
-export async function followTicketTexts(ctx: PoolContext, read: TextsRead | undefined): Promise<void> {
-  const { store } = ctx;
+export async function followTicketTexts(context: PoolContext, read: TextsRead | undefined): Promise<void> {
+  const { store } = context;
   if (read === undefined) return;
-  const watched = watchedKeys(ctx);
-  const texts = await textsFollowingPriorities(ctx, read, watched);
-  for (const listed of store.get().entries.filter((e) => watched.includes(e.ticket.key))) {
-    await followListedText(ctx, listed.ticket.key, texts.get(listed.ticket.key));
+  const watched = watchedKeys(context);
+  const texts = await textsFollowingPriorities(context, read, watched);
+  const listedEntries = store.get().entries.filter((candidate) => watched.includes(candidate.ticket.key));
+  for (const listed of listedEntries) {
+    await followListedText(context, listed.ticket.key, texts.get(listed.ticket.key));
   }
 }
 
 /**
  * Follow the text of one watched run's ticket, as the queue holds the run now. A live run is told without holding the loop (A11-282), so the queue moves between two runs: each is taken as the queue holds it now.
  * The Region of a ticket whose text changed is the one the overlap hold claims for it (A11-374).
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param key the ticket's key
  * @param text the ticket's text as the tracker gave it, or none when it gave none
  */
-async function followListedText(ctx: PoolContext, key: string, text: TicketText | undefined): Promise<void> {
-  const entry = ctx.store.get().entries.find((e) => e.ticket.key === key);
+async function followListedText(context: PoolContext, key: string, text: TicketText | undefined): Promise<void> {
+  const entry = context.store.get().entries.find((candidate) => candidate.ticket.key === key);
   if (entry === undefined || text === undefined || isOlder(text.updatedAt, entry.ticket.updatedAt)) return;
-  const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, ctx.now());
-  noteRegion(ctx, entry.ticket.key, read.description);
-  releaseOnDecision(ctx, entry, read);
-  holdSessionDecisionsOf(ctx, entry, read);
-  if (!isToldNoChange(entry)) await followRun(ctx, entry, read);
+  const read = ticketReadOf({ description: text.description, updatedAt: text.updatedAt }, context.now());
+  noteRegion(context, entry.ticket.key, read.description);
+  releaseOnDecision(context, entry, read);
+  holdSessionDecisionsOf(context, entry, read);
+  if (!isToldNoChange(entry)) await followRun(context, entry, read);
 }
 
-/** What a changed text asks of the run `entry`, as `read` reads its ticket on `ctx`'s board, by where the run is. A talk session and a planner's round are told nothing ({@link isToldNoChange}), so neither comes here. */
-async function followRun(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
-  if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(ctx, entry, read);
-  else if (entry.phase === "queued" && !resumesStoppedSession(entry)) await followQueued(ctx, entry, read);
-  else if (entry.phase === "finished") followFinished(ctx, entry, read);
-  else await tellLiveRun(ctx, entry, read);
+/** What a changed text asks of the run `entry`, as `read` reads its ticket on `context`'s board, by where the run is. A talk session and a planner's round are told nothing ({@link isToldNoChange}), so neither comes here. */
+async function followRun(context: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
+  if (entry.phase === "queued" && entry.review !== undefined) followDecisionsOf(context, entry, read);
+  else if (entry.phase === "queued" && !doesResumeStoppedSession(entry)) await followQueued(context, entry, read);
+  else if (entry.phase === "finished") followFinished(context, entry, read);
+  else await tellLiveRun(context, entry, read);
 }
 
 /**
  * The runs whose descriptions are followed: queued work runs with a stamped plan, live runs whose text is known and whose agent is not planning (A11-167), finished runs that hold a blocked pull request, whose
  * Decisions the reviewer re-reads (A11-250), finished runs with a pull request open, whose Decisions start a round when they gain lines (A11-305), talk sessions and planner's rounds on one, whose new Decisions are held (HEY-348, HEY-380), and rounds queued to answer one, which take the next free slot when they do (HEY-135).
- * @param ctx the pool's context
+ * @param context the pool's context
  */
-function watchedKeys(ctx: PoolContext): string[] {
-  const { store } = ctx;
+function watchedKeys(context: PoolContext): string[] {
+  const { store } = context;
   const watched = store.get().entries.filter((entry) => {
     if (isToldNoChange(entry)) return isWatchedUntold(entry);
-    if (entry.review !== undefined && entry.phase === "queued") return followsDecisions(entry) || waitsOnDecision(entry);
-    if (holdsBlockedPull(ctx, entry) || followsDecisions(entry) || waitsOnDecision(entry)) return true;
-    if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !resumesStoppedSession(entry) && canReplan(ctx);
-    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(ctx, entry);
+    if (entry.review !== undefined && entry.phase === "queued") return doesFollowDecisions(entry) || isWaitingOnDecision(entry);
+    if (hasBlockedPull(context, entry) || doesFollowDecisions(entry) || isWaitingOnDecision(entry)) return true;
+    if (entry.phase === "queued") return entry.plan === undefined && entry.plannedAgainst !== undefined && !doesResumeStoppedSession(entry) && canReplan(context);
+    return entry.phase === "running" && entry.briefedAgainst !== undefined && !isPlanning(context, entry);
   });
   return [...new Set(watched.map(({ ticket }) => ticket.key))];
 }
 
 /** Whether the run `entry`, whose open session is told of no change, is watched: to hold its decisions, or, for a queued planner's round that waits on other tickets, to end that wait. PURE. */
-const isWatchedUntold = (entry: Entry): boolean => holdsSessionDecisions(entry) || (entry.talk !== true && waitsOnDecision(entry));
+const isWatchedUntold = (entry: Entry): boolean => doesHoldSessionDecisions(entry) || (entry.talk !== true && isWaitingOnDecision(entry));
 
 /** Whether the queued run `entry` is held by a wait its worker declared on other tickets, and the text the worker was last given is known: a decision the ticket gains after that ends the wait (HEY-248). PURE. */
-const waitsOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;
+const isWaitingOnDecision = (entry: Entry): boolean => entry.phase === "queued" && (entry.stoppedForBlocker?.keys.length ?? 0) > 0 && entry.briefedAgainst !== undefined;
 
 /**
- * A decision on the ticket of the run `entry`, as `read` reads it on `ctx`'s board, that the worker of a run held by a wait on other tickets has not been given ends the wait on every ticket it names (HEY-248): `briefedAgainst` is the last text the worker was given, so a decision it lacks was
+ * A decision on the ticket of the run `entry`, as `read` reads it on `context`'s board, that the worker of a run held by a wait on other tickets has not been given ends the wait on every ticket it names (HEY-248): `briefedAgainst` is the last text the worker was given, so a decision it lacks was
  * added after the wait was declared, through `add_decision` or a hand edit in the tracker alike. The board does not judge from the wording whether the decision is about the wait: a worker that still needs the ticket declares the wait again. It writes the queue once.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the run
  * @param read the ticket as it reads now
  */
-function releaseOnDecision(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (!waitsOnDecision(entry) || !isAskingForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
-  update(ctx, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: ctx.now() }));
+function releaseOnDecision(context: PoolContext, entry: Entry, read: TicketRead): void {
+  if (!isWaitingOnDecision(entry) || !isAskingForWork(decisionsChange(entry.briefedAgainst?.description, read.description))) return;
+  update(context, (queue) => releaseWait(queue, { key: entry.ticket.key, blockers: null, by: "decision", now: context.now() }));
   log(`${entry.ticket.key}: a decision was added to its ticket after its worker declared a wait on ${entry.stoppedForBlocker?.keys.join(", ")}, so the run no longer waits on ${entry.stoppedForBlocker?.keys.length === 1 ? "it" : "them"} and starts with its own session`);
 }
 
 /**
  * A finished run's ticket was read: a decision it gained starts a round (A11-305), and a run that holds a blocked pull request keeps its copy of the text current for the reviewer (A11-250).
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the finished run
  * @param read the ticket as it reads now
  */
-function followFinished(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  followDecisionsOf(ctx, entry, read);
-  if (holdsBlockedPull(ctx, entry)) readHeldText(ctx, entry, read);
+function followFinished(context: PoolContext, entry: Entry, read: TicketRead): void {
+  followDecisionsOf(context, entry, read);
+  if (hasBlockedPull(context, entry)) readHeldText(context, entry, read);
 }
 
 /**
  * Move a finished run's copy of its ticket's description on to what the ticket says now (A11-250), for the reviewer's next brief. Nothing is written when the text is the one it holds.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the finished run
  * @param read the ticket as it reads now
  */
-function readHeldText(ctx: PoolContext, entry: Entry, read: TicketRead): void {
-  if (entry.ticket.description !== read.description) update(ctx, (queue) => ticketTextRead(queue, entry.ticket.key, read));
+function readHeldText(context: PoolContext, entry: Entry, read: TicketRead): void {
+  if (entry.ticket.description !== read.description) update(context, (queue) => ticketTextRead(queue, entry.ticket.key, read));
 }
 
 /**
  * Follow a queued work run's ticket text: mark its plan stale, and re-plan it now when a repository holds it (HEY-211). A held run never starts, so `replanStale` at its start would never reach it, and the re-plan is what drops
- * the moved repository from its plan, for the run `entry` as `read` reads its ticket on `ctx`'s board. An unheld run is planned again at its start, and a run filed on another board is not planned here. A re-plan that fails is said and tried again at the next refresh.
- * @param ctx the pool's context
+ * the moved repository from its plan, for the run `entry` as `read` reads its ticket on `context`'s board. An unheld run is planned again at its start, and a run filed on another board is not planned here. A re-plan that fails is said and tried again at the next refresh.
+ * @param context the pool's context
  * @param entry the queued run
  * @param read the ticket as it reads now
  */
-async function followQueued(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
-  markStale(ctx, entry, read);
-  const now = ctx.store.get();
-  const current = now.entries.find((e) => e.ticket.key === entry.ticket.key);
+async function followQueued(context: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
+  markStale(context, entry, read);
+  const now = context.store.get();
+  const current = now.entries.find((candidate) => candidate.ticket.key === entry.ticket.key);
   if (current === undefined || !isHeldWorkHere(current, now)) return;
-  const replanned = await attemptAsync(() => replanStale(ctx, current, { ...current.ticket, description: read.description }));
+  const replanned = await attemptAsync(() => replanStale(context, current, { ...current.ticket, description: read.description }));
   if (!replanned.ok) log(`${current.ticket.key}: its stale plan could not be planned again while its repository is held, and is tried again at the next refresh: ${messageOf(replanned.error)}`);
 }
 
 /** Whether `entry` is a work run here that a repository holds on `queue`: not a planning run, and not one filed on another board, which is planned there. PURE. */
-const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepoOf(entry, queue) !== undefined;
+const isHeldWorkHere = (entry: Entry, queue: Queue): boolean => entry.plan === undefined && entry.refiled === undefined && heldRepositoryOf(entry, queue) !== undefined;
 
 /**
  * Mark a queued run's plan stale when the ticket no longer has the description it was stamped with, and clear the mark when it has it again. The mark shows the ticket as it is now: a second edit moves it on, and the text the plan was written against comes back, it goes.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param read the ticket as it reads now
  */
-function markStale(ctx: PoolContext, entry: Entry, read: TicketRead): void {
+function markStale(context: PoolContext, entry: Entry, read: TicketRead): void {
   const stamp = entry.plannedAgainst;
   if (stamp === undefined || entry.plan !== undefined) return;
-  const stale = descriptionStale(entry, read.description);
+  const isStale = isDescriptionStale(entry, read.description);
   const shown = entry.ticketChange;
-  if (stale ? shown !== undefined && descriptionHash(shown.to) === read.hash : shown === undefined) return;
-  update(ctx, (queue) => markTicketChanged(queue, entry.ticket.key, stale ? changeOf(ctx, stamp.description, read.description) : undefined));
+  if (isStale ? shown !== undefined && descriptionHash(shown.to) === read.hash : shown === undefined) return;
+  update(context, (queue) => markTicketChanged(queue, entry.ticket.key, isStale ? changeOf(context, stamp.description, read.description) : undefined));
 }
 
 /**
  * Whether a worker is at work: its run is running, and its agent waits on no dialog. PURE.
  * @param entry the run
  */
-const atWork = (entry: Entry): boolean => entry.phase === "running" && entry.waiting !== true;
+const isAtWork = (entry: Entry): boolean => entry.phase === "running" && entry.waiting !== true;
 
 /**
  * Whether a live run is told now: its worker is at work, and a change is not already on its way to it.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the run
  */
-const isToldNow = (ctx: PoolContext, entry: Entry): boolean => atWork(entry) && !ctx.telling.has(entry.ticket.key);
+const isToldNow = (context: PoolContext, entry: Entry): boolean => isAtWork(entry) && !context.telling.has(entry.ticket.key);
 
 /**
  * Send a change in a live run's ticket to its worker (A11-167): the new text and the lines that differ are written to a file beside its brief, and the agent is prompted through herdr to read it. The change is
  * recorded once the prompt has gone, and the run is then briefed against the new text; a prompt herdr refuses is said, and tried again on the next refresh.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the live run
  * @param read the ticket as it reads now
  */
-async function tellLiveRun(ctx: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
-  const { telling } = ctx;
+async function tellLiveRun(context: PoolContext, entry: Entry, read: TicketRead): Promise<void> {
+  const { telling } = context;
   const before = entry.briefedAgainst;
-  if (before === undefined || before.hash === read.hash || !isToldNow(ctx, entry)) return;
+  if (before === undefined || before.hash === read.hash || !isToldNow(context, entry)) return;
   telling.add(entry.ticket.key);
-  const told = await attemptAsync(() => promptChange({ ctx, entry, before, read }));
+  const told = await attemptAsync(() => promptChange({ context, entry, before, read }));
   if (!told.ok) log(`${entry.ticket.key} could not be told its ticket changed: ${herdrRefusal(told.error)}`);
   telling.delete(entry.ticket.key);
 }
 
-async function promptChange({ ctx, entry, before, read }: { ctx: PoolContext; entry: Entry; before: TicketRead; read: TicketRead }): Promise<void> {
-  const { herdrCall, settings } = ctx;
-  const place = runPlace(ctx, entry);
+async function promptChange({ context, entry, before, read }: PromptChange): Promise<void> {
+  const { herdrCall, settings } = context;
+  const place = runPlace(context, entry);
   const path = join(place.dir, `ticket-changed-${(entry.ticketChanges?.length ?? 0) + 1}.md`);
   writeFileSync(path, changeFile(before, read));
-  await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(ctx, place), changeMessage(path)], HERDR_CALL_MS);
-  update(ctx, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(ctx, before.description, read.description), read }));
+  await herdrCall(["--session", settings.herdrSession, "agent", "prompt", await agentTargetAsync(context, place), changeMessage(path)], HERDR_CALL_MS);
+  update(context, (queue) => recordTicketChange(queue, entry.ticket.key, { change: changeOf(context, before.description, read.description), read }));
 }
 
 /**
@@ -416,40 +417,40 @@ function changeMessage(path: string): string {
  * the files its stamp lists are copied for the planner and detached from the ticket, and the run becomes a planning run on the model and effort it was first planned with. Returns the run as it is now, or the same
  * entry when its plan stands (no stamp, no planner or no way to detach a plan). A run with no recorded choice is planned on its own model and effort. Throws when the plan cannot be copied or detached: the
  * start fails, and a retry asks again.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param fresh the ticket as it reads now
  */
-export async function replanStale(ctx: PoolContext, entry: Entry, fresh: Ticket): Promise<Entry> {
-  const { store } = ctx;
+export async function replanStale(context: PoolContext, entry: Entry, fresh: Ticket): Promise<Entry> {
+  const { store } = context;
   const stamp = entry.plannedAgainst;
-  const why = canReplan(ctx) ? staleReason(entry, fresh) : null;
+  const why = canReplan(context) ? staleReason(entry, fresh) : null;
   if (stamp === undefined || why === null) return entry;
-  const copies = await copyAndDetachPlan(ctx, entry, stamp);
-  const change = why === "description" ? changeOf(ctx, stamp.description, fresh.description) : undefined;
-  update(ctx, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, now: ctx.now() }));
+  const copies = await copyAndDetachPlan(context, entry, stamp);
+  const change = why === "description" ? changeOf(context, stamp.description, fresh.description) : undefined;
+  update(context, (queue) => replan(queue, entry.ticket.key, { plan: entry.plannedWith ?? { model: entry.model, effort: entry.effort }, previous: copies, change, now: context.now() }));
   log(`${entry.ticket.key}: its plan is stale (${why === "description" ? "the ticket changed since it was written" : "a blocker's findings reached it after it was written"}), so it is planned again before it starts`);
-  return store.get().entries.find((e) => e.ticket.key === entry.ticket.key) ?? entry;
+  return store.get().entries.find((candidate) => candidate.ticket.key === entry.ticket.key) ?? entry;
 }
 
-async function copyAndDetachPlan(ctx: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
+async function copyAndDetachPlan(context: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
   try {
-    const copies = await copyThenDetach(ctx, entry, stamp);
+    const copies = await copyThenDetach(context, entry, stamp);
     return copies;
-  } catch (err) {
-    throw new Error(`its stale plan could not be written again: ${messageOf(err)}`);
+  } catch (error) {
+    throw new Error(`its stale plan could not be written again: ${messageOf(error)}`);
   }
 }
 
 /**
  * The file that carries the stamp goes last, so an attempt cut off part way leaves the stamp and the next start plans again.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param entry the queued run
  * @param stamp the plan's stamp, which lists the files the plan was attached as
  */
-async function copyThenDetach(ctx: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
-  const { settings, source } = ctx;
-  const copies = await copyPreviousPlan(ctx, entry.ticket, stamp.files);
+async function copyThenDetach(context: PoolContext, entry: Entry, stamp: PlannedAgainst): Promise<string[]> {
+  const { settings, source } = context;
+  const copies = await copyPreviousPlan(context, entry.ticket, stamp.files);
   const isPlan = (title: string): boolean => settings.plan !== null && new RegExp(settings.plan).test(title);
   await source.detachPlan!(entry.ticket.key, [...stamp.files.filter((title) => !isPlan(title)), ...stamp.files.filter(isPlan)]);
   return copies;
@@ -462,8 +463,8 @@ async function copyThenDetach(ctx: PoolContext, entry: Entry, stamp: PlannedAgai
  * @param fresh the ticket as it reads now
  */
 function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | null {
-  if (entry.plannedAgainst === undefined || resumesStoppedSession(entry)) return null;
-  if (descriptionStale(entry, fresh.description)) return "description";
+  if (entry.plannedAgainst === undefined || doesResumeStoppedSession(entry)) return null;
+  if (isDescriptionStale(entry, fresh.description)) return "description";
   return unnamedFindings(entry).length > 0 ? "findings" : null;
 }
 
@@ -472,27 +473,27 @@ function staleReason(entry: Entry, fresh: Ticket): "description" | "findings" | 
  * Decisions changed and none of the new ones starts with `Re-plan`: its brief carries the whole ticket and says a decision overrides the plan, so it starts its next step on the plan it has. A run with no merged step is planned again on any change, but a recorded Start anyway (HEY-297).
  * One predicate for the stale mark and the re-plan, so a card never says a plan is stale when it will not be planned again. PURE.
  */
-function descriptionStale(entry: Entry, now: string): boolean {
+function isDescriptionStale(entry: Entry, now: string): boolean {
   const stamp = entry.plannedAgainst;
   if (stamp === undefined || stamp.hash === descriptionHash(now)) return false;
   const mergedSteps = entry.steps?.length ?? 0;
-  const onlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
-  return !(onlyDecisions && isPlanKept(decisionsChange(stamp.description, now), mergedSteps));
+  const isOnlyDecisions = withoutDecisions(stamp.description) === withoutDecisions(now);
+  return !(isOnlyDecisions && isPlanKept(decisionsChange(stamp.description, now), mergedSteps));
 }
 
 /**
  * The plan files of `ticket` the stale stamp lists, copied into the run's `previous-plan` folder under the names they were attached as. Returns the copies.
- * @param ctx the pool's context
+ * @param context the pool's context
  * @param ticket the ticket whose plan files are copied
  * @param titles the titles of the plan files the stamp lists
  */
-async function copyPreviousPlan(ctx: PoolContext, ticket: Ticket, titles: readonly string[]): Promise<string[]> {
-  const downloaded = await planFiles(ctx, ticket);
-  const dir = join(ticketDir(ctx.settings, ticket.key), PREVIOUS_PLAN_DIR);
-  rmSync(dir, { recursive: true, force: true });
-  mkdirSync(dir, { recursive: true });
+async function copyPreviousPlan(context: PoolContext, ticket: Ticket, titles: readonly string[]): Promise<string[]> {
+  const downloaded = await planFiles(context, ticket);
+  const directory = join(ticketDir(context.settings, ticket.key), PREVIOUS_PLAN_DIR);
+  rmSync(directory, { recursive: true, force: true });
+  mkdirSync(directory, { recursive: true });
   return downloaded.filter((path) => titles.includes(titleOfDownload(path))).map((path) => {
-    const copy = join(dir, titleOfDownload(path));
+    const copy = join(directory, titleOfDownload(path));
     copyFileSync(path, copy);
     return copy;
   });

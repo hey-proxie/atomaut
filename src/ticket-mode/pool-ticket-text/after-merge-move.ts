@@ -2,6 +2,7 @@
 import { lastHeading, WHO_CHARS } from "../decisions/answer-decision.ts";
 import { linesOf, sectionEnd } from "../decisions/ticket-decisions.ts";
 import type { Line } from "../decisions/ticket-decisions.types.ts";
+import type { Bullet, BulletRead, BulletText, MoveAddition, Move, Part, PartPair, PlannedMoves, Span } from "./after-merge-move.types.ts";
 
 /** The plan section the planner names its moves in. */
 export const MOVED_HEADING = "## Moved to After merge";
@@ -17,9 +18,6 @@ export const MOVE_REASONS = {
 
 /** The id of one of {@link MOVE_REASONS}. */
 export type MoveReason = keyof typeof MOVE_REASONS;
-
-/** One line the planner moves: the Before-merge line as the ticket words it, why it cannot be met before merge, and who runs it after merge. */
-export type Move = Readonly<{ line: string; reason: MoveReason; who: string }>;
 
 /** What the planner brief says of a line no branch can meet before merge (A11-275), in the single brief and the batch's. */
 export const MOVE_RULE = "A Before-merge line of the ticket's Done-when that needs a published release, a person's own machine, or anything else a worker cannot reach cannot be met before merge: no branch can meet it. "
@@ -43,9 +41,6 @@ const MOVE_BULLET = /^\s*[-*]\s+(`+)\s?(.+?)\s?\1\s*(?:—|–|--)\s*(\S+)\s*(?:
 /** The words a moved line carries after its owner, which also mark it as moved. */
 const MOVED_MARK = "after merge (moved by the planner:";
 
-/** The lines a heading is looked for in: from `from` up to `to`. */
-type Span = Readonly<{ from: number; to: number }>;
-
 /**
  * The index of the first line in `span` (the whole text by default) that is no fenced line and matches `heading`, or -1. PURE.
  *
@@ -55,7 +50,7 @@ type Span = Readonly<{ from: number; to: number }>;
  * @param span.from the first line index to look in
  * @param span.to the index past the last line to look in
  */
-const headingAt = (lines: readonly Line[], heading: RegExp, { from, to }: Span = { from: 0, to: lines.length }): number =>
+const headingAt = (lines: readonly Line[], heading: RegExp, { from = 0, to = lines.length }: Partial<Span> = {}): number =>
   lines.findIndex(({ text, fenced }, at) => at >= from && at < to && !fenced && heading.test(text.trimEnd()));
 
 /** A line that opens or closes a tracker's collapsible block, such as `+++ Agent notes`: the Done-when it follows ends there. */
@@ -65,10 +60,6 @@ const COLLAPSIBLE = /^\s*(?:\+\+\+|>>>)/;
 const SECTION_LEVEL = 2;
 const PART_LEVEL = 3;
 
-/**
- * Where a `### <part>` heading of the ticket's Done-when is (the `## Done-when` heading itself for a Done-when with no parts, `partless`), and the index past its part's last line. A Done-when with no parts is all Before merge, since the reviewer quotes the whole section as the contract and a line under it with neither part blocks a pull request like a Before-merge line.
- */
-type Part = Readonly<{ heading: number; end: number; partless?: true }>;
 
 /**
  * Whether a line of a Done-when with no parts is one of its lines: not blank, fenced or a heading. PURE.
@@ -105,28 +96,26 @@ export const isMovedLine = (afterMerge: string, line: string): boolean => afterM
  * @param lines the ticket's lines
  * @param line the Before-merge line to look for
  */
-const alreadyMoved = (lines: readonly Line[], line: string): boolean => bulletsOf(lines, partOf(lines, AFTER_MERGE)).some(({ text }) => isMovedLine(text, line));
+const isAlreadyMoved = (lines: readonly Line[], line: string): boolean => bulletsOf(lines, partOf(lines, AFTER_MERGE)).some(({ text }) => isMovedLine(text, line));
 
 /** The bullets of a part, each with where it starts, where it ends (its indented lines go with it), and its text, trimmed. In a Done-when with no parts, every other line that is neither blank nor a heading is one too. PURE.
  *
  * @param lines the ticket's lines
  * @param part the part to read, or null for none
  */
-function bulletsOf(lines: readonly Line[], part: Part | null): { start: number; end: number; text: string }[] {
+function bulletsOf(lines: readonly Line[], part: Part | null): BulletText[] {
   if (part === null) return [];
-  const bullets: { start: number; end: number; text: string; indent: number }[] = [];
+  const bullets: Bullet[] = [];
   for (let at = part.heading + 1; at < part.end; at++) readBulletLine({ lines, at, bullets, partless: part.partless === true });
   return bullets.map(({ start, end, text }) => ({ start, end, text }));
 }
 
-function readBulletLine({ lines, at, bullets, partless }: {
-  lines: readonly Line[]; at: number; bullets: { start: number; end: number; text: string; indent: number }[]; partless: boolean;
-}): void {
+function readBulletLine({ lines, at, bullets, partless }: BulletRead): void {
   const { text, fenced } = lines[at];
   const bullet = fenced ? null : BULLET.exec(text);
   const last = bullets.at(-1);
-  const goesOn = last !== undefined && last.end === at && text.trim() !== "" && indentOf(text) > last.indent;
-  if (goesOn) last.end = at + 1;
+  const isGoesOn = last !== undefined && last.end === at && text.trim() !== "" && indentOf(text) > last.indent;
+  if (isGoesOn) last.end = at + 1;
   else if (bullet !== null) bullets.push({ start: at, end: at + 1, text: bullet[2].trim(), indent: indentOf(text) });
   else if (partless && isPlainLine(lines[at])) bullets.push({ start: at, end: at + 1, text: text.trim(), indent: indentOf(text) });
 }
@@ -151,7 +140,7 @@ function partOf(lines: readonly Line[], part: RegExp): Part | null {
  * @param plans the texts of the plan files
  * @param description the ticket's description, as the planner read it
  */
-export function plannedMoves(plans: readonly string[], description: string): { moves: Move[] } | { refusal: string } {
+export function plannedMoves(plans: readonly string[], description: string): PlannedMoves {
   const lines = linesOf(description);
   const part = beforeMergeOf(lines);
   const before = bulletsOf(lines, part).map(({ text }) => text);
@@ -163,15 +152,13 @@ export function plannedMoves(plans: readonly string[], description: string): { m
   return { moves };
 }
 
-function addPlannedMove(bullet: string, { moves, lines, part, before }: {
-  moves: Move[]; lines: readonly Line[]; part: Part | null; before: string[];
-}): string | null {
+function addPlannedMove(bullet: string, { moves, lines, part, before }: MoveAddition): string | null {
   const move = moveOf(bullet);
   if (typeof move === "string") return `the plan's move to After merge is not one the board can write: ${move}`;
-  if (!before.includes(move.line) && !alreadyMoved(lines, move.line)) {
+  if (!before.includes(move.line) && !isAlreadyMoved(lines, move.line)) {
     return `the plan moves "${move.line}" to After merge, but the ticket holds no such line ${part?.partless === true ? "in its `## Done-when`" : "under its `### Before merge` heading"}`;
   }
-  if (!moves.some(({ line }) => line === move.line)) moves.push(move);
+  if (moves.every(({ line }) => line !== move.line)) moves.push(move);
   return null;
 }
 
@@ -193,8 +180,8 @@ function movedBullets(plan: string): string[] {
 function moveOf(bullet: string): Move | string {
   const parts = MOVE_BULLET.exec(bullet);
   if (parts === null) return `its \`${MOVED_HEADING}\` bullet "${bullet.trim()}" is not \`\` - \`<line>\` — <reason> — <who runs it> \`\``;
-  const [, , line, reason, who] = parts;
-  if (!(reason in MOVE_REASONS)) return `it moves "${line.trim()}" for the reason "${reason}", which is not one of ${Object.keys(MOVE_REASONS).map((id) => `\`${id}\``).join(", ")}`;
+  const [line, reason, who] = parts.slice(2);
+  if (!Object.hasOwn(MOVE_REASONS, reason)) return `it moves "${line.trim()}" for the reason "${reason}", which is not one of ${Object.keys(MOVE_REASONS).map((id) => `\`${id}\``).join(", ")}`;
   if (who === "") return `it moves "${line.trim()}" and names nobody to run it`;
   if (who.length > WHO_CHARS) return `it moves "${line.trim()}" for someone named in more than ${WHO_CHARS} characters`;
   return { line: line.trim(), reason: reason as MoveReason, who };
@@ -277,10 +264,10 @@ function inParts(lines: readonly Line[], before: Part, taken: ReadonlySet<number
   const section = sectionEnd(lines, before.heading, SECTION_LEVEL);
   let lastKept: string | null = null;
   return lines.map(({ text, fenced }, at) => {
-    const doubled = !fenced && at > before.heading && at < before.end && text.trim() === "" && lastKept?.trim() === "";
-    if (taken.has(at) || doubled) return null;
-    const subheading = !fenced && at > before.heading && at < section && PART_HEADING.test(text);
-    lastKept = at === before.heading ? `${text}\n\n### Before merge` : subheading ? `#${text}` : text;
+    const isDoubled = !fenced && at > before.heading && at < before.end && text.trim() === "" && lastKept?.trim() === "";
+    if (isDoubled || taken.has(at)) return null;
+    const isSubheading = !fenced && at > before.heading && at < section && PART_HEADING.test(text);
+    lastKept = at === before.heading ? `${text}\n\n### Before merge` : (isSubheading ? `#${text}` : text);
     return lastKept;
   });
 }
@@ -298,7 +285,7 @@ type Moving = ReturnType<typeof bulletsOf>[number] & Readonly<{ move: Move }>;
 const movingBullets = (lines: readonly Line[], before: Part | null, moves: readonly Move[]): Moving[] =>
   bulletsOf(lines, before).flatMap((bullet) => {
     const move = moves.find(({ line }) => line === bullet.text);
-    return move === undefined ? [] : [{ ...bullet, move }];
+    return move === undefined ? [] : { ...bullet, move };
   });
 
 /**
@@ -325,9 +312,9 @@ function movedBullet(lines: readonly Line[], { start, end, move }: Moving): stri
  * @param parts.after the After-merge part, or null when the ticket has none
  * @param added the moved bullets to add
  */
-function withAfterMerge(kept: readonly (string | null)[], { before, after }: Readonly<{ before: Part; after: Part | null }>, added: readonly string[]): string {
+function withAfterMerge(kept: readonly (string | null)[], { before, after }: PartPair, added: readonly string[]): string {
   const into = after === null ? before.end : lastFilled(kept, after.heading, after.end) + 1;
-  const apart = kept.slice(0, into).filter((text) => text !== null).at(-1)?.trim() === "" ? [] : [""];
+  const apart = kept.slice(0, into).findLast((text) => text !== null)?.trim() === "" ? [] : [""];
   const insert = after === null ? [...apart, "### After merge", "", ...added, ""] : [...(into === after.heading + 1 ? [""] : []), ...added];
   return [...kept.slice(0, into), ...insert, ...kept.slice(into)].filter((text): text is string => text !== null).join("\n");
 }

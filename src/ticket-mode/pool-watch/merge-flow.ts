@@ -9,11 +9,11 @@ const MERGE_FLOW_TTL_MS = 10 * 60_000;
 
 /** Whether `repository` can merge a pull request by itself, as the code host last said within {@link MERGE_FLOW_TTL_MS}, read now when it did not (A11-291). Undefined for a host that cannot be asked, and null for a repository it could not read: neither is "no flow".
  * A read that fails keeps what was last known, so a reason that depends on it does not flip and rewrite the queue with the host's weather. A host that throws is no reading either (the contract says it does not).
- * @param ctx the pool
+ * @param context the pool
  * @param repository the repository whose merge flow is read
  */
-export async function mergeFlowOf(ctx: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
-  const { codeHost, mergeFlows, now } = ctx;
+export async function mergeFlowOf(context: PoolContext, repository: string): Promise<MergeFlow | null | undefined> {
+  const { codeHost, mergeFlows, now } = context;
   if (codeHost.readMergeFlow === undefined) return undefined;
   const known = mergeFlows.get(repository);
   if (known !== undefined && now() - known.at < MERGE_FLOW_TTL_MS) return known.flow;

@@ -18,11 +18,11 @@ import { dropLoginHeld, holdLogin, holdRunOnLogin, loginAct, loginFromStatus, is
 import type { ClaudeLoginReads, LoginRead } from "./claude-login.types.ts";
 import { closeReplaced } from "../pool-resume/pool-fresh-agent.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
-import { outcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { readScreen } from "../pool-resume/pool-resume.ts";
 import { forgetRun, log, messageOf, runMembers, runPlace, update, updateEach } from "../pool/pool-state.ts";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import type { ClaudeLoginState, DueStarts, Raise } from "./claude-login-hold.types.ts";
+import { isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
 
 /** A pool's login state before anything has been read. */
 export const newClaudeLoginState = (): ClaudeLoginState => ({ at: null, probedAt: null, pending: null, said: new Set(), signalled: null });
@@ -201,7 +201,7 @@ function writeSignals(context: PoolContext, signals: readonly BoardSignal[]): bo
  */
 export async function watchLogin(context: PoolContext, entry: Entry, seen: string): Promise<boolean> {
   if (seen === "working") return clearMarkOfWorking(context, entry);
-  if (entry.talk === true || outcomeWritten(runPlace(context, entry).dir)) return false;
+  if (entry.talk === true || isOutcomeWritten(runPlace(context, entry).dir)) return false;
   const screen = await readScreen(context, runPlace(context, entry));
   const current = context.store.get().entries.find((queued) => queued.ticket.key === entry.ticket.key);
   if (current?.phase !== "running") return false;

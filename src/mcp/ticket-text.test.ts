@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { testEach } from "../lib/test-each.ts";
 import { createFakeCodeHost } from "../plugins/fakes/code-host.ts";
 import { createFakeTracker, fakeTicket } from "../plugins/fakes/tracker.ts";
-import type { RunEvent } from "../ticket-mode/queue/run-log.ts";
+import type { RunEvent } from "../ticket-mode/queue/run-log.types.ts";
 import { mcpRoutes } from "../ticket-mode/board-routes/mcp-routes.ts";
 import type { TicketTextRead } from "../ticket-mode/board-routes/tracker-read-route.types.ts";
 import { boardClientOf } from "./board-client.ts";

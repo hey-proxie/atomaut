@@ -1,13 +1,13 @@
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterMergeChecksPath, loadChecks, saveChecks } from "../after-merge/store.ts";
 import type { CheckRecord } from "../after-merge/checks.ts";
 import { herdrName } from "./pool.ts";
 import { poolFixture } from "./pool-fixture.ts";
-import { writerDirectory as writerDirectory } from "../ticket-source/ticket-paths.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import { writerDirectory } from "../ticket-source/ticket-paths.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
+import assert from "node:assert/strict";
 
 const HOUR = 60 * 60_000;
 const LINE = "On the agents host after the release, the doctor shows one version.";

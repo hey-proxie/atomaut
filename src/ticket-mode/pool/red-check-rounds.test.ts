@@ -12,7 +12,6 @@
  */
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: gh -- herdr, git, Linear and the clock are all injected; nothing is spawned
-import type { Flake } from "../pull-reading/flakes.ts";
 import { flakesPath, flakesView, readFlakes, recordFlakes } from "../pull-reading/flakes.ts";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
@@ -26,6 +25,7 @@ import { FIRST_HEAD, replyAt, approvalAt } from "./tracker-and-writer-fixture.te
 import { eachCaseAsync } from "./each-case.test.support.ts";
 import type { World } from "./run-setup-fixture.types.ts";
 import type { RunMaker } from "./red-check-rounds.types.ts";
+import type { Flake } from "../pull-reading/flakes.types.ts";
 import assert from "node:assert/strict";
 
 const BAD_GATEWAY = stamped(["Run gh api repos/x/y", "gh: HTTP 502: Server Error", "##[error]Process completed with exit code 1."]);

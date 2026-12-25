@@ -20,7 +20,6 @@ import type { QueueRead } from "../../mcp/board-reads.types.ts";
 import { realExecAsync } from "../../plugins/real-seams.ts";
 import { openPulls } from "../board-view/view-types-and-filters.ts";
 import { askHeadless } from "../readiness/headless-claude.ts";
-import type { ClaudeBounds } from "../readiness/headless-claude.ts";
 import type { OperatorSettings } from "../settings/settings.ts";
 import { SweepGate } from "./sweep-gate.ts";
 import { carryOut, toolsOver } from "./carry-out.ts";
@@ -32,6 +31,7 @@ import { orderFor, readRun } from "./order.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import type { Carried, ItemRef, Offered, OperatorItem, OperatorLedger, Routed, RunRecord } from "./index.types.ts";
 import type { BotPullReader, Listed, LineMatcher, Memory, OperatorDependencies, OperatorOfDependencies, OperatorSweep, PullRecord, Start, Turn } from "./sweep.types.ts";
+import type { ClaudeBounds } from "../readiness/headless-claude.types.ts";
 
 /** The least time between the starts of two runs. */
 export const RUN_EVERY_MS = 30 * 60 * 1000;

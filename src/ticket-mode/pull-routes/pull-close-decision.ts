@@ -3,14 +3,12 @@
  * `close_pr` closes nothing a person has not decided to close, so only persons and the board's answer routes write Decisions: the ticket hook keeps runs out of them.
  */
 import { decisionsOf, linesOf } from "../decisions/ticket-decisions.ts";
-
-/** The pull request a decision has to name: its address, its repository (`owner/name`) and its number. */
-export type ClosingPull = Readonly<{ url: string; repository: string; number: number }>;
+import type { ClosingPull } from "./pull-close-decision.types.ts";
 
 const CLOSE_WORD = /\bclos(?:e|es|ed|ing)\b/i;
 
 /** `text` with every character a regular expression reads as syntax escaped. PURE. */
-const escaped = (text: string): string => text.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+const escaped = (text: string): string => RegExp.escape(text);
 
 /**
  * The first line of `description`'s Decisions that names `pull` and says to close it, trimmed, or null when none does. Only the Decisions are read (`decisionsOf`), and a line a code fence holds is not. PURE. The board asks this before it reads the pull request's work or writes anything.
@@ -32,5 +30,5 @@ export function closeDecisionOf(description: string | null | undefined, pull: Cl
 function namesOf(pull: ClosingPull): RegExp {
   const name = pull.repository.slice(pull.repository.indexOf("/") + 1);
   const forms = [escaped(pull.url.replace(/\/$/, "")), `${escaped(pull.repository)}#${pull.number}`, `${escaped(name)}#${pull.number}`];
-  return new RegExp(`(?<![\\w./-])(?:${forms.join("|")})(?![\\d\\w])`, "i");
+  return new RegExp(String.raw`(?<![\w./-])(?:${forms.join("|")})(?![\d\w])`, "i");
 }

@@ -1,5 +1,6 @@
 // @ts-check
-import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, type Stats, writeSync } from "node:fs";
+import { closeSync, constants, fsyncSync, lstatSync, mkdirSync, openSync, renameSync, rmSync, writeSync } from "node:fs";
+import type { Stats } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import type { Secret } from "../../messaging/providers/secret.types.ts";
@@ -12,9 +13,9 @@ import type { Plan, PlanContext } from "../../plugins/manage.types.ts";
 import type { CatalogPlugin } from "../../plugins/manifest.types.ts";
 import { isPlace, pointerOf, secretPlace } from "../../plugins/secret-place.ts";
 import type { SecretPlace } from "../../plugins/secret-place.types.ts";
-import type { BlockReport } from "../providers/providers.ts";
 import { previewEdit } from "./settings-edit.ts";
 import type { Json } from "../board-routes/local-http.types.ts";
+import type { BlockReport } from "../providers/setting-reads.types.ts";
 
 /**
  * A sentence with the value cut out of it, and nothing else changed. `Secret.scrub` also redacts every token-shaped string, which would cut paths and names a person needs out of

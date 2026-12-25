@@ -1,7 +1,8 @@
 // @ts-check
 import type { HealthFigures } from "../instance-health/health-figures.types.ts";
 import { figureOf, FIGURE_IDS, readFigure, sayReading, saySpec } from "./figures.ts";
-import type { Readings, Watch } from "./watch.ts";
+import type { Readings, Watch } from "./watch.types.ts";
+import type { ReopenParts } from "./text.types.ts";
 
 /**
  * Every figure the board serves with its reading at `at`, one line each: what a reopened ticket's comment lists beside the figure that breached. PURE.
@@ -25,7 +26,7 @@ export function reopenComment(watch: Watch): string {
   return reopenText({ watch, spec, breach, peak });
 }
 
-function reopenText({ watch, spec, breach, peak }: { watch: Watch; spec: NonNullable<Watch["spec"]>; breach: NonNullable<Watch["breach"]>; peak: string }): string {
+function reopenText({ watch, spec, breach, peak }: ReopenParts): string {
   return [
     `atomaut reopened this ticket: the figure it named did not hold after its fix was released.`,
     "",

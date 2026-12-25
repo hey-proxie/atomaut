@@ -1,4 +1,4 @@
-import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.ts";
+import type { AnswerSource, AutoAnswer } from "../queue/auto-answer-record.types.ts";
 import type { Entry, Outcome } from "../queue/queue-entries-and-outcomes.ts";
 
 /** One source the model reads: what it is cited by, where it is when it has an address, and its text. */

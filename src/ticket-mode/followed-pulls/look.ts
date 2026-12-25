@@ -24,7 +24,6 @@ import { isSamePull } from "../board-view/pull-url.ts";
 import { reviewNoteOf } from "../merge-holds/person.ts";
 import { bodyDigest } from "../pool-reviewers/body-digest.ts";
 import { HandReviewRefusal, reviewByHand } from "../pool-reviewers/pool-review-by-hand.ts";
-import { bodyChangedSinceReview, stillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 import { forgetEarlierHolds, holdAt, holdLine, holdProblem } from "../paperwork/followed-hold.ts";
 import { recordSendBacks } from "../paperwork/gate.ts";
 import { bodyOf } from "../pool-reviewers/review-brief.ts";
@@ -41,6 +40,7 @@ import type { FollowedPull, FollowedProblem } from "./store.types.ts";
 import type { Asked, AskedBody, FoundOf, HeldBody, RefusalInput, ReviewAsk, SayingAsk, SinceKey, SpentInput, StandingResult } from "./look.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import { isWaitingOnlyForReview } from "../pool-reviewers/pool-approval-coverage.ts";
+import { isBodyChangedSinceReview, isStillBlockedAt } from "../pool-reviewers/pool-reviewers.ts";
 
 /** How long after a refused start the same head is asked for again: 15 minutes. */
 export const RETRY_MS = 15 * 60_000;
@@ -196,7 +196,7 @@ function isReviewOwed(context: PoolContext, pull: FollowedPull, { state, isWaiti
  */
 function owedBody(context: PoolContext, pull: FollowedPull, { state, isWaitingForReview }: FollowedRead): string | null {
   const isBlocked = (state.settled || isWaitingForReview) && reviewVerdict(state.reviews, state.head) === "not-convinced";
-  if (!isBlocked || stillBlockedAt(context, pull.url, state) || !bodyChangedSinceReview(context, pull.url, state)) return null;
+  if (!isBlocked || isStillBlockedAt(context, pull.url, state) || !isBodyChangedSinceReview(context, pull.url, state)) return null;
   const body = bodyDigest(bodyOf(state));
   return wasAsked(context, pull, { head: state.head, body }) ? null : body;
 }

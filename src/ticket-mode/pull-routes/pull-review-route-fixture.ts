@@ -6,13 +6,13 @@ import { createFakeReviewer } from "../../plugins/fakes/reviewer.ts";
 import { createFakeTracker, fakeTicket } from "../../plugins/fakes/tracker.ts";
 import { poolFixture } from "../pool/pool-fixture.ts";
 import { APP_LOGIN, reviewerPostsAs } from "../pool/standoff/pool-standoff-fixture.ts";
-import type { PoolDeps } from "../pool/pool-seams.types.ts";
 import { pullRoute } from "./pull-route.ts";
 import type { Outcome } from "../queue/queue-entries-and-outcomes.ts";
 import { ticketTextRead } from "../queue/queue-held-text.ts";
 import { readReviewerMemory, REVIEWER_LOGIN, reviewedRepositoriesOf, reviewerMemoryPath, warmOrigins, realOriginRun } from "../reviewer-port/reviewer-port.ts";
+import type { PoolDeps as PoolDependencies } from "../pool/pool-seams.types.ts";
+import type { BlockedBoardOptions, Said } from "./pull-review-route-fixture.types.ts";
 
-export type Said = Readonly<{ said?: string; error?: string }>;
 
 export const HEAD = "h1";
 
@@ -34,7 +34,7 @@ export async function askedBoard(): Promise<Awaited<ReturnType<typeof board>>> {
 }
 
 /** A board whose reviewer was started at `briefed` and ended, then blocked `head` with `body` as the review; `later` is the ticket the tracker holds after the block. */
-export async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RULED }: Readonly<{ head?: string; briefed?: string; body?: string; later?: string }> = {}) {
+export async function blockedBoard({ head = HEAD, briefed = head, body = "", later = RULED }: BlockedBoardOptions = {}) {
   const tracker = createFakeTracker([fakeTicket("NBF-1", { description: "## Done-when\n\nThe list sorts by name.\n" })]);
   const run = await board({ source: tracker });
   run.pull.head = briefed;
@@ -50,11 +50,15 @@ export async function blockedBoard({ head = HEAD, briefed = head, body = "", lat
 /** The copy the run of `run` holds of its ticket, moved on as the sweep of a blocked pull request moves it. */
 export const copyMoved = (run: Awaited<ReturnType<typeof board>>) => run.fixture.store.set(ticketTextRead(run.fixture.store.get(), "NBF-1", { description: RULED }));
 
-/** A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green; `deps` replaces parts of the pool's, and `login` is the account the reviewer posts as. */
-export async function board(deps: Partial<PoolDeps> = {}, login: string = REVIEWER_LOGIN) {
+/**
+ * A pool whose reviewer is a fake, with the finished run NBF-1 holding pull request 11, at {@link HEAD} and green.
+ * @param dependencies replaces parts of the pool's
+ * @param login the account the reviewer posts as
+ */
+export async function board(dependencies: Partial<PoolDependencies> = {}, login: string = REVIEWER_LOGIN) {
   const seeded = await seededPull(login);
   const { fixture, host, reviewer, url } = seeded;
-  const restart = () => fixture.restart({ codeHost: host, reviewer, ...deps });
+  const restart = () => fixture.restart({ codeHost: host, reviewer, ...dependencies });
   const pool = restart();
   const file = reviewerMemoryPath(fixture.settings.stateDir);
   const memory = () => readReviewerMemory(file).memory;
@@ -81,10 +85,15 @@ function finishRun(fixture: ReturnType<typeof poolFixture>, url: string): void {
   fixture.store.set({ ...queue, entries: [{ ...queue.entries[0], phase: "finished", finishedAt: 15, outcome }] });
 }
 
-/** The ways a test asks for a review of the pull request at `url`, of the repository `repo` on the code host `host`, with `pool` to start it. */
+/**
+ * The ways a test asks for a review of the pull request at `url`, of the repository `repo` on the code host `host`, with `pool` to start it.
+ * @param over the routes the request is made through
+ * @param body the request body
+ */
+const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", { path: "/api/pulls/review", body, query: new URLSearchParams() })) as [number, Said];
+
 function askersOf({ host, repo, url }: Awaited<ReturnType<typeof seededPull>>, pool: ReturnType<ReturnType<typeof poolFixture>["restart"]>) {
   const routes = { source: {} as never, now: () => 100, codeHost: host, repositories: async () => [repo] };
-  const postTo = async (over: Parameters<typeof pullRoute>[0], body: Record<string, unknown>) => (await pullRoute(over, "POST", { path: "/api/pulls/review", body, query: new URLSearchParams() })) as [number, Said];
   const post = (body: Record<string, unknown>) => postTo({ ...routes, review: pool.review }, body);
   const ask = (more: Record<string, unknown> = {}) => post({ pull: url, confirm: true, ...more });
   return { post, postWithoutReview: (body: Record<string, unknown>) => postTo(routes, body), ask };
@@ -96,7 +105,7 @@ function askersOf({ host, repo, url }: Awaited<ReturnType<typeof seededPull>>, p
  */
 async function sweptBy(clones: Readonly<Record<string, string>>) {
   const listed = reviewedRepositoriesOf(clones, await warmOrigins(clones, realOriginRun));
-  const repo = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
-  assert.ok(repo, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
-  return { listed, repo };
+  const repository = listed.find((repository) => repository.endsWith("/nbl-ui-netbox"));
+  assert.ok(repository, `the sweep lists no nbl-ui-netbox: ${listed.join(", ")}`);
+  return { listed, repo: repository };
 }

@@ -101,7 +101,8 @@ test("HEY-196: a Decisions round whose pull requests all merge is logged as drop
 
 test("HEY-196: a round dropped with no `round` event in its log, or after a `started` one, has no cause or reason", () => {
   const states = { [MIDDLEWARE_PULL]: "merged" } as const;
-  assert.deepEqual(trail(settleRoundPulls(roundOn([MIDDLEWARE_PULL]), KEY, { states, now: NOW })).filter((kind) => typeof kind !== "string"), [["round-dropped", null, null]]);
+  const settled = settleRoundPulls(roundOn([MIDDLEWARE_PULL]), KEY, { states, now: NOW });
+  assert.deepEqual(trail(settled).filter((kind) => typeof kind !== "string"), [["round-dropped", null, null]]);
   const ran = logEvent(logEvent(roundOn([MIDDLEWARE_PULL]), KEY, { at: NOW - 40, body: { kind: "round", cause: "feedback", reason: "old" } }), KEY, { at: NOW - 30, body: { kind: "started", model: "m", effort: "e", instance: null } });
   assert.deepEqual(trail(settleRoundPulls(ran, KEY, { states, now: NOW })).filter((kind) => typeof kind !== "string"), [["round-dropped", null, null]]);
 });

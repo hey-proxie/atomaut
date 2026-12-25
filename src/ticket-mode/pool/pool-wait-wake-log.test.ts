@@ -2,7 +2,6 @@
 // no-token: gh -- herdr, the tracker, the code host, the `fleet` job service and the clock are injected; nothing is spawned
 /** HEY-43: each prompt the board sends a worker for its wait, taken or refused by herdr, is a `wake` event in the run's log, so it can be read after the run and from another host */
 import { test } from "node:test";
-import assert from "node:assert/strict";
 import { utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createFakeCodeHost } from "../../plugins/fakes/code-host.ts";
@@ -16,6 +15,7 @@ import { batchDirectory } from "./pool-paths.ts";
 import type { TickablePool, WaitRunOptions, WakeEvent } from "./pool-wait-wake-log.types.ts";
 import type { Release } from "./index.types.ts";
 import { logOf } from "../queue/run-log.ts";
+import assert from "node:assert/strict";
 
 const MIN = 60_000;
 const T0 = Date.UTC(2026, 9, 25, 13, 50, 0);

@@ -4,8 +4,8 @@ import type { PullFeedback } from "../../plugins/contracts/code-host.ts";
 import type { UpdateBranchResult } from "../../plugins/contracts/code-host.types.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { Entry, PullRequest } from "../queue/queue-entries-and-outcomes.ts";
-import type { BaseMerge } from "../pool-settle/pool-outcome.ts";
-import type { ConflictOn } from "../queue/queue-conflict-rounds.ts";
+import type { BaseMerge } from "../pool-settle/pool-outcome.types.ts";
+import type { ConflictOn } from "../queue/queue-conflict-rounds.types.ts";
 
 /** One open pull request and what the board read of it. */
 export type OpenPull = Readonly<{ url: string; read: PullFeedback }>;

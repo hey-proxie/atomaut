@@ -20,6 +20,7 @@ import { feedbackRound, finish, MAX_FEEDBACK_ROUNDS } from "../../queue/queue-tr
 import { logOf } from "../../queue/run-log.ts";
 import { ticketDir } from "../../ticket-source/ticket-paths.ts";
 import { replacedLine } from "../../outside-calls/fallback-once.ts";
+import type { CappedRunOptions } from "./pool-cap.types.ts";
 
 const WAITED = "NBF-2";
 
@@ -214,27 +215,27 @@ async function waitingOn(ticket: string) {
  * @param over.attaches false for a machine whose tracker takes no plan files
  * @param over.reads false for a machine whose tracker reads neither a ticket's state nor its pull requests
  */
-async function cappedRun(over: { planner?: boolean; attaches?: boolean; reads?: boolean } = {}) {
+async function cappedRun(over: CappedRunOptions = {}) {
   const seeded = trackerWith("Make the pages draw their last data at once.");
   seeded.seed(fakeTicket(WAITED));
   const tracker = { ...seeded, ...(over.attaches === false ? { attachPlan: undefined } : {}), ...(over.reads === false ? { pullStates: undefined, stateTypes: undefined } : {}) };
   const run = await standoffRun({ tickets: over.planner === false ? {} : PLANNER, tracker, rounds: MAX_FEEDBACK_ROUNDS });
   run.pull.feedback = { feedbackAt: clock.ms + MINUTE, authors: ["a-human"] };
-  const dir = ticketDir(run.fixture.settings, "NBF-1");
+  const directory = ticketDir(run.fixture.settings, "NBF-1");
   const status = () => runStatus(run.entry());
   const reachCap = async () => {
     await run.pool.watchFeedback();
     await run.pool.tick();
     await settled();
   };
-  const plannerEnds = async (decision: object | null, outcome: object = { kind: "reviewed" }) => {
-    if (decision !== null) writeFileSync(join(dir, CAP_DECISION_FILE), JSON.stringify(decision));
-    writeFileSync(join(dir, "outcome.json"), JSON.stringify(outcome));
+  const plannerEnds = async (decision: object | null, outcome?: object) => {
+    if (decision !== null) writeFileSync(join(directory, CAP_DECISION_FILE), JSON.stringify(decision));
+    writeFileSync(join(directory, "outcome.json"), JSON.stringify(outcome ?? { kind: "reviewed" }));
     run.fixture.status.set(herdrName("NBF-1"), "idle");
     await run.pool.tick();
     await settled();
   };
-  return { ...run, tracker, dir, status, reachCap, plannerEnds };
+  return { ...run, tracker, dir: directory, status, reachCap, plannerEnds };
 }
 
 test("A11-495: on a tracker that reads neither a ticket's state nor its pull requests, a wait the deciding agent chose still ends after a week, not never", async () => {

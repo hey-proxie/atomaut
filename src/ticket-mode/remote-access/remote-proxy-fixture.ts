@@ -2,9 +2,10 @@
  * The connections, targets and forwards the remote proxy tests share: an ssh connection over a socket, a local and a lab connection, and the instances that answer or fail.
  */
 
-import type { Connection, Connections, SshConnection, Target } from "./connections.ts";
+import type { Connections } from "./connections.ts";
 import { localTerminal, Unreachable } from "./remote.ts";
 import type { Forward } from "./remote-proxy.ts";
+import type { Connection, SshConnection, Target } from "./connections.types.ts";
 
 export const KEY = "b".repeat(48);
 export const TERMINAL = "http://127.0.0.1:7318/?ws={workspace}&pane={pane}&view=terminal";

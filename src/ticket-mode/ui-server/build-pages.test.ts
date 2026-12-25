@@ -6,9 +6,9 @@ import { request as httpRequest, type IncomingMessage } from "node:http";
 import { chmodSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpDir } from "../../lib/tmp-fixture.ts";
-import type { Connection } from "../remote-access/connections.ts";
 import { builtUi, pairedCookie, PERSONAL, REMOTE_KEY, ui, WORK, type Served } from "./ui-server-fixture.ts";
 import { missingBuildPage, noBuildOf, updatingPage } from "../ui-server.ts";
+import type { Connection } from "../remote-access/connections.types.ts";
 
 /**
  * What a served file's headers say of its type and how long it is kept.

@@ -18,10 +18,10 @@ import { log } from "../pool/pool-state.ts";
 import { mergeFlowOf } from "../pool-watch/pool-watch.ts";
 import type { Entry, Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { logOf } from "../queue/run-log.ts";
-import type { RunEvent } from "../queue/run-log.ts";
 import { isRestackedNote, memberNamedBy } from "../stacked-pulls/stack-restack.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { StackMember, UnplacedPull, FoundStacks, Below, PlacedPulls, LogBaseQuery, PlacedPullInput, MemberBelowQuery } from "./pool-found-stack.types.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 
 /** A read for a pull request's base or files, which no account's own words change, so it names no account as the board's own. */
 const NO_ACCOUNT = "";

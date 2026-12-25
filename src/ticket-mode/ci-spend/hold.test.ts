@@ -1,15 +1,16 @@
 // eslint-disable-next-line clean-code/ai-no-inline-comments -- the acceptance gate reads this declaration only from a line comment
 // no-token: none -- pure transitions over a queue a test writes out
 import { test } from "node:test";
-import assert from "node:assert/strict";
-import { enqueue, find, reviewRound, type Queue } from "../queue/queue-entries-and-outcomes.ts";
+import { enqueue, find, reviewRound } from "../queue/queue-entries-and-outcomes.ts";
+import type { Queue } from "../queue/queue-entries-and-outcomes.ts";
 import { emptyQueue, nextStarts } from "../queue-store/queue.ts";
 import { logOf } from "../queue/run-log.ts";
 import { markRunning, markStarting, resumeQueue, MAX_FEEDBACK_ROUNDS } from "../queue/queue-transitions.ts";
-import { resumesStoppedSession } from "../queue/queue-blocker-wait.ts";
 import { waitNote } from "../board-view/pull-status-and-notes.ts";
 import type { Ticket } from "../ticket-source/source.ts";
 import { ageHolds, isCiHeld, requeueForCiHold, tellFinishedRun } from "./hold.ts";
+import { doesResumeStoppedSession } from "../queue/queue-blocker-wait.ts";
+import assert from "node:assert/strict";
 
 const ticket = () => ({ key: "NBF-1", title: "NBF-1", description: "", url: "https://linear.app/x/NBF-1", branch: "nbf-1", status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 }) as Ticket;
 const REASON = "Held: CI ~640 min, over twice this ticket's budget of 300";
@@ -58,8 +59,8 @@ test("A11-261: the card says why a held run waits, until it is released", () => 
 test("A11-261: a held run resumes its session when it starts", () => {
   const stopped = find(held(), "NBF-1")!;
   const live = find(running(), "NBF-1")!;
-  assert.equal(resumesStoppedSession(stopped), true);
-  assert.equal(resumesStoppedSession(live), false);
+  assert.equal(doesResumeStoppedSession(stopped), true);
+  assert.equal(doesResumeStoppedSession(live), false);
 });
 
 test("A11-261: the round that follows a hold is logged as a ci-budget round, drops the hold, and counts toward no cap", () => {

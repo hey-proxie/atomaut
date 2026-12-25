@@ -1,4 +1,4 @@
-import type { ApprovedPull } from "../queue/run-log.ts";
+import type { ApprovedPull } from "../queue/run-log.types.ts";
 import type { ReviewerPort } from "../reviewer-port/reviewer-port.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewState } from "../reviewer-port/reviewer-port.ts";

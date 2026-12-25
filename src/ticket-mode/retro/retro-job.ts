@@ -4,11 +4,12 @@ import { dirname, join } from "node:path";
 import { attemptAsync } from "../../lib/attempt.ts";
 import type { ExecResult } from "../../plugins/manifest.types.ts";
 import { latestOutcomes, outcomesPath, readOutcomes } from "../outcomes/outcome-record.ts";
-import type { RunEvent } from "../queue/run-log.ts";
+import type { RunEvent } from "../queue/run-log.types.ts";
 import { RETRO_DAYS, retroEvidence, type RetroItem } from "./evidence.ts";
 import { type Lesson, mergeLessons, type Proposal, readLessons, reposWithLessons, writeLessons } from "./lessons-store.ts";
 import { proposalsOf, replyOf, retroPrompt } from "./retro-prompt.ts";
-import { askHeadless, type ClaudeBounds, type HeadlessExec, headlessArgs } from "../readiness/headless-claude.ts";
+import { askHeadless, headlessArguments } from "../readiness/headless-claude.ts";
+import type { ClaudeBounds, HeadlessExec } from "../readiness/headless-claude.types.ts";
 export { HEADLESS_ENV as RETRO_ENV } from "../readiness/headless-claude.ts";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -149,7 +150,7 @@ const RETRO_MAX_BUDGET_USD = 2;
 const RETRO_BOUNDS: ClaudeBounds = { model: RETRO_MODEL, maxBudgetUsd: RETRO_MAX_BUDGET_USD, timeoutMs: RETRO_TIMEOUT_MS };
 
 /** The headless `claude` the retro asks (`headless-claude.ts`), within the retro's bounds. */
-export const claudeArgs = (): string[] => headlessArgs(RETRO_BOUNDS);
+export const claudeArgs = (): string[] => headlessArguments(RETRO_BOUNDS);
 
 /** Ask `claude` through `exec` (the board passes `realExecAsync`), in `stateDir`, the prompt on stdin, within the retro's bounds: cut at {@link RETRO_TIMEOUT_MS}. */
 export const askClaude = (exec: HeadlessExec, stateDir: string): ((prompt: string) => Promise<ExecResult>) => askHeadless(exec, stateDir, RETRO_BOUNDS);

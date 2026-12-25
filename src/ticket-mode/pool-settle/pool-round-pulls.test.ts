@@ -72,7 +72,7 @@ test("A11-298: the watch reads the state of every pull request the round names, 
   const run = stale("open");
   await run.pool.watchFeedback();
   assert.ok(run.host.calls.includes(`readPullState ${URL_18}`), "the round's pull request is asked about");
-  assert.ok(!run.host.calls.some((call) => call.startsWith("readPullState") && !call.endsWith(URL_18)));
+  assert.ok(run.host.calls.every((call) => !(call.startsWith("readPullState") && !call.endsWith(URL_18))));
 });
 
 test("A11-298: the sweep that settles a finished run then completes the ticket of the dropped round", async () => {
@@ -98,7 +98,7 @@ test("A11-298: a pull request already read merged is not asked about again", asy
   await run.pool.watchFeedback();
   run.host.calls.length = 0;
   await run.pool.watchFeedback();
-  assert.ok(!run.host.calls.some((call) => call.startsWith("readPullState")));
+  assert.ok(run.host.calls.every((call) => !call.startsWith("readPullState")));
 });
 
 test("HEY-305: a start that finds the merge completed the ticket drops the round as a round, not by removing it", async () => {

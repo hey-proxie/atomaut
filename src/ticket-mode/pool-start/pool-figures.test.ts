@@ -10,6 +10,9 @@ import { replace } from "../queue/queue-entries-and-outcomes.ts";
 import { ALLOWANCE_GRACE_MS, queueWriter, writerOf } from "../queue-store/queue.ts";
 import { recordBlockers, recordPaths } from "../queue/queue-transitions.ts";
 import type { Blocker, TicketSource } from "../ticket-source/source.ts";
+import type { BlockersSwitch, HostLoad } from "./pool-figures.types.ts";
+
+const noStop = (): void => {};
 
 const ticket = (key: string) => ({ key, title: key, description: "", url: `https://linear.app/x/${key}`, branch: key.toLowerCase(), status: "Backlog", statusOrder: 0, team: "NBF", project: null, priority: 0 });
 
@@ -18,7 +21,7 @@ const ticket = (key: string) => ({ key, title: key, description: "", url: `https
  * @param down the switch that makes the blockers read throw
  * @param down.on whether the blockers read throws now
  */
-function trackerWithBlockers(down: { on: boolean }): TicketSource {
+function trackerWithBlockers(down: BlockersSwitch): TicketSource {
   const fake = createFakeTracker([ticket("NBF-1"), ticket("NBF-2")] as never);
   return { ...fake, blockers: async () => { if (down.on) throw new Error("fetch failed\n    at somewhere"); return new Map(); } };
 }
@@ -76,7 +79,8 @@ test("while an update drains the pass completes having started nothing on purpos
 
 test("a run still starting is counted with how long it has been starting, and a batch is one run", () => {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], now: () => 100 });
-  made.store.set(replace(replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, phase: "starting", startedAt: 70, batch: "b1" })), "NBF-2", (entry) => ({ ...entry, phase: "starting", startedAt: 60, batch: "b1" })));
+  const withFirst = replace(made.store.get(), "NBF-1", (entry) => ({ ...entry, phase: "starting", startedAt: 70, batch: "b1" }));
+  made.store.set(replace(withFirst, "NBF-2", (entry) => ({ ...entry, phase: "starting", startedAt: 60, batch: "b1" })));
   const { runs } = made.pool.figures();
   assert.deepEqual([runs.starting, runs.oldestStartingMs], [1, 40]);
 });
@@ -118,10 +122,11 @@ test("a stopping instance starts nothing, completes its passes, and says why", a
  * @param stopAt the point of the pass the stop lands on
  */
 function stoppedDuringPass(stopAt: "choosing" | "opening") {
-  let stop = (): void => {};
+  let stop = noStop;
   const source: TicketSource = { ...createFakeTracker([ticket("NBF-1")] as never), read: async (key) => { if (stopAt === "opening") stop(); return { ...ticket(key), description: "" } as never; } };
   const made = poolFixture({ keys: ["NBF-1"], source, now: () => 100, tickets: { writer: { run: "Run the a11ign:create-ticket skill for this request: {request}, in {dir}." } } });
-  made.store.set(recordPaths(recordBlockers(made.store.get(), new Map([["NBF-1", []]]), 100), new Map([["NBF-1", []]])));
+  const blocked = recordBlockers(made.store.get(), new Map([["NBF-1", []]]), 100);
+  made.store.set(recordPaths(blocked, new Map([["NBF-1", []]])));
   made.store.set(queueWriter(made.store.get(), { id: "w1", request: "Show the requests a person made", mode: "quick", placement: "manual", form: { repo: "nbl-ui-netbox" }, agent: "mcp" }, 0));
   const pool = made.restart({ load: () => { if (stopAt === "choosing") stop(); return { load: 1, cores: 14 }; } });
   stop = () => pool.endStarts();
@@ -162,7 +167,7 @@ test("a pass held because the queue is paused says so in holding, and nothing is
 });
 
 /** A pool of two queued runs over `host`, the load stand-in, after one pass. */
-async function passedUnder(host: { load: number; cores: number }) {
+async function passedUnder(host: HostLoad) {
   const made = poolFixture({ keys: ["NBF-1", "NBF-2"], now: () => AT });
   const pool = made.restart({ load: () => host });
   await pool.tick();

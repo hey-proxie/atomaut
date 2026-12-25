@@ -7,17 +7,17 @@
  */
 import { isParked } from "../board-view/crashed-blockers.ts";
 import { isAwaitingNextPass, loopPullsOf, passOfRun } from "../board-view/plan-steps.ts";
-import type { MergedStep, RunPass } from "../board-view/plan-steps.types.ts";
-import { replace, SETTLED, type Entry, type Queue } from "./queue-entries-and-outcomes.ts";
+import type { RunPass } from "../board-view/plan-steps.types.ts";
+import { replace, SETTLED } from "./queue-entries-and-outcomes.ts";
+import type { Entry, Queue } from "./queue-entries-and-outcomes.ts";
 import { idlePassOf, loopDoneStep, nextPassWords } from "./queue-pass-ending.ts";
 import { mergedStepOf, queueContinuation, queueNextStep } from "./queue-next-step.ts";
-import { logEvent, logOf, shortReason, type RunEvent } from "./run-log.ts";
+import { logEvent, logOf, shortReason } from "./run-log.ts";
+import type { RunEvent } from "./run-log.types.ts";
+import type { PassDue, HandedBackAt } from "./queue-next-pass.types.ts";
 
 /** How many passes in a row may merge nothing before the board asks a person. */
 export const MAX_IDLE_PASSES = 3;
-
-/** What the sweep does with a finished pass: queues the next pass or the step after the loop, or hands the run to a person with `handedBack`. `said` is the line for the board's log. */
-export type PassDue = Readonly<{ entry: Entry; said: string }> & Readonly<{ pass: true } | { step: MergedStep } | { handedBack: string }>;
 
 /** Each finished pass of `queue` with something for the board to do. PURE. */
 export const passesDue = (queue: Queue): PassDue[] => queue.entries.flatMap((entry) => mergedPassDue(entry) ?? idlePassDue(queue, entry) ?? []);
@@ -50,11 +50,11 @@ const isHeld = (entry: Entry): boolean => isParked(entry) || entry.review !== un
 function idlePasses(events: readonly RunEvent[]): number {
   const afterMerge = events.findLastIndex((event) => event.kind === "merged") + 1;
   const asked = events.findLastIndex((event) => event.kind === "requeued" && event.why === "continue");
-  return events.slice(Math.max(afterMerge, asked)).filter(startsPass).length;
+  return events.slice(Math.max(afterMerge, asked)).filter(doesStartPass).length;
 }
 
 /** Whether `event` queues a fresh pass. PURE. */
-const startsPass = (event: RunEvent): boolean => event.kind === "queued" || (event.kind === "requeued" && (event.why === "next-step" || event.why === "next-pass" || event.why === "continue"));
+const doesStartPass = (event: RunEvent): boolean => event.kind === "queued" || (event.kind === "requeued" && ["next-step", "next-pass", "continue"].includes(event.why));
 
 /** What the card says of the run `entry` at the limit: its `step`, the `idle` passes that merged nothing, the last one, `pass`, and why it merged nothing. PURE. */
 function limitWords(entry: Entry, { pass, step }: RunPass, idle: number): string {
@@ -72,7 +72,7 @@ export function queueNextPass(queue: Queue, due: PassDue, now: number): Queue {
 }
 
 /** `queue` with the run of `key` handed to a person with `handedBack`, which logs at `now` that it needs them. PURE. */
-function handBack(queue: Queue, key: string, { handedBack, now }: Readonly<{ handedBack: string; now: number }>): Queue {
+function handBack(queue: Queue, key: string, { handedBack, now }: HandedBackAt): Queue {
   const handed = replace(queue, key, (entry) => ({ ...entry, handedBack }));
   return logEvent(handed, key, { at: now, body: { kind: "needs-you", reason: shortReason(handedBack) ?? handedBack } });
 }

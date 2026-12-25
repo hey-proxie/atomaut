@@ -9,8 +9,7 @@ import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 import { recordVerdictNotPosted } from "../queue/queue-transitions.ts";
 import { AWAITING_PERSON_LINE, claimWarning, NOT_READ_LINE, pullReviewText, REVIEWER_OFF_LINE } from "../board-view/pull-review-state.ts";
 import { boardPullsOf } from "../pull-reading/kept-pulls.ts";
-import { repositorySlugOf } from "../board-view/pull-url.ts";
-import { isSamePull as samePull } from "../board-view/pull-url.ts";
+import { repositorySlugOf, isSamePull as samePull } from "../board-view/pull-url.ts";
 import { hasDecisionsSection } from "../decisions/ticket-decisions.ts";
 import { refreshTicketText } from "./pool-held-text.ts";
 import { heldBy } from "../pool/standoff/pool-standoff.ts";
@@ -18,17 +17,18 @@ import { endReviewHolds, reconcileReviewHold, retryReviewHolds, withReviewHolds,
 import { reviewHeldPulls } from "../merge-holds/review-told.ts";
 import { acceptanceRoundLine } from "../review-blocks/block.ts";
 import { isReviewBlocked, rememberReviewers, decisionsChangeSince, adoptRememberedReviewers, rereviewKey } from "./reviewer-start-attempts.ts";
-import type { ReviewedHead } from "./reviewer-start-attempts.ts";
 import { oneLookAtATime, decisionsLookOf, bodyChangeSince, leaveIfTaken } from "./rereview-starts.ts";
-import { wroteVerdictSinceStart, keepBlock } from "./unposted-verdicts.ts";
 import { lookAt } from "./reviewer-look.ts";
 import type { PoolContext } from "../pool/pool-context.types.ts";
 import type { ReviewerWord, UnpostedLine, WordLook, SaidAndRetry, PullLook, PullReading, RepositoryReview, OpenUrlsReview, UrlsTake, OffPulls, ClosingLook, RetireLook } from "./pool-reviewers.types.ts";
 import { forgetUnlistedReads, forgetMendedClaimProblems } from "./pool-reviewers-forget.ts";
-export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, stillBlockedAt, reviewLabel, adoptRememberedReviewers } from "./reviewer-start-attempts.ts";
-export { namedCommitOf, sayOnce, oneLookAtATime, bodyChangedSinceReview } from "./rereview-starts.ts";
+import type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
+import { hasWrittenVerdictSinceStart, shouldKeepBlock } from "./unposted-verdicts.ts";
+export { rememberReviewers, REVIEW_START_LIMIT_MS, briefOf, isReviewBlocked, reviewLabel, adoptRememberedReviewers, isStillBlockedAt } from "./reviewer-start-attempts.ts";
+export { namedCommitOf, sayOnce, oneLookAtATime, isBodyChangedSinceReview } from "./rereview-starts.ts";
 export { MAX_REPOST_ATTEMPTS, VERDICT_RETRY_MS, isRefusedOverEarlier, rereviewOnAsk, rereviewAgain } from "./unposted-verdicts.ts";
 export { showStartRefusals, startFor, recordReview, reviewsRecorded } from "./reviewer-look.ts";
+export type { ReviewedHead } from "./reviewer-start-attempts.types.ts";
 
 /**
  * The reviewer for each open pull request of a watched run, when the machine starts one (`reviewPull`): the first `not-convinced` verdict on each head asks
@@ -158,9 +158,9 @@ function reviewPull(look: Readonly<PullLook>): Promise<Readonly<PullReading> | n
 export async function keepUnseenBlock(on: ReviewedHead): Promise<boolean> {
   const { ctx: context, reviewer, url, state } = on;
   if (isReviewBlocked(context, url, state.head)) return true;
-  if (wroteVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
+  if (hasWrittenVerdictSinceStart(on) || await reviewer.settled({ pr: url, head: state.head }) === "working") return false;
   const look = context.reviewerMemory.looks.get(`${url}@${state.head}`);
-  return keepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
+  return shouldKeepBlock(on, look !== undefined && reviewPostedAt(state.reviews, state.head) ? { since: look.at } : {});
 }
 
 /**

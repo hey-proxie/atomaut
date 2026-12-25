@@ -3,9 +3,9 @@
  */
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { outcomeWritten, parseOutcome } from "../pool-settle/pool-outcome.ts";
+import { parseOutcome, isOutcomeWritten } from "../pool-settle/pool-outcome.ts";
 import { OUTCOME_FILE } from "../worker-files/worker-files.ts";
-import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
+import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
 
 /**
  * Whether a run has written no outcome but a `working` note: no outcome file since it was last marked stale, or one that says `working`.
@@ -13,7 +13,7 @@ import { type Entry } from "../queue/queue-entries-and-outcomes.ts";
  * @param directory The run's folder.
  */
 export function isAwaitingOutcome(entry: Entry, directory: string): boolean {
-  if (!outcomeWritten(directory)) return true;
+  if (!isOutcomeWritten(directory)) return true;
   return doesOutcomeSayWorking(entry, directory);
 }
 

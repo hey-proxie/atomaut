@@ -9,18 +9,9 @@
 import { existsSync, readFileSync, renameSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { attempt } from "../../lib/attempt.ts";
 import { pullsOf } from "../board-view/view-types-and-filters.ts";
-import type { ClosedPull, MergedPull } from "../ticket-source/outcome.ts";
 import type { Entry } from "../queue/queue-entries-and-outcomes.ts";
-import type { RunEvent } from "../queue/run-log.ts";
-
-/** The pull requests of a run that have ended, as the outcome file lists them. */
-export type SettledPulls = Readonly<{ merged: readonly MergedPull[]; closed: readonly ClosedPull[] }>;
-
-/** What is known of when each closed pull request closed, by address: a time (ISO), or null when the host did not say. A pull request not in the record has not been asked. */
-export type ClosedTimes = ReadonlyMap<string, string | null>;
-
-/** One pull request of a run that ended: merged, or closed unmerged. */
-type EndedPull = Readonly<{ merged: MergedPull } | { closed: ClosedPull }>;
+import type { RunEvent } from "../queue/run-log.types.ts";
+import type { ClosedTimes, EndedPull, SettledPulls } from "./outcome-file.types.ts";
 
 /**
  * The pull requests of `entry` that have ended, once EVERY pull request it holds has merged or closed and what the file records of each is known: a merged one's `merged` event in `events` holds its commit (null when the host did not say), and a
@@ -31,9 +22,9 @@ type EndedPull = Readonly<{ merged: MergedPull } | { closed: ClosedPull }>;
  */
 export function settledPulls(entry: Entry, events: readonly RunEvent[], closedTimes: ClosedTimes): SettledPulls | null {
   const urls = pullsOf(entry).map(({ url }) => url);
-  if (urls.length === 0 || !urls.every((url) => entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed")) return null;
+  if (urls.length === 0 || urls.some((url) => !(entry.pullStates?.[url] === "merged" || entry.pullStates?.[url] === "closed"))) return null;
   const ended = urls.map((url) => (entry.pullStates?.[url] === "closed" ? closedOf(url, closedTimes) : mergedOf(url, events)));
-  if (ended.some((pull) => pull === null)) return null;
+  if (ended.includes(null)) return null;
   return { merged: ended.flatMap((pull) => (pull !== null && "merged" in pull ? [pull.merged] : [])), closed: ended.flatMap((pull) => (pull !== null && "closed" in pull ? [pull.closed] : [])) };
 }
 
@@ -60,7 +51,7 @@ function mergedOf(url: string, events: readonly RunEvent[]): EndedPull | null {
  * @param path the run's `outcome.json`
  * @param settled the pull requests of the run that ended
  */
-export function writeSettled(path: string, settled: SettledPulls): boolean {
+export function didWriteSettled(path: string, settled: SettledPulls): boolean {
   const written = existsSync(path) ? objectIn(readFileSync(path, "utf8")) : null;
   if (written === null || typeof written.kind !== "string") return false;
   if (JSON.stringify(written.merged) === JSON.stringify(settled.merged) && JSON.stringify(written.closed) === JSON.stringify(settled.closed)) return false;
