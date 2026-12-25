@@ -2,7 +2,8 @@
  * What an ingest asks of the index about the events that wait: the calls a turn now follows, the compactions a summary request may now measure, and the wakes with no told outcome.
  */
 import type { TraceEvent } from "./event-types.ts";
-import type { Location } from "./index-catch-up.ts";
+import type { Location } from "./index.types.ts";
+import type { AskedRow, CallsPerHourRow, IdRow, IndexEntry, OwnedLocation, TimeSpan, WakeEntries } from "./index-queries.types.ts";
 import type { IndexView, TraceIndex } from "./trace-index.ts";
 
 const MS_PER_SECOND = 1000;
@@ -39,11 +40,11 @@ export function turnFollowing(view: IndexView, transcript: string, at: number): 
  */
 export function compactionEvidence(index: TraceIndex, transcripts: string[]): TraceEvent[] {
   return index.locked((view) => {
-    const waiting = view.statement("SELECT owner, offset, length FROM events WHERE waiting = 1 AND kind = 'compaction' ORDER BY offset").all() as (Location & { owner: string | null })[];
+    const waiting = view.statement("SELECT owner, offset, length FROM events WHERE waiting = 1 AND kind = 'compaction' ORDER BY offset").all() as OwnedLocation[];
     const sessions = new Set([...transcripts, ...waiting.flatMap(({ owner }) => (owner === null ? [] : [owner]))]);
     const requests = new Map([...sessions].map((session) => [session, locations(view, "SELECT offset, length FROM events WHERE owner = ? AND kind = 'api_request'", session)]));
     const asked = waiting.filter(({ owner }) => owner !== null && (requests.get(owner)?.length ?? 0) > 0);
-    return [...[...requests.values()].flat(), ...asked].map(view.read);
+    return [...requests.values().toArray().flat(), ...asked].map(view.read);
   });
 }
 
@@ -53,7 +54,7 @@ export function compactionEvidence(index: TraceIndex, transcripts: string[]): Tr
  * @returns the counts
  */
 export function storedCallsPerHour(index: TraceIndex): Map<string, number> {
-  return index.locked((view) => new Map((view.statement("SELECT hour, account, calls FROM calls_per_hour").all() as { hour: string; account: string; calls: number }[])
+  return index.locked((view) => new Map((view.statement("SELECT hour, account, calls FROM calls_per_hour").all() as CallsPerHourRow[])
     .map(({ hour, account, calls }) => [`${hour}\t${account}`, calls])));
 }
 
@@ -63,11 +64,8 @@ export function storedCallsPerHour(index: TraceIndex): Map<string, number> {
  * @returns their ids
  */
 export function waitingWakeIds(index: TraceIndex): string[] {
-  return index.locked((view) => (view.statement("SELECT id FROM events WHERE waiting = 1 AND kind = 'wake' ORDER BY offset").all() as { id: string }[]).map(({ id }) => id));
+  return index.locked((view) => (view.statement("SELECT id FROM events WHERE waiting = 1 AND kind = 'wake' ORDER BY offset").all() as IdRow[]).map(({ id }) => id));
 }
-
-/** A row of the index: where an event is, with what a wake's evidence is compared on. */
-export type Entry = Location & { id: string; at: number; owner: string | null; };
 
 const ENTRY = "SELECT id, at, owner, offset, length FROM events";
 
@@ -77,11 +75,11 @@ const ENTRY = "SELECT id, at, owner, offset, length FROM events";
  * @param id the wake's id
  * @returns the entries, or null for an id the index no longer holds
  */
-export function wakeEntries(view: IndexView, id: string): { wake: Entry; next: Entry | undefined; turns: Entry[]; } | null {
-  const wake = view.statement(`${ENTRY} WHERE id = ?`).get(id) as Entry | undefined;
+export function wakeEntries(view: IndexView, id: string): WakeEntries | null {
+  const wake = view.statement(`${ENTRY} WHERE id = ?`).get(id) as IndexEntry | undefined;
   if (wake === undefined) return null;
-  const next = view.statement(`${ENTRY} WHERE owner = ? AND kind = 'wake' AND (at, id) > (?, ?) ORDER BY at, id LIMIT 1`).get(wake.owner, wake.at, wake.id) as Entry | undefined;
-  return { wake, next, turns: view.statement(`${ENTRY} WHERE wake = ? ORDER BY offset`).all(id) as Entry[] };
+  const next = view.statement(`${ENTRY} WHERE owner = ? AND kind = 'wake' AND (at, id) > (?, ?) ORDER BY at, id LIMIT 1`).get(wake.owner, wake.at, wake.id) as IndexEntry | undefined;
+  return { wake, next, turns: view.statement(`${ENTRY} WHERE wake = ? ORDER BY offset`).all(id) as IndexEntry[] };
 }
 
 /**
@@ -93,7 +91,7 @@ export function wakeEntries(view: IndexView, id: string): { wake: Entry; next: E
  * @param span.to the last time
  * @returns where the calls are
  */
-export function callEntries(view: IndexView, transcripts: (string | null)[], { from, to }: { from: number; to: number; }): Location[] {
+export function callEntries(view: IndexView, transcripts: (string | null)[], { from, to }: TimeSpan): Location[] {
   const known = new Set(transcripts.flatMap((id) => (id === null ? [] : [id])));
   return [...known].flatMap((id) => locations(view, "SELECT offset, length FROM events WHERE owner = ? AND kind = 'gh_call' AND at BETWEEN ? AND ?", id, from, to));
 }
@@ -104,7 +102,7 @@ export function callEntries(view: IndexView, transcripts: (string | null)[], { f
  * @param id the wake's id
  * @returns it, or undefined
  */
-export const askedEvidence = (view: IndexView, id: string): string | undefined => (view.statement("SELECT evidence FROM asked WHERE id = ?").get(id) as { evidence: string } | undefined)?.evidence;
+export const askedEvidence = (view: IndexView, id: string): string | undefined => (view.statement("SELECT evidence FROM asked WHERE id = ?").get(id) as AskedRow | undefined)?.evidence;
 
 /**
  * Keeps the evidence a wake was ruled on, so it is not read again until that changes.

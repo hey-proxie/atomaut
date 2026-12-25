@@ -4,6 +4,8 @@
  */
 import { rmSync } from "node:fs";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
+import type { IndexDatabase } from "./index.types.ts";
+import type { CacheRestore, UserVersionRow, WholeStoreLoad, WriteWork } from "./index-database.types.ts";
 
 /** Raise it when the tables, or what is written in them, change: an index of another version is built again from the store. */
 export const INDEX_VERSION = 1;
@@ -39,7 +41,7 @@ const LOAD_CACHE_KB = 262_144;
  * @param index the connection
  * @param load what reads the store in
  */
-export function loadingWhole(index: IndexDb, load: () => void): void {
+export function loadingWhole(index: IndexDatabase, load: WholeStoreLoad): void {
   const restore = enlargedCache(index.db);
   try {
     load();
@@ -48,39 +50,36 @@ export function loadingWhole(index: IndexDb, load: () => void): void {
   }
 }
 
-function enlargedCache(db: DatabaseSync): () => void {
-  db.exec(`PRAGMA cache_size = -${LOAD_CACHE_KB}`);
-  return () => db.exec(`PRAGMA cache_size = -${CACHE_KB}`);
+function enlargedCache(database: DatabaseSync): CacheRestore {
+  database.exec(`PRAGMA cache_size = -${LOAD_CACHE_KB}`);
+  return () => database.exec(`PRAGMA cache_size = -${CACHE_KB}`);
 }
 
 /** The database beside the store at `storePath`. */
 export const indexPathOf = (storePath: string) => `${storePath}.index.db`;
-
-/** A connection, and its statements, each prepared once. */
-export type IndexDb = { db: DatabaseSync; statement: (sql: string) => StatementSync; };
 
 /**
  * Opens the index of a store. A file that is no database is removed and made again, since everything in it comes from the store.
  * @param storePath the store's path
  * @returns the connection
  */
-export function openIndexDb(storePath: string): IndexDb {
+export function openIndexDatabase(storePath: string): IndexDatabase {
   return opened(indexPathOf(storePath), OPEN_ATTEMPTS);
 }
 
 /** Connects to the database at `path`, trying up to `attempts` times. */
-function opened(path: string, attempts: number): IndexDb {
+function opened(path: string, attempts: number): IndexDatabase {
   try {
     return connect(path);
-  } catch (cause) {
-    return openedAfter(cause, path, attempts - 1);
+  } catch (error) {
+    return openedAfter(error, path, attempts - 1);
   }
 }
 
 /**
  * Tries the database at `path` again, up to `attempts` more times, after `cause`: a file that is no database is removed first, and one that is locked is waited for, because turning on the log of a new database does not wait by itself.
  */
-function openedAfter(cause: unknown, path: string, attempts: number): IndexDb {
+function openedAfter(cause: unknown, path: string, attempts: number): IndexDatabase {
   const message = String((cause as Error).message);
   if (attempts <= 0 || !/not a database|malformed|database is locked/.test(message)) throw cause;
   if (/database is locked/.test(message)) Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, OPEN_WAIT_MS);
@@ -88,59 +87,63 @@ function openedAfter(cause: unknown, path: string, attempts: number): IndexDb {
   return opened(path, attempts);
 }
 
-function connect(path: string): IndexDb {
-  const db = configured(new DatabaseSync(path));
+function connect(path: string): IndexDatabase {
+  const database = configured(new DatabaseSync(path));
   const prepared = new Map<string, StatementSync>();
   const statement = (sql: string) => {
-    const held = prepared.get(sql) ?? db.prepare(sql);
+    const held = prepared.get(sql) ?? database.prepare(sql);
     prepared.set(sql, held);
     return held;
   };
-  return { db, statement };
+  return { db: database, statement };
 }
 
-/** Sets the connection `db` up, closing it when that fails. */
-function configured(db: DatabaseSync): DatabaseSync {
+/**
+ * Sets the connection up, closing it when that fails.
+ * @param database the connection to set up
+ * @returns the same connection
+ */
+function configured(database: DatabaseSync): DatabaseSync {
   try {
-    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT_BYTES}; PRAGMA cache_size = -${CACHE_KB};`);
-    return db;
-  } catch (cause) {
-    return closedFor(db, cause);
+    database.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA journal_size_limit = ${WAL_LIMIT_BYTES}; PRAGMA cache_size = -${CACHE_KB};`);
+    return database;
+  } catch (error) {
+    return closedFor(database, error);
   }
 }
 
-function closedFor(db: DatabaseSync, cause: unknown): never {
-  db.close();
+function closedFor(database: DatabaseSync, cause: unknown): never {
+  database.close();
   throw cause;
 }
 
 /**
  * Runs `work` as the one writer of the index: `BEGIN IMMEDIATE`, so a second writer waits for the commit. A `work` that throws leaves the index as it was.
- * @param db the connection
+ * @param database the connection
  * @param work what to do while no other writer can
  * @returns what `work` returned
  */
-export function inWriteTransaction<T>(db: DatabaseSync, work: () => T): T {
-  const transaction = beginWrite(db);
+export function inWriteTransaction<T>(database: DatabaseSync, work: WriteWork<T>): T {
+  const transaction = beginWrite(database);
   try {
     return transaction.commit(work());
-  } catch (cause) {
-    return transaction.rollback(cause);
+  } catch (error) {
+    return transaction.rollback(error);
   }
 }
 
-function beginWrite(db: DatabaseSync) {
-  db.exec("BEGIN IMMEDIATE");
-  return { commit: <T>(result: T): T => committed(db, result), rollback: (cause: unknown): never => rolledBack(db, cause) };
+function beginWrite(database: DatabaseSync) {
+  database.exec("BEGIN IMMEDIATE");
+  return { commit: <T>(result: T): T => committed(database, result), rollback: (cause: unknown): never => rolledBack(database, cause) };
 }
 
-function committed<T>(db: DatabaseSync, result: T): T {
-  db.exec("COMMIT");
+function committed<T>(database: DatabaseSync, result: T): T {
+  database.exec("COMMIT");
   return result;
 }
 
-function rolledBack(db: DatabaseSync, cause: unknown): never {
-  if (db.isTransaction) db.exec("ROLLBACK");
+function rolledBack(database: DatabaseSync, cause: unknown): never {
+  if (database.isTransaction) database.exec("ROLLBACK");
   throw cause;
 }
 
@@ -149,13 +152,13 @@ function rolledBack(db: DatabaseSync, cause: unknown): never {
  * @param index the connection, of which only the database is read
  * @returns the version
  */
-export const versionOf = (index: IndexDb): number => Number((index.db.prepare("PRAGMA user_version").get() as { user_version: number }).user_version);
+export const versionOf = (index: IndexDatabase): number => Number((index.db.prepare("PRAGMA user_version").get() as UserVersionRow).user_version);
 
 /**
  * Empties the database and makes its tables again, inside the caller's transaction. The secondary indexes are the caller's to make, after it has loaded the events.
  * @param index the connection, whose database is emptied
  */
-export function resetTables(index: IndexDb): void {
+export function resetTables(index: IndexDatabase): void {
   for (const table of TABLES) index.db.exec(`DROP TABLE IF EXISTS ${table}`);
   index.db.exec(SCHEMA);
   index.db.exec(`PRAGMA user_version = ${INDEX_VERSION}`);

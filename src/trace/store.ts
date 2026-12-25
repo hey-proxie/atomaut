@@ -3,7 +3,7 @@ import { isWake, matchLedger } from "../readings/wakes-per-row.ts";
 import type { LedgerEntry } from "../readings/wakes-per-row.ts";
 import type { EndedDeferral } from "../queue/deferral-log.types.ts";
 import type { Tokens } from "./tokens.ts";
-import { COST_PRECISION, costOf, PRICES } from "./prices.ts";
+import { COST_PRECISION, costOf } from "./prices.ts";
 import { readRecords } from "../ticket-mode/outcomes/jsonl-records.ts";
 import type { Rec } from "../ticket-mode/outcomes/jsonl-records.types.ts";
 import { subjectOfSession } from "../ticket-mode/outcomes/session-subject.ts";

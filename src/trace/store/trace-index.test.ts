@@ -9,7 +9,7 @@ import { Worker } from "node:worker_threads";
 import { temporaryDirectory } from "../../lib/tmp-fixture.ts";
 import { appendToStore, compactStore, openStore, readStore, rewriteStore } from "../store.ts";
 import type { TraceEvent } from "./event-types.ts";
-import { indexPathOf, openIndexDb } from "./index-db.ts";
+import { indexPathOf, openIndexDatabase } from "./index-database.ts";
 import { keepAsked } from "./index-queries.ts";
 import { duplicateIds, eventOfLine } from "./store-reading.ts";
 import { openTraceIndex, type TraceIndex } from "./trace-index.ts";
@@ -24,7 +24,7 @@ function killedAt(stage: "intent" | "append" | "blanking") {
   const { path, index } = storeWith(event("a"), event("b"), event("c"));
   index.close();
   const offset = lineOf(event("a")).length;
-  const db = openIndexDb(path);
+  const db = openIndexDatabase(path);
   db.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
   db.db.close();
   if (stage !== "intent") appendFileSync(path, lineOf(event("b", { row: 2 })));
@@ -124,7 +124,7 @@ test("HEY-403: an older release writing the store (append, correction, rewrite) 
 test("HEY-403: an index of another version, one for a longer file, and a file that is no database are each built again", () => {
   const { path, index } = storeWith(event("a"), event("b"));
   index.close();
-  const db = openIndexDb(path);
+  const db = openIndexDatabase(path);
   db.db.exec("PRAGMA user_version = 99");
   db.db.close();
   opened(path, (again) => assert.match(again.rebuilt() ?? "", /version 99/));
@@ -151,7 +151,7 @@ test("HEY-403: the same kill when the half blanked line is the last one indexed"
   const { path, index } = storeWith(event("a"), event("b"));
   index.close();
   const offset = lineOf(event("a")).length;
-  const db = openIndexDb(path);
+  const db = openIndexDatabase(path);
   db.db.prepare("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?)").run("b", offset, lineOf(event("b")).length - 1);
   db.db.close();
   appendFileSync(path, lineOf(event("b", { row: 2 })));

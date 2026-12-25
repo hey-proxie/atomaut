@@ -6,18 +6,14 @@ import { dirname } from "node:path";
 import { restampStoreBytes } from "../ingest-state.ts";
 import type { TraceEvent } from "./event-types.ts";
 import { eachLine, NEWLINE_BYTE, openStore, STORE_READ_CHUNK } from "./store-reading.ts";
+import type { OpenedStore } from "./store-reading.types.ts";
 import { openTraceIndex, type TraceIndex, type Upserted, withStoreLock } from "./trace-index.ts";
-
-/** What a store file holds: its lines, the ids among them, the lines a rewrite removes (all but the last copy of an id), how many of those are of each `kind`, and the empty lines a correction left. */
-type StoreCount = { lines: number; distinct: number; removed: number; byKind: Record<string, number>; blank: number; };
+import type { AppendCounts, CompactStoreInput, Copies, EventIndex, KeepCopiesInput, Pass, RewriteOptions, RewriteSettings, StoreCount, SwapHandle, SwapInInput, WriteLateInput, WriteTemporaryInput } from "./store-writes.types.ts";
 
 const TAIL_POLLS = 100;
 const TAIL_POLL_MS = 10;
 /** A rewrite that finds the file replaced under it by another rewrite starts again, this many times, then says so. */
 const REWRITE_ATTEMPTS = 3;
-
-/** Where a rewrite is, for a test that must append as the other writer would: after the file is read, after the temp file is written, after the rename. */
-export type RewriteStage = "scanned" | "written" | "renamed";
 
 /**
  * The lines of a buffer of complete lines, each as bytes of its own.
@@ -26,7 +22,7 @@ export type RewriteStage = "scanned" | "written" | "renamed";
 const linesOf = (bytes: Buffer): Buffer[] => bytes.toString("utf8").split("\n").map((line) => Buffer.from(line));
 
 const countLine = (label: string, count: StoreCount) => {
-  const kinds = Object.entries(count.byKind).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([kind, lines]) => `${kind} ${lines}`).join(", ");
+  const kinds = Object.entries(count.byKind).toSorted((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([kind, lines]) => `${kind} ${lines}`).join(", ");
   return `${label}: ${count.lines} lines, ${count.distinct} distinct ids, ${count.removed} lines ${label === "before" ? "to remove" : "removable"}${kinds ? ` (by kind: ${kinds})` : ""}`;
 };
 
@@ -40,7 +36,7 @@ const countLine = (label: string, count: StoreCount) => {
  * @param args.now the time the backup's date is taken from, in milliseconds since the epoch
  * @returns the lines to print
  */
-export function compactStore({ store, dryRun, now = Date.now() }: { store: string; dryRun: boolean; now?: number; }): string[] {
+export function compactStore({ store, dryRun, now = Date.now() }: CompactStoreInput): string[] {
   if (!existsSync(store)) throw new Error(`no store at ${store}`);
   const before = rewriteStore(store, { dryRun: true });
   const out = [countLine("before", before)];
@@ -69,13 +65,11 @@ function backUpStore(store: string, now: number): string {
  * @param options.dryRun whether to count and write nothing
  * @param options.during a parameter so a test can append at each stage, as the receiver would
  */
-export function rewriteStore(path: string, { appended = "", dryRun = false, during = () => {} }: { appended?: string; dryRun?: boolean; during?: (stage: RewriteStage) => void; } = {}): StoreCount {
+export function rewriteStore(path: string, { appended = "", dryRun = false, during = () => {} }: RewriteSettings = {}): StoreCount {
   const count = rewriteUntilNotReplaced(path, { appended, dryRun, during });
   if (!dryRun) restampStoreBytes(path);
   return count;
 }
-
-type RewriteOptions = { appended: string; dryRun: boolean; during: (stage: RewriteStage) => void; };
 
 function rewriteUntilNotReplaced(path: string, options: RewriteOptions): StoreCount {
   for (let attempt = 0; attempt < REWRITE_ATTEMPTS; attempt += 1) {
@@ -104,32 +98,26 @@ function rewriteUntilNotReplaced(path: string, options: RewriteOptions): StoreCo
  */
 function rewriteOnce(path: string, options: RewriteOptions): StoreCount | null {
   const fd = openSync(path, "r");
-  const temp = `${path}.${process.pid}.tmp`;
-  const swap = renamingOver(temp, path);
+  const temporary = `${path}.${process.pid}.tmp`;
+  const swap = renamingOver(temporary, path);
   try {
-    return rewritePass(path, { fd, temp, putInPlace: swap.putInPlace }, options);
+    return rewritePass(path, { fd, temp: temporary, putInPlace: swap.putInPlace }, options);
   } finally {
     closeSync(fd);
-    if (!swap.renamed()) rmSync(temp, { force: true });
+    if (!swap.renamed()) rmSync(temporary, { force: true });
   }
 }
 
-function renamingOver(temp: string, path: string): { putInPlace: () => void; renamed: () => boolean; } {
-  let renamed = false;
+function renamingOver(temporary: string, path: string): SwapHandle {
+  let isRenamed = false;
   return {
     putInPlace: () => {
-      renameSync(temp, path);
-      renamed = true;
+      renameSync(temporary, path);
+      isRenamed = true;
     },
-    renamed: () => renamed,
+    renamed: () => isRenamed,
   };
 }
-
-/** The file a pass reads, the temp file it writes, and the rename that puts that in the store's place. */
-type Pass = { fd: number; temp: string; putInPlace: () => void; };
-
-/** The last copy of each id a pass has met (`line` is not held on a dry run), and the earlier copies it dropped, counted by kind. */
-type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; blank: Map<"bytes", number>; };
 
 /**
  * A pass returns `null` when another rewrite replaced the file under it, since what that rewrite wrote is not in this pass.
@@ -146,19 +134,19 @@ function rewritePass(path: string, pass: Pass, { appended, dryRun, during }: Rew
   const scanned = keepCopies(pass.fd, copies, { appended, during });
   const count = countOf(copies);
   if (dryRun) return count;
-  const consumed = writeTemp(pass, copies.kept, { scanned, during });
+  const consumed = writeTemporary(pass, copies.kept, { scanned, during });
   if (statSync(path).ino !== fstatSync(pass.fd).ino) return null;
   swapIn(path, pass, { consumed, during });
   return count;
 }
 
 function countOf({ kept, dropped, blank }: Copies): StoreCount {
-  const removed = [...dropped.values()].reduce((sum, lines) => sum + lines, 0);
+  const removed = dropped.values().reduce((sum, lines) => sum + lines, 0);
   return { lines: kept.size + removed, distinct: kept.size, removed, byKind: Object.fromEntries(dropped), blank: blank.get("bytes") ?? 0 };
 }
 
 /** Takes the file at `fd` and then `appended` into `copies`, calling `during` between the two; returns the bytes up to and including the last newline read, past which a writer is still writing its line. */
-function keepCopies(fd: number, copies: Copies, { appended, during }: { appended: string; during: (stage: RewriteStage) => void; }): number {
+function keepCopies(fd: number, copies: Copies, { appended, during }: KeepCopiesInput): number {
   let consumed = 0;
   eachLine(fd, (line, terminated) => {
     if (!terminated) return;
@@ -166,7 +154,8 @@ function keepCopies(fd: number, copies: Copies, { appended, during }: { appended
     keepLine(copies, line);
   });
   during("scanned");
-  for (const line of linesOf(Buffer.from(appended))) if (line.length > 0) keepLine(copies, line);
+  const appendedLines = linesOf(Buffer.from(appended));
+  for (const line of appendedLines) if (line.length > 0) keepLine(copies, line);
   return consumed;
 }
 
@@ -185,7 +174,7 @@ function dropEarlier(copies: Copies, id: string, kind: string) {
 }
 
 /** Writes `kept`, then what was appended past `scanned`, to the temp file of `pass`, calling `during` between the two; returns the bytes of the old file now accounted for. */
-function writeTemp(pass: Pass, kept: Copies["kept"], { scanned, during }: { scanned: number; during: (stage: RewriteStage) => void; }): number {
+function writeTemporary(pass: Pass, kept: Copies["kept"], { scanned, during }: WriteTemporaryInput): number {
   const out = openSync(pass.temp, "w", fstatSync(pass.fd).mode & 0o777);
   try {
     writeKept(out, kept);
@@ -213,7 +202,7 @@ function flushFull(out: number, pending: Buffer[], bytes: number): number {
 }
 
 /** Adds to `out` what was appended to `fd` past `from` while it was being read and the temp file written (`during` is told first): after the kept lines, before the rename. Returns how many bytes that was. */
-function writeLate(out: number, fd: number, { from, during }: { from: number; during: (stage: RewriteStage) => void; }): number {
+function writeLate(out: number, fd: number, { from, during }: WriteLateInput): number {
   during("written");
   const late = settledTail(fd, from);
   writeFileSync(out, late);
@@ -222,7 +211,7 @@ function writeLate(out: number, fd: number, { from, during }: { from: number; du
 }
 
 /** Renames the temp file of `pass` over `path` (`during` is told), then appends to it what reached the old file past `consumed` before the rename. */
-function swapIn(path: string, pass: Pass, { consumed, during }: { consumed: number; during: (stage: RewriteStage) => void; }) {
+function swapIn(path: string, pass: Pass, { consumed, during }: SwapInInput) {
   pass.putInPlace();
   during("renamed");
   const after = settledTail(pass.fd, consumed);
@@ -234,13 +223,13 @@ function settledTail(fd: number, from: number): Buffer {
   let tail = Buffer.alloc(0);
   for (let poll = 0; poll < TAIL_POLLS; poll += 1) {
     tail = bytesFrom(fd, from);
-    if (endsMidLine(tail)) Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, TAIL_POLL_MS);
+    if (isEndingMidLine(tail)) Atomics.wait(new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT)), 0, 0, TAIL_POLL_MS);
     else return tail;
   }
   throw new Error(`the store ends in a line with no newline (${tail.length} bytes after byte ${from}) that was not completed in ${TAIL_POLLS * TAIL_POLL_MS} ms`);
 }
 
-const endsMidLine = (bytes: Buffer) => bytes.length > 0 && bytes[bytes.length - 1] !== NEWLINE_BYTE;
+const isEndingMidLine = (bytes: Buffer) => bytes.length > 0 && bytes.at(-1) !== NEWLINE_BYTE;
 
 function bytesFrom(fd: number, from: number) {
   const bytes = Buffer.alloc(fstatSync(fd).size - from);
@@ -266,7 +255,7 @@ export const appendEvents = (path: string, events: TraceEvent[]) => appendToStor
  * @param events the events to add or correct
  * @returns how many were added, how many superseded a stored copy, and how many were skipped as identical
  */
-export function appendToStore(store: OpenStore, events: TraceEvent[]): { added: number; superseded: number; skipped: number; } {
+export function appendToStore(store: OpenedStore, events: TraceEvent[]): AppendCounts {
   const changes = events.map((event) => ({ event, change: holdEvent(store, event) }));
   const fresh = changes.filter(({ change }) => change !== "skipped").map(({ event }) => event);
   const superseded = changes.filter(({ change }) => change === "superseded").length;
@@ -281,23 +270,19 @@ export function appendToStore(store: OpenStore, events: TraceEvent[]): { added: 
  * @param events the events to add or correct
  * @returns what the file gained and had corrected
  */
-export function appendThroughIndex(store: OpenStore, events: TraceEvent[]): Upserted {
+export function appendThroughIndex(store: OpenedStore, events: TraceEvent[]): Upserted {
   const index = openTraceIndex(store.path);
-  try {
-    return writeAndHold(index, store, events);
-  } finally {
-    index.close();
-  }
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- the using declaration closes the index when the append ends, and nothing reads it
+  using _closed = { [Symbol.dispose]: () => index.close() };
+  return writeAndHold(index, store, events);
 }
 
 /** Writes `events` through `index`, and holds them in the open `store` as well. */
-function writeAndHold(index: TraceIndex, store: OpenStore, events: TraceEvent[]): Upserted {
+function writeAndHold(index: TraceIndex, store: OpenedStore, events: TraceEvent[]): Upserted {
   const written = index.upsert(events);
   for (const event of events) holdEvent(store, event);
   return written;
 }
-
-type OpenStore = { path: string; events: TraceEvent[]; at: Map<string, number>; };
 
 function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number): void {
   const lines = fresh.map((event) => `${JSON.stringify(event)}\n`).join("");
@@ -312,15 +297,16 @@ function writeFreshEvents(path: string, fresh: TraceEvent[], superseded: number)
  * Puts `event` into the open `store` in memory and says what that did.
  * A new event is pushed on its own, never `push(...fresh)`: a cold run is tens of thousands of events, past the argument limit.
  */
-function holdEvent(store: OpenStore, event: TraceEvent): "added" | "superseded" | "skipped" {
+function holdEvent(store: OpenedStore, event: TraceEvent): "added" | "superseded" | "skipped" {
   const held = store.at.get(event.id);
   if (held === undefined) return addEvent(store, event);
-  if (JSON.stringify(store.events[held]) === JSON.stringify(event)) return "skipped";
-  store.events.splice(held, 1, event);
+  const { events } = store;
+  if (JSON.stringify(events[held]) === JSON.stringify(event)) return "skipped";
+  events[held] = event;
   return "superseded";
 }
 
-function addEvent({ at, events }: { at: Map<string, number>; events: TraceEvent[]; }, event: TraceEvent): "added" {
+function addEvent({ at, events }: EventIndex, event: TraceEvent): "added" {
   at.set(event.id, events.length);
   events.push(event);
   return "added";

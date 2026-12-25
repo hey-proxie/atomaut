@@ -5,9 +5,11 @@
 import { appendFileSync, closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import type { TraceEvent } from "./event-types.ts";
-import { catchUp, finishBlanking, holdsLineOf, lineAt, type Location, metaOf, setMeta, type StoreFile, writeNewlines } from "./index-catch-up.ts";
-import { type IndexDb, indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDb, resetTables, SECONDARY_INDEXES, versionOf } from "./index-db.ts";
-import { type Duplicates, NEWLINE_BYTE } from "./store-reading.ts";
+import { catchUp, finishBlanking, holdsLineOf, lineAt, metaOf, setMeta, writeNewlines } from "./index-catch-up.ts";
+import type { IndexDatabase, Location, StoreFile } from "./index.types.ts";
+import { indexPathOf, INDEX_VERSION, inWriteTransaction, loadingWhole, openIndexDatabase, resetTables, SECONDARY_INDEXES, versionOf } from "./index-database.ts";
+import { NEWLINE_BYTE } from "./store-reading.ts";
+import type { Duplicates } from "./store-reading.types.ts";
 
 const TAIL_BYTES = 65_536;
 const RELEASE = String(JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8")).version);
@@ -16,7 +18,7 @@ const RELEASE = String(JSON.parse(readFileSync(new URL("../../../package.json", 
 export type Upserted = { added: number; superseded: number; skipped: number; };
 
 /** The index and the store, inside one write transaction, with the index caught up to the file. */
-export type IndexView = IndexDb & {
+export type IndexView = IndexDatabase & {
   /** the event whose line is at `location` */
   read: (location: Location) => TraceEvent;
 };
@@ -53,9 +55,9 @@ export function openTraceIndex(path: string): TraceIndex {
   };
 }
 
-function indexBeside(path: string): IndexDb {
+function indexBeside(path: string): IndexDatabase {
   mkdirSync(dirname(path), { recursive: true });
-  return openIndexDb(path);
+  return openIndexDatabase(path);
 }
 
 /** How an upsert writes: under the write transaction, and `persist` makes what was committed survive a power cut. */
@@ -71,7 +73,7 @@ function askedThrough(writer: Writer, path: string): Pick<TraceIndex, "has" | "u
 }
 
 /** The write transaction of the `index` of the store at `path`, and why it has had to build the index again, if it has. */
-function lockedOver(index: IndexDb, path: string): Pick<TraceIndex, "locked" | "rebuilt"> {
+function lockedOver(index: IndexDatabase, path: string): Pick<TraceIndex, "locked" | "rebuilt"> {
   let rebuilt: string | null = null;
   const locked = <T>(work: (view: IndexView) => T): T => inWriteTransaction(index.db, () => withStoreFile(path, (store) => {
     rebuilt = bringUpToDate(index, store) ?? rebuilt;
@@ -87,10 +89,10 @@ function lockedOver(index: IndexDb, path: string): Pick<TraceIndex, "locked" | "
  * @returns what `work` returned
  */
 export function withStoreLock<T>(path: string, work: () => T): T {
-  return existsSync(indexPathOf(path)) ? lockedByIndex(openIndexDb(path), work) : work();
+  return existsSync(indexPathOf(path)) ? lockedByIndex(openIndexDatabase(path), work) : work();
 }
 
-function lockedByIndex<T>(index: IndexDb, work: () => T): T {
+function lockedByIndex<T>(index: IndexDatabase, work: () => T): T {
   try {
     return inWriteTransaction(index.db, work);
   } finally {
@@ -113,20 +115,20 @@ function openedStore(path: string): StoreFile {
 }
 
 /** Catches the `index` up with the file of `store`, building it again first when it does not match. Returns why it was built again, when there was something to build. */
-function bringUpToDate(index: IndexDb, store: StoreFile): string | null {
+function bringUpToDate(index: IndexDatabase, store: StoreFile): string | null {
   const why = caughtUp(index, store);
   forgetOtherReleases(index);
   return why;
 }
 
 /** A wake is read again when what it was ruled on changed. The rules are not in that, so a release reads each waiting wake of `index` once. */
-function forgetOtherReleases(index: IndexDb): void {
+function forgetOtherReleases(index: IndexDatabase): void {
   if (metaOf(index, "release") === RELEASE) return;
   index.db.exec("DELETE FROM asked");
   setMeta(index, "release", RELEASE);
 }
 
-function caughtUp(index: IndexDb, store: StoreFile): string | null {
+function caughtUp(index: IndexDatabase, store: StoreFile): string | null {
   const stale = whyStale(index, store);
   if (stale === null) {
     catchUp(index, store);
@@ -137,21 +139,21 @@ function caughtUp(index: IndexDb, store: StoreFile): string | null {
 }
 
 /** Why the `index` cannot be read against the file of `store`, or null. */
-function whyStale(index: IndexDb, store: StoreFile): string | null {
+function whyStale(index: IndexDatabase, store: StoreFile): string | null {
   const version = versionOf(index);
   if (version === 0) return "there was no index";
   if (version !== INDEX_VERSION) return `the index is of version ${version}, not ${INDEX_VERSION}`;
   return whyAnotherFile(index, store);
 }
 
-function whyAnotherFile(index: IndexDb, store: StoreFile): string | null {
+function whyAnotherFile(index: IndexDatabase, store: StoreFile): string | null {
   const { ino, size } = fstatSync(store.fd);
   if (metaOf(index, "inode") !== String(ino)) return "the store file was replaced";
   if (Number(metaOf(index, "offset") ?? 0) > size) return "the store is shorter than what was indexed";
   return isAnchored(index, store) ? null : "the last indexed line is no longer where it was";
 }
 
-function isAnchored(index: IndexDb, store: StoreFile): boolean {
+function isAnchored(index: IndexDatabase, store: StoreFile): boolean {
   const anchor = metaOf(index, "anchor");
   if (anchor === undefined) return true;
   const { id, ...location } = JSON.parse(String(anchor)) as Location & { id: string };
@@ -159,7 +161,7 @@ function isAnchored(index: IndexDb, store: StoreFile): boolean {
 }
 
 /** Empties the `index` and reads the whole file of `store` into it. The intents of corrections in progress are kept, so a run that died in the middle of one leaves no duplicate. */
-function rebuild(index: IndexDb, store: StoreFile): void {
+function rebuild(index: IndexDatabase, store: StoreFile): void {
   const intents = keptIntents(index, store);
   loadingWhole(index, () => {
     resetTables(index);
@@ -171,14 +173,14 @@ function rebuild(index: IndexDb, store: StoreFile): void {
 }
 
 /** The corrections in progress that `index` holds. In the same file, a line one of them was blanking is finished first, so that the whole of `store` reads. */
-function keptIntents(index: IndexDb, store: StoreFile): Intent[] {
+function keptIntents(index: IndexDatabase, store: StoreFile): Intent[] {
   if (versionOf(index) !== INDEX_VERSION) return [];
   const intents = index.db.prepare("SELECT id, offset, length FROM corrections").all() as Intent[];
   if (metaOf(index, "inode") === String(fstatSync(store.fd).ino)) for (const intent of intents) finishBlanking(store, intent);
   return intents;
 }
 
-function recordCorrection(index: IndexDb, { id, offset, length }: Intent): void {
+function recordCorrection(index: IndexDatabase, { id, offset, length }: Intent): void {
   index.statement("INSERT INTO corrections (id, offset, length) VALUES (?, ?, ?) ON CONFLICT (id) DO UPDATE SET offset = excluded.offset, length = excluded.length").run(id, offset, length);
 }
 

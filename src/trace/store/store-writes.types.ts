@@ -1,7 +1,7 @@
 import type { TraceEvent } from "./event-types.ts";
 
-/** What a store file holds: its lines, the ids among them, the lines a rewrite removes, and how many of those are of each kind. */
-export type StoreCount = { lines: number; distinct: number; removed: number; byKind: Record<string, number>; };
+/** What a store file holds: its lines, the ids among them, the lines a rewrite removes (all but the last copy of an id), how many of those are of each kind, and the empty lines a correction left. */
+export type StoreCount = { lines: number; distinct: number; removed: number; byKind: Record<string, number>; blank: number; };
 
 /** Where a rewrite is, for a test that must append as the other writer would: after the file is read, after the temp file is written, after the rename. */
 export type RewriteStage = "scanned" | "written" | "renamed";
@@ -21,8 +21,8 @@ export type SwapHandle = { putInPlace: () => void; renamed: () => boolean; };
 /** The file a pass reads, the temp file it writes, and the rename that puts that in the store's place. */
 export type Pass = { fd: number; temp: string; putInPlace: () => void; };
 
-/** The last copy of each id a pass has met (`line` is not held on a dry run), and the earlier copies it dropped, counted by kind. */
-export type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; };
+/** The last copy of each id a pass has met (`line` is not held on a dry run), the earlier copies it dropped, counted by kind, and the bytes of the empty lines it met. */
+export type Copies = { kept: Map<string, { kind: string; line: Buffer | null; }>; dropped: Map<string, number>; dryRun: boolean; blank: Map<"bytes", number>; };
 
 /** What `compactStore` takes: the store's file, whether to stop after counting, and the time the backup's date is taken from. */
 export type CompactStoreInput = { store: string; dryRun: boolean; now?: number; };
@@ -38,9 +38,6 @@ export type WriteLateInput = { from: number; during: RewriteHook; };
 
 /** What `swapIn` takes: how many bytes of the old file are accounted for, and the hook each stage calls. */
 export type SwapInInput = { consumed: number; during: RewriteHook; };
-
-/** A store an append goes to: its file, its events, the position of each id, and the ids a light run only parsed for their ids. */
-export type AppendTarget = { path: string; events: TraceEvent[]; at: Map<string, number>; unparsed?: Set<string>; };
 
 /** How many events an append added, how many superseded a stored copy, and how many were skipped as identical. */
 export type AppendCounts = { added: number; superseded: number; skipped: number; };
