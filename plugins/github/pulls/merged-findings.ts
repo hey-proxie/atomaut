@@ -16,14 +16,14 @@ const isWriteUp = (path: string): boolean => path.endsWith(".md") && !NOT_WRITE_
 /** The most files of a pull request GitHub lists on one page. */
 const FILES_PER_PAGE = 100;
 
-/** The status GitHub refuses a diff with when it is too large to make. */
-const NOT_ACCEPTABLE = 406;
-
 /** The most pages of them it lists: it names no more than 3,000 files of a pull request. */
 const FILE_PAGES = 30;
 
 /** What `unread` says of the files past GitHub's cap, which it does not list and so cannot be named. */
 const PAST_THE_CAP = `any markdown file after the first ${FILES_PER_PAGE * FILE_PAGES} files of the pull request`;
+
+/** The status GitHub refuses a diff with when it is too large to make. */
+const NOT_ACCEPTABLE = 406;
 
 const HEADING = /^(#{1,6})\s+(\S.*)$/;
 
@@ -133,20 +133,13 @@ async function sectionsOfFiles(pull: string, gh: AsyncGh): Promise<Sections> {
   return { sections: addedSections(diff), ...(unread.length === 0 ? {} : { unread }) };
 }
 
-/** Every file GitHub lists of `pull`, read with `gh`, and whether that is all of them. A plain GET a page, which is conditional. A refused page rejects the whole read: part of the list is never answered. */
-async function listedFiles(pull: string, gh: AsyncGh): Promise<{ files: PullFile[]; complete: boolean }> {
-  const files: PullFile[] = [];
-  for (let page = 1; page <= FILE_PAGES; page += 1) {
-    if ((await readFilePage({ pull, page, gh }, files)) < FILES_PER_PAGE) return { files, complete: true };
-  }
-  return { files, complete: false };
-}
-
-/** Adds page `page` of the files of `pull` to `files`, read with `gh`, and answers how many it held. */
-async function readFilePage({ pull, page, gh }: { pull: string; page: number; gh: AsyncGh }, files: PullFile[]): Promise<number> {
-  const listed = JSON.parse(await gh(["api", `${pull}/files?per_page=${FILES_PER_PAGE}&page=${page}`])) as PullFile[];
-  files.push(...listed);
-  return listed.length;
+/** Every file GitHub lists of `pull` from page `page` on, read with `gh`, and whether that is all of them. A plain GET a page, which is conditional. A refused page rejects the whole read: part of the list is never answered. */
+async function listedFiles(pull: string, gh: AsyncGh, page = 1): Promise<{ files: PullFile[]; complete: boolean }> {
+  const files = JSON.parse(await gh(["api", `${pull}/files?per_page=${FILES_PER_PAGE}&page=${page}`])) as PullFile[];
+  if (files.length < FILES_PER_PAGE) return { files, complete: true };
+  if (page === FILE_PAGES) return { files, complete: false };
+  const rest = await listedFiles(pull, gh, page + 1);
+  return { files: [...files, ...rest.files], complete: rest.complete };
 }
 
 /** The merged pull request `number` of `repository` as `snapshots` hold it, or null when they cannot be read or it has not merged. */

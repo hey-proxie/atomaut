@@ -1,4 +1,4 @@
-A merged pull request whose diff GitHub refuses as `too_large` has its sections read from its list of files, names the markdown files with no patch as unread, and is not asked for that diff again. What a merge declared is read from its description, with no diff. Any other refusal rejects and is asked again.
+A merged pull request whose diff GitHub refuses as `too_large` has its sections read from its list of files, names the markdown files with no patch as unread, and is not asked for that diff again. What a merge declared is read from its description, with no diff. Any other refusal rejects and is asked again, and a work run whose blocker's findings could not be learned stays held.
 
 Acceptance:
 ```bash

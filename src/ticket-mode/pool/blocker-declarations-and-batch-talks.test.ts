@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { isParked, terminalLink, waitNote } from "../board-view/pull-status-and-notes.ts";
+import { hasUnread } from "../board-view/pull-status-and-notes/blocker-facts.ts";
 import { herdrName, ticketDir } from "./pool.ts";
 import { pauseQueue } from "../queue/queue-transitions.ts";
 import { enqueue, type Outcome } from "../queue/queue-entries-and-outcomes.ts";
@@ -95,6 +96,9 @@ test("HEY-409: what a blocker's pull request declared is recorded though the rea
   await made.pool.tick();
   assert.equal(made.entry("NBF-1").phase, "queued", "and the run still waits for what the pull request found");
   assert.equal(waitNote(made.entry("NBF-1"), made.store.get().entries), "Waits for A11-165 (its merged pull requests are not read yet)");
+  const held = made.entry("NBF-1");
+  const blocker = held.blockers![0];
+  assert.deepEqual([held, { ...held, talk: true }, { ...held, review: [] }].map((entry) => hasUnread(entry, blocker)), [true, false, false], "a talk session and a review round learn nothing, so the mark holds neither");
   host.readMergedFindings = answer;
   await made.pool.refreshTracker();
   await made.pool.tick();
