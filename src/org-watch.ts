@@ -10,6 +10,7 @@ import { realpathSync } from "node:fs";
 import { refuseUnknownFlags } from "./lib/cli-flags.ts";
 import { homeProjectDeclaration } from "./project/project-config.ts";
 import { mainColour, redWindows, RUNS_PAGE_SIZE } from "./org-watch/main-colour-reading.ts";
+import type { BoardDeadlineClock, CheckOutcomeFields, EngineerLoad, Figure, FigureFields, MainColourReading, MetricRow, NamedCheck, PassRate, PassRateRun, QueueFailing, QueuePr, QueueReport, RedHoursFigure, Utilisation, WatchArguments } from "./org-watch.types.ts";
 
 export { firstFailingAssertion, mainColour, redWindows, RUNS_PAGE_SIZE, runsHaveStopped } from "./org-watch/main-colour-reading.ts";
 
@@ -27,7 +28,7 @@ export const EXIT = { QUIET: 0, ATTENTION: 1, CANNOT_ASK: 2 };
  * whether baseline exceeds target, because the two coincide today and would stop coinciding the moment a
  * metric passed its target -- at which point an inferred direction silently inverts.
  */
-export const METRICS: { key: string; label: string; baseline: string; target: string; better: "up" | "down"; }[] = [
+export const METRICS: MetricRow[] = [
   { key: "runsPerMerge", label: "workflow runs per merge", baseline: "17.2", target: "<= 3", better: "down" },
   { key: "passRate", label: "`ci` pass rate on pull requests, cancelled excluded", baseline: "72%", target: ">= 80%", better: "up" },
   { key: "nonProductRed", label: "red PRs whose failing job is NOT a product test", baseline: "2 in 3", target: "0", better: "down" },
@@ -49,7 +50,7 @@ export const METRICS: { key: string; label: string; baseline: string; target: st
  * asked, and both of those numbers are confident answers to a question nobody put.
  * @param runs the `ci` runs on pull requests, each with its conclusion
  */
-export function passRate(runs: { conclusion: string | null; }[]): { value: string | null; examined: number; denominator: string; note: string; } {
+export function passRate(runs: PassRateRun[]): PassRate {
   const cancelled = runs.filter((r) => r.conclusion === "cancelled").length;
   const counted = runs.filter((r) => r.conclusion === "success" || r.conclusion === "failure");
   const note = `cancelled excluded (${cancelled} of ${runs.length})`;
@@ -69,13 +70,6 @@ function passRateOf({ runs, counted, note }: { runs: Parameters<typeof passRate>
   };
 }
 
-type QueuePr = { number: number; checks: { name: string; conclusion: string | null; status: string; }[]; };
-
-type QueueReport = {
-    refused: boolean; counts: Record<string, number>;
-    failing: { number: number; jobs: string[]; }[]; examined: number | null; why?: string;
-};
-
 /**
  * The open PRs' checks, counted by conclusion, and the ones that need a person.
  *
@@ -88,7 +82,7 @@ type QueueReport = {
 export function queueReport(prs: QueuePr[] | null): QueueReport {
   if (prs === null) return refusedQueue();
   let counts: Record<string, number> = {};
-  const failing = [];
+  const failing: QueueFailing[] = [];
   for (const pr of prs) {
     counts = countsWith(counts, pr.checks);
     failing.push(...failingEntriesOf(pr));
@@ -104,11 +98,12 @@ function refusedQueue(): QueueReport {
 
 function countsWith(counts: Record<string, number>, checks: QueuePr["checks"]): Record<string, number> {
   const merged = { ...counts };
-  for (const [key, n] of Object.entries(byConclusion(checks))) merged[key] = (merged[key] ?? 0) + n;
+  const outcomes = byConclusion(checks);
+  for (const [key, n] of Object.entries(outcomes)) merged[key] = (merged[key] ?? 0) + n;
   return merged;
 }
 
-function failingEntriesOf(pr: QueuePr): { number: number; jobs: string[]; }[] {
+function failingEntriesOf(pr: QueuePr): QueueFailing[] {
   const jobs = pr.checks.filter((c) => c.conclusion === "failure").map((c) => c.name);
   return jobs.length > 0 ? [{ number: pr.number, jobs }] : [];
 }
@@ -118,7 +113,7 @@ function failingEntriesOf(pr: QueuePr): { number: number; jobs: string[]; }[] {
  * Newest per name is deliberately not done here: this takes the checks it is given, and the caller that reads them from the API owns that narrowing, since two narrowings in one function is how a superseded run came to be counted twice.
  * @param checks the checks to count, as the API gives them
  */
-export function byConclusion(checks: { name?: string; conclusion?: string | null; status?: string | null; }[]): Record<string, number> {
+export function byConclusion(checks: NamedCheck[]): Record<string, number> {
   const counts: Record<string, number> = {};
   for (const check of checks) {
     counts[outcomeOf(check)] = (counts[outcomeOf(check)] ?? 0) + 1;
@@ -147,11 +142,12 @@ export function byConclusion(checks: { name?: string; conclusion?: string | null
  * @param check.conclusion the check's conclusion, which is `null` or empty while it runs
  * @param check.status the check's status
  */
-function outcomeOf({ conclusion, status }: { conclusion?: string | null; status?: string | null; }): string {
-  const present = (value: string | null | undefined) =>
-    (typeof value === "string" && value.trim() !== "" ? value.trim().toLowerCase() : null);
-  return present(conclusion) ?? present(status) ?? "unknown";
+function outcomeOf({ conclusion, status }: CheckOutcomeFields): string {
+  return presentWord(conclusion) ?? presentWord(status) ?? "unknown";
 }
+
+const presentWord = (value: string | null | undefined) =>
+  (typeof value === "string" && value.trim() !== "" ? value.trim().toLowerCase() : null);
 
 /**
  * Utilisation. **An engineer with no open PR and no ready row in their lane is a finding**, and
@@ -162,10 +158,10 @@ function outcomeOf({ conclusion, status }: { conclusion?: string | null; status?
  * `starved` means there is not, which is the board's problem.
  * @param engineers each engineer's open PRs and ready rows in their lane
  */
-export function utilisation(engineers: { session: string; openPrs: number; readyRows: number; }[]): { idle: string[]; starved: string[]; examined: number; } {
+export function utilisation(engineers: EngineerLoad[]): Utilisation {
   return {
-    idle: engineers.filter((e) => e.openPrs === 0 && e.readyRows > 0).map((e) => e.session),
-    starved: engineers.filter((e) => e.openPrs === 0 && e.readyRows === 0).map((e) => e.session),
+    idle: engineers.filter((engineer) => engineer.openPrs === 0 && engineer.readyRows > 0).map((engineer) => engineer.session),
+    starved: engineers.filter((engineer) => engineer.openPrs === 0 && engineer.readyRows === 0).map((engineer) => engineer.session),
     examined: engineers.length,
   };
 }
@@ -183,7 +179,7 @@ export function utilisation(engineers: { session: string; openPrs: number; ready
  * @param clock.written whether the hand-written summary exists
  * @returns the report, or `null` when nothing needs saying
  */
-export function boardDeadline({ londonHour, londonMinute, written }: { londonHour: number; londonMinute: number; written: boolean; }): string | null {
+export function boardDeadline({ londonHour, londonMinute, written }: BoardDeadlineClock): string | null {
   if (written) return null;
   const minutes = londonHour * 60 + londonMinute;
   if (minutes < 6 * 60 + 15) return null;
@@ -210,14 +206,14 @@ function main() {
   else printWatchReport(colour);
 }
 
-function printWeeklyTable(colour: ReturnType<typeof mainColour>): void {
+function printWeeklyTable(colour: MainColourReading): void {
   process.stdout.write(`${renderTable({
     redHours: weeklyRedHoursFigure(colour),
   })}\n`);
   process.exitCode = EXIT.QUIET;
 }
 
-function printWatchReport(colour: ReturnType<typeof mainColour>): void {
+function printWatchReport(colour: MainColourReading): void {
   const lines = watchReport({ colour });
   if (lines.length === 0) {
     process.exitCode = EXIT.QUIET;
@@ -233,7 +229,7 @@ function printWatchReport(colour: ReturnType<typeof mainColour>): void {
  * @param given the reading of main
  * @param given.colour main's colour, as `mainColour` read it
  */
-export function watchReport({ colour }: { colour: ReturnType<typeof mainColour>; }): string[] {
+export function watchReport({ colour }: { colour: MainColourReading; }): string[] {
   if (!colour.readable) return [cannotAskLine(colour.why)];
   return colour.red ? [redLine(colour)] : [];
 }
@@ -243,13 +239,13 @@ function cannotAskLine(why: string | null): string {
     + "This watch has not reported on main; treat its silence elsewhere as unverified too.";
 }
 
-function redLine(colour: ReturnType<typeof mainColour>): string {
+function redLine(colour: MainColourReading): string {
   const bound = colour.atLeast ? "at least " : "";
   return `MAIN IS RED for ${bound}${colour.hours}h since ${bound === "" ? "" : "at least "}`
     + `${colour.since} -- ${colour.firstFailing ?? "the failing log named no assertion"}`;
 }
 
-function parseArguments(): { weekly: boolean; } {
+function parseArguments(): WatchArguments {
   refuseUnknownFlags(["--weekly"], { entry: import.meta.url, command: "node packages/agent-org/src/org-watch.ts" });
   return { weekly: process.argv.includes("--weekly") };
 }
@@ -262,7 +258,7 @@ function parseArguments(): { weekly: boolean; } {
  * `examined` is the settled runs the windows were read from, and the window names the page, because a sum over the newest runs is not "since the last trunk success".
  * @param colour the reading of main, from `mainColour`
  */
-export function weeklyRedHoursFigure(colour: ReturnType<typeof mainColour>): ReturnType<typeof figure> {
+export function weeklyRedHoursFigure(colour: MainColourReading): Figure {
   if (!colour.readable) {
     return figure({ value: null, examined: 0, window: `the newest ${RUNS_PAGE_SIZE} trunk runs on main`,
       note: `NOT READ: ${colour.why ?? "main's colour could not be read"}` });
@@ -289,7 +285,7 @@ export function weeklyRedHoursFigure(colour: ReturnType<typeof mainColour>): Ret
  * @param given.denominator what the value is a fraction of, when it is one
  * @param given.note anything else the reader needs
  */
-export function figure({ value, examined, window, denominator = "", note = "" }: { value: string | null; examined: number; window: string; denominator?: string; note?: string; }): { value: string | null; examined: number; window: string; denominator: string; note: string; } {
+export function figure({ value, examined, window, denominator = "", note = "" }: FigureFields): Figure {
   return { value, examined, window, denominator, note };
 }
 
@@ -304,7 +300,7 @@ export function figure({ value, examined, window, denominator = "", note = "" }:
  * @param given.examined the settled runs the windows were read from
  * @param given.pageBeginsMidRed whether the page begins mid-red, so the first window's start is unknown
  */
-export function redHoursFigure({ windows, examined, pageBeginsMidRed = false }: ReturnType<typeof redWindows>): { value: string; note: string; } {
+export function redHoursFigure({ windows, examined, pageBeginsMidRed = false }: ReturnType<typeof redWindows>): RedHoursFigure {
   const total = Math.round(windows.reduce((sum, w) => sum + w.hours, 0) * 10) / 10;
   const stillOpen = windows.some((w) => w.open);
   return {

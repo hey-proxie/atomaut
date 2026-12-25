@@ -26,6 +26,7 @@ import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow as worldRow, type FakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { withoutKeys } from "./lib/without-keys.ts";
+import type { BoardSnapshot, Captured, FakeGitHubOptions, FakeRowOptions, ItemAdd, LabelEdit, RedirectedStreams, RepoOnly, RepoScope } from "./row-file-board.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -87,14 +88,7 @@ function runBoardOn(options: Parameters<typeof fakeRow>[0]) {
  * @param options.unreadableBoard true when the board's Status cannot be read
  * @param options.statusMoveFails true when the Status move fails
  */
-function fakeRow(options: {
-  labels?: string[];
-  state?: "OPEN" | "CLOSED";
-  body?: string;
-  status?: string | null;
-  unreadableBoard?: boolean;
-  statusMoveFails?: boolean;
-} = {}) {
+function fakeRow(options: FakeRowOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = REPO;
@@ -131,10 +125,10 @@ function fakeRow(options: {
 /**
  * Runs `boardRow` and returns its exit code with what it printed.
  * @param argv the command line's arguments
- * @param deps the fake row's injected readers and writers
+ * @param dependencies the fake row's injected readers and writers
  */
-function board(argv: string[], deps: ReturnType<typeof fakeRow>["deps"]) {
-  return captured(() => boardRow(argv, deps as never));
+function board(argv: string[], dependencies: ReturnType<typeof fakeRow>["deps"]) {
+  return captured(() => boardRow(argv, dependencies as never));
 }
 
 function assertBoardArgvRefused(argv: string[]) {
@@ -151,7 +145,7 @@ function assertBadBoardFlagRefused(bad: string) {
 }
 
 /** Runs `body` with stdout and stderr captured: its result, and what it printed. */
-function captured<T>(body: () => T): { code: T; out: string; err: string } {
+function captured<T>(body: () => T): Captured<T> {
   const { output, restore } = redirectStreams();
   try {
     const code = body();
@@ -162,7 +156,7 @@ function captured<T>(body: () => T): { code: T; out: string; err: string } {
 }
 
 /** Sends what stdout and stderr write into `output`; `restore` puts the real streams back. */
-function redirectStreams(): { output: { out: string; err: string }; restore: () => void } {
+function redirectStreams(): RedirectedStreams {
   const output = { out: "", err: "" };
   const stdout = process.stdout.write.bind(process.stdout);
   const stderr = process.stderr.write.bind(process.stderr);
@@ -253,7 +247,7 @@ function assertFilesToHomeBoard(region: string) {
   assert.equal(outcome.code, 0, `${region}: ${outcome.err}`);
   assert.ok(!outcome.gh.spawned[0].includes("--repo"), region);
   assert.ok(outcome.gh.spawned[0].includes("--milestone"), `${region}: out-of-release still brings its milestone to the home tracker`);
-  assert.deepEqual([...outcome.gh.boards.keys()], ["a11ign/1"], region);
+  assert.deepEqual(outcome.gh.boards.keys().toArray(), ["a11ign/1"], region);
   assert.deepEqual(outcome.gh.ensured, ["a11ign/a11ign:backlog", "a11ign/a11ign:lane:any"], region);
 }
 
@@ -281,16 +275,17 @@ function fileRow({ argv, declaration, github = fakeGitHub(), extra = {} }: { arg
  * @param options.itemAddLandsOn.owner the owner of that board
  * @param options.itemAddLandsOn.number the number of that board
  */
-function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number } } = {}) {
+const boardKey = (owner: string, number: string | number) => `${owner}/${number}`;
+const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
+
+function fakeGitHub(options: FakeGitHubOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = HOME_TRACKER.repo;
   substituteCodeHost(host);
-  const gh = { calls: [] as string[], spawned: [] as string[][], boards: new Map<string, { repo: string; status: string | null }>(),
-    ensured: [] as string[], edits: [] as { repo: string; labels: string[] }[], milestoneReads: [] as string[], itemAdds: [] as { number: number; owner: string }[],
+  const gh = { calls: [] as string[], spawned: [] as string[][], boards: new Map<string, BoardSnapshot>(),
+    ensured: [] as string[], edits: [] as LabelEdit[], milestoneReads: [] as string[], itemAdds: [] as ItemAdd[],
     statusMoves: [] as number[], reposNamedByWrites: [] as string[] };
-  const boardKey = (owner: string, number: string | number) => `${owner}/${number}`;
-  const repositoryOfUrl = (url: string) => /github\.com\/([^/]+\/[^/]+)\//.exec(url)?.[1] ?? "";
   const filedIn = new Map<string, FakeRow>();
   const labelsIn = (repository: string): string[] => [...(filedIn.get(repository)?.labels ?? [])];
   const code = host.rows!;
@@ -340,13 +335,13 @@ function fakeGitHub(options: { itemAddLandsOn?: { owner: string; number: number 
     world.filing.rowMilestones.set(`${repository}#900`, argv[argv.indexOf("--milestone") + 1] ?? "");
     return `https://github.com/${repository}/issues/900`;
   }, loadLanesConfig: () => ({ lanes: [] }), ...extra,
-    fetchLabels: (_number: number, labelsOf: { repo?: string } = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
-    ensureLabels: (labels: string[], ensuring: { repo?: string } = {}) => {
+    fetchLabels: (_number: number, labelsOf: RepoScope = {}) => ({ number: 900, title: "t", state: "OPEN" as const, labels: labelsIn(labelsOf.repo ?? HOME_TRACKER.repo) }),
+    ensureLabels: (labels: string[], ensuring: RepoScope = {}) => {
       const repository = ensuring.repo ?? HOME_TRACKER.repo;
       if (repository === HOME_TRACKER.repo) { for (const label of labels) gh.ensured.push(`${repository}:${label}`); return; }
       ensureLabelsOn(labels, { run, repo: repository });
     },
-    milestones: ({ repo }: { repo: string }) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
+    milestones: ({ repo }: RepoOnly) => { gh.milestoneReads.push(`repos/${repo}/milestones`); return ["CI reset"]; } });
   return { gh, deps: dependencies, labelsIn };
 }
 const filing = (body: string, ...more: string[]) => ["--title", "a row", "--body", body, "--session=worker-4078", ...more];
@@ -360,7 +355,7 @@ test("#4078 ACCEPTANCE: an ORG row (a Region of only agent-org paths) is filed i
   assert.equal(argv[argv.indexOf("--repo") + 1], ORG_TRACKER.repo, "gh is told the repository, or it files where the checkout's remote points");
   assert.ok(argv.every((a) => !a.startsWith("--tracker")), "our own flag never reaches gh");
   assert.match(outcome.out, /^https:\/\/github\.com\/a11ign\/agent-org\/issues\/900\n$/);
-  assert.deepEqual(outcome.gh.edits.map((e) => e.repo), [ORG_TRACKER.repo]);
+  assert.deepEqual(outcome.gh.edits.map((edit) => edit.repo), [ORG_TRACKER.repo]);
   const everyRepositoryNamed = outcome.gh.reposNamedByWrites;
   assert.ok(everyRepositoryNamed.length > 0 && everyRepositoryNamed.every((repository) => repository === ORG_TRACKER.repo), `repositories named: ${everyRepositoryNamed}`);
 });
@@ -371,7 +366,7 @@ test("#4078 ACCEPTANCE: a PRODUCT row (one entry under a product releasable path
   assert.equal(outcome.code, 0, outcome.err);
   assert.ok(!outcome.gh.spawned[0].includes("--repo"));
   assert.match(outcome.out, /a11ign\/a11ign\/issues\/900/);
-  assert.deepEqual([...outcome.gh.boards.keys()], ["a11ign/1"]);
+  assert.deepEqual(outcome.gh.boards.keys().toArray(), ["a11ign/1"]);
 });
 
 test("#4078 ACCEPTANCE: the row is added to THAT tracker's board -- `gh project item-add <number> --owner <owner>` from the tracker entry -- "
@@ -380,7 +375,7 @@ test("#4078 ACCEPTANCE: the row is added to THAT tracker's board -- `gh project 
   assert.equal(outcome.code, 0, outcome.err);
   assert.deepEqual(outcome.gh.itemAdds, [{ number: 7, owner: "a11ign" }]);
   assert.deepEqual(outcome.gh.statusMoves, [7]);
-  assert.deepEqual([...outcome.gh.boards.entries()], [["a11ign/7", { repo: "a11ign/agent-org", status: "Ready" }]], "on board 7 only, in Ready");
+  assert.deepEqual(outcome.gh.boards.entries().toArray(), [["a11ign/7", { repo: "a11ign/agent-org", status: "Ready" }]], "on board 7 only, in Ready");
 });
 
 test("#4078 ACCEPTANCE: a read-back of the OTHER board does not satisfy it -- an item-add that landed on board 1 leaves the filing UNCONFIRMED (exit 2)", () => {
@@ -429,7 +424,7 @@ test("#4078 ACCEPTANCE: `--tracker=<key>` overrides the function, both ways, and
   const toHome = fileRow({ argv: filing(ORG_ROW, "--tracker=", ...CI_RESET), declaration: TWO_TRACKERS });
   assert.equal(toHome.code, 0, toHome.err);
   assert.match(toHome.out, /a11ign\/a11ign\/issues\/900/);
-  assert.deepEqual([...toHome.gh.boards.keys()], ["a11ign/1"]);
+  assert.deepEqual(toHome.gh.boards.keys().toArray(), ["a11ign/1"]);
 });
 
 test("#4078 ACCEPTANCE: an unknown `--tracker=` is refused, naming the declared keys, with NOTHING filed or written", () => {

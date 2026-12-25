@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { workGateSource } from "./lib/work-gate-source.ts";
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
+import type { FailedJob, FakeRowsWorld, Item, NullOperation, Order, ReadError, RepoRead, Run, RunFields, Subjected } from "./release-failure-alarm.types.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
 import { watchedRows } from "./plugins/fakes/watched-rows.test.support.ts";
 
@@ -38,9 +39,10 @@ const PROJECT_REPO = "a11ign/a11ign";
 const AGENT_ORG = "a11ign/agent-org";
 const NOW = Date.parse("2026-10-11T09:30:00Z");
 const SHA = "1a1fe388b6fd11128ed5b16c7b342239265ef4417";
+const ESCAPE = "\u{1B}";
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
-type Run = { id: number; event: string; status: string; conclusion: string | null; sha: string; createdAt: string; updatedAt: string; url: string };
-const run = ({ repo, id, conclusion, at, status = "completed", event = "push" }: { repo: string; id: number; conclusion: string | null; at: string; status?: string; event?: string }): Run =>
+const run = ({ repo, id, conclusion, at, status = "completed", event = "push" }: RunFields): Run =>
   ({ id, event, status, conclusion, sha: SHA, createdAt: at, updatedAt: at.replace(/:(\d\d)Z$/, ":59Z"), url: `https://github.com/${repo}/actions/runs/${id}` });
 
 /** agent-org's morning, NEWEST FIRST as the API returns it: five failures since 08:42Z, a skipped `status` run between two of them, and the release before them. */
@@ -72,14 +74,14 @@ const LOG = [
   "2026-10-11T08:42:10.1000000Z pnpm exec changeset version || echo \"error: the version step\"",
   "2026-10-11T08:42:10.2000000Z shell: /usr/bin/bash -e {0}",
   "2026-10-11T08:42:10.3000000Z ##[endgroup]",
-  `2026-10-11T08:42:11.0000000Z \u{1B}[31m ${QUOTE}\u{1B}[39m`,
+  `2026-10-11T08:42:11.0000000Z ${ESCAPE}[31m ${QUOTE}${ESCAPE}[39m`,
   "2026-10-11T08:42:11.1000000Z Did you mean \"changesets\"?",
   "2026-10-11T08:42:11.2000000Z ##[error]Process completed with exit code 1.",
   "2026-10-11T08:42:11.3000000Z Post job cleanup.",
 ].join("\n");
 
 const failed = (runs: Run[]) => ({ runs, jobs: JOB, pending: ["a-change.md"] }) as never;
-const read = (repository: string, runs: Run[] | null, error?: { line: string } | { unread: string }) =>
+const read = (repository: string, runs: Run[] | null, error?: ReadError) =>
   ({ repo: repository, runs: runs === null ? null : failed(runs), ...(error ? { firstError: error } : {}) }) as never;
 const LINE = { line: QUOTE };
 const readings = (reads: unknown[] | null) => releaseFailureReadings({ failures: reads as never });
@@ -111,7 +113,7 @@ test("POSITIVE CONTROL: agent-org's streak trips under agent-org's own discrimin
 
 test("BOTH repositories failing trip under their OWN discriminators, and a later success on one clears only that one", () => {
   const both = tripped([read(PROJECT_REPO, PROJECT_FAILED, LINE), read(AGENT_ORG, ATOMAUT_STREAK, LINE)]);
-  assert.deepEqual(both.map((r) => r.discriminator).sort(), [`${SIGNAL}@${PROJECT_REPO}@7003`, `${SIGNAL}@${AGENT_ORG}@5001`]);
+  assert.deepEqual(both.map((r) => r.discriminator ?? "").toSorted(byCodeUnit), [`${SIGNAL}@${PROJECT_REPO}@7003`, `${SIGNAL}@${AGENT_ORG}@5001`]);
   assert.match(both.find((r) => r.discriminator?.includes(PROJECT_REPO))!.detail, /release\.yml on a11ign\/a11ign's main FAILED and no later run succeeded/);
 
   const agentOrgFixed = [run({ repo: AGENT_ORG, id: 5006, conclusion: "success", at: "2026-10-11T09:40:00Z" }), ...ATOMAUT_STREAK];
@@ -175,7 +177,8 @@ test("a repository that could not be read is UNKNOWN and NEVER clear, and does n
   assert.deepEqual(allReadings.map((x) => x.status), ["tripped", "unknown"]);
   assert.match(allReadings[1].detail, /a11ign\/a11ign: the runs of release\.yml on main could not be read/);
   assert.deepEqual(readings([read(AGENT_ORG, null)]).map((x) => x.status), ["unknown"]);
-  assert.deepEqual(readings([read(AGENT_ORG, [run({ repo: AGENT_ORG, id: 1, conclusion: "skipped", at: "2026-10-11T09:00:00Z" })])]).map((x) => x.status), ["unknown"], "a window of skipped runs says nothing");
+  const skipped = run({ repo: AGENT_ORG, id: 1, conclusion: "skipped", at: "2026-10-11T09:00:00Z" });
+  assert.deepEqual(readings([read(AGENT_ORG, [skipped])]).map((x) => x.status), ["unknown"], "a window of skipped runs says nothing");
   assert.equal(readings(null)[0].status, "unknown");
 });
 
@@ -237,11 +240,13 @@ test("the signal is `release-run-failed` still, and a caller that gives only `re
  * @param given.changesets the `.changeset/` file names of each repository
  * @param given.log the job log the code host answers for any job, or the error it throws
  */
-function world({ runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: ATOMAUT_STREAK } as Record<string, Run[]>, jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, { id: number; name: string; conclusion: string | null; failedSteps?: string[] }[]>,
-  changesets = { [AGENT_ORG]: ["README.md", "a-change.md"] } as Record<string, string[]>, log = LOG as string | Error } = {}) {
+function world({ jobs = { [`${AGENT_ORG}#5005`]: [{ id: 880001, name: "release", conclusion: "failure", failedSteps: JOB[0].steps }] } as Record<string, FailedJob[]>,
+  log = LOG as string | Error } = {}) {
+  const runs = { [PROJECT_REPO]: PROJECT_GREEN, [AGENT_ORG]: ATOMAUT_STREAK } as Record<string, Run[]>;
+  const changesets = { [AGENT_ORG]: ["README.md", "a-change.md"] } as Record<string, string[]>;
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
-  const health = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
+  const health = (watched.host as unknown as FakeRowsWorld).rowsWorld;
   for (const [repository, held] of Object.entries(runs)) health.reports.health.releaseRuns.set(repository, held);
   for (const [key, held] of Object.entries(jobs)) health.reports.health.releaseJobs.set(key, held);
   for (const [repository, held] of Object.entries(changesets)) health.reports.health.changesets.set(repository, held);
@@ -283,7 +288,6 @@ test("the reader reuses runs the tick already read, and says what it could not r
   assert.deepEqual(noJobs[0].firstError, { unread: "the failed job could not be read" });
 });
 
-type Item = { number: number; title: string; createdAt: string; body: string };
 /**
  * The tracker as the fake code host's rows: an incident item is a row labelled `incident`, open or closed. `filed()` is the incident rows that were not seeded, `closedNow()` the seeded open ones that are closed now,
  * and `asked` the operations called, with the tracker each was given.
@@ -296,17 +300,17 @@ type Item = { number: number; title: string; createdAt: string; body: string };
 function tracker({ open = [] as Item[], closed = [] as Item[], unreadable = [] as ("openIncidentsOf" | "closedIncidentsOf")[] } = {}) {
   const watched = watchedRows(createFakeCodeHost());
   substituteCodeHost(watched.host);
-  const code = (watched.host as unknown as { rowsWorld: ReturnType<typeof createFakeCodeHost>["rowsWorld"] }).rowsWorld;
+  const code = (watched.host as unknown as FakeRowsWorld).rowsWorld;
   for (const [state, items] of [["OPEN", open], ["CLOSED", closed]] as const) {
     for (const { number, title, createdAt, body } of items) code.rows.set(number, fakeRow(code, number, { title, body, createdAt, labels: ["incident"], state, closedAt: state === "CLOSED" ? createdAt : null }));
   }
   const seeded = new Set(code.rows.keys());
-  const rows = watched.host.rows as unknown as Record<string, () => null>;
+  const rows = watched.host.rows as unknown as Record<string, NullOperation>;
   for (const op of unreadable) rows[op] = () => null;
   watched.calls.length = 0;
   return { code, asked: () => watched.calls.map((c) => c.op),
     writes: () => watched.calls.filter((c) => c.op === "createIncident" || c.op === "closeIncident").map((c) => `${c.op} ${c.request}`),
-    filed: () => [...code.rows.values()].filter((row) => !seeded.has(row.number)),
+    filed: () => code.rows.values().toArray().filter((row) => !seeded.has(row.number)),
     closedNow: () => open.filter(({ number }) => code.rows.get(number)?.state === "CLOSED").map(({ number }) => number) };
 }
 const TRACKER = PROJECT_REPO;
@@ -381,15 +385,15 @@ test("a tracker that cannot be read files and closes NOTHING and says so; a tick
 const decideArguments = { prs: [], required: [], readyRows: [], prFiles: new Map(), rowBranches: [], openRows: [], primaryDrift: null, claimRefusals: [] };
 const tick = (io: Record<string, unknown>) => orgHealthNow({ prsRead: [], readyRead: [], openRowsRead: [], decideArgs: decideArguments, decided: [] } as never,
   { now: NOW, lastMergedAt: () => NOW, readCaptures: () => undefined, readLabJobs: () => [], log: () => {}, teamAccess: () => undefined,
-    readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...io } as never) as { subject: string; session: string; prompt: string }[];
-const ofSignal = <T extends { subject: string }>(orders: T[]) => orders.filter((o) => o.subject === SIGNAL);
+    readWaits: () => ({ facts: new Map(), stale: [], bare: [], manual: 0 }), ...io } as never) as Order[];
+const ofSignal = <T extends Subjected>(orders: T[]) => orders.filter((o) => o.subject === SIGNAL);
 
 test("orgHealthNow reads each repository ONCE, raises the incidents from the same reads, and orders `ceo` only for a second failure", () => {
   const seen: unknown[][] = [];
   const first = tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_ONE_FAILURE, LINE)], raiseReleaseIncidents: (reads: unknown[]) => { seen.push(reads); } });
   assert.deepEqual(ofSignal(first), [], "one failure: the incident only");
   assert.equal(seen.length, 1);
-  assert.equal((seen[0][0] as { repo: string }).repo, AGENT_ORG);
+  assert.equal((seen[0][0] as RepoRead).repo, AGENT_ORG);
 
   const second = ofSignal(tick({ readReleaseFailures: () => [read(AGENT_ORG, ATOMAUT_STREAK.slice(2), LINE)] }));
   assert.equal(second.length, 1);
@@ -415,5 +419,6 @@ test("the repositories the org releases are the project's and every `dora` entry
   assert.equal(new Set(list).size, list.length);
   assert.ok(list.length > 0, "at least the project's own is read, as before");
   const declared = JSON.parse(readFileSync(join(PROJECT, ".agent-org", "project.json"), "utf8"));
-  for (const entry of declared.dora ?? []) assert.ok(list.includes(entry.repo), `${entry.repo} is a released repository`);
+  const dora = declared.dora ?? [];
+  for (const entry of dora) assert.ok(list.includes(entry.repo), `${entry.repo} is a released repository`);
 });

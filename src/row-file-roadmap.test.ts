@@ -16,6 +16,7 @@ import { connectionOf, readsRowsByLabel } from "./packaging/rows-by-label-fixtur
 import { forgetActivation, substituteCodeHost } from "./plugins/active.ts";
 import { createFakeCodeHost } from "./plugins/fakes/code-host.ts";
 import { fakeRow } from "./plugins/fakes/code-host-rows.ts";
+import type { CapturedRun, FakeBoardOptions, OutputRedirect, Restore, ValueRow } from "./row-file-roadmap.types.ts";
 
 afterEach(() => forgetActivation());
 
@@ -35,7 +36,7 @@ function file(argv: string[], board = fakeBoard()) {
   return { code: captured.value, ...board, log: { spawned: board.spawned, stdout: captured.stdout, stderr: captured.stderr } };
 }
 
-function withCapturedOutput<T>(run: () => T): { value: T; stdout: string; stderr: string; } {
+function withCapturedOutput<T>(run: () => T): CapturedRun<T> {
   const captured = { stdout: "", stderr: "" };
   const restore = redirectOutput({ stdout: (chunk) => { captured.stdout += chunk; }, stderr: (chunk) => { captured.stderr += chunk; } });
   try {
@@ -45,7 +46,7 @@ function withCapturedOutput<T>(run: () => T): { value: T; stdout: string; stderr
   }
 }
 
-function redirectOutput(writes: { stdout: (chunk: string) => void; stderr: (chunk: string) => void; }): () => void {
+function redirectOutput(writes: OutputRedirect): Restore {
   const stdout = process.stdout.write.bind(process.stdout);
   const stderr = process.stderr.write.bind(process.stderr);
   process.stdout.write = ((chunk: string) => { writes.stdout(chunk); return true; }) as typeof process.stdout.write;
@@ -66,7 +67,7 @@ function redirectOutput(writes: { stdout: (chunk: string) => void; stderr: (chun
  * @param options.editFails whether setting the Roadmap value fails
  * @param options.editIgnored whether setting the Roadmap value is accepted but not applied
  */
-function fakeBoard(options: { epicValue?: string | null; epicUnreadable?: boolean; fieldMissing?: boolean; editFails?: boolean; editIgnored?: boolean } = {}) {
+function fakeBoard(options: FakeBoardOptions = {}) {
   const host = createFakeCodeHost();
   const world = host.rowsWorld;
   world.repo = "a11ign/a11ign";
@@ -113,7 +114,7 @@ test("#516: a parent whose epic has a value and --roadmap=<option> files the row
   assert.equal(outcome.code, 0, outcome.log.stderr);
   assert.equal(outcome.log.spawned.length, 1);
   assert.deepEqual(outcome.world.filing.optionsSet, [{ itemId: "PVTI_900", projectId: "PVT_1", fieldId: "PVTSSF_roadmap", optionId: "OPT_3" }]);
-  assert.equal((outcome.items.get(ROW) as { value: string | null }[])[0].value, "Self-healing org");
+  assert.equal((outcome.items.get(ROW) as ValueRow[])[0].value, "Self-healing org");
   assert.match(outcome.log.stdout, /issues\/900\n$/);
   assert.doesNotMatch(outcome.log.stderr, /differs from/, "agreeing with the epic is silent");
 });
@@ -136,7 +137,7 @@ test("#516: an epic with NO Roadmap value changes nothing -- the row is filed an
 test("#516: a --roadmap= given under an epic with no value is still checked and set, never silently ignored", () => {
   const set = file(["--parent=4437", "--roadmap=Clean boundaries"], fakeBoard({ epicValue: null }));
   assert.equal(set.code, 0, set.log.stderr);
-  assert.equal((set.items.get(ROW) as { value: string | null }[])[0].value, "Clean boundaries");
+  assert.equal((set.items.get(ROW) as ValueRow[])[0].value, "Clean boundaries");
   const unknown = file(["--parent=4437", "--roadmap=Sideways"], fakeBoard({ epicValue: null }));
   assert.equal(unknown.code, 1);
   assert.equal(unknown.log.spawned.length, 0);
@@ -189,7 +190,7 @@ test("#516: naming a different option than the epic's is allowed, and says so", 
   const outcome = file(["--parent=4437", "--roadmap=Manager redesign"], fakeBoard({ epicValue: "Clean boundaries" }));
   assert.equal(outcome.code, 0, outcome.log.stderr);
   assert.match(outcome.log.stderr, /WARNING .* differs from a11ign\/a11ign#4437's `Roadmap` \(`Clean boundaries`\)/);
-  assert.equal((outcome.items.get(ROW) as { value: string | null }[])[0].value, "Manager redesign");
+  assert.equal((outcome.items.get(ROW) as ValueRow[])[0].value, "Manager redesign");
 });
 
 test("#516: the parent is read in every spelling gh takes, and an epic in another repository is read there", () => {

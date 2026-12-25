@@ -36,7 +36,7 @@ async function main() {
   const temporaryRoot = process.argv.find((a) => a.startsWith("--tmp="))?.slice("--tmp=".length) ?? "/tmp";
   if (!existsSync(temporaryRoot)) throw new Error(`prune-tmp: ${temporaryRoot} does not exist -- nothing was read or written`);
   const families = cliFamilies(process.argv);
-  const report = pruneTmp(temporaryRoot, { dryRun: isDryRun, families });
+  const report = pruneTemporary(temporaryRoot, { dryRun: isDryRun, families });
   process.stdout.write((isDryRun ? formatDryRunReport(report) : formatAppliedReport(report)) + "\n");
 }
 
@@ -69,31 +69,31 @@ export function cliFamilies(argv: string[]): Family["family"][] | undefined {
  * The pull request list is read only when a review leftover is reached, since a timer that sweeps fixtures must not spend the GraphQL pool every minute.
  * An entry's own mtime is a lower bound on its newest write, so a young one is refused by a single lstat and costs nothing against the read cap, which an old entry behind young ones would never reach.
  *
- * @param tmpRoot the directory to sweep
- * @param deps the run's options, each one optional
- * @param deps.dryRun when true, nothing is removed
- * @param deps.now the time of the run, in milliseconds
- * @param deps.windowMs how long a session path stays in use after its newest write, in milliseconds
- * @param deps.fixtureWindowMs how long a test fixture stays in use after its newest write, in milliseconds
- * @param deps.env the environment, read for the sweeping session's own uuid
- * @param deps.run the runner that asks the code host for open pull requests
- * @param deps.procRoot where the process table is read from
- * @param deps.remove removes one tree and answers `false` when it stopped before the end, and anything else when it finished
- * @param deps.claim reads the claim on each worktree inside a path
- * @param deps.record writes the removal log's line
- * @param deps.pause the pause between removals
- * @param deps.maxRemovals the removals one run may make
- * @param deps.maxExamined the paths one run may read
- * @param deps.maxMs the run's wall-clock limit, in milliseconds
- * @param deps.families the families the walk covers, all of them when omitted
- * @param deps.uid the user whose entries the aged family may remove, the process's own by default
- * @param deps.owner says whose a path is and on which device, `lstat` by default
+ * @param temporaryRoot the directory to sweep
+ * @param dependencies the run's options, each one optional
+ * @param dependencies.dryRun when true, nothing is removed
+ * @param dependencies.now the time of the run, in milliseconds
+ * @param dependencies.windowMs how long a session path stays in use after its newest write, in milliseconds
+ * @param dependencies.fixtureWindowMs how long a test fixture stays in use after its newest write, in milliseconds
+ * @param dependencies.env the environment, read for the sweeping session's own uuid
+ * @param dependencies.run the runner that asks the code host for open pull requests
+ * @param dependencies.procRoot where the process table is read from
+ * @param dependencies.remove removes one tree and answers `false` when it stopped before the end, and anything else when it finished
+ * @param dependencies.claim reads the claim on each worktree inside a path
+ * @param dependencies.record writes the removal log's line
+ * @param dependencies.pause the pause between removals
+ * @param dependencies.maxRemovals the removals one run may make
+ * @param dependencies.maxExamined the paths one run may read
+ * @param dependencies.maxMs the run's wall-clock limit, in milliseconds
+ * @param dependencies.families the families the walk covers, all of them when omitted
+ * @param dependencies.uid the user whose entries the aged family may remove, the process's own by default
+ * @param dependencies.owner says whose a path is and on which device, `lstat` by default
  */
-export function pruneTmp(tmpRoot: string, deps: PruneDependencies = {}): PruneReport {
-  const { now = Date.now() } = deps;
-  const topRead = topEntries(tmpRoot);
-  const queue = queueFor(tmpRoot, topRead, deps);
-  const run = startRun({ tmpRoot, now, topRead, queue, deps });
+export function pruneTemporary(temporaryRoot: string, dependencies: PruneDependencies = {}): PruneReport {
+  const { now = Date.now() } = dependencies;
+  const topRead = topEntries(temporaryRoot);
+  const queue = queueFor(temporaryRoot, topRead, dependencies);
+  const run = startRun({ tmpRoot: temporaryRoot, now, topRead, queue, deps: dependencies });
   sweepAll(queue, run);
   return run.report;
 }
@@ -101,5 +101,5 @@ export function pruneTmp(tmpRoot: string, deps: PruneDependencies = {}): PruneRe
 import { pathToFileURL } from "node:url";
 import { realpathSync } from "node:fs";
 if (import.meta.url === pathToFileURL(process.argv[1] ? realpathSync(process.argv[1]) : "").href) {
-  main();
+  await main();
 }

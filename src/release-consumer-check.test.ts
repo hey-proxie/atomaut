@@ -25,11 +25,10 @@ import { fileURLToPath } from "node:url";
 import ts from "typescript";
 import { parse } from "yaml";
 import { withoutKeys } from "./lib/without-keys.ts";
+import type { Declared, Excusable, Job, JobChange, ProblemsOfTree, Step, StepChange, StepMatcher, TreeScan, Use, Workflow, WorkflowChange } from "./release-consumer-check.types.ts";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const CONSUMER = process.env["A11IGN_CHECKOUT"];
-
-type Declared = { exports: Record<string, readonly string[]>; data: readonly string[] };
 
 function assertUnreadableShapeRefused() {
   const root = consumerFixture({ "p.ts": "const DECLARED_EXPORTS = { './x': [name] };\nconst DATA_EXPORTS = [];\n" });
@@ -57,20 +56,20 @@ function literalOf(source: ts.SourceFile, name: string): unknown {
 }
 
 function evaluate(node: ts.Expression): unknown {
-  if (ts.isAsExpression(node) || ts.isSatisfiesExpression(node) || ts.isParenthesizedExpression(node)) return evaluate(node.expression);
-  if (ts.isStringLiteralLike(node)) return node.text;
-  if (ts.isArrayLiteralExpression(node)) return node.elements.map(evaluate);
-  if (ts.isObjectLiteralExpression(node)) {
-    return Object.fromEntries(node.properties.map((property) => {
+  let inner = node;
+  while (ts.isAsExpression(inner) || ts.isSatisfiesExpression(inner) || ts.isParenthesizedExpression(inner)) inner = inner.expression;
+  if (ts.isStringLiteralLike(inner)) return inner.text;
+  if (ts.isArrayLiteralExpression(inner)) return inner.elements.map(evaluate);
+  if (ts.isObjectLiteralExpression(inner)) {
+    return Object.fromEntries(inner.properties.map((property) => {
       if (!ts.isPropertyAssignment(property) || !(ts.isStringLiteralLike(property.name) || ts.isIdentifier(property.name))) throw new Error("an object member public-interface.test.ts's list may not hold");
       return [property.name.text, evaluate(property.initializer)];
     }));
   }
-  throw new Error(`a ${ts.SyntaxKind[node.kind]} in the declared list, which this reader does not evaluate`);
+  throw new Error(`a ${ts.SyntaxKind[inner.kind]} in the declared list, which this reader does not evaluate`);
 }
 
 
-type Use = { file: string; specifier: string; names: string[] };
 const SPECIFIER = /^atomaut(?:\/.*)?$/;
 const SOURCE_EXTENSIONS = new Set([".mjs", ".cjs", ".js", ".ts", ".mts", ".cts"]);
 const WORKFLOW_EXTENSIONS = new Set([".yml", ".yaml"]);
@@ -86,7 +85,7 @@ test("a11ign's declared-name use is a subset of the declared interface (the rele
 
 const DECLARED: Declared = { exports: { "./thing": ["kept", "alsoKept"] }, data: ["./package.json"] };
 
-function problemsOfTree(files: Record<string, string>): { problems: string[]; uses: number } {
+function problemsOfTree(files: Record<string, string>): ProblemsOfTree {
   const root = consumerFixture(files);
   try {
     const { uses } = scan(root);
@@ -121,24 +120,16 @@ function useProblems(use: Use, declared: Declared): string[] {
   const names = declared.exports[subpath];
   if (names === undefined) return declared.data.includes(subpath) ? [] : [`${use.file}: imports ${use.specifier}, which the declared interface does not name`];
   const problems: string[] = [];
-  use.names.forEach((name) => { if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`); });
+  for (const name of use.names) {
+    if (!names.includes(name)) problems.push(`${use.file}: takes ${name} from ${use.specifier}, which is not a declared name`);
+  }
   return problems;
 }
 
 /** Every use under `root`, and how many files were read: a scan that read none found nothing for the wrong reason. */
-function scan(root: string): { uses: Use[]; filesRead: number } {
-  const uses: Use[] = [];
-  let filesRead = 0;
-  for (const file of filesUnder(root)) {
-    const found = usesOfReadableFile(file);
-    if (found === undefined) {
-      continue;
-    }
-
-    filesRead += 1;
-    uses.push(...found);
-  }
-  return { uses, filesRead };
+function scan(root: string): TreeScan {
+  const readings = [...filesUnder(root)].map((file) => usesOfReadableFile(file)).filter((found): found is Use[] => found !== undefined);
+  return { uses: readings.flat(), filesRead: readings.length };
 }
 
 function usesOfReadableFile(file: string): Use[] | undefined {
@@ -149,11 +140,12 @@ function usesOfReadableFile(file: string): Use[] | undefined {
   return isSource ? usesInSource(file, text) : usesInWorkflow(file, text);
 }
 
-function* filesUnder(dir: string): Generator<string> {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+function* filesUnder(directory: string): Generator<string> {
+  const entries = readdirSync(directory, { withFileTypes: true });
+  for (const entry of entries) {
     if (NOT_THE_PROJECT.has(entry.name)) continue;
-    if (entry.isDirectory()) yield* filesUnder(join(dir, entry.name));
-    else if (entry.isFile()) yield join(dir, entry.name);
+    if (entry.isDirectory()) yield* filesUnder(join(directory, entry.name));
+    else if (entry.isFile()) yield join(directory, entry.name);
   }
 }
 
@@ -192,7 +184,7 @@ function destructuredNames(call: ts.CallExpression): string[] {
   let parent: ts.Node = call.parent;
   while (ts.isAwaitExpression(parent) || ts.isParenthesizedExpression(parent)) parent = parent.parent;
   if (!ts.isVariableDeclaration(parent) || !ts.isObjectBindingPattern(parent.name)) return [];
-  return parent.name.elements.map((e) => (e.propertyName ?? e.name)).filter(ts.isIdentifier).map((id) => id.text);
+  return parent.name.elements.map((element) => (element.propertyName ?? element.name)).filter(ts.isIdentifier).map((id) => id.text);
 }
 
 /**
@@ -201,13 +193,13 @@ function destructuredNames(call: ts.CallExpression): string[] {
  */
 function boundNames(node: ts.Node): string[] {
   if (ts.isImportDeclaration(node)) return importedNames(node);
-  if (ts.isExportDeclaration(node)) return node.exportClause !== undefined && ts.isNamedExports(node.exportClause) ? node.exportClause.elements.map((e) => (e.propertyName ?? e.name).text) : [];
+  if (ts.isExportDeclaration(node)) return node.exportClause !== undefined && ts.isNamedExports(node.exportClause) ? node.exportClause.elements.map((element) => (element.propertyName ?? element.name).text) : [];
   return [];
 }
 
 function importedNames(node: ts.ImportDeclaration): string[] {
   const clause = node.importClause;
-  const named = clause?.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements.map((e) => (e.propertyName ?? e.name).text) : [];
+  const named = clause?.namedBindings !== undefined && ts.isNamedImports(clause.namedBindings) ? clause.namedBindings.elements.map((element) => (element.propertyName ?? element.name).text) : [];
   return [...(clause?.name === undefined ? [] : ["default"]), ...named];
 }
 
@@ -220,7 +212,7 @@ function importedNames(node: ts.ImportDeclaration): string[] {
 function usesInWorkflow(file: string, text: string): Use[] {
   const code = text.split("\n").filter((line) => !line.trimStart().startsWith("#")).join("\n");
   const call = /(?:\bimport\s*\(|\brequire\s*\(|\bresolve\s*\(|\bfrom)\s*["'`](atomaut(?:\/[A-Za-z0-9_./-]+)?)["'`]/g;
-  return [...code.matchAll(call)].map((m) => ({ file, specifier: m[1] as string, names: [] }));
+  return code.matchAll(call).toArray().map((m) => ({ file, specifier: m[1] as string, names: [] }));
 }
 
 test("CONTROL (positive): a consumer using only declared subpaths and names, in every form the scan reads, passes, and the scan SAW each use", () => {
@@ -242,13 +234,13 @@ test("CONTROL (negative): a name the declaration lacks, a subpath it lacks, a sr
     "bare.mjs": 'import * as all from "atomaut";\n',
     ".github/workflows/w.yml": "run: node -e \"import('atomaut/gone')\"\n",
   });
-  assert.deepEqual(problems.sort(), [
+  assert.deepEqual(problems.toSorted(byCodeUnit), [
     "/.github/workflows/w.yml: imports atomaut/gone, which the declared interface does not name",
     "/bare.mjs: imports atomaut, which the declared interface does not name",
     "/deep.mjs: imports atomaut/src/acceptance-commands.ts, which the declared interface does not name",
     "/name.mjs: takes removed from atomaut/thing, which is not a declared name",
     "/subpath.ts: imports atomaut/other, which the declared interface does not name",
-  ].sort());
+  ].toSorted(byCodeUnit));
 });
 
 test("CONTROL: mentions are not uses: a comment, a string that is not an import, a `github:` install spec and node_modules are not read", () => {
@@ -268,9 +260,6 @@ test("the declared list is READ from public-interface.test.ts, not copied: it ho
   assertUnreadableShapeRefused();
 });
 
-interface Step { name?: string; run?: string; uses?: string; with?: Record<string, unknown>; env?: Record<string, string>; if?: unknown; "continue-on-error"?: unknown }
-interface Job { needs?: string | string[]; steps?: Step[]; uses?: string; if?: unknown; "continue-on-error"?: unknown }
-interface Workflow { jobs: Record<string, Job> }
 
 const REAL = parse(readFileSync(join(ROOT, ".github", "workflows", "release.yml"), "utf8")) as Workflow;
 const CHECK_JOB = "consumer-check";
@@ -284,10 +273,10 @@ const stepIndex = (steps: readonly Step[], pattern: RegExp): number => steps.fin
  * An excuse: `if:` or `continue-on-error` on the job or the step lets the tag go ahead past a red check.
  * @param thing the job or the step to check
  */
-const excused = (thing: { if?: unknown; "continue-on-error"?: unknown } | undefined): boolean => thing?.if !== undefined || thing?.["continue-on-error"] !== undefined;
+const excused = (thing: Excusable | undefined): boolean => thing?.if !== undefined || thing?.["continue-on-error"] !== undefined;
 
 /** `workflow` with the first step of the check job that `matches` replaced by what `change` makes of it. `workflow` is not changed. */
-function withFirstStep(workflow: Workflow, matches: (step: Step) => boolean, change: (step: Step) => Step): Workflow {
+function withFirstStep(workflow: Workflow, matches: StepMatcher, change: StepChange): Workflow {
   return withJob(workflow, CHECK_JOB, (job) => {
     const at = (job.steps ?? []).findIndex(matches);
     return { ...job, steps: (job.steps ?? []).map((step, index) => (index === at ? change(step) : step)) };
@@ -295,7 +284,7 @@ function withFirstStep(workflow: Workflow, matches: (step: Step) => boolean, cha
 }
 
 /** `workflow` with its `name` job replaced by what `change` makes of it, in the same place, or without that job when `change` gives `undefined`. `workflow` is not changed. */
-function withJob(workflow: Workflow, name: string, change: (job: Job) => Job | undefined): Workflow {
+function withJob(workflow: Workflow, name: string, change: JobChange): Workflow {
   const jobs = Object.entries(workflow.jobs).flatMap(([key, job]): [string, Job][] => {
     if (key !== name) return [[key, job]];
     const changed = change(job);
@@ -355,23 +344,26 @@ test("CONTROL (the row's positive): the properties are about something: both job
   assert.match(REAL.jobs[TAG_JOB]?.uses ?? "", /release-per-merge\.yml@/);
 });
 
+/** Orders two strings by their code units, the order the plain `.sort()` gives. */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const stepsOfJob = (job: Job): Step[] => job.steps ?? [];
+const isInterfaceStep = (s: Step) => INTERFACE_RUN.test(s.run ?? "");
+const isConsumerStep = (s: Step) => CONSUMER_RUN.test(s.run ?? "");
+
 test("CONTROL (the row's negative): each copy with the check removed, or made unable to stop the tag, is refused", () => {
-  const steps = (job: Job): Step[] => job.steps ?? [];
-  const isInterface = (s: Step) => INTERFACE_RUN.test(s.run ?? "");
-  const isConsumer = (s: Step) => CONSUMER_RUN.test(s.run ?? "");
-  const mutants: Array<[string, (w: Workflow) => Workflow]> = [
-    ["the step that runs the public-interface test removed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: steps(j).filter((s) => !isInterface(s)) }))],
-    ["the step that reads a11ign's use removed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: steps(j).filter((s) => !isConsumer(s)) }))],
+  const mutants: Array<[string, WorkflowChange]> = [
+    ["the step that runs the public-interface test removed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: stepsOfJob(j).filter((s) => !isInterfaceStep(s)) }))],
+    ["the step that reads a11ign's use removed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: stepsOfJob(j).filter((s) => !isConsumerStep(s)) }))],
     ["the whole job removed", (w) => withJob(w, CHECK_JOB, () => undefined)],
     ["the tag job no longer needing it", (w) => withJob(w, TAG_JOB, (j) => withoutKeys(j, "needs"))],
     ["the tag job needing something else", (w) => withJob(w, TAG_JOB, (j) => ({ ...j, needs: ["lint"] }))],
     ["the job excused by continue-on-error", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, "continue-on-error": true }))],
     ["the job skipped by an if", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, if: "false" }))],
-    ["the public-interface step excused", (w) => withFirstStep(w, isInterface, (s) => ({ ...s, "continue-on-error": true }))],
-    ["the order reversed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: [...steps(j)].reverse() }))],
-    ["a11ign/a11ign not checked out", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: steps(j).filter((s) => s.with?.["repository"] !== "a11ign/a11ign") }))],
-    ["A11IGN_CHECKOUT unset, so the reading would skip and stay green", (w) => withFirstStep(w, isConsumer, (s) => withoutKeys(s, "env"))],
-    ["A11IGN_CHECKOUT naming a path the checkout is not at", (w) => withFirstStep(w, isConsumer, (s) => ({ ...s, env: { A11IGN_CHECKOUT: "/elsewhere" } }))],
+    ["the public-interface step excused", (w) => withFirstStep(w, isInterfaceStep, (s) => ({ ...s, "continue-on-error": true }))],
+    ["the order reversed", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: [...stepsOfJob(j)].toReversed() }))],
+    ["a11ign/a11ign not checked out", (w) => withJob(w, CHECK_JOB, (j) => ({ ...j, steps: stepsOfJob(j).filter((s) => s.with?.["repository"] !== "a11ign/a11ign") }))],
+    ["A11IGN_CHECKOUT unset, so the reading would skip and stay green", (w) => withFirstStep(w, isConsumerStep, (s) => withoutKeys(s, "env"))],
+    ["A11IGN_CHECKOUT naming a path the checkout is not at", (w) => withFirstStep(w, isConsumerStep, (s) => ({ ...s, env: { A11IGN_CHECKOUT: "/elsewhere" } }))],
   ];
   for (const [what, mutate] of mutants) {
     const broken = mutate(REAL);
