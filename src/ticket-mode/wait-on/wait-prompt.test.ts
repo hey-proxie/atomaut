@@ -13,17 +13,17 @@ const slow: Reading = { wait: JOB, status: "pending", job: { state: "running", r
 const DEADLINE = Date.UTC(2026, 9, 25, 12, 0);
 
 test("A11-245: a finished wake says what happened, where the results are, and to act on it without declaring the same wait again", () => {
-  const text = wakePrompt({ at: 1, why: "finished" }, judgeWaits([done]), DEADLINE);
+  const text = wakePrompt({ at: 1, why: "finished" }, judgeWaits([done]), { deadline: DEADLINE });
   assert.equal(text, "What you waited on has finished: fleet job fj-1 is done; its results are at /srv/fleet/jobs/fj-1 (fleet job fetch fj-1 --to <dir> copies them). Act on it: write the outcome the run ended on, or a new working outcome for anything you still wait on, and do not declare the same wait again.");
   assert.equal(text.includes("\n"), false, "one line: a new line typed into a pane would submit it early");
 });
 
 test("A11-245: a failed wake starts with the reason", () => {
-  assert.match(wakePrompt({ at: 1, why: "failed" }, judgeWaits([bad]), DEADLINE), /^Your wait failed: fleet job fj-1 failed: box offline\. All of it: fleet job fj-1 failed: box offline\. Act on it/);
+  assert.match(wakePrompt({ at: 1, why: "failed" }, judgeWaits([bad]), { deadline: DEADLINE }), /^Your wait failed: fleet job fj-1 failed: box offline\. All of it: fleet job fj-1 failed: box offline\. Act on it/);
 });
 
 test("A11-245: a late wake names the deadline and each pending item's progress; an undeclared one names only the bound", () => {
-  assert.equal(wakePrompt({ at: 1, why: "late" }, judgeWaits([slow]), DEADLINE),
+  assert.equal(wakePrompt({ at: 1, why: "late" }, judgeWaits([slow]), { deadline: DEADLINE }),
     "Your wait passed its deadline (2026-10-25T12:00:00.000Z) with these still pending: fleet job fj-1 is running, 4 of 6 pages. Check them, then carry on, or write a new working outcome with a new until if they are still worth waiting for.");
-  assert.equal(wakePrompt({ at: 1, why: "late" }, null, DEADLINE), "your wait has passed its bound (2026-10-25T12:00:00.000Z); check it and carry on");
+  assert.equal(wakePrompt({ at: 1, why: "late" }, null, { deadline: DEADLINE }), "your wait has passed its bound (2026-10-25T12:00:00.000Z); check it and carry on");
 });
