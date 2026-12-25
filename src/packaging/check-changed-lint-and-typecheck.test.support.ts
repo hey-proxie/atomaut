@@ -2,8 +2,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { temporaryDirectory } from "../lib/tmp-fixture.ts";
-
-export type Tree = Record<string, string>;
+import type { Tree } from "./check-changed-checkout.test.support.types.ts";
 
 export const configWith = (rule: string): string => `export default [{ files: ["**/*.ts"], rules: { "no-debugger": ${JSON.stringify(rule)} } }];\n`;
 

@@ -5,13 +5,15 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { parse as parseYaml } from "yaml";
 import { skipUnlessProgram } from "../lib/needs-program.ts";
-import { WORKFLOW, jobs, type Step } from "./auto-arm-stack-merge.test.support.ts";
+import { temporaryDirectory } from "../lib/tmp-fixture.ts";
+import { WORKFLOW, jobs } from "./auto-arm-stack-merge.test.support.ts";
+import type { Step } from "./auto-arm-stack-merge.test.support.types.ts";
+import type { Outcome, RelayWorkflow, RunInDirectoryArguments, Table } from "./auto-arm-stack-merge.e2e.test.types.ts";
 
 const NEEDS_JQ = skipUnlessProgram("jq", "the stand-in gh reads its answer table and applies --jq with it");
 
@@ -34,12 +36,6 @@ const STACK_PATH = `repos/${REPOSITORY}/pulls/${PR}`;
 const MERGE_ASYNC = `${STACK_PATH}/merge-async`;
 
 const COMMENTS = `repos/${REPOSITORY}/issues/${PR}/comments`;
-
-/** One answer of the stub: what `gh` prints, what it says on stderr and how it exits. */
-type Answer = { stdout?: unknown, stderr?: string, exit?: number };
-
-/** Keyed by `<METHOD> <endpoint>` for `gh api` and `<command> <subcommand>` for the rest; a list is consumed in order and its last element repeats. */
-type Table = Record<string, Answer | Answer[]>;
 
 const APPROVED_PR = { state: "OPEN", baseRefName: "main", isCrossRepository: false, reviewDecision: "APPROVED", isDraft: false, labels: [], headRefOid: HEAD };
 
@@ -65,8 +61,6 @@ if [ -n "$jq_expr" ]; then printf '%s' "$stdout" | jq -r "$jq_expr"; else printf
 exit "$(jq -r '.exit // 0' <<<"$answer")"
 `;
 
-type Outcome = { status: number | null, out: string, calls: string[], outputs: string };
-
 const armApproved = () => stepRunning("arm-approved", "gh pr merge");
 
 /** The stack read of a stacked pull request. GitHub refuses `gh pr merge --auto` for any pull request in a stack, so a stacked one is merged by the stack merge. */
@@ -79,39 +73,34 @@ const withPr = (pr: object) => ({ "pr view": { stdout: pr } });
 /**
  * `arm-approved` for an approved stacked pull request, with these answers on top.
  * @param answers the stub's answers, overriding the defaults
- * @param env variables set on top of the defaults for the run
+ * @param environment variables set on top of the defaults for the run
  */
-const runStacked = (answers: Table, env: Record<string, string> = {}) => run(armApproved(), { ...withPr(APPROVED_PR), ...STACKED, ...answers }, env);
+const runStacked = (answers: Table, environment: Record<string, string> = {}) => run(armApproved(), { ...withPr(APPROVED_PR), ...STACKED, ...answers }, environment);
 
 /**
  * Runs a step's `run:` text the way the runner does, with the stub `gh` first on PATH. The approval re-read waits five real seconds between tries, so a stub `sleep` makes it instant.
  * The step's own `env:` literals go in first; its `${{ }}` expressions are the runner's, so they are supplied here.
  * @param step the workflow step to run
  * @param table the answers the stub `gh` gives, keyed as the stub reads them
- * @param extraEnv variables set on top of the step's env
+ * @param extraEnvironment variables set on top of the step's env
  */
-function run(step: Step, table: Table, extraEnv: Record<string, string> = {}): Outcome {
-  const dir = mkdtempSync(join(tmpdir(), "auto-arm-stack-"));
-  try {
-    return runInDir({ dir, step, table, extraEnv });
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function run(step: Step, table: Table, extraEnvironment: Record<string, string> = {}): Outcome {
+  return runInDirectory({ directory: temporaryDirectory("auto-arm-stack-"), step, table, extraEnvironment });
 }
 
-function runInDir({ dir, step, table, extraEnv }: { dir: string, step: Step, table: Table, extraEnv: Record<string, string> }): Outcome {
-  writeFileSync(join(dir, "gh"), STUB);
-  chmodSync(join(dir, "gh"), EXECUTABLE);
-  writeFileSync(join(dir, "sleep"), "#!/bin/sh\nexit 0\n");
-  chmodSync(join(dir, "sleep"), EXECUTABLE);
-  writeFileSync(join(dir, "table.json"), JSON.stringify(table));
-  const outputFile = join(dir, "github-output");
+function runInDirectory({ directory, step, table, extraEnvironment }: RunInDirectoryArguments): Outcome {
+  writeFileSync(join(directory, "gh"), STUB);
+  chmodSync(join(directory, "gh"), EXECUTABLE);
+  writeFileSync(join(directory, "sleep"), "#!/bin/sh\nexit 0\n");
+  chmodSync(join(directory, "sleep"), EXECUTABLE);
+  writeFileSync(join(directory, "table.json"), JSON.stringify(table));
+  const outputFile = join(directory, "github-output");
   writeFileSync(outputFile, "");
   const result = spawnSync("bash", ["-e", "-c", step.run ?? ""], {
-    cwd: dir,
+    cwd: directory,
     encoding: "utf8",
     env: {
-      PATH: `${dir}:${process.env.PATH}`,
+      PATH: `${directory}:${process.env.PATH}`,
       ...Object.fromEntries(Object.entries(step.env ?? {}).filter(([, v]) => !String(v).includes("${{"))),
       GH_TOKEN: "minted",
       PULL_REQUEST: String(PR),
@@ -119,10 +108,10 @@ function runInDir({ dir, step, table, extraEnv }: { dir: string, step: Step, tab
       PR_LABELS: "[]",
       GITHUB_OUTPUT: outputFile,
       POLL_SECONDS: "0",
-      ...extraEnv,
+      ...extraEnvironment,
     },
   });
-  const calls = existsSync(join(dir, "calls")) ? readFileSync(join(dir, "calls"), "utf8").split("\n").filter(Boolean) : [];
+  const calls = existsSync(join(directory, "calls")) ? readFileSync(join(directory, "calls"), "utf8").split("\n").filter(Boolean) : [];
   return { status: result.status, out: result.stdout + result.stderr, calls, outputs: readFileSync(outputFile, "utf8") };
 }
 
@@ -152,9 +141,9 @@ test("a stacked, approved pull request with green checks is merged through the s
   assert.match(puts[0]!, /-f merge_action=default/);
   assert.doesNotMatch(puts[0]!, /merge_method/, "a queued stack merge names no merge method: GitHub refuses custom merge params through a merge queue (#2048)");
   assert.match(puts[0]!, /X-GitHub-Api-Version: 2026-03-10/);
-  assert.ok(!out.calls.some((c) => c.startsWith("pr merge")), "a stacked pull request is never given to auto-merge");
+  assert.ok(out.calls.every((c) => !c.startsWith("pr merge")), "a stacked pull request is never given to auto-merge");
   assert.ok(out.calls.every((c) => !/pulls\/(?!311\b)\d+/.test(c)), `no call names another pull request, so the members above are untouched:\n${out.calls.join("\n")}`);
-  assert.ok(!out.calls.some((c) => c.includes("/comments")), "an accepted merge leaves no comment");
+  assert.ok(out.calls.every((c) => !c.includes("/comments")), "an accepted merge leaves no comment");
   assert.match(out.out, /stack merge of #311 is enqueued/);
 });
 
@@ -169,7 +158,7 @@ test("a stack merge answered `merged` at once is done, and a request still pendi
   assert.equal(pending.status, 0, pending.out);
   assert.equal(pending.calls.filter((c) => c.includes("merge-async/u-2")).length, 3, "it polls the number of times it is given, and no more");
   assert.match(pending.out, /still pending/);
-  assert.ok(!pending.calls.some((c) => c.includes("/comments")));
+  assert.ok(pending.calls.every((c) => !c.includes("/comments")));
 });
 
 test("a refusal (the merge answers `failed`) is shown: one comment carrying the head and GitHub's message, and the job still exits 0", { skip: NEEDS_JQ }, () => {
@@ -182,7 +171,7 @@ test("a refusal (the merge answers `failed`) is shown: one comment carrying the 
   assert.match(post, new RegExp(`${COMMENTS} `));
   assert.match(post, new RegExp(`<!-- agent-org:stack-merge head=${HEAD} -->`));
   assert.match(post, /GitHub refused the stack merge of #311: A pull request below has changes requested/);
-  assert.ok(!out.calls.some((c) => c.startsWith("pr merge")));
+  assert.ok(out.calls.every((c) => !c.startsWith("pr merge")));
 });
 
 test("a refusal with a comment of ours already there edits it in place, so the pull request carries one comment and its head is the new one", { skip: NEEDS_JQ }, () => {
@@ -191,7 +180,7 @@ test("a refusal with a comment of ours already there edits it in place, so the p
     [`GET ${COMMENTS}`]: { stdout: [{ id: 41, body: "an ordinary comment" }, { id: 42, body: `<!-- agent-org:stack-merge head=${"0".repeat(40)} -->\nGitHub refused the stack merge of #311: old` }] },
   });
   assert.equal(out.status, 0, out.out);
-  assert.ok(!out.calls.some((c) => c.includes("-X POST")), "nothing new is posted");
+  assert.ok(out.calls.every((c) => !c.includes("-X POST")), "nothing new is posted");
   const patches = out.calls.filter((c) => c.includes("-X PATCH"));
   assert.equal(patches.length, 1);
   assert.match(patches[0]!, new RegExp(`repos/${REPOSITORY}/issues/comments/42 `));
@@ -213,7 +202,7 @@ test("a 409 (a stack merge for this pull request is already running) is not a re
     [`PUT ${MERGE_ASYNC}`]: { stdout: { message: "pending" }, stderr: "gh: Conflict (HTTP 409)", exit: 1 },
   });
   assert.equal(out.status, 0, out.out);
-  assert.ok(!out.calls.some((c) => c.includes("/comments")));
+  assert.ok(out.calls.every((c) => !c.includes("/comments")));
 });
 
 const STACKS = `repos/${REPOSITORY}/stacks`;
@@ -235,7 +224,7 @@ test("#2048: GitHub refusing the App the stack merge (\"Enqueuer is not authoriz
   const arm = out.calls.indexOf(`pr merge ${PR} --repo ${REPOSITORY} --auto --merge`);
   const restack = out.calls.findIndex((c) => c.includes("-X POST") && c.endsWith(`${STACKS} -F pull_requests[]=312 -F pull_requests[]=313`));
   assert.ok(unstack !== -1 && arm > unstack && restack > arm, `unstack, then arm, then restack the open members above it:\n${out.calls.join("\n")}`);
-  assert.ok(!out.calls.some((c) => c.includes("/comments")), "a refusal the job answered is not shown as one");
+  assert.ok(out.calls.every((c) => !c.includes("/comments")), "a refusal the job answered is not shown as one");
   assert.match(out.out, /taking it out of stack 1874, arming it alone/);
 });
 
@@ -243,7 +232,7 @@ test("#2048: the same refusal answered to the PUT itself (a 403) is answered the
   const out = runStacked({ [`PUT ${MERGE_ASYNC}`]: { stdout: { message: "Enqueuer is not authorized to merge" }, stderr: "gh: Enqueuer is not authorized to merge (HTTP 403)", exit: 1 }, ...stackOf([312]) });
   assert.equal(out.status, 0, out.out);
   assert.ok(out.calls.includes(`pr merge ${PR} --repo ${REPOSITORY} --auto --merge`), out.calls.join("\n"));
-  assert.ok(!out.calls.some((c) => c.includes("-X POST") && c.endsWith(STACKS) || / -F pull_requests/.test(c)), "a stack of one is not made");
+  assert.ok(out.calls.every((c) => !(c.includes("-X POST") && c.endsWith(STACKS) || / -F pull_requests/.test(c))), "a stack of one is not made");
 });
 
 test("#2048: a stack that cannot be unstacked is a refusal: one comment naming both, and #311 is not armed", { skip: NEEDS_JQ }, () => {
@@ -252,7 +241,7 @@ test("#2048: a stack that cannot be unstacked is a refusal: one comment naming b
   const comments = out.calls.filter((c) => c.includes("-X POST") && c.includes("/comments"));
   assert.equal(comments.length, 1, out.calls.join("\n"));
   assert.match(comments[0]!, /Enqueuer is not authorized to merge; and stack 1874 could not be unstacked/);
-  assert.ok(!out.calls.some((c) => c.startsWith("pr merge")), "nothing is armed");
+  assert.ok(out.calls.every((c) => !c.startsWith("pr merge")), "nothing is armed");
 });
 
 test("#2048: auto-merge failing after the unstack stacks the members above again, then shows one refusal comment (the job is not left red)", { skip: NEEDS_JQ }, () => {
@@ -266,12 +255,12 @@ test("#2048: auto-merge failing after the unstack stacks the members above again
 
 test("#2048: any other refusal is still shown, and nothing is unstacked", { skip: NEEDS_JQ }, () => {
   const out = runStacked({ [`PUT ${MERGE_ASYNC}`]: { stdout: { message: "Pull request is not mergeable" }, stderr: "gh: Pull request is not mergeable (HTTP 422)", exit: 1 }, ...stackOf([312]) });
-  assert.ok(!out.calls.some((c) => c.includes("/unstack") || c.startsWith("pr merge")), out.calls.join("\n"));
+  assert.ok(out.calls.every((c) => !(c.includes("/unstack") || c.startsWith("pr merge"))), out.calls.join("\n"));
   assert.match(onlyPost(out), /not mergeable/);
 });
 
 test("#2057: a pull request whose base the board moved to main is armed: `relay` runs on `edited`, and only for an edit that changed the base", () => {
-  const workflow = parseYaml(readFileSync(WORKFLOW, "utf8")) as { on: { pull_request: { types: string[] } }, jobs: Record<string, { if?: string }> };
+  const workflow = parseYaml(readFileSync(WORKFLOW, "utf8")) as RelayWorkflow;
   assert.ok(workflow.on.pull_request.types.includes("edited"), "a retarget is an `edited` event");
   const condition = workflow.jobs.relay!.if ?? "";
   assert.match(condition, /github\.event\.action != 'edited' \|\| github\.event\.changes\.base != null/, "a title or body edit arms nothing new");
@@ -282,7 +271,7 @@ for (const [label, exit, word] of [["pending (gh exits 8)", 8, "pending"], ["red
     const out = runStacked({ "pr checks": { exit } });
     assert.equal(out.status, 0, out.out);
     assert.deepEqual(writes(out.calls), [], "nothing is written");
-    assert.match(out.out, new RegExp(`#311 is stacked and its required checks are not green \\(${word}\\): not merging yet`));
+    assert.match(out.out, new RegExp(String.raw`#311 is stacked and its required checks are not green \(${word}\): not merging yet`));
   });
 }
 
@@ -294,13 +283,13 @@ function assertArmedWithAutoMerge(stackRead: Table): Outcome {
   const out = run(armApproved(), { ...withPr(APPROVED_PR), ...stackRead });
   assert.equal(out.status, 0, out.out);
   assert.ok(out.calls.includes(`pr merge ${PR} --repo ${REPOSITORY} --auto --merge`), out.calls.join("\n"));
-  assert.ok(!out.calls.some((c) => c.includes("merge-async")));
+  assert.ok(out.calls.every((c) => !c.includes("merge-async")));
   return out;
 }
 
 test("a pull request that is not in a stack still uses auto-merge, and never the stack merge", { skip: NEEDS_JQ }, () => {
   const out = assertArmedWithAutoMerge(NOT_STACKED);
-  assert.ok(!out.calls.some((c) => c.startsWith("pr checks")), "the checks gate is the stack merge's; auto-merge waits for them itself");
+  assert.ok(out.calls.every((c) => !c.startsWith("pr checks")), "the checks gate is the stack merge's; auto-merge waits for them itself");
 });
 
 const UNREADABLE = { [`GET ${STACK_PATH}`]: { stderr: "gh: Server Error (HTTP 500)", exit: 1 } };
@@ -321,14 +310,14 @@ test("a stacked pull request that is not the bottom one (its base is not main) i
   const out = run(armApproved(), { ...withPr({ ...APPROVED_PR, baseRefName: "admin/a11-1-below" }), ...STACKED });
   assert.equal(out.status, 0, out.out);
   assert.deepEqual(writes(out.calls), []);
-  assert.ok(!out.calls.some((c) => c.includes("merge-async")));
+  assert.ok(out.calls.every((c) => !c.includes("merge-async")));
   assert.match(out.out, /its base is admin\/a11-1-below, not main/);
 });
 
 function assertNotMergedWhen(pr: object): void {
   const out = run(armApproved(), { ...withPr(pr), ...STACKED });
   assert.equal(out.status, 0, out.out);
-  assert.ok(!out.calls.some((c) => c.includes("merge-async")), out.calls.join("\n"));
+  assert.ok(out.calls.every((c) => !c.includes("merge-async")), out.calls.join("\n"));
 }
 
 test("a stacked pull request that is not approved or is held is not merged", { skip: NEEDS_JQ }, () => {
